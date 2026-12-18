@@ -3,105 +3,6 @@
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFSumAndMiscCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeStr {
-        case "flatten":
-            guard args.isEmpty else {
-                sema.bindings.bindExprType(id, type: sema.types.anyType)
-                return sema.types.anyType
-            }
-            if !isSequenceReceiver,
-               let receiverExpr = ast.arena.expr(receiverID),
-               case let .call(_, receiverTypeArgs, _, _) = receiverExpr,
-               let firstTypeArgID = receiverTypeArgs.first
-            {
-                let explicitElemType = driver.helpers.resolveTypeRef(firstTypeArgID, ast: ast, sema: sema, interner: interner)
-                if !receiverClassifier.isCollectionLikeType(explicitElemType) {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0024",
-                        "Unresolved member function 'flatten'.",
-                        range: range
-                    )
-                    sema.bindings.bindExprType(id, type: sema.types.errorType)
-                    return sema.types.errorType
-                }
-            }
-            let extractedInner = getCollectionElementType(collectionElementType, sema: sema, interner: interner)
-            if !isSequenceReceiver && extractedInner == sema.types.anyType
-                && collectionElementType != sema.types.anyType
-                && !receiverClassifier.isCollectionLikeType(collectionElementType) {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "Unresolved member function 'flatten'.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
-            }
-            if isSequenceReceiver, collectionElementType != sema.types.errorType {
-                let flattenSourcePackages: [[InternedString]] = [
-                    [interner.intern("kotlin"), interner.intern("sequences")],
-                    [interner.intern("kotlin"), interner.intern("collections")],
-                ]
-                var satisfiedConstraintCount = 0
-                for packageFQName in flattenSourcePackages {
-                    for candidate in sema.symbols.lookupAll(fqName: packageFQName + [calleeName]) {
-                        guard let symbol = sema.symbols.symbol(candidate),
-                              symbol.kind == .function,
-                              sema.symbols.isSourceBackedSymbol(candidate),
-                              let signature = sema.symbols.functionSignature(for: candidate),
-                              signature.parameterTypes.isEmpty,
-                              let signatureReceiver = signature.receiverType,
-                              receiverClassifier.isSequenceLikeType(signatureReceiver),
-                              let (elementOwnerClassType, _) = resolveClassTypeSymbol(
-                                  getCollectionElementType(signatureReceiver, sema: sema, interner: interner),
-                                  sema: sema
-                              )
-                        else {
-                            continue
-                        }
-                        let constraint = sema.types.make(.classType(ClassType(
-                            classSymbol: elementOwnerClassType.classSymbol,
-                            args: [.star],
-                            nullability: .nonNull
-                        )))
-                        if sema.types.isSubtype(collectionElementType, constraint) {
-                            satisfiedConstraintCount += 1
-                        }
-                    }
-                }
-                if satisfiedConstraintCount != 1 {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0024",
-                        "Unresolved member function 'flatten'.",
-                        range: range
-                    )
-                    sema.bindings.bindExprType(id, type: sema.types.errorType)
-                    return sema.types.errorType
-                }
-            }
-            let flattenedElementType = extractedInner != sema.types.anyType
-                ? extractedInner
-                : collectionElementType
-            if isSequenceReceiver {
-                resultType = makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: flattenedElementType
-                )
-            } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(flattenedElementType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                resultType = sema.types.anyType
-            }
-            if !isSequenceReceiver {
-                _ = bindBundledListSourceFunction(typeArguments: [flattenedElementType])
-                    || bindBundledIterableSourceFunction(typeArguments: [flattenedElementType])
-            }
-
         case "zipWithNext":
             if args.isEmpty {
                 guard explicitTypeArgs.isEmpty else {
@@ -195,113 +96,32 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
 
-        case "forEachIndexed", "mapIndexed", "mapIndexedNotNull", "filterIndexed", "onEachIndexed":
+        case "onEachIndexed":
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
             }
-            let lambdaReturnType: TypeID = switch calleeStr {
-            case "forEachIndexed", "onEachIndexed":
-                sema.types.unitType
-            case "filterIndexed":
-                sema.types.booleanType
-            case "mapIndexedNotNull":
-                sema.types.nullableAnyType
-            default:
-                sema.types.nullableAnyType
-            }
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [sema.types.intType, collectionElementType],
-                returnType: lambdaReturnType
+                returnType: sema.types.unitType
             )))
             if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                 sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            if calleeStr == "forEachIndexed" {
-                resultType = sema.types.unitType
-                if bindBundledIterableSourceFunction(typeArguments: [collectionElementType]),
-                   let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            } else if calleeStr == "onEachIndexed" {
-                if isSequenceReceiver {
-                    resultType = makeSyntheticSequenceType(
-                        symbols: sema.symbols,
-                        types: sema.types,
-                        interner: interner,
-                        elementType: collectionElementType
-                    )
-                } else {
-                    resultType = receiverType
-                }
-                if bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
-                    if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                    }
-                }
-            } else if calleeStr == "filterIndexed" {
-                if isSequenceReceiver {
-                    resultType = makeSyntheticSequenceType(
-                        symbols: sema.symbols,
-                        types: sema.types,
-                        interner: interner,
-                        elementType: collectionElementType
-                    )
-                } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                    resultType = sema.types.make(.classType(ClassType(
-                        classSymbol: listSymbol,
-                        args: [.invariant(collectionElementType)],
-                        nullability: .nonNull
-                    )))
-                } else {
-                    resultType = receiverType
-                }
-            } else if isSequenceReceiver {
-                let inferredBodyType = inferredLambdaReturnType(
-                    argExpr: args[0].expr, ast: ast, sema: sema
-                )
-                let bodyType = calleeStr == "mapIndexedNotNull"
-                    ? sema.types.makeNonNullable(inferredBodyType)
-                    : inferredBodyType
+            if isSequenceReceiver {
                 resultType = makeSyntheticSequenceType(
                     symbols: sema.symbols,
                     types: sema.types,
                     interner: interner,
-                    elementType: bodyType
+                    elementType: collectionElementType
                 )
-            } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                let inferredBodyType = inferredLambdaReturnType(
-                    argExpr: args[0].expr, ast: ast, sema: sema
-                )
-                let bodyType = calleeStr == "mapIndexedNotNull"
-                    ? sema.types.makeNonNullable(inferredBodyType)
-                    : inferredBodyType
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(bodyType)],
-                    nullability: .nonNull
-                )))
-                if calleeStr == "mapIndexed" || calleeStr == "mapIndexedNotNull" {
-                    let didBindListSource = bindBundledListSourceFunction(
-                        typeArguments: [collectionElementType, bodyType]
-                    )
-                    let didBindIterableSource: Bool
-                    if !didBindListSource, !isArrayReceiver, !isMapReceiver {
-                        didBindIterableSource = bindBundledIterableSourceFunction(
-                            typeArguments: [collectionElementType, bodyType]
-                        )
-                    } else {
-                        didBindIterableSource = false
-                    }
-                    if didBindListSource || didBindIterableSource {
-                        if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                            sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                        }
-                    }
-                }
             } else {
-                resultType = sema.types.anyType
+                resultType = receiverType
+            }
+            if bindBundledListSourceFunction(typeArguments: [collectionElementType]),
+               let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
+                sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
             }
 
         case "sumOf", "sumBy":

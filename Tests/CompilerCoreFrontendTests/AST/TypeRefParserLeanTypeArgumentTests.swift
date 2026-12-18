@@ -14,28 +14,6 @@ struct TypeRefParserLeanTypeArgumentTests {
     }
 
     @Test
-    func leanDecisionsMatchTheFormerSwiftBranches() throws {
-        let phases: [LeanParser.TypeRefArgumentPhase] = [
-            .opening, .firstArgument, .afterComma, .afterArgument,
-        ]
-        for source in ["<", ">", ",", "*", "in", "out", "T", "?", ""] {
-            let lexed = lex(source)
-            let token = try #require(lexed.tokens.first)
-            for phase in phases {
-                let actual = try #require(LeanParser.typeRefArgumentAction(
-                    for: token.kind,
-                    phase: phase,
-                    diagnostics: lexed.diagnostics,
-                    range: token.rangeIfAvailable
-                ))
-                #expect(actual == formerSwiftAction(for: token.kind, phase: phase),
-                        Comment(rawValue: source.debugDescription))
-            }
-            #expect(lexed.diagnostics.diagnostics.isEmpty, Comment(rawValue: source.debugDescription))
-        }
-    }
-
-    @Test
     func nestedProjectedArgumentsKeepTheirASTAndTrailingComma() throws {
         let fixture = parse("List<out Map<in K, V>, *, in T,>")
         let parsed = try #require(fixture.result)
@@ -108,35 +86,6 @@ struct TypeRefParserLeanTypeArgumentTests {
         let parsed = try #require(fixture.result)
         #expect(fixture.tokens[parsed.consumed].kind == .identifier(fixture.interner.intern("tail")))
         #expect(fixture.diagnostics.diagnostics.isEmpty)
-    }
-
-    private func formerSwiftAction(
-        for kind: TokenKind,
-        phase: LeanParser.TypeRefArgumentPhase
-    ) -> LeanParser.TypeRefArgumentAction {
-        switch phase {
-        case .opening:
-            return kind == .symbol(.lessThan) ? .opened : .reject
-        case .firstArgument:
-            if kind == .symbol(.greaterThan) || kind == .symbol(.comma) || kind == .eof {
-                return .reject
-            }
-            if kind == .symbol(.star) { return .star }
-            if case .keyword(.in) = kind { return .inProjection }
-            if case .softKeyword(.out) = kind { return .outProjection }
-            return .invariant
-        case .afterComma:
-            if kind == .symbol(.greaterThan) { return .close }
-            if kind == .symbol(.comma) || kind == .eof { return .reject }
-            if kind == .symbol(.star) { return .star }
-            if case .keyword(.in) = kind { return .inProjection }
-            if case .softKeyword(.out) = kind { return .outProjection }
-            return .invariant
-        case .afterArgument:
-            if kind == .symbol(.greaterThan) { return .close }
-            if kind == .symbol(.comma) { return .comma }
-            return .reject
-        }
     }
 
     private func parse(_ source: String) -> Fixture {

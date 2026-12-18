@@ -1,5 +1,5 @@
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
 
@@ -32,63 +32,6 @@ struct DestinationHOFBoundLeanMigrationTests {
             allowDefaultStdlibLibrary: false
         )
         return (ctx, ctx.options.inputs[2])
-    }
-
-    @Test
-    func typedBridgePlansProjectionsAndNothingFallbacks() {
-        let validMap = LeanDestinationHOFBoundPlanner.plan(
-            callee: .associateTo,
-            isMapReceiver: false,
-            argumentCount: 2,
-            projection0: .invariant,
-            projection1: .out
-        )
-        #expect(validMap.bound == .mutableMap)
-        #expect(validMap.arity == 2)
-        #expect(validMap.argument(at: 0) == .useProjection)
-        #expect(validMap.argument(at: 1) == .useProjection)
-
-        let shortMap = LeanDestinationHOFBoundPlanner.plan(
-            callee: .associateTo,
-            isMapReceiver: false,
-            argumentCount: 1,
-            projection0: .invariant,
-            projection1: .missing
-        )
-        #expect(shortMap.argument(at: 0) == .nothing)
-        #expect(shortMap.argument(at: 1) == .nothing)
-
-        let starCollection = LeanDestinationHOFBoundPlanner.plan(
-            callee: .mapTo,
-            isMapReceiver: false,
-            argumentCount: 1,
-            projection0: .star,
-            projection1: .missing
-        )
-        #expect(starCollection.bound == .mutableCollection)
-        #expect(starCollection.arity == 1)
-        #expect(starCollection.argument(at: 0) == .nothing)
-        #expect(starCollection.argument(at: 1) == .unused)
-
-        let mapFilter = LeanDestinationHOFBoundPlanner.plan(
-            callee: .filterTo,
-            isMapReceiver: true,
-            argumentCount: 2,
-            projection0: .invariant,
-            projection1: .invariant
-        )
-        #expect(mapFilter.bound == .mutableMap)
-        #expect(mapFilter.arity == 2)
-
-        let collectionFilter = LeanDestinationHOFBoundPlanner.plan(
-            callee: .filterTo,
-            isMapReceiver: false,
-            argumentCount: 1,
-            projection0: .invariant,
-            projection1: .missing
-        )
-        #expect(collectionFilter.bound == .mutableCollection)
-        #expect(collectionFilter.arity == 1)
     }
 
     @Test

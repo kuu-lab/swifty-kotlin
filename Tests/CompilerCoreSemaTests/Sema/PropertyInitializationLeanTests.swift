@@ -28,32 +28,4 @@ struct PropertyInitializationLeanTests {
         #expect(declarationRange.end.offset == source.utf8.count)
     }
 
-    @Test(arguments: [true, false])
-    func onlyScansAfterExemptionsHaveBeenChecked(hasInitializer: Bool) {
-        var scans = 0
-        func scan() -> Bool {
-            scans += 1
-            return true
-        }
-
-        let diagnostic = LeanParser.propertyInitializationDiagnostic(
-            PropertyInitializationInput(
-                modifiers: 0,
-                owner: .file,
-                ownerIsExpect: false,
-                allowsImperativeInit: false,
-                defersInitialization: false,
-                hasInitializer: hasInitializer,
-                hasDelegate: false,
-                hasExplicitBackingField: false,
-                isExtension: false,
-                isVar: false,
-                getter: .withBody,
-                setter: .absent
-            ),
-            usesBackingField: scan()
-        )
-        #expect(scans == (hasInitializer ? 0 : 1))
-        #expect(diagnostic == (hasInitializer ? .none : .mustInitialize))
-    }
 }

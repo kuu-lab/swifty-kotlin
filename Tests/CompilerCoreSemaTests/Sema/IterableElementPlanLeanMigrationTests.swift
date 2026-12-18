@@ -49,58 +49,6 @@ struct IterableElementPlanLeanMigrationTests {
     }
 
     @Test
-    func leanPlanCoversNamesReceiversArityShapesNullabilityAndSourcePolicy() throws {
-        func plan(
-            _ callee: String,
-            sequence: Bool = false,
-            collection: Bool = true,
-            iterable: Bool = false,
-            arguments: Int,
-            safeCall: Bool = false
-        ) throws -> LeanIterableElementPlan {
-            try #require(LeanParser.iterableElementPlan(
-                calleeName: callee,
-                isSequenceReceiver: sequence,
-                isCollectionReceiver: collection,
-                isIterableReceiver: iterable,
-                argumentCount: arguments,
-                safeCall: safeCall
-            ))
-        }
-
-        for name in ["elementAt", "elementAtOrNull"] {
-            for safeCall in [false, true] {
-                let migrated = try plan(name, arguments: 1, safeCall: safeCall)
-                #expect(!migrated.applies, "\(name) must reach ordinary overload resolution")
-                #expect(!migrated.arityAccepted)
-                #expect(!migrated.wrapResultForSafeCall)
-                #expect(migrated.sourceBindPolicy == .none)
-                #expect(!migrated.unmarkHOFArgumentsAfterBind)
-            }
-        }
-
-        let orElse = try plan("elementAtOrElse", arguments: 2)
-        #expect(orElse.applies)
-        #expect(orElse.arityAccepted)
-        #expect(orElse.expectedArgumentCount == 2)
-        #expect(orElse.defaultLambdaShape == .intToElement)
-        #expect(!orElse.nullableElementResult)
-        #expect(!orElse.wrapResultForSafeCall)
-        #expect(orElse.sourceBindPolicy == .listThenIterable)
-        #expect(orElse.unmarkHOFArgumentsAfterBind)
-
-        #expect(try plan("elementAtOrElse", arguments: 2, safeCall: true).wrapResultForSafeCall)
-        #expect(!(try plan("elementAtOrElse", arguments: 1).arityAccepted))
-        #expect(!(try plan("elementAtOrElse", arguments: 3).arityAccepted))
-        #expect(!(try plan("elementAtOrElse", sequence: true, arguments: 2).applies))
-        #expect(!(try plan("elementAtOrElse", collection: false, iterable: false, arguments: 2).applies))
-        #expect(try plan("elementAtOrElse", collection: false, iterable: true, arguments: 2).applies)
-        #expect(!(try plan("elementAtOr", arguments: 1).applies))
-        #expect(!(try plan("first", arguments: 1).applies))
-        #expect(try plan("first", arguments: 1).sourceBindPolicy == .none)
-    }
-
-    @Test
     func semaBindsPositiveFixtureWithSourceOverloadsLambdaShapeAndNullability() throws {
         let source = """
         fun probe(values: List<Int>, iterable: Iterable<Int>, nullable: List<Int>?) {

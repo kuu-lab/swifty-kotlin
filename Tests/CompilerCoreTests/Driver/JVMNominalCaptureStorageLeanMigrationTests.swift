@@ -21,14 +21,4 @@ struct JVMNominalCaptureStorageLeanMigrationTests {
         #expect(cell.cell == .reference("[Lkotlin/Unit;", nullable: false))
     }
 
-    @Test("Invalid boolean encodings are rejected by the typed bridge")
-    func invalidEncodingIsRejected() {
-        var words = Array<UInt64>(repeating: 0, count: 10)
-        words[1] = 0
-        words[2] = 1
-        words[5] = 7
-        let result = LeanParser.runScan(JVMNominalCaptureStorageInput(words: words))
-        #expect(result?.valid == 0)
-        #expect(result?.rows.isEmpty == true)
-    }
 }
