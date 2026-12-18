@@ -190,6 +190,24 @@ struct CodegenBackendArrayForLoopIterationTests {
             expected: "0\n1\n4\n9\n100\n200\n1.5\n2.5\n1.5\n2.5\ntrue\nfalse\nx\ny\n7\n8\n1\n2\n3\n10\np\n"
         )
     }
+
+    @Test
+    func testByteArrayForLoopLowersToIndexBasedLoopNotRangeIterator() throws {
+        let source = """
+        fun main() {
+            for (b in "HI".encodeToByteArray()) {
+                println(b)
+            }
+        }
+        """
+        let ctx = try loweringContext(from: source, includeStdlib: true)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        #expect(!callees.contains(try runtimeABICallee("range_iterator")), "array for-loop must not use __kk_range_iterator, got: \(callees)")
+        #expect(!callees.contains(try runtimeABICallee("range_hasNext")), "array for-loop must not use __kk_range_hasNext, got: \(callees)")
+        #expect(!callees.contains(try runtimeABICallee("range_next")), "array for-loop must not use __kk_range_next, got: \(callees)")
+    }
 }
 
 #endif

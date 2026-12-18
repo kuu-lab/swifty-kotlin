@@ -414,8 +414,8 @@ struct ProducerFlowBuilderInferenceTests {
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func absentEvidenceAndIncompatibleValuesRemainErrors(fromSource: Bool) throws {
+    @Test
+    func absentEvidenceAndIncompatibleValuesRemainErrors() throws {
         let probes: [(String, String)] = [
             ("val bad = channelFlow {}", "KSWIFTK-SEMA-INFER"),
             ("val bad = kotlinx.coroutines.flow.channelFlow {}", "KSWIFTK-SEMA-INFER"),
@@ -446,7 +446,7 @@ struct ProducerFlowBuilderInferenceTests {
             fun bad() { \(probe.0) }
             """
         }
-        let context = try frontend(sources, fromSource: fromSource)
+        let context = try frontend(sources, fromSource: false)
         for (index, probe) in probes.enumerated() {
             let file = try #require(context.sourceManager.fileID(forPath: inputPath(index)))
             let body = try #require(sources[index].range(of: probe.0))

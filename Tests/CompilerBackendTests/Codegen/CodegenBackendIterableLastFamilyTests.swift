@@ -27,5 +27,35 @@ struct CodegenBackendIterableLastFamilyTests {
             expected: "4\n4\n2\n4\n-1\n"
         )
     }
+
+    @Test
+    func testCodegenIterableLastFamilyUsesBundledSourceCalls() throws {
+        let source = """
+        fun render(values: Iterable<Int>, element: Int): Int {
+            values.last()
+            values.last { it > 0 }
+            values.lastIndexOf(element)
+            values.lastOrNull()
+            return values.lastOrNull { it > 0 } ?: -1
+        }
+        """
+
+        try withTemporaryFile(contents: source) { path in
+            let ctx = try makeArtifactCompilationContext(
+                inputs: [path],
+                moduleName: "IterableLastFamilyKIR",
+                emit: .kirDump
+            )
+            try runToLowering(ctx)
+
+            let module = try #require(ctx.kir)
+            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+            let callees = extractCallees(from: body, interner: ctx.interner)
+            #expect(containsKotlinCallee("last", in: callees))
+            #expect(containsKotlinCallee("lastIndexOf", in: callees))
+            #expect(containsKotlinCallee("lastOrNull", in: callees))
+            #expect(!callees.contains(try runtimeABICallee("iterable_last")))
+        }
+    }
 }
 #endif

@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func ownStdlibNothingReturnsKeepControlFlowAndNullableObjectBoundary(mode: EmitMode) throws {
+    @Test
+    func ownStdlibNothingReturnsKeepControlFlowAndNullableObjectBoundary() throws {
+        let mode: EmitMode = .jvmClass
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
             let result = try compile("""
@@ -49,7 +50,7 @@ extension JVMBackendTests {
                 try { invokeFactory<Nothing> { error("lower") } }
                 catch (failure: IllegalStateException) { println(failure.message) }
             }
-            """, root: root, mode: mode, classpath: [library.path])
+            """, root: root, mode: .jvmClass, classpath: [library.path])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
             let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             let data: Data

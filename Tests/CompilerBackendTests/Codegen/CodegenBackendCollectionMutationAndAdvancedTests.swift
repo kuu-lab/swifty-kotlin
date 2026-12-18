@@ -396,7 +396,7 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
     }
 
     @Test
-    func testCodegenListAggregateHelpersUseRuntimeHelpers() throws {
+    func testCodegenListAggregatesAvoidLegacyFallbacks() throws {
         let source = """
         fun main() {
             val list = listOf(3, 1, 2)
@@ -428,7 +428,14 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
 
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+            let callees = extractCallees(from: body, interner: ctx.interner)
             try expectDeclaredRuntimeCalls(in: body, ctx: ctx)
+            for legacyCallee in [
+                (try runtimeABICallee("list_minBy")), (try runtimeABICallee("list_maxOrNull")), (try runtimeABICallee("list_minOrNull")),
+                (try runtimeABICallee("list_minOfOrNull")), (try runtimeABICallee("list_minByOrNull")),
+            ] {
+                #expect(!callees.contains(legacyCallee), "callees: \(callees.sorted())")
+            }
             for name in ["flatMap", "find", "fold", "foldIndexed", "foldRightIndexed"] {
                 try expectSourceBackedCall(name, in: ctx)
             }

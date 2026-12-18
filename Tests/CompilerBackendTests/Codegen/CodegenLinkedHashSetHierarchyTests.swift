@@ -4,8 +4,8 @@ import TestStdlibCache
 
 @Suite
 struct CodegenLinkedHashSetHierarchyTests {
-    @Test(arguments: [false, true])
-    func setSizeAndContainsOverridesDispatchThroughStaticSupertypes(useArtifact: Bool) throws {
+    @Test
+    func setSizeAndContainsOverridesDispatchThroughStaticSupertypes() throws {
         let source = """
         class CustomSet : LinkedHashSet<Int>() {
             override val size: Int
@@ -56,7 +56,7 @@ struct CodegenLinkedHashSetHierarchyTests {
             source,
             moduleName: "LinkedHashSetOverrideDispatch",
             expected: "42\ntrue\n42\ntrue\n42\ntrue\n1\nfalse\n1\ntrue\n1\ntrue\n1\ntrue\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 

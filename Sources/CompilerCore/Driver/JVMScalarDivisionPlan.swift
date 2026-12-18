@@ -93,11 +93,11 @@ extension JVMFunctionBuilder {
             receiver: JVMScalarDivisionPlan.Carrier(sourceType).rawValue,
             argument: JVMScalarDivisionPlan.Carrier(argumentType).rawValue,
             argumentCount: UInt64(args.count),
-            isSpread: argument?.isSpread == true ? 1 : 0,
+            isSpread: argument?.isSpread == true,
             label: label.rawValue,
             declaration: declaration.rawValue,
             nameCount: UInt64(name.count),
-            isKotlinPackage: name.first == knownNames.kotlin ? 1 : 0,
+            isKotlinPackage: name.first == knownNames.kotlin,
             member: member?.rawValue ?? 0,
             owner: JVMScalarDivisionPlan.Carrier(owner).rawValue
         ))

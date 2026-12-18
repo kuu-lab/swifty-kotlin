@@ -51,5 +51,33 @@ struct CodegenBackendSequenceLastIndexOfTests {
 
         try assertKotlinOutput(source, moduleName: "SequenceLastIndexOfRuntime", expected: "3\n-1\n2\n-1\n")
     }
+
+    @Test
+    func testCodegenSequenceLastIndexOfUsesRuntimeHelper() throws {
+        let source = """
+        fun render(): Int {
+            return sequenceOf(1, 2, 3, 2).lastIndexOf(2)
+        }
+        """
+
+        try withTemporaryFile(contents: source) { path in
+            let ctx = try makeArtifactCompilationContext(
+                inputs: [path],
+                moduleName: "SequenceLastIndexOfKIR",
+                emit: .kirDump
+            )
+            try runToLowering(ctx)
+
+            let module = try #require(ctx.kir)
+            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+            let callees = extractCallees(from: body, interner: ctx.interner)
+            let legacyCallee = try runtimeABICallee("sequence_lastIndexOf")
+            #expect(
+                containsKotlinCallee("lastIndexOf", in: callees) && !callees.contains(legacyCallee),
+                "Expected Sequence.lastIndexOf to resolve through the stdlib artifact, got callees: \(callees.sorted())"
+            )
+        }
+    }
+
 }
 #endif

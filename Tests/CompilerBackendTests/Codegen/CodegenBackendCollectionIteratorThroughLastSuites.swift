@@ -6,6 +6,38 @@ import Foundation
 import Testing
 
 @Suite
+struct CodegenBackendCollectionIteratorTests {
+    @Test func testCodegenCollectionIteratorDoesNotUseRangeIterator() throws {
+        let source = """
+        fun firstList(values: List<Int>): Int {
+            val iterator = values.iterator()
+            return if (iterator.hasNext()) iterator.next() else -1
+        }
+
+        fun firstSet(values: Set<Int>): Int {
+            val iterator = values.iterator()
+            return if (iterator.hasNext()) iterator.next() else -1
+        }
+
+        fun firstCollection(values: Collection<Int>): Int {
+            val iterator = values.iterator()
+            return if (iterator.hasNext()) iterator.next() else -1
+        }
+        """
+
+        let ctx = try loweringContext(from: source, moduleName: "CollectionIteratorRuntime", emit: .kirDump, includeStdlib: true)
+
+        let module = try #require(ctx.kir)
+        for functionName in ["firstList", "firstSet", "firstCollection"] {
+            let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
+            let callees = extractCallees(from: body, interner: ctx.interner)
+            #expect(!callees.contains(try runtimeABICallee("range_iterator")), "\(functionName) should not call __kk_range_iterator")
+        }
+    }
+
+}
+
+@Suite
 struct CodegenBackendCollectionLastIndexOfTests {
 
     @Test

@@ -57,7 +57,7 @@ extension JVMBackendTests {
             rejected
             rejected
 
-            """,
+            """, mode: .jvmJar,
                 classpath: runtimeJars,
                 runtimeClasspath: runtime.components(separatedBy: ":"),
                 useJarLauncher: false

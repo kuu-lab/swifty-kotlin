@@ -260,6 +260,75 @@ struct CodegenBackendInterfaceIterableForLoopTests {
     }
 
     @Test
+    func testIterableInterfaceForLoopLowersToIteratorNotRangeIntrinsics() throws {
+        let source = """
+        fun f(xs: Iterable<Int>) {
+            for (x in xs) {
+                println(x)
+            }
+        }
+
+        fun main() {
+            f(listOf(0, 2, 4))
+        }
+        """
+        let ctx = try loweringContext(from: source, includeStdlib: true)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "f", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        #expect(
+            !callees.contains(try runtimeABICallee("range_hasNext")),
+            "Iterable for-loop must not use __kk_range_hasNext, got: \(callees)"
+        )
+        #expect(
+            !callees.contains(try runtimeABICallee("range_next")),
+            "Iterable for-loop must not use __kk_range_next, got: \(callees)"
+        )
+    }
+
+    @Test
+    func testConcreteListForLoopStillUsesListIterator() throws {
+        let source = """
+        fun main() {
+            val xs = listOf(1, 2)
+            for (x in xs) {
+                println(x)
+            }
+        }
+        """
+        let ctx = try loweringContext(from: source, includeStdlib: true)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        #expect(!callees.contains(try runtimeABICallee("iterable_iterator")), "Concrete List must not use the generic Iterable bridge, got: \(callees)")
+        #expect(!callees.contains(try runtimeABICallee("iterator_hasNext")), "Concrete List must not use generic hasNext, got: \(callees)")
+        #expect(!callees.contains(try runtimeABICallee("iterator_next")), "Concrete List must not use generic next, got: \(callees)")
+        #expect(!callees.contains(try runtimeABICallee("range_iterator")), "Concrete List must not use the range iterator, got: \(callees)")
+        #expect(!callees.contains(try runtimeABICallee("range_hasNext")), "Concrete List must not use range hasNext, got: \(callees)")
+        #expect(!callees.contains(try runtimeABICallee("range_next")), "Concrete List must not use range next, got: \(callees)")
+    }
+
+    @Test
+    func testIntRangeForLoopUsesInductionVariablePath() throws {
+        let source = """
+        fun main() {
+            for (i in 0..2) {
+                println(i)
+            }
+        }
+        """
+        let ctx = try loweringContext(from: source, includeStdlib: true)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        #expect(!callees.contains(try runtimeABICallee("range_for_in_iterator")), "IntRange induction loop must not allocate a runtime iterator, got: \(callees)")
+        #expect(!callees.contains(try runtimeABICallee("range_for_in_hasNext")), "IntRange induction loop must not call hasNext, got: \(callees)")
+        #expect(!callees.contains(try runtimeABICallee("range_for_in_next")), "IntRange induction loop must not call next, got: \(callees)")
+        #expect(!callees.contains(try runtimeABICallee("range_first")), "direct IntRange induction loop should not load a range object bound, got: \(callees)")
+        #expect(!callees.contains(try runtimeABICallee("range_last")), "direct IntRange induction loop should not load a range object bound, got: \(callees)")
+    }
+
+    @Test
     func testConcreteListInterfaceSourceClassForLoopIteration() throws {
         let source = """
         class NonNativeList : List<Int> {

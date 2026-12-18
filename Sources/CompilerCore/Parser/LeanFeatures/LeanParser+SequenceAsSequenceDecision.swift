@@ -6,16 +6,8 @@ extension LeanParser {
     }()
 
     static func sequenceAsSequenceDecision(
-        flags: UInt64,
-        argumentCount: UInt8,
-        receiverStaticKind: UInt8
+        _ input: SequenceAsSequenceDecisionInput
     ) -> SequenceAsSequenceDecisionResult? {
-        sequenceAsSequenceDecisionScalarBinding?.call(
-            SequenceAsSequenceDecisionInput(
-                flags: flags,
-                argumentCount: argumentCount,
-                receiverStaticKind: receiverStaticKind
-            )
-        )
+        sequenceAsSequenceDecisionScalarBinding?.call(input)
     }
 }

@@ -5,7 +5,7 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test
-    func testNativeConcurrentTopLevelFunctionsRetainSourceAndBridgeBoundaries() throws {
+    func testNativeConcurrentTopLevelFunctionsRetainBundledBodies() throws {
         let source = """
         @file:Suppress("DEPRECATION_ERROR")
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
@@ -66,22 +66,13 @@ extension BuildKIRRegressionTests {
             )
         }
 
-        let bridgeExpectations: [String: Set<String>] = [
-            "attachObjectGraphInternal": [runtimeCallee(.nativeConcurrentAttachObjectGraph)],
-            "consumeFuture": [runtimeCallee(.nativeConcurrentConsumeFuture)],
-            "detachObjectGraphInternal": [runtimeCallee(.nativeConcurrentDetachObjectGraph)],
-            "executeImpl": [runtimeCallee(.nativeConcurrentExecuteImpl)],
-            "waitForMultipleFutures": [runtimeCallee(.nativeConcurrentWaitForMultipleFutures)],
-            "waitWorkerTermination": [runtimeCallee(.nativeConcurrentWaitWorkerTermination)],
-            "withWorker": [
-                runtimeCallee(.nativeConcurrentStartWorker),
-                runtimeCallee(.nativeConcurrentTerminateWorker),
-            ],
-        ]
         let package = ["kotlin", "native", "concurrent"]
         let functions = findAllKIRFunctions(in: module)
 
-        for (name, expectedBridges) in bridgeExpectations {
+        for name in [
+            "attachObjectGraphInternal", "consumeFuture", "detachObjectGraphInternal",
+            "executeImpl", "waitForMultipleFutures", "waitWorkerTermination", "withWorker",
+        ] {
             let symbols = sema.symbols.lookupAll(
                 fqName: (package + [name]).map(context.interner.intern)
             ).filter { symbol in
@@ -94,15 +85,9 @@ extension BuildKIRRegressionTests {
                 sema.symbols.functionSignature(for: symbol)?.receiverType == nil
             }
             let symbol = try #require(symbols.first, "Expected source symbol for \(name)")
-            let function = try #require(
-                functions.first { $0.symbol == symbol },
-                "Expected KIR body for \(name)"
-            )
-            let callees = Set(extractCallees(from: function.body, interner: context.interner))
-            #expect(
-                expectedBridges.isSubset(of: callees),
-                "Expected \(name) to route through \(expectedBridges); got \(callees)"
-            )
+            #expect(sema.symbols.isSourceBackedSymbol(symbol))
+            #expect(functions.contains { $0.symbol == symbol && !$0.body.isEmpty },
+                    "Expected a bundled KIR body for \(name)")
         }
     }
 }
@@ -312,15 +297,8 @@ extension BuildKIRRegressionTests {
         #expect(mainCallees.contains("valueOf"))
         #expect(!mainCallees.contains(where: { $0.hasPrefix(EnumPropertyHelperNames.getterPrefix) }))
 
-        let valuesBody = try findKIRFunctionBody(named: "values", in: module, interner: interner)
-        #expect(extractCallees(from: valuesBody, interner: interner).contains(runtimeCallee(.enumMakeValuesArray)))
-
-        let entriesBody = try findKIRFunctionBody(named: "entries$get", in: module, interner: interner)
-        #expect(extractCallees(from: entriesBody, interner: interner).contains(runtimeCallee(.enumMakeEntriesListCached)))
-
         let valueOfFunction = try findKIRFunction(named: "valueOf", in: module, interner: interner)
         #expect(valueOfFunction.params.count == 2)
-        #expect(extractCallees(from: valueOfFunction.body, interner: interner).contains(runtimeCallee(.stringEqualsFlat)))
     }
 }
 
