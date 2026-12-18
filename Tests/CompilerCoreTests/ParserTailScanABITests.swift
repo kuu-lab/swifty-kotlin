@@ -30,3 +30,64 @@ struct ParserTailScanABITests {
         }
     }
 }
+
+extension ParserTailScanABITests {
+    private func word(_ bits: [Int]) -> UInt64 {
+        bits.reduce(UInt64(0)) { $0 | (UInt64(1) << UInt64($1)) }
+    }
+
+    private func decision(
+        mode: UInt64,
+        token: [Int] = [],
+        next: [Int] = [],
+        state: [Int] = [],
+        oracle: [Int] = []
+    ) -> UInt8? {
+        LeanParser.tailScanDecision(TailScanInput(
+            mode: mode,
+            tokenBits: word(token),
+            nextTokenBits: word(next),
+            stateBits: word(state),
+            oracleBits: word(oracle)
+        ))?.rawValue
+    }
+
+    @Test
+    func bridgePreConsumptionActions() throws {
+        #expect(try #require(decision(mode: 0, state: [6, 16, 17], oracle: [0])) == 1)
+        #expect(try #require(decision(mode: 0, token: [0], state: [8, 16, 21, 23])) == 3)
+        #expect(try #require(decision(mode: 0, token: [5], next: [6], state: [8, 16])) == 10)
+        #expect(try #require(decision(mode: 0, token: [3], state: [8, 16])) == 2)
+        #expect(try #require(decision(mode: 0, state: [16], oracle: [4, 6])) == 1)
+        #expect(try #require(decision(mode: 0, token: [0], state: [16, 23])) == 4)
+        #expect(try #require(decision(mode: 0, token: [7], state: [3, 10, 16], oracle: [8])) == 5)
+        #expect(try #require(decision(mode: 0, token: [7], state: [0, 16])) == 6)
+        #expect(try #require(decision(mode: 0, token: [7], state: [16])) == 7)
+        #expect(try #require(decision(mode: 0)) == 8)
+    }
+
+    @Test
+    func bridgePostConsumptionNewlineActions() throws {
+        #expect(try #require(decision(mode: 1, token: [8], state: [16])) == 1)
+        #expect(try #require(decision(mode: 1, next: [10], state: [24])) == 9)
+        #expect(try #require(decision(mode: 1, next: [10], oracle: [9])) == 9)
+        #expect(try #require(decision(mode: 1, next: [10], oracle: [7, 9])) == 1)
+        #expect(try #require(decision(mode: 1, next: [10], oracle: [10])) == 9)
+        #expect(try #require(decision(mode: 1, next: [10], oracle: [11, 12])) == 9)
+        #expect(try #require(decision(mode: 1, next: [10])) == 1)
+    }
+
+    @Test
+    func bridgeDeclaredTypeColonAfterBy() throws {
+        #expect(try #require(decision(mode: 1, next: [2, 10], state: [7, 11])) == 1)
+        #expect(try #require(decision(mode: 1, next: [2, 10], state: [7, 11, 20])) == 9)
+        #expect(try #require(decision(mode: 1, next: [2, 10], state: [7])) == 9)
+    }
+
+    @Test
+    func bridgeFinalProgressFallback() throws {
+        #expect(try #require(decision(mode: 2)) == 11)
+        #expect(try #require(decision(mode: 2, state: [15])) == 0)
+        #expect(try #require(decision(mode: 2, oracle: [4])) == 0)
+    }
+}
