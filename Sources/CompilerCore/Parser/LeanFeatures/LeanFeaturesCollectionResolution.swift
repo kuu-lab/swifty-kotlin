@@ -327,9 +327,8 @@ extension LeanParser {
         ToCollectionRewritePlanScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func toCollectionRewritePlan(_ input: ToCollectionRewritePlanInput) -> UInt8? {
-        guard let result = toCollectionRewritePlanScalarBinding?.call(input) else { return nil }
-        return result.plan
+    static func toCollectionRewritePlan(_ input: ToCollectionRewritePlanInput) -> ToCollectionRewritePlanResult? {
+        toCollectionRewritePlanScalarBinding?.call(input)
     }
 }
 
@@ -785,17 +784,9 @@ extension LeanParser {
     }()
 
     static func sequenceAsSequenceDecision(
-        flags: UInt64,
-        argumentCount: UInt8,
-        receiverStaticKind: UInt8
+        _ input: SequenceAsSequenceDecisionInput
     ) -> SequenceAsSequenceDecisionResult? {
-        sequenceAsSequenceDecisionScalarBinding?.call(
-            SequenceAsSequenceDecisionInput(
-                flags: flags,
-                argumentCount: argumentCount,
-                receiverStaticKind: receiverStaticKind
-            )
-        )
+        sequenceAsSequenceDecisionScalarBinding?.call(input)
     }
 }
 
@@ -828,34 +819,25 @@ extension LeanParser {
     ) -> SequenceTerminalRewritePlan? {
         let request = SequenceTerminalRewriteInput(
             operation: operation,
-            sequenceReceiver: sequenceReceiver ? 1 : 0,
-            arrayReceiver: arrayReceiver ? 1 : 0,
-            rangeReceiver: rangeReceiver ? 1 : 0,
-            ulongRangeReceiver: ulongRangeReceiver ? 1 : 0,
-            charRangeReceiver: charRangeReceiver ? 1 : 0
+            sequenceReceiver: sequenceReceiver,
+            arrayReceiver: arrayReceiver,
+            rangeReceiver: rangeReceiver,
+            ulongRangeReceiver: ulongRangeReceiver,
+            charRangeReceiver: charRangeReceiver
         )
-        guard let result = sequenceTerminalRewriteScalarBinding?.call(request), result.plan & 0xc0 == 0,
-              let action = SequenceTerminalRewriteAction(rawValue: result.plan & 0x07)
-        else {
+        guard let result = sequenceTerminalRewriteScalarBinding?.call(request) else {
             return nil
         }
         return SequenceTerminalRewritePlan(
-            action: action,
-            tracksList: result.plan & 0x08 != 0,
-            tracksRange: result.plan & 0x10 != 0,
-            tracksCharRange: result.plan & 0x20 != 0
+            action: result.action,
+            tracksList: result.trackList,
+            tracksRange: result.trackRange,
+            tracksCharRange: result.trackCharRange
         )
     }
 }
 
-enum SequenceTerminalRewriteAction: UInt8, Equatable {
-    case none
-    case sequenceToList
-    case arrayToList
-    case rangeToList
-    case charRangeToList
-    case rangeReversed
-}
+typealias SequenceTerminalRewriteAction = LeanBindings.SequenceTerminalRewrite.Action
 
 struct SequenceTerminalRewritePlan: Equatable {
     let action: SequenceTerminalRewriteAction

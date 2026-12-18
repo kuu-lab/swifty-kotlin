@@ -233,11 +233,7 @@ extension LeanParser {
 // MARK: - PropertyFieldTarget
 
 extension LeanParser {
-    enum PropertyFieldTargetPlan: UInt8 {
-        case reject = 0
-        case allow = 1
-        case inspectAccessors = 2
-    }
+    typealias PropertyFieldTargetPlan = LeanBindings.PropertyFieldTarget.Plan
 
     private static let propertyFieldTargetBinding = PropertyFieldTargetScalar(resolve: resolveFeatureSymbol)
 
@@ -246,9 +242,7 @@ extension LeanParser {
         diagnostics: DiagnosticEngine,
         at range: SourceRange
     ) -> PropertyFieldTargetPlan? {
-        guard let tag = propertyFieldTargetBinding?.call(input)?.plan,
-              let plan = PropertyFieldTargetPlan(rawValue: tag)
-        else {
+        guard let plan = propertyFieldTargetBinding?.call(input)?.plan else {
             reportUnavailable(diagnostics, at: range)
             return nil
         }
@@ -395,17 +389,17 @@ extension LeanParser {
         diagnostics: DiagnosticEngine
     ) -> Bool {
         let input = MemberPropertyRecheckInput(
-            hasGetter: property.getter == nil ? 0 : 1,
-            hasInitializer: property.initializer == nil ? 0 : 1,
-            hasDelegate: property.delegateExpression == nil ? 0 : 1,
-            hasBackingField: property.explicitBackingField == nil ? 0 : 1,
-            hasNestedClasses: hasNestedClasses ? 1 : 0
+            hasGetter: property.getter != nil,
+            hasInitializer: property.initializer != nil,
+            hasDelegate: property.delegateExpression != nil,
+            hasBackingField: property.explicitBackingField != nil,
+            hasNestedClasses: hasNestedClasses
         )
         guard let result = memberPropertyRecheckBinding?.call(input) else {
             reportUnavailable(diagnostics, at: property.range)
             return false
         }
-        return result.recheck == 1
+        return result.recheck
     }
 }
 
@@ -873,11 +867,11 @@ extension LeanParser {
     }()
 
     static func propertyReferenceGetterRoute(
-        cachedVirtualThunk: UInt8,
-        virtualGetterAvailable: UInt8,
-        sourceGetterAvailable: UInt8,
-        externalGetterAvailable: UInt8
-    ) -> UInt8? {
+        cachedVirtualThunk: Bool,
+        virtualGetterAvailable: Bool,
+        sourceGetterAvailable: Bool,
+        externalGetterAvailable: Bool
+    ) -> LeanBindings.PropertyReferenceGetterRoute? {
         propertyReferenceGetterRouteScalar?.call(
             PropertyReferenceGetterRouteInput(
                 cachedVirtualThunk: cachedVirtualThunk,
@@ -885,7 +879,7 @@ extension LeanParser {
                 sourceGetterAvailable: sourceGetterAvailable,
                 externalGetterAvailable: externalGetterAvailable
             )
-        )?.tag
+        )?.route
     }
 }
 
@@ -898,10 +892,10 @@ extension LeanParser {
 
     static func propertyReferenceInterfaceRegistration(
         methodKind: UInt8,
-        setterAvailable: UInt8,
-        implementationReturnsString: UInt8,
-        interfaceSignatureAvailable: UInt8
-    ) -> UInt8? {
+        setterAvailable: Bool,
+        implementationReturnsString: Bool,
+        interfaceSignatureAvailable: Bool
+    ) -> LeanBindings.PropertyReferenceInterfaceRegistration.Route? {
         propertyReferenceInterfaceRegistrationScalar?.call(
             PropertyReferenceInterfaceRegistrationInput(
                 methodKind: methodKind,
@@ -909,6 +903,6 @@ extension LeanParser {
                 implementationReturnsString: implementationReturnsString,
                 interfaceSignatureAvailable: interfaceSignatureAvailable
             )
-        )?.tag
+        )?.route
     }
 }

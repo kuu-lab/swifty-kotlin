@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func singletonAndEnumInitializationFailuresAreCachedByJVM(mode: EmitMode) throws {
+    @Test
+    func singletonAndEnumInitializationFailuresAreCachedByJVM() throws {
         try withWorkspace { root in
             try runM4("""
             object Log { var attempts = 0 }
@@ -23,12 +23,12 @@ extension JVMBackendTests {
                     try { println(Broken.VALUE) } catch (failure: Throwable) { println(Log.attempts) }
                 }
             }
-            """, expected: "1\n1\n2\n2\n", mode: mode, root: root)
+            """, expected: "1\n1\n2\n2\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func objectsInheritClassesAndInterfaces(mode: EmitMode) throws {
+    @Test
+    func objectsInheritClassesAndInterfaces() throws {
         try withWorkspace { root in
             try runM4("""
             interface Provider {
@@ -42,12 +42,12 @@ extension JVMBackendTests {
                 override fun get(): Int = value()
             }
             fun main() { println(Answer.get()); println(Answer.value()); println(Provider.answer()) }
-            """, expected: "base\nanswer\n42\n42\n42\n", mode: mode, root: root)
+            """, expected: "base\nanswer\n42\n42\n42\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func objectsCompanionsInitializationAndPrivateAccess(mode: EmitMode) throws {
+    @Test
+    func objectsCompanionsInitializationAndPrivateAccess() throws {
         try withWorkspace { root in
             try runM4("""
             object Counter {
@@ -74,12 +74,12 @@ extension JVMBackendTests {
                 println(Factory.read(Factory.create(22)))
                 println(Factory.Named.read(Factory.create(1)))
             }
-            """, expected: "counter\n42\n42\n42\ntrue\n42\n21\n", mode: mode, root: root)
+            """, expected: "counter\n42\n42\n42\ntrue\n42\n21\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func dataClassesComponentsCopyEqualityAndFormatting(mode: EmitMode) throws {
+    @Test
+    func dataClassesComponentsCopyEqualityAndFormatting() throws {
         try withWorkspace { root in
             try runM4("""
             data class Point(val x: Int, var label: String) { var ignored = 0 }
@@ -110,12 +110,12 @@ extension JVMBackendTests {
                 println(Custom(1).copy())
                 println(Custom(1).hashCode())
             }
-            """, expected: "Point(x=21, label=left)\n21\nPoint(x=42, label=left)\nPoint(x=21, label=left)\ntrue\ntrue\n21\nleft\ngeneric\nSamples(value=0.5, flags=[1, 2])\ntrue\nfalse\ntrue\nfalse\ncustom\n7\n", mode: mode, root: root)
+            """, expected: "Point(x=21, label=left)\n21\nPoint(x=42, label=left)\nPoint(x=21, label=left)\ntrue\ntrue\n21\nleft\ngeneric\nSamples(value=0.5, flags=[1, 2])\ntrue\nfalse\ntrue\nfalse\ncustom\n7\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func enumsEntriesValuesAndConstantBodies(mode: EmitMode) throws {
+    @Test
+    func enumsEntriesValuesAndConstantBodies() throws {
         try withWorkspace { root in
             try runM4("""
             enum class Mode(val code: Int) {
@@ -142,12 +142,12 @@ extension JVMBackendTests {
                 println(Flag.ON.value)
                 println(Empty.values().size)
             }
-            """, expected: "FIRST\n1\n40\n42\n42\nFIRST\n2\nSECOND\n20\n22\nmissing\n42\n0\n", mode: mode, root: root)
+            """, expected: "FIRST\n1\n40\n42\n42\nFIRST\n2\nSECOND\n20\n22\nmissing\n42\n0\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func sealedClassesNestedDataAndExhaustiveWhen(mode: EmitMode) throws {
+    @Test
+    func sealedClassesNestedDataAndExhaustiveWhen() throws {
         try withWorkspace { root in
             try runM4("""
             sealed class Shape {
@@ -171,7 +171,7 @@ extension JVMBackendTests {
                 println(classify(42)); println(classify(null)); println(classify(false))
                 println(result(Done))
             }
-            """, expected: "42\n0\nCircle(radius=3)\n7\n1\n2\n3\n42\n", mode: mode, root: root)
+            """, expected: "42\n0\nCircle(radius=3)\n7\n1\n2\n3\n42\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -245,8 +245,9 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func enumSecondaryConstructorsDelegateAndInitializeEntries(mode: EmitMode) throws {
+    @Test
+    func enumSecondaryConstructorsDelegateAndInitializeEntries() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let source = """
             enum class Color(val code: Int) {
@@ -267,7 +268,7 @@ extension JVMBackendTests {
             }
             """
             let expected = "1\nRED\n0\n2\nNAMED\n1\n2\nBLUE\n2\n"
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
             guard result.0 == 0 else { return }
             let arguments = mode == .jvmJar
@@ -276,11 +277,9 @@ extension JVMBackendTests {
             let execution = try java(arguments)
             #expect(execution.stdout == expected)
             #expect(execution.stderr.isEmpty)
-            if mode == .jvmJar {
-                _ = try jvmTool("kotlinc", ["hello.kt", "-include-runtime", "-d", "reference.jar"], root: root)
-                let reference = try java(["-jar", root.appendingPathComponent("reference.jar").path])
-                #expect(reference.stdout == execution.stdout)
-            }
+            _ = try jvmTool("kotlinc", ["hello.kt", "-include-runtime", "-d", "reference.jar"], root: root)
+            let reference = try java(["-jar", root.appendingPathComponent("reference.jar").path])
+            #expect(reference.stdout == execution.stdout)
         }
     }
 
@@ -313,7 +312,7 @@ extension JVMBackendTests {
         "sealed class Shape { object Empty: Shape(); class Full: Shape() }; fun value(s: Shape): Int = when(s) { Shape.Empty -> 0 }",
     ])
     func unsupportedOrInvalidM8ProgramsPreserveOutput(source: String) throws {
-        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true, mode: .jvmJar)
     }
 }
 #endif

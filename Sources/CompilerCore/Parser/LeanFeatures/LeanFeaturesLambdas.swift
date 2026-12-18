@@ -957,11 +957,11 @@ extension LeanParser {
 
     static func builderReceiverSessionIsOpen(finalized: Bool, classTypeParameterCount: Int? = nil) -> Bool {
         let input = BuilderReceiverSessionInput(
-            finalized: finalized ? 1 : 0,
-            memberExtension: classTypeParameterCount == nil ? 0 : 1,
+            finalized: finalized,
+            memberExtension: classTypeParameterCount != nil,
             classParameters: UInt64(clamping: classTypeParameterCount ?? 0)
         )
-        return requireLeanResult(builderReceiverSessionBinding?.call(input)).isOpen == 1
+        return requireLeanResult(builderReceiverSessionBinding?.call(input)).isOpen
     }
 
     static func builderReceiverReferencesSession(

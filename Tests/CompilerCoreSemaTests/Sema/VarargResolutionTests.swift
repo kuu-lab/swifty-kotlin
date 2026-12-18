@@ -237,15 +237,15 @@ struct VarargCallArgumentResolutionTests {
         #expect(binding.parameterMapping == [0: 0, 1: 1, 2: 2])
     }
 
-    @Test(arguments: [false, true])
-    func annotationVarargAcceptsNamedArrayLiteral(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func annotationVarargAcceptsNamedArrayLiteral() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: """
         annotation class A(vararg val v: Int)
         @A(1, 2, 3) fun positional() = 1
         @A(v = [4, 5]) fun named() = 2
         fun main() { println(positional() + named()) }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: useLibrary)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)

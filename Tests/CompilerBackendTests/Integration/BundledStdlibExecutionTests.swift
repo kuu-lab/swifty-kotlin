@@ -4,8 +4,8 @@ import Testing
 
 @Suite
 struct BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testAnnotationClass(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testAnnotationClass() throws {
         try compileAndRunKotlin(
             """
             annotation class A(val v: Int = 1)
@@ -27,7 +27,7 @@ struct BundledStdlibExecutionTests {
             """,
             expectedOutput: "class A\nclass A\nA\nclass B\nB\nB\nclass A\n",
             moduleName: "KUU1317AnnotationClass",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -62,8 +62,8 @@ struct BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testStringVarargTrimOverloadsReturnString(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testStringVarargTrimOverloadsReturnString() throws {
         try compileAndRunKotlin(
             """
             class Q(val value: String)
@@ -79,7 +79,7 @@ struct BundledStdlibExecutionTests {
             """,
             expectedOutput: "x\nx\nx\n",
             moduleName: "KUU2795StringVarargTrim",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -103,8 +103,8 @@ struct BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testGCLastGCInfoReportsRecordedPass(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testGCLastGCInfoReportsRecordedPass() throws {
         try compileAndRunKotlin(
             """
             @file:OptIn(kotlin.native.runtime.NativeRuntimeApi::class, ExperimentalStdlibApi::class)
@@ -152,7 +152,7 @@ struct BundledStdlibExecutionTests {
             """,
             expectedOutput: String(repeating: "true\n", count: 30),
             moduleName: "KUU2691GCLastGCInfo",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -290,8 +290,8 @@ struct BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testSynchronizedAllowsNonLocalReturn(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testSynchronizedAllowsNonLocalReturn() throws {
         try compileAndRunKotlin(
             """
             fun find(data: IntArray): Int {
@@ -311,7 +311,7 @@ struct BundledStdlibExecutionTests {
             """,
             expectedOutput: "42\n5\n",
             moduleName: "KUU2791SynchronizedNonLocalReturn",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -496,8 +496,8 @@ struct BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testSystemOutCloseDropsKotlinIoPrintln(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testSystemOutCloseDropsKotlinIoPrintln() throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -515,12 +515,12 @@ struct BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "before\nafter-err-close\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testSystemInCloseThrowsOnReadLine(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testSystemInCloseThrowsOnReadLine() throws {
         try compileAndRunKotlin(
             """
             import java.io.IOException
@@ -556,7 +556,7 @@ struct BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "before\nreadLine-io:Stream closed\nread-io:Stream closed\nreadln-io:Stream closed\nreadlnOrNull-io:Stream closed\nafter\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

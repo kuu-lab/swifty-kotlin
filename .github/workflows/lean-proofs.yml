@@ -15,11 +15,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-lean
       - name: Setup Lean parser cache
+        id: lean-cache
         uses: ./.github/actions/setup-lean-cache
         with:
           save: "false"
-          use-restore-keys: "false"
+          use-restore-keys: "true"
+      # Prefix matches can contain bindings generated from an older checkout.
+      # Regenerate them before Lake verifies the current source tree.
+      - name: Refresh generated Lean bindings on cache miss
+        if: steps.lean-cache.outputs.cache-hit != 'true'
+        run: bash Scripts/build_lean.sh --generate-bindings
       - name: Generate Swift enum codes
+        if: steps.lean-cache.outputs.cache-hit == 'true'
         run: bash Scripts/build_lean.sh --generate-enum-codes
       - name: Build Lean proof modules
         working-directory: Sources/LeanParser

@@ -1056,7 +1056,7 @@ extension LeanParser {
     }
 
     static func virtualDispatchUsesVtable(_ input: VirtualDispatchVtableInput) -> Bool {
-        requireLeanResult(virtualDispatchVtableBinding?.call(input)).useVtable != 0
+        requireLeanResult(virtualDispatchVtableBinding?.call(input)).useVtable
     }
 
     static func virtualDispatchItable(_ input: VirtualDispatchItableInput) -> VirtualDispatchItableRoute {

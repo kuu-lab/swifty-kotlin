@@ -3,26 +3,21 @@ import ParserProofs.PropertyReferenceGetterRoute
 namespace ParserProofs.Runtime.PropertyReferenceGetterRoute
 
 structure Input where
-  cachedVirtualThunk : UInt8
-  virtualGetterAvailable : UInt8
-  sourceGetterAvailable : UInt8
-  externalGetterAvailable : UInt8
+  cachedVirtualThunk : Bool
+  virtualGetterAvailable : Bool
+  sourceGetterAvailable : Bool
+  externalGetterAvailable : Bool
 
 structure Result where
-  tag : UInt8
+  route : ParserProofs.PropertyReferenceGetterRoute
 
 -- @describe scalar
 def run (input : Input) : Result :=
-  let route := ParserProofs.selectPropertyReferenceGetter {
-    cachedVirtualThunk := input.cachedVirtualThunk
-    virtualGetterAvailable := input.virtualGetterAvailable
-    sourceGetterAvailable := input.sourceGetterAvailable
-    externalGetterAvailable := input.externalGetterAvailable
-  }
-  match route with
-  | .virtualThunk => ⟨0⟩
-  | .sourceGetter => ⟨1⟩
-  | .externalGetter => ⟨2⟩
-  | .missing => ⟨3⟩
+  ⟨ParserProofs.selectPropertyReferenceGetter {
+    cachedVirtualThunk := if input.cachedVirtualThunk then 1 else 0
+    virtualGetterAvailable := if input.virtualGetterAvailable then 1 else 0
+    sourceGetterAvailable := if input.sourceGetterAvailable then 1 else 0
+    externalGetterAvailable := if input.externalGetterAvailable then 1 else 0
+  }⟩
 
 end ParserProofs.Runtime.PropertyReferenceGetterRoute

@@ -950,12 +950,12 @@ structure Input where
   oracleBits : UInt64
 
 structure Result where
-  encoded : UInt64
+  action : PTSAction
 
--- @describe word ParserProofs.Runtime.TailScan.run
+-- @describe scalar ParserProofs.Runtime.TailScan.run
 def run (input : Input) : Result :=
   let decoded := ptsDecodeInput input.tokenBits.toNat input.nextTokenBits.toNat input.stateBits.toNat input.oracleBits.toNat
-  ⟨UInt64.ofNat (ptsEncodeAction (ptsDecision input.mode.toNat decoded))⟩
+  ⟨ptsDecision input.mode.toNat decoded⟩
 
 end ParserProofs.Runtime.TailScan
 

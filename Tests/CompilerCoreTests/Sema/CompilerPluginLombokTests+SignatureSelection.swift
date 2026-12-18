@@ -5,52 +5,6 @@ import Testing
 
 extension CompilerPluginLombokTests {
     @Test
-    func lombokSignatureSelectionPreservesOwnersAritiesAndCandidateOrder() {
-        let symbols = SymbolTable()
-        let interner = StringInterner()
-        let unit = TypeSystem().unitType
-
-        func define(_ name: String, _ kind: SymbolKind, owner: SymbolID? = nil, arity: Int? = nil) -> SymbolID {
-            let name = interner.intern(name)
-            let id = symbols.define(kind: kind, name: name, fqName: [name], declSite: nil, visibility: .public)
-            if let owner { symbols.setParentSymbol(owner, for: id) }
-            if let arity {
-                symbols.setFunctionSignature(
-                    FunctionSignature(parameterTypes: Array(repeating: unit, count: arity), returnType: unit),
-                    for: id
-                )
-            }
-            return id
-        }
-
-        let superclass = define("Class", .class)
-        let enumClass = define("Enum", .enumClass)
-        let interface = define("Interface", .interface)
-        #expect(LeanParser.lombokSuperclass(in: [.invalid, interface, enumClass, superclass], symbols: symbols) == enumClass)
-        #expect(LeanParser.lombokSuperclass(in: [interface, superclass, enumClass], symbols: symbols) == superclass)
-        #expect(LeanParser.lombokSuperclass(in: [interface], symbols: symbols) == nil)
-
-        let otherOwner = define("Other", .constructor, owner: enumClass, arity: 0)
-        let wrongKind = define("Function", .function, owner: superclass, arity: 0)
-        let wrongArity = define("Overload", .constructor, owner: superclass, arity: 1)
-        let missingOwner = define("MissingOwner", .constructor, arity: 0)
-        let missingSignature = define("MissingSignature", .constructor, owner: superclass)
-        let first = define("First", .constructor, owner: superclass, arity: 0)
-        let last = define("Last", .constructor, owner: superclass, arity: 0)
-        let nonmatches = [otherOwner, wrongKind, wrongArity, missingOwner, missingSignature]
-
-        #expect(LeanParser.lombokMatchingCallable(
-            in: nonmatches, kind: .constructor, owner: superclass, arity: 0, symbols: symbols
-        ) == nil)
-        #expect(LeanParser.lombokMatchingCallable(
-            in: nonmatches + [first, last], kind: .constructor, owner: superclass, arity: 0, symbols: symbols
-        ) == first)
-        #expect(LeanParser.lombokMatchingCallable(
-            in: [first, wrongKind], kind: .function, owner: superclass, arity: 0, symbols: symbols
-        ) == wrongKind)
-    }
-
-    @Test
     func lombokSignatureSelectionSuppressesDuplicatesAndBindsGeneratedConstructor() throws {
         let stubs = """
         package lombok

@@ -22,7 +22,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let jar = root.appendingPathComponent("hello.jar")
-            try assertJVMOutputInWorkspace(source, root: root, expected: "o\nk\n", includeJVMRuntime: true)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "o\nk\n", mode: .jvmJar, includeJVMRuntime: true)
 
             let inspector = root.appendingPathComponent("InspectReceiver.java")
             try """

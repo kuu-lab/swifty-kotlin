@@ -1054,13 +1054,13 @@ extension LeanParser {
         for function: FunDecl, hasDirectAssignment: Bool
     ) -> Bool {
         let input = JVMInlineBodyHeaderInput(
-            isInline: function.isInline ? 1 : 0,
-            hasAnnotations: function.annotations.isEmpty ? 0 : 1,
-            hasContextReceivers: function.contextReceivers.isEmpty ? 0 : 1,
-            hasDefaultArgument: function.valueParams.contains { $0.defaultValue != nil } ? 1 : 0,
-            hasDirectAssignment: hasDirectAssignment ? 1 : 0
+            isInline: function.isInline,
+            hasAnnotations: !function.annotations.isEmpty,
+            hasContextReceivers: !function.contextReceivers.isEmpty,
+            hasDefaultArgument: function.valueParams.contains { $0.defaultValue != nil },
+            hasDirectAssignment: hasDirectAssignment
         )
-        return requireLeanResult(bindings?.scalars.jVMInlineBodyHeader.call(input)).eligible == 1
+        return requireLeanResult(bindings?.scalars.jVMInlineBodyHeader.call(input)).eligible
     }
 
     static func canDeferJVMInlineBody(
@@ -1232,7 +1232,7 @@ extension LeanParser {
         guard let layout = jvmStaticWrapperLayoutBinding?.call(JvmStaticWrapperLayoutInput(
             parameterCount: UInt64(parameterCount),
             valueParameterCount: UInt64(valueParameterCount),
-            returnsUnit: returnsUnit ? 1 : 0
+            returnsUnit: returnsUnit
         )) else {
             preconditionFailure("Lean @JvmStatic wrapper layout is unavailable")
         }
@@ -1249,13 +1249,13 @@ extension LeanParser {
         hasQualifiedSuperType: Bool
     ) -> JvmStaticCallPlanResult {
         guard let plan = jvmStaticCallPlanBinding?.call(JvmStaticCallPlanInput(
-            isVirtual: isVirtual ? 1 : 0,
-            dropsReceiver: dropsReceiver ? 1 : 0,
-            hasArguments: hasArguments ? 1 : 0,
-            canThrow: canThrow ? 1 : 0,
-            hasThrownResult: hasThrownResult ? 1 : 0,
-            isSuperCall: isSuperCall ? 1 : 0,
-            hasQualifiedSuperType: hasQualifiedSuperType ? 1 : 0
+            isVirtual: isVirtual,
+            dropsReceiver: dropsReceiver,
+            hasArguments: hasArguments,
+            canThrow: canThrow,
+            hasThrownResult: hasThrownResult,
+            isSuperCall: isSuperCall,
+            hasQualifiedSuperType: hasQualifiedSuperType
         )) else {
             preconditionFailure("Lean @JvmStatic call plan is unavailable")
         }

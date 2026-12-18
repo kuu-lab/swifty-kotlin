@@ -938,21 +938,6 @@ extension KotlinParser {
         LeanParser.offsetPastTypeArguments(self, from: offset)
     }
 
-    private enum TailScanAction: UInt64 {
-        case none = 0
-        case breakLoop = 1
-        case stopUnexpectedBy = 2
-        case consumeFunctionAnnotation = 3
-        case consumeGenericAnnotation = 4
-        case consumeDelegateBrace = 5
-        case parseInnerBlock = 6
-        case parseOuterBlock = 7
-        case consumeToken = 8
-        case continueLoop = 9
-        case returnImmediately = 10
-        case forceConsume = 11
-    }
-
     private func tailScanSetBit(_ bit: Int, when value: Bool, into bits: inout UInt64) {
         if value { bits |= UInt64(1) << UInt64(bit) }
     }
@@ -1100,21 +1085,19 @@ extension KotlinParser {
                 expectsTypeName: expectsTypeName,
                 canStartTypeName: canStartTypeName
             )
-            let input: [UInt64] = [
-                0,
-                tailScanTokenBits(token),
-                tailScanTokenBits(stream.peek(1)),
-                state,
-                oracle
-            ]
-            let action: TailScanAction
-            if let encoded = LeanParser.tailScanDecision(input),
-               let decoded = TailScanAction(rawValue: encoded)
-            {
+            let input = TailScanInput(
+                mode: 0,
+                tokenBits: tailScanTokenBits(token),
+                nextTokenBits: tailScanTokenBits(stream.peek(1)),
+                stateBits: state,
+                oracleBits: oracle
+            )
+            let action: LeanBindings.PTSAction
+            if let decoded = LeanParser.tailScanDecision(input) {
                 action = decoded
             } else {
                 reportUnavailableLeanParser()
-                action = .breakLoop
+                action = .break
             }
 
             if stopsAtFunctionDelegation, atTopLevel, !sawAssignment, action != .consumeFunctionAnnotation {
@@ -1126,7 +1109,7 @@ extension KotlinParser {
 
             var consumeNormally = false
             switch action {
-            case .breakLoop:
+            case .break:
                 break tailLoop
             case .returnImmediately:
                 return
@@ -1172,7 +1155,7 @@ extension KotlinParser {
                     continue tailLoop
                 }
                 break tailLoop
-            case .consumeToken, .continueLoop, .forceConsume, .none:
+            case .consumeToken, .continue, .forceConsume, .none:
                 consumeNormally = true
             }
 
@@ -1237,23 +1220,21 @@ extension KotlinParser {
                     atTopLevel: atTopLevel,
                     postConsumeStillGrouped: stillGrouped
                 )
-                let postInput: [UInt64] = [
-                    1,
-                    tailScanTokenBits(consumedToken),
-                    tailScanTokenBits(stream.peek()),
-                    postState,
-                    postOracle
-                ]
-                let postAction: TailScanAction
-                if let encoded = LeanParser.tailScanDecision(postInput),
-                   let decoded = TailScanAction(rawValue: encoded)
-                {
+                let postInput = TailScanInput(
+                    mode: 1,
+                    tokenBits: tailScanTokenBits(consumedToken),
+                    nextTokenBits: tailScanTokenBits(stream.peek()),
+                    stateBits: postState,
+                    oracleBits: postOracle
+                )
+                let postAction: LeanBindings.PTSAction
+                if let decoded = LeanParser.tailScanDecision(postInput) {
                     postAction = decoded
                 } else {
                     reportUnavailableLeanParser()
-                    postAction = .breakLoop
+                    postAction = .break
                 }
-                if postAction == .breakLoop {
+                if postAction == .break {
                     break tailLoop
                 }
             }
@@ -1263,17 +1244,15 @@ extension KotlinParser {
         let finalStops = shouldStopStatementBefore(stream.peek(), inBlock: inBlock)
         tailScanSetBit(4, when: finalStops, into: &finalOracle)
         let finalState = packedState(atTopLevel: false)
-        let finalInput: [UInt64] = [
-            2,
-            tailScanTokenBits(stream.peek()),
-            tailScanTokenBits(stream.peek(1)),
-            finalState,
-            finalOracle
-        ]
+        let finalInput = TailScanInput(
+            mode: 2,
+            tokenBits: tailScanTokenBits(stream.peek()),
+            nextTokenBits: tailScanTokenBits(stream.peek(1)),
+            stateBits: finalState,
+            oracleBits: finalOracle
+        )
         let forceConsume: Bool
-        if let encoded = LeanParser.tailScanDecision(finalInput),
-           let decoded = TailScanAction(rawValue: encoded)
-        {
+        if let decoded = LeanParser.tailScanDecision(finalInput) {
             forceConsume = decoded == .forceConsume
         } else {
             reportUnavailableLeanParser()

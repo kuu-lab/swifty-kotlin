@@ -1171,8 +1171,8 @@ extension LeanParser {
 
     static func allowsWhenSiblingRetry(hasExpectedType: Bool) -> Bool {
         requireLeanResult(whenSiblingRetryGate?.call(WhenSiblingRetryGateInput(
-            hasExpectedType: hasExpectedType ? 1 : 0
-        ))).willPlan != 0
+            hasExpectedType: hasExpectedType
+        ))).willPlan
     }
 
     static func planWhenSiblingRetry(
@@ -1197,14 +1197,14 @@ extension LeanParser {
 
     static func whenSiblingExpectation(siblingCount: Int, includesCurrent: Bool) -> WhenSiblingExpectation {
         let result = requireLeanResult(whenSiblingRetryExpectation?.call(WhenSiblingRetryExpectationInput(
-            siblingCount: UInt64(siblingCount), includesCurrent: includesCurrent ? 1 : 0
+            siblingCount: UInt64(siblingCount), includesCurrent: includesCurrent
         )))
         return requireLeanResult(WhenSiblingExpectation(rawValue: result.source))
     }
 
     static func whenSiblingAttempts(wasError: Bool, conforms: Bool, hasErrors: Bool) -> WhenSiblingAttempts {
         let result = requireLeanResult(whenSiblingRetryAttempts?.call(WhenSiblingRetryAttemptsInput(
-            wasError: wasError ? 1 : 0, conforms: conforms ? 1 : 0, hasErrors: hasErrors ? 1 : 0
+            wasError: wasError, conforms: conforms, hasErrors: hasErrors
         )))
         return requireLeanResult(WhenSiblingAttempts(rawValue: result.candidates))
     }
@@ -1213,9 +1213,9 @@ extension LeanParser {
         adopted: Bool, hasErrors: Bool, isNothing: Bool
     ) -> (restoreErrors: Bool, addSibling: Bool) {
         let result = requireLeanResult(whenSiblingRetryFinish?.call(WhenSiblingRetryFinishInput(
-            adopted: adopted ? 1 : 0, hasErrors: hasErrors ? 1 : 0, isNothing: isNothing ? 1 : 0
+            adopted: adopted, hasErrors: hasErrors, isNothing: isNothing
         )))
-        return (result.restoreErrors != 0, result.addSibling != 0)
+        return (result.restoreErrors, result.addSibling)
     }
 }
 
