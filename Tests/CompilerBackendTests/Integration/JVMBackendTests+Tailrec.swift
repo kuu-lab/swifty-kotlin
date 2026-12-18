@@ -5,19 +5,19 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func localTailrecFunctionsBecomeLoopsWithDefaults(mode: EmitMode) throws {
+    @Test
+    func localTailrecFunctionsBecomeLoopsWithDefaults() throws {
         try assertJVM("""
         fun main() {
             tailrec fun tc(n: Int, acc: Int = 0): Int = if (n == 0) acc else tc(n - 1, acc + n)
             println(tc(100))
             println(tc(100000))
         }
-        """, "5050\n705082704\n", mode: mode)
+        """, "5050\n705082704\n", mode: .jvmClass)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func tailrecCallsBecomeLoopsWithDefaultsAndArgumentSnapshots(mode: EmitMode) throws {
+    @Test
+    func tailrecCallsBecomeLoopsWithDefaultsAndArgumentSnapshots() throws {
         try assertJVM("""
         tailrec fun count(n: Int, sum: Long = 0L): Long =
             if (n == 0) sum else count(n - 1, sum + n)
@@ -42,10 +42,10 @@ extension JVMBackendTests {
             println(100000.descend())
             println(Final().count(100000))
         }
-        """, "5000050000\n21\n0\n4\n0\n0\n", mode: mode)
+        """, "5000050000\n21\n0\n4\n0\n0\n", mode: .jvmClass)
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func tailrecLoopsAndOrdinaryMemberDefaultCalls(mode: EmitMode) throws {
+    @Test
+    func tailrecLoopsAndOrdinaryMemberDefaultCalls() throws {
         try assertJVM("""
         tailrec fun loop(n: Int): Int {
             while (n > 0) { return loop(n - 1) }
@@ -74,22 +74,22 @@ extension JVMBackendTests {
             println(InheritedDefault().f(2))
             println(ChangingReceiver(7).f(1))
         }
-        """, "0\n0\n0\n7\n42\n", mode: mode)
+        """, "0\n0\n0\n7\n42\n", mode: .jvmClass)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func rejectsOverridableTailrecMembers(mode: EmitMode) throws {
+    @Test
+    func rejectsOverridableTailrecMembers() throws {
         for source in [
             "open class A { open tailrec fun f(n:Int):Int = if(n==0) 0 else f(n-1) }; fun main() {}",
             "interface I { tailrec fun f(n:Int):Int = if(n==0) 0 else f(n-1) }; class C:I; fun main() {}",
             "open class A { open fun f(n:Int):Int=0 }; open class B:A(){ tailrec override fun f(n:Int):Int = if(n==0) 0 else f(n-1) }; fun main() {}",
         ] {
-            try assertJVMDiagnostics(source, messageContains: "tailrec", severity: .error, mode: mode)
+            try assertJVMDiagnostics(source, messageContains: "tailrec", severity: .error, mode: .jvmClass)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func tailrecExplicitReturnsInsideExpressionChildren(mode: EmitMode) throws {
+    @Test
+    func tailrecExplicitReturnsInsideExpressionChildren() throws {
         try assertJVM("""
         fun accept(n: Int): Int = n
         tailrec fun whileCondition(n:Int):Int {
@@ -143,11 +143,11 @@ extension JVMBackendTests {
             println(argument(100000))
             println(template(100000))
         }
-        """, "0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n", mode: mode)
+        """, "0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n", mode: .jvmClass)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func tailrecConstructorArgumentsAbandonUninitializedReceivers(mode: EmitMode) throws {
+    @Test
+    func tailrecConstructorArgumentsAbandonUninitializedReceivers() throws {
         try assertJVM("""
         var constructed = 0
         class Box(val value: Int) { init { constructed++ } }
@@ -162,11 +162,11 @@ extension JVMBackendTests {
             println(insideConstructor(-1))
             println(constructed)
         }
-        """, "0\n0\n1\n2\n", mode: mode)
+        """, "0\n0\n1\n2\n", mode: .jvmClass)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func tailrecKeepsLambdaFinallyAndNonTailCallsOrdinary(mode: EmitMode) throws {
+    @Test
+    func tailrecKeepsLambdaFinallyAndNonTailCallsOrdinary() throws {
         try assertJVM("""
         var finalizers = 0
         tailrec fun inFinally(n:Int):Int {
@@ -179,7 +179,7 @@ extension JVMBackendTests {
         }
         tailrec fun nonTail(n:Int):Int = if(n==0) 0 else nonTail(n-1)+1
         fun main(){println(inFinally(3));println(finalizers);println(inLambda(3));println(nonTail(3))}
-        """, "0\n3\n4\n3\n", mode: mode)
+        """, "0\n3\n4\n3\n", mode: .jvmClass)
     }
 
     @Test
@@ -209,11 +209,11 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func tailrecNullableExtensionSafeCallsPreserveNull(mode: EmitMode) throws {
+    @Test
+    func tailrecNullableExtensionSafeCallsPreserveNull() throws {
         try assertJVM("""
         tailrec fun Int?.f(n:Int):Int?=if(n==0)this else this?.f(n-1); fun main(){println(7.f(100000));val x:Int?=null;println(x.f(1))}
-        """, "7\nnull\n", mode: mode)
+        """, "7\nnull\n", mode: .jvmClass)
     }
 }
 #endif

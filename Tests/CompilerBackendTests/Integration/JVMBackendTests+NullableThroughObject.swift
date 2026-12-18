@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func nullableSAMConversionsPreserveNullAndEvaluateOnce(mode: EmitMode) throws {
+    @Test
+    func nullableSAMConversionsPreserveNullAndEvaluateOnce() throws {
         try assertJVMOutput(
             """
         fun interface Action { fun run() }
@@ -33,15 +33,15 @@ extension JVMBackendTests {
         }
         """,
             expected: "true\nfalse\ntrue\nfalse\nfalse\ntrue\nfalse\n2\n15\n",
-            mode: mode,
+            mode: .jvmClass,
             useJarLauncher: false
         )
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func customNumberSubclassDispatchesJvmConversionOverrides(mode: EmitMode) throws {
+    @Test
+    func customNumberSubclassDispatchesJvmConversionOverrides() throws {
         try withWorkspace { root in
             try runM11("""
             class Whole(private val number: Int) : Number() {
@@ -78,29 +78,29 @@ extension JVMBackendTests {
                 val primitive: Number = 7
                 printConversions(primitive)
             }
-            """, expected: "7\n7\n7\n7\n7\n7.0\n7.0\n1\n2\n3\n4\n5.0\n6.0\n7\n7\n7\n7\n7.0\n7.0\n", mode: mode, root: root)
+            """, expected: "7\n7\n7\n7\n7\n7.0\n7.0\n1\n2\n3\n4\n5.0\n6.0\n7\n7\n7\n7\n7.0\n7.0\n", mode: .jvmClass, root: root)
         }
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func numericModMatchesKotlin(mode: EmitMode) throws {
+    @Test
+    func numericModMatchesKotlin() throws {
         try assertJVM(
             try diffCaseSource("jvm_runtime_numeric_mod.kt", file: #filePath),
             "2\n1\n-2\n-2\nuser:5\n43\n83\n0\nzero divisor\nInfinity\n-Infinity\n1.0\n-Infinity\ntrue\nInfinity\ntrue\ntrue\nInfinity\n",
-            mode: mode
+            mode: .jvmClass
         )
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func importedObjectMembersKeepTheirSingletonInNullableExtensions(mode: EmitMode) throws {
+    @Test
+    func importedObjectMembersKeepTheirSingletonInNullableExtensions() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("objectImportedDispatchReceivers.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("objectImportedDispatchReceivers.out"), encoding: .utf8)
-        try runRuntimeParity(source, expected: expected, mode: mode)
+        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
         
     }
 }

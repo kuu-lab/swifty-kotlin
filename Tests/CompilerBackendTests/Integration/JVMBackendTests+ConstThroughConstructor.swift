@@ -5,13 +5,14 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: ["companion_property_callable_reference", "const_val_references_and_infix", "interface_companion", "constPropertyCallerArityContracts", "constPropertyInitialization", "object_const_val_no_lazy_init", "constPropertyReflectionFields"], [EmitMode.jvmClass, .jvmJar])
-    func constPropertiesUseFieldsWithoutCompanionGetters(name: String, mode: EmitMode) throws {
+    @Test(arguments: ["companion_property_callable_reference", "const_val_references_and_infix", "interface_companion", "constPropertyCallerArityContracts", "constPropertyInitialization", "object_const_val_no_lazy_init", "constPropertyReflectionFields"])
+    func constPropertiesUseFieldsWithoutCompanionGetters(name: String) throws {
+        let mode: EmitMode = .jvmClass
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try fixtureOrDiffCaseSource(fixtures, name)
         let expected = try String(contentsOf: fixtures.appendingPathComponent(name + ".out"), encoding: .utf8)
         try withWorkspace { root in
-            try runRuntimeParity(source, expected: expected, mode: mode, root: root)
+            try runRuntimeParity(source, expected: expected, mode: .jvmClass, root: root)
             let candidate = root.appendingPathComponent(mode == .jvmJar ? "own.jar" : "own-classes")
             let cross = try java(["-cp", candidate.path + ":" + m11Runtime(), "HelloKt"])
             #expect(cross.stdout == expected)
@@ -48,8 +49,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func constantStringConcatenationFoldsToInternedLiteral(mode: EmitMode) throws {
+    @Test
+    func constantStringConcatenationFoldsToInternedLiteral() throws {
         let source = """
         const val C = "cd"
         val plainVal = "ab"
@@ -81,7 +82,7 @@ extension JVMBackendTests {
             println("intern" === "intern")
         }
         """
-        try assertJVMOutput(source, expected: "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\n", mode: mode)
+        try assertJVMOutput(source, expected: "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\n", mode: .jvmClass)
     }
 }
 

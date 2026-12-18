@@ -13,7 +13,7 @@ extension JVMBackendTests {
                 public static <T> T same(T value) { return value; }
             }
             """.write(to: root.appendingPathComponent("Tools.java"), atomically: true, encoding: .utf8)
-            let classes = root.appendingPathComponent("classes").path
+            let classes = root.appendingPathComponent("dependencies").path
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Tools.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
             try assertJVMOutputInWorkspace(
@@ -49,7 +49,7 @@ extension JVMBackendTests {
                 public static <T> T copy(Class<T> token) { return null; }
             }
             """.write(to: root.appendingPathComponent("Tools.java"), atomically: true, encoding: .utf8)
-            let classes = root.appendingPathComponent("classes").path
+            let classes = root.appendingPathComponent("dependencies").path
             let result = try jvmTool("javac", ["--release", "8", "-d", classes, "Tools.java"], root: root)
             try #require(result.exitCode == 0, "\(result.stderr)")
             try assertJVMOutputInWorkspace(

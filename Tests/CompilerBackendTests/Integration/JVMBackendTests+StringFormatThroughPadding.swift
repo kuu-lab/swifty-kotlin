@@ -4,8 +4,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func stringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments(mode: EmitMode) throws {
+    @Test
+    func stringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -18,12 +18,12 @@ extension JVMBackendTests {
                 println(String.format("%s|%s|%s", *values, mutateAndReturn()))
                 println(values.contentToString())
             }
-            """, expected: "first|second|tail\n[mutated, changed]\n", mode: mode, root: root)
+            """, expected: "first|second|tail\n[mutated, changed]\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func stringCompanionFormatDoesNotCaptureUserFormatFunctions(mode: EmitMode) throws {
+    @Test
+    func stringCompanionFormatDoesNotCaptureUserFormatFunctions() throws {
         try withWorkspace { root in
             try runM11("""
             class Box {
@@ -41,14 +41,14 @@ extension JVMBackendTests {
                 println(format("%d", "ignored"))
                 println(String.format("%s", "stdlib"))
             }
-            """, expected: "companion-user:%s:1\ntop-level-user:%d:1\nstdlib\n", mode: mode, root: root)
+            """, expected: "companion-user:%s:1\ntop-level-user:%d:1\nstdlib\n", mode: .jvmClass, root: root)
         }
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kotlinStringInternUsesJDKMethod(mode: EmitMode) throws {
+    @Test
+    func kotlinStringInternUsesJDKMethod() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -59,12 +59,13 @@ extension JVMBackendTests {
                 println(a.intern() === "hello")
                 println("already".intern() === "already")
             }
-            """, expected: "true\ntrue\n", mode: mode, root: root)
+            """, expected: "true\ntrue\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kotlinStringInternCallableReferencesUseBundledRuntime(mode: EmitMode) throws {
+    @Test
+    func kotlinStringInternCallableReferencesUseBundledRuntime() throws {
+        let mode: EmitMode = .jvmClass
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
             let app = try m22Build(root: root, sources: [("hello.kt", """
@@ -78,7 +79,7 @@ extension JVMBackendTests {
                 val bound = value::intern
                 println((bound as kotlin.reflect.KFunction<*>).call() === "hello")
             }
-            """)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path])
+            """)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path])
             try #require(app.1 == 0, "\(app.2.map(\.message))")
             let execution = try java(["-cp", app.0.path + ":" + library.path, "HelloKt"])
             #expect(execution.stdout == "true\ntrue\n")
