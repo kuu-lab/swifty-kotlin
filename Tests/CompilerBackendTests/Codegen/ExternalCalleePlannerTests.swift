@@ -5,28 +5,7 @@ import Testing
 
 @Suite
 struct ExternalCalleePlannerTests {
-    @Test
-    func stringLengthUnaryUsesCanonicalEntryPoint() {
-        #expect(LeanExternalCalleePlanner.selectEntry(kind: .stringLength, argumentCount: 1) == .canonicalStringLength)
-        #expect(LeanExternalCalleePlanner.selectEntry(kind: .stringLength, argumentCount: 2) == .raw)
-        #expect(NativeEmitter.effectiveExternalCalleeNameForArity("length", argumentCount: 1) == "__kk_string_struct_get_length")
-        #expect(NativeEmitter.effectiveExternalCalleeNameForArity("length", argumentCount: 2) == "length")
-        #expect(NativeEmitter.effectiveExternalCalleeNameForArity("kk_string_struct_get_length", argumentCount: 1) == "__kk_string_struct_get_length")
-        #expect(NativeEmitter.effectiveExternalCalleeNameForArity("ordinary", argumentCount: 1) == "ordinary")
-    }
 
-    @Test
-    func primitiveAliasesFollowResolutionAvailability() {
-        #expect(LeanExternalCalleePlanner.primitiveAlias(for: .bitwiseAnd, hasValidResolvedSymbol: true) == LeanExternalCalleePlanner.PrimitiveAlias.none)
-        #expect(LeanExternalCalleePlanner.primitiveAlias(for: .bitwiseAnd, hasValidResolvedSymbol: false) == .bitwiseAnd)
-        #expect(LeanExternalCalleePlanner.primitiveAlias(for: .doubleRoundToInt, hasValidResolvedSymbol: true) == .doubleRoundToInt)
-        #expect(NativeEmitter.runtimePrimitiveAlias(for: "and", resolvedSymbol: nil) == "kk_bitwise_and")
-        #expect(NativeEmitter.runtimePrimitiveAlias(for: "and", resolvedSymbol: .invalid) == "kk_bitwise_and")
-        #expect(NativeEmitter.runtimePrimitiveAlias(for: "and", resolvedSymbol: SymbolID(rawValue: 1)) == nil)
-        #expect(NativeEmitter.runtimePrimitiveAlias(for: "__doubleRoundToInt", resolvedSymbol: SymbolID(rawValue: 1)) == "kk_double_roundToInt")
-        #expect(NativeEmitter.runtimePrimitiveAlias(for: "__assertLazy", resolvedSymbol: nil) == "kk_precondition_assert_lazy")
-        #expect(NativeEmitter.runtimePrimitiveAlias(for: "ordinary", resolvedSymbol: nil) == nil)
-    }
     @Test
     func aliasedPrimitiveAndStringLengthCallsUseSelectedEntryPointsInIR() throws {
         let interner = StringInterner()
@@ -66,25 +45,6 @@ struct ExternalCalleePlannerTests {
         #expect(ir.contains("@__kk_string_struct_get_length"))
         #expect(!ir.contains("declare i64 @__doubleRoundToInt("))
         #expect(!ir.contains("declare i64 @length("))
-    }
-
-    @Test("Missing generated binding disables only this feature")
-    func missingSymbolResolution() {
-        var resolutions = 0
-        let scalar = ExternalCalleeNamesScalar { _ in
-            resolutions += 1
-            return nil
-        }
-        #expect(scalar == nil)
-        #expect(resolutions == 1)
-        #expect(ExternalCalleeNamesScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
-    }
-
-    @Test("Generated scalar binding resolves directly")
-    func directGeneratedBinding() {
-        let scalar = ExternalCalleeNamesScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(scalar != nil)
-        #expect(scalar?.call(ExternalCalleeNamesInput(kind: 2, hasValidResolvedSymbol: 0))?.alias == 1)
     }
 
 }

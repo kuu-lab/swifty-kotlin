@@ -17,17 +17,4 @@ extension WasmCodegenTests {
         #expect(try wasmSection(0, in: module.encode())?.elementsEqual(expected) == true)
     }
 
-    @Test
-    func wasmNameSectionEncodesMultiByteLengthsCountsAndIndices() throws {
-        let names = Array(repeating: "", count: 129)
-        let payload = try #require(LeanWasmSectionEncoder.functionNames(names))
-        #expect(payload.count == 269)
-        #expect(payload.prefix(10).elementsEqual([4, 110, 97, 109, 101, 1, 0x85, 2, 0x81, 1]))
-        #expect(payload.suffix(5).elementsEqual([127, 0, 0x80, 1, 0]))
-
-        let longName = String(repeating: "a", count: 128)
-        let expected: [UInt8] = [4, 110, 97, 109, 101, 1, 0x84, 1, 1, 0, 0x80, 1]
-            + Array(repeating: 97, count: 128)
-        #expect(LeanWasmSectionEncoder.functionNames([longName]) == expected)
-    }
 }

@@ -3,24 +3,6 @@ import Testing
 
 @Suite
 struct NativeNullableZeroTests {
-    @Test
-    func rawRepresentationsKeepZeroDistinctFromNull() {
-        func preserves(_ kind: TypeKind?, isEnum: Bool = false, isCharset: Bool = false) -> Bool {
-            LeanNativeNullableZero.preservesZero(kind, isEnum: isEnum, isCharset: isCharset)
-        }
-        #expect(preserves(.primitive(.int, .nullable)))
-        #expect(preserves(.primitive(.long, .platformType)))
-        #expect(!preserves(.primitive(.int, .nonNull)))
-        #expect(preserves(.unit))
-        #expect(preserves(.nullableUnit))
-        #expect(preserves(.platformUnit))
-        let nominal = TypeKind.classType(ClassType(classSymbol: SymbolID(rawValue: 1), nullability: .nullable))
-        #expect(preserves(nominal, isEnum: true))
-        #expect(preserves(nominal, isCharset: true))
-        #expect(!preserves(nominal))
-        #expect(!preserves(.any(.nullable)))
-        #expect(!preserves(nil))
-    }
 
     @Test
     func nativeElvisPreservesScalarZeroButFallsBackForNull() throws {

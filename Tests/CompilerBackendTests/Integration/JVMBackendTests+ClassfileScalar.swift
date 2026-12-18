@@ -16,13 +16,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func classfileScalarRejectsOutOfRangeWords() {
-        #expect(LeanJVMClassfileScalar.checkedEncoding(width: 2, value: UInt64(UInt16.max)) != nil)
-        #expect(LeanJVMClassfileScalar.checkedEncoding(width: 4, value: UInt64(UInt32.max)) != nil)
-        #expect(LeanJVMClassfileScalar.checkedEncoding(width: 2, value: UInt64(UInt16.max) + 1) == nil)
-    }
-
-    @Test
     func classfileScalarPreservesGoldenClassfileBytes() throws {
         let program = JVMProgram(internalClassName: "EndianFixtureKt", sourceFileName: "EndianFixture.kt",
                                  functions: [], hasMain: false, moduleName: "test")

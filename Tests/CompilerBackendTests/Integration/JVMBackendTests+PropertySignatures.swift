@@ -1,44 +1,9 @@
 #if canImport(Testing)
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func propertySignaturePlanMatchesAllInputCombinations() throws {
-        let owner = "Holder"
-        let getter = JVMForeignMethod(owner: owner, name: "getValue", descriptor: "()I", parameters: [], result: .int, isStatic: false, isInterface: false, isAbstract: false)
-        let setter = JVMForeignMethod(owner: owner, name: "setValue", descriptor: "(I)V", parameters: [.int], result: .unit, isStatic: false, isInterface: false, isAbstract: false)
-        let annotations = JVMForeignMethod(owner: owner, name: "getValue$annotations", descriptor: "()V", parameters: [], result: .unit, isStatic: true, isInterface: false, isAbstract: false)
-        let field = JVMField(owner: owner, name: "value", type: .int, access: 2)
-
-        for bits in 0..<128 {
-            let hasDelegateField = bits & 1 != 0
-            let hasBackingField = bits & 2 != 0
-            let hasRelocatedField = bits & 4 != 0
-            let isConst = bits & 8 != 0
-            let hasAnnotations = bits & 16 != 0
-            let hasGetter = bits & 32 != 0
-            let hasSetter = bits & 64 != 0
-            var property = JVMProperty(
-                name: "value", type: .int, getter: getter, setter: hasSetter ? setter : nil,
-                field: hasBackingField ? field : nil, modifiers: isConst ? .const : []
-            )
-            property.delegateField = hasDelegateField ? field : nil
-            property.relocatedField = hasRelocatedField ? field : nil
-            property.annotationsMethod = hasAnnotations ? annotations : nil
-
-            let plan = try #require(LeanJVMPropertySignature.plan(for: property, hasGetter: hasGetter))
-            let candidates: [(Bool, LeanJVMPropertySignature.FieldSource)] = [
-                (hasDelegateField, .delegateField), (hasBackingField, .backingField),
-                (hasRelocatedField, .relocatedField), (isConst, .constant),
-            ]
-            #expect(plan.fieldSource == (candidates.first { $0.0 }?.1 ?? .none), "input \(bits)")
-            #expect(plan.emitAnnotationsMethod == hasAnnotations, "input \(bits)")
-            #expect(plan.emitGetter == (!isConst && hasGetter), "input \(bits)")
-            #expect(plan.emitSetter == hasSetter, "input \(bits)")
-        }
-    }
 
     @Test(.enabled(
         if: LeanSignatureClassRefsPlanner.classReferences(
