@@ -974,11 +974,11 @@ enum LeanParser {
     private static let jvmTailrecDefaultsScalarBinding = JVMTailrecDefaultsScalar(resolve: resolveFeatureSymbol)
 
     static func isJVMTailrecCandidate(_ input: JVMTailrecCandidateInput) -> Bool {
-        requireLeanResult(jvmTailrecCandidateScalarBinding?.call(input)).eligible != 0
+        requireLeanResult(jvmTailrecCandidateScalarBinding?.call(input)).eligible
     }
 
     static func allowsJVMTailrecDefaults(_ input: JVMTailrecDefaultsInput) -> Bool {
-        requireLeanResult(jvmTailrecDefaultsScalarBinding?.call(input)).eligible != 0
+        requireLeanResult(jvmTailrecDefaultsScalarBinding?.call(input)).eligible
     }
 
     private static let jvmNumericConversionScalarBinding: JVMNumericConversionScalar? = {
@@ -1015,13 +1015,13 @@ enum LeanParser {
         thisReceiverAvailable: Bool
     ) -> UInt8? {
         jvmImplicitReceiverSelectionScalarBinding?.call(JVMImplicitReceiverSelectionInput(
-            localShadow: localShadow ? 1 : 0,
-            specialJavaClass: specialJavaClass ? 1 : 0,
-            specialReceiverAvailable: specialReceiverAvailable ? 1 : 0,
-            memberNameMatches: memberNameMatches ? 1 : 0,
-            contextualReceiverAvailable: contextualReceiverAvailable ? 1 : 0,
-            extensionReceiverAvailable: extensionReceiverAvailable ? 1 : 0,
-            thisReceiverAvailable: thisReceiverAvailable ? 1 : 0
+            localShadow: localShadow,
+            specialJavaClass: specialJavaClass,
+            specialReceiverAvailable: specialReceiverAvailable,
+            memberNameMatches: memberNameMatches,
+            contextualReceiverAvailable: contextualReceiverAvailable,
+            extensionReceiverAvailable: extensionReceiverAvailable,
+            thisReceiverAvailable: thisReceiverAvailable
         ))?.decision
     }
 
@@ -1037,11 +1037,11 @@ enum LeanParser {
         jvmImplicitPropertyActionScalarBinding?.call(JVMImplicitPropertyActionInput(
             propertyTag: propertyTag,
             javaClassDeclaration: javaClassDeclaration,
-            receiverIsText: receiverIsText ? 1 : 0,
-            receiverIsChar: receiverIsChar ? 1 : 0,
-            receiverIsArray: receiverIsArray ? 1 : 0,
-            receiverIsMap: receiverIsMap ? 1 : 0,
-            receiverIsCollection: receiverIsCollection ? 1 : 0
+            receiverIsText: receiverIsText,
+            receiverIsChar: receiverIsChar,
+            receiverIsArray: receiverIsArray,
+            receiverIsMap: receiverIsMap,
+            receiverIsCollection: receiverIsCollection
         ))?.decision
     }
 

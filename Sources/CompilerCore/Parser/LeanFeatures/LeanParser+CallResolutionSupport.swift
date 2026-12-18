@@ -1002,13 +1002,13 @@ extension LeanParser {
     }()
 
     static func safeMemberCallStrategy(
-        lateinitForm: UInt8, scopeFunction: UInt8, noArgs: UInt8, constCallee: UInt8, receiverNonNullable: UInt8
-    ) -> UInt8? {
+        lateinitForm: Bool, scopeFunction: Bool, noArgs: Bool, constCallee: Bool, receiverNonNullable: Bool
+    ) -> LeanBindings.SafeCallStrategy? {
         safeMemberCallScalarBinding?.call(
             SafeMemberCallInput(
                 lateinitForm: lateinitForm, scopeFunction: scopeFunction, noArgs: noArgs,
                 constCallee: constCallee, receiverNonNullable: receiverNonNullable
             )
-        )?.tag
+        )?.strategy
     }
 }

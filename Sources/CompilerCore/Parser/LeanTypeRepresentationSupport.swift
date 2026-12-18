@@ -40,12 +40,12 @@ public enum LeanBoxingDecisionPlanner {
         boxedReturnType: (TypeID, TypeID) -> TypeID?
     ) -> Bool {
         let shapeInput = FunctionValueBoxShapeInput(
-            boxIsSuspend: box.isSuspend ? 1 : 0,
-            expectedIsSuspend: expected.isSuspend ? 1 : 0,
+            boxIsSuspend: box.isSuspend,
+            expectedIsSuspend: expected.isSuspend,
             boxContextCount: UInt64(box.contextReceivers.count),
             expectedContextCount: UInt64(expected.contextReceivers.count),
-            boxHasReceiver: box.receiver == nil ? 0 : 1,
-            expectedHasReceiver: expected.receiver == nil ? 0 : 1,
+            boxHasReceiver: box.receiver != nil,
+            expectedHasReceiver: expected.receiver != nil,
             boxParameterCount: UInt64(box.params.count),
             expectedParameterCount: UInt64(expected.params.count)
         )
@@ -54,28 +54,28 @@ public enum LeanBoxingDecisionPlanner {
         else {
             preconditionFailure("Lean function value box ABI shape decision failed")
         }
-        guard shape.compatible != 0 else { return false }
+        guard shape.compatible else { return false }
 
         let boxParameters = box.contextReceivers + (box.receiver.map { [$0] } ?? []) + box.params
         let expectedParameters = expected.contextReceivers + (expected.receiver.map { [$0] } ?? []) + expected.params
         for (boxParameter, expectedParameter) in zip(boxParameters, expectedParameters) {
             let input = FunctionValueBoxParameterInput(
-                expectedIsErased: isErasedParameter(expectedParameter) ? 1 : 0,
+                expectedIsErased: isErasedParameter(expectedParameter),
                 boxTypeID: UInt32(bitPattern: boxParameter.rawValue),
                 expectedTypeID: UInt32(bitPattern: expectedParameter.rawValue)
             )
             guard let parameter = scalars.functionValueBoxParameter.call(input) else {
                 preconditionFailure("Lean function value box ABI parameter decision failed")
             }
-            guard parameter.compatible != 0 else { return false }
+            guard parameter.compatible else { return false }
         }
 
-        let input = FunctionValueBoxReturnInput(boxIsNonNullValue: isNonNullValueReturn(box.returnType) ? 1 : 0)
+        let input = FunctionValueBoxReturnInput(boxIsNonNullValue: isNonNullValueReturn(box.returnType))
         guard let result = scalars.functionValueBoxReturn.call(input) else {
             preconditionFailure("Lean function value box ABI return decision failed")
         }
-        let compatibleWithoutBox = result.compatibleWithoutBox != 0
-        let compatibleWithBox = result.compatibleWithBox != 0
+        let compatibleWithoutBox = result.compatibleWithoutBox
+        let compatibleWithBox = result.compatibleWithBox
         guard compatibleWithoutBox != compatibleWithBox else { return compatibleWithoutBox }
         return boxedReturnType(box.returnType, expected.returnType) == nil ? compatibleWithoutBox : compatibleWithBox
     }
