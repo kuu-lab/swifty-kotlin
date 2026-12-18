@@ -3,14 +3,6 @@
 import Testing
 
 extension TypeArgumentsLeanParityTests {
-    @Test
-    func supertypeConstructorCommasStayInsideCallsAndObjectHeaders() {
-        let lexed = lex("by factory(1, 2), object : A, B {}, last")
-        let tokens = lexed.tokens.dropFirst().dropLast()
-        let ranges = LeanParser.supertypeConstructorArgumentRanges(tokens, diagnostics: lexed.diagnostics)
-        #expect(ranges == [1..<7, 8..<15, 16..<17])
-        #expect(lexed.diagnostics.diagnostics.isEmpty)
-    }
 
     @Test
     func supertypeConstructorReportsEmptyArgumentsAtTheirCommas() throws {

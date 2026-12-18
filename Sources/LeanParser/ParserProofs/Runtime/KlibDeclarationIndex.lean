@@ -1,5 +1,5 @@
 import Std.Data.HashSet
-import ParserProofs.Runtime.KlibChunkInt32
+import ParserProofs.Runtime.KlibChunkToId
 
 namespace ParserProofs.Runtime.KlibDeclarationIndex
 

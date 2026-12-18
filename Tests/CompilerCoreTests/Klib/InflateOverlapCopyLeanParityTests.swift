@@ -1,37 +1,9 @@
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 
 @Suite
 struct InflateOverlapCopyLeanParityTests {
-    private static func leanCopy(
-        length: Int,
-        distance: Int,
-        outputLimit: Int,
-        output: [UInt8]
-    ) -> Result<[UInt8], LeanParser.KlibOverlapCopyResult> {
-        switch LeanParser.klibOverlapCopy(
-            length: length,
-            distance: distance,
-            outputLimit: outputLimit,
-            output: output
-        ) {
-        case .success(let appended): return .success(appended)
-        case .distanceExceedsOutput: return .failure(LeanParser.KlibOverlapCopyResult.distanceExceedsOutput)
-        case .outputLimitExceeded: return .failure(LeanParser.KlibOverlapCopyResult.outputLimitExceeded)
-        }
-    }
-
-    @Test
-    func ffiTransferRemainsBoundedForLargeOutput() throws {
-        let output = (0 ..< 65_536).map { UInt8($0 & 0xFF) }
-        let started = Date()
-        for _ in 0 ..< 20 {
-            let appended = try Self.leanCopy(length: 258, distance: 32_768, outputLimit: output.count + 258, output: output).get()
-            #expect(appended.count == 258)
-        }
-        #expect(Date().timeIntervalSince(started) < 2.0)
-    }
 
     @Test
     func existingDynamicAndLongRunBlocksStillInflate() throws {

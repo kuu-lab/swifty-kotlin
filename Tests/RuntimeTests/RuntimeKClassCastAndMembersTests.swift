@@ -3,7 +3,8 @@ import Testing
 
 private let reflectedArrayInitializer: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, index, thrown in
     thrown?.pointee = 0
-    return index + 1
+    // Reflective array construction passes the index through an erased Any slot.
+    return kk_unbox_int(index) + 1
 }
 
 // MARK: - STDLIB-REFLECT-ABI-002 / ABI-003 Tests

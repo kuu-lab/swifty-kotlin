@@ -1,8 +1,10 @@
 #if canImport(Testing)
+import Foundation
 @testable import CompilerCore
 import Testing
 
 struct KotlinMetadataD1DecodeLeanMigrationTests {
+
     @Test
     func stringArrayBoundariesDoNotAffectPackedDecode() {
         let units: [UInt16] = [0xFFFF, 2, 3, 4, 5, 6, 7, 8, 9]

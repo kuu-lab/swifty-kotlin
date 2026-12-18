@@ -543,13 +543,16 @@ extension LeanParser {
         UnsafeMutableRawPointer, EmitProjectedReceiverVariance
     ) -> Void
 
-    static func projectedReceiverVariancePolicy() -> ProjectedReceiverVariancePolicy? {
-        guard let load = featureSymbol(
-            "kswiftk_lean_parser_projected_receiver_variance",
-            as: LoadProjectedReceiverVariance.self
-        ) else {
-            return nil
-        }
+    private static let projectedReceiverVarianceEntry = featureSymbol(
+        "kswiftk_lean_parser_projected_receiver_variance",
+        as: LoadProjectedReceiverVariance.self
+    )
+
+    // Like bindings, both caches are process-lifetime. In particular a failed
+    // lookup or a malformed policy remains unavailable, and the borrowed C
+    // string is copied and decoded before the callback returns.
+    private static let cachedProjectedReceiverVariance: ProjectedReceiverVariancePolicy? = {
+        guard let load = projectedReceiverVarianceEntry else { return nil }
         var policy: ProjectedReceiverVariancePolicy?
         withUnsafeMutablePointer(to: &policy) { state in
             load(state) { state, rules in
@@ -558,6 +561,10 @@ extension LeanParser {
             }
         }
         return policy
+    }()
+
+    static func projectedReceiverVariancePolicy() -> ProjectedReceiverVariancePolicy? {
+        cachedProjectedReceiverVariance
     }
 }
 

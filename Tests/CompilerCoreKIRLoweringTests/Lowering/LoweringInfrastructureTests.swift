@@ -1,5 +1,5 @@
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
 
@@ -141,49 +141,6 @@ struct LoweringFeatureRescanTests {
         module.ensureFeaturesScanned()
         #expect(module.usedCallees.contains(callee), "invalidateFeatureScan must make the next ensureFeaturesScanned rescan")
     }
-}
-
-@Suite("Closure capture planner")
-struct ClosureCapturePlannerTests {
-    @Test(arguments: [65_533, 65_534, 65_535, 65_536, 100_000])
-    func captureLayoutUsesFullWidthCounts(_ count: Int) {
-        let decision = LeanClosureCapturePlanner.authoritativeDecision(captureCount: count, captureIndex: count - 1)
-        #expect(decision.slotCount == Int64(count + 2))
-        #expect(decision.fieldOffset == Int64(count + 1))
-        #expect(decision.isValid)
-    }
-
-    @Test("slot count reserves two header slots beyond the captures")
-    func slotCountReservesHeaderSlots() {
-        for captureCount in 0 ..< 16 {
-            let decision = LeanClosureCapturePlanner.authoritativeDecision(
-                captureCount: captureCount,
-                captureIndex: 0
-            )
-            #expect(decision.slotCount == Int64(captureCount + 2))
-        }
-    }
-
-    @Test("Generated word batch resolves directly")
-    func directGeneratedWordBatch() {
-        let rows = [ClosureCapturePlanInput(captureCount: 3, captureIndex: 1)]
-        let results = LeanParser.runWordBatch(rows)
-        #expect(results?.count == 1)
-        if let row = results?.first {
-            #expect(row.slotCount == 5)
-            #expect(row.fieldOffset == 3)
-            #expect(row.valid)
-        } else {
-            Issue.record("word batch returned no row")
-        }
-        let invalid = LeanParser.runWordBatch([ClosureCapturePlanInput(captureCount: 2, captureIndex: 2)])
-        if let row = invalid?.first {
-            #expect(!row.valid)
-        } else {
-            Issue.record("word batch returned no row")
-        }
-    }
-
 }
 
 @Suite

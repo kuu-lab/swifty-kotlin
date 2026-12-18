@@ -1,4 +1,4 @@
-import ParserProofs.FlowCollectRouting
+import ParserProofs.FlowArgumentToCollect
 
 namespace ParserProofs.Runtime.FlowCollectRouting
 
