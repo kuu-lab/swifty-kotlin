@@ -143,8 +143,12 @@ let package = Package(
             ]
         ),
         .target(
+            name: "CompilerSyntaxModel",
+            swiftSettings: compilerCoreSwiftSettings
+        ),
+        .target(
             name: "CompilerCore",
-            dependencies: ["RuntimeABI", "SHA256Support"],
+            dependencies: ["CompilerSyntaxModel", "RuntimeABI", "SHA256Support"],
             resources: [
                 .copy("Stdlib"),
                 .copy("LeanParserResources"),
