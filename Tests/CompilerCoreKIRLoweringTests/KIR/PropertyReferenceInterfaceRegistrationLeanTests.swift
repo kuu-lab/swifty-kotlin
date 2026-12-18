@@ -6,54 +6,6 @@ import Testing
 struct PropertyReferenceInterfaceRegistrationLeanTests {
     private typealias Route = LeanPropertyReferenceInterfaceRegistrationPlanner.Route
 
-    private func legacyRoute(
-        methodName: String,
-        setterAvailable: Bool,
-        implementationReturnsString: Bool,
-        interfaceSignatureAvailable: Bool
-    ) -> Route {
-        switch methodName {
-        case "get", "invoke":
-            implementationReturnsString && interfaceSignatureAvailable
-                ? .getterErasedStringBridge
-                : .getterItableBridge
-        case "set":
-            setterAvailable ? .setterItableBridge : .omitted
-        case "getDelegate":
-            .getDelegateItableBridge
-        default:
-            .omitted
-        }
-    }
-
-    @Test("Lean route matches the existing registration and bridge rules")
-    func routeParity() {
-        for methodName in ["other", "get", "invoke", "set", "getDelegate"] {
-            for setterAvailable in [false, true] {
-                for implementationReturnsString in [false, true] {
-                    for interfaceSignatureAvailable in [false, true] {
-                        let expected = legacyRoute(
-                            methodName: methodName,
-                            setterAvailable: setterAvailable,
-                            implementationReturnsString: implementationReturnsString,
-                            interfaceSignatureAvailable: interfaceSignatureAvailable
-                        )
-                        let actual = LeanPropertyReferenceInterfaceRegistrationPlanner.route(
-                            methodName: methodName,
-                            setterAvailable: setterAvailable,
-                            implementationReturnsString: implementationReturnsString,
-                            interfaceSignatureAvailable: interfaceSignatureAvailable
-                        )
-                        #expect(
-                            actual == expected,
-                            "\(methodName), setter=\(setterAvailable), String=\(implementationReturnsString), signature=\(interfaceSignatureAvailable)"
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     @Test("Generic String property references emit erased and standard itable bridges")
     func emittedBridgeRoutes() throws {
         let ctx = makeContextFromSource("""

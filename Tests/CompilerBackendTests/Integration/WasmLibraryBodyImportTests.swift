@@ -7,6 +7,42 @@ import Testing
 @Suite(.serialized)
 struct WasmLibraryBodyImportTests {
     @Test
+    func topLevelFunctionRunsFromSourceAndFreshWasmLibrary() throws {
+        let source = """
+            package sample
+
+            fun adjust(value: Int): Int = value + 2
+            """
+        let entry = """
+            fun main() {
+                if (adjust(40) != 42) null!!
+            }
+            """
+        let libraryPath = try compileWasmLibrary(moduleName: "AdjustLib", source: source)
+        defer { try? FileManager.default.removeItem(atPath: libraryPath) }
+        let localWasm = try compileWasmConsumer(
+            moduleName: "LocalAdjust",
+            source: source + "\n" + entry
+        )
+        let importedWasm = try compileWasmConsumer(
+            moduleName: "ImportedAdjust",
+            source: """
+                import sample.adjust
+
+                \(entry)
+                """,
+            libraryPath: libraryPath
+        )
+        let runner = WasmCodegenTests()
+        for wasm in [localWasm, importedWasm] {
+            #expect(wasm.range(of: Data("$stub_kk_fn_adjust".utf8)) == nil)
+            if let run = try runner.runUnderNode(Array(wasm)) {
+                #expect(run.status == 0, Comment(rawValue: run.stderr))
+            }
+        }
+    }
+
+    @Test
     func nonVirtualMemberBodyShipsInWasmLibraryAndMaterializesInConsumer() throws {
         let libraryPath = try compileWasmLibrary(
             moduleName: "BoxLib",
@@ -209,7 +245,7 @@ struct WasmLibraryBodyImportTests {
         return persistedPath.path
     }
 
-    private func compileWasmConsumer(moduleName: String, source: String, libraryPath: String) throws -> Data {
+    private func compileWasmConsumer(moduleName: String, source: String, libraryPath: String? = nil) throws -> Data {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -221,7 +257,7 @@ struct WasmLibraryBodyImportTests {
             inputs: [sourcePath.path],
             outputPath: wasmPath.path,
             emit: .executable,
-            searchPaths: [libraryPath],
+            searchPaths: libraryPath.map { [$0] } ?? [],
             target: .wasmWASI,
             includeStdlib: false,
             allowDefaultStdlibLibrary: false

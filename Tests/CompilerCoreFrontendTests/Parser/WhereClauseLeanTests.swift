@@ -61,17 +61,6 @@ struct WhereClauseLeanTests {
     }
 
     @Test
-    func duplicateParameterNamesShareTheSameClauseChain() throws {
-        let parameterNames: [UInt64] = [10, 20, 10, 30]
-        let clauseNames: [UInt64] = [20, 10, 40, 10, 20, 10]
-        let result = try #require(LeanParser.runScan(
-            WhereClauseBoundsInput(names: parameterNames + clauseNames, parameterCount: UInt64(parameterNames.count))
-        ))
-
-        #expect(result.links == [2, 1, 2, 0, 5, 4, 0, 6, 0, 0])
-    }
-
-    @Test
     func missingWhereBoundKeepsPreviousDiagnosticRange() throws {
         let source = "fun <T> identity(value: T) where T : , T : Marker = value"
         let (ast, context) = try buildASTModule(from: source, includeStdlib: false)

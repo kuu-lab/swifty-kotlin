@@ -120,22 +120,6 @@ struct RuntimeLogicalStackTraceFrame: Equatable, Sendable {
     var fileName: String { runtimeStackTraceCString(fileNameRaw) }
 }
 
-private final class RuntimeLogicalStackTraceState {
-    var frames: [RuntimeLogicalStackTraceFrame] = []
-}
-
-private let runtimeLogicalStackTraceTLSKey = makePthreadKey()
-
-private func runtimeLogicalStackTraceState(createIfNeeded: Bool) -> RuntimeLogicalStackTraceState? {
-    if let state: RuntimeLogicalStackTraceState = pthreadGetValue(runtimeLogicalStackTraceTLSKey) {
-        return state
-    }
-    guard createIfNeeded else { return nil }
-    let state = RuntimeLogicalStackTraceState()
-    pthreadSetValue(runtimeLogicalStackTraceTLSKey, state)
-    return state
-}
-
 private func runtimeStackTraceCString(_ address: Int) -> String {
     guard let pointer = UnsafePointer<CChar>(bitPattern: UInt(bitPattern: address)) else {
         return ""
@@ -143,6 +127,10 @@ private func runtimeStackTraceCString(_ address: Int) -> String {
     return String(cString: pointer)
 }
 
+// Generated code keeps its stack-trace entry in its GC shadow frame
+// (kk_gc_frame_enter_traced). These entry points serve code compiled with the
+// older protocol; their entries are interleaved with frame-owned ones by
+// runtimeCurrentLogicalStackTrace.
 @_cdecl("kk_runtime_stack_trace_enter")
 public func kk_runtime_stack_trace_enter(
     _ classNameRaw: Int,
@@ -150,40 +138,59 @@ public func kk_runtime_stack_trace_enter(
     _ fileNameRaw: Int,
     _ line: Int
 ) -> Int {
-    guard let state = runtimeLogicalStackTraceState(createIfNeeded: true) else { return 0 }
-    state.frames.append(RuntimeLogicalStackTraceFrame(
-        classNameRaw: classNameRaw,
-        methodNameRaw: methodNameRaw,
-        fileNameRaw: fileNameRaw,
-        line: max(0, line)
+    let cache = runtimeGCThreadFrameCache()
+    cache.legacyStackTrace.append((
+        frame: RuntimeLogicalStackTraceFrame(
+            classNameRaw: classNameRaw,
+            methodNameRaw: methodNameRaw,
+            fileNameRaw: fileNameRaw,
+            line: max(0, line)
+        ),
+        tracedFramesBelow: cache.shadowStack?.tracedFrameCount ?? 0
     ))
     return 0
 }
 
 @_cdecl("kk_runtime_stack_trace_set_location")
 public func kk_runtime_stack_trace_set_location(_ fileNameRaw: Int, _ line: Int) -> Int {
-    guard let state = runtimeLogicalStackTraceState(createIfNeeded: false),
-          let frameIndex = state.frames.indices.last
-    else {
-        return 0
+    let cache = runtimeGCThreadFrameCache()
+    let tracedFrames = cache.shadowStack?.tracedFrameCount ?? 0
+    if let last = cache.legacyStackTrace.indices.last,
+       cache.legacyStackTrace[last].tracedFramesBelow >= tracedFrames
+    {
+        cache.legacyStackTrace[last].frame.fileNameRaw = fileNameRaw
+        cache.legacyStackTrace[last].frame.line = max(0, line)
+    } else if let frame = cache.shadowStack?.topTracedFrame {
+        frame.stackTrace.fileNameRaw = fileNameRaw
+        frame.stackTrace.line = max(0, line)
     }
-    state.frames[frameIndex].fileNameRaw = fileNameRaw
-    state.frames[frameIndex].line = max(0, line)
     return 0
 }
 
 @_cdecl("kk_runtime_stack_trace_exit")
 public func kk_runtime_stack_trace_exit() -> Int {
-    _ = runtimeLogicalStackTraceState(createIfNeeded: false)?.frames.popLast()
+    _ = runtimeGCThreadFrameCache().legacyStackTrace.popLast()
     return 0
 }
 
 func runtimeCurrentLogicalStackTrace() -> [RuntimeLogicalStackTraceFrame] {
-    guard let frames = runtimeLogicalStackTraceState(createIfNeeded: false)?.frames else {
-        return []
+    let cache = runtimeGCThreadFrameCache()
+    let owned = cache.shadowStack.map { stack in
+        stack.frames.compactMap { $0.stackTrace.classNameRaw != 0 ? $0.stackTrace : nil }
+    } ?? []
+    var outermostFirst: [RuntimeLogicalStackTraceFrame] = []
+    outermostFirst.reserveCapacity(owned.count + cache.legacyStackTrace.count)
+    var nextOwned = 0
+    for entry in cache.legacyStackTrace {
+        let below = min(entry.tracedFramesBelow, owned.count)
+        while nextOwned < below {
+            outermostFirst.append(owned[nextOwned])
+            nextOwned += 1
+        }
+        outermostFirst.append(entry.frame)
     }
-    let innermostFirst = frames.reversed()
-    return Array(innermostFirst.drop(while: { $0.methodName == "<init>" }))
+    outermostFirst.append(contentsOf: owned[nextOwned...])
+    return Array(outermostFirst.reversed().drop(while: { $0.methodName == "<init>" }))
 }
 
 func runtimeThrowableStackTraceLines(_ frames: [RuntimeLogicalStackTraceFrame]) -> [String] {

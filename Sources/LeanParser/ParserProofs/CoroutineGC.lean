@@ -780,10 +780,12 @@ set_option warningAsError true
 
 namespace ParserProofs.GCFrameExitPlan
 
+-- A generated frame leaves through one runtime call (kk_gc_frame_exit) that
+-- pops the shadow frame carrying its precise root slots and its logical
+-- stack-trace entry, so root-frame leave, shadow pop and stack-trace exit are
+-- a single event.
 inductive FrameExitEvent where
-  | frameLeave
-  | shadowPop
-  | stackTraceExit
+  | frameExit
   | returnValue
   deriving BEq, DecidableEq, Repr
 
@@ -792,33 +794,25 @@ structure FrameExitPlan where
   handoffPendingRoot : Bool
   events : List FrameExitEvent
 
-def frameExitEvents (rootFrameInstalled : Bool) : List FrameExitEvent :=
-  (if rootFrameInstalled then [.frameLeave] else []) ++
-    [.shadowPop, .stackTraceExit, .returnValue]
+def frameExitEvents : List FrameExitEvent :=
+  [.frameExit, .returnValue]
 
 def plan (rootFrameInstalled handoffReturn exceptional : Bool) : FrameExitPlan :=
   let _ := exceptional
   { rootFrameExitCount := if rootFrameInstalled then 1 else 0,
     handoffPendingRoot := handoffReturn,
-    events := frameExitEvents rootFrameInstalled }
+    events := frameExitEvents }
 
 theorem events_shape (rootFrameInstalled handoffReturn exceptional : Bool) :
-    (plan rootFrameInstalled handoffReturn exceptional).events = frameExitEvents rootFrameInstalled := rfl
+    (plan rootFrameInstalled handoffReturn exceptional).events = frameExitEvents := rfl
 
-theorem frame_leave_count_matches_exit_count (rootFrameInstalled handoffReturn exceptional : Bool) :
-    (plan rootFrameInstalled handoffReturn exceptional).events.count .frameLeave =
-      (plan rootFrameInstalled handoffReturn exceptional).rootFrameExitCount := by
-  cases rootFrameInstalled <;> rfl
+theorem single_frame_exit (rootFrameInstalled handoffReturn exceptional : Bool) :
+    (plan rootFrameInstalled handoffReturn exceptional).events.count .frameExit = 1 := rfl
 
-theorem frame_leave_before_shadow_pop (handoffReturn exceptional : Bool) :
-    (plan true handoffReturn exceptional).events.idxOf .frameLeave <
-      (plan true handoffReturn exceptional).events.idxOf .shadowPop := by
-  decide +revert
-
-theorem shadow_pop_before_return (rootFrameInstalled handoffReturn exceptional : Bool) :
-    (plan rootFrameInstalled handoffReturn exceptional).events.idxOf .shadowPop <
+theorem frame_exit_before_return (rootFrameInstalled handoffReturn exceptional : Bool) :
+    (plan rootFrameInstalled handoffReturn exceptional).events.idxOf .frameExit <
       (plan rootFrameInstalled handoffReturn exceptional).events.idxOf .returnValue := by
-  cases rootFrameInstalled <;> decide +revert
+  decide +revert
 
 theorem root_frame_exit_count_matches_frame_presence (rootFrameInstalled handoffReturn exceptional : Bool) :
     (plan rootFrameInstalled handoffReturn exceptional).rootFrameExitCount =
@@ -920,6 +914,38 @@ private def signedExpressionOrderKey (expressionID : UInt32) : Nat :=
 def sortedExpressions (expressions : ExpressionSet) : Array UInt32 :=
   expressions.ordered.qsort fun left right =>
     signedExpressionOrderKey left < signedExpressionOrderKey right
+
+inductive PrimitiveNullability where
+  | nonNull | nullable | platformType
+
+inductive RootType where
+  | unknown | error | unit | nullableUnit | platformUnit | nothing | any | stringStruct
+  | primitive (nullability : PrimitiveNullability)
+  | classType | typeParam | functionType | intersection | kClassType
+
+inductive SymbolKind where
+  | unknown | object | property | field | backingField | other
+
+def isReferenceType : RootType → Bool
+  | .unknown | .any | .classType | .typeParam | .functionType | .intersection | .kClassType => true
+  | .primitive .nullable | .primitive .platformType => true
+  | .error | .unit | .nullableUnit | .platformUnit | .nothing | .stringStruct | .primitive .nonNull => false
+
+def isDeclaredGlobalRoot (isThreadLocal : Bool) (type : RootType) : Bool :=
+  !isThreadLocal && isReferenceType type
+
+def isUndeclaredGlobalRoot (isThreadLocal : Bool) (kind : SymbolKind) : Bool :=
+  !isThreadLocal && (match kind with
+    | .object | .property | .field | .backingField => isReferenceType .unknown
+    | .unknown | .other => false)
+
+theorem threadLocalGlobalsAreExcluded (type : RootType) (kind : SymbolKind) :
+    isDeclaredGlobalRoot true type = false ∧ isUndeclaredGlobalRoot true kind = false := by
+  exact ⟨rfl, rfl⟩
+
+theorem declaredStaticGlobalUsesReferenceType (type : RootType) :
+    isDeclaredGlobalRoot false type = isReferenceType type := by
+  rfl
 
 def parameterSlot (ordinal : Nat) : Nat :=
   ordinal

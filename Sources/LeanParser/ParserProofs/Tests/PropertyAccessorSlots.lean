@@ -1,4 +1,4 @@
-import ParserProofs.PropertyAccessorSlots
+import ParserProofs.PropertyAccessorToStub
 
 set_option warningAsError true
 
