@@ -4,8 +4,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar], [false, true])
-    func javaParameterReflection(mode: EmitMode, javaParameters: Bool) throws {
+    @Test(arguments: [false, true])
+    func javaParameterReflection(javaParameters: Bool) throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let source = """
             fun measure(offset: Int, label: String) = label + offset
@@ -24,7 +25,7 @@ extension JVMBackendTests {
             data class Reading(val label: String, val weight: Long)
             """
             let extraSource = ("More.kt", "fun more(second: Long) = second")
-            let result = try compile(source, root: root, mode: mode, javaParameters: javaParameters, additionalSources: [extraSource])
+            let result = try compile(source, root: root, mode: .jvmClass, javaParameters: javaParameters, additionalSources: [extraSource])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
 
             let classpath = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path

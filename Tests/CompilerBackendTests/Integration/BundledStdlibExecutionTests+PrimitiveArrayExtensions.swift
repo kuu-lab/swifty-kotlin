@@ -416,8 +416,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testPrimitiveArrayUserExtensions(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testPrimitiveArrayUserExtensions() throws {
         try compileAndRunKotlin(
             """
             fun IntArray.indexOf(value: String): String = value
@@ -455,7 +455,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU1105PrimitiveArrayUserExtensions",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

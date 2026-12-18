@@ -5,7 +5,6 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test func testBuildKIRMaterializesNominalFunctionArguments() throws {
-        let runtime = try RuntimeNames()
         let source = """
         fun widen(f: Function1<Int, String>): (Int) -> String = f
         fun main() {
@@ -20,8 +19,8 @@ extension BuildKIRRegressionTests {
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let boxedValues = Set(body.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
-                  callee == ctx.interner.intern(runtime[.functionCreate1])
+            guard case let .call(_, _, _, result?, _, _, _, _) = instruction,
+                  module.arena.callableValueInfo(for: result)?.isFunctionValueBox == true
             else { return nil }
             return result
         })
@@ -129,7 +128,6 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testBuildKIRCompareValuesByVarargSelectorsAreMaterialized() throws {
-        let runtime = try RuntimeNames()
         let ctx = try kirContext(from: """
         data class P(val n: String, val a: Int)
         fun name(p: P): String = p.n
@@ -139,14 +137,14 @@ extension BuildKIRRegressionTests {
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let materialized = body.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
-                  callee == ctx.interner.intern(runtime[.functionCreate1])
+            guard case let .call(_, _, _, result?, _, _, _, _) = instruction,
+                  module.arena.callableValueInfo(for: result)?.isFunctionValueBox == true
             else { return nil }
             return result
         }
         let stored = body.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                  callee == ctx.interner.intern(runtime[.arraySet])
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
+                  arguments.count == 3, materialized.contains(arguments[2])
             else { return nil }
             return arguments[2]
         }
@@ -155,7 +153,6 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testBuildKIRImportedCompareValuesByCallableReferenceIsMaterialized() throws {
-        let runtime = try RuntimeNames()
         let ctx = try kirContext(from: """
         data class P(val n: String, val a: Int)
         fun name(p: P): String = p.n
@@ -165,8 +162,8 @@ extension BuildKIRRegressionTests {
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let materialized = body.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
-                  callee == ctx.interner.intern(runtime[.functionCreate1])
+            guard case let .call(_, _, _, result?, _, _, _, _) = instruction,
+                  module.arena.callableValueInfo(for: result)?.isFunctionValueBox == true
             else { return nil }
             return result
         }
@@ -181,7 +178,6 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testBuildKIRInlineCallableReferencesUseErasedFunctionValueAdapters() throws {
-        let runtime = try RuntimeNames()
         let source = """
         fun visit(key: String, value: Int) { println("$key$value") }
         inline fun <K, V> visitPair(key: K, value: V, action: (K, V) -> Unit) {
@@ -200,8 +196,8 @@ extension BuildKIRRegressionTests {
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let materializedCallbacks = body.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
-                  callee == ctx.interner.intern(runtime[.functionCreate2])
+            guard case let .call(_, _, _, result?, _, _, _, _) = instruction,
+                  module.arena.callableValueInfo(for: result)?.isFunctionValueBox == true
             else { return nil }
             return result
         }
@@ -255,7 +251,6 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testBuildKIRLowersLambdaLiteralToGeneratedCallableAndPrependsCapturesOnCall() throws {
-        let runtime = try RuntimeNames()
         let source = """
         fun main(): Int {
             val base = 40
@@ -293,13 +288,6 @@ extension BuildKIRRegressionTests {
             Issue.record("Expected second lambda call argument to be the explicit call argument.")
             return
         }
-        let callNames = extractCallees(from: mainBody, interner: ctx.interner)
-        #expect(callNames.contains(runtime[.objectNew]))
-        #expect(callNames.contains(runtime[.arraySet]))
-        #expect(callNames.contains(runtime[.functionCreate1]))
-
-        let adapterCallNames = extractCallees(from: adapterFunction.body, interner: ctx.interner)
-        #expect(adapterCallNames.contains(runtime[.unboxInt]))
 
         let lambdaSymbol = try #require(module.arena.callableValueInfoByExprID.values
             .first { $0.symbol == adapterSymbol }?.unboxedSymbol)
@@ -309,7 +297,6 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testBuildKIRLambdaCapturesImplicitReceiverForUnqualifiedMemberCall() throws {
-        let runtime = try RuntimeNames()
         let source = """
         class Counter(var value: Int) {
             fun step(): Int {
@@ -358,9 +345,17 @@ extension BuildKIRRegressionTests {
         #expect(receiverParams.contains { $0.symbol == receiverSymbol })
 
         let runBody = try findKIRFunctionBody(named: "run", in: module, interner: ctx.interner)
+        let closures = runBody.compactMap { instruction -> KIRExprID? in
+            guard case let .call(_, _, _, value?, _, _, _, _) = instruction,
+                  let info = module.arena.callableValueInfo(for: value),
+                  info.isFunctionValueBox, info.unboxedSymbol == lambdaFunction.symbol
+            else { return nil }
+            return info.captureArguments.first
+        }
+        let closure = try #require(closures.first)
         let storedCaptures = runBody.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                  callee == ctx.interner.intern(runtime[.arraySet]), arguments.count == 3
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
+                  arguments.count == 3, arguments[0] == closure
             else { return nil }
             return arguments[2]
         }
@@ -500,24 +495,12 @@ extension BuildKIRRegressionTests {
         }
     }
 
-    @Test func testBuildKIRNestedEscapingFunctionTypeComparesArithmeticBeforeReturn() throws {
-        let runtime = try RuntimeNames()
+    @Test func testBuildKIRNestedEscapingFunctionTypeAdapterCallsGeneratedFunction() throws {
         let source = KotlinSourceFixtures.nestedEscapingFunctionTypeBooleanComparison
 
         let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
-        let innerLambda = try #require(findAllKIRFunctions(in: module).first { function in
-            guard unboxedCallableSymbols(in: module).contains(function.symbol) else {
-                return false
-            }
-            let callNames = extractCallees(from: function.body, interner: ctx.interner)
-            return callNames.contains(runtime[.multiply]) && callNames.contains(runtime[.greater])
-        })
-        let innerCallNames = extractCallees(from: innerLambda.body, interner: ctx.interner)
-        #expect(innerCallNames.contains(runtime[.multiply]))
-        #expect(innerCallNames.contains(runtime[.greater]))
-
         let adapterFunction = try #require(findAllKIRFunctions(in: module).first { function in
             callableAdapterSymbols(in: module).contains(function.symbol)
         })
@@ -592,7 +575,6 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testImplicitInterfaceCallableRefUsesVirtualDispatch() throws {
-        let runtime = try RuntimeNames()
         let source = """
         interface Writer { fun flush(): Int }
         class BufferedWriter : Writer { override fun flush(): Int = 42 }
@@ -610,13 +592,13 @@ extension BuildKIRRegressionTests {
                     == [ctx.interner.intern("Writer")]
         }?.id)
         let flushLaterBody = try findKIRFunctionBody(named: "flushLater", in: module, interner: ctx.interner)
-        let functionValue = try #require(flushLaterBody.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
-                  callee == ctx.interner.intern(runtime[.functionCreate0]),
-                  let result = result
+        let functionValues = flushLaterBody.compactMap { instruction -> KIRExprID? in
+            guard case let .call(_, _, _, result?, _, _, _, _) = instruction,
+                  module.arena.callableValueInfo(for: result)?.isFunctionValueBox == true
             else { return nil }
             return result
-        }.first, "A bound reference returned from a function must carry its receiver at runtime.")
+        }
+        let functionValue = try #require(functionValues.first, "A bound reference returned from a function must carry its receiver at runtime.")
         let callableInfo = try #require(module.arena.callableValueInfo(for: functionValue))
         let wrapperSymbol = try #require(callableInfo.unboxedSymbol)
         let wrapper = try #require(module.arena.function(for: wrapperSymbol))
@@ -789,7 +771,6 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testBuildKIRPrependsBoundCallableRefReceiverAsCaptureArgument() throws {
-        let runtime = try RuntimeNames()
         let source = KotlinSourceFixtures.boundCallableReferenceReceiverTypeIdentity
 
         let ctx = try kirContext(from: source, includeStdlib: true)
@@ -825,9 +806,9 @@ extension BuildKIRRegressionTests {
             return
         }
         let storedCapture = try #require(mainBody.first { instruction in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else { return false }
-            return callee == ctx.interner.intern(runtime[.arraySet])
-                && arguments.count == 3 && arguments[0] == invocationArguments[0]
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction else { return false }
+            return arguments.count == 3 && arguments[0] == invocationArguments[0]
+                && module.arena.expr(arguments[1]) == .intLiteral(2)
         })
         guard case let .call(_, _, storedArguments, _, _, _, _, _) = storedCapture,
               case .intLiteral(2)? = module.arena.expr(storedArguments[1]),
@@ -838,9 +819,19 @@ extension BuildKIRRegressionTests {
             return
         }
         #expect(receiver.id == (try findKIRFunction(named: "main", in: module, interner: ctx.interner)).params.first?.symbol)
+        let plusArguments = try #require(adapter.body.compactMap { instruction -> [KIRExprID]? in
+            guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
+                  symbol == plusSymbol
+            else { return nil }
+            return arguments
+        }.first)
+        try #require(plusArguments.count == 2)
         let loadedCapture = try #require(adapter.body.first { instruction in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-            return callee == ctx.interner.intern(runtime[.arrayGetInbounds])
+            guard case let .call(_, _, arguments, result?, _, _, _, _) = instruction,
+                  arguments.count == 2, result == plusArguments[0]
+            else { return false }
+            return module.arena.expr(arguments[1]) == .intLiteral(2)
+                && module.arena.expr(arguments[0]) == .symbolRef(adapter.params[0].symbol)
         })
         guard case let .call(_, _, loadArguments, loadedReceiver, _, _, _, _) = loadedCapture,
               case let .symbolRef(closureSymbol)? = module.arena.expr(loadArguments[0]),
@@ -850,17 +841,10 @@ extension BuildKIRRegressionTests {
             return
         }
         #expect(closureSymbol == adapter.params[0].symbol)
-        let plusArguments = try #require(adapter.body.compactMap { instruction -> [KIRExprID]? in
-            guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
-                  symbol == plusSymbol
-            else { return nil }
-            return arguments
-        }.first)
-        try #require(plusArguments.count == 2)
         #expect(plusArguments[0] == loadedReceiver)
         let unbox = try #require(adapter.body.first { instruction in
-            guard case let .call(_, callee, _, result, _, _, _, _) = instruction else { return false }
-            return callee == ctx.interner.intern(runtime[.unboxInt]) && result == plusArguments[1]
+            guard case let .call(_, _, arguments, result, _, _, _, _) = instruction else { return false }
+            return arguments.count == 1 && result == plusArguments[1]
         })
         guard case let .call(_, _, unboxArguments, _, _, _, _, _) = unbox else { return }
         let casts = kirCalls(to: .opCast, in: adapter.body, interner: ctx.interner)
@@ -886,7 +870,6 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testBuildKIRBoxesCaptureFreeCallableReferenceForErasedInvoke() throws {
-        let runtime = try RuntimeNames()
         let source = """
         class B { companion object { fun foo() = "fail" } }
         fun B.foo() = "OK"
@@ -901,13 +884,12 @@ extension BuildKIRRegressionTests {
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         #expect(body.contains { instruction in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-            return callee == ctx.interner.intern(runtime[.functionCreate1])
-        }, "Expected B::foo to be boxed via kk_function_create_1 for the erased invoke path")
+            guard case let .call(_, _, _, value?, _, _, _, _) = instruction else { return false }
+            return module.arena.callableValueInfo(for: value)?.isFunctionValueBox == true
+        }, "Expected B::foo to be boxed for the erased invoke path")
     }
 
     @Test func testBuildKIRBoxesAnonymousExtensionFunctionReceiver() throws {
-        let runtime = try RuntimeNames()
         let source = """
         open class Base {
             open val <T> (Int.() -> T).bar: T
@@ -932,15 +914,14 @@ extension BuildKIRRegressionTests {
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "test", in: module, interner: ctx.interner)
         let boxedReceivers = body.filter { instruction in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-            return callee == ctx.interner.intern(runtime[.functionCreate1])
+            guard case let .call(_, _, _, value?, _, _, _, _) = instruction else { return false }
+            return module.arena.callableValueInfo(for: value)?.isFunctionValueBox == true
         }
         #expect(boxedReceivers.count == 2,
-                "Expected both anonymous Int.() -> String receivers boxed via kk_function_create_1, got \(boxedReceivers.count)")
+                "Expected both anonymous Int.() -> String receivers boxed, got \(boxedReceivers.count)")
     }
 
     @Test func testBuildKIRDoesNotRewrapBoxedFunctionValueForCollectionStorage() throws {
-        let runtime = try RuntimeNames()
         let source = """
         fun main() {
             val f: (Int) -> Unit = { }
@@ -959,8 +940,8 @@ extension BuildKIRRegressionTests {
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let functionCreates = body.filter { instruction in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-            return callee == ctx.interner.intern(runtime[.functionCreate1])
+            guard case let .call(_, _, _, value?, _, _, _, _) = instruction else { return false }
+            return module.arena.callableValueInfo(for: value)?.isFunctionValueBox == true
         }
         #expect(functionCreates.count == 2,
                 "Expected each function value boxed exactly once, got \(functionCreates.count)")

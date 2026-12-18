@@ -13,8 +13,8 @@ extension LeanParser {
         enumEnsureInit: SymbolID?,
         companionLazyInit: SymbolID?
     ) -> ImportedEnumEnsureInitChoice? {
-        func word(_ symbol: SymbolID?) -> UInt32 {
-            symbol.map { UInt32(bitPattern: $0.rawValue) } ?? .max
+        func word(_ symbol: SymbolID?) -> UInt32? {
+            symbol.map { UInt32(bitPattern: $0.rawValue) }
         }
 
         guard let decision = importedEnumEnsureInitBinding?.call(ImportedEnumEnsureInitInput(
@@ -24,11 +24,11 @@ extension LeanParser {
 
         let symbol = SymbolID(rawValue: Int32(bitPattern: decision.symbol))
         switch decision.route {
-        case 0 where decision.symbol == 0:
+        case .none where decision.symbol == 0:
             return ImportedEnumEnsureInitChoice.none
-        case 1 where symbol == enumEnsureInit:
+        case .importedEnsureInit where symbol == enumEnsureInit:
             return .importedEnsureInit(symbol)
-        case 2 where symbol == companionLazyInit:
+        case .legacyCompanionInit where symbol == companionLazyInit:
             return .legacyCompanionInit(symbol)
         default:
             return nil

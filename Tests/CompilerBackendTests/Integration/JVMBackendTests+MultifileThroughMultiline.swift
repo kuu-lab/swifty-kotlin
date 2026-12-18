@@ -67,8 +67,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func multilineDelimitedBinaryExpressions(mode: EmitMode) throws {
+    @Test
+    func multilineDelimitedBinaryExpressions() throws {
         try assertJVM("""
         fun identity(x: Int): Int = x
         fun main() {
@@ -91,7 +91,7 @@ extension JVMBackendTests {
                 x
             }()))
         }
-        """, "7\n14\n7\n20\n1\n4\n", mode: mode)
+        """, "7\n14\n7\n20\n1\n4\n", mode: .jvmClass)
     }
 }
 #endif

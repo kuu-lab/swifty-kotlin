@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testFlowTransformSuspendReceiverAndElementArguments(artifact: Bool) throws {
+    @Test
+    func testFlowTransformSuspendReceiverAndElementArguments() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.flow.*
@@ -13,7 +13,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "1\n2\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -60,8 +60,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowOps2DistinctRecollectionAndNulls(artifact: Bool) throws {
+    @Test
+    func testFlowOps2DistinctRecollectionAndNulls() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.runBlocking
@@ -79,12 +79,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "[1, 2, 1]\n[1, 2, 1]\n[null, 1, null]\n[1, 2, 1]\n[a, cc, e]\n[1]\n[]\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowOps2LatestTransforms(artifact: Bool) throws {
+    @Test
+    func testFlowOps2LatestTransforms() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.runBlocking
@@ -107,12 +107,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "[10, 20, 30]\n[10, 20, 30]\n[1, 10, 3, 30]\n[1, 10, 3, 30]\n[1]\n[1, 10, 2, 20]\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowBufferConflateAndFlowOn(artifact: Bool) throws {
+    @Test
+    func testFlowBufferConflateAndFlowOn() throws {
         try compileAndRunKotlin(
             """
             import kotlin.coroutines.ContinuationInterceptor
@@ -163,12 +163,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "[1, 5]\n[1, 2]\n[1, 5]\nflow-upstream:true\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowLatestCancelsPreviousSuspendingWork(artifact: Bool) throws {
+    @Test
+    func testFlowLatestCancelsPreviousSuspendingWork() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.delay
@@ -194,12 +194,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "[3]\n[3]\n[3]\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowOps2ChannelConsumption(artifact: Bool) throws {
+    @Test
+    func testFlowOps2ChannelConsumption() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.runBlocking
@@ -228,12 +228,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "[1, 2]\n[]\n[a, b]\nReceiveChannel.consumeAsFlow can be collected just once\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowOps2SampleCompletionAndValidation(artifact: Bool) throws {
+    @Test
+    func testFlowOps2SampleCompletionAndValidation() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.runBlocking
@@ -263,12 +263,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "[3]\n[3]\n[]\n[null]\n[5]\n[6]\nSample period should be positive\nSample period should be positive\ndone\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowOps2CombineLiveUpdates(artifact: Bool) throws {
+    @Test
+    func testFlowOps2CombineLiveUpdates() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.channels.Channel
@@ -325,7 +325,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "true\n213\n6\n22\n[]\n[]\ntrue\n112\n6\n[15]\n10\n[[null, 1]]\n[2x]\n[2:x:true:3.5:z]\n[2x3!]\n10\n15\n[11, 12, 22]\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

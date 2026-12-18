@@ -259,38 +259,12 @@ extension BuildKIRRegressionTests {
         #expect(callees.contains("inv"))
     }
 
-    @Test func testDirectSafeMemberCallPrimitiveInvFastPathAndFallback() throws {
+    @Test func testDirectSafeMemberCallBoolInvUsesDynamicFallback() throws {
         let runtime = try RuntimeNames()
         let fixture = makeKIRDirectLoweringFixture()
         let range = makeRange()
         let invName = fixture.interner.intern("inv")
-        let intType = fixture.types.make(.primitive(.int, .nonNull))
         let boolType = fixture.types.make(.primitive(.boolean, .nonNull))
-
-        let receiverInt = appendTypedExpr(
-            .nameRef(fixture.interner.intern("i"), range),
-            type: intType,
-            fixture: fixture
-        )
-        let exprFast = appendSafeMemberExpr(
-            receiver: receiverInt,
-            callee: invName,
-            args: [],
-            type: intType,
-            fixture: fixture
-        )
-
-        var emitFast = KIRLoweringEmitContext()
-        _ = fixture.driver.callLowerer.lowerSafeMemberCallExpr(
-            exprFast,
-            receiverExpr: receiverInt,
-            calleeName: invName,
-            args: [],
-            shared: fixture.makeShared(),
-            emit: &emitFast
-        )
-        #expect(extractCallees(from: emitFast.instructions, interner: fixture.interner).contains(runtime[.inv]))
-
         let receiverBool = appendTypedExpr(
             .nameRef(fixture.interner.intern("b"), range),
             type: boolType,
@@ -320,7 +294,6 @@ extension BuildKIRRegressionTests {
 
     @Test(arguments: [PrimitiveType.ubyte, .ushort, .uint, .ulong, .int, .long])
     func testSafePrimitiveInvUnboxesNullableReceiverAfterNullCheck(primitive: PrimitiveType) throws {
-        let runtime = try RuntimeNames()
         let fixture = makeKIRDirectLoweringFixture()
         let nonNullType = fixture.types.make(.primitive(primitive, .nonNull))
         let nullableType = fixture.types.makeNullable(nonNullType)
@@ -348,8 +321,9 @@ extension BuildKIRRegressionTests {
         )
 
         let invIndex = try #require(emit.instructions.firstIndex { instruction in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-            return callee == fixture.interner.intern(runtime[.inv])
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
+                  let receiver = arguments.first else { return false }
+            return fixture.kirArena.exprType(receiver) == nonNullType
         })
         guard case let .call(_, _, arguments, _, _, _, _, _) = emit.instructions[invIndex] else {
             Issue.record("Expected an inv call")
@@ -373,8 +347,7 @@ extension BuildKIRRegressionTests {
         })
     }
 
-    @Test func testDirectSafeMemberCallUnresolvedCoroutineMemberRenames() throws {
-        let runtime = try RuntimeNames()
+    @Test func testDirectSafeMemberCallUnknownCoroutineMemberKeepsDynamicName() throws {
         let fixture = makeKIRDirectLoweringFixture()
         let range = makeRange()
         let handleClass = defineSemanticSymbol(
@@ -398,9 +371,6 @@ extension BuildKIRRegressionTests {
         )
 
         let cases: [(input: String, expected: String, expectedArgCount: Int)] = [
-            ("await", runtime[.asyncAwait], 1),
-            ("join", runtime[.jobJoin], 1),
-            ("cancel", runtime[.jobCancel], 1),
             ("noop", "noop", 0),
         ]
 

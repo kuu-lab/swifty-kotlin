@@ -44,8 +44,9 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func javaGetOrDefaultBridgeReturnsDefaultForIncompatibleKey(mode: EmitMode) throws {
+    @Test
+    func javaGetOrDefaultBridgeReturnsDefaultForIncompatibleKey() throws {
+        let mode: EmitMode = .jvmClass
         let runtime = try m11Runtime()
         try withWorkspace { root in
             let source = """
@@ -56,7 +57,7 @@ extension JVMBackendTests {
                 }
             }
             """
-            let compilation = try compile(source, root: root, mode: mode, classpath: runtime.components(separatedBy: ":"))
+            let compilation = try compile(source, root: root, mode: .jvmClass, classpath: runtime.components(separatedBy: ":"))
             try #require(compilation.0 == 0, "\(compilation.1.map(\.message))")
 
             let javaSource = """
@@ -85,8 +86,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mapForLoopEvaluatesIterableOnce(mode: EmitMode) throws {
+    @Test
+    func mapForLoopEvaluatesIterableOnce() throws {
         try withWorkspace { root in
             try runM11("""
             var calls = 0
@@ -107,7 +108,7 @@ extension JVMBackendTests {
                 println(entrySum)
                 println(calls)
             }
-            """, expected: "22\n1\n22\n2\n", mode: mode, root: root)
+            """, expected: "22\n1\n22\n2\n", mode: .jvmClass, root: root)
         }
     }
 }

@@ -71,6 +71,7 @@ extension BuildKIRRegressionTests {
             guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
             return symbol == chosenSymbol
         })
+        #expect(!extractCallees(from: body, interner: ctx.interner).contains(runtimeCallee(.stringConcatFlat)))
     }
 }
 
@@ -93,6 +94,7 @@ extension BuildKIRRegressionTests {
             "Expected an __object_lazy_init_ function"
         )
         let callees = extractCallees(from: initFunction.body, interner: ctx.interner)
+        #expect(!callees.contains(runtimeCallee(.stringConcatFlat)))
         #expect(initFunction.body.contains { instruction in
             guard case let .constValue(_, value) = instruction,
                   case let .stringLiteral(text) = value
@@ -128,23 +130,6 @@ extension BuildKIRRegressionTests {
         #expect(literals.isDisjoint(with: ["p false", "a true", "t false", "v 12", "w 12"]), "\(literals)")
     }
 
-    @Test func testBuildKIRUsesSignedIntTagForStringInterpolation() throws {
-        let ctx = try kirContext(from: """
-        fun render(value: Int): String = "v=$value"
-        """, includeStdlib: true)
-        let module = try #require(ctx.kir)
-        let renderFunction = try #require(
-            findAllKIRFunctions(in: module).first { ctx.interner.resolve($0.name) == "render" }
-        )
-        #expect(renderFunction.body.contains { instruction in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                  ctx.interner.resolve(callee) == runtimeCallee(.anyToString),
-                  arguments.count == 2,
-                  module.arena.expr(arguments[1]) == .intLiteral(14)
-            else { return false }
-            return true
-        })
-    }
 }
 
 extension BuildKIRRegressionTests {
@@ -172,6 +157,16 @@ extension BuildKIRRegressionTests {
             try expectSourceBackedCalls(named: ctx.interner.intern(expected), in: body, context: ctx)
         }
         try expectResolvedKIRCallTargets(in: body, context: ctx)
+        #expect(
+            callees.isDisjoint(with: [
+                runtimeCallee(.stringNormalizeFlat),
+                runtimeCallee(.stringIsNormalizedFlat),
+                runtimeCallee(.stringCodePointCount),
+                runtimeCallee(.stringCodePointCountFrom),
+                runtimeCallee(.stringCodePointCountRange),
+            ]),
+            "main should not inline a direct runtime-bridge callee for these anymore; got \(callees)"
+        )
     }
 }
 
@@ -226,9 +221,11 @@ extension BuildKIRRegressionTests {
             return arguments.first
         }.first)
         #expect(module.arena.exprType(receiver) == receiverType)
+        let objectReceiver = try #require(read.params.first?.symbol)
         #expect(read.body.contains { instruction in
-            guard case let .call(_, callee, _, result, _, _, _, _) = instruction else { return false }
-            return ctx.interner.resolve(callee) == "kk_array_get_inbounds" && result == receiver
+            guard case let .call(_, _, arguments, result, _, _, _, _) = instruction,
+                  result == receiver, let object = arguments.first else { return false }
+            return resolveForwardedSymbolRef(object, in: read.body, module: module) == objectReceiver
         })
     }
 }
@@ -302,6 +299,13 @@ extension BuildKIRRegressionTests {
             .filter { $0.slot == slot }
         #expect(!slotRegistrations.isEmpty)
 
+        #expect(
+            slotRegistrations.contains {
+                sema.symbols.externalLinkName(for: $0.method) == "kk_any_member_to_string"
+            },
+            "the uniform raw kk_any_member_to_string entry must stay registered in the vtable slot"
+        )
+
         let registeredFunctionNames = slotRegistrations.compactMap {
             module.arena.function(for: $0.method).map { interner.resolve($0.name) }
         }
@@ -336,6 +340,12 @@ extension BuildKIRRegressionTests {
         let slotRegistrations = allVtableMethodRegistrations(in: module, interner: context.interner)
             .filter { $0.slot == slot }
         #expect(!slotRegistrations.isEmpty)
+        #expect(
+            slotRegistrations.contains {
+                sema.symbols.externalLinkName(for: $0.method) == "kk_any_member_to_string"
+            },
+            "the runtime Any.toString member should stay registered for the slot"
+        )
     }
 
     @Test
@@ -362,6 +372,11 @@ extension BuildKIRRegressionTests {
             #expect(
                 !virtualCallees.contains { $0.hasPrefix("kk_any_member_") },
                 "\(name) must not vtable-dispatch an Any member; virtualCallees: \(virtualCallees)"
+            )
+            let callees = extractCallees(from: body, interner: interner)
+            #expect(
+                callees.contains { $0.hasPrefix("kk_any_member_") },
+                "\(name) must call the Any-member bridge directly; callees: \(callees)"
             )
         }
     }

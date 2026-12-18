@@ -22,14 +22,20 @@ public enum LeanPropertyReferenceInterfaceRegistrationPlanner {
         case "getDelegate": 4
         default: 0
         }
-        guard let raw = LeanParser.propertyReferenceInterfaceRegistration(
+        guard let route = LeanParser.propertyReferenceInterfaceRegistration(
             methodKind: methodKind,
-            setterAvailable: setterAvailable ? 1 : 0,
-            implementationReturnsString: implementationReturnsString ? 1 : 0,
-            interfaceSignatureAvailable: interfaceSignatureAvailable ? 1 : 0
-        ), let route = Route(rawValue: raw) else {
+            setterAvailable: setterAvailable,
+            implementationReturnsString: implementationReturnsString,
+            interfaceSignatureAvailable: interfaceSignatureAvailable
+        ) else {
             preconditionFailure("LeanPropertyReferenceInterfaceRegistrationPlanner returned an invalid route")
         }
-        return route
+        return switch route {
+        case .omitted: .omitted
+        case .getterItableBridge: .getterItableBridge
+        case .getterErasedStringBridge: .getterErasedStringBridge
+        case .setterItableBridge: .setterItableBridge
+        case .getDelegateItableBridge: .getDelegateItableBridge
+        }
     }
 }

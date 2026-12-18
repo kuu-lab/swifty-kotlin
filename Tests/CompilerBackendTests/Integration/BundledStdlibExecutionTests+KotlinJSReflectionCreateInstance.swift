@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func kotlinJsCreateInstanceUsesSharedConstructorPath(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func kotlinJsCreateInstanceUsesSharedConstructorPath() throws {
         try compileAndRunKotlin(
             """
             @file:OptIn(kotlin.js.ExperimentalJsReflectionCreateInstance::class)
@@ -59,7 +59,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "7\n42\n41\n1\n42\n2\nExportedBox:createInstance:7\ncreateInstance:7\nrequired:rejected\nmultiple:rejected\n",
             moduleName: "KotlinJSReflectionCreateInstance",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

@@ -285,7 +285,8 @@ struct LocalDelegatePropertyKIRTests {
         _ = try #require(ctx.sema)
         let observable = try #require(ctx.symbol("kotlin.properties.Delegates.observable"))
         #expect(
-            !kirCalls(to: observable, in: mainBody).isEmpty,
+            !kirCalls(to: observable, in: mainBody).isEmpty
+                && kirCalls(to: .observableCreate, in: mainBody, interner: ctx.interner).isEmpty,
             "the Delegates.observable factory call must resolve to the real bundled implementation, got: \(callees)"
         )
     }

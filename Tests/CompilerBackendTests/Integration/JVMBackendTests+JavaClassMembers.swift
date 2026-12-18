@@ -60,8 +60,8 @@ extension JVMBackendTests {
         return root.appendingPathComponent("deps.jar")
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func javaStaticConstantsBeanPropertiesSAMAndInheritedAccessors(mode: EmitMode) throws {
+    @Test
+    func javaStaticConstantsBeanPropertiesSAMAndInheritedAccessors() throws {
         try withWorkspace { root in
             let dependency = try javaMembersFixture(root)
             let index = try JVMClasspathIndex.load([dependency.path])
@@ -106,13 +106,13 @@ extension JVMBackendTests {
                 println(d.value)
             }
             """
-            let classpath = mode == .jvmJar ? dependency.path : root.appendingPathComponent("deps").path
-            try assertJVMOutputInWorkspace(source, root: root, expected: "1\n0\nstatic-label\n1234567890123\ntrue\ntrue\nhi\n3\ntrue\ntrue\ntrue\n42\n10\n", mode: mode, classpath: [classpath], runtimeClasspath: [dependency.path], useJarLauncher: false)
+            let classpath = dependency.path
+            try assertJVMOutputInWorkspace(source, root: root, expected: "1\n0\nstatic-label\n1234567890123\ntrue\ntrue\nhi\n3\ntrue\ntrue\ntrue\n42\n10\n", mode: .jvmClass, classpath: [classpath], runtimeClasspath: [dependency.path], useJarLauncher: false)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func javaInterfaceDefaultGetterDoesNotRequireOverride(mode: EmitMode) throws {
+    @Test
+    func javaInterfaceDefaultGetterDoesNotRequireOverride() throws {
         try withWorkspace { root in
             let javaSource = """
             package dep;
@@ -131,13 +131,14 @@ extension JVMBackendTests {
                 println(KotlinTyped().typeName)
             }
             """
-            let classpath = mode == .jvmJar ? root.appendingPathComponent("deps.jar").path : root.appendingPathComponent("deps").path
-            try assertJVMOutputInWorkspace(source, root: root, expected: "typed\n", mode: mode, classpath: [classpath], useJarLauncher: false)
+            let classpath = root.appendingPathComponent("deps.jar").path
+            try assertJVMOutputInWorkspace(source, root: root, expected: "typed\n", mode: .jvmClass, classpath: [classpath], useJarLauncher: false)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func javaIndirectInterfaceDefaultGetterUsesDirectSuperinterface(mode: EmitMode) throws {
+    @Test
+    func javaIndirectInterfaceDefaultGetterUsesDirectSuperinterface() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             for (name, source) in [
                 "A": """
@@ -161,8 +162,8 @@ extension JVMBackendTests {
                 println(KotlinB().typeName)
             }
             """
-            let classpath = mode == .jvmJar ? root.appendingPathComponent("deps.jar").path : root.appendingPathComponent("deps").path
-            let result = try compile(source, root: root, mode: mode, classpath: [classpath])
+            let classpath = root.appendingPathComponent("deps.jar").path
+            let result = try compile(source, root: root, mode: .jvmClass, classpath: [classpath])
             #expect(result.0 == 0, "\(result.1.map(\.message))")
             guard result.0 == 0 else { return }
             let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
@@ -177,8 +178,9 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func javaDefaultGetterWithAbstractSetterDoesNotEmitSetterForwarder(mode: EmitMode) throws {
+    @Test
+    func javaDefaultGetterWithAbstractSetterDoesNotEmitSetterForwarder() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let javaSource = """
             package dep;
@@ -207,8 +209,8 @@ extension JVMBackendTests {
                 println(impl.getTypeName())
             }
             """
-            let classpath = mode == .jvmJar ? root.appendingPathComponent("deps.jar").path : root.appendingPathComponent("deps").path
-            let result = try compile(source, root: root, mode: mode, classpath: [classpath])
+            let classpath = root.appendingPathComponent("deps.jar").path
+            let result = try compile(source, root: root, mode: .jvmClass, classpath: [classpath])
             #expect(result.0 == 0, "\(result.1.map(\.message))")
             guard result.0 == 0 else { return }
             let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path

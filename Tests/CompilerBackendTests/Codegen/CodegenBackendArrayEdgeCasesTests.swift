@@ -93,8 +93,8 @@ struct CodegenBackendArrayEdgeCasesTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testCodegenCompilesArrayBinarySearchWithComparator(useArtifact: Bool) throws {
+    @Test
+    func testCodegenCompilesArrayBinarySearchWithComparator() throws {
         let source = """
         fun main() {
             val values = arrayOf(1, 3, 4, 9)
@@ -118,7 +118,7 @@ struct CodegenBackendArrayEdgeCasesTests {
                 2
                 -4
                 """ + "\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 

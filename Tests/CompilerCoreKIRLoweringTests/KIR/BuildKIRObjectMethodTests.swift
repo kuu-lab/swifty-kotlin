@@ -52,6 +52,7 @@ extension BuildKIRRegressionTests {
         let callees = try dataClassEqualsCalleeNames(
             of: "F", in: module, sema: sema, interner: context.interner
         )
+        #expect(callees.contains("kk_float_equals"))
         #expect(!callees.contains("kk_op_eq"))
     }
 
@@ -64,9 +65,11 @@ extension BuildKIRRegressionTests {
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
 
-        _ = try dataClassEqualsCalleeNames(
+        let callees = try dataClassEqualsCalleeNames(
             of: "M", in: module, sema: sema, interner: context.interner
         )
+        #expect(callees.filter { $0 == "kk_op_eq" }.count == 2)
+        #expect(callees.filter { $0 == "kk_double_equals" }.count == 1)
     }
 }
 
@@ -108,6 +111,7 @@ extension BuildKIRRegressionTests {
         let callees = try dataClassEqualsCalleeNames(
             of: "D", in: module, sema: sema, interner: context.interner
         )
+        #expect(callees.contains("kk_nullable_double_equals"))
         #expect(!callees.contains("kk_op_eq"))
     }
 
@@ -123,6 +127,7 @@ extension BuildKIRRegressionTests {
         let callees = try dataClassEqualsCalleeNames(
             of: "F", in: module, sema: sema, interner: context.interner
         )
+        #expect(callees.contains("kk_nullable_float_equals"))
         #expect(!callees.contains("kk_op_eq"))
     }
 
@@ -138,6 +143,7 @@ extension BuildKIRRegressionTests {
         let callees = try dataClassEqualsCalleeNames(
             of: "M", in: module, sema: sema, interner: context.interner
         )
+        #expect(callees.filter { $0 == "kk_structural_eq" }.count == 3)
         #expect(!callees.contains("kk_op_eq"))
     }
 
@@ -150,9 +156,12 @@ extension BuildKIRRegressionTests {
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
 
-        _ = try dataClassEqualsCalleeNames(
+        let callees = try dataClassEqualsCalleeNames(
             of: "X", in: module, sema: sema, interner: context.interner
         )
+        #expect(callees.filter { $0 == "kk_double_equals" }.count == 1)
+        #expect(callees.filter { $0 == "kk_nullable_double_equals" }.count == 1)
+        #expect(callees.filter { $0 == "kk_op_eq" }.count == 1)
     }
 }
 

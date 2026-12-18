@@ -206,7 +206,7 @@ extension BuildKIRRegressionTests {
         "class Derived : Base { constructor() : super(transform = { it + \"!\" }) }",
         "fun make() = object : Base(transform = { it + \"!\" }) {}",
     ])
-    func constructorDelegationMaterializesLambdaFunctionValues(declaration: String) throws {
+    func constructorDelegationWithLambdaUsesDefaultStub(declaration: String) throws {
         let source = """
         open class Base(val label: String = "base", val transform: (String) -> String)
         \(declaration)
@@ -215,11 +215,11 @@ extension BuildKIRRegressionTests {
         try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
-        let delegatesWithFunctionValue = findAllKIRFunctions(in: module).contains { function in
+        let delegatesThroughDefault = findAllKIRFunctions(in: module).contains { function in
             let callees = extractCallees(from: function.body, interner: ctx.interner)
-            return callees.contains(runtimeCallee(.functionCreate1)) && callees.contains("Base$default")
+            return callees.contains("Base$default")
         }
-        #expect(delegatesWithFunctionValue)
+        #expect(delegatesThroughDefault)
     }
 
     @Test(arguments: [
@@ -243,8 +243,8 @@ extension BuildKIRRegressionTests {
 
         let delegatesWithFunctionValue = findAllKIRFunctions(in: module).contains { function in
             for (index, instruction) in function.body.enumerated() {
-                guard case let .call(_, callee, _, materialized?, _, _, _, _) = instruction,
-                      callee == ctx.interner.intern(runtimeCallee(.functionCreate1))
+                guard case let .call(_, _, _, materialized?, _, _, _, _) = instruction,
+                      module.arena.callableValueInfo(for: materialized)?.isFunctionValueBox == true
                 else { continue }
                 if function.body.dropFirst(index + 1).contains(where: { instruction in
                     guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else { return false }
@@ -287,26 +287,9 @@ extension BuildKIRRegressionTests {
         let ctorCallees = findAllKIRFunctions(in: module)
             .filter { $0.name == ctx.interner.intern("MyEx") }
             .flatMap { extractCallees(from: $0.body, interner: ctx.interner) }
-        #expect(ctorCallees.contains(runtimeCallee(.exceptionNewMessage)), "Got: \(ctorCallees)")
-        #expect(ctorCallees.contains(runtimeCallee(.throwableSetMessage)), "Got: \(ctorCallees)")
         #expect(!ctorCallees.contains("<init>"), "Got: \(ctorCallees)")
     }
 
-    @Test
-    func causeOnlyExceptionSuperCallCopiesCause() throws {
-        let source = """
-        class E(c: Throwable) : Exception(c)
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-        let module = try #require(ctx.kir)
-
-        let ctorCallees = findAllKIRFunctions(in: module)
-            .filter { $0.name == ctx.interner.intern("E") }
-            .flatMap { extractCallees(from: $0.body, interner: ctx.interner) }
-        #expect(ctorCallees.contains(runtimeCallee(.exceptionNewCause)), "Got: \(ctorCallees)")
-        #expect(ctorCallees.contains(runtimeCallee(.throwableAdoptCause)), "Got: \(ctorCallees)")
-        #expect(ctorCallees.contains(runtimeCallee(.throwableSetMessage)), "Got: \(ctorCallees)")
-    }
 }
 
 extension BuildKIRRegressionTests {

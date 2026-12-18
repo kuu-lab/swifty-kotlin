@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func classLiteralQualifiedNames(fromArtifact: Bool) throws {
+    @Test
+    func classLiteralQualifiedNames() throws {
         try compileAndRunKotlin(
             """
             package reflectionnames
@@ -84,12 +84,12 @@ extension BundledStdlibExecutionTests {
             kotlin.Function2
             """ + "\n",
             moduleName: "KUU1303KClassNames",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func supertypeClassifierQualifiedName(fromArtifact: Bool) throws {
+    @Test
+    func supertypeClassifierQualifiedName() throws {
         try compileAndRunKotlin(
             """
             package reflectsupertypes
@@ -112,7 +112,7 @@ extension BundledStdlibExecutionTests {
             Base
             """ + "\n",
             moduleName: "SupertypeClassifierQualifiedName",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

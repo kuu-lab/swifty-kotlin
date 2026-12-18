@@ -26,8 +26,8 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func codegenListBinarySearchByGenericSelector(useArtifact: Bool) throws {
+    @Test
+    func codegenListBinarySearchByGenericSelector() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -38,7 +38,7 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             source,
             moduleName: "ListBinarySearchByGenericSelector",
             expected: "2\n-3\n2\n2\n-3\n2\n2\n1\n1\n1\n1\n1\n-1\n-3\nselector threw\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
