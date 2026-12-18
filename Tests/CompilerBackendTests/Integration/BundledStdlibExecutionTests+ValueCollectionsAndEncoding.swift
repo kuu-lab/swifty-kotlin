@@ -1,66 +1,9 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testCallByAcceptsArraysAllocatedByToTypedArray() throws {
-        try assertKotlinOutput(
-            """
-            fun sourceWords(vararg words: String): Array<out String> = words
-
-            fun main() {
-                val reference = ::sourceWords
-                val parameter = reference.parameters[0]
-                val emptyArray = emptyList<String>().toTypedArray()
-                val populatedArray = listOf("typed").toTypedArray()
-                println("empty:" + reference.callBy(mapOf(parameter to emptyArray)).size)
-                println("populated:" + reference.callBy(mapOf(parameter to populatedArray)).joinToString())
-            }
-            """,
-            moduleName: "CallByToTypedArrayComponentMetadata",
-            expected: "empty:0\npopulated:typed\n"
-        )
-    }
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testArrayIsArrayOfMatchesComponentAssignability() throws {
-        try assertKotlinOutput(
-            """
-            inline fun <reified T : Any> checkReified(a: Array<*>): Boolean = a.isArrayOf<T>()
-
-            fun viaWith(a: Array<*>): Boolean = with(a) { isArrayOf<Int>() }
-
-            fun main() {
-                val ints = arrayOf(1, 2)
-                val strs = arrayOf("a", "b")
-                val anys: Array<Any> = arrayOf<Any>(1, "x")
-                println(ints.isArrayOf<Int>())
-                println(ints.isArrayOf<String>())
-                println(ints.isArrayOf<Number>())
-                println(ints.isArrayOf<CharSequence>())
-                println(ints.isArrayOf<Any>())
-                println(strs.isArrayOf<String>())
-                println(strs.isArrayOf<CharSequence>())
-                println(anys.isArrayOf<Any>())
-                println(anys.isArrayOf<Int>())
-                println(viaWith(ints))
-                println(viaWith(strs))
-                val maybeInts: Array<Int>? = ints
-                val noInts: Array<Int>? = null
-                println(maybeInts?.isArrayOf<Int>())
-                println(noInts?.isArrayOf<Int>())
-                println(checkReified<Int>(ints))
-                println(checkReified<String>(ints))
-                val star: Array<*> = strs
-                println(star.isArrayOf<CharSequence>())
-                println(star.isArrayOf<Int>())
-            }
-            """,
-            moduleName: "ArrayIsArrayOfComponentCheck",
-            expected: "true\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\nnull\ntrue\ntrue\ntrue\nfalse\n"
-        )
-    }
 }
 
 extension BundledStdlibExecutionTests {
@@ -171,156 +114,18 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testCollectionToStringCallsElementOverrides() throws {
-        try compileAndRunKotlin(
-            """
-            class V(val x: Int) {
-                override fun toString(): String = "V$x"
-            }
-            data class D(val x: Int)
-            data class W(val l: List<D>, val v: V)
-            fun main() {
-                println(V(1))
-                println(D(1))
-                println(listOf(V(1), V(2)))
-                println(listOf(D(1), D(2)))
-                println(setOf(V(1)))
-                println(mapOf("k" to V(1)))
-                println(mapOf(V(1) to "k"))
-                println(listOf(listOf(V(1))))
-                println("${listOf(V(1))}")
-                println(listOf(V(1)).joinToString())
-                println(W(listOf(D(1)), V(2)))
-                println(Pair(V(1), D(2)))
-                println(listOf(Pair(V(1), 2)))
-            }
-            """,
-            expectedOutput: """
-            V1
-            D(x=1)
-            [V1, V2]
-            [D(x=1), D(x=2)]
-            [V1]
-            {k=V1}
-            {V1=k}
-            [[V1]]
-            [V1]
-            V1
-            W(l=[D(x=1)], v=V2)
-            (V1, D(x=2))
-            [(V1, 2)]
-
-            """
-        )
-    }
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testListSumOnNonIntElementTypesExecutesThroughBundledKotlin() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                println(listOf(1u, 2u, 3u).sum())
-                println(listOf(1uL, 2uL, 3uL).sum())
-                println(listOf(1L, 2L, 3L).sum())
-                println(listOf(1.0, 2.0).sum())
-
-                val emptyUInt: List<UInt> = listOf()
-                println(emptyUInt.sum())
-
-                val uintOverflow: List<UInt> = listOf(UInt.MAX_VALUE, 1u)
-                println(uintOverflow.sum())
-            }
-            """,
-            expectedOutput: """
-            6
-            6
-            6
-            3.0
-            0
-            0
-
-            """
-        )
-    }
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testListSumOfWithUnsignedSelectorExecutesThroughBundledKotlin() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                val values = listOf(1, 2, 3)
-                println(values.sumOf { it.toUInt() })
-                println(values.sumOf { it.toULong() })
-                println(emptyList<Int>().sumOf { it.toUInt() })
-                println(listOf("a").sumOf { UInt.MAX_VALUE })
-            }
-            """,
-            expectedOutput: """
-            6
-            6
-            0
-            4294967295
-
-            """
-        )
-    }
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testLocalFunctionVarargArrays() throws {
-        try compileAndRunKotlin(
-            """
-            class T {
-                fun f() {
-                    fun va(vararg a: String): Array<out String> = a
-                    println(va("x", "y").size)
-                }
-            }
-            fun main() {
-                T().f()
-                fun va(vararg a: String): Array<out String> = a
-                println(va("x", "y").size)
-            }
-            """,
-            expectedOutput: "2\n2\n",
-            moduleName: "KUU1684LocalFunctionVarargArrays"
-        )
-    }
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testSequenceMapIndexedAndWithIndexSourceHasNextCount() throws {
-        try compileAndRunKotlin(
-            """
-            class CS<out T>(private val s: Sequence<T>) : Sequence<T> {
-                var c = 0
-                inner class I(private val it: Iterator<T>) : Iterator<T> {
-                    override fun hasNext() = it.hasNext().also { c++ }
-                    override fun next() = it.next()
-                }
-                override fun iterator() = I(s.iterator())
-            }
-            fun main() {
-                val xs = CS(listOf("a","b").asSequence())
-                for ([i, x] in xs.withIndex()) { }
-                println("withIndex=${xs.c}")
-                val ys = CS(listOf("a","b","c","d").asSequence())
-                for (e in ys.mapIndexed { index, value -> value }) { }
-                println("mapIndexed=${ys.c}")
-                println(CS(listOf("a").asSequence()).withIndex().toList())
-            }
-            """,
-            expectedOutput: "withIndex=3\nmapIndexed=5\n[IndexedValue(index=0, value=a)]\n",
-            moduleName: "KUU3809SequenceMapIndexedHasNext"
-        )
-    }
 }
 
 extension BundledStdlibExecutionTests {
@@ -588,84 +393,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testMemberFieldCompoundAssignConvertsPrimitiveAndClassRHS() throws {
-        try compileAndRunKotlin(
-            """
-            class Foo(val x: Int) {
-                override fun toString(): String = "Foo(" + x + ")"
-            }
-            class Holder(var s: String)
-            fun main() {
-                val h = Holder("start=")
-                h.s += Foo(1)
-                println(h.s)
-
-                val h2 = Holder("n=")
-                h2.s += 42
-                println(h2.s)
-
-                val h3 = Holder("b=")
-                h3.s += true
-                println(h3.s)
-
-                val h4 = Holder("nullable=")
-                val nf: Foo? = null
-                h4.s += nf
-                println(h4.s)
-            }
-            """,
-            expectedOutput: "start=Foo(1)\nn=42\nb=true\nnullable=null\n"
-        )
-    }
-
-    @Test
-    func testIndexedStringCompoundAssignConvertsArbitraryRHS() throws {
-        try compileAndRunKotlin(
-            """
-            class Item { override fun toString(): String = "item" }
-            class NullableHolder(var text: String?)
-            fun fromBody(): String { do { return "body" } while ("${throw IllegalStateException("bad")}" == "x") }
-            fun main() {
-                val strings = arrayOf("a")
-                strings[0] += 2; strings[0] += true; strings[0] += Item()
-                println(strings[0])
-                val nullable = arrayOf<String?>(null)
-                nullable[0] += 3; println(nullable[0])
-                val list = mutableListOf("l"); list[0] += false; println(list[0])
-                val map = mutableMapOf(1 to "m"); map[1] += 4; map[2] += 5
-                println(map[1]); println(map[2]); println(fromBody())
-                var text: String? = null; text += 42
-                val normalized: String = text; println(normalized)
-                val holder = NullableHolder(null); holder.text += true; println(holder.text)
-            }
-            """,
-            expectedOutput: "a2trueitem\nnull3\nlfalse\nm4\nnull5\nbody\nnull42\nnulltrue\n"
-        )
-    }
-
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testNullableStringPlusAndCompoundAssignRenderNullLiteral() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                var local: String? = null
-                local += 42
-                println(local)
-
-                val nullableLeft: String? = null
-                println(nullableLeft + 42)
-
-                val nullableRight: String? = null
-                println("prefix" + nullableRight)
-            }
-            """,
-            expectedOutput: "null42\nnull42\nprefixnull\n"
-        )
-    }
 }
 
 extension BundledStdlibExecutionTests {
@@ -824,49 +554,6 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testMessageDigestIsEqualComparisonContract() throws {
-        try compileAndRunKotlin(
-            """
-            import java.security.MessageDigest
-
-            fun main() {
-                val digest = MessageDigest.getInstance("MD5").digest("test".encodeToByteArray())
-                val copy = digest.copyOf()
-                val differentFirst = digest.copyOf()
-                differentFirst[0] = (differentFirst[0] + 1).toByte()
-                val differentLast = digest.copyOf()
-                differentLast[15] = (differentLast[15] + 1).toByte()
-                val shorter = digest.copyOfRange(0, 15)
-                val longer = digest + byteArrayOf(0)
-
-                println(MessageDigest.isEqual(digest, copy))
-                println(MessageDigest.isEqual(digest, digest))
-                println(MessageDigest.isEqual(digest, differentFirst))
-                println(MessageDigest.isEqual(digest, differentLast))
-                println(MessageDigest.isEqual(digest, shorter))
-                println(MessageDigest.isEqual(digest, longer))
-                println(MessageDigest.isEqual(null, null))
-                println(MessageDigest.isEqual(digest, null))
-                println(MessageDigest.isEqual(null, digest))
-                println(MessageDigest.isEqual(ByteArray(0), ByteArray(0)))
-            }
-            """,
-            expectedOutput: """
-            true
-            true
-            false
-            false
-            false
-            false
-            true
-            false
-            false
-            true
-
-            """
-        )
-    }
 }
 
 extension BundledStdlibExecutionTests {

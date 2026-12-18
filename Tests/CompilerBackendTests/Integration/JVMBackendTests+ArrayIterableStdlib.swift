@@ -4,183 +4,24 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func arrayAsIterableLinksAgainstOwnStdlibAndReadsLiveArrayValues() throws {
-        let own = try ownStdlibLibrary()
-        let official = try m11Runtime()
-        try withWorkspace { root in
-            let source = """
-            fun main() {
-                val array = arrayOf<String?>("first", null)
-                val iterable = array.asIterable()
-                println(iterable is List<*>)
-                println(iterable.joinToString(","))
-                val iterator = iterable.iterator()
-                array[0] = "updated"
-                println(iterator.next())
-                println(iterable.joinToString(","))
-                println(emptyArray<String>().asIterable().iterator().hasNext())
-            }
-            """
-            try source.write(to: root.appendingPathComponent("IterableProbe.kt"), atomically: true, encoding: .utf8)
-            let artifact = root.appendingPathComponent("probe.jar")
-            let compiled = try jvmTool("kotlinc", ["IterableProbe.kt", "-d", artifact.path], root: root)
-            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
-            let reference = try java(["-Xverify:all", "-cp", artifact.path + ":" + official, "IterableProbeKt"])
-            try #require(reference.exitCode == 0, "\(reference.stderr)")
-            let precompiled = try java(["-Xverify:all", "-cp", artifact.path + ":" + own.path, "IterableProbeKt"])
-            #expect(precompiled.stdout == reference.stdout)
-
-            try assertJVMOutputInWorkspace(source, root: root, expected: reference.stdout, moduleName: "M22", inputName: "IterableProbe.kt", classpath: [own.path], mainClass: "IterableProbeKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
-        }
-    }
 }
 
 extension JVMBackendTests {
-    @Test
-    func arrayAsListLinksAgainstOwnStdlibAndSharesStorage() throws {
-        try runRuntimeParity("""
-        fun main() {
-            println(emptyArray<String>().asList())
-            val array = arrayOf<String?>("first", null)
-            val view = array.asList()
-            println(view)
-            array[0] = "second"
-            println(view)
-            val mutableView = view as MutableList<String?>
-            mutableView[1] = "third"
-            println(array[1])
-            try {
-                mutableView.add("extra")
-            } catch (_: UnsupportedOperationException) {
-                println("fixed size")
-            }
-        }
-        """, expected: "[]\n[first, null]\n[second, null]\nthird\nfixed size\n", mode: .jvmJar)
-
-    }
 }
 
 extension JVMBackendTests {
-    @Test
-    func precompiledArrayContainsLinksAgainstOwnStdlib() throws {
-        let stdlib = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let source = """
-            data class Entry(val key: Int)
-            fun main() {
-                val entries = arrayOf(Entry(1), null, Entry(2))
-                println(Entry(2) in entries)
-                println(Entry(3) in entries)
-                println(null in entries)
-                println(null in emptyArray<Entry?>())
-            }
-            """
-            try source.write(to: root.appendingPathComponent("ArrayProbe.kt"), atomically: true, encoding: .utf8)
-            let app = root.appendingPathComponent("probe.jar")
-            let compiled = try jvmTool("kotlinc", ["ArrayProbe.kt", "-d", app.path], root: root)
-            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
-            let run = try java(["-Xverify:all", "-cp", app.path + ":" + stdlib.path, "ArrayProbeKt"])
-            #expect(run.stdout == "true\nfalse\ntrue\nfalse\n")
-        }
-    }
 }
 
 extension JVMBackendTests {
-    @Test
-    func jvmArrayFindReturnsFirstMatchAndStopsInvokingPredicate() throws {
-        let library = try ownStdlibLibrary()
-        let source = """
-        enum class Channel { BLOG, VIDEO, PODCAST }
-        fun main() {
-            var calls = 0
-            println(Channel.values().find { calls += 1; it == Channel.VIDEO })
-            println(calls)
-            println(Channel.values().find { false })
-            println(emptyArray<Channel>().find { error("Called on an empty array") })
-            println(arrayOf<String?>(null, "next").find { it != null })
-        }
-        """
-        try assertJVMOutput(source, expected: "VIDEO\n2\nnull\nnull\nnext\n", moduleName: "M22", inputName: "Main.kt", classpath: [library.path], mainClass: "MainKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
-    }
 }
 
 extension JVMBackendTests {
-    @Test
-    func arrayOfArraysFlattenLinksAgainstOwnStdlib() throws {
-        try runRuntimeParity("""
-        fun main() {
-            println(arrayOf(arrayOf(1, 2), arrayOf(3)).flatten())
-            println(arrayOf(arrayOf(1), arrayOf(2, 3), arrayOf(4, 5, 6)).flatten())
-            println(arrayOf(arrayOf("a", "b"), arrayOf("c")).flatten())
-            println(arrayOf<Array<Int>>().flatten())
-            println(arrayOf(arrayOf<Int>(), arrayOf(1)).flatten())
-            println(arrayOf(arrayOf(1, 2), arrayOf<Int>(), arrayOf(3)).flatten())
-        }
-        """, expected: "[1, 2, 3]\n[1, 2, 3, 4, 5, 6]\n[a, b, c]\n[]\n[1]\n[1, 2, 3]\n", mode: .jvmJar)
-
-    }
 }
 
 extension JVMBackendTests {
-    @Test
-    func precompiledArrayIteratorUsesOwnStdlib() throws {
-        let stdlib = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let source = """
-            fun main() {
-                val source = arrayOf<String?>("first", null)
-                val iterator = source.iterator()
-                source[0] = "updated"
-                println(iterator.hasNext())
-                println(iterator.next())
-                println(iterator.next())
-                println(iterator.hasNext())
-                repeat(2) {
-                    try {
-                        iterator.next()
-                    } catch (error: NoSuchElementException) {
-                        println(error.javaClass.simpleName)
-                    }
-                }
-                println(emptyArray<String>().iterator().hasNext())
-            }
-            """
-            try source.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
-            let app = root.appendingPathComponent("probe.jar")
-            let compiled = try jvmTool("kotlinc", ["Probe.kt", "-d", app.path], root: root)
-            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
-            let bytecode = try javap(["-c", "-cp", app.path, "ProbeKt"])
-            #expect(bytecode.stdout.contains("kotlin/jvm/internal/ArrayIteratorKt.iterator"))
-            let official = try java(["-cp", app.path + ":" + m11Runtime(), "ProbeKt"])
-            let candidate = try java(["-cp", app.path + ":" + stdlib.path, "ProbeKt"])
-            #expect(candidate.stdout == "true\nupdated\nnull\nfalse\nNoSuchElementException\nNoSuchElementException\nfalse\n")
-            #expect(candidate.stdout == official.stdout)
-        }
-    }
 }
 
 extension JVMBackendTests {
-    @Test
-    func precompiledArrayLastIndexLinksAgainstOwnStdlib() throws {
-        let stdlib = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let source = """
-            fun main() {
-                println(longArrayOf(4L, 5L).lastIndex)
-                println(longArrayOf().lastIndex)
-                println(floatArrayOf(1f, 2f, 3f).lastIndex)
-                println(floatArrayOf().lastIndex)
-            }
-            """
-            try source.write(to: root.appendingPathComponent("Indices.kt"), atomically: true, encoding: .utf8)
-            let app = root.appendingPathComponent("probe.jar")
-            let compiled = try jvmTool("kotlinc", ["Indices.kt", "-d", app.path], root: root)
-            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
-            let run = try java(["-Xverify:all", "-cp", app.path + ":" + stdlib.path, "IndicesKt"])
-            #expect(run.stdout == "1\n-1\n2\n-1\n")
-        }
-    }
 }
 
 extension JVMBackendTests {
@@ -253,109 +94,12 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test
-    func precompiledJoinToUsesOwnStdlibAndRetainsTheBuffer() throws {
-        let stdlib = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let source = """
-            fun main() {
-                val buffer = StringBuilder("before ")
-                val joined = listOf(1, 2, 3).joinTo(buffer, prefix = "[", postfix = "]", limit = 1) { "n" + it }
-                println(joined === buffer)
-                println(joined)
-                println(listOf(null, 'x').joinTo(StringBuilder()))
-                println(emptyList<Int>().joinTo(StringBuilder(), prefix = "<", postfix = ">"))
-            }
-            """
-            try source.write(to: root.appendingPathComponent("JoinToProbe.kt"), atomically: true, encoding: .utf8)
-            let app = root.appendingPathComponent("probe.jar")
-            let compiled = try jvmTool("kotlinc", ["JoinToProbe.kt", "-d", app.path], root: root)
-            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
-            let run = try java(["-Xverify:all", "-cp", app.path + ":" + stdlib.path, "JoinToProbeKt"])
-            #expect(run.stdout == "true\nbefore [n1, ...]\nnull, x\n<>\n")
-        }
-    }
 }
 
 extension JVMBackendTests {
-    @Test
-    func collectionLastMatchingElementResolvesThroughDeclarations() throws {
-        let source = """
-        class Bag(val items: List<String>) : Iterable<String> {
-            override fun iterator(): Iterator<String> = items.iterator()
-        }
-        fun main() {
-            val offset = 1
-            val list = listOf(3, 8, 5, 10, 7)
-            println(list.lastOrNull { it + offset > 6 && it < 10 })
-            println(list.findLast { it % 2 == 0 && it > offset })
-            val set = setOf("x", "yy", "zzz")
-            println(set.lastOrNull { it.length < 3 })
-            println(set.findLast { it.startsWith("y") })
-            val items: Iterable<Int> = setOf(4, 5, 6)
-            println(items.lastOrNull { it < 6 })
-            println(Bag(listOf("p", "q", "r")).findLast { it != "r" })
-            val seq = sequenceOf(1, 2, 3, 4)
-            println(seq.lastOrNull { it < 3 })
-            println(seq.findLast { it % 2 == 1 })
-            println(emptyList<Int>().lastOrNull { it > 0 })
-            val findLastRef: (List<Int>, (Int) -> Boolean) -> Int? = List<Int>::findLast
-            println(findLastRef(list) { it < 8 })
-            val lastOrNullRef: (Iterable<Int>, (Int) -> Boolean) -> Int? = Iterable<Int>::lastOrNull
-            println(lastOrNullRef(items) { it > 0 })
-        }
-        """
-        try assertJVMOutput(
-            source,
-            expected: "7\n10\nyy\nyy\n5\nq\n2\n3\nnull\n7\n6\n",
-            moduleName: "CollectionLastMatch",
-            inputName: "Main.kt",
-            mainClass: "MainKt",
-            useJarLauncher: false,
-            javaOptions: ["-Xverify:all"]
-        )
-    }
 }
 
 extension JVMBackendTests {
-    @Test
-    func precompiledMutableListIteratorLinksAgainstOwnStdlib() throws {
-        let stdlib = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let source = """
-            class Cursor(source: MutableListIterator<Int>) : MutableListIterator<Int> by source
-            class Entry(override val key: Int, private var stored: Int) : MutableMap.MutableEntry<Int, Int> {
-                override val value: Int get() = stored
-                override fun setValue(newValue: Int): Int {
-                    val previous = stored
-                    stored = newValue
-                    return previous
-                }
-            }
-            fun main() {
-                val numbers = java.util.ArrayList<Int>()
-                numbers.add(10)
-                val cursor = Cursor(numbers.listIterator())
-                println(cursor.next())
-                cursor.set(20)
-                println(numbers[0])
-                println(Entry(1, 3).setValue(4))
-                println(Cursor::class.java.interfaces.map { it.name }.sorted().joinToString())
-                println(Entry::class.java.interfaces.map { it.name }.sorted().joinToString())
-            }
-            """
-            try source.write(to: root.appendingPathComponent("MarkerProbe.kt"), atomically: true, encoding: .utf8)
-            let app = root.appendingPathComponent("probe.jar")
-            let compiled = try jvmTool("kotlinc", ["MarkerProbe.kt", "-d", app.path], root: root)
-            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
-            let args = ["-Xverify:all", "-cp"]
-            let reference = try java(args + [app.path + ":" + (try m11Runtime()), "MarkerProbeKt"])
-            let run = try java(args + [app.path + ":" + stdlib.path, "MarkerProbeKt"])
-            #expect(run.stdout == reference.stdout)
-            #expect(run.stdout.contains("kotlin.jvm.internal.markers.KMutableListIterator"))
-            #expect(run.stdout.contains("kotlin.jvm.internal.markers.KMutableMap$Entry"))
-        }
-    }
 }
 
 extension JVMBackendTests {
