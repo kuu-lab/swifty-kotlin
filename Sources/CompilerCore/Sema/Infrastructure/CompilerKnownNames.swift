@@ -1297,7 +1297,6 @@ package struct KnownCompilerNames {
             "indexOfLast",
             "count",
             "iterator",
-            "filter",
             "filterNotNull",
             "filterIsInstanceTo",
             "filterNotNullTo",
@@ -1437,7 +1436,6 @@ package struct KnownCompilerNames {
             "asIterable",
             "filterNotNull",
             "requireNoNulls",
-            "filter",
             "filterIsInstanceTo",
             "reduceTo",
             "zip",
@@ -1507,7 +1505,6 @@ package struct KnownCompilerNames {
             "distinctBy",
         ].map { interner.intern($0) })
         boolOneParamMembers = Set([
-            "filter",
             "count",
             "first",
             "last",
@@ -1517,7 +1514,6 @@ package struct KnownCompilerNames {
             "indexOfLast",
         ].map { interner.intern($0) })
         oneParamMembers = Set([
-            "filter",
             "sortedBy",
             "count",
             "first",
@@ -1584,7 +1580,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         collectionHOFNames = Set([
             "map",
-            "filter",
             "filterNot",
             "mapNotNull",
             "forEach",
@@ -1690,7 +1685,6 @@ package struct KnownCompilerNames {
             "mapNotNullTo",
             "mapKeysTo",
             "mapValuesTo",
-            "filter",
             "filterNot",
             "filterKeys",
             "filterValues",
@@ -1722,7 +1716,6 @@ package struct KnownCompilerNames {
             "minOfWithOrNull",
         ].map { interner.intern($0) })
         mapFilterFamilyHOFNames = Set([
-            "filter",
             "filterNot",
             "filterTo",
             "filterNotTo",
@@ -1776,11 +1769,9 @@ package struct KnownCompilerNames {
             "mapValuesTo",
         ].map { interner.intern($0) })
         sourceBackedListFilterNames = Set([
-            "filter",
             "filterNot",
         ].map { interner.intern($0) })
         iterableSourceHOFNames = Set([
-            "filter",
             "single",
             "singleOrNull",
             "reduce",
