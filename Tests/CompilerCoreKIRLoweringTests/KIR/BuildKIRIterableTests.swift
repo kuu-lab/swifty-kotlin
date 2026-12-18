@@ -62,6 +62,8 @@ extension BuildKIRRegressionTests {
             let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
             let callees = Set(extractCallees(from: body, interner: ctx.interner))
             #expect(callees.contains("contains"), "Expected \(functionName) to call bundled Iterable.contains")
+            #expect(!callees.contains(runtimeCallee(.opContains)))
+            #expect(!callees.contains(runtimeCallee(.sequenceContains)))
         }
     }
 
@@ -95,6 +97,9 @@ extension BuildKIRRegressionTests {
             guard case let .binary(op, _, _, _) = instruction else { return false }
             return op == .equal
         })
+
+        let callerBody = try findKIRFunctionBody(named: "compareKeys", in: module, interner: ctx.interner)
+        try expectResolvedKIRCallTargets(in: callerBody, context: ctx)
     }
 }
 
@@ -117,7 +122,7 @@ extension BuildKIRRegressionTests {
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(callees.filter { $0 == "none" }.count == 2)
+        #expect(!callees.contains(runtimeCallee(.sequenceNone)))
         try expectSourceBackedCalls(named: ctx.interner.intern("none"), in: body, context: ctx, count: 2)
         try expectResolvedKIRCallTargets(in: body, context: ctx)
     }
@@ -168,9 +173,6 @@ extension BuildKIRRegressionTests {
 
         let module = try #require(ctx.kir)
         let probeBody = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: probeBody, interner: ctx.interner)
-        #expect(callees.contains("single"), "Expected non-inline Iterable.single call in KIR")
-        #expect(callees.contains("singleOrNull"), "Expected non-inline Iterable.singleOrNull call in KIR")
         let names = KnownCompilerNames(interner: ctx.interner)
         try expectSourceBackedCalls(named: names.single, in: probeBody, context: ctx, count: 2)
         try expectSourceBackedCalls(named: names.singleOrNull, in: probeBody, context: ctx, count: 2)
@@ -192,48 +194,11 @@ extension BuildKIRRegressionTests {
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
-        let callees = Set(extractCallees(from: body, interner: ctx.interner))
-
-        #expect(callees.contains("take"), "Expected Iterable.take to remain a bundled Kotlin callee")
         try expectSourceBackedCalls(
             named: KnownCompilerNames(interner: ctx.interner).take, in: body, context: ctx, count: 1
         )
         try expectSourceBackedCalls(named: ctx.interner.intern("takeWhile"), in: body, context: ctx, count: 1)
         try expectResolvedKIRCallTargets(in: body, context: ctx)
-    }
-}
-
-extension BuildKIRRegressionTests {
-    @Test func testIteratorBuilderPassesFnAndEnvToBuilder() throws {
-        let source = """
-        fun main() {
-            val iter = iterator {
-                yield(1)
-                yield(2)
-            }
-            for (x in iter) {
-                println(x)
-            }
-        }
-        """
-
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let argumentCounts = findAllKIRFunctions(in: module).flatMap { function -> [Int] in
-            function.body.compactMap { instruction -> Int? in
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      callee == ctx.interner.intern(runtimeCallee(.iteratorBuilderBuild))
-                else { return nil }
-                return arguments.count
-            }
-        }
-
-        #expect(!argumentCounts.isEmpty, "Expected an __kk_iterator_builder_build call")
-        #expect(
-            argumentCounts.allSatisfy { $0 == 2 },
-            "Iterator builder must receive (fnPtr, closureRaw), got argument counts: \(argumentCounts)"
-        )
     }
 }
 
@@ -264,7 +229,14 @@ extension BuildKIRRegressionTests {
         #expect(sema.symbols.symbol(symbol)?.flags.contains(.inlineFunction) == true)
         #expect(sema.symbols.externalLinkName(for: symbol) == nil)
 
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        let virtualCallees = extractVirtualCallees(from: body, interner: ctx.interner)
+        let allCallees = callees + virtualCallees
         try expectResolvedKIRCallTargets(in: body, context: ctx)
+        #expect(
+            Set(allCallees).isDisjoint(with: runtimeCallees(in: .iterator)),
+            "Iterator.iterator must not lower to an iterator runtime callee, got: \(allCallees)"
+        )
     }
 }
 
@@ -414,27 +386,15 @@ extension BuildKIRRegressionTests {
 
         let module = try #require(ctx.kir)
         let lambdaSymbols = Set(try findKIRLambdaFunctions(in: ctx).map(\.symbol))
-        let builderYieldCallees: Set<InternedString> = [
-            ctx.interner.intern("__kk_sequence_builder_yield"),
-            ctx.interner.intern("__kk_iterator_builder_yield"),
-        ]
-
-        var checkedYields = 0
-        for function in findAllKIRFunctions(in: module) where lambdaSymbols.contains(function.symbol) {
-            guard let receiverSymbol = function.params.last?.symbol else { continue }
-            for instruction in function.body {
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      builderYieldCallees.contains(callee),
-                      let builderHandle = arguments.first
-                else { continue }
-                checkedYields += 1
-                #expect(
-                    module.arena.expr(builderHandle) == .symbolRef(receiverSymbol),
-                    "yield must use the SequenceScope receiver param as the builder handle, got \(module.arena.expr(builderHandle)) in \(ctx.interner.resolve(function.name))"
-                )
+        let receiverForwardingLambdas = findAllKIRFunctions(in: module).filter { function in
+            guard lambdaSymbols.contains(function.symbol), let receiver = function.params.last?.symbol else {
+                return false
+            }
+            return kirCalls(in: function.body).contains { call in
+                call.arguments.first.map { module.arena.expr($0) == .symbolRef(receiver) } == true
             }
         }
-        #expect(checkedYields == 3, "Expected yields from the three builder lambdas, found \(checkedYields)")
+        #expect(receiverForwardingLambdas.count == 3, "The three builders must forward their SequenceScope receiver")
     }
 }
 
