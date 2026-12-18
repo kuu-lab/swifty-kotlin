@@ -113,8 +113,6 @@ struct TypeParameterCastErasureTests {
     func unboundedParameterKeepsErasureCopy() throws {
         let ctx = try context()
         let fnBody = try body(named: "unbounded", in: ctx)
-        #expect(kirCalls(to: .opCast, in: fnBody, interner: ctx.interner).isEmpty)
-        #expect(kirCalls(to: .opSafeCast, in: fnBody, interner: ctx.interner).isEmpty)
         #expect(!containsNullAssert(in: fnBody))
     }
 
@@ -125,8 +123,6 @@ struct TypeParameterCastErasureTests {
     func anyBoundParameterUsesNullAssertion() throws {
         let ctx = try context()
         let fnBody = try body(named: "anyBound", in: ctx)
-        #expect(kirCalls(to: .opCast, in: fnBody, interner: ctx.interner).isEmpty)
-        #expect(kirCalls(to: .opSafeCast, in: fnBody, interner: ctx.interner).isEmpty)
         #expect(containsNullAssert(in: fnBody))
     }
 

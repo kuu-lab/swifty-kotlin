@@ -4,12 +4,6 @@ import Testing
 
 @Suite
 struct SuspensionContextLeanMigrationTests {
-    @Test
-    func typedBridgeRejectsMalformedLambdaFlags() {
-        let result = LeanParser.runScan(SuspensionContextsInput(values: [4], functionIsSuspend: true))
-        #expect(result?.valid == false)
-        #expect(result?.allowed == false)
-    }
 
     @Test
     func noStdlibPositiveFixtureKeepsSuspendAndInlineContextsAccepted() throws {

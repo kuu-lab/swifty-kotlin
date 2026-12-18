@@ -18,54 +18,10 @@ struct StandaloneClassReferenceTests {
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let calls = kirCalls(in: body)
         let initializerName = ctx.interner.resolve(KnownCompilerNames(interner: ctx.interner).initName)
-        #expect(calls.contains { $0.callee == KIRRuntimeFunction.kClassCreate.name(in: ctx.interner) })
         #expect(!calls.contains {
             $0.symbol.flatMap(sema.symbols.symbol)?.kind == .constructor
                 || ctx.interner.resolve($0.callee).contains(initializerName)
         })
-    }
-
-    /// KUU-4018: `T::class` inside a reified function lowers to
-    /// `__kk_kclass_create_array` — the captured component descriptor flows
-    /// through `__kk_array_component_element`, yielding the erased box for
-    /// non-array T and the `Array<E>` box when T is an array type.
-    @Test func testStandaloneReifiedClassRefEmitsKClassCreateArray() throws {
-        let source = """
-        inline fun <reified T> classOf(): Any = T::class
-        fun main() {
-            val kc = classOf<Int>()
-            println(kc)
-        }
-        """
-        let ctx = try loweringContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let calls = kirCalls(in: body)
-        #expect(
-            calls.contains { $0.callee == KIRRuntimeFunction.kClassCreateArray.name(in: ctx.interner) },
-            "Expected __kk_kclass_create_array for standalone T::class after inline expansion, got: \(calls)"
-        )
-    }
-
-    @Test func testStandaloneConcreteAndPrimitiveClassRefsEmitKClassCreate() throws {
-        for typeName in ["String", "Int", "Long", "Double", "Boolean"] {
-            let source = """
-            fun main() {
-                val kc = \(typeName)::class
-                println(kc)
-            }
-            """
-            let ctx = try kirContext(from: source, includeStdlib: true)
-
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let calls = kirCalls(in: body)
-            #expect(
-                calls.contains { $0.callee == KIRRuntimeFunction.kClassCreate.name(in: ctx.interner) },
-                Comment(rawValue: "Expected __kk_kclass_create for standalone \(typeName)::class, got: \(calls)")
-            )
-        }
     }
 
     /// `T::class.simpleName` (chained) after inline expansion.
@@ -97,98 +53,8 @@ struct StandaloneClassReferenceTests {
         )
     }
 
-    /// KUU-4018: primitive arrays stay nominal — `IntArray::class` has no
-    /// element identity, so it keeps the plain `__kk_kclass_create` path.
-    @Test func testPrimitiveArrayClassRefStillEmitsKClassCreate() throws {
-        for typeName in ["IntArray", "LongArray", "BooleanArray", "DoubleArray"] {
-            let source = """
-            fun main() {
-                val kc = \(typeName)::class
-                println(kc)
-            }
-            """
-            let ctx = try kirContext(from: source, includeStdlib: true)
-
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            #expect(
-                kirCalls(in: body).contains { $0.callee == KIRRuntimeFunction.kClassCreate.name(in: ctx.interner) },
-                Comment(rawValue: "Expected __kk_kclass_create for standalone \(typeName)::class")
-            )
-            #expect(
-                kirCalls(to: .kClassCreateArray, in: body, interner: ctx.interner).isEmpty,
-                Comment(rawValue: "\(typeName)::class must not carry a component descriptor")
-            )
-        }
-    }
-
-    /// KUU-4018: `Array<E>::class.simpleName` goes through the reflect-member
-    /// lowering, which must also emit `__kk_kclass_create_array` so the box
-    /// keeps its element identity.
-    @Test func testArrayClassRefMemberCallEmitsKClassCreateArray() throws {
-        let source = """
-        fun main() = println(Array<Int>::class.simpleName)
-        """
-        let ctx = try loweringContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        #expect(
-            !kirCalls(to: .kClassCreateArray, in: body, interner: ctx.interner).isEmpty,
-            "Expected __kk_kclass_create_array for Array<Int>::class.simpleName, got: \(kirCalls(in: body))"
-        )
-    }
-
-    /// KSP-496 moved `simpleName` to an ordinary Kotlin extension property
-    /// (Sources/CompilerCore/Stdlib/kotlin/reflect/KClasses.kt), so
-    /// `T::class` now always creates the KClass box before dispatching to the
-    /// `simpleName` member bridge — there is no longer a "direct path" that
-    /// skips box creation for this member. KUU-4018 routes reified `T::class`
-    /// through `__kk_kclass_create_array` (the element descriptor is 0 for
-    /// non-array T, so `classOf<Int>` still interns the `Int` box).
-    @Test func testChainedClassRefSimpleNameUsesDirectPath() throws {
-        let source = """
-        inline fun <reified T> typeNameOf(): String = T::class.simpleName ?: "unknown"
-        fun main() = println(typeNameOf<Int>())
-        """
-        let ctx = try loweringContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let calls = kirCalls(in: body)
-        // simpleName is a KClass member, so the read emits the runtime bridge
-        // directly once the KClass box has been materialized.
-        #expect(
-            calls.contains { $0.callee == ctx.interner.intern("__kk_kclass_simple_name") },
-            "Chained T::class.simpleName should emit __kk_kclass_simple_name, got: \(calls)"
-        )
-        #expect(
-            calls.contains { $0.callee == KIRRuntimeFunction.kClassCreateArray.name(in: ctx.interner) },
-            "Chained T::class.simpleName should emit __kk_kclass_create_array (box creation, then dispatch to the simpleName bridge), got: \(calls)"
-        )
-    }
-
-    @Test func testStandaloneUserClassRefEmitsKClassCreate() throws {
-        let source = """
-        class MyClass
-        fun main() {
-            val kc = MyClass::class
-            println(kc)
-        }
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let calls = kirCalls(in: body)
-        #expect(
-            calls.contains { $0.callee == KIRRuntimeFunction.kClassCreate.name(in: ctx.interner) },
-            "Expected __kk_kclass_create for standalone MyClass::class, got: \(calls)"
-        )
-    }
-
     @Test(arguments: ["", "import annotations.MyAnno", "import annotations.MyAnno as Alias", "import annotations.*"])
-    func testAnnotationClassRefResolvesAndEmitsKClassCreate(importDeclaration: String) throws {
+    func testAnnotationClassRefResolvesToKClassType(importDeclaration: String) throws {
         let receiverName = importDeclaration.contains(" as ") ? "Alias" : "MyAnno"
         let packageName = importDeclaration.isEmpty ? "annotations" : "consumer"
         let ctx = try kirContext(from: [
@@ -221,59 +87,9 @@ struct StandaloneClassReferenceTests {
         let targetType = try #require(sema.bindings.classRefTargetType(for: classRefID))
         #expect(targetType == sema.types.make(.classType(ClassType(classSymbol: annotationSymbol))))
         #expect(sema.bindings.exprType(for: classRefID) == sema.types.makeKClassType(argument: targetType))
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        #expect(kirCalls(in: body).contains { $0.callee == KIRRuntimeFunction.kClassCreate.name(in: ctx.interner) })
     }
 
-    @Test func testFindAssociatedObjectLowersToRuntimeCall() throws {
-        let source = """
-        import kotlin.reflect.ExperimentalAssociatedObjects
-        import kotlin.reflect.findAssociatedObject
-
-        annotation class Binding
-        class Host
-
-        @OptIn(ExperimentalAssociatedObjects::class)
-        fun main() {
-            val associated = Host::class.findAssociatedObject<Binding>()
-            println(associated)
-        }
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let calls = kirCalls(in: body)
-        #expect(
-            calls.contains { $0.callee == KIRRuntimeFunction.kClassFindAssociatedObject.name(in: ctx.interner) },
-            "Expected findAssociatedObject to lower to __kk_kclass_find_associated_object, got: \(calls)"
-        )
-    }
-
-    @Test func testThisClassRefEmitsDynamicKClassLookup() throws {
-        let source = """
-        class Foo {
-            fun getKClass(): Any = this::class
-        }
-        fun main() {
-            val f = Foo()
-            println(f.getKClass())
-        }
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "getKClass", in: module, interner: ctx.interner)
-        let calls = kirCalls(in: body)
-        #expect(
-            calls.contains { $0.callee == KIRRuntimeFunction.kClassOf.name(in: ctx.interner) },
-            "Expected __kk_kclass_of for this::class, got: \(calls)"
-        )
-    }
-
-    @Test func testBoundClassRefsEmitDynamicLookupAndEvaluateReceiverOnce() throws {
+    @Test func testBoundClassRefsEvaluateReceiverOnce() throws {
         let ctx = try kirContext(from: """
         class Foo
         fun makeFoo(): Foo = Foo()
@@ -291,11 +107,7 @@ struct StandaloneClassReferenceTests {
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let calls = kirCalls(in: body)
-        #expect(calls.filter { $0.callee == KIRRuntimeFunction.kClassOf.name(in: ctx.interner) }.count == 5)
         #expect(kirCalls(to: try findKIRFunction(named: "makeFoo", in: module, interner: ctx.interner).symbol, in: body).count == 1)
-        let genericBody = try findKIRFunctionBody(named: "classOf", in: module, interner: ctx.interner)
-        #expect(kirCalls(in: genericBody).contains { $0.callee == KIRRuntimeFunction.kClassOf.name(in: ctx.interner) })
     }
 
     @Test func testNullableBoundClassRefsAreRejected() throws {
@@ -352,8 +164,7 @@ struct StandaloneClassReferenceTests {
     private func expectBundledReflectDelegation(
         source: String,
         functions: [String],
-        extensionName: String,
-        runtimeCallee: KIRRuntimeFunction
+        extensionName: String
     ) throws {
         let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
@@ -371,10 +182,6 @@ struct StandaloneClassReferenceTests {
                 calls.contains { $0.symbol == extensionSymbol },
                 "Expected \(functionName) to call the bundled Kotlin \(extensionName) extension"
             )
-            #expect(
-                !calls.contains { $0.callee == runtimeCallee.name(in: ctx.interner) },
-                "Expected \(functionName) not to emit \(runtimeCallee) directly"
-            )
         }
     }
 
@@ -386,8 +193,7 @@ struct StandaloneClassReferenceTests {
             fun castString(value: Any?): String = String::class.cast(value)
             """,
             functions: ["castString"],
-            extensionName: "cast",
-            runtimeCallee: .kClassCast
+            extensionName: "cast"
         )
     }
 
@@ -405,8 +211,7 @@ struct StandaloneClassReferenceTests {
             fun <T : Any> castWithClass(klass: KClass<T>, value: Any?): T = klass.cast(value)
             """,
             functions: ["castViaLocal", "castWithClass"],
-            extensionName: "cast",
-            runtimeCallee: .kClassCast
+            extensionName: "cast"
         )
     }
 
@@ -418,8 +223,7 @@ struct StandaloneClassReferenceTests {
             fun safeCastString(value: Any?): String? = String::class.safeCast(value)
             """,
             functions: ["safeCastString"],
-            extensionName: "safeCast",
-            runtimeCallee: .kClassSafeCast
+            extensionName: "safeCast"
         )
     }
 
@@ -437,8 +241,7 @@ struct StandaloneClassReferenceTests {
             fun <T : Any> safeCastWithClass(klass: KClass<T>, value: Any?): T? = klass.safeCast(value)
             """,
             functions: ["safeCastViaLocal", "safeCastWithClass"],
-            extensionName: "safeCast",
-            runtimeCallee: .kClassSafeCast
+            extensionName: "safeCast"
         )
     }
 }

@@ -245,11 +245,11 @@ extension CallTypeChecker {
             return false
         }
         switch memberName {
-        case knownNames.size, knownNames.isEmpty, knownNames.iterator, knownNames.asSequence,
+        case knownNames.iterator, knownNames.asSequence,
              knownNames.asIterable,
              knownNames.toList, knownNames.toTypedArray, knownNames.reversed,
             knownNames.asReversed, knownNames.sorted,
-             knownNames.distinct, knownNames.flatten, knownNames.withIndex,
+             knownNames.distinct, knownNames.withIndex,
              knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending, knownNames.filterIsInstance,
              knownNames.firstOrNull, knownNames.lastOrNull, knownNames.sort,
              knownNames.toMutableList, knownNames.sum, knownNames.average,
@@ -266,7 +266,6 @@ extension CallTypeChecker {
         case knownNames.get, knownNames.getOrNull, knownNames.elementAtOrNull,
              knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast, knownNames.binarySearch,
              knownNames.sortedBy, knownNames.find, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed, knownNames.take, knownNames.drop, knownNames.zip,
-             knownNames.filterIndexed,
              knownNames.sortedByDescending, knownNames.sortedWith, knownNames.partition,
              knownNames.sortBy, knownNames.sortByDescending, knownNames.distinctBy,
              knownNames.maxBy, knownNames.minBy, knownNames.maxByOrNull, knownNames.minByOrNull,

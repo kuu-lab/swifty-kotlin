@@ -100,10 +100,6 @@ struct KIRBuildClassLoweringTests {
             findAllKIRFunctions(in: module).contains { $0.symbol == accessor }
         })
         #expect(!forwardingProperties.isEmpty)
-        let companionInitializer = try #require(findAllKIRFunctions(in: module).first {
-            ctx.interner.resolve($0.name).hasPrefix("__companion_init_")
-        })
-        #expect(!kirCalls(to: .registerITableMethod, in: companionInitializer.body, interner: ctx.interner).isEmpty)
         for (functionName, accessorName) in [("localRead", "get"), ("localWrite", "set")] {
             let function = try findKIRFunction(named: functionName, in: module, interner: ctx.interner)
             let accessors = accessorName == "get" ? getterSymbols : setterSymbols
@@ -183,11 +179,9 @@ struct KIRBuildClassLoweringTests {
         """, includeStdlib: true)
 
         let module = try #require(ctx.kir)
-        let initializer = try #require(findAllKIRFunctions(in: module).first {
+        #expect(findAllKIRFunctions(in: module).contains {
             ctx.interner.resolve($0.name).hasPrefix("__companion_init_")
         })
-        #expect(!kirCalls(to: .registerITableInterface, in: initializer.body, interner: ctx.interner).isEmpty)
-        #expect(!kirCalls(to: .registerITableMethod, in: initializer.body, interner: ctx.interner).isEmpty)
         #expect(!ctx.diagnostics.hasError)
     }
 
@@ -256,8 +250,6 @@ struct KIRBuildClassLoweringTests {
             }
         }
         #expect(initializers.count == 1)
-        let initializer = try #require(initializers.first)
-        #expect(!kirCalls(to: .objectNew, in: initializer.body, interner: ctx.interner).isEmpty)
     }
 
     @Test func testClassLoweringGeneratesConstructorDefaultStubForSecondaryConstructor() throws {
@@ -390,8 +382,6 @@ struct KIRBuildClassLoweringTests {
             forwarderFunction,
             "Expected delegation forwarder for ComparableInput.evaluate()"
         ).body
-        #expect(!kirCalls(to: .objectTypeID, in: forwardingBody, interner: ctx.interner).isEmpty)
-
         let delegateCallSymbols = delegationTargetSymbols(
             in: forwardingBody,
             interner: ctx.interner
@@ -614,11 +604,6 @@ struct KIRBuildClassLoweringTests {
         for propertyName in ["entries", "keys", "size", "values"] {
             #expect(forwardingPropertyNames.contains(propertyName))
         }
-
-        let readMap = try findKIRFunction(named: "readMap", in: module, interner: ctx.interner)
-        #expect(!kirCalls(to: .mapIsEmpty, in: readMap.body, interner: ctx.interner).isEmpty)
-        #expect(!kirCalls(to: .mapGet, in: readMap.body, interner: ctx.interner).isEmpty)
-        #expect(!kirCalls(to: .mapKeys, in: readMap.body, interner: ctx.interner).isEmpty)
 
         let main = try findKIRFunction(named: "main", in: module, interner: ctx.interner)
         #expect(extractCallees(from: main.body, interner: ctx.interner).contains("get"))

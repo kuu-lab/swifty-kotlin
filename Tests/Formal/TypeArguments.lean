@@ -1,5 +1,5 @@
 import Lean
-import ParserProofs.TypeArguments
+import ParserProofs.TypeAliasToDisplay
 
 set_option warningAsError true
 

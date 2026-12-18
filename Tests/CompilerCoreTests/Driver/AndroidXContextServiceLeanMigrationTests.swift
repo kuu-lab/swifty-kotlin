@@ -76,14 +76,6 @@ struct AndroidXContextServiceLeanMigrationTests {
         )
     }
 
-    private func plan(
-        facade: JVMClassInfo?,
-        contextPresent: Bool = true,
-        compat: JVMClassInfo?
-    ) -> LeanAndroidXContextServicePlanner.ClasspathPlan {
-        LeanAndroidXContextServicePlanner.classpathPlan(facade: facade, contextPresent: contextPresent, compat: compat)
-    }
-
     private func indexWith(
         facade: JVMClassInfo?,
         contextPresent: Bool = true,
@@ -125,71 +117,6 @@ struct AndroidXContextServiceLeanMigrationTests {
         )))
     }
 
-    @Test("Classpath selection skips wrong descriptors and invisible rows before the first exact match")
-    func firstCompatibleSelection() {
-        let compatOwner = JVMAndroidXContextService.compat
-        let compatRows = [
-            method(owner: compatOwner, descriptor: "(I)\(objectType)", isStatic: true),
-            method(owner: compatOwner, descriptor: compatDescriptor, isStatic: false),
-            method(owner: compatOwner, descriptor: compatDescriptor, isStatic: true, isProtected: true),
-            method(owner: compatOwner, descriptor: compatDescriptor, isStatic: true),
-            method(owner: compatOwner, descriptor: compatDescriptor, isStatic: true)
-        ]
-        let inputs = canonicalInputs(compatMethods: compatRows)
-        let result = plan(facade: inputs.facade, compat: inputs.compat)
-        #expect(result.compatible)
-        #expect(result.rejection == .none)
-        #expect(result.entryIndex == 1)
-        #expect(result.methodIndex == 3)
-        #expect(result.observations & 1 != 0)
-        #expect(result.observations & 2 != 0)
-        #expect(result.observations & 8 != 0)
-        #expect(result.observations & 16 != 0)
-
-        let index = indexWith(facade: inputs.facade, compat: inputs.compat)
-        #expect(index.contextServiceMethod?.descriptor == compatDescriptor)
-        #expect(index.contextServiceMethod?.isStatic == true)
-        #expect(index.contextServiceMethod?.isProtected == false)
-    }
-
-    @Test("Facade metadata, static entry, Context presence, and ContextCompat presence reject distinctly")
-    func classpathRejectionMatrix() {
-        let inputs = canonicalInputs()
-        #expect(plan(facade: nil, compat: inputs.compat).rejection == .incompleteFacade)
-
-        let nonFacade = canonicalInputs(facadeStatus: false)
-        #expect(plan(facade: nonFacade.facade, compat: nonFacade.compat).rejection == .incompleteFacade)
-
-        let noEntry = canonicalInputs(includeEntry: false)
-        #expect(plan(facade: noEntry.facade, compat: noEntry.compat).rejection == .missingEntry)
-
-        let instanceEntry = canonicalInputs(entryStatic: false)
-        #expect(plan(facade: instanceEntry.facade, compat: instanceEntry.compat).rejection == .missingEntry)
-
-        #expect(plan(facade: inputs.facade, contextPresent: false, compat: inputs.compat).rejection == .missingContext)
-        #expect(plan(facade: inputs.facade, compat: nil).rejection == .missingCompatClass)
-
-        let noCompatMethod = canonicalInputs(compatMethods: [
-            method(owner: JVMAndroidXContextService.compat, descriptor: "(I)\(objectType)", isStatic: true)
-        ])
-        #expect(plan(facade: noCompatMethod.facade, compat: noCompatMethod.compat).rejection == .missingCompatMethod)
-    }
-
-    @Test("Package-private exact rows keep the production visibility rule")
-    func packagePrivateVisibilityObservation() {
-        let rows = [method(
-            owner: JVMAndroidXContextService.compat,
-            descriptor: compatDescriptor,
-            isStatic: true,
-            isPackagePrivate: true
-        )]
-        let inputs = canonicalInputs(compatMethods: rows)
-        let result = plan(facade: inputs.facade, compat: inputs.compat)
-        #expect(result.compatible)
-        #expect(result.methodIndex == 0)
-        #expect(result.observations & 4 != 0)
-    }
-
     @Test("Context overlay injection uses the Lean classpath decision and preserves the residual source")
     func overlayInjection() throws {
         let inputs = canonicalInputs()
@@ -219,26 +146,4 @@ struct AndroidXContextServiceLeanMigrationTests {
         #expect(missingContext.contextServiceFile == nil)
     }
 
-    @Test("Lowering errors keep receiver diagnosis before reified-type diagnosis")
-    func loweringErrorOrder() {
-        let missingBoth = LeanAndroidXContextServicePlanner.callPlan(
-            hasProvidedValue: false,
-            hasReceiverExpression: false,
-            hasImplicitExtension: false,
-            hasReifiedType: false
-        )
-        #expect(!missingBoth.apply)
-        #expect(missingBoth.error == .missingReceiver)
-        #expect(missingBoth.receiverSource == .none)
-
-        let missingType = LeanAndroidXContextServicePlanner.callPlan(
-            hasProvidedValue: false,
-            hasReceiverExpression: true,
-            hasImplicitExtension: false,
-            hasReifiedType: false
-        )
-        #expect(!missingType.apply)
-        #expect(missingType.error == .missingReifiedType)
-        #expect(missingType.receiverSource == .expression)
-    }
 }

@@ -28,7 +28,7 @@ extern void lean_initialize_thread(void);
 extern void lean_finalize_thread(void);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_WasmLoweringRuntime(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t builtin);
-extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_StringLiteralScanFFI(uint8_t builtin);
+extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_StringLiteralToTemplate(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_LocalDestructuringFFI(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_CoroutineLivenessFFI(uint8_t builtin);
 
@@ -166,7 +166,7 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *string_literal_scan_result = initialize_leanParserProofs_ParserProofs_Runtime_StringLiteralScanFFI(1);
+    lean_object *string_literal_scan_result = initialize_leanParserProofs_ParserProofs_Runtime_StringLiteralToTemplate(1);
     ok = lean_io_result_is_ok(string_literal_scan_result);
     lean_dec_ref(string_literal_scan_result);
     if (!ok) {

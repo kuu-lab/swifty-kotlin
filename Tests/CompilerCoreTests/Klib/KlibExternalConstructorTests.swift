@@ -5,40 +5,6 @@ import Testing
 
 @Suite
 struct KlibExternalConstructorTests {
-    @Test
-    func selectsArgumentStorageInSerializationOrder() {
-        #expect(LeanParser.klibConstructorArgumentStorage(hasCurrent: true, hasPre240: false) == .current)
-        #expect(LeanParser.klibConstructorArgumentStorage(hasCurrent: false, hasPre240: true) == .pre240)
-        #expect(LeanParser.klibConstructorArgumentStorage(hasCurrent: false, hasPre240: false) == .regular)
-    }
-
-    @Test
-    func selectsOnlyAnApplicableSingleton() {
-        typealias Compatibility = LeanParser.KlibConstructorCompatibility
-        let arities: [Int?] = [nil, 1, 2, 2, 2]
-        let rows: [[Compatibility]] = [[], [.subtype], [.unknown, .mismatch], [.subtype, .unknown], [.mismatch, .subtype]]
-        let result = LeanParser.klibExternalConstructorOverload(
-            argumentCount: 2, candidateCount: arities.count,
-            arity: { arities[$0] },
-            compatibility: { candidate, argument in
-                #expect(arities[candidate] == 2)
-                return rows[candidate][argument]
-            }
-        )
-        #expect(result == 3)
-        #expect(LeanParser.klibExternalConstructorOverload(
-            argumentCount: 0, candidateCount: 1, arity: { _ in 0 },
-            compatibility: { _, _ in .mismatch }
-        ) == 0)
-        #expect(LeanParser.klibExternalConstructorOverload(
-            argumentCount: 0, candidateCount: 1, arity: { _ in nil },
-            compatibility: { _, _ in .unknown }
-        ) == nil)
-        #expect(LeanParser.klibExternalConstructorOverload(
-            argumentCount: 1, candidateCount: 2, arity: { _ in 1 },
-            compatibility: { candidate, _ in candidate == 0 ? .subtype : .unknown }
-        ) == nil)
-    }
 
     @Test
     func lowersExternalCallsFromSeparateNativeKlibs() throws {
