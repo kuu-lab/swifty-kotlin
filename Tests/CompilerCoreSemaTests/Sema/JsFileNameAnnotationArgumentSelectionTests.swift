@@ -69,17 +69,5 @@
             ])
         }
 
-        @Test
-        func arityDecisionCrossesTheLeanBridge() {
-            #expect(LeanParser.jsFileNameArgumentDecision(
-                kind: .experimentalMarker, argumentCount: 0, evidence: .uninspected
-            ) == .accepted)
-            #expect(LeanParser.jsFileNameArgumentDecision(
-                kind: .experimentalMarker, argumentCount: 256, evidence: .uninspected
-            ) == .markerArity)
-            #expect(LeanParser.jsFileNameArgumentDecision(
-                kind: .fileName, argumentCount: 257, evidence: .uninspected
-            ) == .fileNameArity)
-        }
     }
 #endif

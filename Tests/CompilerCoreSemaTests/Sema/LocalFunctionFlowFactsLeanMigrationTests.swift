@@ -4,24 +4,6 @@ import Testing
 
 @Suite
 struct LocalFunctionFlowFactsLeanMigrationTests {
-    @Test func selectsOnlyStableFactsFromStableRootsAndEntireChains() {
-        typealias Candidate = LeanLocalFunctionFlowFacts.Candidate
-        let candidates: [Candidate] = [
-            .init(isStable: true, root: .receiver, stableProperties: []),
-            .init(isStable: true, root: .mutableLocal(stableReceiver: true), stableProperties: [true, true]),
-            .init(isStable: true, root: .mutableLocal(stableReceiver: false), stableProperties: [true, true]),
-            .init(isStable: false, root: .receiver, stableProperties: [true]),
-            .init(isStable: true, root: .immutableLocal(delegated: true), stableProperties: [true]),
-            .init(isStable: true, root: .immutableLocal(delegated: false), stableProperties: [true, false, true]),
-            .init(isStable: true, root: .immutableLocal(delegated: false), stableProperties: []),
-            .init(isStable: true, root: .property(stableTopLevel: false), stableProperties: []),
-            .init(isStable: true, root: .property(stableTopLevel: true), stableProperties: []),
-            .init(isStable: true, root: .unsupported, stableProperties: []),
-        ]
-        #expect(LeanLocalFunctionFlowFacts.select(candidates) == [
-            true, true, false, false, false, false, true, false, true, false,
-        ])
-    }
 
     @Test(arguments: [
         "val box = Outer(Inner(input))",

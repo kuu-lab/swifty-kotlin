@@ -1,4 +1,4 @@
-import ParserProofs.CallableReferenceBranchAdaptation
+import ParserProofs.CallableReferenceToReflection
 
 namespace ParserProofs.Runtime.CallableReferenceBranchAdaptation
 

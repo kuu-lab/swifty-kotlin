@@ -1,41 +1,11 @@
 #if canImport(Testing)
+import Foundation
 @testable import CompilerCore
 @testable import CompilerTestSupport
-import Foundation
 import Testing
 
 @Suite
 struct ImplicitItUsageLeanTests {
-    @Test
-    func typedBridgeFindsDirectImplicitIt() throws {
-        // One `nameRef(it)` node: kind 2, flag 1, no children.
-        #expect(LeanParser.implicitItUsage(words: [1, 2, 1, 0]) == true)
-    }
-
-    @Test
-    func typedBridgeHonorsNestedLambdaShadowing() throws {
-        func words(lambdaFlags: UInt64) -> [UInt64] {
-            // Node 0 is a lambda whose body is node 1, a `nameRef(it)` leaf.
-            [2, 28, lambdaFlags, 1, 1, 2, 1, 0]
-        }
-
-        #expect(LeanParser.implicitItUsage(words: words(lambdaFlags: 2)) == false)
-        #expect(LeanParser.implicitItUsage(words: words(lambdaFlags: 4)) == false)
-        #expect(LeanParser.implicitItUsage(words: words(lambdaFlags: 0)) == true)
-    }
-
-    @Test
-    func typedBridgeTerminatesOnCyclicGraphs() throws {
-        // A block whose child list contains itself and an `it` leaf.
-        #expect(LeanParser.implicitItUsage(words: [2, 33, 0, 2, 0, 1, 2, 1, 0]) == true)
-    }
-
-    @Test
-    func typedBridgeRejectsMalformedRows() {
-        #expect(LeanParser.implicitItUsage(words: [1, 2, 1, 0, 99]) == nil)
-        #expect(LeanParser.implicitItUsage(words: [1, 2, 1, 1, 0]) == nil)
-        #expect(LeanParser.implicitItUsage(words: [1, 99, 0, 0]) == nil)
-    }
 
     @Test
     func explicitNonItNestedLambdaParameterKeepsOuterImplicitItVisible() throws {

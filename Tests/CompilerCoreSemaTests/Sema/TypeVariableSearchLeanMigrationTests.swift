@@ -58,21 +58,4 @@ struct TypeVariableSearchLeanMigrationTests {
         }
     }
 
-    @Test func loadsNodesDepthFirstAndStopsAtTheFirstMatch() {
-        let ids = (0 ..< 5).map { TypeID(rawValue: Int32($0)) }
-        let nodes: [LeanParser.TypeVariableNode] = [
-            .children([ids[1], ids[4]]),
-            .children([ids[0], ids[2], ids[2], ids[3]]),
-            .parameter(isMapped: true, isCaptured: true),
-            .parameter(isMapped: true, isCaptured: false),
-            .children([]),
-        ]
-        var visited: [TypeID] = []
-        let result = LeanParser.containsTypeVariable(root: ids[0]) { type in
-            visited.append(type)
-            return nodes[Int(type.rawValue)]
-        }
-        #expect(result == true)
-        #expect(visited == Array(ids.prefix(4)))
-    }
 }

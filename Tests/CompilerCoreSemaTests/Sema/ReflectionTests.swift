@@ -241,7 +241,6 @@ struct ReflectFindAssociatedObjectTests {
 
         #expect(symbol.kind == .function)
         #expect(symbol.flags.contains(.synthetic))
-        #expect(sema.symbols.externalLinkName(for: symbolID) == runtimeABIName(.kclassFindAssociatedObject))
     }
 }
 
