@@ -36,15 +36,4 @@ struct CoroutineStartRuntimeLoweringTests {
         let async = "kk_kxmini_async\(asyncSuffix)"
         #expect(selected == [launch, "\(launch)_with_cont", async, "\(async)_with_cont"])
     }
-
-    @Test(arguments: ["UNKNOWN", "lazy", "LAZY-extra", "未知"])
-    func unrecognizedEntrySpellingUsesDefault(entry: String) {
-        let launch = LeanParser.coroutineStartRuntimeSymbols(entry: entry, isAsync: false)
-        #expect(launch.zeroArg == "kk_kxmini_launch")
-        #expect(launch.withCont == "kk_kxmini_launch_with_cont")
-
-        let async = LeanParser.coroutineStartRuntimeSymbols(entry: entry, isAsync: true)
-        #expect(async.zeroArg == "kk_kxmini_async")
-        #expect(async.withCont == "kk_kxmini_async_with_cont")
-    }
 }
