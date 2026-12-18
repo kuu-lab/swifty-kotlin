@@ -98,6 +98,29 @@ let activeTestTargets: [Target] = {
     return allTestTargets.filter { selected.contains($0.name) }
 }()
 
+// Native SwiftPM's --build-tests builds even unreferenced targets. Compiler
+// CI opts out only for the outer debug build; Runtime and native link tests
+// still select the unfiltered manifest.
+let ciCompilerBuildOnly: Bool = {
+    guard ProcessInfo.processInfo.environment["KSWIFTK_CI_COMPILER_BUILD_ONLY"] == "1" else {
+        return false
+    }
+    guard let selected = ciSelectedTestTargets,
+          selected.isDisjoint(with: ["RuntimeTests", "RuntimeTestsParallel"])
+    else {
+        fatalError("KSWIFTK_CI_COMPILER_BUILD_ONLY requires explicit non-Runtime KSWIFTK_CI_TEST_TARGETS")
+    }
+    return true
+}()
+let runtimeProducts: [Product] = ciCompilerBuildOnly ? [] : [
+    .library(name: "KotlinRuntime", targets: ["Runtime"]),
+]
+let runtimeTargets: [Target] = ciCompilerBuildOnly ? [] : [
+    .target(name: "RuntimeCAtomics"),
+    .systemLibrary(name: "CSQLite", providers: [.apt(["libsqlite3-dev"])]),
+    .target(name: "Runtime", dependencies: ["RuntimeABI", "RuntimeCAtomics", "CSQLite"]),
+]
+
 let package = Package(
     name: "KSwiftK",
     platforms: [
@@ -108,10 +131,6 @@ let package = Package(
             name: "CompilerCore",
             targets: ["CompilerCore"]
         ),
-        .library(
-            name: "KotlinRuntime",
-            targets: ["Runtime"]
-        ),
         .executable(
             name: "kswiftc",
             targets: ["KSwiftKCLI"]
@@ -120,13 +139,10 @@ let package = Package(
             name: "kswift-lsp",
             targets: ["KSwiftLSPCLI"]
         )
-    ],
+    ] + runtimeProducts,
     targets: [
         .target(
             name: "RuntimeABI"
-        ),
-        .target(
-            name: "RuntimeCAtomics"
         ),
         .target(
             name: "CSHA256",
@@ -135,12 +151,6 @@ let package = Package(
         .target(
             name: "SHA256Support",
             dependencies: ["CSHA256"]
-        ),
-        .systemLibrary(
-            name: "CSQLite",
-            providers: [
-                .apt(["libsqlite3-dev"]),
-            ]
         ),
         .target(
             name: "CompilerSyntaxModel",
@@ -198,10 +208,6 @@ let package = Package(
             name: "KSwiftLSPCLI",
             dependencies: ["LSPServer", "CompilerCore", "CompilerBackend"]
         ),
-        .target(
-            name: "Runtime",
-            dependencies: ["RuntimeABI", "RuntimeCAtomics", "CSQLite"]
-        ),
-    ] + activeTestTargets,
+    ] + runtimeTargets + activeTestTargets,
     swiftLanguageModes: [.v6]
 )
