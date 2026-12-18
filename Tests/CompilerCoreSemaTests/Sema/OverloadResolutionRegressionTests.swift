@@ -7,6 +7,48 @@ import Testing
 @Suite
 struct OverloadResolutionByLambdaReturnTypeTests {
 
+    @Test(arguments: [false, true])
+    func annotationRefinesAgainstInstantiatedGenericResult(ambiguous: Bool) throws {
+        let competingResult = ambiguous ? "Any" : "String"
+        let ctx = try semaContext(
+            from: [
+                """
+                package kotlin
+
+                import kotlin.reflect.KClass
+                annotation class OptIn(vararg val markerClass: KClass<out Annotation>)
+                annotation class OverloadResolutionByLambdaReturnType
+                """,
+                """
+                package kotlin.experimental
+                annotation class ExperimentalTypeInference
+                """,
+                """
+                import kotlin.OptIn
+                import kotlin.OverloadResolutionByLambdaReturnType
+                import kotlin.experimental.ExperimentalTypeInference
+
+                class Tag<T>
+
+                @OptIn(ExperimentalTypeInference::class)
+                @OverloadResolutionByLambdaReturnType
+                fun <T> pick(seed: Tag<T>, block: () -> T): Int = 1
+
+                @OptIn(ExperimentalTypeInference::class)
+                @OverloadResolutionByLambdaReturnType
+                fun <T> pick(seed: Tag<T>, block: () -> \(competingResult)): String = "other"
+
+                fun test(): Int = pick(Tag<Int>()) { 2 }
+                """,
+            ],
+            expecting: ambiguous ? [.anySeverity("KSWIFTK-SEMA-0003")] : [],
+            includeStdlib: false
+        )
+        if ambiguous {
+            #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0003").count == 1)
+        }
+    }
+
     @Test func testOverloadResolutionByLambdaReturnTypeSema() throws {
         let sources: [String] = [
             // testUnannotatedLambdaReturnTypeOverloadsRemainAmbiguous

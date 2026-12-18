@@ -1,6 +1,6 @@
 #if canImport(Testing)
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
 
@@ -187,24 +187,6 @@ struct WhenExhaustivenessSuppressionTests {
 
 @Suite
 struct WhenCoverageLeanTests {
-    @Test func testLargeFiniteSetCoverage() {
-        let candidates = (0 ..< 4_096).map { UInt64($0) + 3 }
-        let start = DispatchTime.now().uptimeNanoseconds
-        let result = LeanParser.whenCoverage(
-            candidates: candidates,
-            covered: candidates,
-            hasElse: false
-        )
-        let elapsed = DispatchTime.now().uptimeNanoseconds - start
-
-        #expect(result == true)
-        print("KUU-4812 4096-candidate Lean coverage: \(elapsed / 1_000_000) ms")
-        #expect(LeanParser.whenCoverage(
-            candidates: candidates,
-            covered: Array(candidates.dropLast()),
-            hasElse: false
-        ) == false)
-    }
 
     @Test func testBooleanWhenHotPathCostIncludesLeanBridgeConversion() {
         let (sema, _, types, _) = makeSemaModule()

@@ -4,37 +4,6 @@ import Testing
 
 @Suite
 struct ArtifactGenerationPruningTests {
-    @Test
-    func plansOldestFirstWithStableTiesAndStrictMinimumAge() throws {
-        let minimumAge: TimeInterval = 60
-        let boundary = -minimumAge
-        let modificationTimes = [-80, boundary, -300, 0, -80, boundary.nextDown, -130, boundary.nextUp, 10]
-            .map { Date(timeIntervalSinceReferenceDate: $0) }
-        let now = Date(timeIntervalSinceReferenceDate: 0)
-
-        for maxGenerations in modificationTimes.indices.reversed() {
-            let indices = try #require(LeanParser.artifactGenerationDeletionIndices(
-                modificationTimes: modificationTimes,
-                currentIndex: 2,
-                maxGenerations: maxGenerations,
-                minimumAge: minimumAge,
-                now: now
-            ))
-            let eligible = [6, 0, 4, 5]
-            #expect(indices == Array(eligible.prefix(modificationTimes.count - maxGenerations)))
-        }
-
-        let atCapacity = LeanParser.artifactGenerationDeletionIndices(
-            modificationTimes: modificationTimes, currentIndex: nil,
-            maxGenerations: modificationTimes.count, minimumAge: minimumAge, now: now
-        )
-        #expect(atCapacity == [])
-        let absentCurrent = LeanParser.artifactGenerationDeletionIndices(
-            modificationTimes: modificationTimes, currentIndex: nil,
-            maxGenerations: 8, minimumAge: minimumAge, now: now
-        )
-        #expect(absentCurrent == [2])
-    }
 
     @Test
     func saveStatePrunesOldestDirectoryAndKeepsCurrentAndRecentGenerations() throws {

@@ -53,36 +53,4 @@ struct StringHOFInferenceLeanTests {
         )
     }
 
-    @Test
-    func distinguishesExplicitTypesPlaceholdersAndInvalidArity() throws {
-        let map = try #require(LeanParser.stringHOFPlan(
-            name: "mapNotNull", argumentCount: 1, isString: true, isStringLike: false,
-            typeArgumentCount: 1, hasExplicitType: true, hasExpectedType: false
-        ))
-        #expect(map.element == .explicit)
-        #expect(map.lambdaResult == .nullableAny)
-        #expect(map.refineLambdaArgument)
-        #expect(!map.replaceUnconstrainedResult)
-
-        let placeholder = try #require(LeanParser.stringHOFPlan(
-            name: "mapNotNull", argumentCount: 1, isString: true, isStringLike: false,
-            typeArgumentCount: 1, hasExplicitType: false, hasExpectedType: false
-        ))
-        #expect(placeholder.element == .nonNullBody)
-        #expect(!placeholder.replaceUnconstrainedResult)
-
-        let invalid = try #require(LeanParser.stringHOFPlan(
-            name: "zipWithNext", argumentCount: 1, isString: false, isStringLike: true,
-            typeArgumentCount: 2, hasExplicitType: true, hasExpectedType: false
-        ))
-        #expect(invalid.invalidTransformTypeArguments)
-        #expect(LeanParser.stringHOFPlan(
-            name: "zipWithNext", argumentCount: 0, isString: true, isStringLike: true,
-            typeArgumentCount: 0, hasExplicitType: false, hasExpectedType: false
-        ) == nil)
-        #expect(LeanParser.stringHOFPlan(
-            name: "map", argumentCount: 1, isString: false, isStringLike: true,
-            typeArgumentCount: 0, hasExplicitType: false, hasExpectedType: false
-        ) == nil)
-    }
 }

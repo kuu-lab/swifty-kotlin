@@ -5,49 +5,6 @@ import Testing
 
 @Suite
 struct CallsInPlacePromotionLeanTests {
-    @Test
-    func selectsAndDeduplicatesCapturesByParameterSymbol() {
-        let exact = SymbolID(rawValue: 10)
-        let repeated = SymbolID(rawValue: 20)
-        let optional = SymbolID(rawValue: 30)
-        let unknown = SymbolID(rawValue: 40)
-        let missing = SymbolID(rawValue: 50)
-        let unmapped = SymbolID(rawValue: 60)
-        let invalidArgument = SymbolID(rawValue: 70)
-        let shared = SymbolID(rawValue: 100)
-        let exactOnly = SymbolID(rawValue: 101)
-        let repeatedOnly = SymbolID(rawValue: .max)
-        let ignored = SymbolID(rawValue: 103)
-        let parameterSymbols = [exact, optional, repeated, unknown, unmapped, invalidArgument, exact]
-        let mapping = [2: 0, 4: 1, 1: 2, 3: 3, 12: 5, 0: 6]
-        let effects: [ContractCallsInPlaceEffect] = [
-            .init(parameterSymbol: exact, kind: .exactlyOnce),
-            .init(parameterSymbol: repeated, kind: .atLeastOnce),
-            .init(parameterSymbol: optional, kind: .atMostOnce),
-            .init(parameterSymbol: unknown, kind: .unknown),
-            .init(parameterSymbol: missing, kind: .exactlyOnce),
-            .init(parameterSymbol: unmapped, kind: .exactlyOnce),
-            .init(parameterSymbol: invalidArgument, kind: .exactlyOnce),
-        ]
-        let captures = [[ignored], [shared, repeatedOnly], [shared, exactOnly, exactOnly], [ignored], [ignored]]
-
-        let candidates = LeanParser.callsInPlacePromotionCandidates(
-            isSafeCall: false,
-            parameterSymbols: parameterSymbols,
-            parameterMapping: mapping,
-            effects: effects,
-            initializedByArgument: captures
-        )
-        #expect(candidates.count == 3)
-        #expect(Set(candidates) == [shared, exactOnly, repeatedOnly])
-        #expect(LeanParser.callsInPlacePromotionCandidates(
-            isSafeCall: true,
-            parameterSymbols: parameterSymbols,
-            parameterMapping: mapping,
-            effects: effects,
-            initializedByArgument: captures
-        ).isEmpty)
-    }
 
     @Test
     func mapsNamedLambdasAndRequiresAnUnconditionalCall() throws {

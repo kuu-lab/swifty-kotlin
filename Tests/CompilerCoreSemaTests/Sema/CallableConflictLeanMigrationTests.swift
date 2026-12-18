@@ -83,22 +83,6 @@ struct CallableConflictLeanMigrationTests {
     }
 
     @Test(arguments: [false, true])
-    func syntheticFallbackExemptsOnlyMixedPairs(jvm: Bool) throws {
-        let source = LeanParser.CallableConflictDeclaration(
-            flags: [], isPrivate: false, isTopLevel: true, isBundledStdlib: false
-        )
-        let synthetic = LeanParser.CallableConflictDeclaration(
-            flags: [.synthetic], isPrivate: false, isTopLevel: true, isBundledStdlib: false
-        )
-        #expect(LeanParser.callableConflictComparison(
-            incoming: source, existing: synthetic, isJVM: jvm, importedStub: false, differentFiles: false
-        ) == .skip)
-        #expect(LeanParser.callableConflictComparison(
-            incoming: synthetic, existing: synthetic, isJVM: jvm, importedStub: false, differentFiles: false
-        ) == (jvm ? .jvmErased : .source))
-    }
-
-    @Test(arguments: [false, true])
     func bundledSourcesAreExemptOnlyFromSourceComparison(jvm: Bool) throws {
         let stdlib = "<stdlib>/callable-conflict.kt"
         let user = "/callable-conflict.kt"

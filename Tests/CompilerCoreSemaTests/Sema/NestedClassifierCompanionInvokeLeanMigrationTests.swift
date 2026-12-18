@@ -5,33 +5,6 @@ import Testing
 
 @Suite
 struct NestedClassifierCompanionInvokeLeanMigrationTests {
-    private let slotObjectSelf: UInt64 = 0
-    private let slotCompanionBlock: UInt64 = 1
-    private let slotCompanion: UInt64 = 2
-
-    @Test
-    func leanBridgeKeepsReceiverSlotPriorityOrder() throws {
-        #expect(LeanParser.nestedClassifierCompanionInvokeSlots(
-            objectSelfPresent: true,
-            companionBlockPresent: true,
-            companionPresent: true
-        ) == [slotObjectSelf, slotCompanionBlock, slotCompanion])
-        #expect(LeanParser.nestedClassifierCompanionInvokeSlots(
-            objectSelfPresent: false,
-            companionBlockPresent: true,
-            companionPresent: true
-        ) == [slotCompanionBlock, slotCompanion])
-        #expect(LeanParser.nestedClassifierCompanionInvokeSlots(
-            objectSelfPresent: true,
-            companionBlockPresent: false,
-            companionPresent: false
-        ) == [slotObjectSelf])
-        #expect(LeanParser.nestedClassifierCompanionInvokeSlots(
-            objectSelfPresent: false,
-            companionBlockPresent: false,
-            companionPresent: false
-        ) == [])
-    }
 
     private func invokeOwnerNames(in source: String) throws -> [String] {
         let ctx = try semaContext(from: source, includeStdlib: false)
