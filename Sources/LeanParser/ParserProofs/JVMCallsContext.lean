@@ -432,6 +432,39 @@ def explicitStepsFrom (parameters : List ParameterFacts) (arguments : List Argum
     let parameter := parameters.getD index fallbackParameterFacts
     ⟨sourceIndex, index, explicitAction parameter argument⟩ :: explicitStepsFrom parameters rest (sourceIndex + 1)
 
+private def explicitStepsFromFastGo (parameters : Array ParameterFacts)
+    (arguments : List ArgumentFacts) (sourceIndex : Nat) (revAcc : List ExplicitStep) :
+    List ExplicitStep :=
+  match arguments with
+  | [] => revAcc.reverse
+  | argument :: rest =>
+    let index := parameterIndex argument sourceIndex
+    let parameter := parameters.getD index fallbackParameterFacts
+    explicitStepsFromFastGo parameters rest (sourceIndex + 1)
+      (⟨sourceIndex, index, explicitAction parameter argument⟩ :: revAcc)
+
+private def explicitStepsFromFast (parameters : List ParameterFacts)
+    (arguments : List ArgumentFacts) (sourceIndex : Nat) : List ExplicitStep :=
+  explicitStepsFromFastGo parameters.toArray arguments sourceIndex []
+
+private theorem explicitStepsFromFastGo_eq (parameters : Array ParameterFacts)
+    (arguments : List ArgumentFacts) (sourceIndex : Nat) (revAcc : List ExplicitStep) :
+    explicitStepsFromFastGo parameters arguments sourceIndex revAcc =
+      revAcc.reverse ++ explicitStepsFrom parameters.toList arguments sourceIndex := by
+  induction arguments generalizing sourceIndex revAcc with
+  | nil => simp [explicitStepsFromFastGo, explicitStepsFrom]
+  | cons argument rest ih =>
+    simp only [explicitStepsFromFastGo, explicitStepsFrom, ih, List.reverse_cons, List.append_assoc,
+      Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD, Array.getElem?_toList,
+      List.singleton_append]
+
+@[csimp] private theorem explicitStepsFrom_eq_fast :
+    @explicitStepsFrom = @explicitStepsFromFast := by
+  funext parameters arguments sourceIndex
+  symm
+  simpa [explicitStepsFromFast] using
+    explicitStepsFromFastGo_eq parameters.toArray arguments sourceIndex []
+
 def suppliedParameters (arguments : List ArgumentFacts) (sourceIndex : Nat) : List Nat :=
   match arguments with
   | [] => []
