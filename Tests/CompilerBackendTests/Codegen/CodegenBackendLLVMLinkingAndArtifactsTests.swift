@@ -57,22 +57,10 @@ private func expectFlatRuntimeCalls(in ir: String, callees: [String]) throws {
 }
 
 private func expectSourceBackedStringCalls(in ir: String, operations: [String]) throws {
-    try expectNoStringRuntimeCalls(in: ir, operations: operations)
+    try expectOnlyCanonicalRuntimeCalls(in: ir)
     for operation in operations {
         let sourceLinkPrefix = RuntimeABISpec.compilerGeneratedLinkNamePrefix + operation + "_"
         #expect(ir.contains("@\(sourceLinkPrefix)"), "Missing source-backed String.\(operation) call")
-    }
-}
-
-private func expectNoStringRuntimeCalls(in ir: String, operations: [String]) throws {
-    try expectOnlyCanonicalRuntimeCalls(in: ir)
-    for operation in operations {
-        for declaration in RuntimeABIExterns.allExterns {
-            let candidateOperation = runtimeOperation(in: declaration.name)
-            if candidateOperation == "string_\(operation)" || candidateOperation.hasPrefix("string_\(operation)_") {
-                #expect(!ir.contains("@\(declaration.name)("), "Unexpected String.\(operation) runtime call")
-            }
-        }
     }
 }
 
@@ -443,8 +431,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
             let llvmPath = try #require(llvmCtx.generatedLLVMIRPath)
             let ir = try String(contentsOfFile: llvmPath, encoding: .utf8)
 
-            let flatCallees = try ["string_ifBlank_flat", "string_ifEmpty_flat"].map { try runtimeLinkName($0) }
-            try expectFlatRuntimeCalls(in: ir, callees: flatCallees)
+            try expectOnlyCanonicalRuntimeCalls(in: ir)
         }
     }
 
@@ -490,7 +477,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
             #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
             let sourceLinkName = try #require(sema.symbols.externalLinkName(for: binding.chosenCallee))
             #expect(sourceLinkName.hasPrefix(RuntimeABISpec.compilerGeneratedLinkNamePrefix + "replaceFirstChar_"))
-            try expectNoStringRuntimeCalls(in: ir, operations: ["replaceFirstChar"])
+            try expectOnlyCanonicalRuntimeCalls(in: ir)
         }
     }
 

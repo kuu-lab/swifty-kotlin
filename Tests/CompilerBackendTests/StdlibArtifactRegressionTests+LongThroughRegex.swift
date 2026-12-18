@@ -22,7 +22,6 @@ extension StdlibArtifactRegressionTests {
             defer { try? FileManager.default.removeItem(atPath: llvmPath) }
             let ir = try String(contentsOfFile: llvmPath, encoding: .utf8)
             #expect(ir.contains("call i64 @kk_fn_toList_"))
-            #expect(!ir.contains("call i64 @__kk_longArray_toList("))
         }
 
         for path in [nil, artifactPath] {

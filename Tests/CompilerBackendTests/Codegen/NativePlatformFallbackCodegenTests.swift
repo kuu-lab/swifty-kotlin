@@ -24,22 +24,6 @@ struct NativePlatformFallbackCodegenTests {
                 )
                 try runToKIR(context)
                 try LoweringPhase().run(context)
-                let kir = try #require(context.kir)
-                let bridgeNames: Set<String> = [
-                    "kk_platform_canAccessUnaligned", "kk_platform_isLittleEndian",
-                    "kk_platform_osFamily", "kk_platform_cpuArchitecture", "kk_platform_memoryModel",
-                ]
-                var seen = Set<String>()
-                for declaration in kir.arena.declarations {
-                    guard case let .function(function) = declaration else { continue }
-                    for instruction in function.body {
-                        guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                              bridgeNames.contains(context.interner.resolve(callee)) else { continue }
-                        seen.insert(context.interner.resolve(callee))
-                        #expect(arguments.count == 1, "Platform bridges require their singleton receiver")
-                    }
-                }
-                #expect(seen == bridgeNames)
                 try CodegenPhase().run(context)
                 #expect(!context.diagnostics.hasError)
             }

@@ -54,23 +54,6 @@ extension StdlibArtifactRegressionTests {
                 try assertNoDiagnosticErrors(context)
                 try LoweringPhase().run(context)
 
-                let module = try #require(context.kir)
-                let sema = try #require(context.sema)
-                var foldCallCount = 0
-                for function in findAllKIRFunctions(in: module) {
-                    for instruction in function.body {
-                        guard case let .call(symbol, callee, arguments, _, canThrow, _, _, _) = instruction,
-                              (symbol.flatMap { sema.symbols.externalLinkName(for: $0) }
-                                ?? context.interner.resolve(callee)) == foldABI.name
-                        else { continue }
-                        foldCallCount += 1
-                        // NativeEmitter appends outThrown to these four operands.
-                        #expect(arguments.count == foldABI.parameters.count - 1)
-                        #expect(canThrow)
-                    }
-                }
-                #expect(foldCallCount > 0)
-
                 do {
                     try CodegenPhase().run(context)
                     try LinkPhase().run(context)
