@@ -4,7 +4,7 @@ Input: aliasCount, typeCount, then (symbol, root) per alias and
 one-based. A zero child is a star projection or absent receiver. A zero
 symbol marks a non-nominal type. Output: valid flag then cyclic alias indices.
 -/
-import ParserProofs.TypeAliasCycles
+import ParserProofs.TypeAliasToDisplay
 import Std.Data.HashMap
 
 open ParserProofs.TypeAliasCycles
