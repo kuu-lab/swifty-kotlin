@@ -24,8 +24,8 @@ while IFS= read -r lean_file; do
       echo "FAIL: -- @describe function must be fully qualified in $lean_file: $line" >&2
       exit 1
     fi
-    if [[ -z "${fn:-}" && ( "$mod_name" == "TypeInferenceRuntime" || "$mod_name" == "TypeVarianceBoundsRuntime" ) ]]; then
-      echo "FAIL: consolidated runtime module requires fully qualified -- @describe functions: $lean_file" >&2
+    if [[ -z "${fn:-}" ]] && ! grep -qxF "namespace ParserProofs.Runtime.${mod_name}" "$lean_file"; then
+      echo "FAIL: -- @describe requires a fully qualified function when $lean_file does not declare namespace ParserProofs.Runtime.$mod_name" >&2
       exit 1
     fi
     if [[ ! "$mod_name" =~ ^[A-Za-z][A-Za-z0-9]*$ ]]; then

@@ -193,7 +193,7 @@ struct PrimitiveBoundMemberOperatorTests {
         fun <T : Long> invalidCharLong(v: T) { var c = 'a'; c += v }
         fun <T : Byte> invalidCharByte(v: T) { var c = 'a'; c -= v }
         """, expecting: [.error(count: 8)], includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.count == 8,
+        #expect(ctx.errorDiagnostics.count == 8,
                 "\(ctx.diagnostics.diagnostics)")
     }
 }
@@ -264,7 +264,7 @@ struct PrimitiveEqualityCompatibilityTests {
         """
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 3, "Expected errors only for mixed-type equality: \(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0471" })
         #expect(errors.allSatisfy { $0.message.contains("cannot be applied to unrelated types") })

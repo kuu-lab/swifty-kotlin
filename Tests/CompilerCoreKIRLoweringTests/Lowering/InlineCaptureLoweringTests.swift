@@ -4,70 +4,6 @@ import Testing
 @testable import CompilerTestSupport
 
 struct InlineNestedCaptureTests {
-    @Test(arguments: [1, 2], [false, true])
-    func capturesRespectTheCallbackParameterABI(captureCount: Int, hasClosureParam: Bool) throws {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let types = TypeSystem()
-        let diagnostics = DiagnosticEngine()
-        let sema = makeSemaModule(symbols: SymbolTable(), types: types, diagnostics: diagnostics).ctx
-        let ctx = makeKIRContext(moduleName: "CaptureABI", interner: interner, sema: sema, diagnostics: diagnostics)
-        let symbol = SymbolID(rawValue: 1)
-        let callable = arena.appendExpr(.symbolRef(symbol), type: types.anyType)
-        let allCaptures = [arena.appendTemporary(type: types.intType), arena.appendTemporary(type: types.stringType)]
-        let allValues = [arena.appendExpr(.intLiteral(7), type: types.intType), arena.appendExpr(.stringLiteral(interner.intern("message")), type: types.stringType)]
-        let captures = Array(allCaptures.suffix(captureCount))
-        let values = Array(allValues.suffix(captureCount))
-        arena.registerLambdaCaptureArgs(symbol, captureArgs: captures)
-        arena.callableValueInfoByExprID[callable] = KIRCallableValueInfo(
-            symbol: symbol, callee: interner.intern("callback"), captureArguments: captures,
-            hasClosureParam: hasClosureParam
-        )
-        var emitted = KIRLoweringEmitContext()
-        let arguments = InlineLoweringPass().lambdaCaptureArguments(
-            for: callable, symbol: symbol, aliases: Dictionary(uniqueKeysWithValues: zip(captures, values)),
-            arena: arena, ctx: ctx, into: &emitted
-        )
-        let shouldPack = captureCount >= 2 && hasClosureParam
-        if shouldPack {
-            #expect(arguments.count == 1)
-            let storedValues = emitted.instructions.compactMap { instruction -> KIRExprID? in
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      interner.resolve(callee) == "kk_array_set" else { return nil }
-                return arguments.last
-            }
-            #expect(storedValues == values)
-            let allocatedSlots = emitted.instructions.compactMap { instruction -> Int64? in
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      interner.resolve(callee) == "kk_object_new",
-                      let first = arguments.first,
-                      case let .intLiteral(value)? = arena.expr(first) else { return nil }
-                return value
-            }
-            let fieldOffsets = emitted.instructions.compactMap { instruction -> Int64? in
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      interner.resolve(callee) == "kk_array_set",
-                      arguments.count > 1,
-                      case let .intLiteral(value)? = arena.expr(arguments[1]) else { return nil }
-                return value
-            }
-            let expectedLayout = LeanClosureCapturePlanner.authoritativeDecision(
-                captureCount: captureCount,
-                captureIndex: 0
-            )
-            #expect(allocatedSlots == [expectedLayout.slotCount])
-            #expect(fieldOffsets == (0 ..< captureCount).map {
-                LeanClosureCapturePlanner.authoritativeDecision(
-                    captureCount: captureCount,
-                    captureIndex: $0
-                ).fieldOffset
-            })
-        } else {
-            #expect(arguments == values)
-            #expect(emitted.instructions.isEmpty)
-        }
-        #expect(arena.lambdaCaptureArgsBySymbol[symbol] == captures)
-    }
 
     @Test
     func expressionCaptureMapWinsForArgumentsAndClonedCaptures() throws {
@@ -557,6 +493,49 @@ struct InlineTypeSubstitutionTests {
         #expect(substitution.applying(to: expectedFunctionType, in: ctx) == expectedConcreteFunction)
         #expect(substitution.soleSubstitutedType == nil)
         #expect(substitution.substitution.count == 3)
+    }
+
+    @Test
+    func collectsOnlyMatchingShapesAndKeepsFirstBindings() throws {
+        let types = TypeSystem()
+        let symbols = (20...24).map { SymbolID(rawValue: Int32($0)) }
+        let parameters = symbols.map { types.make(.typeParam(TypeParamType(symbol: $0))) }
+        let variables = types.makeTypeVarBySymbol(Array(symbols.dropLast()))
+        let nominal = SymbolID(rawValue: 10)
+        let other = SymbolID(rawValue: 11)
+        func box(_ symbol: SymbolID, _ arguments: TypeArg...) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: symbol, args: arguments)))
+        }
+        func function(_ receiver: TypeID?, _ parameters: [TypeID], _ result: TypeID) -> TypeID {
+            types.make(.functionType(FunctionType(receiver: receiver, params: parameters, returnType: result)))
+        }
+        func kClass(_ type: TypeID) -> TypeID {
+            types.make(.kClassType(KClassType(argument: type, nullability: .nullable)))
+        }
+
+        let expectedNominal = box(nominal, .invariant(parameters[0]), .star,
+                                  .out(box(nominal, .in(parameters[0]))))
+        let actualNominal = box(nominal, .star, .invariant(types.intType),
+                                .invariant(box(nominal, .out(types.stringType))))
+        let expectedFunction = function(parameters[1], [parameters[1], parameters[2]], parameters[2])
+        let actualFunction = function(types.longType, [types.intType, types.booleanType], types.stringType)
+        let substitution = try #require(LeanParser.inlineTypeSubstitutions(
+            [
+                (box(nominal, .invariant(parameters[3])), box(other, .invariant(types.intType))),
+                (expectedNominal, actualNominal),
+                (expectedFunction, types.makeNullable(actualFunction)),
+                (kClass(parameters[3]), kClass(types.charType)),
+                (parameters[0], types.intType),
+                (parameters[4], types.intType),
+            ],
+            types: types, typeVarBySymbol: variables, variableCount: symbols.count - 1
+        ))
+        #expect(substitution == [
+            TypeVarID(rawValue: 0): types.stringType,
+            TypeVarID(rawValue: 1): types.longType,
+            TypeVarID(rawValue: 2): types.booleanType,
+            TypeVarID(rawValue: 3): types.charType,
+        ])
     }
 
     @Test

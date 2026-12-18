@@ -18,7 +18,7 @@ struct CallableReferenceNestedClassifierTests {
 
         let ctx = try semaContext(from: source, includeStdlib: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -70,7 +70,7 @@ struct CallableReferenceNestedClassifierTests {
         fun make(): () -> A.I = A()::I
         """, includeStdlib: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -115,7 +115,7 @@ struct CallableReferenceNestedClassifierTests {
 
         let ctx = try semaContext(from: source, includeStdlib: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -167,7 +167,7 @@ struct CallableReferenceNestedClassifierTests {
 
         let ctx = try semaContext(from: source, includeStdlib: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -254,7 +254,7 @@ struct CallableReferenceNestedClassifierTests {
             return exprID
         }.first)
         let constructor = try #require(sema.bindings.identifierSymbol(for: reference))
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         #expect(sema.symbols.symbol(constructor)?.kind == .constructor)
         #expect(sema.bindings.isUnboundCallableRef(reference))
@@ -280,7 +280,7 @@ struct CallableReferenceLocalClassTests {
         fun main() { println(C().bar()) }
         """, allowDefaultStdlibLibrary: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let reference = try #require(firstExprID(in: ast) { _, expr in
@@ -320,7 +320,7 @@ struct CallableReferenceLocalClassTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -403,7 +403,7 @@ struct CallableReferenceMemberPropertyFunctionOverloadTests {
             )
             do { try runSema(ctx) } catch {}
 
-            let diagnostics = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let diagnostics = ctx.errorDiagnostics
             #expect(diagnostics.contains {
                 $0.code == "KSWIFTK-SEMA-0105"
                     && $0.message == "Callable references to properties with context parameters are unsupported."
@@ -429,7 +429,7 @@ struct CallableReferenceMemberPropertyFunctionOverloadTests {
         """, includeStdlib: true)
         do { try runSema(ctx) } catch {}
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         let ambiguousReferences = errors.filter {
             $0.code == "KSWIFTK-TYPE-0001"
                 && $0.message.contains("No unambiguous callable reference")
@@ -455,7 +455,7 @@ struct CallableReferenceMemberPropertyFunctionOverloadTests {
         }
         """, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)

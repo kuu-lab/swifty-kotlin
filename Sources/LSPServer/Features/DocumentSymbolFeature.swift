@@ -4,187 +4,137 @@ public enum DocumentSymbolFeature {
     public static func documentSymbols(for analysis: Analyzer.Analysis) -> [DocumentSymbol] {
         guard
             let fileID = analysis.fileID,
-            let ast = analysis.context.ast
+            let ast = analysis.context.ast,
+            let file = ast.file(for: fileID)
         else {
             return []
         }
-        guard let file = ast.file(for: fileID) else {
-            return []
-        }
-        let interner = analysis.context.interner
-        let sourceManager = analysis.context.sourceManager
-
-        return file.topLevelDecls.compactMap {
-            symbol(forDecl: $0, ast: ast, interner: interner, sourceManager: sourceManager, isMember: false)
-        }
-    }
-
-    private static func symbol(
-        forDecl declID: DeclID,
-        ast: ASTModule,
-        interner: StringInterner,
-        sourceManager: SourceManager,
-        isMember: Bool
-    ) -> DocumentSymbol? {
-        guard let decl = ast.arena.decl(declID) else { return nil }
-
-        switch decl {
-        case let .classDecl(d):
-            let kind: LSPSymbolKind = d.modifiers.contains(.enumModifier) ? .enum : .class
-            return make(
-                name: interner.resolve(d.name),
-                kind: kind,
-                range: d.range,
-                children: classChildren(d, ast: ast, interner: interner, sourceManager: sourceManager),
-                sourceManager: sourceManager
-            )
-        case let .interfaceDecl(d):
-            return make(
-                name: interner.resolve(d.name),
-                kind: .interface,
-                range: d.range,
-                children: members(
-                    properties: d.memberProperties,
-                    functions: d.memberFunctions,
-                    nestedClasses: d.nestedClasses,
-                    nestedObjects: d.nestedObjects,
-                    companion: d.companionObject,
-                    ast: ast,
-                    interner: interner,
-                    sourceManager: sourceManager
-                ),
-                sourceManager: sourceManager
-            )
-        case let .objectDecl(d):
-            return make(
-                name: interner.resolve(d.name),
-                kind: .object,
-                range: d.range,
-                children: members(
-                    properties: d.memberProperties,
-                    functions: d.memberFunctions,
-                    nestedClasses: d.nestedClasses,
-                    nestedObjects: d.nestedObjects,
-                    companion: nil,
-                    ast: ast,
-                    interner: interner,
-                    sourceManager: sourceManager
-                ),
-                sourceManager: sourceManager
-            )
-        case let .funDecl(d):
-            return make(
-                name: interner.resolve(d.name),
-                kind: isMember ? .method : .function,
-                range: d.range,
-                children: [],
-                sourceManager: sourceManager
-            )
-        case let .propertyDecl(d):
-            let kind: LSPSymbolKind = isMember ? .property : (d.isVar ? .variable : .constant)
-            return make(
-                name: interner.resolve(d.name),
-                kind: kind,
-                range: d.range,
-                children: [],
-                sourceManager: sourceManager
-            )
-        case let .typeAliasDecl(d):
-            return make(
-                name: interner.resolve(d.name),
-                kind: .class,
-                range: d.range,
-                children: [],
-                sourceManager: sourceManager
-            )
-        case let .enumEntryDecl(d):
-            return make(
-                name: interner.resolve(d.name),
-                kind: .enumMember,
-                range: d.range,
-                children: [],
-                sourceManager: sourceManager
-            )
-        }
-    }
-
-    private static func classChildren(
-        _ d: ClassDecl,
-        ast: ASTModule,
-        interner: StringInterner,
-        sourceManager: SourceManager
-    ) -> [DocumentSymbol] {
-        var children: [DocumentSymbol] = []
-        for entry in d.enumEntries {
-            children.append(make(
-                name: interner.resolve(entry.name),
-                kind: .enumMember,
-                range: entry.range,
-                children: [],
-                sourceManager: sourceManager
-            ))
-        }
-        children.append(contentsOf: members(
-            properties: d.memberProperties,
-            functions: d.memberFunctions,
-            nestedClasses: d.nestedClasses,
-            nestedObjects: d.nestedObjects,
-            companion: d.companionObject,
-            ast: ast,
-            interner: interner,
-            sourceManager: sourceManager
-        ))
-        return children.sorted { lhs, rhs in
-            (lhs.range.start.line, lhs.range.start.character) < (rhs.range.start.line, rhs.range.start.character)
-        }
-    }
-
-    private static func members(
-        properties: [DeclID],
-        functions: [DeclID],
-        nestedClasses: [DeclID],
-        nestedObjects: [DeclID],
-        companion: DeclID?,
-        ast: ASTModule,
-        interner: StringInterner,
-        sourceManager: SourceManager
-    ) -> [DocumentSymbol] {
-        var result: [DocumentSymbol] = []
-        for id in properties + functions {
-            if let symbol = symbol(forDecl: id, ast: ast, interner: interner, sourceManager: sourceManager, isMember: true) {
-                result.append(symbol)
-            }
-        }
-        for id in nestedClasses + nestedObjects {
-            if let symbol = symbol(forDecl: id, ast: ast, interner: interner, sourceManager: sourceManager, isMember: false) {
-                result.append(symbol)
-            }
-        }
-        if let companion,
-           let symbol = symbol(forDecl: companion, ast: ast, interner: interner, sourceManager: sourceManager, isMember: false)
-        {
-            result.append(symbol)
-        }
-        return result.sorted { lhs, rhs in
-            (lhs.range.start.line, lhs.range.start.character) < (rhs.range.start.line, rhs.range.start.character)
-        }
-    }
-
-    private static func make(
-        name: String,
-        kind: LSPSymbolKind,
-        range: SourceRange,
-        children: [DocumentSymbol],
-        sourceManager: SourceManager
-    ) -> DocumentSymbol {
-        let lspRange = LSPConvert.range(range, sourceManager)
-        return DocumentSymbol(
-            name: name.isEmpty ? "<anonymous>" : name,
-            detail: nil,
-            kind: kind.rawValue,
-            range: lspRange,
-            selectionRange: lspRange,
-            children: children.isEmpty ? nil : children
+        let outline = Outline(
+            arena: ast.arena,
+            interner: analysis.context.interner,
+            sourceManager: analysis.context.sourceManager
         )
+        return outline.documentSymbols(for: file.topLevelDecls)
+    }
+
+    private struct Outline {
+        struct Candidate {
+            let declaration: Decl
+            let role: LeanDocumentSymbolPlan.Role
+            let range: LSPRange
+
+            var planInput: LeanDocumentSymbolPlan.Candidate {
+                let shape: LeanDocumentSymbolPlan.Shape = switch declaration {
+                case let .classDecl(decl): decl.modifiers.contains(.enumModifier) ? .enumClass : .classDecl
+                case .interfaceDecl: .interfaceDecl
+                case .objectDecl: .objectDecl
+                case .funDecl: .functionDecl
+                case let .propertyDecl(decl): decl.isVar ? .mutableProperty : .immutableProperty
+                case .typeAliasDecl: .typeAlias
+                case .enumEntryDecl: .enumEntry
+                }
+                return .init(shape: shape, role: role, line: range.start.line, character: range.start.character)
+            }
+        }
+
+        let arena: ASTArena
+        let interner: StringInterner
+        let sourceManager: SourceManager
+
+        func documentSymbols(for ids: [DeclID]) -> [DocumentSymbol] {
+            symbols(for: ids.compactMap { candidate(for: $0, role: .topLevel) }, isChildren: false)
+        }
+
+        private func candidate(for id: DeclID, role: LeanDocumentSymbolPlan.Role) -> Candidate? {
+            arena.decl(id).map { candidate(for: $0, role: role) }
+        }
+
+        private func candidate(for declaration: Decl, role: LeanDocumentSymbolPlan.Role) -> Candidate {
+            Candidate(declaration: declaration, role: role, range: LSPConvert.range(declaration.range, sourceManager))
+        }
+
+        private func symbols(for candidates: [Candidate], isChildren: Bool) -> [DocumentSymbol] {
+            let plan = LeanDocumentSymbolPlan.plan(count: candidates.count, isChildren: isChildren) {
+                candidates[$0].planInput
+            }
+            return plan.map { symbol(for: candidates[$0.index], kind: $0.kind) }
+        }
+
+        private func symbol(for candidate: Candidate, kind: Int) -> DocumentSymbol {
+            let name: InternedString
+            let children: [DocumentSymbol]
+            switch candidate.declaration {
+            case let .classDecl(decl):
+                name = decl.name
+                children = childSymbols(
+                    enumEntries: decl.enumEntries,
+                    properties: decl.memberProperties,
+                    functions: decl.memberFunctions,
+                    nestedClasses: decl.nestedClasses,
+                    nestedObjects: decl.nestedObjects,
+                    companion: decl.companionObject
+                )
+            case let .interfaceDecl(decl):
+                name = decl.name
+                children = childSymbols(
+                    properties: decl.memberProperties,
+                    functions: decl.memberFunctions,
+                    nestedClasses: decl.nestedClasses,
+                    nestedObjects: decl.nestedObjects,
+                    companion: decl.companionObject
+                )
+            case let .objectDecl(decl):
+                name = decl.name
+                children = childSymbols(
+                    properties: decl.memberProperties,
+                    functions: decl.memberFunctions,
+                    nestedClasses: decl.nestedClasses,
+                    nestedObjects: decl.nestedObjects
+                )
+            case let .funDecl(decl):
+                (name, children) = (decl.name, [])
+            case let .propertyDecl(decl):
+                (name, children) = (decl.name, [])
+            case let .typeAliasDecl(decl):
+                (name, children) = (decl.name, [])
+            case let .enumEntryDecl(decl):
+                (name, children) = (decl.name, [])
+            }
+            let resolvedName = interner.resolve(name)
+            return DocumentSymbol(
+                name: resolvedName.isEmpty ? "<anonymous>" : resolvedName,
+                detail: nil,
+                kind: kind,
+                range: candidate.range,
+                selectionRange: candidate.range,
+                children: children.isEmpty ? nil : children
+            )
+        }
+
+        private func childSymbols(
+            enumEntries: [EnumEntryDecl] = [],
+            properties: [DeclID],
+            functions: [DeclID],
+            nestedClasses: [DeclID],
+            nestedObjects: [DeclID],
+            companion: DeclID? = nil
+        ) -> [DocumentSymbol] {
+            var candidates = enumEntries.map { candidate(for: .enumEntryDecl($0), role: .enumEntry) }
+            func append(_ ids: [DeclID], role: LeanDocumentSymbolPlan.Role) {
+                for id in ids {
+                    if let candidate = candidate(for: id, role: role) {
+                        candidates.append(candidate)
+                    }
+                }
+            }
+            append(properties, role: .memberProperty)
+            append(functions, role: .memberFunction)
+            append(nestedClasses, role: .nestedClass)
+            append(nestedObjects, role: .nestedObject)
+            if let companion, let candidate = candidate(for: companion, role: .companion) {
+                candidates.append(candidate)
+            }
+            return symbols(for: candidates, isChildren: true)
+        }
     }
 }

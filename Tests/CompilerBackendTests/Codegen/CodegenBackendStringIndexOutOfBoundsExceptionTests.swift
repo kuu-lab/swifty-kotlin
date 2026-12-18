@@ -30,26 +30,10 @@ struct CodegenBackendStringIndexOutOfBoundsExceptionTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { inputPath in
-            let outputPath = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [inputPath],
-                moduleName: "StringIndexOutOfBoundsExceptionRegression",
-                emit: .executable,
-                outputPath: outputPath,
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputPath, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "StringIndexOutOfBoundsExceptionRegression",
+            expected: """
             SIOOBE
             java.lang.StringIndexOutOfBoundsException: x
             true
@@ -58,7 +42,10 @@ struct CodegenBackendStringIndexOutOfBoundsExceptionTests {
             false
             false
             thrown
-            """ + "\n")
-        }
+            """ + "\n",
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 }

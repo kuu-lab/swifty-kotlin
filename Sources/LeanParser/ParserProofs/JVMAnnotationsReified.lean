@@ -410,9 +410,9 @@ example : scan (fixture (nest #[91, 0, 1] 63 #[64, 0, 1, 0, 0])) true =
     some ⟨194, #[]⟩ := by native_decide
 example : scan (fixture #[64, 0, 1, 0, 1, 0, 2, 91, 0, 2, 73, 1, 2, 115, 0, 3]) false =
     some ⟨16, #[⟨.annotation, 1, 1, 0⟩, ⟨.array, 2, 0, 2⟩,
-      ⟨.constant, 258, 0, 0⟩, ⟨.string, 3, 0, 0⟩]⟩ := by native_decide
+      ⟨.constant, 258, 0, 0⟩, ⟨.string, 3, 0, 0⟩]⟩ := by decide +kernel
 example : scan (fixture #[64, 0, 1, 0, 1, 0, 2, 91, 0, 2, 73, 1, 2, 115, 0]) true =
-    none := by native_decide
+    none := by decide +kernel
 
 end ParserProofs.JVMAnnotationValue
 
@@ -501,7 +501,7 @@ private def lookup (containers : List Nat) (descriptor : Nat) : Nat :=
 theorem first_appearance_order :
     collectOrder [5, 2, 5, 9, 2] = [5, 2, 9] ∧
     collectOrder [] = [] ∧
-    collectOrder [1, 1, 1] = [1] := by native_decide
+    collectOrder [1, 1, 1] = [1] := by simp [collectOrder]
 
 -- Group members keep their original relative order.
 theorem group_members_in_original_order :
@@ -511,29 +511,35 @@ theorem group_members_in_original_order :
 
 -- Single uses pass through in place.
 theorem single_use_passes_through :
-    plan [1, 2, 3] (lookup []) = .success [.single 0, .single 1, .single 2] := by native_decide
+    plan [1, 2, 3] (lookup []) = .success [.single 0, .single 1, .single 2] := by
+  simp [plan, Std.HashMap.getD_insert]
 
 -- Repeated uses group member indices in original order.
 theorem repeated_use_groups_in_order :
     plan [1, 2, 1, 2, 1] (lookup [10, 20]) =
-      .success [.container [0, 2, 4], .container [1, 3]] := by native_decide
+      .success [.container [0, 2, 4], .container [1, 3]] := by
+  simp [plan, lookup, Std.HashMap.getD_insert]
 
 -- Mixed single and repeated descriptors keep first-appearance output order.
 theorem mixed_single_and_repeated :
     plan [1, 2, 1, 3] (lookup [10]) =
-      .success [.container [0, 2], .single 1, .single 3] := by native_decide
+      .success [.container [0, 2], .single 1, .single 3] := by
+  simp [plan, lookup, Std.HashMap.getD_insert]
 
 -- A repeated descriptor without a container is an error naming it.
 theorem missing_container_is_an_error :
     plan [1, 1] (lookup []) = .failure (.missingContainer 1) ∧
-    plan [2, 1, 1] (lookup []) = .failure (.missingContainer 1) := by native_decide
+    plan [2, 1, 1] (lookup []) = .failure (.missingContainer 1) := by
+  simp [plan, lookup, Std.HashMap.getD_insert]
 
 -- A repeated annotation and its explicit container cannot be used together.
 theorem explicit_container_conflict :
-    plan [1, 10, 1] (lookup [10]) = .failure (.explicitContainerMixed 1) := by native_decide
+    plan [1, 10, 1] (lookup [10]) = .failure (.explicitContainerMixed 1) := by
+  simp [plan, lookup, Std.HashMap.getD_insert]
 
 -- The first failing descriptor in first-appearance order wins.
 theorem first_failure_in_order_wins :
-    plan [3, 3, 1, 1] (lookup []) = .failure (.missingContainer 3) := by native_decide
+    plan [3, 3, 1, 1] (lookup []) = .failure (.missingContainer 3) := by
+  simp [plan, lookup, Std.HashMap.getD_insert]
 
 end ParserProofs.JVMRepeatableAnnotations

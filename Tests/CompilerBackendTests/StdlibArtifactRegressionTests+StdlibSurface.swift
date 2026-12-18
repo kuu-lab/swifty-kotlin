@@ -14,26 +14,10 @@ extension StdlibArtifactRegressionTests {
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/java_util_regex_pattern_matcher.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "JavaRegexPatternMatcher",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "JavaRegexPatternMatcher",
+            expected: """
             true
             6
             word
@@ -69,8 +53,11 @@ extension StdlibArtifactRegressionTests {
             $1
             a<12>b<34>
 
-            """)
-        }
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 
     @Test(arguments: [false, true])
@@ -81,22 +68,10 @@ extension StdlibArtifactRegressionTests {
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/unit_return_singleton.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath], moduleName: "UnitReturnSingleton",
-                emit: .executable, outputPath: outputBase,
-                includeStdlib: !useArtifact, stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "UnitReturnSingleton",
+            expected: """
             true
             true
             true
@@ -120,8 +95,11 @@ extension StdlibArtifactRegressionTests {
             kotlin.Unit
             kotlin.Unit
 
-            """)
-        }
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 
     @Test(arguments: [false, true])
@@ -162,25 +140,10 @@ extension StdlibArtifactRegressionTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "OutputStreamBulkWrites",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "OutputStreamBulkWrites",
+            expected: """
             15
             104
             105
@@ -200,8 +163,10 @@ extension StdlibArtifactRegressionTests {
             Underlying sink is closed.
             Underlying sink is closed.
 
-            """)
-        }
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
@@ -218,28 +183,13 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "1\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "1\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
@@ -264,28 +214,13 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "using r1\nr1 closed\nresult=42\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "using r1\nr1 closed\nresult=42\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
@@ -301,28 +236,13 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "8\n8\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "8\n8\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
@@ -347,41 +267,26 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: """
+            2.1.0
+            2.1.20
+            2/1/20
+            255
+            true
+            true
+            true
+            false
+            true
+            true
+            2.4.20
 
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == """
-                2.1.0
-                2.1.20
-                2/1/20
-                255
-                true
-                true
-                true
-                false
-                true
-                true
-                2.4.20
-
-                """)
-        }
+            """,
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
@@ -436,39 +341,24 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: """
+            5
+            5
+            6
+            4
+            12
+            8
+            7
+            7
+            5
+            5
 
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == """
-                5
-                5
-                6
-                4
-                12
-                8
-                7
-                7
-                5
-                5
-
-                """)
-        }
+            """,
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 }

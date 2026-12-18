@@ -59,7 +59,7 @@ struct ForwardObjectPropertyInferenceTests {
         }
         """
         let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: false)
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == 1, "\(errors.map { "\($0.code): \($0.message)" })")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0469")
     }
@@ -125,7 +125,7 @@ struct ForwardObjectPropertyInferenceTests {
 
     private func expectNoErrors(sources: [String]) throws {
         let context = try semaContext(from: sources, includeStdlib: false)
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
     }
 }

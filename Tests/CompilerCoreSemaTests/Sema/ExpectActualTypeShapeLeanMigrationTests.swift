@@ -35,7 +35,7 @@ struct ExpectActualTypeShapeLeanMigrationTests {
 
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics for matching nested types: \(errors)")
         let sema = try #require(ctx.sema)
         let owner = ["sample", "kmp", "Composite"].map(ctx.interner.intern)
@@ -63,7 +63,7 @@ struct ExpectActualTypeShapeLeanMigrationTests {
 
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-MPP-UNRESOLVED" }, "Expected a type-shape mismatch: \(errors)")
     }
 }

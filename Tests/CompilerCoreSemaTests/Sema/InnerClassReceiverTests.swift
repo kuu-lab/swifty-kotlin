@@ -29,7 +29,7 @@ struct InnerClassSupertypeReceiverTests {
     }
 
     private func errorCodes(_ ctx: CompilationContext) -> [String] {
-        ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code)
+        ctx.errorDiagnostics.map(\.code)
     }
 
     @Test func topLevelClassExtendingInnerClassIsRejected() throws {
@@ -483,7 +483,7 @@ struct InnerClassOuterReceiverCallTests {
             }
         }
         """, expecting: [.error(atLeast: true)]) { ctx in
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(errors.count == 1, "Expected only the implicit instance-member call to fail, got: \(errors)")
             #expect(errors.first?.code == "KSWIFTK-SEMA-0002",
                     "Expected the non-inner nested class to keep rejecting an implicit outer instance call, got: \(errors)")

@@ -8,8 +8,8 @@ structure ScanInput where
   bytes : ByteArray
 
 structure ScanResult where
-  messageIndex : UInt64
-  isWarning : Bool
+  messageIndex : Option Nat
+  level : Level
 
 private def decodeArgument (row : String) : Argument :=
   match row.front.toNat with
@@ -23,6 +23,6 @@ def run (input : ScanInput) : ScanResult :=
   let records := (String.fromUTF8? input.bytes).getD ""
   let arguments := (records.splitOn (String.singleton (Char.ofNat 0))).map decodeArgument
   let (messageIndex, level) := select arguments
-  ⟨UInt64.ofNat ((messageIndex.map (· + 1)).getD 0), decide (level = .warning)⟩
+  ⟨messageIndex, level⟩
 
 end ParserProofs.Runtime.RequiresOptInArguments

@@ -26,7 +26,6 @@ top_files = [
 top_dirs = [
     "Sources",
     "Tests",
-    "Plugins",
     "Scripts/lean_bindings",
 ]
 skip_dirs = {

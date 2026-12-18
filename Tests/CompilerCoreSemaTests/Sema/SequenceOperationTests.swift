@@ -423,7 +423,7 @@ struct SequenceLastFunctionTests {
         }
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             Comment(rawValue: "Expected Sequence last family to type-check, got: \(errors.map { "\($0.code): \($0.message)" })")

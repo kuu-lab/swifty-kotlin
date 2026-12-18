@@ -669,9 +669,6 @@ public enum StdlibArtifactBuilder {
         includeRuntimePrelink: Bool = false,
         profile: StdlibProfile = .full
     ) throws -> String {
-        let timing = StdlibBuildTiming.start(kind: "artifact-builder")
-        var succeeded = false
-        defer { timing?.finish(success: succeeded) }
         let defaultJobs = min(max(ProcessInfo.processInfo.activeProcessorCount, 1), 8)
         let jobs = ProcessInfo.processInfo.environment["KSWIFTK_STDLIB_JOBS"]
             .flatMap(Int.init)
@@ -738,7 +735,6 @@ public enum StdlibArtifactBuilder {
         if includeRuntimePrelink {
             attachRuntimePrelinkIfAvailable(outputBase: artifactPath, target: target)
         }
-        succeeded = true
         return artifactPath
     }
 

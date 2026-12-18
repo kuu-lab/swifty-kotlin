@@ -138,7 +138,7 @@ struct ExpressionAnnotationSemanticTests {
             let context = try makeExpressionAnnotationContext(inputs: [path])
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let warnings = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+            let warnings = context.diagnosticsWithCode("KSWIFTK-SEMA-DEPRECATED")
             #expect(warnings.count == 1, "\(warnings)")
         }
     }
@@ -155,7 +155,7 @@ struct ExpressionAnnotationSemanticTests {
             let context = try makeExpressionAnnotationContext(inputs: [path])
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            #expect(context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }.count == 2)
+            #expect(context.diagnosticsWithCode("KSWIFTK-SEMA-DEPRECATED").count == 2)
         }
     }
 
@@ -169,7 +169,7 @@ struct ExpressionAnnotationSemanticTests {
             let context = try makeExpressionAnnotationContext(inputs: [path])
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            #expect(context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }.count == 1)
+            #expect(context.diagnosticsWithCode("KSWIFTK-SEMA-DEPRECATED").count == 1)
         }
     }
 
@@ -191,10 +191,10 @@ struct ExpressionAnnotationSemanticTests {
         try withTemporaryFile(contents: source) { path in
             let context = try makeExpressionAnnotationContext(inputs: [path])
             try runSema(context)
-            let deprecations = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+            let deprecations = context.diagnosticsWithCode("KSWIFTK-SEMA-DEPRECATED")
             #expect(deprecations.filter { $0.severity == .warning }.count == 3, "\(deprecations)")
             #expect(deprecations.filter { $0.severity == .error }.count == 1, "\(deprecations)")
-            #expect(context.diagnostics.diagnostics.filter { $0.severity == .error }.count == 1)
+            #expect(context.errorDiagnostics.count == 1)
         }
     }
 
@@ -218,7 +218,7 @@ struct ExpressionAnnotationSemanticTests {
         try withTemporaryFile(contents: source) { path in
             let context = try makeExpressionAnnotationContext(inputs: [path])
             try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.count == 2, "\(errors)")
             #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" })
         }
@@ -245,7 +245,7 @@ struct ExpressionAnnotationSemanticTests {
         try withTemporaryFile(contents: source) { path in
             let context = try makeExpressionAnnotationContext(inputs: [path])
             try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.count >= 2, "\(errors)")
             #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0469" })
             #expect(errors.contains { $0.message.lowercased().contains("private") || $0.message.lowercased().contains("visible") })
@@ -268,7 +268,7 @@ struct ExpressionAnnotationSemanticTests {
             let context = try makeExpressionAnnotationContext(inputs: [path])
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let warnings = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+            let warnings = context.diagnosticsWithCode("KSWIFTK-SEMA-DEPRECATED")
             #expect(warnings.count == 1, "\(warnings)")
         }
     }
@@ -289,7 +289,7 @@ struct ExpressionAnnotationSemanticTests {
             try withTemporaryFile(contents: consumer) { consumerPath in
                 let context = try makeExpressionAnnotationContext(inputs: [producerPath, consumerPath])
                 try runSema(context)
-                let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+                let errors = context.errorDiagnostics
                 #expect(errors.count == 3, "\(errors)")
                 #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0040" }, "\(errors)")
                 #expect(errors.allSatisfy { $0.primaryRange?.start.file == context.sourceManager.fileID(forPath: consumerPath) })
@@ -324,7 +324,7 @@ struct ExpressionAnnotationSemanticTests {
             let context = try makeExpressionAnnotationContext(inputs: [path])
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let warnings = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+            let warnings = context.diagnosticsWithCode("KSWIFTK-SEMA-DEPRECATED")
             #expect(warnings.count == 1, "\(warnings)")
         }
     }
@@ -386,7 +386,7 @@ struct ExpressionAnnotationSemanticTests {
             let context = try makeExpressionAnnotationContext(inputs: [path])
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let warnings = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+            let warnings = context.diagnosticsWithCode("KSWIFTK-SEMA-DEPRECATED")
             #expect(warnings.count == 1, "\(warnings)")
         }
     }
@@ -410,7 +410,7 @@ struct ExpressionAnnotationSemanticTests {
         try withTemporaryFile(contents: source) { path in
             let context = try makeExpressionAnnotationContext(inputs: [path])
             try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.count == 1, "\(errors)")
             #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }, "\(errors)")
         }

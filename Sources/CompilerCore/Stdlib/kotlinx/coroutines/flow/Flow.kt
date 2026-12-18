@@ -107,21 +107,21 @@ public suspend fun <T> Flow<T>.first(): T {
     } catch (e: AbortFlowException) {
         if (e.owner !== collector) throw e
     }
-    if (!found) throw NoSuchElementException("Flow is empty.")
+    if (!found) throw NoSuchElementException("Expected at least one element")
     @Suppress("UNCHECKED_CAST")
     return result as T
 }
 
 public suspend fun <T> Flow<T>.single(): T {
     val source = this
-    var count = 0
+    var found = false
     var result: Any? = null
     source.collect { value ->
-        count += 1
-        if (count == 1) result = value
+        require(!found) { "Flow has more than one element" }
+        result = value
+        found = true
     }
-    if (count == 0) throw NoSuchElementException("Flow is empty.")
-    if (count > 1) throw IllegalArgumentException("Flow has more than one element.")
+    if (!found) throw NoSuchElementException("Flow is empty")
     @Suppress("UNCHECKED_CAST")
     return result as T
 }
@@ -270,11 +270,10 @@ internal fun <T, R> combineInternal(
         val collector = SendingCollector<R> { value -> emit(value) }
         var missingValues = count
         var completed = 0
-        var emptyCompleted = false
         val lastReceivedEpoch = IntArray(count)
         var currentEpoch = 0
         try {
-            while (completed < count && !emptyCompleted) {
+            while (completed < count) {
                 currentEpoch += 1
                 val received = updates.receiveCatching()
                 if (!received.isSuccess) {
@@ -286,12 +285,9 @@ internal fun <T, R> combineInternal(
                 var batchHasValue = false
                 while (true) {
                     if (event.completed) {
+                        // An empty source prevents transforms, but does not
+                        // cancel the remaining collectors.
                         completed += 1
-                        if (!hasValue[event.index]) {
-                            emptyCompleted = true
-                            for (job in jobs) job.cancel()
-                            updates.cancel()
-                        }
                     } else {
                         batchHasValue = true
                         if (!hasValue[event.index]) {
@@ -339,7 +335,7 @@ public fun <T, R, V> Flow<T>.combine(
 
 public fun <T> merge(vararg flows: Flow<T>): Flow<T> = mergeInternal(
     flow { for (source in flows) emit(source) },
-    DEFAULT_CONCURRENCY
+    UNBOUNDED_MERGE_CONCURRENCY
 )
 
 @FlowPreview

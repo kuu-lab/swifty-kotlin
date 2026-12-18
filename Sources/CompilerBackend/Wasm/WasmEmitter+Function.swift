@@ -421,67 +421,51 @@ final class WasmFunctionEmission {
 
     private func emitExternSymbolAddress(_ name: InternedString) {
         let resolved = ctx.interner.resolve(name)
-        for (symbol, functionIndex) in ctx.functionIndexBySymbol {
-            if ctx.symbols?.externalLinkName(for: symbol) == resolved {
-                if ProcessInfo.processInfo.environment["KSWIFTK_WASM_EXTERN_TRACE"] != nil {
-                    FileHandle.standardError.write(
-                        "extern '\(resolved)' -> symbol \(symbol.rawValue) slot \(ctx.module.tableSlot(forFunction: functionIndex))\n".data(using: .utf8)!)
-                }
-                code.i64Const(Int64(ctx.module.tableSlot(forFunction: functionIndex)))
-                return
-            }
+        let external = ctx.functionIndexBySymbol.first { symbol, _ in
+            ctx.symbols?.externalLinkName(for: symbol) == resolved
         }
-        // Synthesized module functions (`kk_closure_thunk_adapter_*` etc.)
-        // register under their decl name rather than the `kk_fn_` link name —
-        // demangle (and un-escape `_`→`__`) to find them in the name/arity
-        // table. Only a unique match is safe to call.
-        if resolved.hasPrefix("kk_fn_"),
-           let inner = WasmModuleContext.demangleKkFnName(resolved) {
-            var candidates = [inner]
-            if !inner.hasPrefix("__"), inner.contains("__") {
-                candidates.append(inner.replacingOccurrences(of: "__", with: "_"))
-            }
-            var match: Int?
-            var ambiguous = false
-            for candidate in candidates {
-                for (key, index) in ctx.functionIndexByNameArity
-                where key.hasPrefix("\(candidate)/") {
-                    if let existing = match, existing != index { ambiguous = true }
-                    match = index
-                }
-            }
-            if let match, !ambiguous {
-                if ProcessInfo.processInfo.environment["KSWIFTK_WASM_EXTERN_TRACE"] != nil {
-                    FileHandle.standardError.write(
-                        "extern '\(resolved)' -> decl \(match) slot \(ctx.module.tableSlot(forFunction: match))\n".data(using: .utf8)!)
-                }
-                code.i64Const(Int64(ctx.module.tableSlot(forFunction: match)))
-                return
-            }
-        }
-        // The member's body wasn't materialized — demangle `kk_fn_<name>_*`
-        // link names and fall back to an emitted helper so the registered
-        // table slot dispatches instead of silently staying 0. Itable
-        // registrations always take the receiver as arg0, matching each
-        // helper's signature.
-        if resolved.hasPrefix("kk_fn_"),
-           let helper = ctx.externLinkNameHelper(forLinkName: resolved)
-        {
-            let helperIndex = ctx.emittedHelperIndex(
-                for: helper.name, argumentCount: helper.arity
-            )
-            if ProcessInfo.processInfo.environment["KSWIFTK_WASM_EXTERN_TRACE"] != nil {
-                FileHandle.standardError.write(
-                    "extern '\(resolved)' -> helper '\(helper.name)' slot \(ctx.module.tableSlot(forFunction: helperIndex))\n".data(using: .utf8)!)
-            }
-            code.i64Const(Int64(ctx.module.tableSlot(forFunction: helperIndex)))
-            return
+        let declarations = external == nil ? declarationIndices(forLinkName: resolved) : []
+        let helper = external == nil ? ctx.externLinkNameHelper(forLinkName: resolved) : nil
+        let resolution = LeanWasmExternSymbolAddress.resolve(
+            externalIndex: external?.value,
+            declarationIndices: declarations,
+            hasHelper: helper != nil
+        )
+
+        let slot: Int
+        let trace: String
+        switch resolution {
+        case let .externalSymbol(index):
+            guard let external else { preconditionFailure("Missing Wasm external symbol") }
+            slot = ctx.module.tableSlot(forFunction: index)
+            trace = "symbol \(external.key.rawValue) slot \(slot)"
+        case let .declaration(index):
+            slot = ctx.module.tableSlot(forFunction: index)
+            trace = "decl \(index) slot \(slot)"
+        case .helper:
+            guard let helper else { preconditionFailure("Missing Wasm extern helper") }
+            let index = ctx.emittedHelperIndex(for: helper.name, argumentCount: helper.arity)
+            slot = ctx.module.tableSlot(forFunction: index)
+            trace = "helper '\(helper.name)' slot \(slot)"
+        case .unresolved:
+            slot = 0
+            trace = "0 (unresolved)"
         }
         if ProcessInfo.processInfo.environment["KSWIFTK_WASM_EXTERN_TRACE"] != nil {
-            FileHandle.standardError.write(
-                "extern '\(resolved)' -> 0 (unresolved)\n".data(using: .utf8)!)
+            FileHandle.standardError.write(Data("extern '\(resolved)' -> \(trace)\n".utf8))
         }
-        code.i64Const(0)
+        code.i64Const(Int64(slot))
+    }
+
+    private func declarationIndices(forLinkName name: String) -> [Int] {
+        guard let inner = WasmModuleContext.demangleKkFnName(name) else { return [] }
+        var prefixes = ["\(inner)/"]
+        if !inner.hasPrefix("__"), inner.contains("__") {
+            prefixes.append("\(inner.replacingOccurrences(of: "__", with: "_"))/")
+        }
+        return ctx.functionIndexByNameArity.compactMap { key, index in
+            prefixes.contains { key.hasPrefix($0) } ? index : nil
+        }
     }
 
     /// Materializes a flat String object {data, length, byteCount, hash} whose
@@ -501,34 +485,39 @@ final class WasmFunctionEmission {
         return offset
     }
 
-    private func emitThrownCheck(thrownResult: KIRExprID?) {
-        if let thrownResult, let local = localIndexByExpr[thrownResult.rawValue] {
+    private func emitCallResult(result: KIRExprID?, canThrow: Bool, thrownResult: KIRExprID?) {
+        let resultLocal = result.flatMap { localIndexByExpr[$0.rawValue] }
+        let thrownLocal = thrownResult.flatMap { localIndexByExpr[$0.rawValue] }
+        let plan = LeanWasmCallResultPlanner.plan(
+            hasResultLocal: resultLocal != nil,
+            canThrow: canThrow,
+            hasThrownLocal: thrownLocal != nil
+        )
+        switch plan.result {
+        case .drop:
+            code.op(WasmOpcode.drop)
+        case .store:
+            code.localSet(resultLocal!)
+        }
+        switch plan.thrown {
+        case .none:
+            break
+        case .clearLocal:
+            code.i64Const(0)
+            code.localSet(thrownLocal!)
+        case .captureAndClearGlobal:
             code.globalGet(ctx.thrownGlobal)
-            code.localSet(local)
+            code.localSet(thrownLocal!)
             code.i64Const(0)
             code.globalSet(ctx.thrownGlobal)
-            return
-        }
-        code.globalGet(ctx.thrownGlobal)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.elseBranch()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
-    }
-
-    private func emitCallResult(result: KIRExprID?, canThrow: Bool, thrownResult: KIRExprID?) {
-        if let result, let local = localIndexByExpr[result.rawValue] {
-            code.localSet(local)
-        } else {
-            code.op(WasmOpcode.drop)
-        }
-        if canThrow {
-            emitThrownCheck(thrownResult: thrownResult)
-        } else if let thrownResult, let local = localIndexByExpr[thrownResult.rawValue] {
+        case .returnZeroIfThrown:
+            code.globalGet(ctx.thrownGlobal)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            code.elseBranch()
             code.i64Const(0)
-            code.localSet(local)
+            code.op(WasmOpcode.return)
+            code.end()
         }
     }
 
@@ -552,7 +541,7 @@ final class WasmFunctionEmission {
         case let .binary(op, lhs, rhs, result):
             resolveValue(lhs)
             resolveValue(rhs)
-            emitBinaryOp(op)
+            emitPrimitiveOp(LeanWasmPrimitiveOps.binary(op))
             if let local = localIndexByExpr[result.rawValue] {
                 code.localSet(local)
             } else {
@@ -561,7 +550,7 @@ final class WasmFunctionEmission {
 
         case let .unary(op, operand, result):
             resolveValue(operand)
-            emitUnaryOp(op)
+            emitPrimitiveOp(LeanWasmPrimitiveOps.unary(op))
             if let local = localIndexByExpr[result.rawValue] {
                 code.localSet(local)
             } else {
@@ -697,39 +686,20 @@ final class WasmFunctionEmission {
         return index
     }
 
-    private func emitBinaryOp(_ op: KIRBinaryOp) {
-        switch op {
-        case .add: code.op(WasmOpcode.i64Add)
-        case .subtract: code.op(WasmOpcode.i64Sub)
-        case .multiply: code.op(WasmOpcode.i64Mul)
-        case .divide: code.op(WasmOpcode.i64DivS)
-        case .modulo: code.op(WasmOpcode.i64RemS)
-        case .equal: code.op(WasmOpcode.i64Eq); code.i64ExtendFromComparison()
-        case .notEqual: code.op(WasmOpcode.i64Ne); code.i64ExtendFromComparison()
-        case .lessThan: code.op(WasmOpcode.i64LtS); code.i64ExtendFromComparison()
-        case .lessOrEqual: code.op(WasmOpcode.i64LeS); code.i64ExtendFromComparison()
-        case .greaterThan: code.op(WasmOpcode.i64GtS); code.i64ExtendFromComparison()
-        case .greaterOrEqual: code.op(WasmOpcode.i64GeS); code.i64ExtendFromComparison()
-        case .logicalAnd: code.op(WasmOpcode.i64And)
-        case .logicalOr: code.op(WasmOpcode.i64Or)
-        }
-    }
-
-    private func emitUnaryOp(_ op: KIRUnaryOp) {
-        switch op {
-        case .not:
-            code.op(WasmOpcode.i64Eqz)
+    private func emitPrimitiveOp(_ plan: LeanWasmPrimitiveOps.Plan) {
+        switch plan {
+        case .opcode(let opcode):
+            code.op(opcode)
+        case .comparison(let opcode):
+            code.op(opcode)
             code.i64ExtendFromComparison()
-        case .unaryPlus:
+        case .identity:
             break
-        case .unaryMinus:
-            // 0 - operand: rebuild as a sub since wasm has no negate.
-            // The operand was already pushed; re-push 0 below it is not
-            // possible, so swap via a scratch local.
+        case .negate(let opcode):
             code.localSet(scratchLocal)
             code.i64Const(0)
             code.localGet(scratchLocal)
-            code.op(WasmOpcode.i64Sub)
+            code.op(opcode)
         }
     }
 

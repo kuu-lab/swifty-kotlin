@@ -172,7 +172,7 @@ struct IOBufferContractTests {
         """
         let ctx = try context(source, library: library)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "One isolated invisible value use must fail: \(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)

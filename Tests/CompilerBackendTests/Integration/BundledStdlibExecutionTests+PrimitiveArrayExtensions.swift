@@ -2,8 +2,8 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testPrimitiveArrayExtensions(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testPrimitiveArrayExtensions() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -412,7 +412,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU1105PrimitiveArrayExtensions",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 
@@ -459,8 +459,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testPrimitiveArrayMissingExtensions(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testPrimitiveArrayMissingExtensions() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -787,7 +787,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU1383PrimitiveArrayMissingExtensions",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }

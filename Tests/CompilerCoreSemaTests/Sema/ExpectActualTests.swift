@@ -20,7 +20,7 @@ struct ExpectActualAbstractCompletenessTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "The expect declaration must defer completeness to its actual: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -44,7 +44,7 @@ struct ExpectActualAbstractCompletenessTests {
             """,
         ], expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Only the concrete actual should report the missing implementation: \(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-ABSTRACT")
         #expect(errors.first?.message.contains("'match'") == true)
@@ -156,7 +156,7 @@ struct ExpectActualExtensionReceiverTests {
         ], includeStdlib: true)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.filter { $0.code == "KSWIFTK-MPP-UNRESOLVED" }.count == 2, "Both receiver-presence mismatches should be unresolved: \(errors)")
         #expect(!errors.contains { $0.code == "KSWIFTK-MPP-AMBIGUOUS" }, "Receiver-presence mismatch should not be ambiguous: \(errors)")
     }
@@ -448,7 +448,7 @@ struct ExpectActualPlatformSupertypeCompatibilityTests {
 
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         let unresolvedErrors = errors.filter { $0.code == "KSWIFTK-MPP-UNRESOLVED" }
         #expect(
             unresolvedErrors.count == 2,
@@ -505,7 +505,7 @@ struct ExpectActualPlatformSupertypeCompatibilityTests {
 
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "Expect class supertype constructor omission should be accepted: \(errors)"

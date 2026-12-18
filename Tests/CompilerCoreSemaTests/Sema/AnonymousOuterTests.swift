@@ -250,7 +250,7 @@ struct OuterExtensionReceiverCallTests {
         """)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-MPP-UNRESOLVED" }, "Unexpected diagnostics: \(errors)")
         #expect(declaration.hasPrefix("expect") ? errors.count == 1 : errors.isEmpty)
         let sema = try #require(ctx.sema)

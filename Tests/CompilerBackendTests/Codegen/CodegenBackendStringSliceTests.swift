@@ -26,20 +26,11 @@ struct CodegenBackendStringSliceTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = try runCodegenPipeline(
-                inputPath: path,
-                moduleName: "StringSlice",
-                emit: .executable,
-                outputPath: outputBase
-            )
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout.replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "hello\nworld\nhello\nheo\nhello\nbcd\neca\n")
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "StringSlice",
+            expected: "hello\nworld\nhello\nheo\nhello\nbcd\neca\n"
+        )
     }
 
     @Test
@@ -51,20 +42,11 @@ struct CodegenBackendStringSliceTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = try runCodegenPipeline(
-                inputPath: path,
-                moduleName: "StringSliceEmpty",
-                emit: .executable,
-                outputPath: outputBase
-            )
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout.replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "\n\n")
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "StringSliceEmpty",
+            expected: "\n\n"
+        )
     }
 }
 #endif

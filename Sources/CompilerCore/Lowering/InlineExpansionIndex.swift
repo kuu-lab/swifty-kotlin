@@ -143,26 +143,30 @@ final class InlineExpansionIndex {
         callee: InternedString,
         inlineFunctionsByName: [InternedString: [SymbolID]]
     ) -> KIRFunction? {
-        if let callSymbol {
-            if let target = inlineFunctionsBySymbol[callSymbol] {
-                return target
-            }
-            guard importedStore.descriptors[callSymbol] != nil else {
-                return nil
-            }
-            return materializeImportedBody(for: callSymbol)
-        }
-        guard let candidates = inlineFunctionsByName[callee], candidates.count == 1 else {
+        let candidates = callSymbol == nil ? inlineFunctionsByName[callee] ?? [] : []
+        let namedSymbol = candidates.first
+        let explicitBody = callSymbol.flatMap { inlineFunctionsBySymbol[$0] }
+        let namedBody = namedSymbol.flatMap { inlineFunctionsBySymbol[$0] }
+        let decision = LeanParser.inlineExpansionTarget(.init(
+            hasExplicitSymbol: callSymbol != nil ? 1 : 0,
+            hasExplicitBody: explicitBody != nil ? 1 : 0,
+            hasExplicitDescriptor: callSymbol.flatMap { importedStore.descriptors[$0] } != nil ? 1 : 0,
+            nameCandidateCount: UInt64(candidates.count),
+            hasNamedBody: namedBody != nil ? 1 : 0,
+            hasNamedDescriptor: namedSymbol.flatMap { importedStore.descriptors[$0] } != nil ? 1 : 0
+        ))
+        switch decision {
+        case .missing:
             return nil
+        case .explicitBody:
+            return explicitBody
+        case .explicitDescriptor:
+            return materializeImportedBody(for: requireLeanResult(callSymbol))
+        case .namedBody:
+            return namedBody
+        case .namedDescriptor:
+            return materializeImportedBody(for: requireLeanResult(namedSymbol))
         }
-        let symbol = candidates[0]
-        if let target = inlineFunctionsBySymbol[symbol] {
-            return target
-        }
-        guard importedStore.descriptors[symbol] != nil else {
-            return nil
-        }
-        return materializeImportedBody(for: symbol)
     }
 
     private func materializeImportedBody(for symbol: SymbolID) -> KIRFunction? {

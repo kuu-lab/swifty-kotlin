@@ -306,7 +306,11 @@ enum LeanParser {
     private static let readDeclarationDispatchToken: ReadToken = { state, index in
         let parser = Unmanaged<KotlinParser>.fromOpaque(state).takeUnretainedValue()
         let kind = parser.stream.peek(index - parser.stream.index).kind
-        let code: TokenCode = switch kind {
+        return declarationDispatchTokenCode(kind).rawValue | (parser.isIdentifierLike(kind) ? 512 : 0)
+    }
+
+    static func declarationDispatchTokenCode(_ kind: TokenKind) -> TokenCode {
+        switch kind {
         case .keyword(.class): .classKeyword
         case .keyword(.interface): .interfaceKeyword
         case .keyword(.val), .keyword(.var): .propertyKeyword
@@ -315,7 +319,6 @@ enum LeanParser {
         case .softKeyword(.get), .softKeyword(.set): .accessorKeyword
         default: statementBoundaryTokenCode(kind)
         }
-        return code.rawValue | (parser.isIdentifierLike(kind) ? 512 : 0)
     }
 
     private static let readSyntaxPolicyToken: ReadToken = { state, index in
@@ -407,6 +410,37 @@ enum LeanParser {
         }
     }
 
+    static func resourceDirectories(from bundles: [Bundle]) -> [URL] {
+        var seen = Set<String>()
+        var candidates: [(directory: URL, modified: Date, priority: Int)] = []
+        for (index, bundle) in bundles.enumerated() {
+            guard let directory = bundle.resourceURL?.appendingPathComponent("LeanParserResources") else {
+                continue
+            }
+            let key = directory.standardizedFileURL.path
+            guard seen.insert(key).inserted else {
+                continue
+            }
+            let buildIDURL = directory.appendingPathComponent(".build-id")
+            guard let stamp = try? String(contentsOf: buildIDURL, encoding: .utf8),
+                  !stamp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else {
+                continue
+            }
+            let modified = (try? buildIDURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? .distantPast
+            candidates.append((directory: directory, modified: modified, priority: index))
+        }
+        return candidates
+            .sorted { lhs, rhs in
+                if lhs.modified != rhs.modified {
+                    return lhs.modified > rhs.modified
+                }
+                return lhs.priority < rhs.priority
+            }
+            .map(\.directory)
+    }
+
     static let bindings: Bindings? = {
         #if os(macOS)
         let library = "liblean_parser.dylib"
@@ -417,11 +451,8 @@ enum LeanParser {
         // SwiftPM can retain an older copy of the resource bundle inside an incremental XCTest build.
         let sibling = Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent()
             .appendingPathComponent(embedded.bundleURL.lastPathComponent))
-        for bundle in [embedded, sibling].compactMap({ $0 }) {
-            guard let directory = bundle.resourceURL?.appendingPathComponent("LeanParserResources"),
-                  let stamp = try? String(contentsOf: directory.appendingPathComponent(".build-id"), encoding: .utf8),
-                  stamp == LeanParserBuildIdentity.fingerprint + "\n",
-                  let handle = dlopen(directory.appendingPathComponent(library).path, RTLD_NOW | RTLD_LOCAL)
+        for directory in resourceDirectories(from: [sibling, embedded].compactMap { $0 }) {
+            guard let handle = dlopen(directory.appendingPathComponent(library).path, RTLD_NOW | RTLD_LOCAL)
             else {
                 continue
             }
@@ -460,7 +491,8 @@ enum LeanParser {
                   let lambdaParameterRanges = dlsym(handle, "kswiftk_lean_parser_lambda_parameter_ranges"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
-                return nil
+                dlclose(handle)
+                continue
             }
             return Bindings(
                 library: LibraryHandle(raw: handle),
@@ -514,6 +546,12 @@ enum LeanParser {
             preconditionFailure("Lean declaration visibility is unavailable")
         }
         return output
+    }
+
+    static func classifyGCRoot(_ input: GCRootClassificationInput) -> Bool? {
+        guard let decision = bindings?.scalars.gCRootClassification.call(input)?.decision,
+              decision <= 1 else { return nil }
+        return decision == 1
     }
 
     static func accessorVisibilityViolations(_ property: UInt8, _ getter: UInt8, _ setter: UInt8) -> UInt8 {
@@ -890,6 +928,14 @@ enum LeanParser {
         return result.output
     }
 
+    static func arraySourceBackedCandidates(_ input: [UInt64], candidateCount: Int) -> [UInt64]? {
+        guard candidateCount >= 0,
+              let result = runScan(
+                  ArraySourceBackedCandidatesScanInput(values: input),
+                  capacityBoost: candidateCount + 1
+              ), result.valid != 0 else { return nil }
+        return result.output
+    }
 
     static func finallyCleanupPlan(_ input: [UInt64]) -> [UInt64]? {
         guard let result = runScan(
@@ -1003,27 +1049,12 @@ enum LeanParser {
         jvmNarrowingOpcodeScalarBinding?.call(JVMNarrowingOpcodeInput(tag: kind))?.opcode
     }
 
-    // ABI tags shared with AnnotationUseSiteTargetFFI.lean.
-    enum AnnotationDeclCategory: UInt8 {
-        case classLike = 0, function = 1, property = 2, typeAlias = 3, enumEntry = 4
+    static func kClassMemberCall(_ input: KClassMemberCallInput) -> KClassMemberCallResult? {
+        bindings?.scalars.kClassMemberCall.call(input)
     }
 
-    enum ExplicitAnnotationUsageSite: UInt8 {
-        case property = 1, field = 2, delegate = 3, getter = 4, setter = 5, extensionReceiver = 6
-    }
-
-    enum AnnotationUseSiteTargetCode: UInt8 {
-        case unsupported = 0, property = 1, field = 2, delegate = 3
-        case getter = 4, setter = 5, receiver = 6
-    }
-
-    static func explicitAnnotationUsageSite(
-        _ target: String,
-        on category: AnnotationDeclCategory,
-        diagnostics: DiagnosticEngine,
-        at range: SourceRange?
-    ) -> ExplicitAnnotationUsageSite? {
-        let targetCode: UInt8 = switch target.lowercased() {
+    static func annotationUseSiteTargetCode(_ target: String) -> UInt8 {
+        switch target.lowercased() {
         case "property": AnnotationUseSiteTargetCode.property.transportOrdinal
         case "field": AnnotationUseSiteTargetCode.field.transportOrdinal
         case "delegate": AnnotationUseSiteTargetCode.delegate.transportOrdinal
@@ -1032,8 +1063,16 @@ enum LeanParser {
         case "receiver": AnnotationUseSiteTargetCode.receiver.transportOrdinal
         default: AnnotationUseSiteTargetCode.unsupported.transportOrdinal
         }
+    }
+
+    static func explicitAnnotationUsageSite(
+        _ target: String,
+        on category: AnnotationDeclCategory,
+        diagnostics: DiagnosticEngine,
+        at range: SourceRange?
+    ) -> ExplicitAnnotationUsageSite? {
         guard let siteCode = annotationUseSiteTargetScalarBinding?.call(
-            AnnotationUseSiteTargetInput(category: category.transportOrdinal, target: targetCode)
+            AnnotationUseSiteTargetInput(category: category.transportOrdinal, target: annotationUseSiteTargetCode(target))
         )?.site else {
             reportUnavailable(diagnostics, at: range)
             return nil
@@ -1086,7 +1125,7 @@ enum LeanParser {
     private static let composeMemberABIScalarBinding = ComposeMemberABIScalar(resolve: resolveFeatureSymbol)
 
     static func isComposeMemberABI(_ input: ComposeMemberABIInput) -> Bool {
-        requireLeanResult(composeMemberABIScalarBinding?.call(input)).valid == 1
+        requireLeanResult(composeMemberABIScalarBinding?.call(input)).valid
     }
 
     static func propagateConstraintBounds(
@@ -1321,6 +1360,12 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         runWordBatch([ProjectionCompositionInput(unused: 0)])?.first?.table
     }
 
+    static func selectNullableAnyExtensionFallback(
+        _ input: NullableAnyExtensionFallbackInput
+    ) -> NullableAnyExtensionFallbackResult? {
+        bindings?.scalars.nullableAnyExtensionFallback.call(input)
+    }
+
     private static let accessorVisibilityScalarBinding: AccessorVisibilityScalar? = {
         AccessorVisibilityScalar(resolve: resolveFeatureSymbol)
     }()
@@ -1333,11 +1378,16 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         AnnotationUseSiteTargetScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func compareOverrideVisibility(_ child: UInt8, _ base: UInt8) -> UInt8? {
+    static func compareOverrideVisibility(
+        _ child: LeanBindings.OverrideVisibility.Visibility,
+        _ base: LeanBindings.OverrideVisibility.Visibility
+    ) -> LeanBindings.OverrideVisibility.Comparison? {
         overrideVisibilityScalarBinding?.call(OverrideVisibilityInput(child: child, base: base))?.comparison
     }
 
-    static func classifyStdlibComparisonCall(_ input: StdlibComparisonCallInput) -> UInt8 {
+    static func classifyStdlibComparisonCall(
+        _ input: StdlibComparisonCallInput
+    ) -> LeanBindings.StdlibComparisonCall.Kind? {
         guard let result = bindings?.scalars.stdlibComparisonCall.call(input) else {
             preconditionFailure("Lean stdlib comparison call classification is unavailable")
         }
@@ -1845,6 +1895,20 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             return token.kind == .eof || token.kind == .symbol(.rBrace)
         }
         return result == 1
+    }
+
+    private static let doBodyTokenFactsScalarBinding = DoBodyTokenFactsScalar(resolve: resolveFeatureSymbol)
+
+    static func doBodyTokenFacts(
+        _ token: Token, next: Token, hasLeadingNewline: Bool
+    ) -> DoBodyTokenFactsResult? {
+        doBodyTokenFactsScalarBinding?.call(DoBodyTokenFactsInput(
+            boundaryKind: UInt8(statementBoundaryTokenCode(token.kind).rawValue),
+            splitKind: UInt8(tokenCode(token.kind).rawValue),
+            leadingNewline: hasLeadingNewline,
+            identifierLike: token.kind.isLabelName,
+            nextAt: next.kind == .symbol(.at)
+        ))
     }
 
     enum ControlFlowBodyDispatch: Int32 {
@@ -2392,7 +2456,9 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         case packageHeader = 0, importHeader = 1, declaration = 2, statement = 3, eof = 4
     }
 
-    static func isPropertyAccessorStart(_ parser: KotlinParser, allowsBodyless: Bool) -> Bool {
+    static func isPropertyAccessorStart(
+        _ parser: KotlinParser, allowsBodyless: Bool, offset: Int = 0
+    ) -> Bool {
         guard let bindings else {
             parser.reportUnavailableLeanParser()
             return false
@@ -2401,7 +2467,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         let result = withExtendedLifetime(parser) {
             bindings.propertyAccessor(
                 state, readToken, recordGenuineCache, reportBudget, parser.stream.tokens.count,
-                parser.stream.index, allowsBodyless ? 1 : 0, UInt32(KotlinParser.declarationLookaheadWorkLimit)
+                parser.stream.index + offset, allowsBodyless ? 1 : 0, UInt32(KotlinParser.declarationLookaheadWorkLimit)
             )
         }
         if result == UInt64.max { parser.reportUnavailableLeanParser() }
@@ -2468,30 +2534,6 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
               consumed <= parser.stream.tokens.count - parser.stream.index
         else { return nil }
         return (consumed, result & 3 >= 2)
-    }
-
-    enum TokenCode: UInt32 {
-        case other = 0, openAngle, closeAngle, at, dot, colon
-        case openParen, closeParen, openBracket, closeBracket, openBrace, closeBrace
-        case templateStart, templateEnd, context, modifier, declaration, varianceIn, eof
-        case identifier, star, varianceOut, comma, question, questionDot, doubleColon
-        case assign, funKeyword, objectKeyword, semicolon
-        case bang, bangBang, isKeyword, literal, expressionKeyword, plus, minus, stringStart
-        case catchKeyword, finallyKeyword, elseKeyword, asKeyword, byKeyword
-        case slash, percent, ampAmp, barBar, equalEqual, bangEqual
-        case tripleEqual, notTripleEqual, lessOrEqual, greaterOrEqual
-        case plusAssign, minusAssign, starAssign, slashAssign, percentAssign
-        case dotDot, dotDotLt, questionQuestion, questionColon, arrow
-        case enumKeyword, importKeyword, returnKeyword, companionKeyword, packageKeyword
-        case classKeyword, interfaceKeyword, propertyKeyword, typeAliasKeyword, constructorKeyword, accessorKeyword
-        case loopKeyword, whenKeyword, softWhenKeyword, companionNameKeyword, whereKeyword
-        case constructorDelegationKeyword, nonToken
-        case ifKeyword, forKeyword, whileKeyword, doKeyword
-        case backtickedIdentifier = 85
-        case thisKeyword = 86, superKeyword
-        case booleanLiteral = 88, nullLiteral
-        case tryKeyword = 90
-        case suspendModifier
     }
 
     private enum StringTokenCode {

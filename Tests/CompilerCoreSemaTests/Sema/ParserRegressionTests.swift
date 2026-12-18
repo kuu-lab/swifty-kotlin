@@ -309,7 +309,7 @@ struct SpeculativeStatementProbeDiagnosticsTests {
 
         let context = try semaContext(from: source, includeStdlib: false)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -342,7 +342,7 @@ struct SpeculativeStatementProbeDiagnosticsTests {
 
         let context = try semaContext(from: source, includeStdlib: false)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 }

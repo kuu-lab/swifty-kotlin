@@ -139,7 +139,7 @@ struct CallableRefSamConversionTests {
         """
 
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "Callable reference passed to a fun interface parameter should type-check, got: \(errors)"
@@ -161,7 +161,7 @@ struct CallableRefSamConversionTests {
         """
 
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "Callable reference in a SAM constructor should type-check, got: \(errors)"
@@ -183,7 +183,7 @@ struct CallableRefSamConversionTests {
         """
 
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "SAM constructor with a ::prop.get() argument should type-check, got: \(errors)"
@@ -212,7 +212,7 @@ struct CallableRefSamConversionTests {
         """
 
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "SAM constructor with a (::A)() argument should type-check, got: \(errors)"
@@ -235,7 +235,7 @@ struct CallableRefSamConversionTests {
         """
 
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "SAM constructor with a function-value argument for a receiver SAM should type-check, got: \(errors)"
@@ -255,7 +255,7 @@ struct CallableRefSamConversionTests {
         """
 
         let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             !errors.isEmpty,
             "SAM constructor with an incompatible function value should fail type-checking"
@@ -279,7 +279,7 @@ struct CallableRefSamConversionTests {
         """
 
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)

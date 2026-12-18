@@ -186,13 +186,7 @@ extension JVMBackendTests {
                 println(value.readLate())
             }
             """
-            let (app, exit, diagnostics) = try m22Build(
-                root: root, sources: [("Consumer.kt", consumer)], name: "app.jar", classpath: classpath
-            )
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "consumer.ConsumerKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "initial\ntrue\nchanged\nchanged\ntrue\nsuper\nbacked\ntrue\nopen\ntrue\nready-setter\nsynthetic\ntrue\nuninitialized-simple\nready-simple\nuninitialized-generic\nready-generic\nuninitialized\nready\n")
+            try assertJVMAppOutput(root: root, sources: [("Consumer.kt", consumer)], classpath: classpath, mainClass: "consumer.ConsumerKt", expected: "initial\ntrue\nchanged\nchanged\ntrue\nsuper\nbacked\ntrue\nopen\ntrue\nready-setter\nsynthetic\ntrue\nuninitialized-simple\nready-simple\nuninitialized-generic\nready-generic\nuninitialized\nready\n")
 
             let unrelatedSetter = """
             package consumer

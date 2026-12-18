@@ -37,7 +37,14 @@ enum LeanBatchCall {
         guard status >= 0 else { return .failure(.invalidResponse) }
         guard status == 0 else { return .failure(Failure(rawValue: status) ?? .invalidResponse) }
         guard written <= UInt(outputCapacity) else { return .failure(.invalidResponse) }
-        return .success(Array(output.prefix(Int(written))))
+        guard written > 0 else { return .success([]) }
+        // The private output array can keep its storage. Trim only the
+        // unused suffix rather than materializing another array.
+        let unused = output.count - Int(written)
+        if unused > 0 {
+            output.removeLast(unused)
+        }
+        return .success(output)
     }
 }
 
@@ -76,26 +83,48 @@ extension LeanParser {
     /// operation is unavailable; individual rows are otherwise decoded in
     /// order.
     static func runWordBatch<Row: LeanWordRequest>(_ rows: [Row]) -> [Row.Result]? {
-        guard let batch = typedWordBatchEntry, !rows.isEmpty else { return nil }
-        let inputWordCount = 1 + rows.count * Row.inputWidth
-        var input = [UInt64](repeating: 0, count: inputWordCount)
-        var output = [UInt64](repeating: 0, count: rows.count * Row.outputWidth)
-        input[0] = Row.key
-        input.withUnsafeMutableBufferPointer { buffer in
+        guard let batch = typedWordBatchEntry, !rows.isEmpty,
+              Row.inputWidth >= 0, Row.outputWidth >= 0
+        else { return nil }
+        let (inputRows, inputRowsOverflow) = rows.count.multipliedReportingOverflow(by: Row.inputWidth)
+        let (inputCount, headerOverflow) = inputRows.addingReportingOverflow(1)
+        let (outputCount, outputOverflow) = rows.count.multipliedReportingOverflow(by: Row.outputWidth)
+        let (totalCount, totalOverflow) = inputCount.addingReportingOverflow(outputCount)
+        guard !inputRowsOverflow, !headerOverflow, !outputOverflow, !totalOverflow,
+              totalCount <= Int.max / MemoryLayout<UInt64>.stride
+        else { return nil }
+
+        func run(_ storage: UnsafeMutableBufferPointer<UInt64>) -> [Row.Result]? {
+            guard let base = storage.baseAddress else { return nil }
+            let input = UnsafeMutableBufferPointer(start: base, count: inputCount)
+            let outputBase = base.advanced(by: inputCount)
+            let output = UnsafeMutableBufferPointer(start: outputBase, count: outputCount)
+            input[0] = Row.key
             for (index, row) in rows.enumerated() {
-                row.encode(into: buffer, at: 1 + index * Row.inputWidth)
+                row.encode(into: input, at: 1 + index * Row.inputWidth)
+            }
+            let written = batch(base, input.count, outputBase, output.count)
+            guard written != UInt64.max, written == UInt64(output.count) else { return nil }
+            let buffer = UnsafeBufferPointer(output)
+            var results: [Row.Result] = []
+            results.reserveCapacity(rows.count)
+            for index in rows.indices {
+                guard let decoded = Row.decode(buffer, at: index * Row.outputWidth) else { return nil }
+                results.append(decoded)
+            }
+            return results
+        }
+
+        // Most typed plans have one row. Limit combined stack use to 2 KiB
+        // independent of request width; larger batches use a heap buffer.
+        if totalCount <= 256 {
+            return withUnsafeTemporaryAllocation(of: UInt64.self, capacity: totalCount) { storage in
+                storage.initialize(repeating: 0)
+                return run(storage)
             }
         }
-        let written = input.withUnsafeBufferPointer { inbuf in
-            output.withUnsafeMutableBufferPointer { outbuf in
-                guard let inputBase = inbuf.baseAddress, let outputBase = outbuf.baseAddress else { return UInt64.max }
-                return batch(inputBase, inputWordCount, outputBase, outbuf.count)
-            }
-        }
-        guard written != UInt64.max, written == UInt64(rows.count * Row.outputWidth) else { return nil }
-        return output.withUnsafeBufferPointer { buffer in
-            (0 ..< rows.count).map { Row.decode(buffer, at: $0 * Row.outputWidth) }
-        }
+        var storage = [UInt64](repeating: 0, count: totalCount)
+        return storage.withUnsafeMutableBufferPointer { run($0) }
     }
 }
 
@@ -108,7 +137,7 @@ protocol LeanScanRequest {
     static var outputWidth: Int { get }
     static var fixedOutputWidth: Int { get }
     func encodeInvocationWords() -> [UInt64]
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WordResult
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WordResult?
 }
 
 extension LeanScanRequest {
@@ -157,7 +186,7 @@ protocol LeanWordRequest {
     static var inputWidth: Int { get }
     static var outputWidth: Int { get }
     func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int)
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> Result
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> Result?
 }
 
 struct LeanWordTransport: Sendable {
@@ -166,7 +195,7 @@ struct LeanWordTransport: Sendable {
 
     private func withBuffers<R: LeanWordRequest, T>(
         _ type: R.Type, count: Int, encode: (UnsafeMutableBufferPointer<UInt64>) -> Void,
-        decode: (UnsafeBufferPointer<UInt64>) -> T
+        decode: (UnsafeBufferPointer<UInt64>) throws -> T
     ) throws -> T {
         try withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 1 + count * R.inputWidth) { input in
             try withUnsafeTemporaryAllocation(of: UInt64.self, capacity: count * R.outputWidth) { output in
@@ -174,14 +203,17 @@ struct LeanWordTransport: Sendable {
                 encode(input)
                 guard invoke(input.baseAddress, input.count, output.baseAddress, output.count) == output.count
                 else { throw LeanWordError.rejected }
-                return decode(UnsafeBufferPointer(output))
+                return try decode(UnsafeBufferPointer(output))
             }
         }
     }
 
     func call<R: LeanWordRequest>(_ row: R) throws -> R.Result {
         try withBuffers(R.self, count: 1, encode: { row.encode(into: $0, at: 1) },
-                        decode: { R.decode($0, at: 0) })
+                        decode: {
+                            guard let decoded = R.decode($0, at: 0) else { throw LeanWordError.rejected }
+                            return decoded
+                        })
     }
 
     func call<R: LeanWordRequest>(_ rows: [R]) throws -> [R.Result] {
@@ -190,7 +222,10 @@ struct LeanWordTransport: Sendable {
                 row.encode(into: input, at: 1 + index * R.inputWidth)
             }
         }, decode: { output in
-            rows.indices.map { R.decode(output, at: $0 * R.outputWidth) }
+            try rows.indices.map {
+                guard let decoded = R.decode(output, at: $0 * R.outputWidth) else { throw LeanWordError.rejected }
+                return decoded
+            }
         })
     }
 }

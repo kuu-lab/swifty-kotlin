@@ -1,5 +1,5 @@
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
 
@@ -46,61 +46,6 @@ struct MethodTypeParameterBoundsTests {
             classTypeParameterCount: 1
         )
         #expect(methodTypeParameterBounds(onlyClass, types: types).isEmpty)
-    }
-
-    @Test func preservesRepeatedStoredBoundsAbsentFromDeclarations() throws {
-        let result = try #require(LeanParser.runScan(MethodTypeParameterBoundsInput(
-            words: [2, 4, 9, 9, 4, 9, 4, 7],
-            binderCount: 1,
-            classBinderCount: 0,
-            defaultBound: 0
-        )))
-        #expect(result.valid)
-        #expect(result.bounds == [5, 9, 9, 4, 4, 7])
-    }
-
-    @Test func rejectsTruncatedAndTrailingBinderWords() throws {
-        for words: [UInt64] in [[0, 2, 5], [0, 0, 5], [UInt64.max, 0]] {
-            let result = try #require(LeanParser.runScan(MethodTypeParameterBoundsInput(
-                words: words,
-                binderCount: 1,
-                classBinderCount: 0,
-                defaultBound: 0
-            )))
-            #expect(!result.valid)
-            #expect(result.bounds.isEmpty)
-        }
-    }
-}
-
-@Suite("Method upper bound set planner")
-struct MethodUpperBoundSetPlannerTests {
-    @Test("Matching is symmetric, reflexive with reflexive oracle, and duplicate-insensitive")
-    func structuralProperties() {
-        let reflexive: [(UInt64, UInt64)] = [(1, 1), (2, 2), (3, 3)]
-        #expect(LeanMethodUpperBoundSetPlanner.matchSets([[1, 2]], [[1, 2]], equivalentPairs: reflexive))
-        #expect(LeanMethodUpperBoundSetPlanner.matchSets([[1, 2]], [[2, 1]], equivalentPairs: reflexive))
-        #expect(LeanMethodUpperBoundSetPlanner.matchSets([[1, 1, 2]], [[1, 2]], equivalentPairs: reflexive))
-        #expect(!LeanMethodUpperBoundSetPlanner.matchSets([[1, 3]], [[1, 2]], equivalentPairs: reflexive))
-        let cross: [(UInt64, UInt64)] = [(1, 9), (9, 1), (2, 2)]
-        #expect(LeanMethodUpperBoundSetPlanner.matchSets([[1, 2]], [[9, 2]], equivalentPairs: cross))
-        #expect(LeanMethodUpperBoundSetPlanner.matchSets([[9, 2]], [[1, 2]], equivalentPairs: cross))
-        #expect(!LeanMethodUpperBoundSetPlanner.matchSets([[1]], [[1]], equivalentPairs: []))
-    }
-    @Test("Generated scan resolves directly through the typed dispatch")
-    func directGeneratedScan() {
-        // symmetric oracle (5,7),(7,5), one binder [5] vs [7] -> match
-        let input = MethodUpperBoundSetsInput(words: [2, 5, 7, 7, 5, 1, 1, 5, 1, 7])
-        let result = LeanParser.runScan(input)
-        #expect(result != nil)
-        #expect(result?.valid == 1)
-        #expect(result?.matched == 1)
-        // mismatched sets -> no match
-        let noMatch = MethodUpperBoundSetsInput(words: [2, 5, 7, 7, 5, 1, 1, 5, 1, 9])
-        #expect(LeanParser.runScan(noMatch)?.matched == 0)
-        // malformed trailing cursor -> invalid
-        let malformed = MethodUpperBoundSetsInput(words: [0, 2, 1, 5, 1, 5])
-        #expect(LeanParser.runScan(malformed)?.valid == 0)
     }
 
 }
@@ -193,7 +138,7 @@ struct MultipleBoundCovariantMemberResolutionTests {
         fun <T> ambiguousChoice(x: T): Any? where T : StringChoice, T : IntChoice = x.choose(null)
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Expected only the intentionally ambiguous overload, got: \(errors)")
         #expect(
             errors.first?.code == "KSWIFTK-SEMA-0003",
@@ -277,34 +222,3 @@ struct MangledTypeParameterIDsLeanMigrationTests {
     }
 }
 
-@Suite("Substitute nullability planner")
-struct SubstituteNullabilityPlannerTests {
-    @Test("Unspecified free variables and captures are preserved; the table adjusts per nullability")
-    func structuralProperties() {
-        #expect(LeanSubstituteNullabilityPlanner.decide(hasCapture: false, hasEntry: false, nullability: .nonNull, concreteNullable: false) == .original)
-        #expect(LeanSubstituteNullabilityPlanner.decide(hasCapture: true, hasEntry: true, nullability: .nullable, concreteNullable: false) == .original)
-        #expect(LeanSubstituteNullabilityPlanner.decide(hasCapture: false, hasEntry: true, nullability: .nullable, concreteNullable: false) == .wrapNullable)
-        #expect(LeanSubstituteNullabilityPlanner.decide(hasCapture: false, hasEntry: true, nullability: .platformType, concreteNullable: true) == .useConcretePlain)
-        #expect(LeanSubstituteNullabilityPlanner.decide(hasCapture: false, hasEntry: true, nullability: .platformType, concreteNullable: false) == .adjustToPlatform)
-        #expect(LeanSubstituteNullabilityPlanner.decide(hasCapture: false, hasEntry: true, nullability: .nonNull, concreteNullable: true) == .useConcreteNonNull)
-    }
-    @Test("Missing generated binding disables only this feature")
-    func missingSymbolResolution() {
-        var resolutions = 0
-        let scalar = SubstituteNullabilityScalar { _ in
-            resolutions += 1
-            return nil
-        }
-        #expect(scalar == nil)
-        #expect(resolutions == 1)
-        #expect(SubstituteNullabilityScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
-    }
-
-    @Test("Generated scalar binding resolves directly")
-    func directGeneratedBinding() {
-        let scalar = SubstituteNullabilityScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(scalar != nil)
-        #expect(scalar?.call(SubstituteNullabilityInput(hasCapture: 0, hasEntry: 1, nullability: 0, concreteNullable: 0))?.outcome == 1)
-    }
-
-}

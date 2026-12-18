@@ -332,7 +332,7 @@ struct KotlinTestAnnotationTests {
         } catch {
             // Invalid targets are expected to stop the Sema phase.
         }
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(ctx.diagnostics.diagnostics)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-ANNOTATION-TARGET")
     }
@@ -349,7 +349,7 @@ struct KotlinTestAnnotationTests {
         } catch {
             // The call without opt-in is expected to stop the Sema phase.
         }
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(ctx.diagnostics.diagnostics)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-OPT-IN")
     }
