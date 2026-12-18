@@ -27,7 +27,7 @@ Add an entry to `Scripts/lean_checks.tsv` (tab-separated `<scope>\t<filter>[\t<a
   - `env=<KEY>=<VALUE>` isolates checks that require a behavioral flag (such as `KSWIFTK_KIR_VERIFY=1`) into their own `swift test` invocation.
 
 ```tsv
-ffi	^CompilerCoreFrontendTests\.TypeArgumentsLeanParityTests/	oracle=TypeArguments.lean:KSWIFTK_TYPE_ARGUMENTS_ORACLE
+ffi	^CompilerCoreTests\.JVMReifiedClonesTests/	oracle=JVMInstructionLengthVectors.lean:KSWIFTK_JVM_INSTRUCTION_LENGTH_VECTORS_ORACLE
 ffi	^CompilerCoreKIRLoweringTests\.KIRVerifierTests/leanLabels	env=KSWIFTK_KIR_VERIFY=1
 ffi	^CompilerCoreFrontendTests\.ExampleLeanParityTests/
 sema	^CompilerCoreSemaTests\.ExampleIntegrationTests/

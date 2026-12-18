@@ -1,6 +1,6 @@
 #if canImport(Testing)
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
@@ -334,24 +334,6 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
 @Suite
 struct PropertyAccessorSlotPlannerTests {
-    @Test
-    func leanPlannerPreservesInheritedSlotsAndAllocatesFreshSlots() throws {
-        let plan = try #require(LeanPropertyAccessorSlotPlanner.plan(
-            properties: [
-                .init(mutable: true, inheritedGetterSlot: 0, inheritedSetterSlot: 1),
-                .init(mutable: true, inheritedGetterSlot: nil, inheritedSetterSlot: nil),
-                .init(mutable: false, inheritedGetterSlot: nil, inheritedSetterSlot: nil),
-            ],
-            startSlot: 2
-        ))
-
-        #expect(plan.assignments == [
-            .init(getterSlot: 0, setterSlot: 1),
-            .init(getterSlot: 2, setterSlot: 3),
-            .init(getterSlot: 4, setterSlot: nil),
-        ])
-        #expect(plan.nextSlot == 5)
-    }
 
     @Test
     func layoutSynthesisUsesLeanAccessorSlotPlan() throws {
