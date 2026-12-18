@@ -387,16 +387,13 @@ extension CallTypeChecker {
             )
         }
 
-        if memberName == knownNames.elementAt
-            || memberName == knownNames.single
-        {
+        if memberName == knownNames.elementAt {
             return receiverElementType
         }
 
         if memberName == knownNames.getOrNull
             || memberName == knownNames.elementAtOrNull
             || isSequenceReceiver && (memberName == knownNames.firstOrNull || memberName == knownNames.lastOrNull)
-            || memberName == knownNames.singleOrNull
         {
             return sema.types.makeNullable(receiverElementType)
         }
@@ -459,7 +456,6 @@ extension CallTypeChecker {
             || memberName == knownNames.minOrNull
             || memberName == knownNames.maxByOrNull
             || memberName == knownNames.minByOrNull
-            || memberName == knownNames.singleOrNull
         {
             return sema.types.makeNullable(receiverElementType)
         }
