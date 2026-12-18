@@ -21,17 +21,8 @@ private external fun __kk_string_toBigDecimal(str: String): BigDecimal
 @KsSymbolName("__kk_string_toBigDecimalOrNull")
 private external fun __kk_string_toBigDecimalOrNull(str: String): BigDecimal?
 
-@KsSymbolName("__kk_string_toLong_radix")
-private external fun __kk_string_toLong_radix(str: String, radix: Int): Long
-
-@KsSymbolName("__kk_string_toLongOrNull_radix")
-private external fun __kk_string_toLongOrNull_radix(str: String, radix: Int): Long?
-
 @KsSymbolName("__kk_string_toUIntOrNull_radix")
 private external fun __kk_string_toUIntOrNull_radix(str: String, radix: Int): UInt?
-
-@KsSymbolName("__kk_string_toULongOrNull_radix")
-private external fun __kk_string_toULongOrNull_radix(str: String, radix: Int): ULong?
 
 public fun String.toFloat(): Float {
     return __kk_string_toFloat(this)
@@ -93,18 +84,6 @@ private fun parseSignedInt(input: CharSequence, radix: Int): Int? {
         index++
     }
     return if (negative) result else -result
-}
-
-public fun String.toLong(): Long = toLong(10)
-
-public fun String.toLong(radix: Int): Long {
-    return __kk_string_toLong_radix(this, radix)
-}
-
-public fun String.toLongOrNull(): Long? = toLongOrNull(10)
-
-public fun String.toLongOrNull(radix: Int): Long? {
-    return __kk_string_toLongOrNull_radix(this, radix)
 }
 
 public fun String.toShort(): Short = toShort(10)
@@ -201,8 +180,29 @@ public fun String.toULong(radix: Int): ULong {
 
 public fun String.toULongOrNull(): ULong? = toULongOrNull(10)
 
-public fun String.toULongOrNull(radix: Int): ULong? {
-    return __kk_string_toULongOrNull_radix(this, radix)
+public fun String.toULongOrNull(radix: Int): ULong? = parseUnsignedLong(this, checkRadix(radix))
+
+// CharSequence boxes a native flat String once; indexing then uses its cached UTF-16 units.
+private fun parseUnsignedLong(input: CharSequence, radix: Int): ULong? {
+    val length = input.length
+    if (length == 0) return null
+
+    var index = if (input[0] == '+') 1 else 0
+    if (index == length) return null
+
+    val base = radix.toULong()
+    val beforeMultiply = ULong.MAX_VALUE / base
+    val finalDigitLimit = ULong.MAX_VALUE % base
+    var result = 0uL
+    while (index < length) {
+        val digit = __charDigitValue(input[index].code)
+        if (digit < 0 || digit >= radix) return null
+        val unsignedDigit = digit.toULong()
+        if (result > beforeMultiply || (result == beforeMultiply && unsignedDigit > finalDigitLimit)) return null
+        result = result * base + unsignedDigit
+        index++
+    }
+    return result
 }
 
 public fun String?.toBoolean(): Boolean =

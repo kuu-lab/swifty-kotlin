@@ -44,6 +44,7 @@ mkdir -p \
   "$fake_repo/Sources/CompilerCore/Sema/DataFlow" \
   "$fake_repo/Sources/CompilerCore/Parser/LeanFeatures" \
   "$fake_repo/Sources/CompilerCore/Parser" \
+  "$fake_repo/Sources/CompilerCore/Driver" \
   "$fake_repo/Sources/LeanParser/ParserProofs/Runtime" \
   "$fake_repo/Sources/LeanParser/ParserProofs/Tests" \
   "$fake_repo/Sources/LeanParser/Bridge"
@@ -61,6 +62,10 @@ cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.s
   "$fake_repo/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift"
 cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanEnumModels.swift" \
   "$fake_repo/Sources/CompilerCore/Parser/LeanEnumModels.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/Driver/JVMProgram.swift" \
+  "$fake_repo/Sources/CompilerCore/Driver/JVMProgram.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/AST/ASTExprModels.swift" \
+  "$fake_repo/Sources/CompilerCore/AST/ASTExprModels.swift"
 cp "$REPO_ROOT/Sources/LeanParser/lakefile.toml" "$fake_repo/Sources/LeanParser/lakefile.toml"
 cp "$REPO_ROOT/Sources/LeanParser/lake-manifest.json" "$fake_repo/Sources/LeanParser/lake-manifest.json"
 cp "$REPO_ROOT/Sources/LeanParser/lean-toolchain" "$fake_repo/Sources/LeanParser/lean-toolchain"

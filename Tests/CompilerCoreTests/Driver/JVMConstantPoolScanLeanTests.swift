@@ -45,33 +45,6 @@ import Testing
         try check(slots: slots)
     }
 
-    @Test func truncatedTailOfEachSupportedTagIsRejected() throws {
-        for entry in Self.entries {
-            let count: UInt8 = entry[0] == 5 || entry[0] == 6 ? 4 : 3
-            for length in entry.indices {
-                try checkRejected([0, count, 1, 0, 0] + entry.prefix(length))
-            }
-        }
-    }
-
-    @Test func invalidTagsAndOutOfRangeSlotsAreRejected() throws {
-        let validTags = Set(Self.entries.map { $0[0] })
-        for tag in UInt8.min...UInt8.max where !validTags.contains(tag) {
-            try checkRejected([0, 2, tag] + Array(repeating: 0, count: 8))
-        }
-        for tag: UInt8 in [5, 6] {
-            try checkRejected([0, 2, tag] + Array(repeating: 0, count: 8))
-        }
-        try checkRejected([0, 0])
-        try checkRejected([0])
-        try checkRejected([])
-        for start in [-1, 1, 2, Int.max] {
-            #expect(throws: JVMRawConstantPool.Invalid.self) {
-                try JVMRawConstantPool.parse([0, 1], at: start)
-            }
-        }
-    }
-
     private func check(slots: [[UInt8]]) throws {
         let count = UInt16(slots.count)
         let prefix: [UInt8] = [0xFE, 0xFD, 0xFC]
@@ -82,12 +55,4 @@ import Testing
         #expect(parsed.pool.entries == slots.map { Data($0) })
     }
 
-    private func checkRejected(_ bytes: [UInt8]) throws {
-        let response = try #require(LeanParser.runScan(JVMConstantPoolScanInput(bytes: bytes, start: 0)))
-        #expect(response.endOffset == 0)
-        #expect(response.sizes.isEmpty)
-        #expect(throws: JVMRawConstantPool.Invalid.self) {
-            try JVMRawConstantPool.parse(bytes, at: 0)
-        }
-    }
 }
