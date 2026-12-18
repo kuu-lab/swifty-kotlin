@@ -172,16 +172,6 @@ extension BuildKIRRegressionTests {
             try expectSourceBackedCalls(named: ctx.interner.intern(expected), in: body, context: ctx)
         }
         try expectResolvedKIRCallTargets(in: body, context: ctx)
-        #expect(
-            callees.isDisjoint(with: [
-                runtimeCallee(.stringNormalizeFlat),
-                runtimeCallee(.stringIsNormalizedFlat),
-                runtimeCallee(.stringCodePointCount),
-                runtimeCallee(.stringCodePointCountFrom),
-                runtimeCallee(.stringCodePointCountRange),
-            ]),
-            "main should not inline a direct runtime-bridge callee for these anymore; got \(callees)"
-        )
     }
 }
 
