@@ -108,7 +108,7 @@ extension CallTypeChecker {
                 sema: sema,
                 interner: interner
             )
-            let lambdaExpectedType = sequenceBuilderLambdaType(
+            let lambdaExpectedType = suspendReceiverUnitLambdaType(
                 receiverType: receiverType,
                 sema: sema
             )

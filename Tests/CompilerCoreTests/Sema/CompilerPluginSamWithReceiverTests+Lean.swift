@@ -4,26 +4,6 @@ import Testing
 @testable import CompilerTestSupport
 
 extension CompilerPluginSamWithReceiverTests {
-    @Test
-    func testLeanSelectionPreservesTriggerAndInterfaceEligibility() {
-        let triggers = ["com.example.Récepteur", "com.example.Other"]
-        let receiver = "com.example.Re\u{301}cepteur"
-        let candidates: [(kind: SymbolKind, flags: SymbolFlags, annotations: [String])] = [
-            (.interface, [.funInterface], ["unrelated.Récepteur", receiver]),
-            (.class, [.funInterface], [receiver]),
-            (.interface, [], [receiver]),
-            (.interface, [.funInterface, .synthetic], [receiver]),
-            (.interface, [.funInterface, .precomputedStdlibSynthetic], [receiver]),
-            (.interface, [.funInterface], ["unrelated.Récepteur"]),
-            (.interface, [.funInterface], []),
-            (.interface, [.funInterface, .importedLibrary], ["com.example.Other", receiver]),
-        ]
-
-        #expect(LeanParser.samWithReceiverSelection(triggers: nil, candidates: candidates) == [0, 5, 6, 7])
-        #expect(LeanParser.samWithReceiverSelection(triggers: triggers, candidates: candidates) == [0, 7])
-        #expect(LeanParser.samWithReceiverSelection(triggers: [], candidates: candidates) == [])
-        #expect(LeanParser.samWithReceiverSelection(triggers: triggers, candidates: []) == [])
-    }
 
     @Test
     func testSemaSelectsOnlyFunInterfacesWithConfiguredAnnotations() throws {

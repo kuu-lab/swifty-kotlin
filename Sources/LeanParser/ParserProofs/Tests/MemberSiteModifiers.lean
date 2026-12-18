@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.MemberSiteModifiers
+import ParserProofs.Runtime.MemberPropertyToTransform
 
 namespace ParserProofs.Tests.MemberSiteModifiers
 

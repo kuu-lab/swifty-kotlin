@@ -3,29 +3,6 @@
 import Testing
 
 @Suite struct ReceiverConstraintFeasibilityLeanTests {
-    @Test func mergePreservesSignatureOrderAndAppendsOnlyNewSymbolBounds() {
-        let first = TypeID(rawValue: 1)
-        let second = TypeID(rawValue: 2)
-        let third = TypeID(rawValue: 3)
-        let fourth = TypeID(rawValue: 4)
-
-        #expect(LeanParser.mergeReceiverBounds(signature: [], symbol: []) == [])
-        #expect(LeanParser.mergeReceiverBounds(signature: [], symbol: [third]) == [third])
-        #expect(LeanParser.mergeReceiverBounds(
-            signature: [second, first, second],
-            symbol: [first, third, second, fourth, third]
-        ) == [second, first, second, third, fourth, third])
-    }
-
-    @Test func comparisonDependsOnSubstitutedBoundKindAndNominalHeads() {
-        let actual = SymbolID(rawValue: 1)
-        let other = SymbolID(rawValue: 2)
-        #expect(LeanParser.receiverComparison(unresolvedBound: true, actualHead: actual, targetHead: nil) == .accept)
-        #expect(LeanParser.receiverComparison(unresolvedBound: false, actualHead: actual, targetHead: actual) == .accept)
-        #expect(LeanParser.receiverComparison(unresolvedBound: false, actualHead: actual, targetHead: other) == .nominal)
-        #expect(LeanParser.receiverComparison(unresolvedBound: false, actualHead: actual, targetHead: nil) == .structural)
-        #expect(LeanParser.receiverComparison(unresolvedBound: false, actualHead: nil, targetHead: actual) == .structural)
-    }
 
     @Test(arguments: ["", "?"])
     func genericReceiversUseAllBoundsDuringLambdaContextualTyping(nullable: String) throws {

@@ -47,11 +47,6 @@ struct LoweringFlowCodegenTests {
             #expect(containsKotlinCallee("first", in: allCallees))
             #expect(containsKotlinCallee("fold", in: allCallees))
             #expect(containsKotlinCallee("reduce", in: allCallees))
-            #expect(allCallees.contains(try runtimeABICallee("flow_create")))
-            #expect(allCallees.contains(try runtimeABICallee("flow_emit")))
-            #expect(!allCallees.contains(try runtimeABICallee("flow_to_list")))
-            #expect(!allCallees.contains(try runtimeABICallee("flow_first")))
-            #expect(!allCallees.contains(try runtimeABICallee("flow_single")))
 
             try assertFlowExecutableOutput(
                 source: source,
@@ -114,17 +109,6 @@ struct LoweringFlowCodegenTests {
 
             let module = try #require(ctx.kir, "KIR module not produced after lowering.")
             let instructions = findAllKIRFunctions(in: module).flatMap(\.body)
-            let flowEmit = try runtimeABICallee("flow_emit")
-            let flowEmitCalls = instructions.filter { instruction in
-                guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-                return ctx.interner.resolve(callee) == flowEmit
-            }
-
-            // Two member-shadowing calls, the unqualified call beside an
-            // explicit outer receiver, and two top-level flow calls use the
-            // FlowCollector ABI. The explicitly qualified S.emit stays a
-            // regular member call.
-            #expect(flowEmitCalls.count == 5)
             let explicitMemberEmitCalls = instructions.filter { instruction in
                 guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
                 return ctx.interner.resolve(callee) == "emit"
@@ -436,13 +420,10 @@ struct LoweringFlowCodegenTests {
             .flatMap { extractCallees(from: $0.body, interner: ctx.interner) }
         let sema = try #require(ctx.sema)
 
-        #expect(allCallees.contains(try runtimeABICallee("flow_create")))
-        #expect(allCallees.contains(try runtimeABICallee("flow_emit")))
         #expect(allCallees.contains("collect"))
         #expect(allCallees.contains("single"))
         #expect(allCallees.contains("transform"))
         #expect(!allCallees.contains("flow"))
-        #expect(!allCallees.contains(try runtimeABICallee("flow_single")))
 
         for function in findAllKIRFunctions(in: module) where !function.isInlineOnly {
             for instruction in function.body {

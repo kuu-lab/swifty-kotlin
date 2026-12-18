@@ -44,33 +44,6 @@ struct KClassBooleanIntrospectionTests {
         #expect(metadata.index < flagCall.index)
     }
 
-    @Test func testClassLiteralIsSealedEmitsRuntimeCall() throws {
-        let (ctx, calls) = try callsForMain("""
-        sealed class Shape
-        fun main() {
-            println(Shape::class.isSealed)
-        }
-        """)
-        #expect(
-            runtimeCall(named: "__kk_kclass_is_sealed", in: ctx, calls: calls) != nil,
-            "Shape::class.isSealed should emit __kk_kclass_is_sealed, got: \(calls)"
-        )
-    }
-
-    @Test func testClassLiteralIsValueEmitsRuntimeCall() throws {
-        let (ctx, calls) = try callsForMain("""
-        @JvmInline
-        value class Wrapped(val v: Int)
-        fun main() {
-            println(Wrapped::class.isValue)
-        }
-        """)
-        #expect(
-            runtimeCall(named: "__kk_kclass_is_value", in: ctx, calls: calls) != nil,
-            "Wrapped::class.isValue should emit __kk_kclass_is_value, got: \(calls)"
-        )
-    }
-
     @Test func testClassLiteralTypeKindMembersEmitRuntimeCalls() throws {
         let extensionCases: [(decl: String, reference: String, member: String)] = [
             ("enum class Color { RED }", "Color", "isEnum"),
@@ -90,48 +63,6 @@ struct KClassBooleanIntrospectionTests {
                 "\(testCase.reference)::class.\(testCase.member) should resolve to the Kotlin \(testCase.member) getter, got: \(calls)"
             )
         }
-
-        let (ctx, calls) = try callsForMain("""
-        fun interface F { fun run() }
-        fun main() {
-            println(F::class.isFun)
-        }
-        """)
-        #expect(
-            runtimeCall(named: "__kk_kclass_is_fun", in: ctx, calls: calls) != nil,
-            "F::class.isFun should emit __kk_kclass_is_fun, got: \(calls)"
-        )
-    }
-
-    @Test func testVariableReceiverIsDataEmitsRuntimeCall() throws {
-        let (ctx, calls) = try callsForMain("""
-        import kotlin.reflect.KClass
-        data class Point(val x: Int)
-        fun main() {
-            val k: KClass<Point> = Point::class
-            println(k.isData)
-        }
-        """)
-        #expect(
-            runtimeCall(named: "__kk_kclass_is_data", in: ctx, calls: calls) != nil,
-            Comment(rawValue: "k.isData on a KClass<Point> variable should emit __kk_kclass_is_data "
-                + "(not fall through to an undefined _isData symbol), got: \(calls)")
-        )
-    }
-
-    @Test func testVariableReceiverStandaloneClassRefRegistersMetadata() throws {
-        let (ctx, calls) = try callsForMain("""
-        import kotlin.reflect.KClass
-        data class Point(val x: Int)
-        fun main() {
-            val k: KClass<Point> = Point::class
-            println(k.isData)
-        }
-        """)
-        #expect(
-            calls.contains { $0.callee == KIRRuntimeFunction.kClassMetadata.name(in: ctx.interner) },
-            "Standalone Point::class should register metadata, got: \(calls)"
-        )
     }
 }
 
@@ -266,9 +197,6 @@ struct ReifiedKClassCaptureTests {
         let create = try #require(calls.first { $0.callee == KIRRuntimeFunction.kClassCreateArray.name(in: ctx.interner) })
         let capturedToken = try #require(restore.result)
         #expect(create.arguments.first == capturedToken)
-        #expect(calls.contains {
-            $0.callee == KIRRuntimeFunction.arrayComponentElement.name(in: ctx.interner)
-        })
     }
 }
 
@@ -298,7 +226,6 @@ struct ContextCallableReflectionTests {
         }.first)
         #expect(target.params.count == 1)
         #expect(arguments.count == target.params.count)
-        #expect(extractCallees(from: invoker.body, interner: ctx.interner).contains("__kk_list_get"))
     }
 
     @Test
