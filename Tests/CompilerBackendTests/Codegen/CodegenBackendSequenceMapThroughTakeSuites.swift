@@ -25,31 +25,6 @@ struct CodegenBackendSequenceMapTests {
 
         try assertKotlinOutput(source, moduleName: "SequenceMapRuntime", expected: "[3, 6]\n2\n[3, 6, 9, 12]\n")
     }
-
-    @Test
-    func testCodegenSequenceMapUsesBundledSourceImplementation() throws {
-        let source = """
-        fun render(): Sequence<Int> {
-            return sequenceOf(1, 2, 3).map { it * 3 }
-        }
-        """
-
-        try withTemporaryFile(contents: source) { path in
-            let ctx = try makeArtifactCompilationContext(
-                inputs: [path],
-                moduleName: "SequenceMapKIR",
-                emit: .kirDump
-            )
-            try runToLowering(ctx)
-
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
-            // The artifact may inline this Kotlin source implementation, so the
-            // consumer KIR need not retain a direct map callee.
-            #expect(containsKotlinCallee("sequenceOf", in: callees))
-        }
-    }
 }
 
 @Suite

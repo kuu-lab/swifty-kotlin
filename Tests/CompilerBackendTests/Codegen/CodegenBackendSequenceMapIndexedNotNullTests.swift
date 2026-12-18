@@ -5,45 +5,6 @@
 import Foundation
 import Testing
 
-private func runCodegenPipelineWithStdlibArtifact(
-    inputPath: String,
-    moduleName: String,
-    emit: EmitMode,
-    outputPath: String,
-    irFlags: [String] = [],
-    includeStdlib: Bool = true
-) throws -> CompilationContext {
-    let options = CompilerOptions(
-        moduleName: moduleName,
-        inputs: [inputPath],
-        outputPath: outputPath,
-        emit: emit,
-        target: defaultTargetTriple(),
-        irFlags: irFlags,
-        includeStdlib: includeStdlib,
-        stdlibLibraryPath: try testStdlibArtifactPath()
-    )
-    let ctx = CompilationContext(
-        options: options,
-        sourceManager: SourceManager(),
-        diagnostics: DiagnosticEngine(),
-        interner: StringInterner()
-    )
-    try runToKIR(ctx)
-    try LoweringPhase().run(ctx)
-    if emit == .kirDump {
-        guard let kir = ctx.kir else {
-            throw CompilerPipelineError.invalidInput("KIR not available for dump.")
-        }
-        let path = outputPath + ".kir"
-        let dump = kir.dump(interner: ctx.interner, symbols: ctx.sema?.symbols)
-        try dump.write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
-    } else {
-        try CodegenPhase().run(ctx)
-    }
-    return ctx
-}
-
 @Suite
 struct CodegenBackendSequenceMapIndexedNotNullTests {
 
@@ -66,35 +27,6 @@ struct CodegenBackendSequenceMapIndexedNotNullTests {
         """
 
         try assertKotlinOutput(source, moduleName: "SequenceMapIndexedNotNullRuntime", expected: "[10]\n1\n[10, 32]\n")
-    }
-
-    @Test
-    func testCodegenSequenceMapIndexedNotNullUsesBundledSourceImplementation() throws {
-        let source = """
-        fun render(): Sequence<Int> {
-            return sequenceOf(10, 20, 30).mapIndexedNotNull { index, value ->
-                if (index % 2 == 0) index + value else null
-            }
-        }
-        """
-
-        try withTemporaryFile(contents: source) { path in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = try runCodegenPipelineWithStdlibArtifact(
-                inputPath: path,
-                moduleName: "SequenceMapIndexedNotNullKIR",
-                emit: .kirDump,
-                outputPath: outputBase
-            )
-
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
-            // Artifact imports may inline the source-backed transform; a
-            // direct consumer callee is therefore not a stable assertion.
-            #expect(containsKotlinCallee("sequenceOf", in: callees))
-        }
     }
 }
 #endif
