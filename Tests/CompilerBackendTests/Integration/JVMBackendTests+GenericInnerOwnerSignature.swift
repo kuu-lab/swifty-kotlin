@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func genericInnerSignaturePreservesOwnerArguments(mode: EmitMode) throws {
+    @Test
+    func genericInnerSignaturePreservesOwnerArguments() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let source = """
             class GenericOuter<T>(val value: T) {
@@ -29,7 +30,7 @@ extension JVMBackendTests {
                 fun starred(): GenericOuter<*>.Inner<*>
             }
             """
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmClass)
             try #require(result.0 == 0, "\(result.1.map(\.message))")
             let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             try """

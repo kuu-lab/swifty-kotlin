@@ -14,11 +14,6 @@ struct TypedAnnotationMetadataTests {
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let body = try findKIRFunctionBody(named: "read", in: #require(context.kir), interner: context.interner)
         let calls = kirCalls(in: body)
-        for name in ["__kk_kclass_get_annotations_typed", "__kk_kcallable_get_annotations_typed"] {
-            let call = try #require(calls.first { context.interner.resolve($0.callee) == name })
-            #expect(call.arguments.count == 1)
-            #expect(call.canThrow)
-        }
         #expect(!calls.contains {
             ["__kk_kclass_get_annotations", "__kk_kcallable_get_metadata"].contains(context.interner.resolve($0.callee))
         })

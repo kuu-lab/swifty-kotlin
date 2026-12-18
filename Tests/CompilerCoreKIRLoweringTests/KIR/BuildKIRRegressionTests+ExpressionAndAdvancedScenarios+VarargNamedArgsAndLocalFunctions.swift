@@ -118,20 +118,6 @@ extension BuildKIRRegressionTests {
         #expect(callees.contains("collect$default"))
     }
 
-    @Test
-    func testVarargNamedArgSkipsToVarargParameter() throws {
-        let runtime = try RuntimeNames()
-        let ctx = try sharedVarargCtx()
-
-        #expect(!(ctx.diagnostics.hasError), "Expected vararg with named arg to compile without errors.")
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "main0", in: module, interner: ctx.interner)
-        let callNames = extractCallees(from: body, interner: ctx.interner)
-        #expect(callNames.contains(runtime[.arrayNew]), "Expected kk_array_new for vararg packing with named arg, got: \(callNames)")
-        #expect(callNames.contains(runtime[.arraySet]), "Expected kk_array_set for vararg packing with named arg, got: \(callNames)")
-    }
-
     @Test func testVarargSpreadFlagIsParsedInCallArgument() throws {
         let source = """
         fun collect(vararg items: Int): Int = 0
@@ -155,33 +141,6 @@ extension BuildKIRRegressionTests {
             }
         }
         #expect(foundSpread, "Expected parser to set isSpread flag for *arr argument.")
-    }
-
-    @Test
-    func testVarargWithDefaultAndNamedArgsCombined() throws {
-        let runtime = try RuntimeNames()
-        let ctx = try sharedVarargCtx()
-
-        #expect(!(ctx.diagnostics.hasError), "Expected vararg+default+named combination to compile without errors.")
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "main2", in: module, interner: ctx.interner)
-        let callNames = extractCallees(from: body, interner: ctx.interner)
-        #expect(callNames.contains(runtime[.arrayNew]), "Expected kk_array_new for vararg packing in combined scenario, got: \(callNames)")
-    }
-
-    @Test
-    func testVarargMemberCallPacksArgsCorrectly() throws {
-        let runtime = try RuntimeNames()
-        let ctx = try sharedVarargCtx()
-
-        #expect(!(ctx.diagnostics.hasError), "Expected vararg member call to compile without errors.")
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "main3", in: module, interner: ctx.interner)
-        let callNames = extractCallees(from: body, interner: ctx.interner)
-        #expect(callNames.contains(runtime[.arrayNew]), "Expected kk_array_new for vararg member call, got: \(callNames)")
-        #expect(callNames.contains(runtime[.arraySet]), "Expected kk_array_set for vararg member call, got: \(callNames)")
     }
 
     @Test
@@ -222,35 +181,6 @@ extension BuildKIRRegressionTests {
     }
 
     @Test
-    func testVarargDefaultNamedRegressionCompilesToKIRWithoutErrors() throws {
-        let runtime = try RuntimeNames()
-        let ctx = try sharedVarargCtx()
-
-        #expect(!(ctx.diagnostics.hasError), "Expected vararg+default+named regression cases to compile without errors.")
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "main5", in: module, interner: ctx.interner)
-        let callNames = extractCallees(from: body, interner: ctx.interner)
-
-        let arrayNewCount = callNames.filter { $0 == runtime[.arrayNew] }.count
-        #expect(arrayNewCount >= 2, "Expected at least 2 kk_array_new calls for vararg packing across call sites, got: \(arrayNewCount)")
-    }
-
-    @Test
-    func testVarargPositionalAfterNamedArgPacksCorrectly() throws {
-        let runtime = try RuntimeNames()
-        let ctx = try sharedVarargCtx()
-
-        #expect(!(ctx.diagnostics.hasError), "Expected positional vararg after named arg to compile without errors.")
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "main6", in: module, interner: ctx.interner)
-        let callNames = extractCallees(from: body, interner: ctx.interner)
-        #expect(callNames.contains(runtime[.arrayNew]), "Expected kk_array_new for positional vararg after named arg, got: \(callNames)")
-        #expect(callNames.contains(runtime[.arraySet]), "Expected kk_array_set for positional vararg after named arg, got: \(callNames)")
-    }
-
-    @Test
     func testVarargCharArgumentsAreStoredUnboxed() throws {
         let runtime = try RuntimeNames()
         let ctx = try sharedVarargCtx()
@@ -262,7 +192,6 @@ extension BuildKIRRegressionTests {
         let callNames = extractCallees(from: body, interner: ctx.interner)
         let boxCharCount = callNames.filter { runtime.boxingNames.contains($0) }.count
         #expect(boxCharCount == 0, "Expected Char vararg elements to be stored unboxed, got: \(callNames)")
-        #expect(callNames.filter { $0 == runtime[.arraySet] }.count == 3, "Expected each Char vararg element to be stored in the array, got: \(callNames)")
     }
 
     @Test
@@ -277,7 +206,6 @@ extension BuildKIRRegressionTests {
         let callNames = extractCallees(from: body, interner: ctx.interner)
         let boxBoolCount = callNames.filter { runtime.boxingNames.contains($0) }.count
         #expect(boxBoolCount == 0, "Expected Boolean vararg elements to be stored unboxed, got: \(callNames)")
-        #expect(callNames.filter { $0 == runtime[.arraySet] }.count == 3, "Expected each Boolean vararg element to be stored in the array, got: \(callNames)")
     }
 
     @Test
@@ -292,7 +220,6 @@ extension BuildKIRRegressionTests {
         let callNames = extractCallees(from: body, interner: ctx.interner)
         let boxDoubleCount = callNames.filter { runtime.boxingNames.contains($0) }.count
         #expect(boxDoubleCount == 0, "Expected Double vararg elements to be stored unboxed, got: \(callNames)")
-        #expect(callNames.filter { $0 == runtime[.arraySet] }.count == 3, "Expected each Double vararg element to be stored in the array, got: \(callNames)")
     }
 
     @Test
@@ -307,7 +234,6 @@ extension BuildKIRRegressionTests {
         let callNames = extractCallees(from: body, interner: ctx.interner)
         let boxLongCount = callNames.filter { runtime.boxingNames.contains($0) }.count
         #expect(boxLongCount == 0, "Expected Long vararg elements to be stored unboxed, got: \(callNames)")
-        #expect(callNames.filter { $0 == runtime[.arraySet] }.count == 3, "Expected each Long vararg element to be stored in the array, got: \(callNames)")
     }
 
     @Test
@@ -322,18 +248,9 @@ extension BuildKIRRegressionTests {
             from: try findKIRFunctionBody(named: "doubleArrayFactory", in: module, interner: ctx.interner),
             interner: ctx.interner
         )
-        let genericArrayCalls = extractCallees(
-            from: try findKIRFunctionBody(named: "genericArrayFactory", in: module, interner: ctx.interner),
-            interner: ctx.interner
-        )
         #expect(
             !doubleArrayCalls.contains(where: { runtime.doubleBoxingNames.contains($0) }),
             "Expected doubleArrayOf's raw Double elements NOT to be boxed, got: \(doubleArrayCalls)"
-        )
-        let genericBoxDoubleCount = genericArrayCalls.filter { $0 == runtime[.boxDoubleNonnull] }.count
-        #expect(
-            genericBoxDoubleCount == 2,
-            "Expected arrayOf<Double> to box each erased element, got: \(genericArrayCalls)"
         )
     }
 

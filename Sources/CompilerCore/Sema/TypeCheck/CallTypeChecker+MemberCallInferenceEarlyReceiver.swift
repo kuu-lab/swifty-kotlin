@@ -162,7 +162,7 @@ extension CallTypeChecker {
         locals: inout LocalBindings
     ) -> TypeID? {
         let flatMapMemberName = request.interner.resolve(request.calleeName)
-        if flatMapMemberName == "flatMapIndexed",
+        if (flatMapMemberName == "flatMap" || flatMapMemberName == "flatMapIndexed"),
            request.args.count == 1,
            isSequenceLikeType(receiverType, sema: request.sema, interner: request.interner)
         {
@@ -178,7 +178,9 @@ extension CallTypeChecker {
             } else {
                 request.sema.types.anyType
             }
-            let lambdaParameterTypes = [request.sema.types.intType, receiverElementType]
+            let lambdaParameterTypes: [TypeID] = flatMapMemberName == "flatMapIndexed"
+                ? [request.sema.types.intType, receiverElementType]
+                : [receiverElementType]
             if let lambdaExpr = request.ast.arena.expr(request.args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                 request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)
             }

@@ -162,9 +162,6 @@ extension CallTypeChecker {
             return true
         }()
         let calleeStr = request.interner.resolve(request.calleeName)
-        if calleeStr == "flatten", !isSequenceReceiver {
-            return nil
-        }
         let isPrimitiveOperatorReducerReference: Bool = {
             guard calleeStr == "reduce",
                   request.explicitTypeArgs.isEmpty,
@@ -237,23 +234,6 @@ extension CallTypeChecker {
                 return nil
             }
         }
-        // KUU-4476: the fast path below only models the bundled
-        // `partition(predicate)` shape — `case "partition"` binds anyType for
-        // any other arity. A user-declared `partition` extension (e.g.
-        // kotlin-result's zero-argument `Iterable<Result<V, E>>.partition()`)
-        // must reach regular overload resolution instead.
-        if calleeStr == "partition",
-           hasUserDefinedCollectionExtensionCandidate(
-               named: request.calleeName,
-               receiverType: receiverType,
-               args: request.args,
-               range: request.range,
-               ctx: request.ctx,
-               locals: locals
-           )
-        {
-            return nil
-        }
         if isSequenceReceiver,
            calleeStr == "flatMapTo" || calleeStr == "flatMapIndexedTo",
            hasUserDefinedCollectionExtensionCandidate(
@@ -296,7 +276,7 @@ extension CallTypeChecker {
             return nil
         }
         let isIterableFilterFamilyHOF = [
-            "filter", "filterIndexed", "filterIndexedTo", "filterIsInstance", "filterIsInstanceTo",
+            "filter", "filterIndexedTo", "filterIsInstance", "filterIsInstanceTo",
             "filterNot", "filterNotNull", "filterNotNullTo", "filterNotTo", "filterTo",
         ].contains(calleeStr)
             && (!isMapReceiver || request.knownNames.mapFilterFamilyHOFNames.contains(request.calleeName))

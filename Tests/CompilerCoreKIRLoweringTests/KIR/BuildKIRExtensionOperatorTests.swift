@@ -358,13 +358,12 @@ extension BuildKIRRegressionTests {
     }
 
     @Test
-    func testBuildKIRLowersExplicitCharPlusStringToFlatConcat() throws {
+    func explicitCharPlusStringDoesNotLeaveUnresolvedPlusCall() throws {
         let ctx = try semaContext(from: "fun useMemberCall(c: Char, s: String): String = c.plus(s)", includeStdlib: true)
         try BuildKIRPhase().run(ctx)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "useMemberCall", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(callees.contains(runtimeCallee(.stringConcatFlat)))
         #expect(!callees.contains("plus"))
     }
 

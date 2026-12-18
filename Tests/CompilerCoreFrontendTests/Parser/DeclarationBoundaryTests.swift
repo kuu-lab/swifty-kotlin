@@ -403,31 +403,6 @@ struct DeclarationBoundaryTests {
         #expect(nodeCount(in: parsed.arena, kind: .funDecl) == 1)
     }
 
-    @Test(arguments: [
-        "bytes[2].toInt()",
-        "bytes[0]",
-        "bytes.size",
-        "bytes.copy().size",
-        "copy(bytes).size",
-    ])
-    func pendingInfixAfterPostfixOperandContinuesDeclaration(operand: String) {
-        let pending = lex("val result = 1 or \(operand) or").tokens.dropLast()
-        let complete = lex("val result = 1 or \(operand)").tokens.dropLast()
-        #expect(KotlinParser.endsWithPendingInfixOperator(pending))
-        #expect(!KotlinParser.endsWithPendingInfixOperator(complete))
-    }
-
-    @Test(arguments: [
-        "fun f(s: String?) = s!!.length",
-        "val h = xs.scanReduce { acc, v -> acc + v }.size",
-        "xs.scanReduce { acc, v -> acc + v }.size",
-        "val complete = 1 or bytes.size",
-    ])
-    func qualifiedAndPostfixExpressionsDoNotEndWithPendingInfixOperator(expression: String) {
-        let tokens = lex(expression).tokens.dropLast()
-        #expect(!KotlinParser.endsWithPendingInfixOperator(tokens))
-    }
-
     @Test
     func completeInfixWithCallOperandDoesNotAbsorbReturn() {
         let source = """

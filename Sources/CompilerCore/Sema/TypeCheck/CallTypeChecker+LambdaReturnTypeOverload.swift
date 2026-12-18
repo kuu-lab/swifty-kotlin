@@ -1106,16 +1106,18 @@ extension CallTypeChecker {
                 args: args,
                 callRange: range,
                 ctx: ctx,
-                resolveGenericApplicability: { genericCandidates in
-                    ctx.resolver.probeCall(
-                        candidates: genericCandidates,
+                genericCandidateMatches: { candidate in
+                    // Include the lambda result in the same constraint problem as
+                    // the non-lambda arguments, receiver and declared bounds.
+                    !ctx.resolver.probeCall(
+                        candidates: [candidate],
                         call: call,
                         expectedType: nil,
                         implicitReceiverType: implicitReceiverType,
                         candidateArgumentTypes: candidateArgumentTypes,
                         resultIsDiscarded: ctx.isCallResultDiscarded,
                         ctx: ctx.sema
-                    ).viableCandidates.map(\.symbol)
+                    ).viableCandidates.isEmpty
                 }
             ) {
             case .resolveOriginal:
@@ -1616,7 +1618,7 @@ extension CallTypeChecker {
         args: [CallArgument],
         callRange: SourceRange,
         ctx: TypeInferenceContext,
-        resolveGenericApplicability: ([SymbolID]) -> [SymbolID]
+        genericCandidateMatches: (SymbolID) -> Bool
     ) -> LeanParser.LambdaReturnTypeRefinementAction {
         let sema = ctx.sema
         guard case let .functionType(argumentFunctionType) = sema.types.kind(of: argType) else {
@@ -1626,8 +1628,7 @@ extension CallTypeChecker {
             )
         }
 
-        var genericIndices: [Int] = []
-        var mappedReturns = candidateSymbols.enumerated().map { index, candidate -> LeanParser.MappedLambdaReturn in
+        let mappedReturns = candidateSymbols.map { candidate -> LeanParser.MappedLambdaReturn in
             guard let signature = sema.symbols.functionSignature(for: candidate),
                   let parameterType = lambdaParameterTypeForArgument(
                       at: lambdaArgumentIndex,
@@ -1640,20 +1641,13 @@ extension CallTypeChecker {
             else {
                 return .missingFunctionParameter
             }
-            if sema.types.typeContainsAnyTypeParam(parameterFunctionType.returnType) {
-                // Only the second applicability pass can instantiate the free
-                // callback result parameters from the inferred lambda body.
-                genericIndices.append(index)
-                return .incompatible
+            if signature.typeParameterSymbols.contains(where: {
+                sema.types.typeContainsTypeParam(parameterFunctionType.returnType, symbol: $0)
+            }) {
+                return genericCandidateMatches(candidate) ? .compatible : .incompatible
             }
             return sema.types.isSubtype(argumentFunctionType.returnType, parameterFunctionType.returnType)
                 ? .compatible : .incompatible
-        }
-        if !genericIndices.isEmpty {
-            let compatible = Set(resolveGenericApplicability(genericIndices.map { candidateSymbols[$0] }))
-            for index in genericIndices where compatible.contains(candidateSymbols[index]) {
-                mappedReturns[index] = .compatible
-            }
         }
         return LeanParser.lambdaReturnTypeRefinement(hasFunctionArgument: true, mappedReturns: mappedReturns)
     }

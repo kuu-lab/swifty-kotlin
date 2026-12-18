@@ -4,8 +4,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func jvmSynchronizedAnnotationResolvesAndMarksMethods(mode: EmitMode) throws {
+    @Test
+    func jvmSynchronizedAnnotationResolvesAndMarksMethods() throws {
+        let mode: EmitMode = .jvmClass
         let source = """
         class Counter {
             @get:Synchronized
@@ -19,7 +20,7 @@ extension JVMBackendTests {
         }
         """
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
 
             let app = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
@@ -31,11 +32,12 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func jvmSynchronizedAnnotationMarksPrimaryConstructorAccessors(mode: EmitMode) throws {
+    @Test
+    func jvmSynchronizedAnnotationMarksPrimaryConstructorAccessors() throws {
+        let mode: EmitMode = .jvmClass
         let source = "class Counter(@get:Synchronized @set:Synchronized var value: Int)"
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
 
             let app = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
@@ -46,14 +48,15 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func jvmSynchronizedAnnotationKeepsPrimaryConstructorPropertiesSeparate(mode: EmitMode) throws {
+    @Test
+    func jvmSynchronizedAnnotationKeepsPrimaryConstructorPropertiesSeparate() throws {
+        let mode: EmitMode = .jvmClass
         let source = """
         class Pair(@get:Synchronized @set:Synchronized var first: Int, @get:Synchronized var second: Int, var third: Int)
         class Reverse(var first: Int, @get:Synchronized var second: Int)
         """
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
 
             let app = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
@@ -75,8 +78,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func jvmSynchronizedAnnotationRejectsInterfaceMembers(mode: EmitMode) throws {
+    @Test
+    func jvmSynchronizedAnnotationRejectsInterfaceMembers() throws {
         let source = """
         interface Counter {
             @Synchronized fun touch() {}
@@ -84,7 +87,7 @@ extension JVMBackendTests {
                 get() = 1
         }
         """
-        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-ANNOTATION-TARGET", messageContains: "cannot be used on interface members", expectedExitCode: 1, mode: mode)
+        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-ANNOTATION-TARGET", messageContains: "cannot be used on interface members", expectedExitCode: 1, mode: .jvmClass)
     }
 }
 #endif

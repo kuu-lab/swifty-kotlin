@@ -252,12 +252,6 @@ func abstractMemberViewFromClass(
     }
 }
 
-private enum DelegationResultMatch: UInt8 {
-    case reject = 0
-    case accept = 1
-    case checkSubtype = 2
-}
-
 private func delegationProvides(
     _ provided: DelegatedProvidedMember,
     forAbstractMember view: (parameterTypes: [TypeID], resultType: TypeID, extensionReceiverType: TypeID?, isSuspend: Bool, isMutable: Bool),
@@ -272,15 +266,15 @@ private func delegationProvides(
         requiredKind: kind == .property ? 1 : 0,
         providedParameterCount: UInt64(provided.parameterTypes.count),
         requiredParameterCount: UInt64(view.parameterTypes.count),
-        providedHasExtensionReceiver: provided.extensionReceiverType == nil ? 0 : 1,
-        requiredHasExtensionReceiver: view.extensionReceiverType == nil ? 0 : 1,
-        providedSuspend: provided.isSuspend ? 1 : 0,
-        requiredSuspend: view.isSuspend ? 1 : 0,
-        providedMutable: provided.isMutable ? 1 : 0,
-        requiredMutable: view.isMutable ? 1 : 0
+        providedHasExtensionReceiver: provided.extensionReceiverType != nil,
+        requiredHasExtensionReceiver: view.extensionReceiverType != nil,
+        providedSuspend: provided.isSuspend,
+        requiredSuspend: view.isSuspend,
+        providedMutable: provided.isMutable,
+        requiredMutable: view.isMutable
     )
     let bindings = requireLeanResult(LeanParser.bindings).scalars
-    guard requireLeanResult(bindings.abstractMemberDelegationShape.call(shape)).eligible == 1 else {
+    guard requireLeanResult(bindings.abstractMemberDelegationShape.call(shape)).eligible else {
         return false
     }
     if let providedReceiver = provided.extensionReceiverType,
@@ -305,12 +299,12 @@ private func delegationProvides(
     )
     let result = requireLeanResult(bindings.abstractMemberDelegationResult.call(
         AbstractMemberDelegationResultInput(
-            resultsEqual: resultsEqual ? 1 : 0,
-            requiredMutable: view.isMutable ? 1 : 0,
-            hasTypeParameters: hasTypeParameters ? 1 : 0
+            resultsEqual: resultsEqual,
+            requiredMutable: view.isMutable,
+            hasTypeParameters: hasTypeParameters
         )
     ))
-    switch requireLeanResult(DelegationResultMatch(rawValue: result.matchPlan)) {
+    switch result.matchPlan {
     case .reject: return false
     case .accept: return true
     case .checkSubtype: return types.isSubtype(provided.resultType, view.resultType)

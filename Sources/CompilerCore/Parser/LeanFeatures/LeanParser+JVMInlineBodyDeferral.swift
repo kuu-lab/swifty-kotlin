@@ -3,13 +3,13 @@ extension LeanParser {
         for function: FunDecl, hasDirectAssignment: Bool
     ) -> Bool {
         let input = JVMInlineBodyHeaderInput(
-            isInline: function.isInline ? 1 : 0,
-            hasAnnotations: function.annotations.isEmpty ? 0 : 1,
-            hasContextReceivers: function.contextReceivers.isEmpty ? 0 : 1,
-            hasDefaultArgument: function.valueParams.contains { $0.defaultValue != nil } ? 1 : 0,
-            hasDirectAssignment: hasDirectAssignment ? 1 : 0
+            isInline: function.isInline,
+            hasAnnotations: !function.annotations.isEmpty,
+            hasContextReceivers: !function.contextReceivers.isEmpty,
+            hasDefaultArgument: function.valueParams.contains { $0.defaultValue != nil },
+            hasDirectAssignment: hasDirectAssignment
         )
-        return requireLeanResult(bindings?.scalars.jVMInlineBodyHeader.call(input)).eligible == 1
+        return requireLeanResult(bindings?.scalars.jVMInlineBodyHeader.call(input)).eligible
     }
 
     static func canDeferJVMInlineBody(

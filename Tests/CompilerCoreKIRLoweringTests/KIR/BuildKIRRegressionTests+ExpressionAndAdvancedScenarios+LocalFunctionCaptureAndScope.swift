@@ -267,8 +267,6 @@ extension BuildKIRRegressionTests {
         let module = try #require(ctx.kir)
         let mainName = KnownCompilerNames(interner: ctx.interner).main
         let main = try #require(findAllKIRFunctions(in: module).first { $0.name == mainName })
-        let arrayNew = ctx.interner.intern(runtimeCallee(.arrayNew))
-        let arrayGet = ctx.interner.intern(runtimeCallee(.arrayGetInbounds))
 
         var labelIndexByID: [Int32: Int] = [:]
         for (index, instruction) in main.body.enumerated() {
@@ -289,27 +287,24 @@ extension BuildKIRRegressionTests {
         }
         let headIndex = try #require(loopHeadIndex, "expected the while loop back-edge")
 
-        for (index, instruction) in main.body.enumerated() {
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction,
-                  callee == arrayNew
-            else {
-                continue
-            }
-            #expect(index < headIndex, "the `j` capture cell must dominate the while loop")
+        // Identify the cell through the loop's condition and its dominating
+        // definition rather than the spelling of the capture helpers.
+        let condition = main.body[headIndex...].prefix { instruction in
+            if case .jumpIfEqual = instruction { return false }
+            return true
         }
-
-        var conditionReadsCell = false
-        for instruction in main.body[headIndex...] {
-            if case let .call(_, callee, _, _, _, _, _, _) = instruction,
-               callee == arrayGet
-            {
-                conditionReadsCell = true
-            }
-            if case .jumpIfEqual = instruction {
-                break
+        let readsDominatingCell = condition.contains { instruction in
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
+                  arguments.count == 2, module.arena.expr(arguments[1]) == .intLiteral(0)
+            else { return false }
+            return main.body[..<headIndex].contains { definition in
+                guard case let .call(_, _, allocationArguments, cell?, _, _, _, _) = definition,
+                      allocationArguments.count == 1
+                else { return false }
+                return cell == arguments[0] && module.arena.expr(allocationArguments[0]) == .intLiteral(1)
             }
         }
-        #expect(conditionReadsCell, "the `j < 3` condition must read `j` through its shared capture cell")
+        #expect(readsDominatingCell, "The loop condition must read the shared capture cell defined before the loop.")
     }
 
     @Test
@@ -419,10 +414,12 @@ extension BuildKIRRegressionTests {
             "Expected the captured box invoke to lower to kk_function_invoke_0"
         )
         let directBody = try findKIRFunctionBody(named: "localDirect", in: module, interner: ctx.interner)
-        #expect(
-            extractCallees(from: directBody, interner: ctx.interner).contains(runtime[.functionInvoke]),
-            "Expected the captured box invoke to lower to kk_function_invoke"
-        )
+        #expect(directBody.contains { instruction in
+            guard case let .call(_, _, arguments, result?, _, _, _, _) = instruction,
+                  arguments.contains(where: { module.arena.expr($0) == .intLiteral(3) })
+            else { return false }
+            return directBody.contains(.returnValue(result))
+        }, "The captured callable must receive the explicit argument and supply the return value.")
     }
 }
 #endif

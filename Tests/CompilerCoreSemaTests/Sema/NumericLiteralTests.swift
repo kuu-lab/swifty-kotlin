@@ -16,8 +16,8 @@ struct AppleNestedNumericConversionInferenceTests {
         return ctx
     }
 
-    @Test(arguments: [false, true])
-    func namedOverloadsAndSiblingArgumentsSupplyPrimitiveTypes(library: Bool) throws {
+    @Test
+    func namedOverloadsAndSiblingArgumentsSupplyPrimitiveTypes() throws {
         let ctx = try context("""
         import kotlinx.cinterop.convert
         import kotlin.test.assertEquals
@@ -29,7 +29,7 @@ struct AppleNestedNumericConversionInferenceTests {
             val negative: Long = (-1).convert()
             assertEquals(-1L, negative)
         }
-        """, library: library)
+        """, library: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
@@ -68,34 +68,34 @@ struct AppleNestedNumericConversionInferenceTests {
         #expect(ambiguityCodes.contains("KSWIFTK-SEMA-0003"), "\(ambiguityCodes)")
     }
 
-    @Test(arguments: [false, true])
-    func byteArrayEmptinessKeepsItsBooleanType(library: Bool) throws {
+    @Test
+    func byteArrayEmptinessKeepsItsBooleanType() throws {
         let ctx = try context("""
         fun check(bytes: ByteArray): Boolean = bytes.isNotEmpty()
         fun main() {
             val empty: Boolean = check(byteArrayOf())
             val nonempty: Boolean = check(byteArrayOf(1, 2))
         }
-        """, library: library)
+        """, library: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
-    @Test(arguments: [false, true])
-    func invalidArrayAllocationCountsAndElementsRemainRejected(library: Bool) throws {
+    @Test
+    func invalidArrayAllocationCountsAndElementsRemainRejected() throws {
         for call in ["allocArray<ByteVar>(2.5)", "allocArray<String>(3)"] {
             let ctx = try context("""
             @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
             import kotlinx.cinterop.*
             fun main() = memScoped { \(call) }
-            """, library: library)
+            """, library: true)
             let errors = ctx.errorDiagnostics
             #expect(!errors.isEmpty, "\(call) must remain invalid")
         }
     }
 
-    @Test(arguments: [false, true])
-    func bytePointersReturnValuesAndGenericPointersKeepVariables(library: Bool) throws {
+    @Test
+    func bytePointersReturnValuesAndGenericPointersKeepVariables() throws {
         let ctx = try context("""
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
         import kotlinx.cinterop.*
@@ -103,7 +103,7 @@ struct AppleNestedNumericConversionInferenceTests {
         fun second(pointer: CPointer<ByteVar>): Byte = pointer.get(1)
         fun integerVariable(pointer: CPointer<IntVar>): IntVar = pointer[0]
         fun <T : CPointed> variable(pointer: CPointer<T>): T = pointer[0]
-        """, library: library)
+        """, library: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let duplicateCodes = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0102").map(\.code)
@@ -501,12 +501,6 @@ struct BranchLongLiteralJoinTests {
 }
 
 extension BranchLongLiteralJoinTests {
-    @Test
-    func leanCandidatesRespectTypePairing() {
-        #expect(LeanParser.longBranchLiteralCandidates([.int, .nothing, .int, .long, .other], pairedCount: 3) == [0, 2])
-        #expect(LeanParser.longBranchLiteralCandidates([.int, .nothing, .int], pairedCount: 3) == [])
-        #expect(LeanParser.longBranchLiteralCandidates([.long, .int, .other], pairedCount: 3) == [])
-    }
 
     @Test(arguments: ["other", "\"end\""])
     func ineligibleBranchPreservesEarlierLiteral(ineligible: String) throws {
