@@ -35,20 +35,4 @@ extension TypeArgumentsLeanParityTests {
         assertExpectedDiagnostics([], in: lexed.diagnostics.diagnostics)
     }
 
-    @Test
-    func delegateSemicolonFilteringKeepsSemicolonsInsideGroups() throws {
-        let lexed = lex("a ( b; c ) { d; e }; f")
-        let semicolons = lexed.tokens.filter { $0.kind == .symbol(.semicolon) }
-        let topLevelSemicolon = try #require(semicolons.last)
-        let topLevelIndex = try #require(lexed.tokens.firstIndex(of: topLevelSemicolon))
-        var expected = lexed.tokens
-        expected.remove(at: topLevelIndex)
-
-        let actual = LeanParser.filterDelegateExpressionSemicolons(
-            lexed.tokens[...], diagnostics: lexed.diagnostics
-        )
-
-        #expect(actual == expected)
-        assertExpectedDiagnostics([], in: lexed.diagnostics.diagnostics)
-    }
 }

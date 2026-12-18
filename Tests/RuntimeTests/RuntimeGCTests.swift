@@ -3304,6 +3304,12 @@ struct RuntimeGCTests {
     }
 
     @Test func concurrentFrameRootWritesAreSerializedWithCollection() {
+        // #16472 kept this Swift test hook but unexported it from the C ABI.
+        #expect(!RuntimeABISpec.allFunctions.contains { $0.name == "kk_store_frame_root" })
+        let storeFrameRoot: @Sendable (
+            UnsafeMutablePointer<UnsafeMutableRawPointer?>?,
+            UnsafeMutableRawPointer?
+        ) -> Void = kk_store_frame_root
         var rootOffset: Int32 = 0
         withUnsafePointer(to: &rootOffset) { offset in
             var descriptor = FrameMapDescriptorC(rootCount: 1, rootOffsets: offset)
@@ -3327,9 +3333,9 @@ struct RuntimeGCTests {
                 kk_push_frame(79, UnsafeMutableRawPointer(frame.pointer))
                 registered.signal()
                 for index in 0..<200 {
-                    kk_store_frame_root(frame.pointer, index.isMultiple(of: 2) ? first.pointer.pointee : second.pointer.pointee)
+                    storeFrameRoot(frame.pointer, index.isMultiple(of: 2) ? first.pointer.pointee : second.pointer.pointee)
                 }
-                kk_store_frame_root(frame.pointer, first.pointer.pointee)
+                storeFrameRoot(frame.pointer, first.pointer.pointee)
                 written.signal()
                 release.wait()
                 kk_pop_frame()

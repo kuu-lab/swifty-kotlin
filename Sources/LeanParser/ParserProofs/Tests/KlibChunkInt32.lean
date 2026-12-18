@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.KlibChunkInt32
+import ParserProofs.Runtime.KlibChunkToId
 import Std.Tactic.BVDecide
 
 namespace ParserProofs.Runtime.KlibChunkInt32

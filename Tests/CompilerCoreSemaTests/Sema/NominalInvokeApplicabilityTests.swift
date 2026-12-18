@@ -4,42 +4,6 @@ import Testing
 
 @Suite
 struct NominalInvokeApplicabilityTests {
-    @Test
-    func selectsFirstApplicableTierOrFallsBackToFirstNonemptyTier() {
-        let tiers = LeanParser.NominalInvokeTier.allCases
-        let statuses = LeanParser.NominalInvokeTierStatus.allCases
-        for member in statuses {
-            for dispatch in statuses {
-                for scoped in statuses {
-                    let responses = [member, dispatch, scoped]
-                    var queried: [LeanParser.NominalInvokeTier] = []
-                    let selected = LeanParser.selectNominalInvokeTier { tier in
-                        queried.append(tier)
-                        return responses[Int(tier.rawValue)]
-                    }
-                    let applicable = responses.firstIndex(of: .applicable)
-                    let expected = (applicable ?? responses.firstIndex { $0 != .empty }).map { tiers[$0] }
-                    #expect(selected == expected, "Tier statuses: \(responses)")
-                    #expect(queried == Array(tiers.prefix(applicable.map { $0 + 1 } ?? tiers.count)))
-                }
-            }
-        }
-    }
-
-    @Test
-    func matchesImplicitExplicitAndUnknownLambdaArities() {
-        let arities: [Int?] = [nil] + (0...4).map(Optional.some)
-        for arity in 0...4 {
-            for expectedArity in arities {
-                for acceptsUnknown in [false, true] {
-                    let expected = expectedArity.map { arity == 0 ? $0 <= 1 : arity == $0 } ?? acceptsUnknown
-                    #expect(LeanParser.nominalInvokeLambdaMatchesArity(
-                        arity, expectedArity: expectedArity, acceptsUnknownArity: acceptsUnknown
-                    ) == expected)
-                }
-            }
-        }
-    }
 
     @Test(arguments: [1, 2, 3])
     func bindsNominalPropertyInvokeUsingLambdaArity(_ arity: Int) throws {

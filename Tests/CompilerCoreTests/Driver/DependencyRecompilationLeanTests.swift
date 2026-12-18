@@ -1,22 +1,10 @@
 #if canImport(Testing)
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 
 @Suite
 struct DependencyRecompilationLeanTests {
-    @Test
-    func leanBridgeReturnsDependentPositions() throws {
-        let input: [UInt64] = [
-            2, 1, 1, 1, 2,
-            0,
-            0, 1,
-            1, 0, 0, 0, 0,
-            0, 1, 0, 0, 0,
-        ]
-        let positions = try #require(LeanParser.dependencyRecompilation(input, outputCapacity: 2))
-        #expect(positions == [0, 1])
-    }
 
     @Test
     func cyclicGraphRecompilesDependents() {

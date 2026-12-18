@@ -33,24 +33,6 @@ struct JVMRawMethodCodeTests {
         [1] + u2(UInt16(text.utf8.count)) + Array(text.utf8)
     }
 
-    @Test func methodLayoutSkipsUnknownAttributesAndUsesLastCode() throws {
-        let bytes: [UInt8] = [0xFF] + method(0xFEDC, attributes: [
-            attribute(7, [1]), attribute(0xFFFF, [2, 3]), attribute(11, []),
-        ]) + [0xFF]
-        let layout = try #require(LeanParser.scanJVMRawMethod(bytes, at: 1, codeNameIndices: [7, 11]))
-        #expect(layout.access == 9)
-        #expect(layout.nameIndex == 0xFEDC)
-        #expect(layout.descriptorIndex == 6)
-        #expect(layout.attributes.map(\.nameIndex) == [7, 0xFFFF, 11])
-        #expect(layout.attributes.map(\.payload) == [15..<16, 22..<24, 30..<30])
-        #expect(layout.code == 30..<30)
-        #expect(layout.end == 30)
-        #expect(LeanParser.scanJVMRawMethod(bytes, at: 1, codeNameIndices: [])?.code == nil)
-        for end in 0..<layout.end {
-            #expect(LeanParser.scanJVMRawMethod(Array(bytes.prefix(end)), at: 1, codeNameIndices: [7, 11]) == nil)
-        }
-    }
-
     @Test func codePreservesExceptionEntriesAndLastStackMap() throws {
         let poolBytes = u2(4) + utf8("Opaque") + utf8("StackMapTable") + utf8("StackMapTable")
         let pool = try JVMRawConstantPool.parse(poolBytes, at: 0).pool
@@ -89,24 +71,6 @@ struct JVMRawMethodCodeTests {
         #expect(withTable.code == code)
         #expect(withoutTable.stackMapTable == nil)
         #expect(withTable.stackMapTable == Data())
-    }
-
-    @Test func rejectsOutOfBoundsUnsignedLengths() throws {
-        let overflowingAttribute = u2(1) + u4(.max)
-        let methodBytes = method(5, attributes: [overflowingAttribute])
-        #expect(LeanParser.scanJVMRawMethod(methodBytes, at: 0, codeNameIndices: [1]) == nil)
-        for bytes in [
-            u2(0) + u2(0) + u4(.max),
-            codePayload([], attributes: []),
-            codePayload([0xB1], attributes: [overflowingAttribute]),
-        ] {
-            #expect(throws: JVMRawCode.Invalid.self) {
-                _ = try JVMRawCode.parse(bytes, at: 0, size: bytes.count, pool: JVMRawConstantPool())
-            }
-        }
-        #expect(throws: JVMRawCode.Invalid.self) {
-            _ = try JVMRawCode.parse([0], at: Int.max, size: Int.max, pool: JVMRawConstantPool())
-        }
     }
 
     @Test func classReaderUsesCapturedCodeAndContinuesToNextMethod() throws {

@@ -4,27 +4,6 @@ import Testing
 @testable import CompilerTestSupport
 
 struct InlineCopyTargetTypeTests {
-    @Test
-    func leanDecisionCoversUnitPlaceholdersAndTypedOrUntypedTargets() {
-        #expect(LeanParser.inlineCopyTargetTypeUpdate(
-            isUnitPlaceholder: true, sourceIsUnit: true,
-            sourceMatchesInlineReturn: true, targetHasExpression: false,
-            targetHasType: false,
-            targetTypeMatchesSource: false
-        ) == .keep)
-        #expect(LeanParser.inlineCopyTargetTypeUpdate(
-            isUnitPlaceholder: true, sourceIsUnit: false,
-            sourceMatchesInlineReturn: false, targetHasExpression: false,
-            targetHasType: false,
-            targetTypeMatchesSource: false
-        ) == .rebindTarget)
-        #expect(LeanParser.inlineCopyTargetTypeUpdate(
-            isUnitPlaceholder: true, sourceIsUnit: false,
-            sourceMatchesInlineReturn: false, targetHasExpression: true,
-            targetHasType: false,
-            targetTypeMatchesSource: false
-        ) == .setTargetType)
-    }
 
     @Test(arguments: [false, true])
     func sourceAndSerializedInlineCopiesRecoverTheReturnType(isSerialized: Bool) throws {

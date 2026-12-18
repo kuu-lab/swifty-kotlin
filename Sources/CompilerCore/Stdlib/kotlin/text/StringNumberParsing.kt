@@ -21,9 +21,6 @@ private external fun __kk_string_toBigDecimal(str: String): BigDecimal
 @KsSymbolName("__kk_string_toBigDecimalOrNull")
 private external fun __kk_string_toBigDecimalOrNull(str: String): BigDecimal?
 
-@KsSymbolName("__kk_string_toUIntOrNull_radix")
-private external fun __kk_string_toUIntOrNull_radix(str: String, radix: Int): UInt?
-
 public fun String.toFloat(): Float {
     return __kk_string_toFloat(this)
 }
@@ -166,8 +163,29 @@ public fun String.toUInt(radix: Int): UInt {
 
 public fun String.toUIntOrNull(): UInt? = toUIntOrNull(10)
 
-public fun String.toUIntOrNull(radix: Int): UInt? {
-    return __kk_string_toUIntOrNull_radix(this, radix)
+public fun String.toUIntOrNull(radix: Int): UInt? = parseUnsignedInt(this, checkRadix(radix))
+
+// CharSequence boxes a native flat String once; indexing then uses its cached UTF-16 units.
+private fun parseUnsignedInt(input: CharSequence, radix: Int): UInt? {
+    val length = input.length
+    if (length == 0) return null
+
+    var index = if (input[0] == '+') 1 else 0
+    if (index == length) return null
+
+    val base = radix.toUInt()
+    val beforeMultiply = UInt.MAX_VALUE / base
+    val finalDigitLimit = UInt.MAX_VALUE % base
+    var result = 0u
+    while (index < length) {
+        val digit = __charDigitValue(input[index].code)
+        if (digit < 0 || digit >= radix) return null
+        val unsignedDigit = digit.toUInt()
+        if (result > beforeMultiply || (result == beforeMultiply && unsignedDigit > finalDigitLimit)) return null
+        result = result * base + unsignedDigit
+        index++
+    }
+    return result
 }
 
 public fun String.toULong(): ULong {

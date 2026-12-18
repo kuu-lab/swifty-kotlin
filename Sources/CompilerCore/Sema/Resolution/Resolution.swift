@@ -38,6 +38,7 @@ extension OverloadResolver {
         implicitReceiverType: TypeID? = nil,
         candidateArgumentTypes: [SymbolID: [Int: TypeID]] = [:],
         ignoringLambdaReturnTypeArgumentIndices: Set<Int> = [],
+        compareSpecificityBeforeLambdaRefinement: Bool = false,
         resultIsDiscarded: Bool = false,
         ctx: SemaModule
     ) -> ProbedCallResult {
@@ -54,9 +55,40 @@ extension OverloadResolver {
                 ctx: ctx
             )
         }
+        // A selector result that mentions a candidate type parameter must
+        // not rank that candidate using the inferred call-site substitution.
+        // The fixed-result case can use ordinary specificity directly; an
+        // unresolved generic result instead stays open for refinement.
+        let mostSpecificCandidate: SymbolID?
+        if compareSpecificityBeforeLambdaRefinement,
+           viable.count > 1,
+           ignoringLambdaReturnTypeArgumentIndices.count == 1,
+           let lambdaIndex = ignoringLambdaReturnTypeArgumentIndices.first,
+           viable.allSatisfy({ candidate in
+               guard let parameterIndex = candidate.parameterMapping[lambdaIndex],
+                     candidate.signature.parameterTypes.indices.contains(parameterIndex),
+                     case let .functionType(parameterType) = ctx.types.kind(
+                         of: candidate.signature.parameterTypes[parameterIndex]
+                     )
+               else { return false }
+               return !ctx.types.typeContainsAnyTypeParam(parameterType.returnType)
+           })
+        {
+            mostSpecificCandidate = selectResult(
+                from: viable,
+                call: call,
+                typeSystem: ctx.types,
+                candidateFailures: failures,
+                preserveMemberExtensionAmbiguity: false,
+                preferInferredArguments: false
+            ).chosenCallee
+        } else {
+            mostSpecificCandidate = nil
+        }
         return ProbedCallResult(
             viableCandidates: viable.map { $0.toProbedCallCandidate() },
-            failureDiagnostics: failures
+            failureDiagnostics: failures,
+            mostSpecificCandidate: mostSpecificCandidate
         )
     }
 
