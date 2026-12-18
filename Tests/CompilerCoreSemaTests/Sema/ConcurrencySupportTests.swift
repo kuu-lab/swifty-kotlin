@@ -280,20 +280,23 @@ struct RunBlockingContextSourceTests {
     func bridgePreservesOpaqueSuspendValuesAndExactPhysicalThrowSignature(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
         // `.kirDump` elides bundled stdlib bodies, which is where the
-        // canonical `runBlocking` calls `__kk_run_blocking_context`. Drive a
-        // real emit mode so both lanes materialize the bridge.
+        // canonical `runBlocking` calls its external bridge. Drive a real
+        // emit mode so both lanes materialize the bridge.
         let ctx = try kirContext(from: try fixture("CompilerControls.kt"), emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try LoweringPhase().run(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let bridgeName = ["kotlinx", "coroutines", "__kkRunBlockingContext"].map(ctx.interner.intern)
+        let bridgeSymbol = try #require(sema.symbols.lookupAll(fqName: bridgeName).first)
+        let bridgeLink = try #require(sema.symbols.externalLinkName(for: bridgeSymbol))
         let functions = findAllKIRFunctions(in: module)
-        let calls = functions.flatMap(\.body).compactMap { instruction -> (String, [KIRExprID])? in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else { return nil }
-            return (ctx.interner.resolve(callee), arguments)
+        let usesBridge: (KIRInstruction) -> Bool = { instruction in
+            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+            return ctx.interner.resolve(callee) == bridgeLink
         }
-        let bridges = calls.filter { $0.0 == "__kk_run_blocking_context" }
-        try #require(!bridges.isEmpty)
+        try #require(functions.contains { $0.body.contains(where: usesBridge) })
         // The env slot must denote literal 0. Source lowering passes the
         // literal expression itself; artifact bodies decode it as a
         // temporary bound by an earlier constValue/copy — resolve bindings
@@ -332,8 +335,8 @@ struct RunBlockingContextSourceTests {
         }
         for function in functions {
             for instruction in function.body {
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      ctx.interner.resolve(callee) == "__kk_run_blocking_context"
+                guard usesBridge(instruction),
+                      case let .call(_, _, arguments, _, _, _, _, _) = instruction
                 else { continue }
                 // KIR models outThrown separately; LLVM physical signature adds slot 4.
                 #expect(arguments.count == 3)
@@ -345,7 +348,7 @@ struct RunBlockingContextSourceTests {
                 }
             }
         }
-        let abi = try #require(RuntimeABISpec.allFunctions.first { $0.name == "__kk_run_blocking_context" })
+        let abi = try #require(RuntimeABISpec.allFunctions.first { $0.name == bridgeLink })
         #expect(abi.parameters.map(\.type) == [.intptr, .intptr, .intptr, .nullableIntptrPointer])
         #expect(abi.returnType == .intptr && abi.isThrowing)
     }
