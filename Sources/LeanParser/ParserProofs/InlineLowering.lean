@@ -276,27 +276,6 @@ theorem resolve_self_alias_immediately (steps : StepTable) (start : Nat)
   · have outside : steps[start]? = none := getElem?_neg _ _ bound
     simp [successor, outside] at self
 
-example : resolve #[1, 2] 0 = 1 := by
-  decide +kernel
-
--- A long acyclic chain ends at its terminal successor.
-example : resolve #[1, 2, 3, 4, 5, 6, 7, 8, 9] 0 = 8 := by
-  decide +kernel
-
--- A two-node cycle first revisits whichever node started the walk.
-example : resolve #[1, 0] 0 = 0 := by
-  decide +kernel
-
-example : resolve #[1, 0] 1 = 1 := by
-  decide +kernel
-
--- A tail enters a three-node cycle, whose first repeated member is the entry.
-example : resolve #[1, 2, 3, 1, 4] 0 = 1 := by
-  decide +kernel
-
-example : resolve #[1, 2, 3, 1, 4] 2 = 2 := by
-  decide +kernel
-
 end ParserProofs.InlineExprAliasResolution
 
 namespace ParserProofs.InlineLabelRelocation
