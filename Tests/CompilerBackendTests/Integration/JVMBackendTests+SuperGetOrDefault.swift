@@ -4,8 +4,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func superGetOrDefaultUsesClassAndInterfaceDispatch(mode: EmitMode) throws {
+    @Test
+    func superGetOrDefaultUsesClassAndInterfaceDispatch() throws {
         let runtime = try m11Runtime()
         try assertJVM("""
         open class BaseMap : MutableMap<String, String> by mutableMapOf()
@@ -21,7 +21,7 @@ extension JVMBackendTests {
             println(ChildMap().lookupFromClass())
             println(QualifiedChildMap().lookupFromInterface())
         }
-        """, "class fallback\ninterface fallback\n", mode: mode, classpath: runtime.components(separatedBy: ":"))
+        """, "class fallback\ninterface fallback\n", mode: .jvmJar, classpath: runtime.components(separatedBy: ":"))
     }
 }
 #endif

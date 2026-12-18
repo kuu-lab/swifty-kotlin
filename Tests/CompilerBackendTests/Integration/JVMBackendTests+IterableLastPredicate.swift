@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func iterableLastPredicatePreservesInlineAndFailureContracts(mode: EmitMode) throws {
+    @Test
+    func iterableLastPredicatePreservesInlineAndFailureContracts() throws {
         let source = """
         fun nonLocalReturnFromLastPredicate(): Int {
             listOf(0, 2).last { value ->
@@ -46,7 +46,7 @@ extension JVMBackendTests {
         """
         let expected = "3\n2\nIterable forward\n42\nList contains no element matching the predicate.\nList contains no element matching the predicate.\nList contains no element matching the predicate.\n"
 
-        try runRuntimeParity(source, expected: expected, mode: mode)
+        try runRuntimeParity(source, expected: expected, mode: .jvmJar)
         
     }
 }

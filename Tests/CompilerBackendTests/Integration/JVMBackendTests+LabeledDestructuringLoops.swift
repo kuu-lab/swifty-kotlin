@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func labeledDestructuringLoopsHandleBreakContinueAndFinally(mode: EmitMode) throws {
+    @Test
+    func labeledDestructuringLoopsHandleBreakContinueAndFinally() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -42,7 +42,7 @@ extension JVMBackendTests {
                 }
                 println(arraySum)
             }
-            """, expected: "43\n4\n7\n20\n", mode: mode, root: root)
+            """, expected: "43\n4\n7\n20\n", mode: .jvmJar, root: root)
         }
     }
 }

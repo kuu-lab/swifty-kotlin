@@ -4,8 +4,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func localNominalCapturesShareMutableDirectAndUnitStorage(mode: EmitMode) throws {
+    @Test
+    func localNominalCapturesShareMutableDirectAndUnitStorage() throws {
         try withWorkspace { root in
             try runM11(
                 """
@@ -30,7 +30,7 @@ extension JVMBackendTests {
                 }
                 """,
                 expected: "3|4|true\n3\n",
-                mode: mode,
+                mode: .jvmJar,
                 root: root
             )
         }

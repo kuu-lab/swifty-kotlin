@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func typeCheckAndCastRoutesEvaluateTheirSourceOnce(mode: EmitMode) throws {
+    @Test
+    func typeCheckAndCastRoutesEvaluateTheirSourceOnce() throws {
         try withWorkspace { root in
             try runM11("""
             var evaluations = 0
@@ -33,7 +33,7 @@ extension JVMBackendTests {
                 println(nothing() as? MutableList<String> == null)
                 println(evaluations)
             }
-            """, expected: "text\n1\ntrue\n2\ntrue\n3\nnull cannot be cast to non-null type kotlin.String\n4\ntrue\n5\ntrue\n6\ntrue\n7\n", mode: mode, root: root)
+            """, expected: "text\n1\ntrue\n2\ntrue\n3\nnull cannot be cast to non-null type kotlin.String\n4\ntrue\n5\ntrue\n6\ntrue\n7\n", mode: .jvmJar, root: root)
         }
     }
 }

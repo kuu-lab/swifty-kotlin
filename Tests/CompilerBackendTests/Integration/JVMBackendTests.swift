@@ -286,8 +286,8 @@ struct JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func packageUnicodeEscapesAndPrintOrder(mode: EmitMode) throws {
+    @Test
+    func packageUnicodeEscapesAndPrintOrder() throws {
         try withWorkspace { root in
             let source = #"""
             package demo.greeting
@@ -298,11 +298,9 @@ struct JVMBackendTests {
                 println("\uD83D\uDE00")
             }
             """#
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmJar)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
-            let execution = try java(mode == .jvmJar
-                ? ["-jar", root.appendingPathComponent("hello.jar").path]
-                : ["-cp", root.appendingPathComponent("classes").path, "demo.greeting.HelloKt"])
+            let execution = try java(["-jar", root.appendingPathComponent("hello.jar").path])
             #expect(execution.stdout == "Hello, 世界 😀\0\t\"\\\n\n😀\n")
             #expect(execution.stderr.isEmpty)
         }

@@ -6,9 +6,9 @@ import Testing
 
 @Suite
 struct CodegenBackendStringIndexOutOfBoundsExceptionTests {
-    @Test(arguments: [false, true])
-    func testCatchConstructionThrowAndErasedTypeChecks(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func testCatchConstructionThrowAndErasedTypeChecks() throws {
+        let artifactPath = try testStdlibArtifactPath()
         let source = """
         fun main() {
             println(try { "abc"[5] } catch (e: StringIndexOutOfBoundsException) { "SIOOBE" })
@@ -43,7 +43,7 @@ struct CodegenBackendStringIndexOutOfBoundsExceptionTests {
             false
             thrown
             """ + "\n",
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )

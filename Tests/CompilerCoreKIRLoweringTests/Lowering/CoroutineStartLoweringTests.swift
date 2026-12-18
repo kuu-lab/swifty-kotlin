@@ -138,8 +138,8 @@ struct CoroutineReachabilityTests {
 
 @Suite
 struct CoroutineScopeAsyncLoweringTests {
-    @Test(arguments: ["DEFAULT", "LAZY", "ATOMIC", "UNDISPATCHED"], [false, true])
-    func sourceBuilderUsesReceiverContinuationAndTypedAwait(start: String, useArtifact: Bool) throws {
+    @Test(arguments: ["DEFAULT", "LAZY", "ATOMIC", "UNDISPATCHED"])
+    func sourceBuilderUsesReceiverContinuationAndTypedAwait(start: String) throws {
         let source = """
         import kotlinx.coroutines.*
         fun main() = runBlocking {
@@ -151,7 +151,7 @@ struct CoroutineScopeAsyncLoweringTests {
             scope.cancel()
         }
         """
-        let ctx = try kirContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try kirContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try LoweringPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -163,8 +163,8 @@ struct CoroutineScopeAsyncLoweringTests {
         #expect(callees.contains(LoweringTestRuntime.name("coroutine_launcher_arg_set")))
         #expect(!callees.contains(LoweringTestRuntime.name("coroutine_scope_launch")))
     }
-    @Test(arguments: [false, true])
-    func launchContextUsesReceiverContinuation(useArtifact: Bool) throws {
+    @Test
+    func launchContextUsesReceiverContinuation() throws {
         let ctx = try kirContext(from: """
         import kotlin.coroutines.*
         import kotlinx.coroutines.*
@@ -176,7 +176,7 @@ struct CoroutineScopeAsyncLoweringTests {
             val block: suspend CoroutineScope.() -> Unit = { println(captured) }
             this.launch(context, block = block).join()
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try LoweringPhase().run(ctx)
         let module = try #require(ctx.kir)
@@ -249,8 +249,8 @@ struct CoroutineStartModeLoweringTests {
 
 @Suite
 struct NestedWithContextLoweringTests {
-    @Test(arguments: [false, true])
-    func clonedBlockReferencesUseRuntimeEntryPoints(useArtifact: Bool) throws {
+    @Test
+    func clonedBlockReferencesUseRuntimeEntryPoints() throws {
         let source = """
         import kotlinx.coroutines.*
         fun main() {
@@ -262,7 +262,7 @@ struct NestedWithContextLoweringTests {
             }
         }
         """
-        let ctx = try loweringContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try loweringContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)

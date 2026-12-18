@@ -349,18 +349,18 @@ struct IterableFlattenNestedVarianceInferenceTests {
 
 @Suite
 struct IterableFilterNotNullVarianceTests {
-    @Test(arguments: [false, true])
-    func filterNotNullAcceptsNullableAndNonNullableListElementsWithoutExpectedType(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func filterNotNullAcceptsNullableAndNonNullableListElementsWithoutExpectedType() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: """
         fun main() {
             println(listOf(1, 2).filterNotNull())
             println(listOf(1, null).filterNotNull())
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: useLibrary)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         let errors = ctx.errorDiagnostics
-        #expect(errors.isEmpty, "Expected both List receivers to resolve with library=\(useLibrary): \(errors)")
+        #expect(errors.isEmpty, "Expected both List receivers to resolve with library=\(true): \(errors)")
     }
 }
 

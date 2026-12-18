@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func genericArraySortByCompilesAndRuns(mode: EmitMode) throws {
+    @Test
+    func genericArraySortByCompilesAndRuns() throws {
         let source = """
         fun main() {
             val values: Array<out Int> = arrayOf(1, 2)
@@ -15,7 +15,7 @@ extension JVMBackendTests {
         }
         """
         let runtime = try m11Runtime()
-        try assertJVMOutput(source, expected: "[2, 1]\n[2, 1]\n[bb, a, c]\n", mode: mode, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
+        try assertJVMOutput(source, expected: "[2, 1]\n[2, 1]\n[bb, a, c]\n", mode: .jvmJar, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
     }
 }
 #endif

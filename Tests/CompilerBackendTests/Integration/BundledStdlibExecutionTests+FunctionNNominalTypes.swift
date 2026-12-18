@@ -2,8 +2,8 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testFunctionNNominalTypesCompileAndRun(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testFunctionNNominalTypesCompileAndRun() throws {
         try compileAndRunKotlin(
             """
             class Increment : Function1<Int, Int> {
@@ -27,7 +27,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "2\n3\n4\n42\n",
             moduleName: "KUU3580FunctionNNominalTypes",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

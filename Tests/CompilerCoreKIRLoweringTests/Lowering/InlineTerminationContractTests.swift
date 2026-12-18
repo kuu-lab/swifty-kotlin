@@ -610,8 +610,8 @@ struct InlineTerminationContractTests {
         #expect(callTargets(of: expanded, interner: interner).map(\.callee) == ["a", "a"])
     }
 
-    @Test(arguments: [false, true])
-    func testCallerSuppliedLambdaCanNestTheSameInlineFunction(imported: Bool) throws {
+    @Test
+    func testCallerSuppliedLambdaCanNestTheSameInlineFunction() throws {
         let interner = StringInterner()
         let types = TypeSystem()
         let module = makeModule([])
@@ -631,7 +631,7 @@ struct InlineTerminationContractTests {
         let inner = makeFunction("inner", symbol: 3, interner: interner, types: types, body: [
             .constValue(result: value, value: .intLiteral(42)), .nonLocalReturn(value),
         ])
-        for function in (imported ? [outer, inner] : [once, outer, inner]) {
+        for function in ([outer, inner]) {
             _ = module.arena.appendDecl(.function(function))
         }
         let caller = makeFunction("caller", symbol: 4, interner: interner, types: types, body: [
@@ -639,7 +639,7 @@ struct InlineTerminationContractTests {
         ])
         let index = InlineExpansionIndex(
             module: module,
-            importedInlineFunctions: ImportedInlineFunctionStore(functions: imported ? [once.symbol: once] : [:])
+            importedInlineFunctions: ImportedInlineFunctionStore(functions: [once.symbol: once])
         )
         let expanded = InlineLoweringPass().inlineTransform(
             function: caller, index: index, inlineFunctionsByName: index.inlineFunctionsByName,

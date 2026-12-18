@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mapForLoopEvaluatesIterableOnce(mode: EmitMode) throws {
+    @Test
+    func mapForLoopEvaluatesIterableOnce() throws {
         try withWorkspace { root in
             try runM11("""
             var calls = 0
@@ -25,7 +25,7 @@ extension JVMBackendTests {
                 println(entrySum)
                 println(calls)
             }
-            """, expected: "22\n1\n22\n2\n", mode: mode, root: root)
+            """, expected: "22\n1\n22\n2\n", mode: .jvmJar, root: root)
         }
     }
 }

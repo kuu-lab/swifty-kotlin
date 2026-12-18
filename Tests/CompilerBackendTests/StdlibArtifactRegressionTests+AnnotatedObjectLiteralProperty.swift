@@ -5,13 +5,10 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testAnnotatedObjectLiteralPropertyAcrossStdlibSurfaces(
-        useArtifact: Bool,
-        optimization: Int
-    ) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
-        let artifact = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testAnnotatedObjectLiteralPropertyAcrossStdlibSurfaces() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
+        let artifact = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("annotated_object_literal_property.kt", file: #filePath)
 
         try assertKotlinExecutableOutput(

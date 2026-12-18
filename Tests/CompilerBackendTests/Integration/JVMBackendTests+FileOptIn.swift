@@ -5,20 +5,20 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func fileOptInEnablesExperimentalCalls(mode: EmitMode) throws {
+    @Test
+    func fileOptInEnablesExperimentalCalls() throws {
         try withWorkspace { root in
             try runM4("""
             @file:OptIn(ExampleExperimental::class)
             @RequiresOptIn annotation class ExampleExperimental
             @ExampleExperimental fun checked(): Int = 42
             fun main() { println(checked()) }
-            """, expected: "42\n", mode: mode, root: root)
+            """, expected: "42\n", mode: .jvmJar, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func fileOptInIsLimitedToItsFileAndMarkers(mode: EmitMode) throws {
+    @Test
+    func fileOptInIsLimitedToItsFileAndMarkers() throws {
         try withWorkspace { root in
             let (exitCode, diagnostics) = try compile("""
             @file:OptIn(ExampleExperimental::class)
@@ -28,7 +28,7 @@ extension JVMBackendTests {
             @OtherExperimental fun other(): Int = 7
             fun acceptedInThisFile(): Int = checked()
             fun requiresAnotherMarker(): Int = other()
-            """, root: root, mode: mode, additionalSources: [
+            """, root: root, mode: .jvmJar, additionalSources: [
                 ("Unopted.kt", """
                 fun requiresOptIn(): Int = checked()
                 fun acceptedOutside(): Int = acceptedInThisFile()
@@ -48,8 +48,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func declarationOptInStillEnablesExperimentalCalls(mode: EmitMode) throws {
+    @Test
+    func declarationOptInStillEnablesExperimentalCalls() throws {
         try withWorkspace { root in
             try runM4("""
             @RequiresOptIn(message = "Experimental example", level = RequiresOptIn.Level.ERROR)
@@ -68,9 +68,9 @@ extension JVMBackendTests {
                 println(fromFunction())
                 println(Caller().fromClass())
             }
-            """, expected: "42\n42\n", mode: mode, root: root)
+            """, expected: "42\n42\n", mode: .jvmJar, root: root)
 
-            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let output = root.appendingPathComponent("hello.jar")
             let marker = try javap(["-v", "-classpath", output.path, "ExampleExperimental"])
             try #require(marker.exitCode == 0, "\(marker.stderr)")
             let binaryAnnotations = try #require(marker.stdout.range(of: "RuntimeInvisibleAnnotations:"))

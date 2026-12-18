@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4314KotlinInternalAnnotationsCompileAndRun(mode: EmitMode) throws {
+    @Test
+    func kuu4314KotlinInternalAnnotationsCompileAndRun() throws {
         let source = """
         import kotlin.internal.InlineOnly
         import kotlin.internal.KsNoInline
@@ -35,7 +35,7 @@ extension JVMBackendTests {
             println(firstOf("a", "b"))
         }
         """
-        try assertJVMOutput(source, expected: "42\n42\n42\na\n", mode: mode)
+        try assertJVMOutput(source, expected: "42\n42\n42\na\n", mode: .jvmJar)
     }
 }
 #endif

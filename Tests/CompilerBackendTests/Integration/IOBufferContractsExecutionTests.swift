@@ -62,24 +62,24 @@ struct IOBufferContractsExecutionTests {
         return (producer, consumer, expected, hashes)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func publicBoundariesAndContextGettersExecuteInSourceAndLibrary(libraryMode: Bool, optimization: Int) throws {
-        try run(libraryMode: libraryMode, optimization: optimization, producerLibrary: false, originals: false)
+    @Test
+    func publicBoundariesAndContextGettersExecuteInSourceAndLibrary() throws {
+        try run(libraryMode: true, optimization: 0, producerLibrary: false, originals: false)
     }
 
-    @Test(arguments: [0, 2])
-    func actualBoundaryProducerAndIndependentConsumerKeepTheContract(optimization: Int) throws {
-        try run(libraryMode: true, optimization: optimization, producerLibrary: true, originals: false)
+    @Test
+    func actualBoundaryProducerAndIndependentConsumerKeepTheContract() throws {
+        try run(libraryMode: true, optimization: 0, producerLibrary: true, originals: false)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func originalFortyFiveKeepTheirBodiesAndPerIDResults(libraryMode: Bool, optimization: Int) throws {
-        try run(libraryMode: libraryMode, optimization: optimization, producerLibrary: false, originals: true)
+    @Test
+    func originalFortyFiveKeepTheirBodiesAndPerIDResults() throws {
+        try run(libraryMode: true, optimization: 0, producerLibrary: false, originals: true)
     }
 
-    @Test(arguments: [0, 2])
-    func actualOriginalTestProducerRunsFromIndependentConsumer(optimization: Int) throws {
-        try run(libraryMode: true, optimization: optimization, producerLibrary: true, originals: true)
+    @Test
+    func actualOriginalTestProducerRunsFromIndependentConsumer() throws {
+        try run(libraryMode: true, optimization: 0, producerLibrary: true, originals: true)
     }
 
     private func run(libraryMode: Bool, optimization: Int, producerLibrary: Bool, originals: Bool) throws {

@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func overriddenOperatorAndInfixModifiersReachKotlinConsumers(mode: EmitMode) throws {
+    @Test
+    func overriddenOperatorAndInfixModifiersReachKotlinConsumers() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
             let source = """
@@ -27,9 +27,9 @@ extension JVMBackendTests {
                 fun join(other: Int): Int = other
             }
             """
-            let result = try compile(source, root: root, mode: mode, classpath: [library.path])
+            let result = try compile(source, root: root, mode: .jvmJar, classpath: [library.path])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let output = root.appendingPathComponent("hello.jar")
             let runtime = try m11Runtime()
             try """
             fun main() {

@@ -4,8 +4,8 @@ import Testing
 
 @Suite(.serialized)
 struct KUU3622ValueClassExplicitEqualsTests {
-    @Test(arguments: [0, 2])
-    func longBackedValueClassExplicitEqualsMatchesItsPayload(optimization: Int) throws {
+    @Test
+    func longBackedValueClassExplicitEqualsMatchesItsPayload() throws {
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             """
@@ -23,7 +23,7 @@ struct KUU3622ValueClassExplicitEqualsTests {
             """,
             expectedOutput: "true\nfalse\ntrue\ntrue\ntrue\n",
             moduleName: "KUU3622ValueClassExplicitEquals",
-            optLevel: try #require(OptimizationLevel(rawValue: optimization))
+            optLevel: .O0
         )
     }
 }

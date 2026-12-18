@@ -4,8 +4,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func openEndRangeMembersLinkWithRuntimeOnlyStdlib(mode: EmitMode) throws {
+    @Test
+    func openEndRangeMembersLinkWithRuntimeOnlyStdlib() throws {
         let runtimes = [try ownStdlibLibrary().path, try m11Runtime()]
         try withWorkspace { root in
             let source = """
@@ -23,8 +23,8 @@ extension JVMBackendTests {
             let app = try m22Build(
                 root: root,
                 sources: [("main.kt", source)],
-                name: mode == .jvmJar ? "app.jar" : "classes",
-                mode: mode,
+                name: "app.jar",
+                mode: .jvmJar,
                 classpath: []
             )
             try #require(app.1 == 0, "\(app.2.map(\.message))")

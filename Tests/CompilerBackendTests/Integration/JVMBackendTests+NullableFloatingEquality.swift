@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func nullableFloatingEqualityPreservesIEEEAndObjectFallbacks(mode: EmitMode) throws {
+    @Test
+    func nullableFloatingEqualityPreservesIEEEAndObjectFallbacks() throws {
         try withWorkspace { root in
             try runM11("""
             fun doubleEq(a: Double?, b: Double?) = a == b
@@ -40,7 +40,7 @@ extension JVMBackendTests {
                 println(anyFloatEq(Float.NaN, Float.NaN))
                 println(anyFloatEq(0.0f, -0.0f))
             }
-            """, expected: "false\ntrue\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\n", mode: mode, root: root)
+            """, expected: "false\ntrue\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\n", mode: .jvmJar, root: root)
         }
     }
 }

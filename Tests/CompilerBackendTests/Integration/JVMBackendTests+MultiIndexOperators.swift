@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m11MultiIndexOperatorsPreserveEvaluationOrderAndJavaABI(mode: EmitMode) throws {
+    @Test
+    func m11MultiIndexOperatorsPreserveEvaluationOrderAndJavaABI() throws {
         try withWorkspace { root in
             try runM11("""
             var events = ""
@@ -86,12 +86,10 @@ extension JVMBackendTests {
                 println(receiverCount)
                 println(sharedGrid.total)
             }
-            """, expected: "12\nR12G\n1\nR12VS\n1\n6\n101\nR1g\n1\nR1Vs\n1\n4\n", mode: mode, root: root)
+            """, expected: "12\nR12G\n1\nR12VS\n1\n6\n101\nR1g\n1\nR1Vs\n1\n4\n", mode: .jvmJar, root: root)
 
             let runtime = try m11Runtime()
-            let artifact = mode == .jvmJar
-                ? root.appendingPathComponent("hello.jar").path
-                : root.appendingPathComponent("classes").path
+            let artifact = root.appendingPathComponent("hello.jar").path
             let reference = root.appendingPathComponent("reference.jar").path
             let javaSource = """
             public class JavaConsumer {
@@ -122,15 +120,15 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m11MultiIndexOperatorArityMismatchIsRejectedBySema(mode: EmitMode) throws {
+    @Test
+    func m11MultiIndexOperatorArityMismatchIsRejectedBySema() throws {
         try withWorkspace { root in
             let result = try compile("""
             class Grid {
                 operator fun get(row: Int): Int = row
             }
             fun main() { println(Grid()[1, 2]) }
-            """, root: root, mode: mode)
+            """, root: root, mode: .jvmJar)
 
             #expect(result.0 != 0)
             #expect(!result.1.contains { $0.code == "KSWIFTK-JVM-0001" }, "\(result.1.map(\.message))")

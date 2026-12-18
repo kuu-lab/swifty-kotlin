@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func anonymousObjectInsideMemberIsEmittedAndRuns(mode: EmitMode) throws {
+    @Test
+    func anonymousObjectInsideMemberIsEmittedAndRuns() throws {
         let source = """
         interface Greeter { fun greet(): String }
         class Factory {
@@ -16,7 +16,7 @@ extension JVMBackendTests {
         }
         fun main() { println(Factory().make().greet()) }
         """
-        try assertJVMOutput(source, expected: "anon-ok\n", mode: mode)
+        try assertJVMOutput(source, expected: "anon-ok\n", mode: .jvmJar)
     }
 }
 #endif

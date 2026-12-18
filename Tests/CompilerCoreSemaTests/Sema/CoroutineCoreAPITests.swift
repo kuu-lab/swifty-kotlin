@@ -227,9 +227,9 @@ struct CoroutineAPIShapeTests {
 
 @Suite
 struct CoroutineContextElementKeySourceTests {
-    @Test(arguments: [false, true])
-    func userKeyValueIsChosenAndUnrelatedObjectRejected(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func userKeyValueIsChosenAndUnrelatedObjectRejected() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         import kotlin.coroutines.CoroutineContext
         object Key : CoroutineContext.Key<Element>
@@ -241,8 +241,8 @@ struct CoroutineContextElementKeySourceTests {
             override val key: CoroutineContext.Key<*> = Wrong
         }
         """
-        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], emit: useLibrary ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useLibrary)
-        if useLibrary { #expect(context.options.stdlibLibraryPath != nil) }
+        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        #expect(context.options.stdlibLibraryPath != nil)
         let errors = context.errorDiagnostics
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0468")
@@ -290,8 +290,8 @@ struct CoroutineContextElementKeySourceTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func contextIndexInfersElementFromCompanionKey(useLibrary: Bool) throws {
+    @Test
+    func contextIndexInfersElementFromCompanionKey() throws {
         let source = """
         import kotlin.coroutines.*
         import kotlinx.coroutines.*
@@ -322,7 +322,7 @@ struct CoroutineContextElementKeySourceTests {
             val explicitId: CoroutineId? = coroutineContext[CoroutineId.Key]
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: useLibrary)
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)

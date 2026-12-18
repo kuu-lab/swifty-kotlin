@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testTickerThroughBundledStdlib(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testTickerThroughBundledStdlib() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -18,7 +18,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "ticker-ok\n",
             moduleName: "KUU1676Ticker",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

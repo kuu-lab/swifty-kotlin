@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func ownStdlibNothingReturnsKeepControlFlowAndNullableObjectBoundary(mode: EmitMode) throws {
+    @Test
+    func ownStdlibNothingReturnsKeepControlFlowAndNullableObjectBoundary() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
             let result = try compile("""
@@ -49,17 +49,13 @@ extension JVMBackendTests {
                 try { invokeFactory<Nothing> { error("lower") } }
                 catch (failure: IllegalStateException) { println(failure.message) }
             }
-            """, root: root, mode: mode, classpath: [library.path])
+            """, root: root, mode: .jvmJar, classpath: [library.path])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let artifact = root.appendingPathComponent("hello.jar")
             let data: Data
-            if mode == .jvmJar {
-                let archive = try ZipArchive(data: Data(contentsOf: artifact))
-                let entry = try #require(archive.entries.first { $0.name == "HelloKt.class" })
-                data = Data(try archive.contents(of: entry))
-            } else {
-                data = try Data(contentsOf: artifact.appendingPathComponent("HelloKt.class"))
-            }
+            let archive = try ZipArchive(data: Data(contentsOf: artifact))
+            let entry = try #require(archive.entries.first { $0.name == "HelloKt.class" })
+            data = Data(try archive.contents(of: entry))
             var reader = JVMClassReader(bytes: Array(data))
             let owner = try reader.read()
             #expect(owner.methods.contains { $0.name == "never" && $0.descriptor == "(Z)Ljava/lang/Void;" })

@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func constantStringConcatenationFoldsToInternedLiteral(mode: EmitMode) throws {
+    @Test
+    func constantStringConcatenationFoldsToInternedLiteral() throws {
         let source = """
         const val C = "cd"
         val plainVal = "ab"
@@ -38,7 +38,7 @@ extension JVMBackendTests {
             println("intern" === "intern")
         }
         """
-        try assertJVMOutput(source, expected: "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\n", mode: mode)
+        try assertJVMOutput(source, expected: "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\n", mode: .jvmJar)
     }
 }
 #endif

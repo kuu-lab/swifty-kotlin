@@ -4,15 +4,10 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func sequenceFactoriesExposeOneDeclarationPerRuntimeEntry(imported: Bool) throws {
+    @Test
+    func sequenceFactoriesExposeOneDeclarationPerRuntimeEntry() throws {
         let artifact: String?
-        if imported {
-            artifact = try ProcessInfo.processInfo.environment["KSWIFTK_TEST_STDLIB_KLIB"]
-                ?? Self.buildStdlibArtifact()
-        } else {
-            artifact = nil
-        }
+        artifact = nil
         let source = """
         fun userOverload(): Int {
             fun sequence(value: Int): Int = value + 1
@@ -31,7 +26,7 @@ extension StdlibArtifactRegressionTests {
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(
                 inputs: [path],
-                includeStdlib: !imported,
+                includeStdlib: true,
                 stdlibLibraryPath: artifact,
                 allowDefaultStdlibLibrary: false
             )

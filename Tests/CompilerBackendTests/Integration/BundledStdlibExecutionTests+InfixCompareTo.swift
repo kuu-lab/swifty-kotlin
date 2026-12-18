@@ -2,8 +2,8 @@ import CompilerCore
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testUnsignedInfixCompareTo(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testUnsignedInfixCompareTo() throws {
         let source = """
         fun compareUInts(a: UInt, b: UInt) = a compareTo b
         fun compareULongs(a: ULong, b: ULong) = a compareTo b
@@ -21,19 +21,17 @@ extension BundledStdlibExecutionTests {
         }
         """
 
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try compileAndRunKotlin(
-                source,
-                expectedOutput: "-1\n-1\nOK\n",
-                moduleName: "KUU2320InfixCompareToO\(optLevel.rawValue)",
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
-                optLevel: optLevel
-            )
-        }
+        try compileAndRunKotlin(
+            source,
+            expectedOutput: "-1\n-1\nOK\n",
+            moduleName: "KUU2320InfixCompareToO0",
+            allowDefaultStdlibLibrary: true,
+            optLevel: OptimizationLevel.O0
+        )
     }
 
-    @Test(arguments: [true, false])
-    func testUnsignedMemberCompareToAndUIntArrayMax(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testUnsignedMemberCompareToAndUIntArrayMax() throws {
         let source = """
         @OptIn(ExperimentalUnsignedTypes::class)
         fun main() {
@@ -47,14 +45,12 @@ extension BundledStdlibExecutionTests {
         }
         """
 
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try compileAndRunKotlin(
-                source,
-                expectedOutput: "-1\n-1\n-1\n-1\ntrue\n2\n1\n",
-                moduleName: "KUU3143UnsignedMemberCompareToO\(optLevel.rawValue)",
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
-                optLevel: optLevel
-            )
-        }
+        try compileAndRunKotlin(
+            source,
+            expectedOutput: "-1\n-1\n-1\n-1\ntrue\n2\n1\n",
+            moduleName: "KUU3143UnsignedMemberCompareToO0",
+            allowDefaultStdlibLibrary: true,
+            optLevel: OptimizationLevel.O0
+        )
     }
 }

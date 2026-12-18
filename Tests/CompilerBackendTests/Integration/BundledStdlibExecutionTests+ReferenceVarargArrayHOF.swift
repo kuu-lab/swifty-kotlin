@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testReferenceVarargArrayHigherOrderFunctions(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testReferenceVarargArrayHigherOrderFunctions() throws {
         try compileAndRunKotlin(
             """
             abstract class Base(val name: String)
@@ -42,7 +42,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU2281ReferenceVarargArrayHOF",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

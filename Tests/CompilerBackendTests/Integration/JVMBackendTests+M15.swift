@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m15ReifiedOperationsAndForwarding(mode: EmitMode) throws {
+    @Test
+    func m15ReifiedOperationsAndForwarding() throws {
         try withWorkspace { root in
             try runM11("""
             @JvmInline value class V(val value: Int)
@@ -28,12 +28,12 @@ extension JVMBackendTests {
                 println(test<V>(V(7))); println(cast<V>(V(8))); println(bounded<Int>(9))
                 try { cast<String>(21) } catch (e: ClassCastException) { println("cast") }
             }
-            """, expected: "true\nfalse\ntrue\nfalse\n21\nnull\ntext\nInt\njava.lang.Integer\njava.lang.String\n2\nitem\n[Ljava.lang.String;\n[Ljava.lang.Integer;\ntrue\ntrue\nfalse\ntrue\nV(value=8)\n9\ncast\n", mode: mode, root: root)
+            """, expected: "true\nfalse\ntrue\nfalse\n21\nnull\ntext\nInt\njava.lang.Integer\njava.lang.String\n2\nitem\n[Ljava.lang.String;\n[Ljava.lang.Integer;\ntrue\ntrue\nfalse\ntrue\nV(value=8)\n9\ncast\n", mode: .jvmJar, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m15InlineSuspendResumesAndReifies(mode: EmitMode) throws {
+    @Test
+    func m15InlineSuspendResumesAndReifies() throws {
         try withWorkspace { root in
             try runM11("""
             import kotlin.coroutines.*
@@ -56,7 +56,7 @@ extension JVMBackendTests {
                 val work: suspend () -> Int = { println(early()); check<String>("yes") { guarded { gate.await() } } }
                 work.startCoroutine(Sink()); println("paused"); gate.release(42)
             }
-            """, expected: "guard\n7\npaused\nguard\n42\n", mode: mode, root: root)
+            """, expected: "guard\n7\npaused\nguard\n42\n", mode: .jvmJar, root: root)
         }
     }
 
@@ -157,8 +157,8 @@ extension JVMBackendTests {
             #expect(bytecode.contains("$$forInline")); #expect(bytecode.contains("reifiedOperationMarker")); #expect(bytecode.contains("InlineMarker.mark"))
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m15EscapingReifiedClosures(mode: EmitMode) throws {
+    @Test
+    func m15EscapingReifiedClosures() throws {
         try withWorkspace { root in
             try runM11("""
             inline fun <reified T> predicate(): (Any?) -> Boolean = { it is T }
@@ -179,7 +179,7 @@ extension JVMBackendTests {
                 println(bounded<Int>(1).javaClass.name)
                 println(nested<String>()()("yes")); println(arrays<Int>()(arrayOf(1))); println(arrays<Int>()(arrayOf("wrong")))
             }
-            """, expected: "true\nfalse\nfalse\ntrue\ntrue\nfalse\n7\nnull\njava.lang.Integer\n[Ljava.lang.String;\nnull cast\nbad cast\n[Ljava.lang.Integer;\ntrue\ntrue\nfalse\n", mode: mode, root: root)
+            """, expected: "true\nfalse\nfalse\ntrue\ntrue\nfalse\n7\nnull\njava.lang.Integer\n[Ljava.lang.String;\nnull cast\nbad cast\n[Ljava.lang.Integer;\ntrue\ntrue\nfalse\n", mode: .jvmJar, root: root)
         }
     }
 

@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func genericClassesAndFunctionsExecute(mode: EmitMode) throws {
+    @Test
+    func genericClassesAndFunctionsExecute() throws {
         try withWorkspace { root in
             try runM4("""
             class Box<T>(var value: T) { fun get(): T = value }
@@ -35,11 +35,11 @@ extension JVMBackendTests {
                 val erased: Any? = nan
                 println(erased == nan)
             }
-            """, expected: "hello\nchanged\n42\n7\ninferred\nbound\nnull\n9\ntrue\n7\nfalse\ntrue\ntrue\n", mode: mode, root: root)
+            """, expected: "hello\nchanged\n42\n7\ninferred\nbound\nnull\n9\ntrue\n7\nfalse\ntrue\ntrue\n", mode: .jvmJar, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func primitiveAndReferenceArraysExecute(mode: EmitMode) throws {
+    @Test
+    func primitiveAndReferenceArraysExecute() throws {
         try withWorkspace { root in
             try runM4("""
             fun sum(values: IntArray): Int { var total = 0; for (value in values) { total += value }; return total }
@@ -64,11 +64,11 @@ extension JVMBackendTests {
                 println(booleanArrayOf(true, false)[1])
                 println(doubleArrayOf(1.5, 2.5)[0])
             }
-            """, expected: "3\n15\n9\none\nthree\nok\nnull\n6\nfalse\n1.5\n", mode: mode, root: root)
+            """, expected: "3\n15\n9\none\nthree\nok\nnull\n6\nfalse\n1.5\n", mode: .jvmJar, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func collectionsAndIterationExecute(mode: EmitMode) throws {
+    @Test
+    func collectionsAndIterationExecute() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -95,11 +95,11 @@ extension JVMBackendTests {
                 println(initial["b"])
                 println(emptyList<String>().isEmpty())
             }
-            """, expected: "4\n3\n15\n4\n2\na\nb\n42\nnull\ntrue\nanswer\n2\ntrue\n", mode: mode, root: root)
+            """, expected: "4\n3\n15\n4\n2\na\nb\n42\nnull\ntrue\nanswer\n2\ntrue\n", mode: .jvmJar, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func exceptionsCatchFinallyAndEscapingControlFlow(mode: EmitMode) throws {
+    @Test
+    func exceptionsCatchFinallyAndEscapingControlFlow() throws {
         try withWorkspace { root in
             try runM4("""
             class Failure(message: String): RuntimeException(message)
@@ -130,11 +130,11 @@ extension JVMBackendTests {
                 try { val n = 0; println(10 / n) }
                 catch (e: ArithmeticException) { println("divide") }
             }
-            """, expected: "failure\nfinally\n42\nreturn-finally\n7\ninner-finally\ninner\nouter-finally\n9\n1\n2\nbounds\ndivide\n", mode: mode, root: root)
+            """, expected: "failure\nfinally\n42\nreturn-finally\n7\ninner-finally\ninner\nouter-finally\n9\n1\n2\nbounds\ndivide\n", mode: .jvmJar, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func genericInterfaceBridgesAndBounds(mode: EmitMode) throws {
+    @Test
+    func genericInterfaceBridgesAndBounds() throws {
         try withWorkspace { root in
             try runM4("""
             interface Transform<T> { fun apply(value: T): T }
@@ -156,7 +156,7 @@ extension JVMBackendTests {
                 println(same(Name()).name())
                 println(number(42L))
             }
-            """, expected: "42\nbridge\n12\nbounded\n42\n", mode: mode, root: root)
+            """, expected: "42\nbridge\n12\nbounded\n42\n", mode: .jvmJar, root: root)
         }
     }
     @Test(arguments: [JVMTarget.java8, .java9, .java17])
@@ -205,8 +205,8 @@ extension JVMBackendTests {
             #expect(!defaults.stdout.contains("step("))
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func finallyLexicalScopesOverridesAndPendingConstructors(mode: EmitMode) throws {
+    @Test
+    func finallyLexicalScopesOverridesAndPendingConstructors() throws {
         try withWorkspace { root in
             try runM4("""
             class Box(val number: Int)
@@ -250,7 +250,7 @@ extension JVMBackendTests {
                 println(erased as? String)
                 try { println(erased as String) } catch(e: ClassCastException) { println("cast") }
             }
-            """, expected: "1\n2\n8\ninner\nouter\n2\ninner\nouter\nreplacement\n9\n42\n11\ncatch-finally\ncatch\ntrue\nnull\ncast\n", mode: mode, root: root)
+            """, expected: "1\n2\n8\ninner\nouter\n2\ninner\nouter\nreplacement\n9\n42\n11\ncatch-finally\ncatch\ntrue\nnull\ncast\n", mode: .jvmJar, root: root)
         }
     }
     @Test

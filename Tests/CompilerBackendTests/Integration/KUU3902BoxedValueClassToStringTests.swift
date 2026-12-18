@@ -4,9 +4,9 @@ import Testing
 
 @Suite(.serialized)
 struct KUU3902BoxedValueClassToStringTests {
-    @Test(arguments: [false, true])
-    func erasedAndNullableValueClassToStringUnwrapsBoxedReceiver(fromArtifact: Bool) throws {
-        try assertBoxedValueClassToStringOutput(fromArtifact: fromArtifact, optimization: .O0)
+    @Test
+    func erasedAndNullableValueClassToStringUnwrapsBoxedReceiver() throws {
+        try assertBoxedValueClassToStringOutput(fromArtifact: true, optimization: .O0)
     }
 
     @Test

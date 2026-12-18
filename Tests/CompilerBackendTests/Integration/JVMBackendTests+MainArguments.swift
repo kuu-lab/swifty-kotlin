@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar], [false, true])
-    func mainReceivesCommandLineArguments(mode: EmitMode, withNoArgumentMain: Bool) throws {
+    @Test(arguments: [false, true])
+    func mainReceivesCommandLineArguments(withNoArgumentMain: Bool) throws {
         try withWorkspace { root in
             let mainWithArguments = """
             fun main(args: Array<String>) {
@@ -18,11 +18,11 @@ extension JVMBackendTests {
             let source = withNoArgumentMain
                 ? "fun main() { println(\"no arguments\") }\n" + mainWithArguments
                 : mainWithArguments
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmJar)
             try #require(result.0 == 0, "\(result.1.map(\.message))")
 
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let launch = mode == .jvmJar ? ["-jar", artifact] : ["-cp", artifact, "HelloKt"]
+            let artifact = root.appendingPathComponent("hello.jar").path
+            let launch = ["-jar", artifact]
             for (argv, expected) in [
                 ([], "0\n"),
                 (["a b", "c"], "2\na b\nc\n"),

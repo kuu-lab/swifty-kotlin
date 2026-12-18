@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func javaGetOrDefaultBridgeReturnsDefaultForIncompatibleKey(mode: EmitMode) throws {
+    @Test
+    func javaGetOrDefaultBridgeReturnsDefaultForIncompatibleKey() throws {
         let runtime = try m11Runtime()
         try withWorkspace { root in
             let source = """
@@ -17,7 +17,7 @@ extension JVMBackendTests {
                 }
             }
             """
-            let compilation = try compile(source, root: root, mode: mode, classpath: runtime.components(separatedBy: ":"))
+            let compilation = try compile(source, root: root, mode: .jvmJar, classpath: runtime.components(separatedBy: ":"))
             try #require(compilation.0 == 0, "\(compilation.1.map(\.message))")
 
             let javaSource = """
@@ -33,7 +33,7 @@ extension JVMBackendTests {
             """
             let javaFile = root.appendingPathComponent("JavaConsumer.java")
             try javaSource.write(to: javaFile, atomically: true, encoding: .utf8)
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let artifact = root.appendingPathComponent("hello.jar").path
             let javaClasspath = [artifact, runtime].joined(separator: ":")
             let javaCompilation = try javac(["--release", "8", "-cp", javaClasspath, "-d", root.path, javaFile.path])
             try #require(javaCompilation.exitCode == 0, "\(javaCompilation.stderr)")

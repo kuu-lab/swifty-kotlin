@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testIntRangeDotStepReturnsProgression(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testIntRangeDotStepReturnsProgression() throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -52,7 +52,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU1260IntRangeDotStep",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

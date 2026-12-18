@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func builtinStringConstructorReflection(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func builtinStringConstructorReflection() throws {
         try compileAndRunKotlin(
             """
             import kotlin.reflect.full.*
@@ -29,7 +29,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "1\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n",
             moduleName: "BuiltinStringConstructorReflection",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

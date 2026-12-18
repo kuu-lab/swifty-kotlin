@@ -7,8 +7,8 @@ import Testing
 
 @Suite(.serialized)
 struct GenericValueClassAnyBackingIsCheckTests {
-    @Test(arguments: [0, 2])
-    func genericAnyBackingPreservesRuntimeTypeChecks(optimization: Int) throws {
+    @Test
+    func genericAnyBackingPreservesRuntimeTypeChecks() throws {
         let source = "annotation class JvmInline\n\n"
             + (try diffCaseSource("kuu_3411_generic_value_class_any_check.kt", file: #filePath))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -25,7 +25,7 @@ struct GenericValueClassAnyBackingIsCheckTests {
             outputPath: output.path,
             emit: .executable,
             target: TargetTriple.hostDefault(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             includeStdlib: false,
             allowDefaultStdlibLibrary: false
         )

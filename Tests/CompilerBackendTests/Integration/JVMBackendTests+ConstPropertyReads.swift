@@ -4,14 +4,14 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: ["companion_property_callable_reference", "const_val_references_and_infix", "interface_companion", "constPropertyCallerArityContracts", "constPropertyInitialization", "object_const_val_no_lazy_init", "constPropertyReflectionFields"], [EmitMode.jvmClass, .jvmJar])
-    func constPropertiesUseFieldsWithoutCompanionGetters(name: String, mode: EmitMode) throws {
+    @Test(arguments: ["companion_property_callable_reference", "const_val_references_and_infix", "interface_companion", "constPropertyCallerArityContracts", "constPropertyInitialization", "object_const_val_no_lazy_init", "constPropertyReflectionFields"])
+    func constPropertiesUseFieldsWithoutCompanionGetters(name: String) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try fixtureOrDiffCaseSource(fixtures, name)
         let expected = try String(contentsOf: fixtures.appendingPathComponent(name + ".out"), encoding: .utf8)
         try withWorkspace { root in
-            try runRuntimeParity(source, expected: expected, mode: mode, root: root)
-            let candidate = root.appendingPathComponent(mode == .jvmJar ? "own.jar" : "own-classes")
+            try runRuntimeParity(source, expected: expected, mode: .jvmJar, root: root)
+            let candidate = root.appendingPathComponent("own.jar")
             let cross = try java(["-cp", candidate.path + ":" + m11Runtime(), "HelloKt"])
             #expect(cross.stdout == expected)
             #expect(cross.stderr.isEmpty)

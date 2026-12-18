@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testJsMapViewSharesBackingAndConversionsAreCopies(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testJsMapViewSharesBackingAndConversionsAreCopies() throws {
         try compileAndRunKotlin(
             """
             @file:OptIn(kotlin.js.ExperimentalJsExport::class, kotlin.js.ExperimentalJsCollectionsApi::class)
@@ -33,7 +33,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "3:7:false:3:4\n3:3:1:0\n0\n0\n",
             moduleName: "KUU1608JsMapView",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

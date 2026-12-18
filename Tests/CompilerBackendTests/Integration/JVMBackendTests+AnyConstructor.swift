@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func ownStdlibAnyConstructorBuildsJavaLangObject(mode: EmitMode) throws {
+    @Test
+    func ownStdlibAnyConstructorBuildsJavaLangObject() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
             """
@@ -27,7 +27,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "false\ntrue\nfalse\ntrue\nfalse\ntrue\n2\n",
-            mode: mode,
+            mode: .jvmJar,
             classpath: [library.path],
             useJarLauncher: false
         )

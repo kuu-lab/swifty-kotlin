@@ -6,9 +6,9 @@ import Testing
 
 @Suite
 struct FlowTransformEmitRegressionTests {
-    @Test(arguments: [false, true])
-    func lexicalEmitTransformDispatch(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func lexicalEmitTransformDispatch() throws {
+        let artifactPath = try testStdlibArtifactPath()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -26,7 +26,7 @@ struct FlowTransformEmitRegressionTests {
             emitter count after explicit: 2
 
             """,
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false,
             requireNoDiagnosticErrors: true

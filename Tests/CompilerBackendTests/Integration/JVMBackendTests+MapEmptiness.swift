@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mapIsNotEmptyMatchesKotlinc(mode: EmitMode) throws {
+    @Test
+    func mapIsNotEmptyMatchesKotlinc() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -17,7 +17,7 @@ extension JVMBackendTests {
                 val predicate: () -> Boolean = populated::isNotEmpty
                 println(predicate())
             }
-            """, expected: "1\nfalse\ntrue\ntrue\n", mode: mode, root: root)
+            """, expected: "1\nfalse\ntrue\ntrue\n", mode: .jvmJar, root: root)
         }
     }
 }

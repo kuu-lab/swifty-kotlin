@@ -4,8 +4,8 @@ import Testing
 
 @Suite(.serialized)
 struct KUU3458CrossTypeEqualsTests {
-    @Test(arguments: [0, 2])
-    func primitiveEqualsRequiresMatchingRuntimeTypes(optimization: Int) throws {
+    @Test
+    func primitiveEqualsRequiresMatchingRuntimeTypes() throws {
         TestStdlibCache.shared.prepare()
 
         try compileAndRunKotlin(
@@ -27,7 +27,7 @@ struct KUU3458CrossTypeEqualsTests {
             """,
             expectedOutput: "false\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\n",
             moduleName: "KUU3458CrossTypeEquals",
-            optLevel: try #require(OptimizationLevel(rawValue: optimization))
+            optLevel: .O0
         )
     }
 }

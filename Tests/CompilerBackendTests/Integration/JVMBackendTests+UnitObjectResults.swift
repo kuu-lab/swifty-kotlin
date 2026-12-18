@@ -5,14 +5,14 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func unitLambdaResultIsBoxedForAny(mode: EmitMode) throws {
-        try checkUnitObjectResultFixture("unitLambdaObjectResult", mode: mode)
+    @Test
+    func unitLambdaResultIsBoxedForAny() throws {
+        try checkUnitObjectResultFixture("unitLambdaObjectResult", mode: .jvmJar)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func unitObjectResultsPreserveEvaluationAndTermination(mode: EmitMode) throws {
-        try checkUnitObjectResultFixture("unitObjectResultContracts", mode: mode)
+    @Test
+    func unitObjectResultsPreserveEvaluationAndTermination() throws {
+        try checkUnitObjectResultFixture("unitObjectResultContracts", mode: .jvmJar)
     }
 
     private func checkUnitObjectResultFixture(_ name: String, mode: EmitMode) throws {

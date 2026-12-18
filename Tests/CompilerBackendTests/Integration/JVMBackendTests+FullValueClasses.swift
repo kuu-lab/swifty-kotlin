@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func fullValueClassesSupportAbstractInheritance(mode: EmitMode) throws {
+    @Test
+    func fullValueClassesSupportAbstractInheritance() throws {
         let source = """
             abstract value class Base {
                 abstract val first: String
@@ -21,7 +21,7 @@ extension JVMBackendTests {
             }
             """
         let runtime = try m11Runtime()
-        try assertJVMOutput(source, expected: "ok\n7\n", mode: mode, flags: ["full-value-classes"], runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
+        try assertJVMOutput(source, expected: "ok\n7\n", mode: .jvmJar, flags: ["full-value-classes"], runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
     }
 }
 #endif

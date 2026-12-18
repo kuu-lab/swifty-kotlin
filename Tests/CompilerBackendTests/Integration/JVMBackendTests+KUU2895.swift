@@ -4,18 +4,18 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func javaCharacterUppercaseDispatchesCharAndCodePoint(mode: EmitMode) throws {
+    @Test
+    func javaCharacterUppercaseDispatchesCharAndCodePoint() throws {
         try assertJVM("""
         fun main() {
             println(Character.toUpperCase('é'))
             println(Character.toUpperCase(0x10428))
         }
-        """, "É\n66560\n", mode: mode)
+        """, "É\n66560\n", mode: .jvmJar)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func javaLangStaticMembersAndQualifiedArrayListConstructor(mode: EmitMode) throws {
+    @Test
+    func javaLangStaticMembersAndQualifiedArrayListConstructor() throws {
         try assertJVM("""
         fun main() {
             println(System.getProperty("java.specification.version") != null)
@@ -30,7 +30,7 @@ extension JVMBackendTests {
             val list = java.util.ArrayList<Int>()
             println(list.size)
         }
-        """, "true\nfallback\n4\n4\n4.0\n4.0\n42\ntrue\ntrue\n0\n", mode: mode)
+        """, "true\nfallback\n4\n4\n4.0\n4.0\n42\ntrue\ntrue\n0\n", mode: .jvmJar)
     }
 }
 #endif

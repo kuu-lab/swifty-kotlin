@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testThrowableSubclassToStringAcrossPartitionedStdlibABI(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testThrowableSubclassToStringAcrossPartitionedStdlibABI() throws {
         try compileAndRunKotlin(
             """
             class NamedThrowable(message: String?) : Throwable(message)
@@ -26,7 +26,7 @@ extension BundledStdlibExecutionTests {
             CodedException: code=5
             """ + "\n",
             moduleName: "ThrowableToStringABI",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

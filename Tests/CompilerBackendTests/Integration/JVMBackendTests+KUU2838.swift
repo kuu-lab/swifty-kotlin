@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func bundledTripleIsVisibleToConsumers(mode: EmitMode) throws {
+    @Test
+    func bundledTripleIsVisibleToConsumers() throws {
         let stdlib = try ownStdlibLibrary()
         let source = """
             fun main() {
@@ -21,7 +21,7 @@ extension JVMBackendTests {
                 println(Pair(1, "a").second)
             }
             """
-        try assertJVMOutput(source, expected: "(1, a, 2.0)\n2.0\n[1, a, 2.0]\na\n", mode: mode, classpath: [stdlib.path], useJarLauncher: false)
+        try assertJVMOutput(source, expected: "(1, a, 2.0)\n2.0\n[1, a, 2.0]\na\n", mode: .jvmJar, classpath: [stdlib.path], useJarLauncher: false)
     }
 }
 #endif

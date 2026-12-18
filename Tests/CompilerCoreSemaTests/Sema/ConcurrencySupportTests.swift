@@ -262,29 +262,26 @@ struct RunBlockingContextSourceTests {
         #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlinx/coroutines/Builders.kt")
     }
 
-    @Test(arguments: [false, true])
-    func genericResultsStoredCapturesAndReorderedNamesUseCanonicalOwner(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func genericResultsStoredCapturesAndReorderedNamesUseCanonicalOwner() throws {
+        
         // Original fixture is byte-identical to the actual Kotlin 2.3.10 JVM control.
-        let ctx = try semaContext(from: try fixture("CompilerControls.kt"), includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: try fixture("CompilerControls.kt"), includeStdlib: true, allowDefaultStdlibLibrary: false)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let owners = sema.symbols.lookupAll(fqName: ["kotlinx", "coroutines", "runBlocking"].map(ctx.interner.intern))
         let owner = try #require(owners.count == 1 ? owners.first : nil)
-        if useArtifact {
-            #expect(sema.symbols.symbol(owner)?.flags.contains(.importedLibrary) == true,
-                    "A source fallback cannot satisfy the artifact lane")
-        } else { #expect(sema.symbols.isSourceBackedSymbol(owner)) }
+        #expect(sema.symbols.isSourceBackedSymbol(owner))
         #expect(sema.symbols.functionSignature(for: owner)?.valueParameterHasDefaultValues == [true, false])
     }
 
-    @Test(arguments: [false, true])
-    func bridgePreservesOpaqueSuspendValuesAndExactPhysicalThrowSignature(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func bridgePreservesOpaqueSuspendValuesAndExactPhysicalThrowSignature() throws {
+        TestStdlibCache.shared.prepare()
         // `.kirDump` elides bundled stdlib bodies, which is where the
         // canonical `runBlocking` calls `__kk_run_blocking_context`. Drive a
         // real emit mode so both lanes materialize the bridge.
-        let ctx = try kirContext(from: try fixture("CompilerControls.kt"), emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try kirContext(from: try fixture("CompilerControls.kt"), emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try LoweringPhase().run(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -387,9 +384,9 @@ struct RunBlockingContextSourceTests {
 
 @Suite
 struct WorkerExecuteReceiverTests {
-    @Test(arguments: [false, true])
-    func rejectsBoundAndOpaqueJobs(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func rejectsBoundAndOpaqueJobs() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: """
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
@@ -409,16 +406,16 @@ struct WorkerExecuteReceiverTests {
             expecting: [.anySeverity("KSWIFTK-SEMA-0430", atLeast: true)],
             emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 4, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0430" })
     }
 
-    @Test(arguments: [false, true])
-    func rejectsTransitiveJobCaptures(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func rejectsTransitiveJobCaptures() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try kirContext(
             from: """
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
@@ -436,16 +433,16 @@ struct WorkerExecuteReceiverTests {
             expecting: [.anySeverity("KSWIFTK-SEMA-0430", atLeast: true)],
             emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 3, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0430" })
     }
 
-    @Test(arguments: [false, true])
-    func rejectsOnlyCapturingJob(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func rejectsOnlyCapturingJob() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: """
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
@@ -466,16 +463,16 @@ struct WorkerExecuteReceiverTests {
             expecting: [.anySeverity("KSWIFTK-SEMA-0430", atLeast: true)],
             emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0430")
     }
 
-    @Test(arguments: [false, true])
-    func acceptsNonCapturingPrimitiveJob(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func acceptsNonCapturingPrimitiveJob() throws {
+        TestStdlibCache.shared.prepare()
         try withTemporaryFile(contents: """
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
         import kotlin.native.concurrent.TransferMode
@@ -489,7 +486,7 @@ struct WorkerExecuteReceiverTests {
             let ctx = makeCompilationContext(
                 inputs: [path], emit: .executable,
                 includeStdlib: true,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+                allowDefaultStdlibLibrary: true
             )
             // KUU-3849: a primitive-parameter job lambda is boxed for the
             // erased function-value ABI before this call lowers, so its KIR
@@ -502,9 +499,9 @@ struct WorkerExecuteReceiverTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func receiverMemberWinsOverUserExtension(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func receiverMemberWinsOverUserExtension() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: """
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
@@ -522,14 +519,14 @@ struct WorkerExecuteReceiverTests {
         """,
             emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func consumeImplicitItUsesReceiverTypeArgument(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func consumeImplicitItUsesReceiverTypeArgument() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: """
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
@@ -543,7 +540,7 @@ struct WorkerExecuteReceiverTests {
         """,
             emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }

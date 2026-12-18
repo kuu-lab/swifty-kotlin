@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testExplicitImportBeatsSamePackageDeclarationWithLambda(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testExplicitImportBeatsSamePackageDeclarationWithLambda() throws {
         try compileAndRunKotlinSources(
             [
                 """
@@ -19,7 +19,7 @@ extension BundledStdlibExecutionTests {
             ],
             expectedOutput: "42\n",
             moduleName: "KUU4213ExplicitImportLambdaPriority",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

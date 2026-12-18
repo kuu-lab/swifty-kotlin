@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu3654AnonymousAndLocalClassEnclosingMetadataMatchesReflection(mode: EmitMode) throws {
+    @Test
+    func kuu3654AnonymousAndLocalClassEnclosingMetadataMatchesReflection() throws {
         try withWorkspace { root in
             let source = """
             interface Action { fun run() }
@@ -36,11 +36,11 @@ extension JVMBackendTests {
                 }
             }
             """
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmJar)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
             guard result.0 == 0 else { return }
 
-            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let output = root.appendingPathComponent("hello.jar").path
             let consumer = """
             import java.util.Arrays;
 

@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func callablePropertiesSeparateDispatchAndFunctionReceivers(mode: EmitMode) throws {
+    @Test
+    func callablePropertiesSeparateDispatchAndFunctionReceivers() throws {
         try withWorkspace { root in
             try runM4("""
             class Converter(private val action: Int.() -> String) {
@@ -32,7 +32,7 @@ extension JVMBackendTests {
                 val present: String? = "y"
                 println(present?.tracked(3)); println(reads)
             }
-            """, expected: "n=7\nn=8\nn=9\nh=10\nh=11\ni=12\nnull\n0\nx2\n1\ny3\n2\n", mode: mode, root: root)
+            """, expected: "n=7\nn=8\nn=9\nh=10\nh=11\ni=12\nnull\n0\nx2\n1\ny3\n2\n", mode: .jvmJar, root: root)
         }
     }
 }

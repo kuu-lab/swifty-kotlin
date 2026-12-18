@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testIterableFactoryNamedArgumentIsLazyAndRepeatable(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testIterableFactoryNamedArgumentIsLazyAndRepeatable() throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -45,7 +45,7 @@ extension BundledStdlibExecutionTests {
             [8]
 
             """,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

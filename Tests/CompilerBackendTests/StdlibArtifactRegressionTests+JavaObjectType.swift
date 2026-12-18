@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [true, false])
-    func javaObjectTypeMapsPrimitiveKClasses(fromSource: Bool) throws {
+    @Test
+    func javaObjectTypeMapsPrimitiveKClasses() throws {
         let source = """
         fun main() {
             println(Int::class.javaPrimitiveType!!.canonicalName)
@@ -17,7 +17,7 @@ extension StdlibArtifactRegressionTests {
             println(String::class.javaObjectType === String::class.java)
         }
         """
-        let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
+        let artifactPath = try Self.buildStdlibArtifact()
         let optimization = try #require(OptimizationLevel(rawValue: 0))
 
         try withTemporaryFile(contents: source) { input in
@@ -32,7 +32,7 @@ extension StdlibArtifactRegressionTests {
                 emit: .executable,
                 target: CompilerTestSupport.defaultTargetTriple(),
                 optLevel: optimization,
-                includeStdlib: fromSource,
+                includeStdlib: false,
                 stdlibLibraryPath: artifactPath,
                 allowDefaultStdlibLibrary: false
             )

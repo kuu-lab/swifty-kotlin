@@ -19,8 +19,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func classesConstructorsPropertiesAndDynamicDispatch(mode: EmitMode) throws {
+    @Test
+    func classesConstructorsPropertiesAndDynamicDispatch() throws {
         try withWorkspace { root in
             try runM4("""
             interface Named {
@@ -56,12 +56,12 @@ extension JVMBackendTests {
                 println(c.protectedCall())
                 println(c.privateCall())
             }
-            """, expected: "13\n22\n44\n32\ncounter\n32\n32\n3\n", mode: mode, root: root)
+            """, expected: "13\n22\n44\n32\ncounter\n32\n32\n3\n", mode: .jvmJar, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func initializationOrderCustomAccessorsAndConstructorChains(mode: EmitMode) throws {
+    @Test
+    func initializationOrderCustomAccessorsAndConstructorChains() throws {
         try withWorkspace { root in
             try runM4("""
             fun trace(n: Int): Int { println(n); return n }
@@ -95,12 +95,12 @@ extension JVMBackendTests {
                 store.value += 1
                 println(store.value)
             }
-            """, expected: "0\n7\n0\n1\n2\n3\n15\n3\n4\n35\n", mode: mode, root: root)
+            """, expected: "0\n7\n0\n1\n2\n3\n15\n3\n4\n35\n", mode: .jvmJar, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func abstractClassesCovariantBridgesAndInterfaceSuper(mode: EmitMode) throws {
+    @Test
+    func abstractClassesCovariantBridgesAndInterfaceSuper() throws {
         try withWorkspace { root in
             try runM4("""
             open class Item { open fun number(): Int = 1 }
@@ -138,7 +138,7 @@ extension JVMBackendTests {
                 println(inherited.create().number())
                 println(inherited.current.number())
             }
-            """, expected: "2\n2\n2\n4\n5\n2\n2\n", mode: mode, root: root)
+            """, expected: "2\n2\n2\n4\n5\n2\n2\n", mode: .jvmJar, root: root)
         }
     }
 

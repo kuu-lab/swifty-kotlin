@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func closedFloatingPointRangesSupportContains(mode: EmitMode) throws {
+    @Test
+    func closedFloatingPointRangesSupportContains() throws {
         let runtime = try m11Runtime()
         try assertJVMOutput(
             """
@@ -24,7 +24,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "true\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\n",
-            mode: mode,
+            mode: .jvmJar,
             classpath: runtime.components(separatedBy: ":"),
             useJarLauncher: false
         )

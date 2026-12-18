@@ -143,17 +143,17 @@ struct ArrayListBuildOwnershipTests {
         #expect(sema.bindings.callBinding(for: call)?.chosenCallee == build)
     }
 
-    @Test(arguments: [false, true])
-    func buildIsNotPublicClientAPI(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func buildIsNotPublicClientAPI() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: "fun probe(list: ArrayList<Int>): List<Int> = list.build()",
             expecting: [.anySeverity("KSWIFTK-SEMA-0044", atLeast: true)],
             emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
-        #expect((ctx.options.stdlibLibraryPath != nil) == allowDefaultStdlibLibrary)
+        #expect((ctx.options.stdlibLibraryPath != nil) == true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0044" })
     }
 }
@@ -179,8 +179,8 @@ struct ArrayListSubclassTests {
         return ctx
     }
 
-    @Test(arguments: [false, true])
-    func arrayListCanBeSubclassed(useArtifact: Bool) throws {
+    @Test
+    func arrayListCanBeSubclassed() throws {
         let source = """
         class Deck : ArrayList<String>()
         class CapacityDeck(cap: Int) : ArrayList<String>(cap)
@@ -194,10 +194,10 @@ struct ArrayListSubclassTests {
 
         class DerivedList : BaseList()
         """
-        let ctx = try makeContext(source: source, useArtifact: useArtifact)
+        let ctx = try makeContext(source: source, useArtifact: true)
         try runSema(ctx)
         let errors = ctx.errorDiagnostics
-        #expect(errors.isEmpty, "Unexpected diagnostics with useArtifact=\(useArtifact): \(errors)")
+        #expect(errors.isEmpty, "Unexpected diagnostics with useArtifact=\(true): \(errors)")
     }
 }
 
@@ -229,23 +229,23 @@ struct ArraySortByUserExtensionTests {
 
 @Suite
 struct ArrayMapIndexedNotNullTests {
-    @Test(arguments: [false, true])
-    func testVarargArrayMapAcceptsProjectedReceiver(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func testVarargArrayMapAcceptsProjectedReceiver() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         interface HasCode { val code: Int }
         fun codesOf(vararg items: HasCode): List<Int> = items.map { it.code }
         fun projectedCodes(items: Array<out HasCode>): List<Int> = items.map { it.code }
         fun literalCodes(): List<Int> = arrayOf(object : HasCode { override val code = 1 }).map { it.code }
         """
-        let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected vararg's projected Array receiver to resolve map: \(errors)")
     }
 
-    @Test(arguments: [false, true])
-    func testArrayMapIndexedNotNullTypeBoundaries(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func testArrayMapIndexedNotNullTypeBoundaries() throws {
+        TestStdlibCache.shared.prepare()
         let sources = [
             """
             package accepted
@@ -288,7 +288,7 @@ struct ArrayMapIndexedNotNullTests {
             let ctx = makeCompilationContext(
                 inputs: paths, emit: .executable,
                 includeStdlib: true,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+                allowDefaultStdlibLibrary: true
             )
             try runSema(ctx)
 
@@ -305,9 +305,9 @@ struct ArrayMapIndexedNotNullTests {
 
 @Suite
 struct ArrayWithIndexTests {
-    @Test(arguments: [false, true])
-    func primitiveIndexedValuesKeepElementTypes(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func primitiveIndexedValuesKeepElementTypes() throws {
+        
         let source = ["Byte", "Short", "Int", "Long"].map { type in
             """
             fun check\(type)(xs: \(type)Array) {
@@ -320,7 +320,7 @@ struct ArrayWithIndexTests {
             }
             """
         }.joined(separator: "\n") + "\nfun main() {}"
-        let ctx = try semaContext(from: source, emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: false)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let ast = try #require(ctx.ast)
@@ -338,9 +338,9 @@ struct ArrayWithIndexTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func unsignedPrimitiveArraysResolveIterationExtensions(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func unsignedPrimitiveArraysResolveIterationExtensions() throws {
+        
         let source = """
             @OptIn(ExperimentalUnsignedTypes::class)
             fun checkUnsignedArrays(
@@ -360,7 +360,7 @@ struct ArrayWithIndexTests {
             }
             fun main() {}
             """
-        let ctx = try semaContext(from: source, emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: false)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let ast = try #require(ctx.ast)

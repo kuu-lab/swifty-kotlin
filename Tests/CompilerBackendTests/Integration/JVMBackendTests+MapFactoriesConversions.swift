@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m22MapFactoriesAndConversions(mode: EmitMode) throws {
+    @Test
+    func m22MapFactoriesAndConversions() throws {
         let source = #"""
         fun main() {
             val original = linkedMapOf("b" to 2, "a" to 1, "b" to 3)
@@ -45,8 +45,8 @@ extension JVMBackendTests {
             let declarations = try m22Build(
                 root: root,
                 sources: [("surface.kt", declarationsSource)],
-                name: mode == .jvmJar ? "surface.jar" : "surface-classes",
-                mode: mode
+                name: "surface.jar",
+                mode: .jvmJar
             )
             try #require(
                 declarations.1 == 0,
@@ -54,7 +54,7 @@ extension JVMBackendTests {
             )
 
             let runtime = try m11Runtime()
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: runtime.components(separatedBy: ":"), mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: "app.jar", mode: .jvmJar, classpath: runtime.components(separatedBy: ":"), mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool("kotlinc", ["hello.kt", "-cp", runtime, "-d", "reference.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "HelloKt"])

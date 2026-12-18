@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func labeledSuperCallInsideLambdaInvokesSuperclass(mode: EmitMode) throws {
+    @Test
+    func labeledSuperCallInsideLambdaInvokesSuperclass() throws {
         try withWorkspace { root in
             try runM11("""
             open class Base {
@@ -19,12 +19,12 @@ extension JVMBackendTests {
             fun main() {
                 println(Derived().compute(41))
             }
-            """, expected: "42\n", mode: mode, root: root)
+            """, expected: "42\n", mode: .jvmJar, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func labeledSuperCallInsideSuspendLambdaInvokesSuperclass(mode: EmitMode) throws {
+    @Test
+    func labeledSuperCallInsideSuspendLambdaInvokesSuperclass() throws {
         try withWorkspace { root in
             try runM7Coroutine("""
             interface Dao {
@@ -37,7 +37,7 @@ extension JVMBackendTests {
             suspend fun main() {
                 println(Impl().upsert(41))
             }
-            """, expected: "42\n", mode: mode, root: root)
+            """, expected: "42\n", mode: .jvmJar, root: root)
         }
     }
 

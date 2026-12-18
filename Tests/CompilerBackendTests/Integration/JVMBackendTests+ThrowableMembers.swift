@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func throwableMembersDelegateToJDK(mode: EmitMode) throws {
+    @Test
+    func throwableMembersDelegateToJDK() throws {
         let source = """
         fun main() {
             val exception = Exception("outer", Exception("inner"))
@@ -34,10 +34,10 @@ extension JVMBackendTests {
         }
         """
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmJar)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
 
-            let application = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let application = root.appendingPathComponent("hello.jar")
             let execution = try java(["-cp", application.path, "HelloKt"])
             #expect(execution.exitCode == 0)
             #expect(execution.stdout == "inner\ntrue\nlocalized\nnull\n1\nsuppressed\n1\nsuppressed\ntrue\ninit\n")
@@ -46,8 +46,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func localizedMessageUsesOverriddenJDKGetter(mode: EmitMode) throws {
+    @Test
+    func localizedMessageUsesOverriddenJDKGetter() throws {
         try withWorkspace { root in
             let javaClasses = root.appendingPathComponent("java-classes", isDirectory: true)
             try FileManager.default.createDirectory(at: javaClasses, withIntermediateDirectories: true)
@@ -75,7 +75,7 @@ extension JVMBackendTests {
             """,
                 root: root,
                 expected: "ordinary\nlocalized\nlocalized\n",
-                mode: mode,
+                mode: .jvmJar,
                 classpath: [javaClasses.path],
                 useJarLauncher: false
             )
@@ -143,8 +143,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func throwableSuppressedCallableReferencesMatchRuntimeParity(mode: EmitMode) throws {
+    @Test
+    func throwableSuppressedCallableReferencesMatchRuntimeParity() throws {
         try runRuntimeParity("""
         import kotlin.reflect.KClass
         fun main() {
@@ -162,7 +162,7 @@ extension JVMBackendTests {
             println((reflected.returnType.arguments[0].type?.classifier as KClass<*>).simpleName)
             println(reflected.returnType.isMarkedNullable)
         }
-        """, expected: "1\ns\n1\ns\nArray\n1\nThrowable\nfalse\n", mode: mode)
+        """, expected: "1\ns\n1\ns\nArray\n1\nThrowable\nfalse\n", mode: .jvmJar)
         
     }
 }

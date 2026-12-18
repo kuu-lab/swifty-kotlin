@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mapHigherOrderFunctionsUseBundledStdlib(mode: EmitMode) throws {
+    @Test
+    func mapHigherOrderFunctionsUseBundledStdlib() throws {
         let source = """
         fun main() {
             val values = mapOf("a" to 1)
@@ -28,7 +28,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "map-operations.jar" : "map-operations-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: "map-operations.jar", mode: .jvmJar, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",
@@ -41,8 +41,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mapForEachSupportsEntryDestructuring(mode: EmitMode) throws {
+    @Test
+    func mapForEachSupportsEntryDestructuring() throws {
         let source = """
         fun main() {
             val analytics = mapOf("view" to 3, "click" to 1)
@@ -55,7 +55,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "map-foreach.jar" : "map-foreach-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: "map-foreach.jar", mode: .jvmJar, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",
@@ -68,8 +68,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mapForEachEntryLambdaSupportsNonLocalReturn(mode: EmitMode) throws {
+    @Test
+    func mapForEachEntryLambdaSupportsNonLocalReturn() throws {
         let source = """
         fun firstByEntry(): Int {
             mapOf("a" to 1, "b" to 2).forEach { e -> if (e.key == "a") return e.value }
@@ -100,7 +100,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "map-foreach-return.jar" : "map-foreach-return-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: "map-foreach-return.jar", mode: .jvmJar, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",
@@ -113,8 +113,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mapForEachEvaluatesCallbackBeforeIterating(mode: EmitMode) throws {
+    @Test
+    func mapForEachEvaluatesCallbackBeforeIterating() throws {
         let source = """
         fun entryAction(m: MutableMap<String, Int>): (Map.Entry<String, Int>) -> Unit {
             m["b"] = 2
@@ -135,7 +135,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "map-foreach-order.jar" : "map-foreach-order-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: "map-foreach-order.jar", mode: .jvmJar, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",

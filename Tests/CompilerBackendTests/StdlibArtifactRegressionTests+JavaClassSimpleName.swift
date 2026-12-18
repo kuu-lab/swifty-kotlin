@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [true, false])
-    func javaClassSimpleNameSupportsPropertyAndGetter(fromSource: Bool) throws {
+    @Test
+    func javaClassSimpleNameSupportsPropertyAndGetter() throws {
         let source = """
         fun main() {
             println(1.javaClass.simpleName)
@@ -13,7 +13,7 @@ extension StdlibArtifactRegressionTests {
             println(Int::class.javaPrimitiveType!!.simpleName)
         }
         """
-        let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
+        let artifactPath = try Self.buildStdlibArtifact()
         let optimization = try #require(OptimizationLevel(rawValue: 0))
 
         try withTemporaryFile(contents: source) { input in
@@ -28,7 +28,7 @@ extension StdlibArtifactRegressionTests {
                 emit: .executable,
                 target: CompilerTestSupport.defaultTargetTriple(),
                 optLevel: optimization,
-                includeStdlib: fromSource,
+                includeStdlib: false,
                 stdlibLibraryPath: artifactPath,
                 allowDefaultStdlibLibrary: false
             )

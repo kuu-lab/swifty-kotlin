@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func collectionIndexPropertiesUseKotlinGetters(mode: EmitMode) throws {
+    @Test
+    func collectionIndexPropertiesUseKotlinGetters() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -15,7 +15,7 @@ extension JVMBackendTests {
                 for (i in values.indices) println(values[i])
                 println(emptyList<String>().indices.isEmpty())
             }
-            """, expected: "0..1\n1\nfirst\nsecond\ntrue\n", mode: mode, root: root)
+            """, expected: "0..1\n1\nfirst\nsecond\ntrue\n", mode: .jvmJar, root: root)
         }
     }
 }

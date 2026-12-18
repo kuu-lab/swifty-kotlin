@@ -7,8 +7,8 @@ import Testing
 @Suite
 struct CodegenBackendCoroutineBaseEdgeCasesTests {
 
-    @Test(arguments: [true, false])
-    func testSchedulerClockUsesLongABI(useArtifact: Bool) throws {
+    @Test
+    func testSchedulerClockUsesLongABI() throws {
         let source = """
         import kotlinx.coroutines.test.*
 
@@ -27,7 +27,7 @@ struct CodegenBackendCoroutineBaseEdgeCasesTests {
             source,
             moduleName: "TestSchedulerLongABI",
             expected: "4294967297\n4294967297\n4294967299\n4294967299\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

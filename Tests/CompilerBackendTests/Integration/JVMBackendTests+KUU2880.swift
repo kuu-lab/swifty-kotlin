@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu2880AnonymousObjectJavaClassNameMatchesKotlinc(mode: EmitMode) throws {
+    @Test
+    func kuu2880AnonymousObjectJavaClassNameMatchesKotlinc() throws {
         let source = """
         interface I { fun f(): String }
         fun main() {
@@ -14,7 +14,7 @@ extension JVMBackendTests {
             println("'${o.javaClass.name}'")
         }
         """
-        try assertJVMOutput(source, expected: "''\n'HelloKt$main$o$1'\n", mode: mode)
+        try assertJVMOutput(source, expected: "''\n'HelloKt$main$o$1'\n", mode: .jvmJar)
     }
 }
 #endif

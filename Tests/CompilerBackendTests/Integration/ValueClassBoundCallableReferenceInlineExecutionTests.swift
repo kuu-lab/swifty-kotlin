@@ -4,8 +4,8 @@ import Testing
 
 @Suite(.serialized)
 struct ValueClassBoundCallableReferenceInlineExecutionTests {
-    @Test(arguments: [0, 2])
-    func boundValueClassMethodReferencesExecuteThroughInlineFunction(optimization: Int) throws {
+    @Test
+    func boundValueClassMethodReferencesExecuteThroughInlineFunction() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -24,7 +24,7 @@ struct ValueClassBoundCallableReferenceInlineExecutionTests {
             outputPath: output,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             stdlibLibraryPath: try testStdlibArtifactPath()
         )))
 

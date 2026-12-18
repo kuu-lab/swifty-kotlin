@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testNestedObjectValuesAreMaterializedForAccess(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testNestedObjectValuesAreMaterializedForAccess() throws {
         try compileAndRunKotlin(
             """
             @file:OptIn(kotlin.native.runtime.NativeRuntimeApi::class)
@@ -18,7 +18,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "5\n7\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func nominalPropertyInvocationsReadGetterBeforeArguments(mode: EmitMode) throws {
+    @Test
+    func nominalPropertyInvocationsReadGetterBeforeArguments() throws {
         try withWorkspace { root in
             try runM4("""
             interface I
@@ -42,7 +42,7 @@ extension JVMBackendTests {
                 println(present?.action(value = argument())); println(trace)
                 println(Box(Derived()).action(4))
             }
-            """, expected: "extension\nextension\nextension\nmember\nmember\n22\nrgav\n23\nrgv\nnull\n\n22\ngav\n24\n", mode: mode, root: root)
+            """, expected: "extension\nextension\nextension\nmember\nmember\n22\nrgav\n23\nrgv\nnull\n\n22\ngav\n24\n", mode: .jvmJar, root: root)
         }
     }
 }

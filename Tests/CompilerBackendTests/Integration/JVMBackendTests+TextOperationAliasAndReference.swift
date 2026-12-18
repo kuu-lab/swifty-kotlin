@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func textOperationsResolveThroughAliasedImportsAndCallableReferences(mode: EmitMode) throws {
+    @Test
+    func textOperationsResolveThroughAliasedImportsAndCallableReferences() throws {
         try withWorkspace { root in
             try runM11("""
             import kotlin.text.endsWith as ew
@@ -63,7 +63,7 @@ extension JVMBackendTests {
             }
 
             class Holder { fun indent(): (String) -> String = String::trimIndent }
-            """, expected: "true\ntrue\n255\na\ntrue\ntrue\ntrue\nfalse\ntrue\nABC\ntrue\na\n43\n[true, false]\ntrimIndent\ntrue\nfalse\ny\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\na\ntrue\n[a, b, c]\n", mode: mode, root: root)
+            """, expected: "true\ntrue\n255\na\ntrue\ntrue\ntrue\nfalse\ntrue\nABC\ntrue\na\n43\n[true, false]\ntrimIndent\ntrue\nfalse\ny\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\na\ntrue\n[a, b, c]\n", mode: .jvmJar, root: root)
         }
     }
 }

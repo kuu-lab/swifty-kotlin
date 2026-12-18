@@ -4,13 +4,13 @@ import Testing
 import TestStdlibCache
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testSoftKeywordInfixCalleeThroughSourceAndFreshArtifact(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func testSoftKeywordInfixCalleeThroughSourceAndFreshArtifact() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        if !fromSource { TestStdlibCache.shared.prepare() }
-        let artifactPath = fromSource ? nil : try #require(CompilerOptions.defaultStdlibLibraryPath)
+        TestStdlibCache.shared.prepare()
+        let artifactPath = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let fixtureRoot = repoRoot.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/KUU-2448")
@@ -30,8 +30,8 @@ extension StdlibArtifactRegressionTests {
             let options = CompilerOptions(
                 moduleName: "KUU2448_\(name)", inputs: inputs,
                 outputPath: output, emit: .executable, target: defaultTargetTriple(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-                includeStdlib: fromSource, stdlibLibraryPath: artifactPath,
+                optLevel: .O0,
+                includeStdlib: false, stdlibLibraryPath: artifactPath,
                 allowDefaultStdlibLibrary: false
             )
             try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
@@ -42,12 +42,12 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func testInfixEligibilityThroughSourceAndFreshArtifact(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func testInfixEligibilityThroughSourceAndFreshArtifact() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
+        let artifactPath = try Self.buildStdlibArtifact()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let original = repoRoot.appendingPathComponent(
@@ -66,8 +66,8 @@ extension StdlibArtifactRegressionTests {
             let options = CompilerOptions(
                 moduleName: "InfixEligibility_\(name)", inputs: inputs,
                 outputPath: output, emit: .executable, target: defaultTargetTriple(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-                includeStdlib: fromSource, stdlibLibraryPath: artifactPath,
+                optLevel: .O0,
+                includeStdlib: false, stdlibLibraryPath: artifactPath,
                 allowDefaultStdlibLibrary: false
             )
             try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))

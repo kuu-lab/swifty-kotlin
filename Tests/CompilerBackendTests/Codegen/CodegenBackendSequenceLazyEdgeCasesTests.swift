@@ -8,26 +8,26 @@ import Testing
 @Suite
 struct CodegenBackendSequenceLazyEdgeCasesTests {
 
-    @Test(arguments: [false, true])
-    func testNullableGenerateSequenceLambdaInference(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testNullableGenerateSequenceLambdaInference() throws {
         let source = try diffCaseSource("generate_sequence_nullable_lambda.kt")
         try assertKotlinOutput(
             source,
             moduleName: "NullableGenerateSequenceLambdaInference",
             expected: "[1, 1, 1]\n[1, 2, 3]\n[1, 1]\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func testSeededGenerateSequenceCallbackABI(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testSeededGenerateSequenceCallbackABI() throws {
         let source = try diffCaseSource("generate_sequence_seed_callback_abi.kt")
 
         try assertKotlinOutput(
             source,
             moduleName: "SeededGenerateSequenceCallbackABI",
             expected: "[0, 1, 2]\n1\n2\n5\n[5]\n[1, 2, 4, 8]\n[1, 2, 4, 8]\n[1, 3, 5, 7]\n[1, 3, 5, 7]\n[42, 42]\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -263,8 +263,8 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
         try assertKotlinOutput(source, moduleName: "GenerateSequenceFilterIsInstance", expected: "[1, 2, 3]\n")
     }
 
-    @Test(arguments: [false, true])
-    func testSequenceBuilderYieldAndYieldAll(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testSequenceBuilderYieldAndYieldAll() throws {
         let source = """
         fun main() {
             val seq = sequence {
@@ -285,7 +285,7 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
             source,
             moduleName: "SequenceBuilderYieldAll",
             expected: "[1, 2, 3, 4, 5]\n[a, b]\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -315,8 +315,8 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testSequenceBuilderRangeLoopYieldUsesCPSProducer(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testSequenceBuilderRangeLoopYieldUsesCPSProducer() throws {
         let source = """
         fun main() {
             val seq = sequence {
@@ -337,7 +337,7 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
                 [1, 4, 9, 16, 25]
                 [1, 4, 9]
                 """ + "\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

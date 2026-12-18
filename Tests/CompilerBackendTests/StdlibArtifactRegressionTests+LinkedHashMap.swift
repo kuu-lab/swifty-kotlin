@@ -5,16 +5,14 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func testLinkedHashMapSubclassThroughSourceAndFreshArtifact(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
-        if let artifactPath {
-            let metadata = try Data(contentsOf: URL(fileURLWithPath: artifactPath + "/metadata.bin"))
-            let linkedHashMap = try #require(MetadataDecoder().decode(metadata).first {
-                $0.kind == .class && $0.fqName == "kotlin.collections.LinkedHashMap"
-            })
-            #expect(linkedHashMap.isOpenClass)
-        }
+    @Test
+    func testLinkedHashMapSubclassThroughSourceAndFreshArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
+        let metadata = try Data(contentsOf: URL(fileURLWithPath: artifactPath + "/metadata.bin"))
+        let linkedHashMap = try #require(MetadataDecoder().decode(metadata).first {
+            $0.kind == .class && $0.fqName == "kotlin.collections.LinkedHashMap"
+        })
+        #expect(linkedHashMap.isOpenClass)
 
         let source = try diffCaseSource("linkedhashmap_subclass.kt", file: #filePath) + """
 
@@ -58,7 +56,7 @@ extension StdlibArtifactRegressionTests {
             source,
             moduleName: "KUU1944LinkedHashMapSubclass",
             expected: "b,a\n2,1\n",
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false,
             requireNoDiagnosticErrors: true

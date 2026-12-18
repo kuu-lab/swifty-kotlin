@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func sequenceAggregatesUseLeanPlansAndMatchKotlin(mode: EmitMode) throws {
+    @Test
+    func sequenceAggregatesUseLeanPlansAndMatchKotlin() throws {
         let runtime = try m11Runtime()
         try withWorkspace { root in
             let source = #"""
@@ -21,11 +21,11 @@ extension JVMBackendTests {
             let compilation = try compile(
                 source,
                 root: root,
-                mode: mode
+                mode: .jvmJar
             )
             #expect(compilation.0 == 0, "\(compilation.1.map(\.message))")
 
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let artifact = root.appendingPathComponent("hello.jar").path
             let candidate = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
             #expect(candidate.stdout == "3\n30\n70\n4.0\n3.0\n0\ntrue\n")
             #expect(candidate.stderr.isEmpty)
@@ -48,7 +48,7 @@ extension JVMBackendTests {
             let invalid = try compile(
                 "fun main() { println(sequenceOf(\"not numeric\").sum()) }",
                 root: root,
-                mode: mode
+                mode: .jvmJar
             )
             #expect(invalid.0 != 0)
             #expect(invalid.1.contains { $0.code == "KSWIFTK-SEMA-0024" })

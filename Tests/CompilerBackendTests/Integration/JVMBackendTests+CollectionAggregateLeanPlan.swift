@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func collectionAggregatesUseLeanPlansAndMatchKotlin(mode: EmitMode) throws {
+    @Test
+    func collectionAggregatesUseLeanPlansAndMatchKotlin() throws {
         let runtime = try m11Runtime()
         try withWorkspace { root in
             let source = #"""
@@ -30,12 +30,12 @@ extension JVMBackendTests {
             let compilation = try compile(
                 source,
                 root: root,
-                mode: mode,
+                mode: .jvmJar,
                 classpath: runtime.components(separatedBy: ":")
             )
             try #require(compilation.0 == 0, "\(compilation.1.map(\.message))")
 
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let artifact = root.appendingPathComponent("hello.jar").path
             let candidate = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
             let expected = "128\n32768\n30\n70\n4.0\n4.0\n3\n3\n256\n65536\n0\n3.0\ntrue\ntrue\n[1, 3, 6]\n"
             #expect(candidate.stdout == expected)

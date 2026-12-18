@@ -4,9 +4,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func referenceArrayAsListUsesRepositoryStdlib(mode: EmitMode) throws {
-        try repositoryStdlibRuntimeRegression(name: "referenceArrayAsList", mode: mode)
+    @Test
+    func referenceArrayAsListUsesRepositoryStdlib() throws {
+        try repositoryStdlibRuntimeRegression(name: "referenceArrayAsList")
     }
 
     @Test

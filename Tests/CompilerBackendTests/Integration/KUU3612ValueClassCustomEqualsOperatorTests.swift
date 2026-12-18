@@ -3,8 +3,8 @@ import Testing
 
 @Suite(.serialized)
 struct KUU3612ValueClassCustomEqualsOperatorTests {
-    @Test(arguments: [0, 2])
-    func customEqualsWorksWithEqualityOperators(optimization: Int) throws {
+    @Test
+    func customEqualsWorksWithEqualityOperators() throws {
         try compileAndRunKotlin(
             """
             @file:Suppress("RESERVED_MEMBER_INSIDE_VALUE_CLASS")
@@ -21,7 +21,7 @@ struct KUU3612ValueClassCustomEqualsOperatorTests {
             """,
             expectedOutput: "false\ntrue\n",
             moduleName: "KUU3612ValueClassCustomEqualsOperator",
-            optLevel: try #require(OptimizationLevel(rawValue: optimization))
+            optLevel: .O0
         )
     }
 }

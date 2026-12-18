@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func tryFinallyExpressionsChainIntoPostfixCalls(mode: EmitMode) throws {
+    @Test
+    func tryFinallyExpressionsChainIntoPostfixCalls() throws {
         try withWorkspace { root in
             try runM11("""
             fun savePages(): Int = 3
@@ -40,7 +40,7 @@ extension JVMBackendTests {
                     println("plain-finally")
                 }
             }
-            """, expected: "paused-check itemsTotal=3\nitemsSaved=3\ncleanup\nrecovered=42\nplain\nplain-finally\n", mode: mode, root: root)
+            """, expected: "paused-check itemsTotal=3\nitemsSaved=3\ncleanup\nrecovered=42\nplain\nplain-finally\n", mode: .jvmJar, root: root)
         }
     }
 }

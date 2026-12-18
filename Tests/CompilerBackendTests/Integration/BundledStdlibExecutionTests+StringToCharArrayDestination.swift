@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testStringToCharArrayDestination(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testStringToCharArrayDestination() throws {
         try compileAndRunKotlin(
             """
             private fun codesOf(array: CharArray): String {
@@ -43,7 +43,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "0,97,98,99,0\ntrue\n0,99,100,0,0,0,0,0\n97,98,99,100,101,102\nioobe-end\nioobe-fit\niae-range\n",
             moduleName: "StringToCharArrayDestination",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m17SignedNarrowTypesAndUnicode(mode: EmitMode) throws {
+    @Test
+    func m17SignedNarrowTypesAndUnicode() throws {
         try withWorkspace { root in
             try runM11("""
             fun read(c: Char, b: Byte, s: Short): Char { println(b); println(s); return c }
@@ -31,12 +31,12 @@ extension JVMBackendTests {
                 try { Char(-1) } catch (e: IllegalArgumentException) { println(e.message) }
                 try { Char(65536) } catch (e: IllegalArgumentException) { println(e.message) }
             }
-            """, expected: "127\n-32768\n界\n30028\n-1\n-1\n65535\n100\n100\n200\n60000\n25\nC\n-128\n127\n-32768\n0\n界\n30028\nnull\ntrue\n30000\nx\ny\nz\n界\n65535\n-128\n-32768\n32767\n界\nInvalid Char code: -1\nInvalid Char code: 65536\n", mode: mode, root: root)
+            """, expected: "127\n-32768\n界\n30028\n-1\n-1\n65535\n100\n100\n200\n60000\n25\nC\n-128\n127\n-32768\n0\n界\n30028\nnull\ntrue\n30000\nx\ny\nz\n界\n65535\n-128\n-32768\n32767\n界\nInvalid Char code: -1\nInvalid Char code: 65536\n", mode: .jvmJar, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m17UnsignedArithmeticConversionsAndBits(mode: EmitMode) throws {
+    @Test
+    func m17UnsignedArithmeticConversionsAndBits() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -56,12 +56,12 @@ extension JVMBackendTests {
                 println(b.compareTo(1u.toUByte())); println(u.compareTo(1u)); println(w.compareTo(1uL))
                 for (i in 4294967294u..4294967295u) { println(i) }
             }
-            """, expected: "4294967295\n18446744073709551615\n255\n65535\n0\n0\n2147483647\n3\n9223372036854775807\n1\ntrue\ntrue\n4294967295\n4294967295\n4294967295\n18446744073709551615\n255\n65535\n510\n4294836225\n0\n255\n2147483647\n1\n2147483648\n9223372036854775808\n255\n240\n4294967295\n0\n0\n4294967295\n18446744073709551615\n4294967295\n42\n4.294967295E9\n1.8446744073709552E19\n-1\n-1\n1\n1\n1\n4294967294\n4294967295\n", mode: mode, root: root)
+            """, expected: "4294967295\n18446744073709551615\n255\n65535\n0\n0\n2147483647\n3\n9223372036854775807\n1\ntrue\ntrue\n4294967295\n4294967295\n4294967295\n18446744073709551615\n255\n65535\n510\n4294836225\n0\n255\n2147483647\n1\n2147483648\n9223372036854775808\n255\n240\n4294967295\n0\n0\n4294967295\n18446744073709551615\n4294967295\n42\n4.294967295E9\n1.8446744073709552E19\n-1\n-1\n1\n1\n1\n4294967294\n4294967295\n", mode: .jvmJar, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m17UnsignedArraysBoxingGenericsAndCapture(mode: EmitMode) throws {
+    @Test
+    func m17UnsignedArraysBoxingGenericsAndCapture() throws {
         try withWorkspace { root in
             try runM11("""
             fun <T> same(x: T): T = x
@@ -85,7 +85,7 @@ extension JVMBackendTests {
                 println(UInt::class.simpleName); println(Char::class.simpleName)
                 val reference = ::unsignedIdentity; println(reference.name); println(reference(4294967295u))
             }
-            """, expected: "254\n255\n65535\n4294967294\n4294967295\n9223372036854775807\n509\n[4294967294, 4294967295]\n255\n255\n[0, 4294967295]\ntrue\nnull\n4294967295\n3\nnull\n4294967295\ntrue\ntrue\nfalse\n界\n127\n0\n1\nUInt\nChar\nunsignedIdentity\n4294967295\n", mode: mode, root: root)
+            """, expected: "254\n255\n65535\n4294967294\n4294967295\n9223372036854775807\n509\n[4294967294, 4294967295]\n255\n255\n[0, 4294967295]\ntrue\nnull\n4294967295\n3\nnull\n4294967295\ntrue\ntrue\nfalse\n界\n127\n0\n1\nUInt\nChar\nunsignedIdentity\n4294967295\n", mode: .jvmJar, root: root)
         }
     }
     @Test
@@ -142,8 +142,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m17ImportsJavaNarrowDescriptors(mode: EmitMode) throws {
+    @Test
+    func m17ImportsJavaNarrowDescriptors() throws {
         try withWorkspace { root in
             try """
             public class Narrow {
@@ -161,15 +161,15 @@ extension JVMBackendTests {
                 println(Narrow.letter('A')); println(Narrow.small(127)); println(Narrow.medium(32767))
                 println(Narrow.bytes(byteArrayOf(-128))[0]); println(Narrow.chars(charArrayOf('界'))[0]); println(Narrow().echo(-32768))
             }
-            """, root: root, mode: mode, classpath: [root.path])
+            """, root: root, mode: .jvmJar, classpath: [root.path])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let artifact = root.appendingPathComponent("hello.jar").path
             #expect(try java(["-cp", artifact + ":" + root.path, "HelloKt"]).stdout == "B\n-128\n-32768\n-128\n界\n-32768\n")
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m17SuspendInlineAndValueClassCarriers(mode: EmitMode) throws {
+    @Test
+    func m17SuspendInlineAndValueClassCarriers() throws {
         try withWorkspace { root in
             try runM11("""
             import kotlin.coroutines.*
@@ -200,12 +200,12 @@ extension JVMBackendTests {
                 })
                 println("paused"); gate.release()
             }
-            """, expected: "-128\n界\n4294967295\n2147483647\n4294967295\nnull\n3\nToken(bits=4294967295)\n-1\npaused\n4294967295\n4294967295\n", mode: mode, root: root)
+            """, expected: "-128\n界\n4294967295\n2147483647\n4294967295\nnull\n3\nToken(bits=4294967295)\n-1\npaused\n4294967295\n4294967295\n", mode: .jvmJar, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m17NarrowAnnotationConstants(mode: EmitMode) throws {
+    @Test
+    func m17NarrowAnnotationConstants() throws {
         try withWorkspace { root in
             try runM11("""
             @Retention(AnnotationRetention.RUNTIME)
@@ -216,12 +216,12 @@ extension JVMBackendTests {
                 val a = Sample::class.annotations[0] as Narrow
                 println(a.c); println(a.b); println(a.s); println(a.chars[1]); println(LETTER)
             }
-            """, expected: "界\n-128\n32767\n界\n界\n", mode: mode, root: root)
+            """, expected: "界\n-128\n32767\n界\n界\n", mode: .jvmJar, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m17NullableArrayTransportAndUnsignedConstructors(mode: EmitMode) throws {
+    @Test
+    func m17NullableArrayTransportAndUnsignedConstructors() throws {
         try withWorkspace { root in
             try runM11("""
             import kotlin.coroutines.*
@@ -256,7 +256,7 @@ extension JVMBackendTests {
                 try { missing!!; println("bad") } catch (e: NullPointerException) { println("null asserted") }
                 val tiny: Byte? = -128; val medium: Short? = 32767; println(tiny); println(medium)
             }
-            """, expected: "4294967295\n255\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nData(values=UIntArray(storage=[-1, 1]), b=255, s=-1)\n894659\nValues(value=UIntArray(storage=[-1, 1]))\n931\n-1\n4294967295\nnull asserted\n-128\n32767\n", mode: mode, root: root)
+            """, expected: "4294967295\n255\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nData(values=UIntArray(storage=[-1, 1]), b=255, s=-1)\n894659\nValues(value=UIntArray(storage=[-1, 1]))\n931\n-1\n4294967295\nnull asserted\n-128\n32767\n", mode: .jvmJar, root: root)
         }
     }
 

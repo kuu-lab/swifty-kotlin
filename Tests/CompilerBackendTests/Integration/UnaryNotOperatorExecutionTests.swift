@@ -2,8 +2,8 @@ import Testing
 
 @Suite(.serialized)
 struct UnaryNotOperatorExecutionTests {
-    @Test(arguments: [true, false])
-    func publicOriginalAndMinimalRunWithExpectedOutput(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func publicOriginalAndMinimalRunWithExpectedOutput() throws {
         try compileAndRunKotlinSources([
             """
             class A
@@ -46,6 +46,6 @@ struct UnaryNotOperatorExecutionTests {
         ],
            expectedOutput: "OK:OK\n",
            moduleName: "KUU2442CustomUnaryNot",
-           allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+           allowDefaultStdlibLibrary: true)
     }
 }

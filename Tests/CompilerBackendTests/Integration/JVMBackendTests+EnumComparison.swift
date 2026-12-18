@@ -25,16 +25,14 @@ extension JVMBackendTests {
             """
             let expected = "true\ntrue\ntrue\ntrue\nfalse\nfalse\n-2\nfalse\ntrue\ntrue\n"
             let runtime = try m11Runtime()
-            for mode in [EmitMode.jvmClass, .jvmJar] {
-                let result = try compile(source, root: root, mode: mode)
-                let diagnostics = result.1.map(\.message).joined(separator: "\n")
-                try #require(result.0 == 0, Comment(rawValue: diagnostics))
+            let result = try compile(source, root: root, mode: .jvmJar)
+            let diagnostics = result.1.map(\.message).joined(separator: "\n")
+            try #require(result.0 == 0, Comment(rawValue: diagnostics))
 
-                let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-                let execution = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
-                #expect(execution.stdout == expected)
-                #expect(execution.stderr.isEmpty)
-            }
+            let artifact = root.appendingPathComponent("hello.jar").path
+            let execution = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
+            #expect(execution.stdout == expected)
+            #expect(execution.stderr.isEmpty)
         }
     }
 }

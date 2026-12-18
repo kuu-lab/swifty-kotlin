@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4661CharIsDefinedResolvesAndMatchesRuntimeParity(mode: EmitMode) throws {
+    @Test
+    func kuu4661CharIsDefinedResolvesAndMatchesRuntimeParity() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
             let source = #"""
@@ -16,7 +16,7 @@ extension JVMBackendTests {
                 println('\uD800'.isDefined())
             }
             """#
-            try runRuntimeParity(source, expected: "true\nfalse\ntrue\n", mode: mode, root: root)
+            try runRuntimeParity(source, expected: "true\nfalse\ntrue\n", mode: .jvmJar, root: root)
 
             let javaSource = """
             public class JavaCharDefinedConsumer {

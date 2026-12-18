@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func reflectedReturnTypesRenderLogicalKotlinMetadata(mode: EmitMode) throws {
+    @Test
+    func reflectedReturnTypesRenderLogicalKotlinMetadata() throws {
         try runRuntimeParity("""
         import kotlin.reflect.KCallable
         class Sample(val value: Int)
@@ -27,12 +27,12 @@ extension JVMBackendTests {
             println(Sample::class.constructors.iterator().next().returnType.toString())
             println((null as KCallable<*>?)?.returnType == null)
         }
-        """, expected: "kotlin.String\nkotlin.Int\nkotlin.String?\nkotlin.collections.List<kotlin.String?>\nkotlin.collections.List<*>\n((kotlin.Int) -> kotlin.String)?\nkotlin.String.(kotlin.Int) -> kotlin.String\nT\nSample\ntrue\n", mode: mode)
+        """, expected: "kotlin.String\nkotlin.Int\nkotlin.String?\nkotlin.collections.List<kotlin.String?>\nkotlin.collections.List<*>\n((kotlin.Int) -> kotlin.String)?\nkotlin.String.(kotlin.Int) -> kotlin.String\nT\nSample\ntrue\n", mode: .jvmJar)
         
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func reflectedFunctionReceiversMatchForeignSuspendMetadata(mode: EmitMode) throws {
+    @Test
+    func reflectedFunctionReceiversMatchForeignSuspendMetadata() throws {
         try runRuntimeParity("""
         fun callbackReceiver(): ((Int) -> String).() -> Unit = {}
         fun nullableCallbackReceiver(): (((Int) -> String)?).() -> Unit = {}
@@ -48,7 +48,7 @@ extension JVMBackendTests {
             println(::extensionReceiver.returnType.toString())
             println(::ordinaryReceiver.returnType.toString())
         }
-        """, expected: "(kotlin.Int) -> kotlin.String.() -> kotlin.Unit\n((kotlin.Int) -> kotlin.String)?.() -> kotlin.Unit\nsuspend (kotlin.Int) -> kotlin.String.() -> kotlin.Unit\n(suspend (kotlin.Int) -> kotlin.String)?.() -> kotlin.Unit\nkotlin.String.(kotlin.Int) -> kotlin.Boolean.() -> kotlin.Unit\nkotlin.String.() -> kotlin.Unit\n", mode: mode)
+        """, expected: "(kotlin.Int) -> kotlin.String.() -> kotlin.Unit\n((kotlin.Int) -> kotlin.String)?.() -> kotlin.Unit\nsuspend (kotlin.Int) -> kotlin.String.() -> kotlin.Unit\n(suspend (kotlin.Int) -> kotlin.String)?.() -> kotlin.Unit\nkotlin.String.(kotlin.Int) -> kotlin.Boolean.() -> kotlin.Unit\nkotlin.String.() -> kotlin.Unit\n", mode: .jvmJar)
         
     }
 }

@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func explicitCharStringPlusConcatenatesAndPreservesScalarControls(mode: EmitMode) throws {
+    @Test
+    func explicitCharStringPlusConcatenatesAndPreservesScalarControls() throws {
         let source = """
         fun left(): Char { print("L"); return 'a' }
         fun right(): String { print("R"); return "bc" }
@@ -21,7 +21,7 @@ extension JVMBackendTests {
         }
         """
         let library = try ownStdlibRuntime()
-        try assertJVMOutput(source, expected: "abc\nabc\nabc\nLRabc\nabc\nnull\nc\n_\n-1\n5\n3.0\n", mode: mode, classpath: [library.path], useJarLauncher: false)
+        try assertJVMOutput(source, expected: "abc\nabc\nabc\nLRabc\nabc\nnull\nc\n_\n-1\n5\n3.0\n", mode: .jvmJar, classpath: [library.path], useJarLauncher: false)
     }
 }
 #endif

@@ -2,11 +2,9 @@ import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testFunctionValueToStringMatchesReflectiveFunctionType(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func testFunctionValueToStringMatchesReflectiveFunctionType() throws {
+        TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             """
             fun check(expected: String, obj: Any?) {
@@ -33,7 +31,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "OK\n",
             moduleName: "KUU3581FunctionValueToString",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

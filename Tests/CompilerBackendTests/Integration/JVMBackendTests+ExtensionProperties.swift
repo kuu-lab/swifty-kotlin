@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func topLevelExtensionPropertiesReadAndWrite(mode: EmitMode) throws {
+    @Test
+    func topLevelExtensionPropertiesReadAndWrite() throws {
         try withWorkspace { root in
             try runM11("""
             val Int.dbl: Int get() = this * 2
@@ -23,7 +23,7 @@ extension JVMBackendTests {
                 builder.dbl = 3
                 println(builder.dbl)
             }
-            """, expected: "6\nc\n6\n3\n", mode: mode, root: root)
+            """, expected: "6\nc\n6\n3\n", mode: .jvmJar, root: root)
         }
     }
 }

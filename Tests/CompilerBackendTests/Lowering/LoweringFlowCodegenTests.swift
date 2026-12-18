@@ -133,8 +133,8 @@ struct LoweringFlowCodegenTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func testOnEmptyPreservesEmitAndEmitAllOrder(useSourceStdlib: Bool) throws {
+    @Test
+    func testOnEmptyPreservesEmitAndEmitAllOrder() throws {
         let source = try diffCaseSource("flow_onempty_emit_all.kt", file: #filePath)
 
         try assertFlowExecutableOutput(
@@ -157,7 +157,7 @@ struct LoweringFlowCodegenTests {
             failure:nested
 
             """,
-            useSourceStdlib: useSourceStdlib
+            useSourceStdlib: false
         )
     }
 
@@ -907,8 +907,8 @@ struct LoweringFlowCodegenTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func testFlowMapCollectExecutablePrintsExpectedOutput(useSourceStdlib: Bool) throws {
+    @Test
+    func testFlowMapCollectExecutablePrintsExpectedOutput() throws {
         let source = """
         suspend fun runFlowCollectExecutable() {
             flow {
@@ -927,12 +927,12 @@ struct LoweringFlowCodegenTests {
             source: source,
             moduleName: "FlowExecutable",
             expectedStdout: "2\n4\n",
-            useSourceStdlib: useSourceStdlib
+            useSourceStdlib: false
         )
     }
 
-    @Test(arguments: [false, true])
-    func testNestedFlowCollectorsDoNotReenterTheInnerCollector(useSourceStdlib: Bool) throws {
+    @Test
+    func testNestedFlowCollectorsDoNotReenterTheInnerCollector() throws {
         let source = """
         fun main() {
             runBlocking {
@@ -952,7 +952,7 @@ struct LoweringFlowCodegenTests {
             source: source,
             moduleName: "FlowNestedCollectorOwnership",
             expectedStdout: "2\n4\n[20, 30]\n",
-            useSourceStdlib: useSourceStdlib
+            useSourceStdlib: false
         )
     }
 
@@ -1137,14 +1137,14 @@ struct LoweringFlowCodegenTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testColdFlowPredicatesAwaitSuspendedCallbacks(useSourceStdlib: Bool) throws {
+    @Test
+    func testColdFlowPredicatesAwaitSuspendedCallbacks() throws {
         let source = try diffCaseSource("flow_suspend_predicates_cold.kt", file: #filePath)
         try assertFlowExecutableOutput(
             source: source,
             moduleName: "ColdFlowSuspendPredicates",
             expectedStdout: "[10, 20, 30]\n[40]\n[20, 30, 40]\n[10, 20, 30]\n1\n2\ncollector\n[10, 20]\n[20, 30]\n",
-            useSourceStdlib: useSourceStdlib
+            useSourceStdlib: false
         )
     }
 

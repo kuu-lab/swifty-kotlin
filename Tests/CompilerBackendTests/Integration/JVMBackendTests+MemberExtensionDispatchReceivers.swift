@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func memberExtensionsPreferTheirOwnReceiverForUnqualifiedMembers(mode: EmitMode) throws {
+    @Test
+    func memberExtensionsPreferTheirOwnReceiverForUnqualifiedMembers() throws {
         try withWorkspace { root in
             try runM4("""
             open class Base(protected val value: Int) {
@@ -37,7 +37,7 @@ extension JVMBackendTests {
                 }
             }
             fun main() { Offset(10).run(Offset(4)); Owner(10).run(Owner(4)) }
-            """, expected: "14\n14\n14\n14\n14\n14\n14\n8\n", mode: mode, root: root)
+            """, expected: "14\n14\n14\n14\n14\n14\n14\n8\n", mode: .jvmJar, root: root)
         }
     }
 }

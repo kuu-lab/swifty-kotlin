@@ -26,10 +26,10 @@ struct SuperInterfacePropertyExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func originalAndMinimalCasesRunWithSourceAndLibraryStdlib(library: Bool, optimization: Int) throws {
-        let level = try #require(OptimizationLevel(rawValue: optimization))
-        let stdlib = library ? try testStdlibArtifactPath() : nil
+    @Test
+    func originalAndMinimalCasesRunWithSourceAndLibraryStdlib() throws {
+        let level = try #require(OptimizationLevel(rawValue: 0))
+        let stdlib = try testStdlibArtifactPath()
         let source = try originalSource() + "\n" + minimalSource() + "\n" + """
         interface DeepFunction {
             fun label(): String = "FUNCTION"

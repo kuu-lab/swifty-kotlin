@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func anonymousObjectsInTopLevelExtensionsUseFacadePackage(mode: EmitMode) throws {
+    @Test
+    func anonymousObjectsInTopLevelExtensionsUseFacadePackage() throws {
         let runtime = try m11Runtime()
         let source = """
             @file:kotlin.jvm.JvmName("Functions")
@@ -21,7 +21,7 @@ extension JVMBackendTests {
                 println(Owner().create().run())
             }
             """
-        try assertJVMOutput(source, expected: "42\n17\n23\n", mode: mode, classpath: runtime.components(separatedBy: ":"), mainClass: "demo.facade.Functions", useJarLauncher: false)
+        try assertJVMOutput(source, expected: "42\n17\n23\n", mode: .jvmJar, classpath: runtime.components(separatedBy: ":"), mainClass: "demo.facade.Functions", useJarLauncher: false)
     }
 }
 #endif

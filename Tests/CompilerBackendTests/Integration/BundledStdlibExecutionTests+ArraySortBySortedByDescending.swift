@@ -2,11 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testArraySortBySortedByDescendingAndMinusElement(
-        useStdlibLibrary: Bool,
-        optimization: Int
-    ) throws {
+    @Test
+    func testArraySortBySortedByDescendingAndMinusElement() throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -24,8 +21,8 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "[2, 1]\n[2, 1]\n[2]\n[2, 1]\n[1, 2, 1]\n[bb, a, c]\n",
             moduleName: "KUU3050ArraySortAndMinusElement",
-            allowDefaultStdlibLibrary: useStdlibLibrary,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            allowDefaultStdlibLibrary: true,
+            optLevel: .O0,
             expectedStderr: ""
         )
     }

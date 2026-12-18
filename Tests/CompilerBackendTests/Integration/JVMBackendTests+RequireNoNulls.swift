@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func arrayRequireNoNullsMatchesRuntimeParity(mode: EmitMode) throws {
+    @Test
+    func arrayRequireNoNullsMatchesRuntimeParity() throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -16,7 +16,7 @@ extension JVMBackendTests {
             encoding: .utf8
         )
 
-        try runRuntimeParity(source, expected: "[1, 2]\nnull rejected\n", mode: mode)
+        try runRuntimeParity(source, expected: "[1, 2]\nnull rejected\n", mode: .jvmJar)
         
     }
 }

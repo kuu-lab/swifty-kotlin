@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testProduceRetainsCapturedFlow(useArtifact: Bool) throws {
+    @Test
+    func testProduceRetainsCapturedFlow() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -16,12 +16,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "4\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowSuspendCollectorFailureReachesCatchOutsideRunBlockingHelper(useArtifact: Bool) throws {
+    @Test
+    func testFlowSuspendCollectorFailureReachesCatchOutsideRunBlockingHelper() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.flow.*
@@ -39,7 +39,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "specific:converted\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 

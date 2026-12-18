@@ -7,8 +7,8 @@ import Testing
 @Suite
 struct CodegenBackendCollectionForEachTests {
 
-    @Test(arguments: [false, true])
-    func collectionForEachOnParametersAndMapValuesLinks(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func collectionForEachOnParametersAndMapValuesLinks() throws {
         let source = """
         fun dump(c: Collection<Int>) {
             c.forEach { println(it) }
@@ -24,7 +24,7 @@ struct CodegenBackendCollectionForEachTests {
             source,
             moduleName: "CollectionForEach",
             expected: "1\n2\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

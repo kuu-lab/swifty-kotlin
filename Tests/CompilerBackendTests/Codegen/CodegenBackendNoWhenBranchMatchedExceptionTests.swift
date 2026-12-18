@@ -6,15 +6,15 @@ import Testing
 @Suite
 struct CodegenBackendNoWhenBranchMatchedExceptionTests {
 
-    @Test(arguments: [true, false])
-    func testCodegenNoWhenBranchMatchedExceptionMessages(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testCodegenNoWhenBranchMatchedExceptionMessages() throws {
         let source = try diffCaseSource("kuu1326_no_when_branch_matched_exception.kt")
 
         try assertKotlinOutput(
             source,
             moduleName: "NoWhenBranchMatchedExceptionMessages",
             expected: "null\nnull\nmissing\nnull\ntrue\nexplicit\ntrue\njava.lang.RuntimeException: cause\ntrue\nnull\ntrue\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

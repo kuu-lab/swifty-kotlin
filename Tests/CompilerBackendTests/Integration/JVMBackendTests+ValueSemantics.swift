@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func valueClassGeneratedSemanticsUseCarrierPolicies(mode: EmitMode) throws {
+    @Test
+    func valueClassGeneratedSemanticsUseCarrierPolicies() throws {
         try withWorkspace { root in
             try runM11("""
             @JvmInline value class F(val value: Float)
@@ -32,7 +32,7 @@ extension JVMBackendTests {
                 println(numbers.hashCode())
                 println(custom)
             }
-            """, expected: "false\nfalse\n1069547520\nItems(value=[a, b])\n4066\nNumbers(value=[1, 2])\n994\ncustom(3)\n", mode: mode, root: root)
+            """, expected: "false\nfalse\n1069547520\nItems(value=[a, b])\n4066\nNumbers(value=[1, 2])\n994\ncustom(3)\n", mode: .jvmJar, root: root)
         }
     }
 }

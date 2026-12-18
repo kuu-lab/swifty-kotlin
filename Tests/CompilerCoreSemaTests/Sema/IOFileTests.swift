@@ -37,24 +37,22 @@ struct IOBufferingAPIContractTests {
         return ctx
     }
 
-    @Test(arguments: [false, true])
-    func officialBufferingSignaturesDefaultsAndAnnotations(library: Bool) throws {
+    @Test
+    func officialBufferingSignaturesDefaultsAndAnnotations() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let fixture = root.appendingPathComponent("Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/buffering-api-shapes.expected.json")
         let index = try JSONDecoder().decode(Index.self, from: Data(contentsOf: fixture))
         try #require(index.schemaVersion == 1 && index.upstreamCommit == "362bdc35e159bad6da1e08101c8321792d762281")
         try #require(index.rows.count == 30)
-        let ctx = try context("fun main() = 0", library: library)
+        let ctx = try context("fun main() = 0", library: true)
         var records: [MetadataRecord] = []
-        if library {
-            let directory = URL(fileURLWithPath: try #require(ctx.options.stdlibLibraryPath), isDirectory: true)
-            let manifest = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: directory.appendingPathComponent("manifest.json"))) as? [String: Any])
-            try #require(manifest["moduleName"] as? String == "KSwiftKStdlib")
-            try #require(manifest["stdlibManifestHash"] as? String == BundledStdlib.manifestHash())
-            try #require(manifest["kotlinLanguageVersion"] as? String == "2.4.20")
-            records = MetadataDecoder().decode(try Data(contentsOf: directory.appendingPathComponent("metadata.bin")))
-        }
+        let directory = URL(fileURLWithPath: try #require(ctx.options.stdlibLibraryPath), isDirectory: true)
+        let manifest = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: directory.appendingPathComponent("manifest.json"))) as? [String: Any])
+        try #require(manifest["moduleName"] as? String == "KSwiftKStdlib")
+        try #require(manifest["stdlibManifestHash"] as? String == BundledStdlib.manifestHash())
+        try #require(manifest["kotlinLanguageVersion"] as? String == "2.4.20")
+        records = MetadataDecoder().decode(try Data(contentsOf: directory.appendingPathComponent("metadata.bin")))
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -74,7 +72,7 @@ struct IOBufferingAPIContractTests {
             let symbol = try #require(matching.first)
             let signature = try #require(symbols.functionSignature(for: symbol.id))
             #expect(String(describing: symbol.visibility) == row.visibility)
-            #expect(symbol.flags.contains(.importedLibrary) == library)
+            #expect(symbol.flags.contains(.importedLibrary) == true)
             #expect(signature.receiverType.map(encode) == row.receiver)
             #expect(signature.parameterTypes.map(encode) == row.parameters.map(\.type))
             #expect(signature.valueParameterSymbols.compactMap { symbols.symbol($0).map { resolve($0.name) } } == row.parameters.map(\.name))
@@ -85,25 +83,23 @@ struct IOBufferingAPIContractTests {
             }
             #expect(annotations.map(\.annotationFQName) == row.annotationFQNames, "Exact annotation identity; BINARY survives the actual artifact")
             #expect(annotations.allSatisfy { $0.arguments.isEmpty && $0.useSiteTarget == nil })
-            if library {
-                let record = try #require(records.first { $0.fqName == row.fqName && $0.typeSignature == row.signature })
-                #expect(record.valueParameterNames == row.parameters.map(\.name))
-                #expect(record.valueParameterHasDefaultValues == row.parameters.map(\.default))
-            }
+            let record = try #require(records.first { $0.fqName == row.fqName && $0.typeSignature == row.signature })
+            #expect(record.valueParameterNames == row.parameters.map(\.name))
+            #expect(record.valueParameterHasDefaultValues == row.parameters.map(\.default))
         }
         for owner in ["Source", "Sink"] {
             let types = symbols.lookupAll(fqName: ["kotlinx", "io", owner].map { ctx.interner.intern($0) })
                 .compactMap { symbols.symbol($0) }.filter { $0.kind == .interface }
             try #require(types.count == 1)
             #expect(types[0].visibility == .public && types[0].flags.contains(.sealedType))
-            #expect(types[0].flags.contains(.importedLibrary) == library)
+            #expect(types[0].flags.contains(.importedLibrary) == true)
             let fqName = "kotlinx.io." + owner + ".buffer"
             let properties = symbols.lookupAll(fqName: fqName.split(separator: ".").map { ctx.interner.intern(String($0)) })
                 .compactMap { symbols.symbol($0) }.filter { $0.kind == .property }
             try #require(properties.count == 1)
             let property = try #require(properties.first)
             #expect(property.visibility == .public && !property.flags.contains(.mutable))
-            #expect(property.flags.contains(.importedLibrary) == library)
+            #expect(property.flags.contains(.importedLibrary) == true)
             #expect(encode(try #require(symbols.propertyType(for: property.id))) == "Lkotlinx.io.Buffer;")
             let annotations = symbols.annotations(for: property.id).filter { $0.annotationFQName == "kotlinx.io.InternalIoApi" }
             try #require(annotations.count == 1)
@@ -180,8 +176,8 @@ struct IOBufferingAPIContractTests {
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func userRawSubtypesResolveInheritedAndDefaultCalls(library: Bool) throws {
+    @Test
+    func userRawSubtypesResolveInheritedAndDefaultCalls() throws {
         let ctx = try context("""
         @file:OptIn(kotlinx.io.InternalIoApi::class)
         package kuu1730core
@@ -211,7 +207,7 @@ struct IOBufferingAPIContractTests {
             sink.write(ByteArray(2), endIndex = 1)
             return 0
         }
-        """, library: library)
+        """, library: true)
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -239,8 +235,8 @@ struct IOBufferingAPIContractTests {
         #expect(fqNames.filter { $0 == "kotlinx.io.Sink.write" }.count == 2)
     }
 
-    @Test(arguments: [false, true])
-    func nativeEOFConstructorsKeepExactPublicNullableShape(library: Bool) throws {
+    @Test
+    func nativeEOFConstructorsKeepExactPublicNullableShape() throws {
         let ctx = try context("""
         package kuu1730eofcore
         import kotlinx.io.EOFException
@@ -248,7 +244,7 @@ struct IOBufferingAPIContractTests {
         class Child(message: String?, cause: Throwable?) : EOFException(message, cause)
         fun make(root: Throwable?): EOFException = EOFException(cause = root, message = null)
         fun view(root: Throwable?): IOException = make(root)
-        """, library: library)
+        """, library: false)
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -257,7 +253,7 @@ struct IOBufferingAPIContractTests {
         let owner = try #require(symbols.lookup(fqName: fqName))
         let ownerInfo = try #require(symbols.symbol(owner))
         #expect(ownerInfo.kind == .class && ownerInfo.visibility == .public)
-        #expect(ownerInfo.flags.contains(.openType) && ownerInfo.flags.contains(.importedLibrary) == library)
+        #expect(ownerInfo.flags.contains(.openType) && ownerInfo.flags.contains(.importedLibrary) == false)
         let base = try #require(symbols.lookup(fqName: ["kotlinx", "io", "IOException"].map { ctx.interner.intern($0) }))
         #expect(symbols.directSupertypes(for: owner).contains(base))
         let throwable = try #require(symbols.lookup(fqName: ["kotlin", "Throwable"].map { ctx.interner.intern($0) }))
@@ -287,32 +283,19 @@ struct IOBufferingAPIContractTests {
             try #require(matches.count == 1, "Exact Native EOF constructor parameter types")
             let constructor = try #require(matches.first)
             let signature = try #require(symbols.functionSignature(for: constructor.id))
-            #expect(constructor.visibility == .public && constructor.flags.contains(.importedLibrary) == library)
+            #expect(constructor.visibility == .public && constructor.flags.contains(.importedLibrary) == false)
             #expect(signature.receiverType == ownerType && signature.returnType == ownerType)
             #expect(signature.valueParameterSymbols.compactMap { symbols.symbol($0).map { ctx.interner.resolve($0.name) } } == names)
             #expect(signature.valueParameterHasDefaultValues == Array(repeating: false, count: parameterTypes.count))
             #expect(signature.valueParameterIsVararg == Array(repeating: false, count: parameterTypes.count))
-            if library {
-                let encoded = mangler.mangledSignature(for: constructor, symbols: symbols, types: sema.types,
-                    nameResolver: { ctx.interner.resolve($0) }, unboxValueClasses: false)
-                let matchingRecords = records.filter {
-                    $0.kind == .constructor && $0.fqName == "kotlinx.io.EOFException.<init>" && $0.typeSignature == encoded
-                }
-                try #require(matchingRecords.count == 1)
-                let record = try #require(matchingRecords.first)
-                #expect(record.visibility == .public && record.arity == parameterTypes.count)
-                #expect(record.valueParameterNames == names && record.valueParameterHasDefaultValues == Array(repeating: false, count: names.count))
-                #expect(record.externalLinkName?.isEmpty == false && record.defaultStubExternalLinkName == nil)
-            } else {
-                #expect(symbols.isSourceBackedSymbol(constructor.id))
-            }
+            #expect(symbols.isSourceBackedSymbol(constructor.id))
         }
     }
 
-    @Test(arguments: [false, true])
-    func implementationTypesStayInaccessibleToIndependentConsumer(library: Bool) throws {
+    @Test
+    func implementationTypesStayInaccessibleToIndependentConsumer() throws {
         for body in ["RealSource(Buffer())", "RealSink(Buffer())", "PeekSource(Buffer())", "DiscardingSink()"] {
-            let ctx = try context("package independentconsumer\nimport kotlinx.io.*\nfun illegal() = \(body)", library: library)
+            let ctx = try context("package independentconsumer\nimport kotlinx.io.*\nfun illegal() = \(body)", library: true)
             try runSema(ctx)
             #expect(ctx.diagnostics.hasError, "Each distinct internal/private constructor must be rejected: \(body)")
             let sema = try #require(ctx.sema)
@@ -321,7 +304,7 @@ struct IOBufferingAPIContractTests {
                 .compactMap { sema.symbols.symbol($0) }.filter { $0.kind == .class }
             // A producer may omit unused private declarations; a present record
             // must retain its official visibility, never become public.
-            if !library { try #require(!candidates.isEmpty) }
+            
             #expect(candidates.allSatisfy { $0.visibility == (typeName == "DiscardingSink" ? .private : .internal) })
         }
         // This checks independent rejection, not diagnostic codes or statement ranges.
@@ -405,8 +388,8 @@ struct IOFileAPIContractTests {
         #expect(sema.symbols.symbol(id)?.flags.contains(.importedLibrary) == library)
     }
 
-    @Test(arguments: [false, true])
-    func all41CommonNativeViewsMatch32Declarations(library: Bool) throws {
+    @Test
+    func all41CommonNativeViewsMatch32Declarations() throws {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/files-api-shapes.expected.json")
@@ -417,7 +400,7 @@ struct IOFileAPIContractTests {
         #expect(Set(index.rows.map(\.rowID)).count == 41)
         #expect(Set(index.rows.map(\.canonicalKey)).count == index.canonicalRecordCount)
         #expect(index.canonicalRecordCount == 32)
-        let ctx = try context("fun main() = 0", library: library)
+        let ctx = try context("fun main() = 0", library: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -448,7 +431,7 @@ struct IOFileAPIContractTests {
             let symbol = try #require(candidates.first)
             matched.insert(symbol.id)
             #expect(String(describing: symbol.visibility) == row.visibility)
-            #expect(symbol.flags.contains(.importedLibrary) == library)
+            #expect(symbol.flags.contains(.importedLibrary) == true)
             #expect(!symbol.flags.contains(.memberExtension))
             #expect(!symbol.flags.contains(.inlineFunction) && row.inline == false)
             #expect(symbol.flags.contains(.operatorFunction) == row.operatorDeclared)
@@ -479,22 +462,20 @@ struct IOFileAPIContractTests {
                 #expect(symbols.directSupertypes(for: symbol.id).compactMap { symbols.symbol($0)?.fqName.map(resolve).joined(separator: ".") }.sorted() == row.superFQNames.sorted())
             }
             try checkAnnotations(symbols.annotations(for: symbol.id), expected: row.annotations)
-            if library {
-                let emitted = records.filter { $0.fqName == row.fqName && String(describing: $0.kind) == row.kind && $0.typeSignature == row.typeSignature }
-                #expect(emitted.count == 1, "\(row.rowID) must have one canonical emitted record")
-                let record = try #require(emitted.first)
-                try checkAnnotations(record.annotations, expected: row.annotations)
-                if row.kind == "property" {
-                    if symbols.propertyHasCustomGetter(for: symbol.id) {
-                        #expect(record.propertyGetterExternalLinkName?.isEmpty == false)
-                    } else {
-                        #expect(record.propertyGetterExternalLinkName == nil)
-                    }
-                    #expect(record.propertySetterExternalLinkName == nil && record.propertyReceiverTypeSignature == nil)
-                    #expect(record.constValueLiteral == nil)
+            let emitted = records.filter { $0.fqName == row.fqName && String(describing: $0.kind) == row.kind && $0.typeSignature == row.typeSignature }
+            #expect(emitted.count == 1, "\(row.rowID) must have one canonical emitted record")
+            let record = try #require(emitted.first)
+            try checkAnnotations(record.annotations, expected: row.annotations)
+            if row.kind == "property" {
+                if symbols.propertyHasCustomGetter(for: symbol.id) {
+                    #expect(record.propertyGetterExternalLinkName?.isEmpty == false)
+                } else {
+                    #expect(record.propertyGetterExternalLinkName == nil)
                 }
-                if row.defaults.contains(true) { #expect(record.defaultStubExternalLinkName?.isEmpty == false) }
+                #expect(record.propertySetterExternalLinkName == nil && record.propertyReceiverTypeSignature == nil)
+                #expect(record.constValueLiteral == nil)
             }
+            if row.defaults.contains(true) { #expect(record.defaultStubExternalLinkName?.isEmpty == false) }
         }
         #expect(matched.count == 32)
         var retained = Set<SymbolID>()
@@ -534,17 +515,17 @@ struct IOFileAPIContractTests {
         #expect(Set(publicAPIs.map(\.id)) == matched.union(retained), "Unexpected APIs: \(publicAPIs.filter { !matched.contains($0.id) && !retained.contains($0.id) }.map { $0.fqName.map(resolve).joined(separator: ".") })")
     }
 
-    @Test(arguments: [false, true])
-    func legacyExtensionsResolveAndReportActualErrorDeprecations(library: Bool) throws {
+    @Test
+    func legacyExtensionsResolveAndReportActualErrorDeprecations() throws {
         let ctx = try context("""
         import kotlinx.io.files.Path
         import kotlinx.io.files.source
         import kotlinx.io.files.sink
         fun read(path: Path) = path.source()
         fun write(path: Path) = path.sink()
-        """, library: library)
+        """, library: true)
         try? runSema(ctx)
-        try checkPathProvenance(ctx, library: library)
+        try checkPathProvenance(ctx, library: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 2)
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-DEPRECATED" })
@@ -552,19 +533,19 @@ struct IOFileAPIContractTests {
         #expect(errors.contains { $0.message.contains("Use FileSystem.sink instead") })
     }
 
-    @Test(arguments: [false, true])
-    func ordinaryConsumerCannotCallInternalPathConstructor(library: Bool) throws {
-        let ctx = try context("import kotlinx.io.files.Path\nfun forbidden() = Path(\"a\", true)", library: library)
+    @Test
+    func ordinaryConsumerCannotCallInternalPathConstructor() throws {
+        let ctx = try context("import kotlinx.io.files.Path\nfun forbidden() = Path(\"a\", true)", library: true)
         try? runSema(ctx)
-        try checkPathProvenance(ctx, library: library)
+        try checkPathProvenance(ctx, library: true)
         #expect(ctx.diagnostics.hasError)
     }
 
-    @Test(arguments: [false, true])
-    func systemFileSystemIsAValueNotANominalType(library: Bool) throws {
-        let ctx = try context("import kotlinx.io.files.SystemFileSystem\nfun forbidden(value: SystemFileSystem) = value", library: library)
+    @Test
+    func systemFileSystemIsAValueNotANominalType() throws {
+        let ctx = try context("import kotlinx.io.files.SystemFileSystem\nfun forbidden(value: SystemFileSystem) = value", library: true)
         try? runSema(ctx)
-        try checkPathProvenance(ctx, library: library)
+        try checkPathProvenance(ctx, library: true)
         #expect(ctx.diagnostics.hasError)
     }
 

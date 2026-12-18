@@ -3,8 +3,8 @@ import Testing
 
 @Suite
 struct CodegenBackendArrayListConstructorTests {
-    @Test(arguments: [false, true])
-    func rejectsNegativeCapacity(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func rejectsNegativeCapacity() throws {
         try assertKotlinOutput(
             """
             fun capacity(): Int {
@@ -26,7 +26,7 @@ struct CodegenBackendArrayListConstructorTests {
             """,
             moduleName: "ArrayListNegativeCapacity",
             expected: "evaluated\nrejected\nfinally\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

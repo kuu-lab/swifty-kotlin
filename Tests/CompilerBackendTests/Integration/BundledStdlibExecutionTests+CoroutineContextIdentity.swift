@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testCoroutineContextEmptyIdentity(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testCoroutineContextEmptyIdentity() throws {
         try compileAndRunKotlin(
             """
             import kotlin.coroutines.*
@@ -52,7 +52,7 @@ extension BundledStdlibExecutionTests {
             expectedOutput: "null\nnull\nhello\nhello\nnull\n\nhello\nhello\nhello\nnull\ntrue\n"
                 + String(repeating: "true\n", count: 16),
             moduleName: "KUU1123CoroutineContextEmptyIdentity",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

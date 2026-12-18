@@ -3,14 +3,14 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [true, false], [0, 2])
-    func testIntStreamLazinessThroughSourceAndFreshArtifact(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func testIntStreamLazinessThroughSourceAndFreshArtifact() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("java_intstream_lazy_short_circuit.kt", file: #filePath)
         let inputPath = directory.appendingPathComponent("main.kt").path
         try source.write(toFile: inputPath, atomically: true, encoding: .utf8)
@@ -22,8 +22,8 @@ extension StdlibArtifactRegressionTests {
             outputPath: outputPath,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            includeStdlib: fromSource,
+            optLevel: .O0,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )

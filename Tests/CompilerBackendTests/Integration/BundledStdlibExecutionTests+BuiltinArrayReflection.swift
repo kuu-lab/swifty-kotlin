@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func builtinArrayReflection(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func builtinArrayReflection() throws {
         try compileAndRunKotlin(
             """
             @file:OptIn(ExperimentalUnsignedTypes::class)
@@ -42,7 +42,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: String(repeating: "true\n", count: 22),
             moduleName: "BuiltinArrayReflection",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

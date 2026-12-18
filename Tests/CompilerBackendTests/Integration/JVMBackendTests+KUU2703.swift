@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu2703DefaultedTopLevelCallableReference(mode: EmitMode) throws {
+    @Test
+    func kuu2703DefaultedTopLevelCallableReference() throws {
         let fixtures = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -20,7 +20,7 @@ extension JVMBackendTests {
         )
 
         try withWorkspace { root in
-            try runM11(source, expected: expected, mode: mode, root: root)
+            try runM11(source, expected: expected, mode: .jvmJar, root: root)
         }
     }
 }

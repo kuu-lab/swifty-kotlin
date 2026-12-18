@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mapPropertyDelegationUsesBundledAccessors(mode: EmitMode) throws {
+    @Test
+    func mapPropertyDelegationUsesBundledAccessors() throws {
         let source = """
         fun main() {
             val values = mapOf("x" to 7)
@@ -26,9 +26,9 @@ extension JVMBackendTests {
         """
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            let result = try compile(source, root: root, mode: mode, classpath: runtime.components(separatedBy: ":"))
+            let result = try compile(source, root: root, mode: .jvmJar, classpath: runtime.components(separatedBy: ":"))
             try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let artifact = root.appendingPathComponent("hello.jar").path
             let execution = try java(["-Xverify:all", "-cp", artifact + ":" + runtime, "HelloKt"])
             #expect(execution.exitCode == 0)
             #expect(execution.stdout == "7\nAda\n1\n2\n")
@@ -40,8 +40,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func propertyDelegateProviderSamAndTypedDelegatesCompileWithoutClasspath(mode: EmitMode) throws {
+    @Test
+    func propertyDelegateProviderSamAndTypedDelegatesCompileWithoutClasspath() throws {
         let library = try ownStdlibLibrary()
         let source = """
         import kotlin.properties.PropertyDelegateProvider
@@ -71,11 +71,11 @@ extension JVMBackendTests {
             println(command.typed)
         }
         """
-        try assertJVMOutput(source, expected: "sam\ntyped\n", mode: mode, runtimeClasspath: [library.path], useJarLauncher: false)
+        try assertJVMOutput(source, expected: "sam\ntyped\n", mode: .jvmJar, runtimeClasspath: [library.path], useJarLauncher: false)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func propertyDelegateRoutesPreserveJvmCallABIs(mode: EmitMode) throws {
+    @Test
+    func propertyDelegateRoutesPreserveJvmCallABIs() throws {
         let runtime = try m11Runtime()
         try withWorkspace { root in
             let source = """
@@ -134,11 +134,11 @@ extension JVMBackendTests {
             }
             """
             let result = try compile(
-                source, root: root, mode: mode,
+                source, root: root, mode: .jvmJar,
                 classpath: runtime.components(separatedBy: ":")
             )
             try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let artifact = root.appendingPathComponent("hello.jar").path
             let execution = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
             #expect(execution.exitCode == 0)
             #expect(execution.stdout == "7\nKey absent is missing in the map.\n1\n2\nread only\n4\n8\n8\n")

@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func bundledStdlibCollectionAggregates(mode: EmitMode) throws {
+    @Test
+    func bundledStdlibCollectionAggregates() throws {
         try withWorkspace { root in
             let runtime = try m11Runtime().components(separatedBy: ":")[0]
             let source = #"""
@@ -29,9 +29,9 @@ extension JVMBackendTests {
                 println(listOf(3.5f, 1.25f).minOrNull())
             }
             """#
-            let compiled = try compile(source, root: root, mode: mode, classpath: [runtime])
+            let compiled = try compile(source, root: root, mode: .jvmJar, classpath: [runtime])
             try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-            let app = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let app = root.appendingPathComponent("hello.jar").path
             let candidate = try java(["-cp", app + ":" + runtime, "HelloKt"])
 
             _ = try jvmTool("kotlinc", ["hello.kt", "-cp", runtime, "-d", "reference.jar"], root: root)

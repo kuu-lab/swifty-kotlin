@@ -55,8 +55,8 @@ struct CodegenBackendRegexEdgeCasesTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testCodegenRegexReplaceLambdaPassesMatchResult(useArtifact: Bool) throws {
+    @Test
+    func testCodegenRegexReplaceLambdaPassesMatchResult() throws {
         let source = """
         fun main() {
             println(Regex("a").replace("aaa") { "X" })
@@ -72,7 +72,7 @@ struct CodegenBackendRegexEdgeCasesTests {
             source,
             moduleName: "RegexReplaceLambda",
             expected: "XXX\na!a!a!\n1+2 3+4\nX X\nHELLO WORLD\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 

@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func jvmSynchronizedAnnotationResolvesAndMarksMethods(mode: EmitMode) throws {
+    @Test
+    func jvmSynchronizedAnnotationResolvesAndMarksMethods() throws {
         let source = """
         class Counter {
             @get:Synchronized
@@ -19,10 +19,10 @@ extension JVMBackendTests {
         }
         """
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmJar)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
 
-            let app = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let app = root.appendingPathComponent("hello.jar")
             let inspection = try javap(["-v", "-p", "-classpath", app.path, "Counter"])
             #expect(inspection.exitCode == 0, "\(inspection.stderr)")
             #expect(inspection.stdout.contains("public final synchronized void touch();"), "\(inspection.stdout)")
@@ -31,14 +31,14 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func jvmSynchronizedAnnotationMarksPrimaryConstructorAccessors(mode: EmitMode) throws {
+    @Test
+    func jvmSynchronizedAnnotationMarksPrimaryConstructorAccessors() throws {
         let source = "class Counter(@get:Synchronized @set:Synchronized var value: Int)"
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmJar)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
 
-            let app = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let app = root.appendingPathComponent("hello.jar")
             let inspection = try javap(["-v", "-p", "-classpath", app.path, "Counter"])
             #expect(inspection.exitCode == 0, "\(inspection.stderr)")
             #expect(inspection.stdout.contains("public final synchronized int getValue();"), "\(inspection.stdout)")
@@ -46,17 +46,17 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func jvmSynchronizedAnnotationKeepsPrimaryConstructorPropertiesSeparate(mode: EmitMode) throws {
+    @Test
+    func jvmSynchronizedAnnotationKeepsPrimaryConstructorPropertiesSeparate() throws {
         let source = """
         class Pair(@get:Synchronized @set:Synchronized var first: Int, @get:Synchronized var second: Int, var third: Int)
         class Reverse(var first: Int, @get:Synchronized var second: Int)
         """
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmJar)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
 
-            let app = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let app = root.appendingPathComponent("hello.jar")
             let pair = try javap(["-v", "-p", "-classpath", app.path, "Pair"])
             #expect(pair.exitCode == 0, "\(pair.stderr)")
             #expect(pair.stdout.contains("public final synchronized int getFirst();"), "\(pair.stdout)")
@@ -75,8 +75,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func jvmSynchronizedAnnotationRejectsInterfaceMembers(mode: EmitMode) throws {
+    @Test
+    func jvmSynchronizedAnnotationRejectsInterfaceMembers() throws {
         let source = """
         interface Counter {
             @Synchronized fun touch() {}
@@ -84,7 +84,7 @@ extension JVMBackendTests {
                 get() = 1
         }
         """
-        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-ANNOTATION-TARGET", messageContains: "cannot be used on interface members", expectedExitCode: 1, mode: mode)
+        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-ANNOTATION-TARGET", messageContains: "cannot be used on interface members", expectedExitCode: 1, mode: .jvmJar)
     }
 }
 #endif

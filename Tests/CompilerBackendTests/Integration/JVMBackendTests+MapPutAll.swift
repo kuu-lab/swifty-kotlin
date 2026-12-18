@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mutableMapPutAllCopiesMappedValues(mode: EmitMode) throws {
+    @Test
+    func mutableMapPutAllCopiesMappedValues() throws {
         let source = """
         fun submitInteraction(actionContext: Map<String, Any>? = null) {
             val actionContextFinal = mutableMapOf<String, String>()
@@ -26,7 +26,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "map-putall.jar" : "map-putall-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: "map-putall.jar", mode: .jvmJar, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",

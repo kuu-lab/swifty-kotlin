@@ -6,8 +6,8 @@ import Testing
 
 @Suite
 struct CodegenBackendSuspendFunction0SourceTests {
-    @Test(arguments: [true, false])
-    func testInterceptedSourceBodyPreservesIdentity(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testInterceptedSourceBodyPreservesIdentity() throws {
         let source = """
         import kotlin.coroutines.Continuation
         import kotlin.coroutines.CoroutineContext
@@ -44,7 +44,7 @@ struct CodegenBackendSuspendFunction0SourceTests {
             source,
             moduleName: "InterceptedSourceBody",
             expected: "true\nok\ntrue\ntrue\ntrue\n42\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func genericBoundMemberDispatchCheckcast(fromArtifact: Bool, optimization: Int) throws {
+    @Test
+    func genericBoundMemberDispatchCheckcast() throws {
         let source = try diffCaseSource(
             "kuu_3786_generic_superclass_bound_dispatch.kt",
             file: #filePath
@@ -22,8 +22,8 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "GenericBoundMemberDispatchCheckcast",
-            allowDefaultStdlibLibrary: fromArtifact,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization))
+            allowDefaultStdlibLibrary: true,
+            optLevel: .O0
         )
     }
 

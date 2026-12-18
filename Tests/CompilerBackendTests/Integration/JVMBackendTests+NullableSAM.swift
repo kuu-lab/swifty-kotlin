@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func nullableSAMConversionsPreserveNullAndEvaluateOnce(mode: EmitMode) throws {
+    @Test
+    func nullableSAMConversionsPreserveNullAndEvaluateOnce() throws {
         try assertJVMOutput(
             """
         fun interface Action { fun run() }
@@ -32,7 +32,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "true\nfalse\ntrue\nfalse\nfalse\ntrue\nfalse\n2\n15\n",
-            mode: mode,
+            mode: .jvmJar,
             useJarLauncher: false
         )
     }

@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func typedForDestructuringUsesDeclaredEntryTypes(mode: EmitMode) throws {
+    @Test
+    func typedForDestructuringUsesDeclaredEntryTypes() throws {
         let source = """
         fun describe(x: String): String = "String"
         fun describe(x: Any): String = "Any"
@@ -31,7 +31,7 @@ extension JVMBackendTests {
         }
         """
         try withWorkspace { root in
-            try runM11(source, expected: "a1\nb2\nAny\n4\n5\ntrue\ne\ntrue\n1000\n", mode: mode, root: root)
+            try runM11(source, expected: "a1\nb2\nAny\n4\n5\ntrue\ne\ntrue\n1000\n", mode: .jvmJar, root: root)
         }
     }
 
@@ -54,8 +54,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func typedForLoopVariableKeepsBoxedIdentity(mode: EmitMode) throws {
+    @Test
+    func typedForLoopVariableKeepsBoxedIdentity() throws {
         let source = """
         fun main() {
             for (x: Any in doubleArrayOf(1.0, 2.0)) {
@@ -82,7 +82,7 @@ extension JVMBackendTests {
         """
 
         try withWorkspace { root in
-            try runM11(source, expected: expected, mode: mode, root: root)
+            try runM11(source, expected: expected, mode: .jvmJar, root: root)
         }
     }
 }

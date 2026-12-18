@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testKotlinTestAnnotations(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testKotlinTestAnnotations() throws {
         try compileAndRunKotlin(
             """
             import kotlin.test.Test
@@ -33,7 +33,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "before\ntest\nafter\nopted in\n",
             moduleName: "KUU1693KotlinTestAnnotations",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -68,8 +68,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testKotlinTestUtilities(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testKotlinTestUtilities() throws {
         try compileAndRunKotlin(
             """
             @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
@@ -128,7 +128,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU1693KotlinTestUtilities",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

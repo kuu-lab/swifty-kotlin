@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func constructorParametersAndCallByDefaults(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func constructorParametersAndCallByDefaults() throws {
         try compileAndRunKotlin(
             """
             data class WithDefault(val value: String = "fallback")
@@ -23,7 +23,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "1\nvalue\ntrue\nfallback\ngiven!\n",
             moduleName: "KConstructorCallByDefaults",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

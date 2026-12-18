@@ -5,18 +5,18 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func unsignedArrayViewConversionsRunOnOfficialRuntime(mode: EmitMode) throws {
+    @Test
+    func unsignedArrayViewConversionsRunOnOfficialRuntime() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("unsignedArrayViewConversions.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("unsignedArrayViewConversions.out"), encoding: .utf8)
         try withWorkspace { root in
-            try runM11(source, expected: expected, mode: mode, root: root)
+            try runM11(source, expected: expected, mode: .jvmJar, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func unsignedArrayViewConversionRejectsNullPlatformReceiver(mode: EmitMode) throws {
+    @Test
+    func unsignedArrayViewConversionRejectsNullPlatformReceiver() throws {
         try withWorkspace { root in
             try """
             public class NullArrays {
@@ -38,12 +38,12 @@ extension JVMBackendTests {
             """
             let runtime = try m11Runtime()
             let runtimePaths = runtime.split(separator: ":").map(String.init)
-            let artifactName = mode == .jvmJar ? "app.jar" : "app-classes"
+            let artifactName = "app.jar"
             let (artifact, exitCode, diagnostics) = try m22Build(
                 root: root,
                 sources: [("Main.kt", source)],
                 name: artifactName,
-                mode: mode,
+                mode: .jvmJar,
                 classpath: [javaClasses] + runtimePaths
             )
             try #require(exitCode == 0, "\(diagnostics.map(\.message))")

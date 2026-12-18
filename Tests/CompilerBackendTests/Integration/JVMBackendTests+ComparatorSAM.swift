@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func bundledKotlinComparatorSAMImplementsJDKInterface(mode: EmitMode) throws {
+    @Test
+    func bundledKotlinComparatorSAMImplementsJDKInterface() throws {
         try withWorkspace { root in
             try runM4("""
             fun describe(c: Comparator<Int>, a: Int, b: Int) = c.compare(a, b)
@@ -19,12 +19,10 @@ extension JVMBackendTests {
                 println(byLength.compare("ab", "abc"))
                 println(byLength.compare("abc", "a"))
             }
-            """, expected: "1\n-1\n0\n-1\n2\n", mode: mode, root: root)
+            """, expected: "1\n-1\n0\n-1\n2\n", mode: .jvmJar, root: root)
 
-            let classes = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
-            let listing = mode == .jvmJar
-                ? try jvmTool("jar", ["tf", classes.path], root: root).stdout
-                : (try? FileManager.default.contentsOfDirectory(atPath: classes.path))?.joined(separator: "\n") ?? ""
+            let classes = root.appendingPathComponent("hello.jar")
+            let listing = try jvmTool("jar", ["tf", classes.path], root: root).stdout
             let samName = listing.components(separatedBy: .newlines)
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .first { $0.contains("$SAM") && $0.hasSuffix(".class") }

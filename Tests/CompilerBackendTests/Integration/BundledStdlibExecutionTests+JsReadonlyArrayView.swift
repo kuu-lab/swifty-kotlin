@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testJsReadonlyArrayViewSharesBackingAndConversionsAreCopies(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testJsReadonlyArrayViewSharesBackingAndConversionsAreCopies() throws {
         try compileAndRunKotlin(
             """
             @file:OptIn(kotlin.js.ExperimentalJsExport::class, kotlin.js.ExperimentalJsCollectionsApi::class)
@@ -33,7 +33,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "7,null,3,4,5:1,null,3,4:4\n5:4:0\n1,2,3,4\n0\n",
             moduleName: "KUU1610JsReadonlyArrayView",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

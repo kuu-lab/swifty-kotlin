@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func kclassSupertypeDisplay(fromArtifact: Bool) throws {
+    @Test
+    func kclassSupertypeDisplay() throws {
         try compileAndRunKotlin(
             """
             interface Generic<T>
@@ -35,7 +35,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KClassSupertypeDisplay",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

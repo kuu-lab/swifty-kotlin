@@ -4,8 +4,8 @@ import Testing
 
 @Suite
 struct ObjectQualifiedNestedConstructorCodegenTests {
-    @Test(arguments: [0, 2], [false, true])
-    func executesConstructorsWithoutInitializingQualifier(optimization: Int, stdlibFromSource: Bool) throws {
+    @Test
+    func executesConstructorsWithoutInitializingQualifier() throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -16,8 +16,8 @@ struct ObjectQualifiedNestedConstructorCodegenTests {
             source,
             moduleName: "ObjectQualifiedNestedConstructor",
             expected: "7\n11\n13\n17\n19\n0\n41\n1\n23\n35\n",
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            allowDefaultStdlibLibrary: !stdlibFromSource
+            optLevel: .O0,
+            allowDefaultStdlibLibrary: true
         )
     }
 

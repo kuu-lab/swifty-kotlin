@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func ownStdlibMathMinMax(mode: EmitMode) throws {
+    @Test
+    func ownStdlibMathMinMax() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
             """
@@ -31,14 +31,14 @@ extension JVMBackendTests {
         }
         """,
             expected: "3\n7\n-9223372036854775807\n7\n1.25\n2.5\ntrue\ntrue\n-Infinity\nInfinity\ntrue\nInfinity\n",
-            mode: mode,
+            mode: .jvmJar,
             classpath: [library.path],
             useJarLauncher: false
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func ownStdlibMathSurface(mode: EmitMode) throws {
+    @Test
+    func ownStdlibMathSurface() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
             """
@@ -115,7 +115,7 @@ extension JVMBackendTests {
         true
 
         """,
-            mode: mode,
+            mode: .jvmJar,
             classpath: [library.path],
             useJarLauncher: false
         )

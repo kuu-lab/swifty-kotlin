@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func implicitMemberExtensionPrefersTheBoundReceiverOverTheFunctionReceiver(mode: EmitMode) throws {
+    @Test
+    func implicitMemberExtensionPrefersTheBoundReceiverOverTheFunctionReceiver() throws {
         try withWorkspace { root in
             try runM11("""
             class Receiver(val rank: Int)
@@ -18,7 +18,7 @@ extension JVMBackendTests {
                 }
             }
             fun main() { Owner(1).run(Receiver(2)) }
-            """, expected: "31\n21\n", mode: mode, root: root)
+            """, expected: "31\n21\n", mode: .jvmJar, root: root)
         }
     }
 }

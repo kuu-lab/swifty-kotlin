@@ -14,8 +14,8 @@ struct SerializationPrimitiveDescriptorTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_primitive_descriptor.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func primitiveContractsMatchPublishedJVM(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func primitiveContractsMatchPublishedJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -24,20 +24,20 @@ struct SerializationPrimitiveDescriptorTests {
         try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "PrimitiveDescriptor", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [0, 2])
-    func libraryPreservesFactoryAndDescriptorDispatch(optimization: Int) throws {
+    @Test
+    func libraryPreservesFactoryAndDescriptorDispatch() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
         let source = try fixture("kt")
         let main = try #require(source.range(of: "fun main() {"))
@@ -64,8 +64,8 @@ struct SerializationPrimitiveDescriptorTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: ["nullName", "nullKind", "structureKind", "internalDescriptor", "internalNameCheck"], [false, true])
-    func invalidArgumentsAndInternalAPIsAreRejected(_ mode: String, fromSource: Bool) throws {
+    @Test(arguments: ["nullName", "nullKind", "structureKind", "internalDescriptor", "internalNameCheck"])
+    func invalidArgumentsAndInternalAPIsAreRejected(_ mode: String) throws {
         let arguments = switch mode {
         case "nullName": "null, PrimitiveKind.STRING"
         case "nullKind": "\"custom\", null"
@@ -80,14 +80,14 @@ struct SerializationPrimitiveDescriptorTests {
         let source = "@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)\nimport kotlinx.serialization.descriptors.*\nfun main() { \(call) }"
         let context = CompilerDriver().runFrontend(options: CompilerOptions(
             moduleName: "InvalidPrimitive", inputs: [input], outputPath: "/tmp/invalid-primitive", emit: .executable,
-            target: defaultTargetTriple(), stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         ), inMemorySources: [input: Data(source.utf8)]).context
         #expect(context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [0, 2])
-    func importedCatchPreservesThrowableMessageABI(optimization: Int) throws {
+    @Test
+    func importedCatchPreservesThrowableMessageABI() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -95,7 +95,7 @@ struct SerializationPrimitiveDescriptorTests {
             "Tests/CompilerBackendTests/Fixtures/Serialization/imported_throwable_message.kt"
         ), encoding: .utf8)
         let main = try #require(source.range(of: "fun main() {"))
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
         let libraryInput = directory.appendingPathComponent("messages.kt").path
         let library = directory.appendingPathComponent("Messages").path

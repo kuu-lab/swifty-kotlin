@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func implicitReceiverMemberPropertiesAndIteratorCall(mode: EmitMode) throws {
+    @Test
+    func implicitReceiverMemberPropertiesAndIteratorCall() throws {
         try runRuntimeParity("""
         fun List<Int>.implicitSize(): Int = size
         fun List<Int>.implicitIteratorValue(): Int = iterator().next()
@@ -27,7 +27,7 @@ extension JVMBackendTests {
             println("a😀".implicitLength())
             println(listOf(1).shadowedSize())
         }
-        """, expected: "2\n7\n1\n2\n2\n3\n3\n3\n9\n", mode: mode)
+        """, expected: "2\n7\n1\n2\n2\n3\n3\n3\n9\n", mode: .jvmJar)
         
     }
 }

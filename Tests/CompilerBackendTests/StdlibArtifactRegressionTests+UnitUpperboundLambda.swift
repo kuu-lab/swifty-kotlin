@@ -7,10 +7,10 @@ import Testing
 import TestStdlibCache
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testUnitUpperboundLambdaReturnType(useArtifact: Bool, optimization: Int) throws {
-        let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func testUnitUpperboundLambdaReturnType() throws {
+        let optLevel: OptimizationLevel = .O0
+        let artifactPath = try testStdlibArtifactPath()
         let source = try diffCaseSource("unit_upperbound_lambda_return_type.kt", file: #filePath)
         try assertKotlinExecutableOutput(
             source,

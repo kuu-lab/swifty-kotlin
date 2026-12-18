@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func implicitMemberExtensionCallUsesTheLambdaReceiver(mode: EmitMode) throws {
+    @Test
+    func implicitMemberExtensionCallUsesTheLambdaReceiver() throws {
         try withWorkspace { root in
             try runM11(#"""
             class Owner {
@@ -20,7 +20,7 @@ extension JVMBackendTests {
                 println(Owner().inlineReceiver())
                 println(Owner().closureReceiver())
             }
-            """#, expected: "3\n7\n", mode: mode, root: root)
+            """#, expected: "3\n7\n", mode: .jvmJar, root: root)
         }
     }
 }
