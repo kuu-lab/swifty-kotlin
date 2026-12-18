@@ -22,9 +22,9 @@ private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
 private def natSlice (values : Array UInt64) (start count : Nat) : List Nat :=
   (List.range count).map fun index => (inputAt values (start + index)).toNat
 
-private partial def decodeRows (values : Array UInt64) (nodeCount cursor : Nat)
+private def decodeRows (values : Array UInt64) (nodeCount cursor : Nat)
     (rows : Array (List Nat)) : Option (Array (List Nat) × Nat) :=
-  if rows.size >= nodeCount then some (rows, cursor) else
+  if _h : rows.size >= nodeCount then some (rows, cursor) else
   if cursor >= values.size then none else
   let count := (inputAt values cursor).toNat
   let cursor := cursor + 1
@@ -39,6 +39,8 @@ private partial def decodeRows (values : Array UInt64) (nodeCount cursor : Nat)
   do
     let (row, cursor') ← go count cursor []
     decodeRows values nodeCount cursor' (rows.push row.reverse)
+termination_by nodeCount - rows.size
+decreasing_by simp; omega
 
 -- @describe word
 def run (input : Input) : Result :=
