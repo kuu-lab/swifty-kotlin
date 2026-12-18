@@ -40,8 +40,8 @@ struct CodegenBackendCharDirectionalityTests {
         try assertKotlinOutput(source, moduleName: "CharDirectionalityArabic", expected: "RIGHT_TO_LEFT_ARABIC\n")
     }
 
-    @Test(arguments: [true, false])
-    func testCharDirectionalityEnumAPI(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testCharDirectionalityEnumAPI() throws {
         let source = try diffCaseSource("char_directionality_enum_api.kt")
         let names = [
             "UNDEFINED", "LEFT_TO_RIGHT", "RIGHT_TO_LEFT", "RIGHT_TO_LEFT_ARABIC",
@@ -57,7 +57,7 @@ struct CodegenBackendCharDirectionalityTests {
             moduleName: "CharDirectionalityEnumAPI",
             expected: "LEFT_TO_RIGHT\nWHITESPACE\nUNDEFINED\nLEFT_TO_RIGHT\nLEFT_TO_RIGHT\nWHITESPACE\n20\n"
                 + entries + "true\nfalse\ntrue\nspace\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

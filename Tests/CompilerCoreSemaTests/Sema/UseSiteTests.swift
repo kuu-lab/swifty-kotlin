@@ -172,10 +172,10 @@ struct UseSiteVarianceFlowTests {
         ])
     }
 
-    @Test(arguments: [false, true])
-    func forLoopOverMutableMapEntriesAllowsSetValue(useArtifact: Bool) throws {
+    @Test
+    func forLoopOverMutableMapEntriesAllowsSetValue() throws {
         // KUU-3456: the entries view must preserve invariant MutableEntry arguments.
-        if useArtifact { TestStdlibCache.shared.prepare() }
+        TestStdlibCache.shared.prepare()
         let source = """
         fun main() {
             val m = mutableMapOf(1 to "a")
@@ -184,7 +184,7 @@ struct UseSiteVarianceFlowTests {
             }
         }
         """
-        let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" })")
         assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)

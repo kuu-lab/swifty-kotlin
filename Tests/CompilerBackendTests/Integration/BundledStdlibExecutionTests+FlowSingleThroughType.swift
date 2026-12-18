@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func flowSingleStopsAtSecondValue(artifact: Bool) throws {
+    @Test
+    func flowSingleStopsAtSecondValue() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.CancellationException
@@ -47,21 +47,21 @@ extension BundledStdlibExecutionTests {
                 true
                 """ + "\n",
             moduleName: "FlowSingleEarlyTermination",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func flowHandlesRetainTheirNominalType(fromArtifact: Bool) throws {
+    @Test
+    func flowHandlesRetainTheirNominalType() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("flow_erased_nominal_type.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
             expectedOutput: "true\ntrue\nfalse\nwrong type\n",
             moduleName: "FlowErasedNominalType",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )

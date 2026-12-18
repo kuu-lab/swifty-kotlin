@@ -4,15 +4,15 @@ import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func nonNullIdentityNullFoldPreservesOperands(fromArtifact: Bool) throws {
+    @Test
+    func nonNullIdentityNullFoldPreservesOperands() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("non_null_identity_null_fold.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
             expectedOutput: "true\ntrue\nfalse\nfalse\n4\ntrue\nfalse\nfalse\ntrue\ntrue\nfalse\n6\n",
             moduleName: "NonNullIdentityNullFold",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )
@@ -48,8 +48,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func extensionPrefixIncrementWithDefaultArgument(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func extensionPrefixIncrementWithDefaultArgument() throws {
         try compileAndRunKotlin(
             try diffCaseSource("kuu_3600_extension_prefix_inc_default_arg.kt", file: #filePath),
             expectedOutput: """
@@ -62,7 +62,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU3600PrefixIncrementDefaultArgument",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

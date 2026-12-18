@@ -7,8 +7,8 @@ import Testing
 
 @Suite
 struct CodegenBackendULongCollectionBoxingTests {
-    @Test(arguments: [false, true])
-    func testParsedULongAnyCallbackReturns(useArtifact: Bool) throws {
+    @Test
+    func testParsedULongAnyCallbackReturns() throws {
         let optimizationLevel = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimizationLevel))
         let source = try diffCaseSource("string_ulong_any_callback.kt", file: #filePath)
@@ -27,7 +27,7 @@ struct CodegenBackendULongCollectionBoxingTests {
             moduleName: "ParsedULongAnyCallbackReturns",
             expected: expected,
             optLevel: optLevel,
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 

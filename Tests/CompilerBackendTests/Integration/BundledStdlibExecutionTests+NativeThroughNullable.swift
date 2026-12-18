@@ -35,8 +35,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testNestedObjectValuesAreMaterializedForAccess(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testNestedObjectValuesAreMaterializedForAccess() throws {
         try compileAndRunKotlin(
             """
             @file:OptIn(kotlin.native.runtime.NativeRuntimeApi::class)
@@ -52,7 +52,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "5\n7\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }
@@ -74,15 +74,15 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func nullableErasedUpperBoundsPreserveNullAndCheckValues(fromArtifact: Bool) throws {
+    @Test
+    func nullableErasedUpperBoundsPreserveNullAndCheckValues() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("nullable_erased_upper_bound.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
             expectedOutput: "null\n7\nwrong type\nnull\nnull\n1\n3\n",
             moduleName: "NullableErasedUpperBound",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )

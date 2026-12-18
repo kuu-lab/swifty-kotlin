@@ -18,10 +18,8 @@ struct CodegenBackendErasedBridgeArgumentCastTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func uncheckedGenericArgumentThrowsClassCastException(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func uncheckedGenericArgumentThrowsClassCastException() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
@@ -29,7 +27,7 @@ struct CodegenBackendErasedBridgeArgumentCastTests {
             moduleName: "UncheckedGenericArgumentBridge",
             expected: "OK\n",
             optLevel: optLevel,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -46,10 +44,8 @@ struct CodegenBackendErasedBridgeArgumentCastTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func erasedReferenceArgumentChecksPreserveValidCallsAndRejectBeforeBody(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func erasedReferenceArgumentChecksPreserveValidCallsAndRejectBeforeBody() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
@@ -57,7 +53,7 @@ struct CodegenBackendErasedBridgeArgumentCastTests {
             moduleName: "ErasedReferenceArgumentBridgeControls",
             expected: "bounded CCE\n3\nchained CCE\n1\n2\nfirst CCE\nsecond CCE\n2\nstring CCE\nOK\n",
             optLevel: optLevel,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

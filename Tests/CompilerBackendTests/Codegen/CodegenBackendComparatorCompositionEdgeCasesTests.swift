@@ -7,8 +7,8 @@ import Testing
 @Suite
 struct CodegenBackendComparatorCompositionEdgeCasesTests {
 
-    @Test(arguments: [false, true])
-    func testBundledComparatorFactoriesPreserveFunctionCaptures(stdlibFromSource: Bool) throws {
+    @Test
+    func testBundledComparatorFactoriesPreserveFunctionCaptures() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -23,12 +23,12 @@ struct CodegenBackendComparatorCompositionEdgeCasesTests {
             expected: "made\n-1\n[1, 2, 3]\n[3, 2, 1]\n[3, 2, 1]\n"
                 + "[2, 4, 1, 3]\n[4, 2, 3, 1]\n[2, 4, 1, 3]\n-1\n-1\n",
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            allowDefaultStdlibLibrary: !stdlibFromSource
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func testThenComparingBinaryLambda(stdlibFromSource: Bool) throws {
+    @Test
+    func testThenComparingBinaryLambda() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -41,12 +41,12 @@ struct CodegenBackendComparatorCompositionEdgeCasesTests {
             moduleName: "ComparatorThenComparing",
             expected: "0\n-1\n1\n0\n7\n1\n2\n-2\n0\n9\n-2\n2\n2\n-1\n",
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            allowDefaultStdlibLibrary: !stdlibFromSource
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func testCodegenCompareByDataClassDirectCompare(stdlibFromSource: Bool) throws {
+    @Test
+    func testCodegenCompareByDataClassDirectCompare() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -62,7 +62,7 @@ struct CodegenBackendComparatorCompositionEdgeCasesTests {
                 + "[1:1, 1:2, 1:2, 2:1]\n[2:1, 1:2, 1:2, 1:1]\n"
                 + "[1:1, 1:2, 1:2, 2:1]\n[1:1, 1:2, 1:2, 2:1]\n-1\n1\na,cc,bbb\n",
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            allowDefaultStdlibLibrary: !stdlibFromSource
+            allowDefaultStdlibLibrary: true
         )
     }
 

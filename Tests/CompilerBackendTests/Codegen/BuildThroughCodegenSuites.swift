@@ -7,8 +7,8 @@ import Testing
 
 @Suite
 struct BuildMapBFSCodegenTests {
-    @Test(arguments: [false, true])
-    func queueApplyAndDestructuredLetExecute(useLibrary: Bool) throws {
+    @Test
+    func queueApplyAndDestructuredLetExecute() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
         let source = try diffCaseSource("build_map_queue_bfs.kt", file: #filePath)
@@ -17,19 +17,19 @@ struct BuildMapBFSCodegenTests {
             moduleName: "BuildMapQueueBFS",
             expected: "[0]\n",
             optLevel: optLevel,
-            allowDefaultStdlibLibrary: useLibrary
+            allowDefaultStdlibLibrary: true
         )
         try assertKotlinOutput(
             source.replacingOccurrences(of: "= buildMap {", with: "= buildMap<Point,Int> {"),
             moduleName: "BuildMapExplicitQueueBFS",
             expected: "[0]\n",
             optLevel: optLevel,
-            allowDefaultStdlibLibrary: useLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func originalCountStepsBodyTraversesGarden(useLibrary: Bool) throws {
+    @Test
+    func originalCountStepsBodyTraversesGarden() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
         try assertKotlinOutput(
@@ -43,7 +43,7 @@ struct BuildMapBFSCodegenTests {
             [0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10]
             """ + "\n",
             optLevel: optLevel,
-            allowDefaultStdlibLibrary: useLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

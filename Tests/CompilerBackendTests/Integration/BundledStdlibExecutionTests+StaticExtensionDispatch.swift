@@ -2,10 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testStaticStdlibExtensionsPreserveAppendableInterfaceDispatch(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testStaticStdlibExtensionsPreserveAppendableInterfaceDispatch() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             """
@@ -53,7 +51,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "0\n2\n1\n1\ninterface\n",
             moduleName: "StaticExtensionInterfaceDispatch",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )

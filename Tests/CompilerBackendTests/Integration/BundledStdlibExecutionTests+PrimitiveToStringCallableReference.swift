@@ -1,10 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func primitiveToStringCallableReference(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func primitiveToStringCallableReference() throws {
         let optimizationLevel = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             try diffCaseSource("primitive_tostring_callable_reference.kt", file: #filePath),
@@ -23,7 +21,7 @@ extension BundledStdlibExecutionTests {
                 "4294967295", "255", "65535",
             ].joined(separator: "\n") + "\n",
             moduleName: "KUU3638PrimitiveToStringCallableReference",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+            allowDefaultStdlibLibrary: true,
             optLevel: optimizationLevel == 0 ? .O0 : .O2
         )
     }

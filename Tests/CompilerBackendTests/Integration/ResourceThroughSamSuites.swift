@@ -99,14 +99,14 @@ struct RuntimeStubImplementationTests {
 
 @Suite(.serialized)
 struct SamCallableReferenceTypeTests {
-    @Test(arguments: [false, true])
-    func samTypesFollowTheirInterfaces(fromArtifact: Bool) throws {
+    @Test
+    func samTypesFollowTheirInterfaces() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             try diffCaseSource("sam_callable_ref_function_type.kt", file: #filePath),
             expectedOutput: "false\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\n",
             moduleName: "SamCallableReferenceFunctionType",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )

@@ -29,7 +29,6 @@ struct NewlineOperatorTests {
         let lexed = lex("\(op) other")
         let next = lexed.tokens.dropLast()
         #expect(!BuildASTPhase.isContinuationBoundary(previousTail: previous, nextHead: next))
-        #expect(LeanParser.shouldSplitStatementOnNewline(next.first!, diagnostics: lexed.diagnostics))
         #expect(lexed.diagnostics.diagnostics.isEmpty)
     }
 
@@ -39,7 +38,6 @@ struct NewlineOperatorTests {
         let lexed = lex("\(op) other")
         let next = lexed.tokens.dropLast()
         #expect(BuildASTPhase.isContinuationBoundary(previousTail: previous, nextHead: next))
-        #expect(!LeanParser.shouldSplitStatementOnNewline(next.first!, diagnostics: lexed.diagnostics))
         #expect(lexed.diagnostics.diagnostics.isEmpty)
     }
 

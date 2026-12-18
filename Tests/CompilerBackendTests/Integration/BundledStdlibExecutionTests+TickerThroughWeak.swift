@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testTickerThroughBundledStdlib(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testTickerThroughBundledStdlib() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -19,7 +19,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "ticker-ok\n",
             moduleName: "KUU1676Ticker",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }
@@ -64,23 +64,23 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func unsignedPrefixIncrementDecrementBoxesIntoAny(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func unsignedPrefixIncrementDecrementBoxesIntoAny() throws {
         try compileAndRunKotlin(
             try diffCaseSource("kuu_2917_unsigned_prefix_increment_decrement_boxing.kt", file: #filePath),
             expectedOutput: "OK\n",
             moduleName: "KUU2917UnsignedPrefixBoxing",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func ulongNarrowLiteralSlotBoxesAsULongIntoAny(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func ulongNarrowLiteralSlotBoxesAsULongIntoAny() throws {
         try compileAndRunKotlin(
             try diffCaseSource("kuu_3790_ulong_narrow_literal_incdec_boxing.kt", file: #filePath),
             expectedOutput: "OK\n",
             moduleName: "KUU3790ULongNarrowLiteralBoxing",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

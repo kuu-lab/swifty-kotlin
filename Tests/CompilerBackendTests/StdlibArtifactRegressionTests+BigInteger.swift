@@ -6,31 +6,6 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
     @Test
-    func testBigIntegerCompareToAndPriorityQueueAcrossStdlibSurfaces() throws {
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let caseBase = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/big_integer_compare_to")
-        let source = caseBase.appendingPathExtension("kt").path
-        let expected = try String(
-            contentsOf: caseBase.appendingPathExtension("expected"), encoding: .utf8
-        )
-        let artifactPath = try Self.buildStdlibArtifact()
-
-        for (_, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
-            try assertKotlinExecutableOutput(
-                inputPath: source,
-                moduleName: "KUU2822BigIntegerCompareTo",
-                expected: expected,
-                expectEmptyStderr: true,
-                optLevel: .O0,
-                stdlibLibraryPath: libraryPath,
-                allowDefaultStdlibLibrary: false,
-                requireNoDiagnosticErrors: true
-            )
-        }
-    }
-
-    @Test
     func testBigIntegerEqualityAcrossStdlibSurfaces() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

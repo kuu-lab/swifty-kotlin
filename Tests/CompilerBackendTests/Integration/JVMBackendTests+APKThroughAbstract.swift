@@ -26,7 +26,7 @@ extension JVMBackendTests {
             }
             fun main() { println(Singleton()[0]) }
             """,
-            expected: "42\n",
+            expected: "42\n", mode: .jvmJar,
             moduleName: "AbstractListCompleteness",
             inputName: "abstractList.kt",
             includeJVMRuntime: true

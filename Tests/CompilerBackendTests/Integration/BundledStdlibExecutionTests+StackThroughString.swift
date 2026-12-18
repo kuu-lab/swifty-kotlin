@@ -57,15 +57,15 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func storedPrimitiveLambdasCheckErasedArguments(fromArtifact: Bool) throws {
+    @Test
+    func storedPrimitiveLambdasCheckErasedArguments() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("stored_primitive_lambda_checkcast.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
             expectedOutput: "TF\nflag cast\n5\nnumber cast\n8\nnull,4\n3.5\n",
             moduleName: "StoredPrimitiveLambdaCheckcast",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )

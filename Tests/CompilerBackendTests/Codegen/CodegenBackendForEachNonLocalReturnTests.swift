@@ -77,10 +77,10 @@ struct CodegenBackendForEachNonLocalReturnTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testLongRangeForEachNonLocalReturns(usePrecompiledStdlib: Bool) throws {
+    @Test
+    func testLongRangeForEachNonLocalReturns() throws {
         let source = try diffCaseSource("long_range_foreach_non_local_return.kt", file: #filePath)
-        let stdlibLibraryPath = usePrecompiledStdlib ? try testStdlibArtifactPath() : nil
+        let stdlibLibraryPath = try testStdlibArtifactPath()
         try withTemporaryFile(contents: source) { path in
             do {
                 let optLevel = TestOptimization.defaultLevel

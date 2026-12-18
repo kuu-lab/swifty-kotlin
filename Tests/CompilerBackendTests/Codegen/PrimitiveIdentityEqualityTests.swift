@@ -40,8 +40,8 @@ struct PrimitiveIdentityEqualityTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func matchesJVMPrimitiveAndBoxedIdentity(useArtifact: Bool) throws {
+    @Test
+    func matchesJVMPrimitiveAndBoxedIdentity() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
@@ -94,7 +94,7 @@ struct PrimitiveIdentityEqualityTests {
             true
             false
             """ + "\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

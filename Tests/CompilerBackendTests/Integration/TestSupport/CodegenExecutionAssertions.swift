@@ -4,6 +4,26 @@
 @testable import CompilerTestSupport
 import Foundation
 import Testing
+import TestStdlibCache
+
+func prepareCodegenDefaultStdlib(
+    emit: EmitMode,
+    includeStdlib: Bool,
+    allowDefaultStdlibLibrary: Bool,
+    stdlibLibraryPath: String?,
+    prepareTestStdlibCache: Bool,
+    prepare: () -> Void = { TestStdlibCache.shared.prepare() }
+) {
+    if prepareTestStdlibCache && CompilerOptions.shouldUseDefaultStdlib(
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        includeStdlib: includeStdlib,
+        stdlibOnly: false,
+        stdlibLibraryPath: stdlibLibraryPath,
+        emit: emit
+    ) {
+        prepare()
+    }
+}
 
 func runCodegenPipeline(
     inputPath: String,
@@ -18,16 +38,19 @@ func runCodegenPipeline(
     frontendFlags: [String] = [],
     prepareTestStdlibCache: Bool = true
 ) throws -> CompilationContext {
-    // The backend wrapper eagerly prepares stdlib even when this input opts out.
-    let target = includeStdlib && prepareTestStdlibCache
-        ? defaultTargetTriple()
-        : CompilerTestSupport.defaultTargetTriple()
+    prepareCodegenDefaultStdlib(
+        emit: emit,
+        includeStdlib: includeStdlib,
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        stdlibLibraryPath: stdlibLibraryPath,
+        prepareTestStdlibCache: prepareTestStdlibCache
+    )
     let options = CompilerOptions(
         moduleName: moduleName,
         inputs: [inputPath],
         outputPath: outputPath,
         emit: emit,
-        target: target,
+        target: CompilerTestSupport.defaultTargetTriple(),
         optLevel: optLevel,
         frontendFlags: frontendFlags,
         irFlags: irFlags,
@@ -110,16 +133,20 @@ func runKotlinExecutable(
     let outputBase = FileManager.default.temporaryDirectory
         .appendingPathComponent(UUID().uuidString).path
     defer { try? FileManager.default.removeItem(atPath: outputBase) }
-    let target = includeStdlib && prepareTestStdlibCache
-        ? defaultTargetTriple()
-        : CompilerTestSupport.defaultTargetTriple()
+    prepareCodegenDefaultStdlib(
+        emit: .executable,
+        includeStdlib: includeStdlib,
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        stdlibLibraryPath: stdlibLibraryPath,
+        prepareTestStdlibCache: prepareTestStdlibCache
+    )
     let options = CompilerOptions(
         moduleName: moduleName,
         inputs: [inputPath],
         outputPath: outputBase,
         emit: .executable,
         searchPaths: searchPaths,
-        target: target,
+        target: CompilerTestSupport.defaultTargetTriple(),
         optLevel: optLevel,
         frontendFlags: frontendFlags,
         irFlags: irFlags,
@@ -258,4 +285,37 @@ func assertKotlinExecutableOutput(
         #expect(result.stderr.isEmpty, "\(result.stderr)", sourceLocation: sourceLocation)
     }
 }
+
+@Suite
+struct CodegenSharedStdlibPreparationTests {
+    @Test
+    func preparesOnlyWhenThePipelineCanUseTheSharedArtifact() {
+        func preparations(
+            emit: EmitMode = .executable,
+            includeStdlib: Bool = true,
+            allowDefault: Bool = true,
+            explicitPath: String? = nil,
+            prepareCache: Bool = true
+        ) -> Int {
+            var count = 0
+            prepareCodegenDefaultStdlib(
+                emit: emit,
+                includeStdlib: includeStdlib,
+                allowDefaultStdlibLibrary: allowDefault,
+                stdlibLibraryPath: explicitPath,
+                prepareTestStdlibCache: prepareCache
+            ) { count += 1 }
+            return count
+        }
+
+        #expect(preparations() == 1)
+        #expect(preparations(emit: .kirDump) == 1)
+        #expect(preparations(includeStdlib: false) == 0)
+        #expect(preparations(allowDefault: false) == 0)
+        #expect(preparations(explicitPath: "/explicit.kklib") == 0)
+        #expect(preparations(emit: .jvmJar) == 0)
+        #expect(preparations(prepareCache: false) == 0)
+    }
+}
+
 #endif

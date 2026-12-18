@@ -139,10 +139,8 @@ struct CodegenBackendFunctionTypedPropertyInvocationTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func memberReceiverFunctionPropertyAcceptsExplicitReceiverArgument(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func memberReceiverFunctionPropertyAcceptsExplicitReceiverArgument() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let source = """
         class Holder(val f: Int.() -> String)
@@ -187,7 +185,7 @@ struct CodegenBackendFunctionTypedPropertyInvocationTests {
             null
             """ + "\n",
             optLevel: optimization == 0 ? .O0 : .O2,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

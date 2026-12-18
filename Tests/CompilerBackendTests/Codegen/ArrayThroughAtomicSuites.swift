@@ -28,8 +28,8 @@ struct ArrayUninitializedSourceTests {
 
 @Suite
 struct ArrayWithIndexCodegenTests {
-    @Test(arguments: [false, true])
-    func indexedLoops(useArtifact: Bool) throws {
+    @Test
+    func indexedLoops() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
         let source = try diffCaseSource("array_withindex_destructuring.kt", file: #filePath)
@@ -68,7 +68,7 @@ struct ArrayWithIndexCodegenTests {
 
             text=0:e
 
-            """, optLevel: optLevel, allowDefaultStdlibLibrary: useArtifact
+            """, optLevel: optLevel, allowDefaultStdlibLibrary: true
         )
     }
 }

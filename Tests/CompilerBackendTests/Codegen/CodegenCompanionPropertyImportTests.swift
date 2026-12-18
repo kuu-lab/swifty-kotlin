@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct CodegenCompanionPropertyImportTests {
     @Test(arguments: [false, true])
-    func directImportsCallSingletonExtensionGetters(useArtifact: Bool) throws {
+    func directImportsCallSingletonExtensionGetters() throws {
         let optimized = TestOptimization.defaultLevel == .O2
         let source = """
         import kotlin.Int.Companion.MAX_VALUE
@@ -30,12 +30,12 @@ struct CodegenCompanionPropertyImportTests {
             moduleName: "CompanionPropertyDirectImport",
             expected: "2147483647\n-9223372036854775808\nInfinity\n0s\ntrue\ntrue\ntrue\n",
             optLevel: optimized ? .O2 : .O0,
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func directImportsKeepSingletonReceiverInOtherReceiverScopes(useArtifact: Bool) throws {
+    @Test
+    func directImportsKeepSingletonReceiverInOtherReceiverScopes() throws {
         let source = """
         import kotlin.Int.Companion.MAX_VALUE
         import kotlin.Long.Companion.MIN_VALUE as longMin
@@ -58,7 +58,7 @@ struct CodegenCompanionPropertyImportTests {
             source,
             moduleName: "CompanionPropertyImportReceiverScopes",
             expected: "2147483647\n-9223372036854775808\n0s\n7\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

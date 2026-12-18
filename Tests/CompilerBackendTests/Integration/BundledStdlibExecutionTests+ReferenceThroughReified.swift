@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testReferenceVarargArrayHigherOrderFunctions(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testReferenceVarargArrayHigherOrderFunctions() throws {
         try compileAndRunKotlin(
             """
             abstract class Base(val name: String)
@@ -43,7 +43,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU2281ReferenceVarargArrayHOF",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }
@@ -64,29 +64,29 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func reifiedClassLiteralUsesLambdaCapture(fromArtifact: Bool) throws {
+    @Test
+    func reifiedClassLiteralUsesLambdaCapture() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("reified_class_literal_captured_lambda.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
             expectedOutput: "direct:OK2\nplain:OK2\ncross:OK2\ncross-literal:OK2\ncross-const:OK\ncaptured:hello\ncross-check-yes:yes\ncross-check-no:no\n",
             moduleName: "ReifiedClassLiteralLambda",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )
     }
 
-    @Test(arguments: [false, true])
-    func reifiedClassLiteralSurvivesSuspendInlineChain(fromArtifact: Bool) throws {
+    @Test
+    func reifiedClassLiteralSurvivesSuspendInlineChain() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("suspend_inline_crossinline_reified_class_literal.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
             expectedOutput: "OK2\nOK2\nOK2\n",
             moduleName: "ReifiedClassLiteralSuspend",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )

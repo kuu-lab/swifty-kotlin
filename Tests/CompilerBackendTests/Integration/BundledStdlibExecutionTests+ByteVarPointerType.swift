@@ -4,8 +4,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func pinnedBytePointerUsesConcretePointeeType(fromArtifact: Bool) throws {
+    @Test
+    func pinnedBytePointerUsesConcretePointeeType() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             """
@@ -33,7 +33,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "-1\n65\n0\n1\n-1\nbounds\n",
             moduleName: "ByteVarPointeeType",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )

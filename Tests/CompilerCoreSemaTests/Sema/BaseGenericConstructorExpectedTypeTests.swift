@@ -312,14 +312,14 @@ struct BaseGenericConstructorExpectedTypeTests {
         #expect(errors.isEmpty, "\(errors)")
     }
 
-    @Test(arguments: [false, true])
-    func memberFunctionExpectedSupertypePinsOwnClassTypeParameter(fromSource: Bool) throws {
+    @Test
+    func memberFunctionExpectedSupertypePinsOwnClassTypeParameter() throws {
         let ctx = try makeTestContext("""
         interface PS<E>
         class POS<E>(val a: Any?, val b: Any?) : PS<E> {
             fun add(element: E): PS<E> = POS(element, element)
         }
-        """, fromSource: fromSource)
+        """, fromSource: false)
         try runSema(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")

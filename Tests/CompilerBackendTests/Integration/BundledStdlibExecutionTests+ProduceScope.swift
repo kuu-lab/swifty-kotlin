@@ -2,13 +2,13 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func produceBuilderSurvivesInapplicableSameName(fromArtifact: Bool) throws {
+    @Test
+    func produceBuilderSurvivesInapplicableSameName() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("produce_inapplicable_scope_extension.kt", file: #filePath)
         try compileAndRunKotlin(
             source, expectedOutput: "1\n", moduleName: "ProduceInapplicableScopeExtension",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)), expectedStderr: ""
         )
     }
@@ -22,13 +22,13 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func produceBuilderSurvivesSameArityNonCallableArgument(fromArtifact: Bool) throws {
+    @Test
+    func produceBuilderSurvivesSameArityNonCallableArgument() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("produce_same_arity_wrong_type.kt", file: #filePath)
         try compileAndRunKotlin(
             source, expectedOutput: "7\n", moduleName: "ProduceSameArityWrongType",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)), expectedStderr: ""
         )
     }

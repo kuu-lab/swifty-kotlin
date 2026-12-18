@@ -32,7 +32,7 @@ extension JVMBackendTests {
             #expect(precompiled.exitCode == 0, "\(precompiled.stderr)")
             #expect(precompiled.stdout == reference.stdout)
 
-            try assertJVMAppOutput(root: root, sources: [(file, source)], name: "candidate.jar", classpath: [own.path], mainClass: "StackTraceProbeKt", expected: reference.stdout)
+            try assertJVMAppOutput(root: root, sources: [(file, source)], name: "candidate.jar", mode: .jvmJar, classpath: [own.path], mainClass: "StackTraceProbeKt", expected: reference.stdout)
         }
     }
 }
@@ -50,7 +50,7 @@ extension JVMBackendTests {
                 }
             }
             """.write(to: root.appendingPathComponent("Streams.java"), atomically: true, encoding: .utf8)
-            let classes = root.appendingPathComponent("classes").path
+            let classes = root.appendingPathComponent("dependencies").path
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Streams.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
             try assertJVMOutputInWorkspace(

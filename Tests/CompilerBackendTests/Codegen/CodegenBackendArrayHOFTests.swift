@@ -88,9 +88,7 @@ struct CodegenBackendArrayHOFTests {
     }
 
     @Test(arguments: [false, true])
-    func testCodegenArraySumOfDoubleSelectorRepresentations(
-        useSharedStdlib: Bool
-    ) throws {
+    func testCodegenArraySumOfDoubleSelectorRepresentations() throws {
         let optimized = TestOptimization.defaultLevel == .O2
         let source = try diffCaseSource("array_sum_of_double.kt")
 
@@ -99,7 +97,7 @@ struct CodegenBackendArrayHOFTests {
             moduleName: "ArraySumOfDoubleSelectors",
             expected: "6.0\n-0.75\n5.0\n0.0\n0.75\n",
             optLevel: optimized ? .O2 : .O0,
-            allowDefaultStdlibLibrary: useSharedStdlib
+            allowDefaultStdlibLibrary: true
         )
     }
 

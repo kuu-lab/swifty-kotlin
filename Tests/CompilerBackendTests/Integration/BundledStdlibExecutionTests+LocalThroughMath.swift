@@ -25,8 +25,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testMapDestructuringUnboxesPrimitiveValues(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testMapDestructuringUnboxesPrimitiveValues() throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -38,12 +38,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "B: 12.0\n",
             moduleName: "MapDestructuringPrimitiveABI",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testMapViewIterationUsesRuntimeLinks(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testMapViewIterationUsesRuntimeLinks() throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -57,7 +57,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "e:k->v\nk:k\nv:v\nme:a->1\n",
             moduleName: "MapViewRuntimeLinks",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

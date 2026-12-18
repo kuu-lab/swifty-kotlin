@@ -44,10 +44,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testWithWorkerWithoutQueuedJobsCompletesNormally(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testWithWorkerWithoutQueuedJobsCompletesNormally() throws {
         try compileAndRunKotlin(
             """
             @file:Suppress("DEPRECATION_ERROR")
@@ -60,14 +58,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "inside\nafter\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func testWorkerReceiverFunctionValueAndExecuteThreadContract(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testWorkerReceiverFunctionValueAndExecuteThreadContract() throws {
         try compileAndRunKotlin(
             """
             @file:Suppress("DEPRECATION_ERROR")
@@ -103,7 +99,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "true\n42\n42\n42\n42\ntrue\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

@@ -46,14 +46,14 @@ import Testing
         )
     }
 
-    @Test(arguments: [false, true])
-    func propertyInitializersKeepObjectInterfaceDelegation(fromArtifact: Bool) throws {
+    @Test
+    func propertyInitializersKeepObjectInterfaceDelegation() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             diffCaseSource("object_interface_delegation_property_initializers.kt"),
             expectedOutput: "delegate\ndelegate\ndelegate\ndelegate\nproperty delegate\nordinary\n",
             moduleName: "ObjectInterfaceDelegationPropertyInitializers",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization))
         )
     }

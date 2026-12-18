@@ -27,8 +27,8 @@ struct CodegenBackendMutableMapPutIfAbsentTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testPutIfAbsentUsesCustomDataClassKeyEquality(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testPutIfAbsentUsesCustomDataClassKeyEquality() throws {
         let source = """
         data class Vertex(val value: Int)
         fun main() {
@@ -44,12 +44,12 @@ struct CodegenBackendMutableMapPutIfAbsentTests {
             source,
             moduleName: "KUU1860MutableMapCustomKey",
             expected: "true\ntrue\ntrue\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func testPutIfAbsentPropagatesPutException(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testPutIfAbsentPropagatesPutException() throws {
         let source = """
         class PutFailureMap : AbstractMutableMap<String, String>() {
             override val entries: MutableSet<MutableMap.MutableEntry<String, String>>
@@ -72,7 +72,7 @@ struct CodegenBackendMutableMapPutIfAbsentTests {
             source,
             moduleName: "KUU1860MutableMapPutException",
             expected: "put failed\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

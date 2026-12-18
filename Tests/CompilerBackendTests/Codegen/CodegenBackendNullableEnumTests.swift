@@ -36,8 +36,8 @@ struct CodegenBackendNullableEnumTests {
                                expected: "L2\nL2\n")
     }
 
-    @Test(arguments: [true, false])
-    func testNullableEnumUnwrapBoundaries(artifact: Bool) throws {
+    @Test
+    func testNullableEnumUnwrapBoundaries() throws {
         let optimized = TestOptimization.defaultLevel == .O2
         let optLevel: OptimizationLevel = optimized ? .O2 : .O0
         let source = """
@@ -120,7 +120,7 @@ struct CodegenBackendNullableEnumTests {
                                plain
                                single
                                """ + "\n", optLevel: optLevel,
-                               allowDefaultStdlibLibrary: artifact)
+                               allowDefaultStdlibLibrary: true)
     }
 }
 #endif

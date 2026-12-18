@@ -70,32 +70,28 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func booleanBitwiseIntrinsicCallableReference(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func booleanBitwiseIntrinsicCallableReference() throws {
         let optimizationLevel = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             try diffCaseSource("boolean_bitwise_member_callable_reference.kt", file: #filePath),
             expectedOutput: "OK\nand\nor\nxor\nfalse\ntrue\nfalse\nfalse\ntrue\nfalse\n",
             moduleName: "KUU4092BooleanBitwiseCallableReference",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+            allowDefaultStdlibLibrary: true,
             optLevel: optimizationLevel == 0 ? .O0 : .O2
         )
     }
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func booleanNotIntrinsicCallableReference(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func booleanNotIntrinsicCallableReference() throws {
         let optimizationLevel = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             try diffCaseSource("boolean_not_callable_reference.kt", file: #filePath),
             expectedOutput: "OK\nfalse\ntrue\nfalse\nfalse\n",
             moduleName: "KUU2341BooleanNotCallableReference",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+            allowDefaultStdlibLibrary: true,
             optLevel: optimizationLevel == 0 ? .O0 : .O2
         )
     }

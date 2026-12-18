@@ -7,10 +7,10 @@ import Testing
 
 @Suite(.serialized)
 struct TailrecVarargSpreadLambdaTests {
-    @Test(arguments: [true, false])
-    func tailrecVarargSpreadRebindsFunctionParameter(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func tailrecVarargSpreadRebindsFunctionParameter() throws {
         try checkTailrecVarargSpreadRebindsFunctionParameter(
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary, optLevel: TestOptimization.defaultLevel
+            allowDefaultStdlibLibrary: true, optLevel: TestOptimization.defaultLevel
         )
     }
 

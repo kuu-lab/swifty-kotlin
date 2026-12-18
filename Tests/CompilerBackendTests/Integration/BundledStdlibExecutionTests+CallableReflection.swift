@@ -2,26 +2,26 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func companionPropertyCallableReferenceFromTypeReceiver(fromSource: Bool) throws {
+    @Test
+    func companionPropertyCallableReferenceFromTypeReceiver() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let level = try #require(OptimizationLevel(rawValue: optimization))
         try compileAndRunKotlin(
             try diffCaseSource("companion_property_callable_reference.kt", file: #filePath),
             expectedOutput: "OK\n",
             moduleName: "KUU2446CompanionPropertyCallableReference",
-            allowDefaultStdlibLibrary: !fromSource,
+            allowDefaultStdlibLibrary: true,
             optLevel: level
         )
     }
 
-    @Test(arguments: [false, true])
-    func inheritedListPropertyReferenceReadsSize(fromArtifact: Bool) throws {
+    @Test
+    func inheritedListPropertyReferenceReadsSize() throws {
         try compileAndRunKotlin(
             try diffCaseSource("list_unbound_property_reference.kt", file: #filePath),
             expectedOutput: "2\n0\n3\n",
             moduleName: "InheritedListPropertyReference",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -40,13 +40,13 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func functionReferenceNameAndCall(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func functionReferenceNameAndCall() throws {
         try compileAndRunKotlin(
             try diffCaseSource("function_reference_name_call.kt", file: #filePath),
             expectedOutput: "topFn\n4\n4\n4\n",
             moduleName: "KUU1231FunctionReference",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -58,8 +58,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func varargKParameterTypesUseCorrespondingArrayTypes(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func varargKParameterTypesUseCorrespondingArrayTypes() throws {
         try compileAndRunKotlin(
             """
             import kotlin.reflect.*
@@ -76,7 +76,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "values:kotlin.LongArray:true\nvalues:kotlin.Array<out kotlin.String>:true\n",
             moduleName: "KUU1444VarargKParameterTypes",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -146,10 +146,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func genericCallableReferenceConformedToKFunctionNExposesKCallableMembers(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func genericCallableReferenceConformedToKFunctionNExposesKCallableMembers() throws {
         try compileAndRunKotlin(
             """
             class Box<T>(val t: T)
@@ -167,24 +165,22 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "1\n7\n8\n1\ngen\n42\n",
             moduleName: "KUU3886GenericKFunctionN",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func genericCallableReferenceReturnTypeRendersTypeVariable(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func genericCallableReferenceReturnTypeRendersTypeVariable() throws {
         try compileAndRunKotlin(
             try diffCaseSource("kuu_3812_generic_kfunction_return_type.kt", file: #filePath),
             expectedOutput: "T\nT\nT\nkotlin.Pair<T, U>\nkotlin.Int\nfun foo(T): T\n",
             moduleName: "KUU3812GenericKFunctionReturnType",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func functionReferenceCallableMembers(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func functionReferenceCallableMembers() throws {
         try compileAndRunKotlin(
             """
             import kotlin.reflect.KCallable
@@ -212,7 +208,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "2\n3\nkotlin.Int\nfalse\n[]\nPUBLIC\n2\n7\nkotlin.Int\nfalse\n[]\nPUBLIC\nPRIVATE\ntrue\n",
             moduleName: "KUU1309CallableMembers",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

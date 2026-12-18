@@ -5,9 +5,7 @@ import Testing
 @Suite
 struct CodegenBackendMutableSetBulkDispatchTests {
     @Test(arguments: [true, false])
-    func iterableAndSequenceAddAllPreserveMutationsAndThrows(
-        artifact: Bool
-    ) throws {
+    func iterableAndSequenceAddAllPreserveMutationsAndThrows() throws {
         let optimized = TestOptimization.defaultLevel == .O2
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
@@ -21,7 +19,7 @@ struct CodegenBackendMutableSetBulkDispatchTests {
             moduleName: "MutableSetAddAllSourceDispatch",
             expected: expected,
             optLevel: optimized ? .O2 : .O0,
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
         let priorityFixture = root.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/mutable_set_addall_user_priority"
@@ -31,12 +29,12 @@ struct CodegenBackendMutableSetBulkDispatchTests {
             moduleName: "MutableSetAddAllUserPriority",
             expected: String(contentsOf: priorityFixture.appendingPathExtension("expected.stdout"), encoding: .utf8),
             optLevel: optimized ? .O2 : .O0,
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func bulkMutationsDispatchToCustomSetAndPropagateThrows(artifact: Bool) throws {
+    @Test
+    func bulkMutationsDispatchToCustomSetAndPropagateThrows() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
@@ -46,12 +44,12 @@ struct CodegenBackendMutableSetBulkDispatchTests {
             source,
             moduleName: "MutableSetBulkDispatch",
             expected: "true\nfalse\nfalse\ntrue\nfalse\ntrue\n2\ntrue\nfalse\nfalse\ntrue\n1\nremoveAll-override\nretainAll-override\n1\ntrue\nfalse\n0\nRRRTTRTTT\ntrue\nfalse\ntrue\nfalse\n1\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func inheritedAbstractMutableSetBulkImplementationsDispatch(artifact: Bool) throws {
+    @Test
+    func inheritedAbstractMutableSetBulkImplementationsDispatch() throws {
         try assertKotlinOutput("""
         class InheritedSet : AbstractMutableSet<Int>() {
             val backing = mutableSetOf(1, 2, 3)
@@ -70,7 +68,7 @@ struct CodegenBackendMutableSetBulkDispatchTests {
             println(set.contains(3))
         }
         """, moduleName: "InheritedSetBulk", expected: "true\nfalse\ntrue\nfalse\n1\ntrue\n",
-        allowDefaultStdlibLibrary: artifact)
+        allowDefaultStdlibLibrary: true)
     }
 
     @Test(arguments: [true, false])

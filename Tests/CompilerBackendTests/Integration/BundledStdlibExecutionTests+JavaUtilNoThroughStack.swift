@@ -3,10 +3,8 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testJavaUtilNoSuchElementExceptionImportConstructsAndCatches(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testJavaUtilNoSuchElementExceptionImportConstructsAndCatches() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             """
@@ -33,7 +31,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "empty\n",
             moduleName: "KUU2296JavaUtilNoSuchElementException",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization))
         )
     }

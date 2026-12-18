@@ -1801,15 +1801,15 @@ extension DataFlowSemaPhase {
         let owner = symbol.flatMap { symbols.parentSymbol(for: $0) }
         let ownerKind = owner.flatMap { symbols.symbol($0)?.kind }
         let input = PropertyFieldTargetInput(
-            isExtension: propertyDecl.receiverType != nil ? 1 : 0,
-            isDelegated: propertyDecl.delegateExpression != nil ? 1 : 0,
-            hasAbstractModifier: propertyDecl.modifiers.contains(.abstract) ? 1 : 0,
-            hasAbstractSymbol: property?.flags.contains(.abstractType) == true ? 1 : 0,
-            isInterfaceMember: ownerKind == .interface ? 1 : 0,
-            hasExplicitBackingField: propertyDecl.explicitBackingField != nil ? 1 : 0,
-            isMutable: propertyDecl.isVar ? 1 : 0,
-            getterHasBody: validator.accessorHasBody(propertyDecl.getter) ? 1 : 0,
-            setterHasBody: validator.accessorHasBody(propertyDecl.setter) ? 1 : 0
+            isExtension: propertyDecl.receiverType != nil,
+            isDelegated: propertyDecl.delegateExpression != nil,
+            hasAbstractModifier: propertyDecl.modifiers.contains(.abstract),
+            hasAbstractSymbol: property?.flags.contains(.abstractType) == true,
+            isInterfaceMember: ownerKind == .interface,
+            hasExplicitBackingField: propertyDecl.explicitBackingField != nil,
+            isMutable: propertyDecl.isVar,
+            getterHasBody: validator.accessorHasBody(propertyDecl.getter),
+            setterHasBody: validator.accessorHasBody(propertyDecl.setter)
         )
         switch LeanParser.propertyFieldTargetPlan(input, diagnostics: diagnostics, at: propertyDecl.range) {
         case .reject, nil:

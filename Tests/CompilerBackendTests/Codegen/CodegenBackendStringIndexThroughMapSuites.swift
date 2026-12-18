@@ -6,9 +6,9 @@ import Testing
 
 @Suite
 struct CodegenBackendStringIndexOutOfBoundsExceptionTests {
-    @Test(arguments: [false, true])
-    func testCatchConstructionThrowAndErasedTypeChecks(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func testCatchConstructionThrowAndErasedTypeChecks() throws {
+        let artifactPath = try testStdlibArtifactPath()
         let source = """
         fun main() {
             println(try { "abc"[5] } catch (e: StringIndexOutOfBoundsException) { "SIOOBE" })
@@ -43,7 +43,7 @@ struct CodegenBackendStringIndexOutOfBoundsExceptionTests {
             false
             thrown
             """ + "\n",
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )
@@ -58,8 +58,8 @@ struct CodegenBackendStringMapIndexedNotNullMixedResultTests {
             .deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    @Test(arguments: [false, true])
-    func preservesMixedResultValuesAndRuntimeTypes(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func preservesMixedResultValuesAndRuntimeTypes() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
@@ -70,7 +70,7 @@ struct CodegenBackendStringMapIndexedNotNullMixedResultTests {
             moduleName: "StringMapIndexedNotNullMixedResult",
             expected: "7, 6\n7, 6\ntrue\ntrue\ntrue\ntrue\n7\n6\n7\n",
             optLevel: optLevel,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

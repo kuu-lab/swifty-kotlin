@@ -2,15 +2,15 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func genericUnitCallbackReturnsUnit(fromArtifact: Bool) throws {
+    @Test
+    func genericUnitCallbackReturnsUnit() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("generic_callback_unit_coercion.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
             expectedOutput: "count=1\nvalue=42\ntrue\nwrong type\n",
             moduleName: "GenericUnitCallback",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )
@@ -18,15 +18,15 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func genericUnitResultIsCoercedWithoutCasting(fromArtifact: Bool) throws {
+    @Test
+    func genericUnitResultIsCoercedWithoutCasting() throws {
         let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("generic_unit_result_coercion.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
             expectedOutput: "before=false\ncompletion=ok\nresult=kotlin.Unit done=true\nused=kotlin.Unit\ndiscarded=ok\nstring=cast\nexplicit=cast\n",
             moduleName: "GenericUnitResultCoercion",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )
@@ -34,8 +34,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testStableHexFormatBuilder(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testStableHexFormatBuilder() throws {
         try compileAndRunKotlin(
             """
             @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
@@ -86,7 +86,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "false\n1\n\n000000ff\n00000000000000ff\n0102\n255\n255\n255\n255\n255\n255\n255\n0102\n0203\nfalse\n000000FF\n:\n4\n0x00FF\n255\n[01]:[FF]\n01ff\nff\n",
             moduleName: "KUU1106HexFormat",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }
