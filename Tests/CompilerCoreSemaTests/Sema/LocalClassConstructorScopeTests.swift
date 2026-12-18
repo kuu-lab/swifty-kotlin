@@ -334,7 +334,7 @@ struct LocalClassSecondarySuperConstructorTests {
         )
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Local secondary super delegation should resolve: \(errors)")
         #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0055" })
 
@@ -361,7 +361,7 @@ struct LocalClassSecondarySuperConstructorTests {
         )
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Local implicit Any super delegation should resolve: \(errors)")
         #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0055" })
 
@@ -405,7 +405,7 @@ struct LocalClassSecondarySuperConstructorTests {
         )
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Local secondary super cases should resolve: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -455,7 +455,7 @@ struct LocalClassSecondarySuperConstructorTests {
         )
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.contains { $0.code == "KSWIFTK-SEMA-0054" && $0.message.contains("Primary constructor call expected") },
             "Local primary constructor should reject super() delegation: \(errors)"

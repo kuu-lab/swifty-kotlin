@@ -14,58 +14,46 @@ extension StdlibArtifactRegressionTests {
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/flow_take_first_abort.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "FlowTakeFirstAbort",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-                Requested element count 0 should be positive
-                Requested element count -1 should be positive
-                start
-                cleanup
-                [1]
-                start
-                cleanup
-                [1]
-                start
-                second
-                cleanup
-                [1, 2]
-                start
-                cleanup
-                1
-                start
-                cleanup
-                [1]
-                start
-                cleanup
-                1
-                [1, 2]
-                []
-                null
-                empty
-                start
-                cleanup
-                downstream
-                upstream
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "FlowTakeFirstAbort",
+            expected: """
+            Requested element count 0 should be positive
+            Requested element count -1 should be positive
+            start
+            cleanup
+            [1]
+            start
+            cleanup
+            [1]
+            start
+            second
+            cleanup
+            [1, 2]
+            start
+            cleanup
+            1
+            start
+            cleanup
+            [1]
+            start
+            cleanup
+            1
+            [1, 2]
+            []
+            null
+            empty
+            start
+            cleanup
+            downstream
+            upstream
 
-                """)
-        }
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test
@@ -105,39 +93,27 @@ extension StdlibArtifactRegressionTests {
             Unit
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "FlowTerminalLogic",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-                false
-                true
-                true
-                true
-                true
-                true
-                true
-                2
-                false
-                false
-                predicate failure
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "FlowTerminalLogic",
+            expected: """
+            false
+            true
+            true
+            true
+            true
+            true
+            true
+            2
+            false
+            false
+            predicate failure
 
-                """)
-        }
+            """,
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test(arguments: [false, true])
@@ -179,41 +155,29 @@ extension StdlibArtifactRegressionTests {
             Unit
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "FlowAccumulatorsAndCollector",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-                [x, x1, x12]
-                [x, x1, x12]
-                0:a
-                1:b
-                0
-                [7, 8, 9]
-                [7, 8, 9]
-                2
-                collector:10
-                collector:11
-                forwarded:12
-                forwarded:13
-                action failure
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "FlowAccumulatorsAndCollector",
+            expected: """
+            [x, x1, x12]
+            [x, x1, x12]
+            0:a
+            1:b
+            0
+            [7, 8, 9]
+            [7, 8, 9]
+            2
+            collector:10
+            collector:11
+            forwarded:12
+            forwarded:13
+            action failure
 
-                """)
-        }
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test(arguments: [false, true])
@@ -224,44 +188,32 @@ extension StdlibArtifactRegressionTests {
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/flow_enum_erased_elements.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "FlowEnumErasedElements",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-                [RED]
-                [RED, GREEN]
-                true
-                true
-                [GREEN]
-                true
-                [BLUE]
-                [BLUE]
-                RED
-                GREEN
-                BLUE
-                true
-                [null]
-                [42]
-                [kotlin.Unit]
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "FlowEnumErasedElements",
+            expected: """
+            [RED]
+            [RED, GREEN]
+            true
+            true
+            [GREEN]
+            true
+            [BLUE]
+            [BLUE]
+            RED
+            GREEN
+            BLUE
+            true
+            [null]
+            [42]
+            [kotlin.Unit]
 
-                """)
-        }
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test(arguments: [false, true])
@@ -272,52 +224,40 @@ extension StdlibArtifactRegressionTests {
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/flow_bool_erased_elements.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "FlowBoolErasedElements",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-                [true]
-                [false]
-                [true, false]
-                [true]
-                [true]
-                true
-                [1]
-                [y]
-                [2.5]
-                [true]
-                [true, false]
-                [true]
-                [true]
-                [false]
-                collected:true
-                collected:false
-                false
-                true
-                true
-                false
-                [true]
-                [true, false]
-                true
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "FlowBoolErasedElements",
+            expected: """
+            [true]
+            [false]
+            [true, false]
+            [true]
+            [true]
+            true
+            [1]
+            [y]
+            [2.5]
+            [true]
+            [true, false]
+            [true]
+            [true]
+            [false]
+            collected:true
+            collected:false
+            false
+            true
+            true
+            false
+            [true]
+            [true, false]
+            true
 
-                """)
-        }
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test
@@ -344,22 +284,13 @@ extension StdlibArtifactRegressionTests {
             runFailure(failure)
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath], moduleName: "FlowCollectSuspendConversion",
-                emit: .executable, outputPath: outputBase,
-                includeStdlib: false, stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "12\n13\n19\nconverted\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "FlowCollectSuspendConversion",
+            expected: "12\n13\n19\nconverted\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            requireNoDiagnosticErrors: true
+        )
     }
 }

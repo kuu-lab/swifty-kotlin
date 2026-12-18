@@ -18,7 +18,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ], useLibrary: useLibrary)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             !errors.contains { $0.code == "KSWIFTK-SEMA-0436" },
             "Expect class supertypes may omit the constructor invocation: \(errors)"
@@ -40,7 +40,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             !errors.contains { $0.code == "KSWIFTK-SEMA-0436" },
             "Expect object supertypes may omit the constructor invocation: \(errors)"
@@ -67,7 +67,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             !errors.contains { $0.code == "KSWIFTK-SEMA-0436" },
             "Implicitly expect members may omit the constructor invocation: \(errors)"
@@ -90,7 +90,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Linked super constructors should resolve through \(superCall): \(errors)")
         try expectActualDelegation(from: "Sub", to: "MIE", ctx: ctx)
     }
@@ -118,7 +118,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Filtering by owner must keep actual overloads and type arguments: \(errors)")
         try expectActualDelegation(from: "EmptySub", to: "Empty", ctx: ctx)
         try expectActualDelegation(from: "GenericSub", to: "Generic", ctx: ctx, parameterCount: 1)
@@ -137,7 +137,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(!errors.isEmpty, "A linked constructor still requires a compatible argument")
         #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0003" })
         let sema = try #require(ctx.sema)
@@ -157,7 +157,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Object super calls must select actual constructors: \(errors)")
         try expectActualDelegation(from: "Sub", to: "MIE", ctx: ctx)
     }
@@ -179,7 +179,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Secondary delegation must use actual owners and type arguments: \(errors)")
         try expectActualDelegation(from: "Sub", to: "Generic", ctx: ctx, parameterCount: 1)
         let sema = try #require(ctx.sema)
@@ -205,7 +205,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Local super calls must retain actual owners and type arguments: \(errors)")
         let sema = try #require(ctx.sema)
         let classes = sema.symbols.lookupAll(fqName: [
@@ -240,7 +240,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.contains { $0.code == "KSWIFTK-SEMA-0474" },
             "expect class without `()` has no primary constructor: \(errors)"
@@ -263,7 +263,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.contains { $0.code == "KSWIFTK-SEMA-0474" },
             "expect object has no primary constructor: \(errors)"
@@ -289,7 +289,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             !errors.contains { $0.code == "KSWIFTK-SEMA-0474" },
             "expect class with `()` has a primary constructor: \(errors)"
@@ -313,7 +313,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.contains { $0.code == "KSWIFTK-SEMA-0474" },
             "Unresolved expect supertype still has no primary constructor: \(errors)"
@@ -348,7 +348,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         let impossible = errors.filter { $0.code == "KSWIFTK-SEMA-0474" }
         let expectInit = errors.filter { $0.code == "KSWIFTK-SEMA-0475" }
         #expect(impossible.count == 2, "Both implicit-expect inners lack primary constructors: \(errors)")
@@ -380,7 +380,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             !errors.contains { $0.code == "KSWIFTK-SEMA-0480" },
             "Expect subclass must not resolve the bare supertype as a call: \(errors)"
@@ -400,7 +400,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             !errors.contains { $0.code == "KSWIFTK-SEMA-0480" },
             "Expect object must not resolve the bare supertype as a call: \(errors)"
@@ -427,7 +427,7 @@ struct LinkedExpectActualSuperConstructorTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             !errors.contains { $0.code == "KSWIFTK-SEMA-0474" || $0.code == "KSWIFTK-SEMA-0475" },
             "Legal supertype forms must not emit expect diagnostics: \(errors)"
@@ -516,7 +516,7 @@ struct LinkedHashSetHierarchyTests {
         fun different(value: LinkedHashSet<Int>): HashSet<String> = value
         fun widened(value: LinkedHashSet<String>): HashSet<Any> = value
         """, useArtifact: useArtifact, expecting: [.error(count: 3)])
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 3, "\(ctx.diagnostics.diagnostics)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0469" })
     }

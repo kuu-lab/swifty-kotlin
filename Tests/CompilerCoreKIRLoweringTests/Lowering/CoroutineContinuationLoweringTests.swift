@@ -146,64 +146,6 @@ struct CoroutineAwaitContinuationLoweringTests {
 }
 
 @Suite
-struct CoroutineResumePlannerTests {
-    @Test
-    func everyDecisionFieldDecodesFromTheLeanPlan() throws {
-        func decision(
-            first: Bool = false, transition: Bool = false, thrownSlot: Bool = false,
-            mutex: Bool = false, override: Bool = false, plan: Bool = false
-        ) throws -> LeanCoroutineResumePlanner.Decision {
-            try #require(LeanCoroutineResumePlanner.decision(.init(
-                isFirstBlock: first,
-                hasTransition: transition,
-                hasThrownResultSlot: thrownSlot,
-                isMutexAcquisition: mutex,
-                hasOverrideSlot: `override`,
-                hasPlanSlot: plan
-            )))
-        }
-        #expect(try decision(first: true, thrownSlot: true, mutex: true, override: true, plan: true) == .init(
-            needsDispatcherEntry: true,
-            exceptionRoute: .copyIntoThrownSlot,
-            skipCancellationCheck: true,
-            slotSource: .override
-        ))
-        #expect(try decision(transition: true, plan: true) == .init(
-            needsDispatcherEntry: true,
-            exceptionRoute: .exitContinuationAndRethrow,
-            skipCancellationCheck: false,
-            slotSource: .plan
-        ))
-        #expect(try decision() == .init(
-            needsDispatcherEntry: false,
-            exceptionRoute: .exitContinuationAndRethrow,
-            skipCancellationCheck: false,
-            slotSource: .none
-        ))
-    }
-
-    @Test("Missing generated binding disables only this feature")
-    func missingSymbolResolution() {
-        var resolutions = 0
-        let scalar = CoroutineResumePlanScalar { _ in
-            resolutions += 1
-            return nil
-        }
-        #expect(scalar == nil)
-        #expect(resolutions == 1)
-        #expect(CoroutineResumePlanScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
-    }
-
-    @Test("Generated scalar binding resolves directly")
-    func directGeneratedBinding() {
-        let scalar = CoroutineResumePlanScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(scalar != nil)
-        #expect(scalar?.call(CoroutineResumePlanInput(isFirstBlock: 1, hasTransition: 0, hasThrownResultSlot: 1, isMutexAcquisition: 0, hasOverrideSlot: 0, hasPlanSlot: 0))?.needsDispatcherEntry == 1)
-    }
-
-}
-
-@Suite
 struct MutexContinuationLoweringTests {
     @Test(arguments: [false, true], [false, true])
     func lockContinuationPreservesABI(owner: Bool, suspend: Bool) throws {

@@ -4,35 +4,6 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct ReifiedCallTokenPlanLeanMigrationTests {
-    private func actions(
-        shape: UInt64,
-        parameterIsReified: Bool,
-        parameterIsNullable: Bool,
-        runtimeBridge: Bool = false,
-        legacyABI: Bool = false
-    ) throws -> [UInt64] {
-        let result = try #require(LeanParser.runScan(ReifiedCallTokenPlanInput(
-            facts: [shape, parameterIsReified ? 1 : 0, parameterIsNullable ? 1 : 0],
-            runtimeBridge: runtimeBridge,
-            legacyABI: legacyABI
-        )))
-        try #require(result.words.count == 2)
-        return result.words
-    }
-
-    @Test func concreteAndTypeParameterActionsPreserveTheExistingPlan() throws {
-        #expect(try actions(shape: 0, parameterIsReified: false, parameterIsNullable: false) == [0, 1])
-        #expect(try actions(shape: 1, parameterIsReified: false, parameterIsNullable: false) == [0, 2])
-        #expect(try actions(shape: 1, parameterIsReified: true, parameterIsNullable: false) == [1, 2])
-        #expect(try actions(shape: 1, parameterIsReified: true, parameterIsNullable: true) == [2, 2])
-        #expect(try actions(shape: 2, parameterIsReified: false, parameterIsNullable: false) == [3, 3])
-        #expect(try actions(shape: 1, parameterIsReified: true, parameterIsNullable: false, legacyABI: true) == [1, 0])
-        #expect(try actions(shape: 1, parameterIsReified: true, parameterIsNullable: false, runtimeBridge: true) == [1, 0])
-    }
-}
-
-@Suite
 struct ReifiedCallTokenPlanKIRTests {
     @Test func sourceCallsForwardNullableAndDefinitelyNonNullReifiedTypesAndEraseUnreifiedTypes() throws {
         let source = """

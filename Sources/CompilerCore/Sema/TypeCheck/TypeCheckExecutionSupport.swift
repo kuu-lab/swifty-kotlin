@@ -163,32 +163,7 @@ func resolvePrimitiveArithmeticUpperBound(
     types: TypeSystem,
     symbols: SymbolTable
 ) -> TypeID? {
-    func resolve(_ type: TypeID, definitelyNonNull: Bool = false, visited: inout Set<SymbolID>) -> TypeID? {
-        switch types.kind(of: type) {
-        case let .primitive(_, nullability) where nullability == .nonNull || definitelyNonNull:
-            return types.makeNonNullable(type)
-        case let .intersection(parts):
-            let nonNull = definitelyNonNull || parts.contains(types.anyType)
-            let primitiveBounds = parts.compactMap { resolve($0, definitelyNonNull: nonNull, visited: &visited) }
-            let uniqueBounds = Set(primitiveBounds)
-            return uniqueBounds.count == 1 ? uniqueBounds.first : nil
-        case let .typeParam(parameter):
-            guard parameter.nullability == .nonNull || definitelyNonNull else { return nil }
-            if let capture = parameter.capture {
-                return resolve(capture.upper, definitelyNonNull: definitelyNonNull, visited: &visited)
-            }
-            guard visited.insert(parameter.symbol).inserted else { return nil }
-            let primitiveBounds = symbols.typeParameterUpperBounds(for: parameter.symbol)
-                .compactMap { resolve($0, definitelyNonNull: definitelyNonNull, visited: &visited) }
-            let uniqueBounds = Set(primitiveBounds)
-            return uniqueBounds.count == 1 ? uniqueBounds.first : nil
-        default:
-            return nil
-        }
-    }
-
-    var visited: Set<SymbolID> = []
-    return resolve(type, visited: &visited)
+    resolvePrimitiveUpperBound(of: type, arithmetic: true, types: types, symbols: symbols)
 }
 
 func resolvePrimitiveValueUpperBound(
@@ -196,57 +171,110 @@ func resolvePrimitiveValueUpperBound(
     types: TypeSystem,
     symbols: SymbolTable
 ) -> TypeID? {
-    func resolve(
-        _ type: TypeID,
-        definitelyNonNull: Bool = false,
-        visited: inout Set<SymbolID>
-    ) -> TypeID? {
-        switch types.kind(of: type) {
-        case let .primitive(primitive, nullability):
-            return types.make(.primitive(
-                primitive,
-                definitelyNonNull ? .nonNull : nullability
-            ))
-        case let .intersection(parts):
-            let nonNull = definitelyNonNull || parts.contains(types.anyType)
-            let primitiveBounds = parts.compactMap {
-                resolve($0, definitelyNonNull: nonNull, visited: &visited)
-            }
-            let uniqueBounds = Set(primitiveBounds)
-            return uniqueBounds.count == 1 ? uniqueBounds.first : nil
-        case let .typeParam(parameter):
-            let primitiveBounds: [TypeID]
-            if let capture = parameter.capture {
-                guard let upperBound = resolve(
-                    capture.upper,
-                    definitelyNonNull: definitelyNonNull,
-                    visited: &visited
-                ) else {
-                    return nil
-                }
-                primitiveBounds = [upperBound]
-            } else {
-                guard visited.insert(parameter.symbol).inserted else { return nil }
-                primitiveBounds = symbols.typeParameterUpperBounds(for: parameter.symbol)
-                    .compactMap {
-                        resolve($0, definitelyNonNull: definitelyNonNull, visited: &visited)
-                    }
-            }
-            let uniqueBounds = Set(primitiveBounds)
-            guard uniqueBounds.count == 1, let primitiveBound = uniqueBounds.first else {
-                return nil
-            }
-            let withTypeNullability = parameter.nullability == .nullable
-                ? types.makeNullable(primitiveBound)
-                : primitiveBound
-            return definitelyNonNull ? types.makeNonNullable(withTypeNullability) : withTypeNullability
-        default:
-            return nil
+    resolvePrimitiveUpperBound(of: type, arithmetic: false, types: types, symbols: symbols)
+}
+
+private enum PrimitiveUpperBoundNodeTag: UInt64 {
+    case other = 0
+    case nonNullAny = 1
+    case primitive = 2
+    case intersection = 3
+    case capture = 4
+    case parameter = 5
+}
+
+private enum PrimitiveUpperBoundNullability: UInt8 {
+    case nonNull = 0
+    case nullable = 1
+    case platform = 2
+
+    init(_ nullability: Nullability) {
+        switch nullability {
+        case .nonNull: self = .nonNull
+        case .nullable: self = .nullable
+        case .platformType: self = .platform
         }
     }
 
-    var visited: Set<SymbolID> = []
-    return resolve(type, visited: &visited)
+    var typeNullability: Nullability {
+        switch self {
+        case .nonNull: .nonNull
+        case .nullable: .nullable
+        case .platform: .platformType
+        }
+    }
+}
+
+private func resolvePrimitiveUpperBound(
+    of root: TypeID,
+    arithmetic: Bool,
+    types: TypeSystem,
+    symbols: SymbolTable
+) -> TypeID? {
+    var nodes = [root]
+    var indices: [TypeID: UInt64] = [root: 0]
+    var words: [UInt64] = [0]
+    var cursor = 0
+
+    func index(of type: TypeID) -> UInt64 {
+        if let existing = indices[type] { return existing }
+        let index = UInt64(nodes.count)
+        indices[type] = index
+        nodes.append(type)
+        return index
+    }
+
+    func appendChildren(_ children: [TypeID]) {
+        words.append(UInt64(children.count))
+        for child in children {
+            words.append(index(of: child))
+        }
+    }
+
+    while cursor < nodes.count {
+        let type = nodes[cursor]
+        cursor += 1
+        switch types.kind(of: type) {
+        case .any(.nonNull):
+            words.append(PrimitiveUpperBoundNodeTag.nonNullAny.rawValue)
+        case let .primitive(_, nullability):
+            words.append(PrimitiveUpperBoundNodeTag.primitive.rawValue)
+            words.append(UInt64(types.makeNonNullable(type).rawValue))
+            words.append(UInt64(PrimitiveUpperBoundNullability(nullability).rawValue))
+        case let .intersection(parts):
+            words.append(PrimitiveUpperBoundNodeTag.intersection.rawValue)
+            appendChildren(parts)
+        case let .typeParam(parameter):
+            let nullability = UInt64(PrimitiveUpperBoundNullability(parameter.nullability).rawValue)
+            if let capture = parameter.capture {
+                words.append(PrimitiveUpperBoundNodeTag.capture.rawValue)
+                words.append(nullability)
+                words.append(index(of: capture.upper))
+            } else {
+                words.append(PrimitiveUpperBoundNodeTag.parameter.rawValue)
+                words.append(nullability)
+                words.append(UInt64(UInt32(bitPattern: parameter.symbol.rawValue)))
+                appendChildren(symbols.typeParameterUpperBounds(for: parameter.symbol))
+            }
+        default:
+            words.append(PrimitiveUpperBoundNodeTag.other.rawValue)
+        }
+    }
+    words[0] = UInt64(nodes.count)
+
+    let result = requireLeanResult(LeanParser.runScan(PrimitiveUpperBoundInput(
+        words: words,
+        arithmetic: arithmetic ? 1 : 0
+    )))
+    if result.status == 1 { return nil }
+    guard result.status == 2,
+          let identity = Int32(exactly: result.identity),
+          let nullability = PrimitiveUpperBoundNullability(rawValue: result.nullability),
+          case let .primitive(primitive, .nonNull) = types.kind(of: TypeID(rawValue: identity))
+    else {
+        preconditionFailure("Invalid primitive upper-bound result from Lean.")
+    }
+    return types.make(.primitive(primitive, nullability.typeNullability))
 }
 
 struct ProjectedReceiverVariancePolicy: Sendable {
@@ -462,8 +490,11 @@ extension TypeCheckDriver {
 extension TypeCheckDriver {
     func validateJVMSequenceSuspensionContexts(inlineLambdaArguments: Set<ExprID>, suspendLambdaArguments: Set<ExprID>) {
         guard sema.requiresResolvedLibraryCalls else { return }
-        let scope = sema.symbols.lookup(fqName: ["kotlin", "sequences", "SequenceScope"].map(interner.intern))
         let knownNames = KnownCompilerNames(interner: interner)
+        let scope = sema.symbols.lookup(fqName: knownNames.kotlinSequencesSequenceScopeFQName)
+        let builder = knownNames.kotlinSequencesBuilderIteratorFQName
+        let builderSuspensions = [interner.intern("yield"), interner.intern("yieldAll")]
+
         func isScope(_ type: TypeID?, visiting: Set<SymbolID> = []) -> Bool {
             guard let type, let scope else { return false }
             switch sema.types.kind(of: sema.types.makeNonNullable(type)) {
@@ -475,57 +506,104 @@ extension TypeCheckDriver {
             default: return false
             }
         }
-        func functionType(_ id: ExprID) -> FunctionType? {
-            guard let type = sema.bindings.exprType(for: id), case let .functionType(f) = sema.types.kind(of: type) else { return nil }
-            return f
+
+        func functionType(_ type: TypeID?) -> FunctionType? {
+            guard let type, case let .functionType(function) = sema.types.kind(of: type) else { return nil }
+            return function
         }
+
+        func receiverWord(_ symbol: SymbolID?) -> UInt64 {
+            symbol.map { UInt64(UInt32(bitPattern: $0.rawValue)) + 1 } ?? 0
+        }
+
         for id in callSuspensionContexts.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
             guard let context = callSuspensionContexts[id], !suspendingCallNames(for: id).isEmpty else { continue }
-            if sema.isJVMStdlibBuild, let owner = context.function,
-               sema.symbols.symbol(owner).map({ let fqName = $0.fqName; return fqName.count == knownNames.kotlinSequencesBuilderIteratorFQName.count + 1 && fqName.starts(with: knownNames.kotlinSequencesBuilderIteratorFQName) && ["yield", "yieldAll"].contains(interner.resolve(fqName[3])) }) == true { continue }
-            var restricted: SymbolID?
-            var currentThis: SymbolID?
-            if let owner = context.function, let signature = sema.symbols.functionSignature(for: owner), signature.receiverType != nil {
-                currentThis = SyntheticSymbolScheme.receiverParameterSymbol(for: owner)
-                if signature.isSuspend, isScope(signature.receiverType) { restricted = currentThis }
+            let function = context.function.flatMap { sema.symbols.functionSignature(for: $0) }
+            let functionReceiver = function?.receiverType.flatMap { _ in
+                context.function.map { SyntheticSymbolScheme.receiverParameterSymbol(for: $0) }
             }
+            let ownerName = context.function.flatMap { sema.symbols.symbol($0)?.fqName }
+            let stdlibBuilder = sema.isJVMStdlibBuild && ownerName.map {
+                $0.count == builder.count + 1 && $0.starts(with: builder) && builderSuspensions.contains($0[builder.count])
+            } == true
+
+            var lambdaWords: [UInt64] = []
+            lambdaWords.reserveCapacity(context.lambdas.count * 5)
             for lambda in context.lambdas {
-                let function = functionType(lambda)
-                if function?.receiver != nil { currentThis = SyntheticSymbolScheme.lambdaReceiverSymbol(for: lambda) }
-                if function?.isSuspend == true || suspendLambdaArguments.contains(lambda) {
-                    restricted = isScope(function?.receiver) ? SyntheticSymbolScheme.lambdaReceiverSymbol(for: lambda) : nil
-                } else if !inlineLambdaArguments.contains(lambda) { restricted = nil }
+                let type = functionType(sema.bindings.exprType(for: lambda))
+                let receiver = type?.receiver.map { _ in SyntheticSymbolScheme.lambdaReceiverSymbol(for: lambda) }
+                lambdaWords.append(contentsOf: [
+                    receiverWord(receiver),
+                    isScope(type?.receiver) ? 1 : 0,
+                    type?.isSuspend == true ? 1 : 0,
+                    suspendLambdaArguments.contains(lambda) ? 1 : 0,
+                    inlineLambdaArguments.contains(lambda) ? 1 : 0,
+                ])
             }
-            let callee = sema.bindings.callBinding(for: id)?.chosenCallee
+
+            let binding = sema.bindings.callBinding(for: id)
+            let callee = binding?.chosenCallee
             let signature = callee.flatMap { sema.symbols.functionSignature(for: $0) }
             let parent = callee.flatMap { sema.symbols.parentSymbol(for: $0) }.flatMap { sema.symbols.symbol($0) }
-            let scopeMember = parent?.fqName == knownNames.kotlinSequencesSequenceScopeFQName
-            let scopeExtension = isScope(signature?.receiverType)
-            let callable = sema.bindings.callableValueCallBinding(for: id).flatMap { binding -> FunctionType? in
-                if case let .functionType(f) = sema.types.kind(of: binding.functionType) { return f }; return nil
+            let callable = functionType(sema.bindings.callableValueCallBinding(for: id)?.functionType)
+            let expression = ast.arena.expr(id)
+            var hasReceiverArgument = false
+            if let callable, case let .call(_, _, arguments, _) = expression {
+                hasReceiverArgument = arguments.count == callable.params.count + 1
             }
-            let scopeCallable = isScope(callable?.receiver)
-            if scopeCallable, let callable, case let .call(_, _, args, _) = ast.arena.expr(id), args.count == callable.params.count + 1 { continue }
-            guard restricted != nil || scopeMember || scopeExtension || scopeCallable else { continue }
-            var receiver: SymbolID?
-            switch ast.arena.expr(id) {
+
+            let receiverKind: JVMSequenceReceiverKind
+            let receiverBinding: SymbolID?
+            switch expression {
             case let .memberCall(object, _, _, _, _):
                 if case .thisRef = ast.arena.expr(object) {
-                    receiver = sema.bindings.identifierSymbol(for: object) ?? currentThis
+                    receiverKind = .explicitThis
+                    receiverBinding = sema.bindings.identifierSymbol(for: object)
+                } else {
+                    receiverKind = .other
+                    receiverBinding = nil
                 }
-            case .safeMemberCall: break
+            case .safeMemberCall:
+                receiverKind = .other
+                receiverBinding = nil
             default:
-                let memberExtension = callee.flatMap { sema.symbols.memberExtensionOwnerSymbol(for: $0) } != nil
-                receiver = sema.bindings.implicitExtensionReceiver(for: id)
-                    ?? (memberExtension ? nil : sema.bindings.implicitReceiverOuterReceiver(for: id))
-                    ?? (memberExtension ? nil : sema.bindings.callBinding(for: id)?.dispatchReceiverSymbol)
-                    ?? currentThis
+                receiverKind = .implicit
+                receiverBinding = sema.bindings.implicitExtensionReceiver(for: id)
             }
-            if restricted == nil || !(scopeMember || scopeExtension || scopeCallable) || receiver != restricted {
-                diagnostics.error("KSWIFTK-SEMA-0310", "Restricted SequenceScope suspension may only call suspending members or extensions on the same receiver.", range: ast.arena.exprRange(id))
+
+            let position = UInt64(UInt32(bitPattern: id.rawValue)) + 1
+            guard let result = LeanParser.runScan(JVMSequenceSuspensionInput(
+                lambdaWords: lambdaWords,
+                position: position,
+                functionReceiver: receiverWord(functionReceiver),
+                functionReceiverIsScope: isScope(function?.receiverType),
+                functionIsSuspend: function?.isSuspend == true,
+                receiverKind: receiverKind.rawValue,
+                receiverBinding: receiverWord(receiverBinding),
+                outerReceiver: receiverWord(sema.bindings.implicitReceiverOuterReceiver(for: id)),
+                dispatchReceiver: receiverWord(binding?.dispatchReceiverSymbol),
+                memberExtension: callee.flatMap { sema.symbols.memberExtensionOwnerSymbol(for: $0) } != nil,
+                scopeMember: parent?.fqName == knownNames.kotlinSequencesSequenceScopeFQName,
+                scopeExtension: isScope(signature?.receiverType),
+                scopeCallable: isScope(callable?.receiver),
+                hasReceiverArgument: hasReceiverArgument,
+                stdlibBuilder: stdlibBuilder
+            )), result.position == 0 || result.position == position else {
+                diagnostics.error("KSWIFTK-ICE-0001", "Lean JVM sequence suspension validation is unavailable.", range: ast.arena.exprRange(id))
+                return
+            }
+            if result.position != 0 {
+                let rejected = ExprID(rawValue: Int32(bitPattern: UInt32(result.position - 1)))
+                diagnostics.error("KSWIFTK-SEMA-0310", "Restricted SequenceScope suspension may only call suspending members or extensions on the same receiver.", range: ast.arena.exprRange(rejected))
             }
         }
     }
+}
+
+private enum JVMSequenceReceiverKind: UInt8 {
+    case implicit = 0
+    case explicitThis = 1
+    case other = 2
 }
 
 extension TypeCheckDriver {

@@ -329,7 +329,7 @@ struct OperatorConventionModifierTests {
         }
         """
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0439", atLeast: true)], includeStdlib: true)
-        let arityErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0439" }
+        let arityErrors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0439")
         #expect(arityErrors.count == 2, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -555,7 +555,7 @@ struct OperatorExtensionScopeTests {
     }
 
     private func requireNoErrors(_ ctx: CompilationContext) throws {
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
             .map { "\($0.code): \($0.message)" }
         try #require(errors.isEmpty, "\(errors)")
     }

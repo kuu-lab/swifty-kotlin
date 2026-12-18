@@ -91,7 +91,7 @@ struct ElvisLhsCallExpectedTypeInferenceTests {
                 let diagnostics = diagnosticsForPath(path, in: ctx)
                 assertNoDiagnostic("KSWIFTK-TYPE-0001", in: diagnostics)
             }
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(errors.isEmpty, "got: \(errors.map { "\($0.code): \($0.message)" })")
 
             let ast = try #require(ctx.ast)
@@ -400,7 +400,7 @@ struct ElvisRhsGenericCallInferenceTests {
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
             try runSema(ctx)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(errors.isEmpty, "got: \(errors.map { "\($0.code): \($0.message)" })")
 
             let ast = try #require(ctx.ast)

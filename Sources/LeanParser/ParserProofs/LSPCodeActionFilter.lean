@@ -24,6 +24,12 @@ structure KindSelector where
 private def before (lhs rhs : Position) : Bool :=
   lhs.line < rhs.line || (lhs.line == rhs.line && lhs.character < rhs.character)
 
+def requestRangeIsValid (request : Range) (documentEnd : Position) : Bool :=
+  let zero : UInt64 := 0x8000000000000000
+  request.start.line >= zero && request.start.character >= zero &&
+    request.stop.line >= zero && request.stop.character >= zero &&
+    !before request.stop request.start && !before documentEnd request.stop
+
 def overlaps (lhs rhs : Range) : Bool :=
   !before lhs.stop rhs.start && !before rhs.stop lhs.start
 

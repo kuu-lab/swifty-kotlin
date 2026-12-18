@@ -485,7 +485,7 @@ struct IncrementDecrementSmartCastInvalidationTests {
             }
             """)
 
-        let impossibleChecks = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0415" }
+        let impossibleChecks = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0415")
         #expect(impossibleChecks.isEmpty, "Unexpected impossible `is` check after `i++`: \(impossibleChecks)")
     }
 }

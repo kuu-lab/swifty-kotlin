@@ -91,7 +91,7 @@ struct JVMSumByTests {
         try JVMPreparationPhase().run(context)
         try runSema(context)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "String/CharSequence/Iterable/Sequence sumBy and sumByDouble must resolve on the JVM backend: \(errors)")
     }
 
@@ -122,7 +122,7 @@ struct JVMSumByTests {
         try JVMPreparationPhase().run(context)
         try runSema(context)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "Array/primitive/unsigned array sumBy and sumByDouble must resolve on the JVM backend: \(errors)")
     }
 }
@@ -217,7 +217,7 @@ struct JVMCharTitlecaseTests {
         try JVMPreparationPhase().run(context)
         try runSema(context)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == 1, "Expected only String.titlecase() to be rejected: \(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0024")
         #expect(errors.first?.message.contains("titlecase") == true)
@@ -285,7 +285,7 @@ struct JvmRecordValidationTests {
         fun local() { @JvmRecord data class Local(val x: Int) }
         """
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-JVM-RECORD", atLeast: true)], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-JVM-RECORD" }
+        let errors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-JVM-RECORD")
         #expect(errors.count == 11, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let classNames = ["NotData", "Mutable", "AdditionalField", "DelegatedField", "GetterField",
@@ -385,7 +385,7 @@ struct JvmRecordValidationTests {
             jvmTarget: .java15
         )
         try runSema(target15)
-        let target15Errors = target15.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-JVM-RECORD" }
+        let target15Errors = target15.diagnosticsWithCode("KSWIFTK-SEMA-JVM-RECORD")
         #expect(target15Errors.count == 1, "\(target15.diagnostics.diagnostics)")
         #expect(target15Errors.first?.message.contains("JVM target 16 or later") == true)
 
@@ -403,7 +403,7 @@ struct JvmRecordValidationTests {
         }
         """)
         try runSema(inner)
-        let innerErrors = inner.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-JVM-RECORD" }
+        let innerErrors = inner.diagnosticsWithCode("KSWIFTK-SEMA-JVM-RECORD")
         #expect(innerErrors.count == 1, "\(inner.diagnostics.diagnostics)")
         #expect(innerErrors.first?.message.contains("final, non-inner") == true)
     }
@@ -423,7 +423,7 @@ struct JvmRecordValidationTests {
         data class ValidVararg(val first: Int, vararg val rest: String)
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-JVM-RECORD" }
+        let errors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-JVM-RECORD")
         #expect(errors.map(\.message) == [
             "@JvmRecord constructor properties must be val.",
             "Only the last @JvmRecord constructor parameter may be vararg.",

@@ -44,13 +44,7 @@ extension JVMBackendTests {
                 Entry(3)
             }
             """
-            let (app, exit, diagnostics) = try m22Build(
-                root: root, sources: [factory, ("Main.kt", main)], name: "app.jar", classpath: [dependency.path]
-            )
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", app.path + ":" + dependency.path, "fixture.MainKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "42\n")
+            try assertJVMAppOutput(root: root, sources: [factory, ("Main.kt", main)], classpath: [dependency.path], mainClass: "fixture.MainKt", expected: "42\n")
 
             let packageMarker = ("Marker.kt", "package fixture\nfun marker() = 0")
             let rejected = [

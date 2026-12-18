@@ -54,7 +54,7 @@ struct JavaLinkedListPlatformReturnTests {
             source.replacingOccurrences(of: "bad(", with: "bad\(index)(")
         }.joined(separator: "\n")
         let ctx = try semaContext(from: "import java.util.LinkedList\n" + source, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0469" }.count == sources.count, "\(errors)")
     }
 
@@ -198,7 +198,7 @@ struct JavaUtilQueueApiSurfaceTests {
         }
         """, includeStdlib: true)
         do { try runSema(context) } catch {}
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -237,7 +237,7 @@ struct JavaUtilQueueApiSurfaceTests {
         }
         """, includeStdlib: true)
         do { try runSema(context) } catch {}
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 }
@@ -309,7 +309,7 @@ struct JavaCollectionsSignaturesTests {
             let context = makeCompilationContext(inputs: inputs, includeStdlib: false, allowDefaultStdlibLibrary: false)
             _ = context.sourceManager.addFile(path: inputs[1], contents: Data(facade.utf8), origin: .bundledStdlib)
             do { try runSema(context) } catch {}
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0002" },
                     "The map with a Boolean-bounded value parameter must fail overload resolution: \(errors)")
             let rejectedLines: Set<Int> = [9, 10, 11, 12, 13]
@@ -361,7 +361,7 @@ struct JavaUtilIndexedAccessConventionTests {
         }
         """, includeStdlib: true)
         do { try runSema(context) } catch {}
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -379,7 +379,7 @@ struct JavaUtilIndexedAccessConventionTests {
         }
         """, includeStdlib: true)
         do { try runSema(context) } catch {}
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -399,7 +399,7 @@ struct JavaUtilIndexedAccessConventionTests {
         }
         """, includeStdlib: true)
         do { try runSema(context) } catch {}
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 }
@@ -425,7 +425,7 @@ struct JavaCollectionSizeTests {
         """
         let context = makeContextFromSource(source, includeStdlib: true)
         do { try runSema(context) } catch {}
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -437,7 +437,7 @@ struct JavaCollectionSizeTests {
         fun widened(values: MutableList<String>) = Collections.checkedList(values, Any::class.java)
         """, includeStdlib: true)
         do { try runSema(context) } catch {}
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         let lines = Set(errors.compactMap { error in
             error.primaryRange.map { context.sourceManager.lineColumn(of: $0.start).line }
         })
@@ -455,7 +455,7 @@ struct JavaCollectionSizeTests {
         """) { path in
             let context = makeCompilationContext(inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false)
             do { try runSema(context) } catch {}
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.count == 1 && errors[0].code == "KSWIFTK-SEMA-0473", "\(errors)")
         }
     }
@@ -499,7 +499,7 @@ struct JavaUtilVectorHashtableMemberTests {
         }
         """, includeStdlib: true)
         do { try runSema(context) } catch {}
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -512,7 +512,7 @@ struct JavaUtilVectorHashtableMemberTests {
         }
         """, includeStdlib: true)
         do { try runSema(context) } catch {}
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
     }
 }

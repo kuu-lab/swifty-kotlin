@@ -51,6 +51,7 @@ struct NativeEmitter {
         let file: LLVMCAPIBindings.LLVMMetadataRef
         let subprograms: [SymbolID: LLVMCAPIBindings.LLVMMetadataRef]
         let diFiles: [FileID: LLVMCAPIBindings.LLVMMetadataRef]
+        let sourceLocationPlans: [SymbolID: LeanNativeSourceLocationPlanner.Plan]
         let int64DIType: LLVMCAPIBindings.LLVMMetadataRef?
     }
 
@@ -61,6 +62,7 @@ struct NativeEmitter {
     let bindings: LLVMCAPIBindings
     let reusableContext: LLVMCAPIBindings.LLVMContextRef?
     let module: KIRModule
+    let declaredGlobalsBySymbol: [SymbolID: KIRGlobal]
     let threadLocalGCGlobalSymbols: Set<SymbolID>
     let interner: StringInterner
     let moduleName: String
@@ -102,10 +104,18 @@ struct NativeEmitter {
         self.bindings = bindings
         self.reusableContext = reusableContext
         self.module = module
-        self.threadLocalGCGlobalSymbols = Set(module.arena.declarations.compactMap { declaration in
-            guard case let .global(global) = declaration, global.isThreadLocal else { return nil }
-            return global.symbol
-        })
+        var declaredGlobalsBySymbol: [SymbolID: KIRGlobal] = [:]
+        var threadLocalGCGlobalSymbols: Set<SymbolID> = []
+        for case let .global(global) in module.arena.declarations {
+            if declaredGlobalsBySymbol[global.symbol] == nil {
+                declaredGlobalsBySymbol[global.symbol] = global
+            }
+            if global.isThreadLocal {
+                threadLocalGCGlobalSymbols.insert(global.symbol)
+            }
+        }
+        self.declaredGlobalsBySymbol = declaredGlobalsBySymbol
+        self.threadLocalGCGlobalSymbols = threadLocalGCGlobalSymbols
         self.interner = interner
         self.moduleName = moduleName
         self.typeSystem = typeSystem
@@ -1024,11 +1034,16 @@ struct NativeEmitter {
         )
 
         let diFiles = buildDIFiles(diBuilder: diBuilder, defaultFile: diFile)
+        let sourceLocationPlans = buildSourceLocationPlans(
+            internalFunctions: internalFunctions,
+            debugFileIDs: Set(diFiles.keys)
+        )
         let int64DIType = bindings.diBuilderCreateBasicType(
             diBuilder, name: "Int", sizeInBits: 64, encoding: Self.dwarfATESigned
         )
         let subprograms = buildSubprograms(
             diBuilder: diBuilder, diFile: diFile, diFiles: diFiles,
+            sourceLocationPlans: sourceLocationPlans,
             subroutineType: subroutineType, isOptimized: isOptimized,
             internalFunctions: internalFunctions
         )
@@ -1038,6 +1053,7 @@ struct NativeEmitter {
             file: diFile,
             subprograms: subprograms,
             diFiles: diFiles,
+            sourceLocationPlans: sourceLocationPlans,
             int64DIType: int64DIType
         )
     }
@@ -1064,6 +1080,7 @@ struct NativeEmitter {
         diBuilder: LLVMCAPIBindings.LLVMDIBuilderRef,
         diFile: LLVMCAPIBindings.LLVMMetadataRef,
         diFiles: [FileID: LLVMCAPIBindings.LLVMMetadataRef],
+        sourceLocationPlans: [SymbolID: LeanNativeSourceLocationPlanner.Plan],
         subroutineType: LLVMCAPIBindings.LLVMMetadataRef?,
         isOptimized: Bool,
         internalFunctions: [SymbolID: LLVMFunction]
@@ -1087,12 +1104,28 @@ struct NativeEmitter {
         }
         for (functionName, function) in functions {
             guard let llvmFunction = internalFunctions[function.symbol] else { continue }
+            let sourcePlan = sourceLocationPlans[function.symbol]
+                ?? LeanNativeSourceLocationPlanner.plan(
+                    functionRange: function.sourceRange,
+                    instructionRanges: function.instructionLocations,
+                    bodyCount: function.body.count,
+                    sourceManagerAvailable: sourceManager != nil,
+                    debugFileIDs: Set(diFiles.keys)
+                )
             var lineNo: UInt32 = 0
             var funcDIFile = diFile
-            if let sourceRange = function.sourceRange, let sourceManager {
+            if sourcePlan.functionPosition == .function,
+               let sourceRange = function.sourceRange,
+               let sourceManager
+            {
                 let lc = sourceManager.lineColumn(of: sourceRange.start)
                 lineNo = UInt32(lc.line)
-                if let perFileDI = diFiles[sourceRange.start.file] { funcDIFile = perFileDI }
+            }
+            if sourcePlan.functionFile == .function,
+               let fileID = function.sourceRange?.start.file,
+               let perFileDI = diFiles[fileID]
+            {
+                funcDIFile = perFileDI
             }
             guard let subprogram = bindings.diBuilderCreateFunction(
                 diBuilder, scope: funcDIFile,
@@ -1104,6 +1137,28 @@ struct NativeEmitter {
             subprograms[function.symbol] = subprogram
         }
         return subprograms
+    }
+
+    private func buildSourceLocationPlans(
+        internalFunctions: [SymbolID: LLVMFunction],
+        debugFileIDs: Set<FileID>
+    ) -> [SymbolID: LeanNativeSourceLocationPlanner.Plan] {
+        var plans: [SymbolID: LeanNativeSourceLocationPlanner.Plan] = [:]
+        for declaration in module.arena.declarations {
+            guard case let .function(function) = declaration,
+                  internalFunctions[function.symbol] != nil
+            else {
+                continue
+            }
+            plans[function.symbol] = LeanNativeSourceLocationPlanner.plan(
+                functionRange: function.sourceRange,
+                instructionRanges: function.instructionLocations,
+                bodyCount: function.body.count,
+                sourceManagerAvailable: sourceManager != nil,
+                debugFileIDs: debugFileIDs
+            )
+        }
+        return plans
     }
 
     func finalizeDebugInfo(

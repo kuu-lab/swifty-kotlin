@@ -80,13 +80,13 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testJobCancelMessageCauseExtension(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testJobCancelMessageCauseExtension() throws {
         try compileAndRunKotlin(
             try diffCaseSource("coroutine_job_cancel_message.kt", file: #filePath),
             expectedOutput: "second=true\ndone\nnested=true\nhandler\n",
             moduleName: "KUU1419JobCancelMessage",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }

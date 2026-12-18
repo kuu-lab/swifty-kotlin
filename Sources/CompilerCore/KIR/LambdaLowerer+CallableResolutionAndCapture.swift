@@ -1,5 +1,9 @@
 
 extension LambdaLowerer {
+    static let valueParameterSymbolBase: Int64 = -1_000_000
+    static let captureParameterSymbolBase: Int64 = -2_000_000
+    static let lambdaParameterSymbolStride: Int64 = 256
+
     func bindCoroutineScopeLambdaReceiver(
         _ exprID: ExprID,
         sema: SemaModule,
@@ -36,8 +40,8 @@ extension LambdaLowerer {
 
     func syntheticLambdaParamSymbol(lambdaExprID: ExprID, paramIndex: Int) -> SymbolID {
         boundedNegativeSyntheticSymbol(
-            Int64(-1_000_000)
-                - Int64(lambdaExprID.rawValue) * 256
+            Self.valueParameterSymbolBase
+                - Int64(lambdaExprID.rawValue) * Self.lambdaParameterSymbolStride
                 - Int64(paramIndex)
         )
     }
@@ -48,8 +52,8 @@ extension LambdaLowerer {
 
     func syntheticLambdaCaptureParamSymbol(lambdaExprID: ExprID, captureIndex: Int) -> SymbolID {
         boundedNegativeSyntheticSymbol(
-            Int64(-2_000_000)
-                - Int64(lambdaExprID.rawValue) * 256
+            Self.captureParameterSymbolBase
+                - Int64(lambdaExprID.rawValue) * Self.lambdaParameterSymbolStride
                 - Int64(captureIndex)
         )
     }
@@ -308,37 +312,19 @@ extension LambdaLowerer {
     /// Capturing its function pointer alone loses the extra parameters used by
     /// direct calls, including recursive calls from a nested lambda.
     private func expandingLocalFunctionCaptures(_ symbols: [SymbolID], sema: SemaModule, arena: KIRArena) -> [SymbolID] {
-        var captures = symbols
-        var seen = Set(captures)
-        var symbolByValue: [KIRExprID: SymbolID] = [:]
-        for (symbol, value) in driver.ctx.allLocalValues().sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
-            symbolByValue[value] = symbol
-        }
-        for (symbol, value) in driver.ctx.localDelegateStorageBySymbol.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
-            symbolByValue[value] = symbol
-        }
-        var index = 0
-        while index < captures.count {
-            let symbol = captures[index]
-            index += 1
-            guard sema.symbols.symbol(symbol)?.flags.contains(.localFunction) == true,
-                  let value = driver.ctx.localValue(for: symbol),
-                  let callable = driver.ctx.callableValueInfo(for: value)
-            else { continue }
-            for argument in callable.captureArguments {
-                let dependency: SymbolID? = if let bound = symbolByValue[argument] {
-                    bound
-                } else if case let .symbolRef(bound) = arena.expr(argument) {
-                    bound
-                } else {
-                    nil
-                }
-                if let dependency, seen.insert(dependency).inserted {
-                    captures.append(dependency)
-                }
+        LeanLocalFunctionCaptureExpansion.expand(
+            symbols,
+            localValues: driver.ctx.allLocalValues(),
+            delegateStorage: driver.ctx.localDelegateStorageBySymbol,
+            captureArguments: { symbol, value in
+                guard sema.symbols.symbol(symbol)?.flags.contains(.localFunction) == true else { return [] }
+                return driver.ctx.callableValueInfo(for: value)?.captureArguments ?? []
+            },
+            symbolReference: { value in
+                guard case let .symbolRef(symbol) = arena.expr(value) else { return nil }
+                return symbol
             }
-        }
-        return captures
+        )
     }
 
     private func lexicalCaptureSymbolsForLambda(

@@ -56,37 +56,30 @@ extension StdlibArtifactRegressionTests {
         """
         try withTemporaryFile(contents: source) { inputPath in
             for optLevel in [OptimizationLevel.O0, .O2] {
-                let outputPath = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: outputPath) }
-                let context = try runCodegenPipeline(
+                try assertKotlinExecutableOutput(
                     inputPath: inputPath,
                     moduleName: "JavaUtilCompleteness_\(optLevel.rawValue)",
-                    outputPath: outputPath,
-                    optLevel: optLevel,
-                    allowDefaultStdlibLibrary: false,
-                    stdlibLibraryPath: artifactPath
-                )
-                try assertNoDiagnosticErrors(context)
-                try LinkPhase().run(context)
-                let result = try CommandRunner.run(executable: outputPath, arguments: [])
-                #expect(result.exitCode == 0, "\(result.stderr)")
-                #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-            true
-            true
-            1970
-            5
-            true
-            1
-            true
-            1
-            6
-            sample
-            00112233-4455-6677-8899-aabbccddeeff
-            true
-            true
+                    expected: """
+                    true
+                    true
+                    1970
+                    5
+                    true
+                    1
+                    true
+                    1
+                    6
+                    sample
+                    00112233-4455-6677-8899-aabbccddeeff
+                    true
+                    true
 
-            """)
+                    """,
+                    optLevel: optLevel,
+                    stdlibLibraryPath: artifactPath,
+                    allowDefaultStdlibLibrary: false,
+                    requireNoDiagnosticErrors: true
+                )
             }
         }
     }

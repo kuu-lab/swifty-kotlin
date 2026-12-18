@@ -44,6 +44,7 @@ mkdir -p \
   "$fake_repo/Sources/CompilerCore/Sema/DataFlow" \
   "$fake_repo/Sources/CompilerCore/Parser/LeanFeatures" \
   "$fake_repo/Sources/CompilerCore/Parser" \
+  "$fake_repo/Sources/CompilerCore/Driver" \
   "$fake_repo/Sources/LeanParser/ParserProofs/Runtime" \
   "$fake_repo/Sources/LeanParser/ParserProofs/Tests" \
   "$fake_repo/Sources/LeanParser/Bridge"
@@ -59,7 +60,12 @@ cp "$REPO_ROOT/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.
   "$fake_repo/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift"
 cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift" \
   "$fake_repo/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift"
-cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanParser.swift" "$fake_repo/Sources/CompilerCore/Parser/LeanParser.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanEnumModels.swift" \
+  "$fake_repo/Sources/CompilerCore/Parser/LeanEnumModels.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/Driver/JVMProgram.swift" \
+  "$fake_repo/Sources/CompilerCore/Driver/JVMProgram.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/AST/ASTExprModels.swift" \
+  "$fake_repo/Sources/CompilerCore/AST/ASTExprModels.swift"
 cp "$REPO_ROOT/Sources/LeanParser/lakefile.toml" "$fake_repo/Sources/LeanParser/lakefile.toml"
 cp "$REPO_ROOT/Sources/LeanParser/lake-manifest.json" "$fake_repo/Sources/LeanParser/lake-manifest.json"
 cp "$REPO_ROOT/Sources/LeanParser/lean-toolchain" "$fake_repo/Sources/LeanParser/lean-toolchain"
@@ -73,6 +79,24 @@ printf 'import ParserProofs.Shared\ntheorem t : sharedVal = 1 := rfl\n' \
   > "$fake_repo/Sources/LeanParser/ParserProofs/ProofOnly.lean"
 
 fp_base="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
+
+printf 'enum LeanParser { static func bridgeOnly() {} }\n' \
+  > "$fake_repo/Sources/CompilerCore/Parser/LeanParser.swift"
+fp_after_bridge="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
+if [[ "$fp_base" != "$fp_after_bridge" ]]; then
+  echo "FAIL: editing LeanParser.swift must not change build_lean.sh source fingerprint" >&2
+  exit 1
+fi
+rm -f "$fake_repo/Sources/CompilerCore/Parser/LeanParser.swift"
+
+printf '\n' >> "$fake_repo/Sources/CompilerCore/Parser/LeanEnumModels.swift"
+fp_after_enum="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
+if [[ "$fp_base" == "$fp_after_enum" ]]; then
+  echo "FAIL: editing LeanEnumModels.swift must change build_lean.sh source fingerprint" >&2
+  exit 1
+fi
+cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanEnumModels.swift" \
+  "$fake_repo/Sources/CompilerCore/Parser/LeanEnumModels.swift"
 
 printf 'import ParserProofs.Shared\ntheorem t2 : sharedVal = 1 := rfl\n' \
   > "$fake_repo/Sources/LeanParser/ParserProofs/NewProof.lean"

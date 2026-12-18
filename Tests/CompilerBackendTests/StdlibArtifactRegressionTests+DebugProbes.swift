@@ -40,30 +40,14 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let context = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "DebugProbesTracking",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(context)
-            try #require(!context.diagnostics.hasError, "Unexpected diagnostics: \(context.diagnostics.diagnostics)")
-            try LoweringPhase().run(context)
-            try CodegenPhase().run(context)
-            try LinkPhase().run(context)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n")
-                    == "installed:true\ntracked:true\nsuspended:true\nhas-job-context:true\ncreation-stack:true\ncancelled:true\nremoved:true\nwith-result:123\ninstalled-after:false\n"
-            )
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "DebugProbesTracking",
+            expected: "installed:true\ntracked:true\nsuspended:true\nhas-job-context:true\ncreation-stack:true\ncancelled:true\nremoved:true\nwith-result:123\ninstalled-after:false\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 }

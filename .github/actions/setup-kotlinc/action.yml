@@ -1,0 +1,47 @@
+name: Setup Kotlin compiler
+description: Download (with retry), SHA-256 verify, and install the pinned kotlinc distribution.
+
+inputs:
+  kotlin-version:
+    description: Kotlin compiler version to install.
+    required: false
+    default: "2.4.20"
+  kotlin-compiler-sha256:
+    description: Expected SHA-256 checksum of kotlin-compiler-<version>.zip.
+    required: false
+    default: "59e9ca74c7904ef2c122b12114937673ccce68de820a663f0ed66ccf8799e0b7"
+
+runs:
+  using: composite
+  steps:
+    - name: Install Kotlin compiler
+      shell: bash
+      env:
+        KOTLIN_VERSION: ${{ inputs.kotlin-version }}
+        KOTLIN_COMPILER_SHA256: ${{ inputs.kotlin-compiler-sha256 }}
+      run: |
+        set -euo pipefail
+        CACHE_DIR="${RUNNER_TEMP}/kotlin-compiler-cache"
+        KOTLIN_DIR="${RUNNER_TEMP}/kotlin-${KOTLIN_VERSION}"
+        zip_path="${CACHE_DIR}/kotlin-compiler-${KOTLIN_VERSION}.zip"
+        mkdir -p "$CACHE_DIR"
+
+        if [ ! -s "$zip_path" ]; then
+          for attempt in 1 2 3 4 5; do
+            if curl -fSL --retry 3 --retry-delay 2 --connect-timeout 30 --max-time 120 \
+              -o "$zip_path" \
+              "https://github.com/JetBrains/kotlin/releases/download/v${KOTLIN_VERSION}/kotlin-compiler-${KOTLIN_VERSION}.zip"; then
+              break
+            fi
+            echo "Kotlin compiler download attempt $attempt failed; retrying in $((attempt * 10))s..." >&2
+            rm -f "$zip_path"
+            sleep $((attempt * 10))
+          done
+          if [ ! -s "$zip_path" ]; then
+            echo "Failed to download Kotlin compiler after 5 attempts" >&2
+            exit 1
+          fi
+        fi
+        bash Scripts/verify_kotlin_compiler_archive.sh \
+          "$zip_path" "$KOTLIN_COMPILER_SHA256" "$KOTLIN_DIR" "$KOTLIN_VERSION"
+        echo "${KOTLIN_DIR}/kotlinc/bin" >> "$GITHUB_PATH"

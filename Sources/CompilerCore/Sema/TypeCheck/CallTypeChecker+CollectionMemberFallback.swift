@@ -395,8 +395,7 @@ extension CallTypeChecker {
 
         if memberName == knownNames.getOrNull
             || memberName == knownNames.elementAtOrNull
-            || memberName == knownNames.firstOrNull
-            || memberName == knownNames.lastOrNull
+            || isSequenceReceiver && (memberName == knownNames.firstOrNull || memberName == knownNames.lastOrNull)
             || memberName == knownNames.singleOrNull
         {
             return sema.types.makeNullable(receiverElementType)
@@ -460,8 +459,6 @@ extension CallTypeChecker {
             || memberName == knownNames.minOrNull
             || memberName == knownNames.maxByOrNull
             || memberName == knownNames.minByOrNull
-            || memberName == knownNames.firstOrNull
-            || memberName == knownNames.lastOrNull
             || memberName == knownNames.singleOrNull
         {
             return sema.types.makeNullable(receiverElementType)
@@ -794,22 +791,9 @@ extension CallTypeChecker {
            !args.isEmpty,
            let pairSymbol = sema.symbols.lookupByShortName(knownNames.pair).first
         {
-            let otherElementType: TypeID
-            if let otherListType = sema.bindings.exprTypes[args[0].expr] {
-                let nonNullOther = sema.types.makeNonNullable(otherListType)
-                if case let .classType(classType) = sema.types.kind(of: nonNullOther),
-                   let firstArg = classType.args.first
-                {
-                    otherElementType = switch firstArg {
-                    case let .invariant(t), let .out(t), let .in(t): t
-                    case .star: sema.types.anyType
-                    }
-                } else {
-                    otherElementType = sema.types.anyType
-                }
-            } else {
-                otherElementType = sema.types.anyType
-            }
+            let otherElementType = sema.bindings.exprTypes[args[0].expr].map {
+                collectionArgumentElementType($0, sema: sema, interner: interner)
+            } ?? sema.types.anyType
             if args.count >= 2 {
                 let transformType = sema.bindings.exprTypes[args[1].expr] ?? sema.types.anyType
                 let transformedElementType: TypeID

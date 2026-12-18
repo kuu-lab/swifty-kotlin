@@ -10,6 +10,7 @@ extension BundledStdlibExecutionTests {
             try diffCaseSource("kuu_3439_nullable_any_generic_lambda_null.kt", file: #filePath),
             expectedOutput: "OK\n",
             moduleName: "KUU3439NullableValueClassPayloadFromGenericLambda",
+            allowDefaultStdlibLibrary: false,
             expectedStderr: ""
         )
     }

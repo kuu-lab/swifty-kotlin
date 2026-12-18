@@ -18,7 +18,7 @@ struct AtomicIntSourceMigrationTests {
 
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "Expected AtomicInt constructor source to type-check, got: \(errors.map { $0.code + ": " + $0.message })"
@@ -302,7 +302,7 @@ struct AtomicReferenceSourceMigrationTests {
 
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "Expected AtomicReference constructor source to type-check, got: \(errors.map { $0.code + ": " + $0.message })"

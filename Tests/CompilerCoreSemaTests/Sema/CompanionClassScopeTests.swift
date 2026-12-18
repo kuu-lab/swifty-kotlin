@@ -27,7 +27,7 @@ struct CompanionClassScopeTests {
                 if (cause != null) Slot.Closed(cause) else Slot.CLOSED
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Got: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -67,7 +67,7 @@ struct CompanionClassScopeTests {
             }
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Got: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -92,7 +92,7 @@ struct CompanionClassScopeTests {
             }
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Got: \(errors)")
         _ = try #require(ctx.sema)
         let companion = try #require(ctx.symbol("Outer.Inner.Slot.Companion"))

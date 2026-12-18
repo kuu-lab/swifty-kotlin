@@ -9,14 +9,11 @@ structure Request where
   method : UInt16
 
 structure Result where
-  action : UInt8
+  action : ParserProofs.ZipCompressionPlan.Action
 
 -- @describe scalar ParserProofs.Runtime.ZipCompressionPlan.run
 def run (request : Request) : Result :=
-  match ParserProofs.ZipCompressionPlan.action request.method.toNat with
-  | .stored => ⟨0⟩
-  | .deflate => ⟨1⟩
-  | .unsupported => ⟨2⟩
+  ⟨ParserProofs.ZipCompressionPlan.action request.method.toNat⟩
 
 end ParserProofs.Runtime.ZipCompressionPlan
 

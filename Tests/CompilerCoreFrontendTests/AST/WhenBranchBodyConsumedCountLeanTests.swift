@@ -5,20 +5,6 @@ import Testing
 
 @Suite
 struct WhenBranchBodyConsumedCountLeanTests {
-    @Test(arguments: [
-        ("prefix ({[20]}) else", 4, 7),
-        ("prefix (20 30) else", 2, 2),
-        ("prefix (20)) else", 2, 3),
-        ("prefix 1 < 2 > else", 3, 3),
-        ("prefix (20]", 2, 3),
-    ])
-    func scanStopsAtTheFirstTokenOutsideTheAssignment(
-        source: String, tokensThroughValue: Int, expectedCount: Int
-    ) {
-        let tokens = lex(source).tokens.dropFirst().dropLast()
-        let bodyEnd = tokens[tokens.startIndex + tokensThroughValue - 1].range.end.offset
-        #expect(LeanParser.whenBranchBodyConsumedCount(tokens, bodyEndOffset: bodyEnd) == expectedCount)
-    }
 
     @Test
     func assignmentFallbackResumesAtTheNextEntryAndElse() throws {

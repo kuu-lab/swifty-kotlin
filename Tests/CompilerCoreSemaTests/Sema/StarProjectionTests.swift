@@ -112,7 +112,7 @@ struct StarProjectedMemberPropertyReadTests {
         fun writeStar(box: Box<*>, value: Node) { box.node = value }
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Expected only the star-projected write to fail: \(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0470")
     }
@@ -135,7 +135,7 @@ struct StarProjectedMemberPropertyReadTests {
         fun readNullableOwner(box: Box<*>?): Int = box.node.s
         """)
         try runSema(nullable)
-        let nullableErrors = nullable.diagnostics.diagnostics.filter { $0.severity == .error }
+        let nullableErrors = nullable.errorDiagnostics
         #expect(nullableErrors.count == 2, "Expected nullable bound and owner reads to fail: \(nullableErrors)")
         #expect(nullableErrors.allSatisfy { $0.code == "KSWIFTK-SEMA-0026" })
     }
@@ -178,7 +178,7 @@ struct StarProjectedMemberPropertyReadTests {
         fun g(cont: Cont, a: Ctx<*>, b: Ctx<*>): Any = cont.f(a.type, b.value)
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.contains { $0.code == "KSWIFTK-TYPE-0001" },
             "Expected independent captures to conflict: \(errors)"
@@ -325,7 +325,7 @@ struct StarProjectedMemberSmartCastTests {
             else -> origin
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0024" }.count == 2)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0024").count == 2)
     }
 
     @Test func unboundedCopyableDoesNotBecomeThrowable() throws {

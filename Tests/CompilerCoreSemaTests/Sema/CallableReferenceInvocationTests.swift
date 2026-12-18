@@ -128,7 +128,7 @@ struct CallableReferenceContextualInputTests {
         }
         """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Expected one contextual property-reference diagnostic: \(errors)")
         #expect(errors.first?.code == "KSWIFTK-TYPE-0001")
         #expect(errors.first?.message == "Callable references to properties with context parameters are not supported.")
@@ -154,7 +154,7 @@ struct CallableReferenceContextualInputTests {
         }
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "Unbound references must satisfy a context-parameter expected type like kotlinc: \(errors)"
@@ -225,7 +225,7 @@ struct CallableReferenceContextualInputTests {
         }
         """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Only the `(A) -> Boolean` use must be rejected: \(errors)")
         #expect(errors.first?.code == "KSWIFTK-TYPE-0001")
     }
@@ -255,7 +255,7 @@ struct CallableReferenceContextualInputTests {
         }
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "Context function references must satisfy contextual expected types: \(errors)"
@@ -270,7 +270,7 @@ struct CallableReferenceContextualInputTests {
         }
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "A same-typed multi-context anonymous function must satisfy `context(S, S) () -> Unit`: \(errors)"
@@ -286,7 +286,7 @@ struct CallableReferenceContextualInputTests {
         }
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "The adapted reference must type-check: \(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)

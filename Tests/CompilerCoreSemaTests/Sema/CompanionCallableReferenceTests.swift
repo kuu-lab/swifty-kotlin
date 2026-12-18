@@ -19,7 +19,7 @@ struct CompanionCallableReferenceTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -75,7 +75,7 @@ struct CompanionCallableReferenceTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -144,7 +144,7 @@ struct CompanionCallableReferenceTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -205,7 +205,7 @@ struct CompanionCallableReferenceTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -255,7 +255,7 @@ struct CompanionCallableReferenceTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -292,7 +292,7 @@ struct CompanionCallableReferenceTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -342,7 +342,7 @@ struct CompanionCallableReferenceTests {
         """
         let ctx = try semaContext(from: source, expecting: [.error(count: 3)], includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 3, "Expected 3 diagnostics, got: \(errors)")
 
         let ast = try #require(ctx.ast)

@@ -91,21 +91,13 @@ struct CodegenBackendFrozenListAliasTests {
             + Self.mutations.indices.map { "case\($0)()" }.joined(separator: "\n")
             + "\n}\n"
         let expected = Self.mutations.indices.map { "entered:\($0)\nrejected\n2\na\nb\n" }.joined()
-        try withTemporaryFile(contents: source) { path in
-            let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = try runCodegenPipeline(
-                inputPath: path,
-                moduleName: "FrozenListAliases",
-                emit: .executable,
-                outputPath: output,
-                optLevel: mode == 2 ? .O2 : .O0,
-                allowDefaultStdlibLibrary: mode != 0
-            )
-            try #require(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: output, arguments: [])
-            #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected)
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "FrozenListAliases",
+            expected: expected,
+            optLevel: mode == 2 ? .O2 : .O0,
+            allowDefaultStdlibLibrary: mode != 0,
+            requireNoDiagnosticErrors: true
+        )
     }
 }

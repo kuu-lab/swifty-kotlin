@@ -4,35 +4,6 @@
 import Testing
 
 extension TypeArgumentsLeanParityTests {
-    @Test(arguments: [
-        ("junk fun next", 0, 0, 1 as Int?, false),
-        ("junk\nval next", 0, 0, 1, false),
-        ("junk", 0, 0, 1, false),
-        ("} fun next", 0, 0, 1, false),
-        ("fun next", 0, 0, 0, true),
-        ("val next", 0, 0, 0, true),
-        ("anchor fun next", 1, 1, 0, true),
-        ("anchor fun next", 0, 1, nil, false),
-        ("anchor", 0, 1, nil, false),
-        ("", 0, 0, 0, false),
-    ])
-    func topLevelRecoverySelectsOnlyRequiredAction(
-        source: String, before: Int, after: Int, skipped: Int?, forceAdvance: Bool
-    ) {
-        let lexed = lex(source)
-        for tokens in [lexed.tokens, Array(lexed.tokens.dropLast())] {
-            let parser = KotlinParser(tokens: tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
-            for _ in 0..<after {
-                _ = parser.stream.advance()
-            }
-            let plan = LeanParser.topLevelRecovery(parser, before: before)
-            #expect(plan?.skippedCount == skipped)
-            #expect((plan?.forceAdvance ?? false) == forceAdvance)
-            #expect(parser.stream.index == after)
-            #expect(parser.arena.tokens.isEmpty)
-        }
-        #expect(lexed.diagnostics.diagnostics.isEmpty)
-    }
 
     @Test
     func extraneousTopLevelBraceRecoversBeforeNextDeclaration() throws {

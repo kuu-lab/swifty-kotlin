@@ -179,25 +179,25 @@ def omObjectLiteralMemberRanges (tokens : List Nat) (baseRanges : List OMRange) 
   omMergeContextRanges tokens (omMergeBraceRanges tokens validRanges)
 
 theorem om_empty_ranges : omObjectLiteralMemberRanges [] [] = [] := by
-  native_decide
+  decide
 
 theorem om_block_continuation_merges_accessible_header :
     omObjectLiteralMemberRanges [20, 1, 5, 6, 8]
       [{ startIndex := 0, endIndex := 4 }, { startIndex := 4, endIndex := 5 }] =
       [{ startIndex := 0, endIndex := 5 }] := by
-  native_decide
+  decide
 
 theorem om_context_clause_glues_to_following_member :
     omObjectLiteralMemberRanges [17, 5, 20, 6, 21, 20]
       [{ startIndex := 0, endIndex := 4 }, { startIndex := 4, endIndex := 6 }] =
       [{ startIndex := 0, endIndex := 6 }] := by
-  native_decide
+  decide
 
 theorem om_independent_members_do_not_merge :
     omObjectLiteralMemberRanges [20, 20]
       [{ startIndex := 0, endIndex := 1 }, { startIndex := 1, endIndex := 2 }] =
       [{ startIndex := 0, endIndex := 1 }, { startIndex := 1, endIndex := 2 }] := by
-  native_decide
+  decide
 
 end ParserProofs
 
@@ -513,55 +513,55 @@ def validArrayInput : Input := {
 
 theorem no_arguments_do_not_require_signature :
     resolve { validArrayInput with parameterCount := 0, hasSignature := false } = some .noArguments := by
-  native_decide
+  decide
 
 theorem invariant_string_array_is_accepted :
     resolve validArrayInput = some .stringArray := by
-  native_decide
+  decide
 
 theorem out_projected_string_array_is_accepted :
     resolve { validArrayInput with arrayProjection := outProjection } = some .stringArray := by
-  native_decide
+  decide
 
 theorem in_projected_string_array_is_rejected :
     resolve { validArrayInput with arrayProjection := inProjection } = none := by
-  native_decide
+  decide
 
 theorem star_projected_string_array_is_rejected :
     resolve { validArrayInput with arrayProjection := starProjection } = none := by
-  native_decide
+  decide
 
 theorem unavailable_projection_is_rejected :
     resolve { validArrayInput with arrayProjection := unavailableProjection } = none := by
-  native_decide
+  decide
 
 theorem nullable_array_is_rejected :
     resolve { validArrayInput with arrayIsNonNull := false } = none := by
-  native_decide
+  decide
 
 theorem nullable_string_element_is_rejected :
     resolve { validArrayInput with arrayElementIsString := false } = none := by
-  native_decide
+  decide
 
 theorem non_array_parameter_is_rejected :
     resolve { validArrayInput with parameterIsKotlinArray := false } = none := by
-  native_decide
+  decide
 
 theorem non_single_array_argument_is_rejected :
     resolve { validArrayInput with arrayArgumentCount := 2 } = none := by
-  native_decide
+  decide
 
 theorem receiver_context_type_parameters_and_suspend_are_rejected :
     resolve { validArrayInput with hasReceiver := true } = none
     ∧ resolve { validArrayInput with hasContextReceivers := true } = none
     ∧ resolve { validArrayInput with hasTypeParameters := true } = none
     ∧ resolve { validArrayInput with isSuspend := true } = none := by
-  native_decide
+  decide
 
 theorem missing_signature_and_wrong_parameter_count_are_rejected :
     resolve { validArrayInput with hasSignature := false } = none
     ∧ resolve { validArrayInput with parameterCount := 2 } = none := by
-  native_decide
+  decide
 
 end ParserProofs.EntryPointArgumentShape
 
@@ -627,38 +627,79 @@ def choose (candidates : List Candidate) (explicit : Option (List UInt8)) : Opti
     | some index => some index
     | none => firstWhere (fun candidate => eligible candidate && candidate.name == asciiBytes "main") candidates 0
 
-theorem script_wins_over_main_instance :
-    choose [
-      ⟨false, true, true, asciiBytes "main", asciiBytes "pkg.main"⟩,
-      ⟨true, true, true, asciiBytes "script", asciiBytes "pkg.Script"⟩
-    ] none = some 1 := by
-  native_decide
+private theorem firstWhere_append_first (pred : Candidate → Bool)
+    (pre post : List Candidate) (candidate : Candidate) (start : Nat)
+    (hPre : ∀ c ∈ pre, pred c = false)
+    (hHit : pred candidate = true) :
+    firstWhere pred (pre ++ candidate :: post) start = some (start + pre.length) := by
+  induction pre generalizing start with
+  | nil => simp [firstWhere, hHit]
+  | cons head tail ih =>
+    have hHead : pred head = false := hPre head (by simp)
+    have hTail : ∀ c ∈ tail, pred c = false := fun c hc => hPre c (by simp [hc])
+    simp [firstWhere, hHead, ih (start + 1) hTail, Nat.add_assoc, Nat.add_comm 1]
 
-theorem first_main_in_file_order_wins_instance :
-    choose [
-      ⟨false, true, true, asciiBytes "main", asciiBytes "pkg.first"⟩,
-      ⟨false, true, true, asciiBytes "main", asciiBytes "pkg.second"⟩
-    ] none = some 0 := by
-  native_decide
+private theorem firstWhere_none_of_all_false (pred : Candidate → Bool)
+    (candidates : List Candidate) (start : Nat)
+    (hAll : ∀ c ∈ candidates, pred c = false) :
+    firstWhere pred candidates start = none := by
+  induction candidates generalizing start with
+  | nil => rfl
+  | cons head tail ih =>
+    have hHead : pred head = false := hAll head (by simp)
+    have hTail : ∀ c ∈ tail, pred c = false := fun c hc => hAll c (by simp [hc])
+    simp [firstWhere, hHead, ih (start + 1) hTail]
 
-theorem explicit_exact_name_selects_only_match_instance :
-    choose [
-      ⟨false, true, true, asciiBytes "main", asciiBytes "pkg.main"⟩,
-      ⟨false, true, true, asciiBytes "launch", asciiBytes "pkg.launch"⟩
-    ] (some (asciiBytes "pkg.launch")) = some 1 := by
-  native_decide
+theorem script_wins_over_main
+    (pre post : List Candidate) (scriptCand : Candidate)
+    (hPre : ∀ c ∈ pre, (eligible c && c.isScript) = false)
+    (hElig : eligible scriptCand = true)
+    (hScript : scriptCand.isScript = true) :
+    choose (pre ++ scriptCand :: post) none = some pre.length := by
+  unfold choose
+  rw [firstWhere_append_first (fun c => eligible c && c.isScript) pre post scriptCand 0
+    hPre (by simp [hElig, hScript])]
+  simp
 
-theorem explicit_missing_does_not_fall_back_instance :
-    choose [⟨false, true, true, asciiBytes "main", asciiBytes "pkg.main"⟩]
-      (some (asciiBytes "pkg.missing")) = none := by
-  native_decide
+theorem first_main_in_file_order_wins
+    (pre post : List Candidate) (mainCand : Candidate)
+    (hNoScript : ∀ c ∈ pre ++ mainCand :: post, (eligible c && c.isScript) = false)
+    (hPre : ∀ c ∈ pre, (eligible c && c.name == asciiBytes "main") = false)
+    (hElig : eligible mainCand = true)
+    (hMain : mainCand.name = asciiBytes "main") :
+    choose (pre ++ mainCand :: post) none = some pre.length := by
+  unfold choose
+  rw [firstWhere_none_of_all_false (fun c => eligible c && c.isScript)
+    (pre ++ mainCand :: post) 0 hNoScript]
+  rw [firstWhere_append_first (fun c => eligible c && c.name == asciiBytes "main")
+    pre post mainCand 0 hPre (by simp [hElig, hMain])]
+  simp
 
-theorem candidate_without_kir_body_is_skipped_instance :
-    choose [
-      ⟨false, true, false, asciiBytes "main", asciiBytes "pkg.main"⟩,
-      ⟨false, true, true, asciiBytes "main", asciiBytes "pkg.second"⟩
-    ] none = some 1 := by
-  native_decide
+theorem explicit_exact_name_selects_only_match
+    (pre post : List Candidate) (cand : Candidate) (fqName : List UInt8)
+    (hPre : ∀ c ∈ pre, (eligible c && c.fqName == fqName) = false)
+    (hElig : eligible cand = true)
+    (hFq : cand.fqName = fqName) :
+    choose (pre ++ cand :: post) (some fqName) = some pre.length := by
+  unfold choose
+  dsimp only
+  rw [firstWhere_append_first (fun c => eligible c && c.fqName == fqName)
+    pre post cand 0 hPre (by simp [hElig, hFq])]
+  simp
+
+theorem explicit_missing_does_not_fall_back
+    (candidates : List Candidate) (fqName : List UInt8)
+    (hNone : ∀ c ∈ candidates, eligible c = false ∨ c.fqName ≠ fqName) :
+    choose candidates (some fqName) = none := by
+  unfold choose
+  apply firstWhere_none_of_all_false
+  intro c hc
+  rcases hNone c hc with h | h <;> simp [h]
+
+theorem candidate_without_kir_body_is_skipped (candidate : Candidate)
+    (hNoBody : candidate.hasKirBody = false) :
+    eligible candidate = false := by
+  simp [eligible, hNoBody]
 
 end ParserProofs.EntryPointSelection
 
@@ -695,18 +736,64 @@ def chooseSeverity (apiVersion explicitLevel present warningSince errorSince hid
   else if explicitLevel == levelHidden then severityHidden
   else thresholdSeverity apiVersion present warningSince errorSince hiddenSince
 
-theorem explicit_levels_win_instance :
-    chooseSeverity 2004000 levelError 7 2005000 2003000 2002000 = severityError ∧
-    chooseSeverity 2004000 levelHidden 0 0 0 0 = severityHidden := by native_decide
+theorem explicit_levels_win (apiVersion present warningSince errorSince hiddenSince : Nat) :
+    chooseSeverity apiVersion levelError present warningSince errorSince hiddenSince = severityError ∧
+    chooseSeverity apiVersion levelHidden present warningSince errorSince hiddenSince = severityHidden := by
+  simp [chooseSeverity, levelError, levelHidden]
 
-theorem reached_threshold_priority_is_hidden_error_warning_instance :
-    chooseSeverity 2004000 levelWarning 7 2004000 2003000 2002000 = severityHidden ∧
-    chooseSeverity 2004000 levelWarning 3 2004000 2003000 0 = severityError ∧
-    chooseSeverity 2004000 levelWarning 1 2004000 0 0 = severityWarning := by native_decide
+theorem reached_hidden_threshold_wins (apiVersion present warningSince errorSince hiddenSince : Nat)
+    (hBit : hasBit present hiddenBit = true)
+    (hReached : apiVersion ≥ hiddenSince) :
+    chooseSeverity apiVersion levelWarning present warningSince errorSince hiddenSince = severityHidden := by
+  simp [chooseSeverity, thresholdSeverity, levelWarning, levelError, levelHidden, hBit, hReached]
 
-theorem unreached_and_absent_thresholds_are_distinct_instance :
-    chooseSeverity 2004000 levelWarning 1 2005000 0 0 = severityNone ∧
-    chooseSeverity 2004000 levelWarning 0 0 0 0 = severityWarning := by native_decide
+theorem reached_error_threshold_wins_without_hidden
+    (apiVersion present warningSince errorSince hiddenSince : Nat)
+    (hNoHidden : hasBit present hiddenBit = false ∨ apiVersion < hiddenSince)
+    (hBit : hasBit present errorBit = true)
+    (hReached : apiVersion ≥ errorSince) :
+    chooseSeverity apiVersion levelWarning present warningSince errorSince hiddenSince = severityError := by
+  rcases hNoHidden with h | h
+  · simp [chooseSeverity, thresholdSeverity, levelWarning, levelError, levelHidden, h, hBit, hReached]
+  · have hNotGe : ¬ (apiVersion ≥ hiddenSince) := Nat.not_le.mpr h
+    simp [chooseSeverity, thresholdSeverity, levelWarning, levelError, levelHidden, hNotGe, hBit, hReached]
+
+theorem reached_warning_threshold_wins_without_higher
+    (apiVersion present warningSince errorSince hiddenSince : Nat)
+    (hNoHidden : hasBit present hiddenBit = false ∨ apiVersion < hiddenSince)
+    (hNoError : hasBit present errorBit = false ∨ apiVersion < errorSince)
+    (hBit : hasBit present warningBit = true)
+    (hReached : apiVersion ≥ warningSince) :
+    chooseSeverity apiVersion levelWarning present warningSince errorSince hiddenSince = severityWarning := by
+  have hH : (hasBit present hiddenBit && decide (apiVersion ≥ hiddenSince)) = false := by
+    rcases hNoHidden with h | h
+    · simp [h]
+    · simp [Nat.not_le.mpr h]
+  have hE : (hasBit present errorBit && decide (apiVersion ≥ errorSince)) = false := by
+    rcases hNoError with h | h
+    · simp [h]
+    · simp [Nat.not_le.mpr h]
+  simp [chooseSeverity, thresholdSeverity, levelWarning, levelError, levelHidden, hH, hE, hBit, hReached]
+
+theorem unreached_thresholds_return_none
+    (apiVersion present warningSince errorSince hiddenSince : Nat)
+    (hPresent : present ≠ 0)
+    (hNoHidden : hasBit present hiddenBit = false ∨ apiVersion < hiddenSince)
+    (hNoError : hasBit present errorBit = false ∨ apiVersion < errorSince)
+    (hNoWarning : hasBit present warningBit = false ∨ apiVersion < warningSince) :
+    chooseSeverity apiVersion levelWarning present warningSince errorSince hiddenSince = severityNone := by
+  have hH : (hasBit present hiddenBit && decide (apiVersion ≥ hiddenSince)) = false := by
+    rcases hNoHidden with h | h <;> simp [h, Nat.not_le.mpr]
+  have hE : (hasBit present errorBit && decide (apiVersion ≥ errorSince)) = false := by
+    rcases hNoError with h | h <;> simp [h, Nat.not_le.mpr]
+  have hW : (hasBit present warningBit && decide (apiVersion ≥ warningSince)) = false := by
+    rcases hNoWarning with h | h <;> simp [h, Nat.not_le.mpr]
+  simp [chooseSeverity, thresholdSeverity, levelWarning, levelError, levelHidden, hH, hE, hW, hPresent]
+
+theorem absent_thresholds_default_to_warning (apiVersion warningSince errorSince hiddenSince : Nat) :
+    chooseSeverity apiVersion levelWarning 0 warningSince errorSince hiddenSince = severityWarning := by
+  simp [chooseSeverity, thresholdSeverity, hasBit, levelWarning, levelError, levelHidden,
+    hiddenBit, errorBit, warningBit]
 
 end ParserProofs.DeprecationSeverity
 
@@ -744,14 +831,26 @@ def choose (bytes : List UInt8) (count : Nat) : List Nat := Id.run do
       out := out.push (levelAt byteArray row)
   return out.toList
 
-theorem consented_markers_are_omitted_instance :
-    choose [1,0,1,0, 2,0,0,1] 2 = [1,1] := by native_decide
+theorem malformed_input_has_no_plan (bytes : List UInt8) (count : Nat)
+    (hLen : bytes.length ≠ count * rowWidth) :
+    choose bytes count = [] := by
+  unfold choose
+  simp [hLen]
 
-theorem first_occurrence_wins_in_input_order_instance :
-    choose [7,0,0,0, 7,0,0,1, 3,0,0,1, 7,0,0,0] 4 = [0,0,2,1] := by native_decide
+theorem choose_zero_count : choose [] 0 = [] := by
+  unfold choose
+  simp [rowWidth]
 
-theorem malformed_input_has_no_plan_instance :
-    choose [1,0,0] 1 = [] := by native_decide
+theorem optedInAt_iff_nonzero (bytes : Array UInt8) (row : Nat) :
+    optedInAt bytes row = true ↔ byteAt bytes (row * rowWidth + 2) ≠ 0 := by
+  simp [optedInAt]
+
+theorem markerAt_lt_65536 (bytes : Array UInt8) (row : Nat) :
+    markerAt bytes row < 65536 := by
+  unfold markerAt byteAt
+  have h1 : (bytes.getD (row * rowWidth) 0).toNat < 256 := UInt8.toNat_lt _
+  have h2 : (bytes.getD (row * rowWidth + 1) 0).toNat < 256 := UInt8.toNat_lt _
+  omega
 
 end ParserProofs.OptInFirstDiagnostics
 
@@ -970,27 +1069,129 @@ def encodePlans (plans : List ParameterPlan) : List Nat :=
 def encodeOverloadPlans (bytes : List UInt8) : List Nat :=
   encodePlans (overloadPlans bytes)
 
-theorem alternating_positions_partition_instance :
-    overloadPlans [1,0,1,0,1] =
-      [⟨[0,1,2,3], [4]⟩,
-       ⟨[0,1,3], [2,4]⟩,
-       ⟨[1,3], [0,2,4]⟩] := by
-  native_decide
+private theorem mem_keptFrom_iff (bytes : List UInt8) (omitted : List Nat) (start idx : Nat) :
+    idx ∈ keptFrom bytes omitted start ↔
+      start ≤ idx ∧ idx < start + bytes.length ∧ idx ∉ omitted := by
+  induction bytes generalizing start with
+  | nil =>
+    simp [keptFrom]
+    omega
+  | cons _ rest ih =>
+    unfold keptFrom
+    by_cases hIn : containsNat omitted start = true
+    · simp only [hIn, ↓reduceIte, ih (start + 1)]
+      have hMem : start ∈ omitted := by simpa [containsNat] using hIn
+      constructor
+      · rintro ⟨hGe, hLt, hNot⟩
+        exact ⟨by omega, by simp; omega, hNot⟩
+      · rintro ⟨hGe, hLt, hNot⟩
+        have hNe : idx ≠ start := fun h => hNot (h ▸ hMem)
+        exact ⟨by omega, by simp at hLt; omega, hNot⟩
+    · simp only [hIn, Bool.false_eq_true, ↓reduceIte, List.mem_cons, ih (start + 1)]
+      have hNotMem : start ∉ omitted := by simpa [containsNat] using hIn
+      constructor
+      · rintro (rfl | ⟨hGe, hLt, hNot⟩)
+        · exact ⟨Nat.le_refl _, by simp, hNotMem⟩
+        · exact ⟨by omega, by simp; omega, hNot⟩
+      · rintro ⟨hGe, hLt, hNot⟩
+        by_cases hEq : idx = start
+        · exact Or.inl hEq
+        · exact Or.inr ⟨by omega, by simp at hLt; omega, hNot⟩
 
-theorem required_parameters_remain_in_order_instance :
-    overloadPlans [0,1,0,1,0] =
-      [⟨[0,1,2,4], [3]⟩,
-       ⟨[0,2,4], [1,3]⟩] := by
-  native_decide
+private theorem mem_omittedFrom_iff (bytes : List UInt8) (threshold start idx : Nat) :
+    idx ∈ omittedFrom bytes threshold start ↔
+      ∃ b, bytes[idx - start]? = some b ∧ start ≤ idx ∧ b ≠ 0 ∧ threshold ≤ idx := by
+  induction bytes generalizing start with
+  | nil =>
+    simp [omittedFrom]
+  | cons byte rest ih =>
+    unfold omittedFrom
+    by_cases hCond : (byte != 0 && decide (threshold ≤ start)) = true
+    · simp only [hCond, ↓reduceIte, List.mem_cons, ih (start + 1)]
+      have hByte : byte ≠ 0 := by simp at hCond; exact hCond.1
+      have hThr : threshold ≤ start := by simp at hCond; exact hCond.2
+      constructor
+      · rintro (rfl | ⟨b, hAt, hGe, hB, hT⟩)
+        · exact ⟨byte, by simp, Nat.le_refl _, hByte, hThr⟩
+        · refine ⟨b, ?_, by omega, hB, hT⟩
+          have hSub : idx - start = (idx - (start + 1)) + 1 := by omega
+          rw [hSub]
+          exact hAt
+      · rintro ⟨b, hAt, hGe, hB, hT⟩
+        by_cases hEq : idx = start
+        · exact Or.inl hEq
+        · right
+          refine ⟨b, ?_, by omega, hB, hT⟩
+          have hSub : idx - start = (idx - (start + 1)) + 1 := by omega
+          rw [hSub] at hAt
+          exact hAt
+    · simp only [hCond, Bool.false_eq_true, ↓reduceIte, ih (start + 1)]
+      constructor
+      · rintro ⟨b, hAt, hGe, hB, hT⟩
+        refine ⟨b, ?_, by omega, hB, hT⟩
+        have hSub : idx - start = (idx - (start + 1)) + 1 := by omega
+        rw [hSub]
+        exact hAt
+      · rintro ⟨b, hAt, hGe, hB, hT⟩
+        have hNe : idx ≠ start := by
+          intro hEq
+          subst hEq
+          simp at hAt
+          subst hAt
+          simp [hB, hT] at hCond
+        refine ⟨b, ?_, by omega, hB, hT⟩
+        have hSub : idx - start = (idx - (start + 1)) + 1 := by omega
+        rw [hSub] at hAt
+        exact hAt
 
-theorem trailing_and_leading_defaults_instance :
-    overloadPlans [1,0,0,1] =
-      [⟨[0,1,2], [3]⟩,
-       ⟨[1,2], [0,3]⟩] := by
-  native_decide
+theorem planAt_partitions_positions (bytes : List UInt8) (threshold idx : Nat)
+    (hLt : idx < bytes.length) :
+    (idx ∈ (planAt bytes threshold).kept ↔ idx ∉ (planAt bytes threshold).omitted) := by
+  simp [planAt, keptIndices, mem_keptFrom_iff, hLt]
 
-theorem no_defaults_has_no_wrappers :
-    overloadPlans [0,0,0] = [] := by
-  native_decide
+theorem required_parameters_are_always_kept (bytes : List UInt8) (threshold idx : Nat)
+    (hReq : bytes[idx]? = some 0) :
+    idx ∈ (planAt bytes threshold).kept := by
+  have hLt : idx < bytes.length := by
+    by_cases h : idx < bytes.length
+    · exact h
+    · simp [List.getElem?_eq_none (Nat.le_of_not_lt h)] at hReq
+  rw [planAt_partitions_positions bytes threshold idx hLt]
+  intro hOm
+  simp only [planAt, omittedIndices, mem_omittedFrom_iff, Nat.sub_zero] at hOm
+  rcases hOm with ⟨b, hAt, _, hNe, _⟩
+  rw [hReq] at hAt
+  injection hAt with hEq
+  exact hNe hEq.symm
+
+theorem plansForThresholds_length (bytes : List UInt8) (thresholds : List Nat) :
+    (plansForThresholds bytes thresholds).length = thresholds.length := by
+  induction thresholds with
+  | nil => rfl
+  | cons _ rest ih => simp [plansForThresholds, ih]
+
+theorem overloadPlans_length (bytes : List UInt8) :
+    (overloadPlans bytes).length = (defaultPositions bytes).length := by
+  simp [overloadPlans, plansForThresholds_length]
+
+private theorem positionsFrom_eq_nil_of_all_zero (bytes : List UInt8) (start : Nat)
+    (hZero : ∀ b ∈ bytes, b = 0) :
+    positionsFrom bytes start = [] := by
+  induction bytes generalizing start with
+  | nil => rfl
+  | cons b rest ih =>
+    have hb : b = 0 := hZero b (by simp)
+    have hRest : ∀ x ∈ rest, x = 0 := fun x hx => hZero x (by simp [hx])
+    simp [positionsFrom, hb, ih (start + 1) hRest]
+
+theorem no_defaults_has_no_wrappers (bytes : List UInt8)
+    (hZero : ∀ b ∈ bytes, b = 0) :
+    overloadPlans bytes = [] := by
+  simp [overloadPlans, defaultPositions, positionsFrom_eq_nil_of_all_zero bytes 0 hZero,
+    plansForThresholds]
+
+theorem encodeOverloadPlans_head (bytes : List UInt8) :
+    (encodeOverloadPlans bytes).head? = some (defaultPositions bytes).length := by
+  simp [encodeOverloadPlans, encodePlans, overloadPlans_length]
 
 end ParserProofs.JvmOverloadsPlan

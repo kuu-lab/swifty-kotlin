@@ -141,7 +141,7 @@ struct TypedAnnotationMetadataTests {
         @OptIn(Marker::class) @Outer(ExperimentalTag()) fun safeNestedUsage() {}
         """
         let context = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], allowDefaultStdlibLibrary: true)
-        let diagnostics = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
+        let diagnostics = context.diagnosticsWithCode("KSWIFTK-SEMA-OPT-IN")
         #expect(diagnostics.count == 2, "\(context.diagnostics.diagnostics)")
         #expect(diagnostics.allSatisfy { $0.message.contains("Marker") })
         #expect(context.diagnostics.diagnostics.filter { $0.code != "KSWIFTK-SEMA-OPT-IN" }.isEmpty)
@@ -172,7 +172,7 @@ struct TypedAnnotationMetadataTests {
                 $0.severity == .error && $0.code == "KSWIFTK-SEMA-BOUND"
                     && $0.primaryRange?.start.offset == expectedOffset
             })
-            #expect(context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-CONST" }.count >= 5)
+            #expect(context.diagnosticsWithCode("KSWIFTK-SEMA-ANNOTATION-ARGUMENT-CONST").count >= 5)
         }
     }
 
@@ -278,7 +278,7 @@ struct TypedAnnotationMetadataTests {
         let invalidContext = makeBoundIdentityContext(invalid)
         try runSema(invalidContext)
         #expect(invalidContext.diagnostics.hasError, "\(invalidContext.diagnostics.diagnostics)")
-        #expect(invalidContext.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0495" }.count >= 2)
+        #expect(invalidContext.diagnosticsWithCode("KSWIFTK-SEMA-0495").count >= 2)
         #expect(invalidContext.diagnostics.diagnostics.contains { $0.message.contains("Unresolved type 'Missing'") })
         #expect(invalidContext.diagnostics.diagnostics.contains { $0.message.contains("Unresolved type 'T'") })
     }
@@ -390,7 +390,7 @@ struct AnnotationMemberTypeLeanMigrationTests {
     private func annotationDiagnostics(_ source: String) throws -> [Diagnostic] {
         let context = makeNoStdlibContext(source)
         try runSema(context)
-        return context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0411" }
+        return context.diagnosticsWithCode("KSWIFTK-SEMA-0411")
     }
 
     private func annotationOffset(in source: String) throws -> Int {
@@ -416,7 +416,7 @@ struct AnnotationMemberTypeLeanMigrationTests {
         let context = makeNoStdlibContext("import kotlin.reflect.KClass\n" + source)
         try runSema(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-        #expect(context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0411" }.isEmpty)
+        #expect(context.diagnosticsWithCode("KSWIFTK-SEMA-0411").isEmpty)
     }
 
     @Test
@@ -484,7 +484,7 @@ struct AnnotationFactoryResolvedClassifierTests {
         """
         let ctx = try semaContext(from: [definition, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         let usageFile = try #require(ctx.sourceManager.fileID(forPath: ctx.inputPath(1)))
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         let errorLines = errors.compactMap { diagnostic in
             diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
         }

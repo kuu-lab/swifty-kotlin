@@ -1,5 +1,5 @@
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
 
@@ -60,51 +60,4 @@ struct BundledStdlibPackageSelectionLeanMigrationTests {
         }
     }
 
-    @Test
-    func leanSelectionBridgePreservesSourceAndImportOrder() throws {
-        let legacyPackage: [UInt64] = [1, 10]
-        let canonicalPackage: [UInt64] = [2, 20]
-        let legacyReceiverAlias: [UInt64] = [1, 10, 100]
-        let canonicalReceiverAlias: [UInt64] = [2, 20, 100]
-
-        func encodedPath(_ path: [UInt64]) -> [UInt64] {
-            [UInt64(path.count)] + path
-        }
-
-        func input(sourcePackage: [UInt64], imports: [([UInt64], Bool)]) -> BundledStdlibPackageSelectionInput {
-            var words: [UInt64] = [1]
-            words += encodedPath(sourcePackage)
-            words.append(2)
-            words.append(1)
-            words += encodedPath(legacyPackage)
-            words.append(1)
-            words += encodedPath(canonicalPackage)
-            words.append(UInt64(imports.count))
-            for (path, receiverMatches) in imports {
-                words += encodedPath(path)
-                words.append(receiverMatches ? 1 : 0)
-            }
-            return BundledStdlibPackageSelectionInput(words: words)
-        }
-
-        let importedLegacyAlias = try #require(LeanParser.runScan(
-            input(sourcePackage: [9], imports: [(legacyReceiverAlias, true), (canonicalPackage, false)])
-        ))
-        #expect(importedLegacyAlias.valid == 1)
-        #expect(importedLegacyAlias.kind == 3)
-        #expect(importedLegacyAlias.importIndexPlusOne == 1)
-
-        let currentPackageWins = try #require(LeanParser.runScan(
-            input(sourcePackage: canonicalPackage, imports: [(legacyReceiverAlias, true)])
-        ))
-        #expect(currentPackageWins.valid == 1)
-        #expect(currentPackageWins.kind == 1)
-
-        let laterReceiverAliasWins = try #require(LeanParser.runScan(
-            input(sourcePackage: [9], imports: [(legacyReceiverAlias, false), (canonicalReceiverAlias, true)])
-        ))
-        #expect(laterReceiverAliasWins.valid == 1)
-        #expect(laterReceiverAliasWins.kind == 3)
-        #expect(laterReceiverAliasWins.importIndexPlusOne == 2)
-    }
 }

@@ -1029,6 +1029,46 @@ extension RuntimeSequenceTests {
     }
 
     @Test
+    func testSequenceFlatMapIteratorPullsOnlyAsNeeded() {
+        let observed = kk_array_new(5)
+        let expectedException = runtimeAllocateIllegalStateException(message: "flatMap marker")
+        var thrown = 0
+        _ = kk_array_set(observed, 4, expectedException, &thrown)
+        let transform: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { state, value, thrown in
+            var ignored = 0
+            let calls = kk_array_get(state, value, &ignored)
+            _ = kk_array_set(state, value, calls + 1, &ignored)
+            if value == 3 {
+                thrown?.pointee = kk_array_get(state, 4, &ignored)
+                return 0
+            }
+            let result = kk_array_new(value == 0 ? 0 : 2)
+            if value != 0 {
+                _ = kk_array_set(result, 0, runtimeNullSentinelInt, &ignored)
+                _ = kk_array_set(result, 1, value, &ignored)
+            }
+            return kk_list_of(result, value == 0 ? 0 : 2)
+        }
+        let flattened = kk_sequence_flatMap(makeSequence([0, 1, 2, 3]), unsafeBitCast(transform, to: Int.self), observed)
+        let iterator = kk_sequence_box_iterator(flattened, &thrown)
+
+        #expect(kk_array_get(observed, 0, &thrown) == 0)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(kk_array_get(observed, 0, &thrown) == 1)
+        #expect(kk_array_get(observed, 1, &thrown) == 1)
+        #expect(kk_array_get(observed, 2, &thrown) == 0)
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == runtimeNullSentinelInt)
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == 1)
+        #expect(kk_array_get(observed, 2, &thrown) == 0)
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == runtimeNullSentinelInt)
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == 2)
+        #expect(kk_array_get(observed, 3, &thrown) == 0)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(thrown == expectedException)
+    }
+
+    @Test
     func testSequenceFlatMapCorrectness() {
         let seq = makeSequence([1, 2])
         let flatMapFn: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, value, _ in

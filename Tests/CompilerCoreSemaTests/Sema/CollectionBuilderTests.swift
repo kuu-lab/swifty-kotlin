@@ -233,7 +233,7 @@ struct CollectionBuildersKSP950Tests {
         fun <K, V> gatherBoth(action: MutableMap<K, V>.() -> Unit): Map<K, V> = buildMap<K, V>(\(arguments))
         fun concrete(action: MutableMap<String, Int>.() -> Unit): Map<String, Int> = buildMap<String, Int>(\(arguments))
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
             .map { "\($0.code): \($0.message)" }
         #expect(errors.isEmpty, "\(errors)")
     }
@@ -354,7 +354,7 @@ struct CollectionConstructorArityTests {
             println("${a1.size}${a2.size}${a3.size}${s1.size}${s2.size}${s3.size}${s4.size}${s5.size}${s6.size}${s7.size}${m1.size}${m2.size}${m3.size}${m4.size}${m5.size}${m6.size}${m7.size}${m8.size}${expectedA.size}${expectedM.size}")
         }
         """, includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty,
+        #expect(ctx.errorDiagnostics.isEmpty,
                 "Expected no errors: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -366,7 +366,7 @@ struct CollectionConstructorArityTests {
 
         fun make(): ArrayList = ArrayList()
         """, includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty,
+        #expect(ctx.errorDiagnostics.isEmpty,
                 "Expected no errors: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let make = try #require(ctx.symbol("make"))

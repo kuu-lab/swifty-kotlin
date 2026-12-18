@@ -21,34 +21,29 @@ extension CallTypeChecker {
     ) -> [VariableConstraint]? {
         let sema = ctx.sema
         guard let session = ctx.builderInference,
-              !session.isFinalized,
-              session.mentionsVariable(callSiteReceiver, types: sema.types)
+              LeanParser.builderReceiverSessionIsOpen(finalized: session.isFinalized),
+              LeanParser.builderReceiverReferencesSession(
+                  callSiteReceiver, variables: session.typeVarBySymbol, types: sema.types
+              )
         else {
             return nil
         }
 
+        guard implicitReceiverEntryNullabilityCompatible(
+            callSiteReceiver: callSiteReceiver, declaredReceiver: declaredReceiver, sema: sema
+        ) else { return nil }
         let actual = sema.types.makeNonNullable(callSiteReceiver)
         let declared = sema.types.makeNonNullable(declaredReceiver)
-        guard !sema.types.isSubtype(actual, declared) else { return nil }
-        let constraints = ctx.resolver.decomposeSubtypeConstraint(
+        let decomposed = ctx.resolver.decomposeSubtypeConstraint(
             subtype: actual,
             supertype: declared,
             typeVarBySymbol: session.typeVarBySymbol,
             typeSystem: sema.types,
             blameRange: blameRange
-        ).filter {
-            // Type parameters that belong to the declared receiver are
-            // existentially bound at this call site: the callee instantiates
-            // them when it binds. A rigid constraint against such a parameter
-            // — `E <: T` from `ProducerScope<T> <: SendChannel<E>` through
-            // declaration-site `in` — carries no evidence for the builder's
-            // own variables and would widen them to the parameter's upper
-            // bound (Any), or reject an otherwise matching candidate.
-            !constraintMentionsForeignTypeParam($0, session: session, types: sema.types)
-        }
-        let sessionVariables = Set(session.typeVarBySymbol.values)
-        let introducedVariables = Set(ctx.resolver.usedTypeVariables(from: constraints))
-        guard !sessionVariables.isDisjoint(with: introducedVariables) else { return nil }
+        )
+        guard let constraints = LeanParser.selectBuilderReceiverConstraints(
+            decomposed, variables: session.typeVarBySymbol, types: sema.types
+        ) else { return nil }
 
         let proposedConstraints = session.constraints + constraints
         let solution = ConstraintSolver().solve(
@@ -87,8 +82,9 @@ extension CallTypeChecker {
     ) -> [VariableConstraint]? {
         let sema = ctx.sema
         guard let session = ctx.builderInference,
-              !session.isFinalized,
-              signature.classTypeParameterCount > 0
+              LeanParser.builderReceiverSessionIsOpen(
+                  finalized: session.isFinalized, classTypeParameterCount: signature.classTypeParameterCount
+              )
         else {
             return nil
         }
@@ -96,7 +92,9 @@ extension CallTypeChecker {
             to: declaredReceiver, signature: signature, candidate: candidate, ctx: ctx
         )
         guard substituted != declaredReceiver,
-              session.mentionsVariable(substituted, types: sema.types)
+              LeanParser.builderReceiverReferencesSession(
+                  substituted, variables: session.typeVarBySymbol, types: sema.types
+              )
         else {
             return nil
         }
@@ -121,18 +119,16 @@ extension CallTypeChecker {
             variables[symbol] = TypeVarID(rawValue: freshBase + freshIndex)
             freshIndex += 1
         }
-        let constraints = ctx.resolver.decomposeSubtypeConstraint(
+        let decomposed = ctx.resolver.decomposeSubtypeConstraint(
             subtype: actual,
             supertype: declared,
             typeVarBySymbol: variables,
             typeSystem: sema.types,
             blameRange: blameRange
-        ).filter {
-            !constraintMentionsForeignTypeParam($0, session: session, types: sema.types)
-        }
-        let sessionVariables = Set(session.typeVarBySymbol.values)
-        let introducedVariables = Set(ctx.resolver.usedTypeVariables(from: constraints))
-        guard !sessionVariables.isDisjoint(with: introducedVariables) else { return nil }
+        )
+        guard let constraints = LeanParser.selectBuilderReceiverConstraints(
+            decomposed, variables: session.typeVarBySymbol, types: sema.types
+        ) else { return nil }
 
         let proposedConstraints = session.constraints + constraints
         let solution = ConstraintSolver().solve(
@@ -159,57 +155,6 @@ extension CallTypeChecker {
             return nil
         }
         return constraints
-    }
-
-    private func constraintMentionsForeignTypeParam(
-        _ constraint: VariableConstraint,
-        session: BuilderInferenceSession,
-        types: TypeSystem
-    ) -> Bool {
-        [constraint.left, constraint.right].contains { operand in
-            guard case let .type(type) = operand else { return false }
-            return typeMentionsForeignTypeParam(type, session: session, types: types)
-        }
-    }
-
-    private func typeMentionsForeignTypeParam(
-        _ type: TypeID,
-        session: BuilderInferenceSession,
-        types: TypeSystem
-    ) -> Bool {
-        switch types.kind(of: type) {
-        case let .typeParam(parameter):
-            parameter.capture == nil && session.typeVarBySymbol[parameter.symbol] == nil
-        case let .classType(classType):
-            types.allTypeArguments(for: classType).contains { argument in
-                switch argument {
-                case let .invariant(inner), let .out(inner), let .in(inner):
-                    typeMentionsForeignTypeParam(inner, session: session, types: types)
-                case .star:
-                    false
-                }
-            }
-        case let .functionType(function):
-            (function.receiver.map {
-                typeMentionsForeignTypeParam($0, session: session, types: types)
-            } ?? false)
-                || function.params.contains {
-                    typeMentionsForeignTypeParam($0, session: session, types: types)
-                }
-                || function.contextReceivers.contains {
-                    typeMentionsForeignTypeParam($0, session: session, types: types)
-                }
-                || function.throws.contains {
-                    typeMentionsForeignTypeParam($0, session: session, types: types)
-                }
-                || typeMentionsForeignTypeParam(function.returnType, session: session, types: types)
-        case let .intersection(parts):
-            parts.contains { typeMentionsForeignTypeParam($0, session: session, types: types) }
-        case let .kClassType(kClassType):
-            typeMentionsForeignTypeParam(kClassType.argument, session: session, types: types)
-        default:
-            false
-        }
     }
 
     private func constraintReferencesSessionVariable(
@@ -244,6 +189,55 @@ extension CallTypeChecker {
             ctx: ctx,
             blameRange: blameRange
         ) != nil
+    }
+
+    func inferPostponedImplicitReceiverExtension(
+        _ id: ExprID, candidate: SymbolID, implicitReceiver: TypeID,
+        args: [CallArgument], argumentTypes: [TypeID], range: SourceRange,
+        calleeName: InternedString, explicitTypeArgs: [TypeID], expectedType: TypeID?,
+        ctx: TypeInferenceContext
+    ) -> TypeID? {
+        let sema = ctx.sema
+        guard let session = ctx.builderInference, !session.isFinalized,
+              let signature = sema.symbols.functionSignature(for: candidate),
+              let declaredReceiver = signature.receiverType,
+              isScopeExtensionCandidate(candidate, ctx: ctx)
+                  || sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
+              let constraints = deferredBuilderReceiverConstraints(
+                  callSiteReceiver: implicitReceiver, declaredReceiver: declaredReceiver,
+                  ctx: ctx, blameRange: range
+              )
+        else { return nil }
+        let combined = session.constraints + constraints
+        let solution = ConstraintSolver().solve(
+            vars: ctx.resolver.usedTypeVariables(from: combined), constraints: combined,
+            typeSystem: sema.types
+        )
+        guard solution.isSuccess else { return nil }
+        let resolvedReceiver = sema.types.substituteTypeParameters(
+            in: implicitReceiver, substitution: solution.substitution,
+            typeVarBySymbol: session.typeVarBySymbol
+        )
+        let arguments = zip(args, argumentTypes).map {
+            CallArg.source($0.0, type: $0.1, callRange: range, ast: ctx.ast)
+        }
+        let resolved = ctx.resolver.resolveCall(
+            candidates: [candidate],
+            call: CallExpr(
+                range: range, calleeName: calleeName, args: arguments, explicitTypeArgs: explicitTypeArgs,
+                dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
+            ),
+            expectedType: expectedType, implicitReceiverType: resolvedReceiver, ctx: sema
+        )
+        guard resolved.chosenCallee == candidate, resolved.diagnostic == nil else { return nil }
+        session.constraints.append(contentsOf: constraints)
+        let result = sema.types.substituteTypeParameters(
+            in: signature.returnType,
+            substitution: resolved.substitutedTypeArguments,
+            typeVarBySymbol: sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+        )
+        sema.bindings.bindExprType(id, type: result)
+        return result
     }
 
     func resolvedBuilderInferenceType(_ type: TypeID, ctx: TypeInferenceContext) -> TypeID {
@@ -281,10 +275,9 @@ extension CallTypeChecker {
         guard let calleeName,
               (candidateOverride != nil || receiverType != nil || locals[calleeName] == nil)
         else { return nil }
-        if receiverType == nil, candidateOverride == nil, jvmSequenceBuilderName(calleeName, ctx: ctx, locals: locals) != nil { return nil }
-        // Coroutine launcher and sequence builders (`produce { }`,
-        // `runBlocking { }`, `sequence { }`, ...) have dedicated handling
-        // below that derives their element/result type from `send`/`yield`
+        // Coroutine launchers (`produce { }`,
+        // `runBlocking { }`, ...) have dedicated handling
+        // below that derives their element/result type from `send`
         // calls inside the block and marks the lambda for the receiver-first
         // launcher ABI (launcher slot 0 carries the produced channel/scope).
         // Letting generic builder inference intercept them would lose both
@@ -298,8 +291,7 @@ extension CallTypeChecker {
               calleeName != launcherNames.async,
               calleeName != launcherNames.coroutineScope,
               calleeName != launcherNames.supervisorScope,
-              calleeName != launcherNames.suspendCoroutine,
-              calleeName != launcherNames.sequenceFn
+              calleeName != launcherNames.suspendCoroutine
         else { return nil }
         let candidates = candidateOverride ?? ctx.filterByVisibility(ctx.cachedScopeLookup(calleeName)).visible
         if candidateOverride == nil {
@@ -539,6 +531,13 @@ extension CallTypeChecker {
             for: chosen, sema: sema, interner: ctx.interner, range: range, diagnostics: ctx.sema.diagnostics
         )
         driver.helpers.checkOptIn(for: chosen, ctx: ctx, range: range, diagnostics: ctx.sema.diagnostics)
+        // These native runtime entries consume a raw suspend callback and captures
+        // rather than a boxed Kotlin function value. The resolved ABI, not the
+        // Kotlin function name, determines this calling convention.
+        if let link = sema.symbols.externalLinkName(for: chosen),
+           link == "__kk_sequence_builder_build" || link == "__kk_iterator_builder_build" {
+            sema.bindings.markCollectionHOFLambdaExpr(args[lambdaIndex].expr)
+        }
         markSourceBackedCoroutineLauncherArguments(chosen, args: args, ctx: ctx)
         let resultType = bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: sema)
         if let implicitReceiverEntry {
@@ -560,8 +559,16 @@ extension CallTypeChecker {
         receiverType: TypeID?,
         ctx: TypeInferenceContext
     ) -> [TypeID] {
-        guard let session = ctx.builderInference, !session.isFinalized,
-              candidates.count == 1,
+        guard let session = ctx.builderInference, !session.isFinalized else { return argTypes }
+        if candidates.count > 1, let receiverType,
+           let constraints = inferOverloadedBuilderMemberConstraints(
+               args: args, argumentTypes: argTypes, range: range,
+               candidates: candidates, receiverType: receiverType,
+               ctx: ctx, session: session
+           ) {
+            session.constraints.append(contentsOf: constraints)
+        }
+        guard candidates.count == 1,
               let candidate = candidates.first,
               let signature = ctx.sema.symbols.functionSignature(for: candidate),
               signature.typeParameterSymbols.isEmpty
@@ -686,6 +693,25 @@ extension CallTypeChecker {
             let candidates = ctx.filterByVisibility(rawCandidates).visible.filter {
                 !ctx.isCandidateBlockedByDslMarker($0)
             }
+            if candidates.count > 1,
+               session.mentionsVariable(receiverEntry.type, types: sema.types),
+               args.allSatisfy({ ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef != true }) {
+                let argumentTypes = args.map { arg in
+                    sourceLevelRangeArgumentType(
+                        arg.expr,
+                        inferredType: driver.inferExpr(arg.expr, ctx: ctx, locals: &locals),
+                        ctx: ctx
+                    )
+                }
+                if let constraints = inferOverloadedBuilderMemberConstraints(
+                    args: args, argumentTypes: argumentTypes, range: range,
+                    candidates: candidates, receiverType: receiverEntry.type,
+                    ctx: ctx, session: session
+                ) {
+                    session.constraints.append(contentsOf: constraints)
+                    return sema.types.unitType
+                }
+            }
             guard candidates.count == 1, let chosen = candidates.first,
                   sema.symbols.memberExtensionOwnerSymbol(for: chosen) == nil,
                   let signature = sema.symbols.functionSignature(for: chosen),
@@ -757,6 +783,77 @@ extension CallTypeChecker {
             return resultType
         }
         return nil
+    }
+
+    /// A plain argument can identify a member overload before its enclosing
+    /// builder's receiver type arguments have been solved. Probe candidates
+    /// independently: a rejected candidate must not add constraints to the
+    /// builder session. The final pass resolves the actual call normally.
+    private func inferOverloadedBuilderMemberConstraints(
+        args: [CallArgument], argumentTypes: [TypeID], range: SourceRange,
+        candidates: [SymbolID], receiverType: TypeID, ctx: TypeInferenceContext,
+        session: BuilderInferenceSession
+    ) -> [VariableConstraint]? {
+        let sema = ctx.sema
+        guard !args.isEmpty, session.mentionsVariable(receiverType, types: sema.types),
+              args.allSatisfy({ ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef != true }),
+              !argumentTypes.contains(sema.types.errorType),
+              candidates.allSatisfy({ candidate in
+                  guard let signature = sema.symbols.functionSignature(for: candidate) else { return false }
+                  return signature.returnType == sema.types.unitType
+                      && signature.classTypeParameterCount > 0
+                      && signature.typeParameterSymbols.count == signature.classTypeParameterCount
+                      && sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
+              })
+        else { return nil }
+        let callArgs = zip(args, argumentTypes).map {
+            CallArg.source($0.0, type: $0.1, callRange: range, ast: ctx.ast)
+        }
+        let viable = candidates.compactMap { candidate -> [VariableConstraint]? in
+            guard let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.returnType == sema.types.unitType,
+                  signature.classTypeParameterCount > 0,
+                  signature.typeParameterSymbols.count == signature.classTypeParameterCount,
+                  sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil,
+                  let mapping = ctx.resolver.buildParameterMapping(
+                      signature: signature, callArgs: callArgs,
+                      symbols: sema.symbols, typeSystem: sema.types
+                  )
+            else { return nil }
+            var constraints: [VariableConstraint] = []
+            var parameterTypes: [TypeID] = []
+            for index in args.indices {
+                guard let parameter = mapping[index] else { return nil }
+                let declared = contextualCallArgumentType(
+                    args[index], parameterIndex: parameter, in: signature, ctx: ctx
+                ) ?? signature.parameterTypes[parameter]
+                let specialized = applyReceiverClassTypeArgs(
+                    to: declared, signature: signature, candidate: candidate,
+                    receiverType: receiverType, sema: sema
+                )
+                parameterTypes.append(specialized)
+                constraints.append(contentsOf: ctx.resolver.decomposeSubtypeConstraint(
+                    subtype: argumentTypes[index], supertype: specialized,
+                    typeVarBySymbol: session.typeVarBySymbol, typeSystem: sema.types,
+                    blameRange: ctx.ast.arena.exprRange(args[index].expr)
+                ))
+            }
+            let combined = session.constraints + constraints
+            let solution = ConstraintSolver().solve(
+                vars: ctx.resolver.usedTypeVariables(from: combined),
+                constraints: combined, typeSystem: sema.types
+            )
+            guard solution.isSuccess else { return nil }
+            for (arg, parameter) in zip(argumentTypes, parameterTypes) {
+                let fixed = sema.types.substituteTypeParameters(
+                    in: parameter, substitution: solution.substitution,
+                    typeVarBySymbol: session.typeVarBySymbol
+                )
+                guard sema.types.isSubtype(arg, fixed) else { return nil }
+            }
+            return constraints
+        }
+        return viable.count == 1 ? viable.first : nil
     }
 
     private func explicitImportTopLevelFunctions(

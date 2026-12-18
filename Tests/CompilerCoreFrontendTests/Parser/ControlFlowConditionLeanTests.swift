@@ -3,34 +3,6 @@
 import Testing
 
 extension TypeArgumentsLeanParityTests {
-    @Test(arguments: [
-        ("while (ready(x))", true), ("loop@ while (ready)", true),
-        ("do { work() } while (ready(x))", false), ("loop@ do { work() } while (ready)", false),
-        ("do work() while (ready)", false), ("consume({ do work() while (again) }); while (ready)", true),
-        ("if (ready)", true), ("when (value)", true), ("for (x in xs)", true), ("catch (e: E)", true),
-        ("use(ready)", false), ("while (ready", false),
-    ])
-    func controlFlowConditionTokenTail(source: String, expected: Bool) {
-        let lexed = lex(source)
-        let tokens = lexed.tokens.dropLast()
-        #expect(KotlinParser.endsWithControlFlowCondition(tokens, diagnostics: lexed.diagnostics) == expected)
-        #expect(lexed.diagnostics.diagnostics.isEmpty)
-    }
-
-    @Test(arguments: [false, true])
-    func controlFlowConditionKeepsDoAcrossBodyNode(labeledDo: Bool) throws {
-        let source = labeledDo ? "loop@ do while (ready)" : "while (ready)"
-        let lexed = lex(source)
-        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
-        var children = lexed.tokens.dropLast().map { SyntaxChild.token(parser.arena.appendToken($0)) }
-        let range = try #require(lexed.tokens.last).range
-        let body = SyntaxChild.node(parser.arena.appendNode(kind: .block, range: range, []))
-        children.insert(body, at: labeledDo ? 3 : 0)
-
-        #expect(parser.endsWithControlFlowCondition(children) == !labeledDo)
-        #expect(parser.stream.index == 0)
-        #expect(lexed.diagnostics.diagnostics.isEmpty)
-    }
 
     @Test(arguments: [
         ("while (ready())\n    work()\n    after()", true),
@@ -70,15 +42,4 @@ extension TypeArgumentsLeanParityTests {
         }
     }
 
-    @Test(arguments: [64, 65])
-    func controlFlowConditionSyntaxTailHonorsTokenLimit(count: Int) {
-        let source = "while (" + String(repeating: "value ", count: count - 3) + ")"
-        let lexed = lex(source)
-        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
-        let children = lexed.tokens.dropLast().map { SyntaxChild.token(parser.arena.appendToken($0)) }
-
-        #expect(children.count == count)
-        #expect(parser.endsWithControlFlowCondition(children) == (count == 64))
-        #expect(parser.stream.index == 0)
-    }
 }

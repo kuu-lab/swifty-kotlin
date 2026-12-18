@@ -32,11 +32,7 @@ extension JVMBackendTests {
             let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
             let source = try String(contentsOf: fixtures.appendingPathComponent("charConversionAndCategoryHelpers.kt"), encoding: .utf8)
             let expected = try String(contentsOf: fixtures.appendingPathComponent("charConversionAndCategoryHelpers.out"), encoding: .utf8)
-            let app = try m22Build(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path])
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-            let candidate = try java(["-cp", app.0.path + ":" + library.path, "HelloKt"])
-            #expect(candidate.stdout == expected)
-            #expect(candidate.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + m11Runtime(), "HelloKt"])
@@ -49,11 +45,7 @@ extension JVMBackendTests {
         let official = try m11Runtime()
         let library = try JVMOwnStdlibCache.shared.library()
         for (name, runtime) in [("official", official), ("own", library.path)] {
-            let app = try m22Build(root: root, sources: [("hello.kt", source)], name: name + (mode == .jvmJar ? ".jar" : "-classes"), mode: mode, classpath: runtime.components(separatedBy: ":"))
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-            let result = try java(["-cp", app.0.path + ":" + runtime, "HelloKt"])
-            #expect(result.stdout == expected)
-            #expect(result.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: name + (mode == .jvmJar ? ".jar" : "-classes"), mode: mode, classpath: runtime.components(separatedBy: ":"), mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
         }
         _ = try jvmTool("kotlinc", ["hello.kt", "-cp", official, "-d", "reference.jar"], root: root)
         let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + official, "HelloKt"])
@@ -62,6 +54,47 @@ extension JVMBackendTests {
         let foreignConsumer = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + library.path, "HelloKt"])
         #expect(foreignConsumer.stdout == expected)
         #expect(foreignConsumer.stderr.isEmpty)
+    }
+
+    func runRuntimeParity(_ source: String, expected: String, mode: EmitMode) throws {
+        try withWorkspace { root in
+            try runRuntimeParity(source, expected: expected, mode: mode, root: root)
+        }
+    }
+
+    func assertOwnStdlibOutput(
+        _ source: String,
+        expected: String,
+        mode: EmitMode = .jvmJar,
+        fileName: String = "Main.kt",
+        mainClass: String = "MainKt",
+        extraClasspath: [String] = [],
+        checkPrecompiledKotlinConsumer: Bool = false,
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) throws {
+        let stdlib = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let cp = [stdlib.path] + extraClasspath
+            let (app, exit, diagnostics) = try m22Build(
+                root: root,
+                sources: [(fileName, source)],
+                name: mode == .jvmJar ? "app.jar" : "classes",
+                mode: mode,
+                classpath: cp
+            )
+            try #require(exit == 0, "\(diagnostics.map(\.message))", sourceLocation: sourceLocation)
+            var consumers = [app]
+            if checkPrecompiledKotlinConsumer {
+                _ = try jvmTool("kotlinc", [fileName, "-d", "precompiled.jar"], root: root)
+                consumers.append(root.appendingPathComponent("precompiled.jar"))
+            }
+            for consumer in consumers {
+                let runCP = ([consumer.path] + cp).joined(separator: ":")
+                let run = try java(["-cp", runCP, mainClass])
+                #expect(run.stdout == expected, sourceLocation: sourceLocation)
+                #expect(run.stderr.isEmpty, sourceLocation: sourceLocation)
+            }
+        }
     }
 
     func ownStdlibRuntime() throws -> URL {
@@ -86,11 +119,7 @@ extension JVMBackendTests {
             #expect(execution.stdout == "2\n[a, b]\n[]\n")
             #expect(execution.stderr.isEmpty)
 
-            let own = try m22Build(root: root, sources: [("consumer.kt", source)], name: "own-consumer.jar", mode: .jvmJar, classpath: [library.path])
-            try #require(own.1 == 0, "\(own.2.map(\.message))")
-            let ownExecution = try java(["-cp", own.0.path + ":" + library.path, "ConsumerKt"])
-            #expect(ownExecution.stdout == "2\n[a, b]\n[]\n")
-            #expect(ownExecution.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("consumer.kt", source)], name: "own-consumer.jar", classpath: [library.path], mainClass: "ConsumerKt", expected: "2\n[a, b]\n[]\n", expectEmptyStderr: true)
         }
     }
 
@@ -318,11 +347,7 @@ extension JVMBackendTests {
                 }
             }
             try withWorkspace { root in
-                let app = try m22Build(root: root, sources: [("hello.kt", lines.joined(separator: "\n"))], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path])
-                try #require(app.1 == 0, "\(app.2.map(\.message))")
-                let result = try java(["-cp", app.0.path + ":" + library.path, "HelloKt"])
-                #expect(result.stdout == expected)
-                #expect(result.stderr.isEmpty)
+                try assertJVMAppOutput(root: root, sources: [("hello.kt", lines.joined(separator: "\n"))], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
             }
         }
     }
@@ -368,11 +393,7 @@ extension JVMBackendTests {
         let source = try String(contentsOf: fixtures.appendingPathComponent("numericRadixConversions.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("numericRadixConversions.out"), encoding: .utf8)
         try withWorkspace { root in
-            let app = try m22Build(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path])
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-            let result = try java(["-cp", app.0.path + ":" + library.path, "HelloKt"])
-            #expect(result.stdout == expected)
-            #expect(result.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
         }
     }
 
@@ -383,11 +404,7 @@ extension JVMBackendTests {
         let source = try String(contentsOf: fixtures.appendingPathComponent("collectionNumericAggregates.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("collectionNumericAggregates.out"), encoding: .utf8)
         try withWorkspace { root in
-            let app = try m22Build(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path])
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-            let result = try java(["-cp", app.0.path + ":" + library.path, "HelloKt"])
-            #expect(result.stdout == expected)
-            #expect(result.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
         }
     }
 
@@ -486,11 +503,7 @@ extension JVMBackendTests {
         let source = try String(contentsOf: fixtures.appendingPathComponent("deferredLocalInitialization.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("deferredLocalInitialization.out"), encoding: .utf8)
         try withWorkspace { root in
-            let app = try m22Build(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path])
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-            let result = try java(["-cp", app.0.path + ":" + library.path, "HelloKt"])
-            #expect(result.stdout == expected)
-            #expect(result.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
         }
     }
 }

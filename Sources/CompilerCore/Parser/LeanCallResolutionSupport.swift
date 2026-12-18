@@ -269,19 +269,21 @@ public enum LeanIndexedLiteralExpectedTypePlanner {
         viewIsKotlinArray: Bool,
         viewElementIsNonNullAny: Bool
     ) -> UInt8 {
-        func flag(_ value: Bool) -> UInt8 { value ? 1 : 0 }
+        let sourcePrimitive = sourcePrimitiveTag == 0
+            ? nil
+            : LeanBindings.IndexedLiteralExpectedType.PrimitiveKind(rawValue: sourcePrimitiveTag - 1)
         guard let expected = LeanParser.uncheckedArrayViewLiteralDecision(
-            valueIsLiteral: flag(valueIsLiteral),
-            receiverIsUnsafeCast: flag(receiverIsUnsafeCast),
-            castOperandHasType: flag(castOperandHasType),
-            sourceIsKotlinArray: flag(sourceIsKotlinArray),
-            sourcePrimitiveTag: sourcePrimitiveTag,
-            viewIsKotlinArray: flag(viewIsKotlinArray),
-            viewElementIsNonNullAny: flag(viewElementIsNonNullAny)
+            valueIsLiteral: valueIsLiteral,
+            receiverIsUnsafeCast: receiverIsUnsafeCast,
+            castOperandHasType: castOperandHasType,
+            sourceIsKotlinArray: sourceIsKotlinArray,
+            sourcePrimitive: sourcePrimitive,
+            viewIsKotlinArray: viewIsKotlinArray,
+            viewElementIsNonNullAny: viewElementIsNonNullAny
         ) else {
             preconditionFailure("LeanIndexedLiteralExpectedTypePlanner did not return a valid result")
         }
-        return expected
+        return expected.map { $0.rawValue + 1 } ?? 0
     }
 }
 

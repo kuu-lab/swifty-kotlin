@@ -365,7 +365,7 @@ struct BundledDeclarationIndexTests {
 
         let descriptor = DiagnosticRegistry.lookup("KSWIFTK-SEMA-0102")
         #expect(descriptor?.defaultSeverity == .warning)
-        let warnings = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0102" }
+        let warnings = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0102")
         #expect(warnings.count == 1)
         #expect(warnings.first?.severity == .warning)
         #expect(warnings.first?.message.contains("Synthetic stub 'any'") == true)

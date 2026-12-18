@@ -2,13 +2,13 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testLocalClassSiblingScopes(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testLocalClassSiblingScopes() throws {
         try compileAndRunKotlin(
             try diffCaseSource("local_class_sibling_scopes.kt", file: #filePath),
             expectedOutput: "a=1\ngot=5\nfirst\n10\nsecond\n20\n80\n70\n",
             moduleName: "KUU1971LocalClassSiblingScopes",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 

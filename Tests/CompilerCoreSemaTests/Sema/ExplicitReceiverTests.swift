@@ -442,7 +442,7 @@ struct ExplicitBackingFieldTypeRefinementTests {
 
         #expect(
             !ctx.diagnostics.hasError,
-            "errors=\(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.message)); declared=\(sema.types.renderType(declaredType)); storage=\(sema.types.renderType(backingFieldType)); initializer=\(backingInitializerType.map(sema.types.renderType)); reads=\(itemReadTypes.map(sema.types.renderType))"
+            "errors=\(ctx.errorDiagnostics.map(\.message)); declared=\(sema.types.renderType(declaredType)); storage=\(sema.types.renderType(backingFieldType)); initializer=\(backingInitializerType.map(sema.types.renderType)); reads=\(itemReadTypes.map(sema.types.renderType))"
         )
 
         #expect(className(of: declaredType, sema: sema, interner: ctx.interner) == ["kotlin", "collections", "List"])
@@ -467,9 +467,7 @@ struct ExplicitBackingFieldTypeRefinementTests {
         fun rejectListParameterWrite(items: List<String>) { items.add("NO") }
         """)
         try runSema(ctx)
-        let unresolvedAddDiagnostics = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-0024"
-        }
+        let unresolvedAddDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0024")
         #expect(unresolvedAddDiagnostics.count == 3, "\(ctx.diagnostics.diagnostics)")
     }
 

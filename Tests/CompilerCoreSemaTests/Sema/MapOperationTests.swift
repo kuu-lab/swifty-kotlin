@@ -114,7 +114,7 @@ struct MapMemberAvailabilityTests {
         }
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected valid Map calls: \(errors)")
     }
 }
@@ -245,7 +245,7 @@ struct MapFallbackArgumentConformanceTests {
         }
         """, expecting: [.error(count: 14)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 14, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -303,7 +303,7 @@ struct MapOfOverloadResolutionTests {
             println(singleton.size + multiple.size)
         }
         """, includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -358,7 +358,7 @@ struct MapOfOverloadResolutionTests {
             println(projected)
         }
         """, includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
     }
 }
 

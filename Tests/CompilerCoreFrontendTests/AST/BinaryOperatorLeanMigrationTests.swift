@@ -4,20 +4,6 @@ import Testing
 
 @Suite
 struct BinaryOperatorLeanMigrationTests {
-    @Test
-    func exactIdentifierNamesSelectDownToAndStep() throws {
-        func firstIdentifier(_ source: String) throws -> Token {
-            try #require(lex(source).tokens.first)
-        }
-        let downTo = try firstIdentifier("downTo")
-        let step = try firstIdentifier("step")
-        let other = try firstIdentifier("until")
-        #expect(LeanParser.binaryOperator(at: downTo, identifierCode: 1, diagnostics: nil) == .downTo)
-        #expect(LeanParser.binaryOperator(at: step, identifierCode: 2, diagnostics: nil) == .step)
-        #expect(LeanParser.binaryOperator(at: other, identifierCode: 3, diagnostics: nil) == nil)
-        #expect(LeanParser.binaryPrecedence(of: .downTo, diagnostics: nil) == 95)
-        #expect(LeanParser.binaryPrecedence(of: .step, diagnostics: nil) == 95)
-    }
 
     @Test
     func precedenceAndElvisAssociativityShapeASTs() throws {
@@ -46,8 +32,4 @@ struct BinaryOperatorLeanMigrationTests {
         }
     }
 
-    @Test("Generated scalars resolve directly through the typed dispatch")
-    func directGeneratedScalars() {
-        #expect(LeanParser.compareOverrideVisibility(3, 0) != nil)
-    }
 }

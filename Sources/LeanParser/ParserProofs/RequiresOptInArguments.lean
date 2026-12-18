@@ -40,17 +40,86 @@ def select (arguments : List Argument) : Option Nat × Level :=
   (selected.namedMessage.orElse fun _ => selected.positionalMessage,
     (selected.namedLevel.orElse fun _ => selected.positionalLevel).getD .error)
 
-example : select [.positional "message", .positional "LEVEL..WARNING.",
-    .positional "ERROR"] = (some 0, .warning) := by native_decide
+private def stepSelection (state : Selection) (entry : Argument × Nat) : Selection :=
+  match entry.1 with
+  | .positional value =>
+    { state with
+      positionalMessage := state.positionalMessage.orElse fun _ => some entry.2
+      positionalLevel := state.positionalLevel.orElse fun _ => parseLevel value }
+  | .namedMessage => { state with namedMessage := some entry.2 }
+  | .namedLevel value => { state with namedLevel := some ((parseLevel value).getD .error) }
+  | .ignored => state
 
-example : select [.positional "WARNING", .namedLevel "WARNING",
-    .namedMessage, .namedLevel "INVALID", .namedMessage] =
-    (some 4, .error) := by native_decide
+private theorem select_eq_foldl (arguments : List Argument) :
+    let selected := arguments.zipIdx.foldl stepSelection {}
+    select arguments =
+      (selected.namedMessage.orElse fun _ => selected.positionalMessage,
+        (selected.namedLevel.orElse fun _ => selected.positionalLevel).getD .error) := rfl
 
-example : select [.ignored, .positional "OTHER",
-    .positional "LEVEL.ERROR.WARNING", .namedLevel "LEVEL.ERROR"] =
-    (some 1, .error) := by native_decide
+theorem select_nil : select [] = (none, .error) := rfl
 
-example : select [] = (none, .error) := by native_decide
+theorem select_append_ignored (arguments : List Argument) :
+    select (arguments ++ [.ignored]) = select arguments := by
+  rw [select_eq_foldl, select_eq_foldl]
+  simp [List.zipIdx_append, List.foldl_append, stepSelection]
+
+theorem select_append_namedMessage (arguments : List Argument) :
+    (select (arguments ++ [.namedMessage])).1 = some arguments.length := by
+  rw [select_eq_foldl]
+  simp [List.zipIdx_append, List.foldl_append, stepSelection]
+
+theorem select_append_namedLevel (arguments : List Argument) (value : String) :
+    (select (arguments ++ [.namedLevel value])).2 = (parseLevel value).getD .error := by
+  rw [select_eq_foldl]
+  simp [List.zipIdx_append, List.foldl_append, stepSelection]
+
+private theorem foldl_preserves_positionalMessage_some
+    (entries : List (Argument × Nat)) (state : Selection) (idx : Nat)
+    (hPos : state.positionalMessage = some idx) :
+    (entries.foldl stepSelection state).positionalMessage = some idx := by
+  induction entries generalizing state with
+  | nil => exact hPos
+  | cons entry rest ih =>
+    rcases entry with ⟨arg, pos⟩
+    apply ih
+    cases arg <;> simp [stepSelection, hPos]
+
+private theorem foldl_preserves_namedMessage_none
+    (entries : List (Argument × Nat)) (state : Selection)
+    (hNone : state.namedMessage = none)
+    (hNoNamed : ∀ e ∈ entries, e.1 ≠ .namedMessage) :
+    (entries.foldl stepSelection state).namedMessage = none := by
+  induction entries generalizing state with
+  | nil => exact hNone
+  | cons entry rest ih =>
+    rcases entry with ⟨arg, pos⟩
+    have hHead : arg ≠ .namedMessage := hNoNamed (arg, pos) (by simp)
+    have hRest : ∀ e ∈ rest, e.1 ≠ .namedMessage := fun e he => hNoNamed e (by simp [he])
+    apply ih _ _ hRest
+    cases arg with
+    | namedMessage => exact absurd rfl hHead
+    | positional _ | namedLevel _ | ignored => simp [stepSelection, hNone]
+
+theorem select_first_positional_wins_without_namedMessage
+    (value : String) (rest : List Argument)
+    (hNoNamed : ∀ a ∈ rest, a ≠ .namedMessage) :
+    (select (.positional value :: rest)).1 = some 0 := by
+  rw [select_eq_foldl]
+  simp only [List.zipIdx_cons, List.foldl_cons]
+  have hStep : stepSelection {} (.positional value, 0) =
+      { positionalMessage := some 0, positionalLevel := parseLevel value } := rfl
+  rw [hStep]
+  have hRestNoNamed : ∀ e ∈ rest.zipIdx 1, e.1 ≠ .namedMessage := by
+    intro e he
+    have hMem : e.1 ∈ rest := by
+      rcases List.mem_zipIdx he with ⟨_, _, hEq⟩
+      rw [hEq]
+      exact List.getElem_mem _
+    exact hNoNamed e.1 hMem
+  have hNamed := foldl_preserves_namedMessage_none (rest.zipIdx 1)
+    { positionalMessage := some 0, positionalLevel := parseLevel value } rfl hRestNoNamed
+  have hPos := foldl_preserves_positionalMessage_some (rest.zipIdx 1)
+    { positionalMessage := some 0, positionalLevel := parseLevel value } 0 rfl
+  simp [hNamed, hPos]
 
 end ParserProofs.RequiresOptInArguments

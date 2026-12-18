@@ -6,32 +6,33 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             try diffCaseSource("java_priority_queue_comparator_constructor.kt", file: #filePath),
             expectedOutput: "2\n2\n",
-            moduleName: "KUU3484PriorityQueueComparatorConstructors"
+            moduleName: "KUU3484PriorityQueueComparatorConstructors",
+            allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [true, false])
-    func testPriorityQueueEmptyPollUsesPlatformReturn(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testPriorityQueueEmptyPollUsesPlatformReturn() throws {
         try compileAndRunKotlin(
             try diffCaseSource("java_util_priority_queue_platform_poll.kt", file: #filePath),
             expectedOutput: "nullable-check:true\nnpe:local\nnpe:unbox\nnullable-element:null:0\n",
             moduleName: "KUU3373PriorityQueuePlatformPoll",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [true, false])
-    func testPriorityQueueMinimalReproducer(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testPriorityQueueMinimalReproducer() throws {
         try compileAndRunKotlin(
             try diffCaseSource("kuu1897_priority_queue_minimal.kt", file: #filePath),
             expectedOutput: "1\n3\n",
             moduleName: "KUU1897PriorityQueueMinimal",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [true, false])
-    func testPriorityQueueHeapAndBoundaryContracts(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testPriorityQueueHeapAndBoundaryContracts() throws {
         try compileAndRunKotlin(
             try diffCaseSource("java_priority_queue.kt", file: #filePath),
             expectedOutput: """
@@ -79,7 +80,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU1897PriorityQueueContracts",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }

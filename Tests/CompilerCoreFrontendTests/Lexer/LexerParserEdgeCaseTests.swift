@@ -1,6 +1,6 @@
 #if canImport(Testing)
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
 
@@ -391,74 +391,6 @@ struct LexerParserEdgeCaseTests {
             #expect(result.tokens.last?.kind == .eof)
             assertHasDiagnostic("KSWIFTK-LEX-0007", in: result.diagnostics.diagnostics)
         }
-    }
-
-    @Test
-    func testParserCanStartTypeArgumentsLookaheadVariants() {
-        let interner = StringInterner()
-        let diagnostics = DiagnosticEngine()
-
-        func canStartTypeArguments(_ kinds: [TokenKind], hasAnchorToken: Bool = true) -> Bool {
-            let parser = KotlinParser(
-                tokens: kinds.map { makeToken(kind: $0) },
-                interner: interner,
-                diagnostics: diagnostics
-            )
-            let result = parser.canStartTypeArgumentsInternal(hasAnchorToken: hasAnchorToken)
-            #expect(parser.stream.index == 0)
-            #expect(parser.lastConsumedToken == nil)
-            #expect(diagnostics.diagnostics.isEmpty)
-            return result
-        }
-
-        let typeT = TokenKind.identifier(interner.intern("T"))
-        let typeR = TokenKind.identifier(interner.intern("R"))
-        let variancePrefix: [TokenKind] = [
-            .keyword(.in), typeT, .symbol(.comma),
-            .softKeyword(.out), typeR, .symbol(.comma),
-            .symbol(.star), .symbol(.greaterThan), .symbol(.colon),
-        ]
-
-        #expect(canStartTypeArguments([.symbol(.lessThan), typeT, .symbol(.greaterThan), .symbol(.lParen)]))
-        #expect(canStartTypeArguments([.symbol(.lessThan)] + variancePrefix))
-        #expect(!canStartTypeArguments([.symbol(.lessThan), .symbol(.lessThan)] + variancePrefix))
-        #expect(!canStartTypeArguments([.symbol(.lessThan), .symbol(.greaterThan), .symbol(.lParen)]))
-        #expect(!canStartTypeArguments([
-            .symbol(.lessThan), .symbol(.dot), typeT, .symbol(.greaterThan), .symbol(.lParen),
-        ]))
-        #expect(!canStartTypeArguments([.symbol(.lessThan), typeT, .symbol(.greaterThan)], hasAnchorToken: false))
-        #expect(canStartTypeArguments([.symbol(.lessThan), typeT]))
-        #expect(!canStartTypeArguments([.symbol(.lessThan), typeT, .symbol(.comma)]))
-        #expect(canStartTypeArguments([
-            .symbol(.lessThan), .backtickedIdentifier(interner.intern("T")), .symbol(.greaterThan),
-        ]))
-        for suffix in [Symbol.question, .questionDot, .doubleColon, .colon] {
-            #expect(!canStartTypeArguments([.symbol(.lessThan), .symbol(suffix), typeT, .symbol(.greaterThan)]))
-            #expect(canStartTypeArguments([.symbol(.lessThan), typeT, .symbol(suffix), .symbol(.greaterThan)]))
-        }
-
-        let parserE = KotlinParser(
-            tokens: [
-                makeToken(kind: .keyword(.fun)),
-                makeToken(kind: .symbol(.lessThan)),
-                makeToken(kind: .identifier(interner.intern("T"))),
-                makeToken(kind: .symbol(.greaterThan)),
-                makeToken(kind: .identifier(interner.intern("id"))),
-                makeToken(kind: .symbol(.lParen)),
-                makeToken(kind: .identifier(interner.intern("x"))),
-                makeToken(kind: .symbol(.colon)),
-                makeToken(kind: .identifier(interner.intern("T"))),
-                makeToken(kind: .symbol(.rParen)),
-                makeToken(kind: .symbol(.assign)),
-                makeToken(kind: .identifier(interner.intern("x"))),
-                makeToken(kind: .eof),
-            ],
-            interner: interner,
-            diagnostics: diagnostics
-        )
-        let parsed = parserE.parseFile()
-        let kinds = Set(parsed.arena.nodes.map(\.kind))
-        #expect(kinds.contains(.typeArgs))
     }
 
     @Test

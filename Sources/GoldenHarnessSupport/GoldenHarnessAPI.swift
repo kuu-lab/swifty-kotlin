@@ -1,11 +1,5 @@
 import Foundation
 
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#endif
-
 public struct GoldenHarnessCase: Sendable {
     public let sourcePath: String
     public let basename: String
@@ -34,26 +28,12 @@ public struct GoldenHarnessBatchResult: Codable, Sendable {
 
 enum GoldenHarnessAPIError: Error, CustomStringConvertible {
     case unknownSuite(String)
-    case workerExecutableNotFound(String)
-    case workerFailed(Int32, String)
-    case workerTimedOut(String)
-    case invalidWorkerOutput(String)
     case invalidCaseSpec(String)
 
     var description: String {
         switch self {
         case let .unknownSuite(name):
             return "Unknown golden suite: \(name)"
-        case let .workerExecutableNotFound(name):
-            return "Golden worker executable not found: \(name)"
-        case let .workerFailed(status, details):
-            let suffix = details.isEmpty ? "" : "\n\(details)"
-            return "Golden worker failed with exit status \(status)\(suffix)"
-        case let .workerTimedOut(details):
-            let suffix = details.isEmpty ? "" : "\n\(details)"
-            return "Golden worker timed out\(suffix)"
-        case let .invalidWorkerOutput(details):
-            return "Golden worker returned invalid output: \(details)"
         case let .invalidCaseSpec(details):
             return details
         }
@@ -61,18 +41,6 @@ enum GoldenHarnessAPIError: Error, CustomStringConvertible {
 }
 
 public enum GoldenHarness {
-    private static let subprocessTimeout: TimeInterval = 30
-    /// `stdlib-profile=source` cases compile the whole bundled stdlib inside
-    /// the worker (~75 s of CPU on current sources), so the flat per-case
-    /// budget is unrealistically small for them — under parallel test load a
-    /// batch holding one routinely overran and surfaced as `Golden worker
-    /// timed out` (KUU-3956). Charge each case by the profile its spec pins
-    /// instead of spreading one budget evenly over the batch.
-    private static let sourceProfileSubprocessTimeout: TimeInterval = subprocessTimeout * 16
-    private static let terminationGracePeriodSeconds: TimeInterval = 1.0
-    private static let sigkillGracePeriodSeconds: TimeInterval = 1.0
-    private static let processPollIntervalSeconds: TimeInterval = 0.05
-
     static let stdlibLibraryEnvironmentKey = "KSWIFTK_GOLDEN_STDLIB_LIBRARY"
 
     public static func loadCasesOrCrash(suiteName: String) -> [GoldenHarnessCase] {
@@ -90,13 +58,11 @@ public enum GoldenHarness {
         }
     }
 
-    /// Normalizing here (rather than only at comparison/persistence time) means
-    /// every caller — including a `GoldenHarnessWorker` invocation run directly
-    /// from the command line — gets output that is already a fixed point of
-    /// `normalizedForComparison`, so a `.golden` file can never be committed
-    /// with process-local ordinals (symbol namespace counters, expression
-    /// occurrence indices) baked in.
-    public static func render(suiteName: String, sourcePath: String) throws -> String {
+    public static func render(
+        suiteName: String,
+        sourcePath: String,
+        stdlibLibraryPath: String? = nil
+    ) throws -> String {
         let resolvedSuite = try suite(named: suiteName)
         let caseFile = caseFile(sourcePath: sourcePath)
         do {
@@ -109,8 +75,8 @@ public enum GoldenHarness {
             throw GoldenHarnessAPIError.invalidCaseSpec(String(describing: error))
         }
         let spec = try validatedCaseSpec(caseFile, suite: resolvedSuite)
-        let stdlibLibraryPath = ProcessInfo.processInfo.environment[stdlibLibraryEnvironmentKey]
-        if stdlibLibraryPath == nil, resolvedSuite == .sema || resolvedSuite == .diagnostics {
+        let resolvedStdlibPath = stdlibLibraryPath ?? ProcessInfo.processInfo.environment[stdlibLibraryEnvironmentKey]
+        if resolvedStdlibPath == nil, resolvedSuite == .sema || resolvedSuite == .diagnostics {
             warnAboutMissingStdlibLibraryPath(suite: resolvedSuite, sourcePath: sourcePath, caseSpec: spec)
         }
         let raw: String = switch resolvedSuite {
@@ -119,24 +85,15 @@ public enum GoldenHarness {
         case .parser:
             try GoldenHarnessDump.dumpParser(sourcePath: sourcePath)
         case .sema:
-            try GoldenHarnessDump.dumpSema(sourcePath: sourcePath, stdlibLibraryPath: stdlibLibraryPath, caseSpec: spec)
+            try GoldenHarnessDump.dumpSema(sourcePath: sourcePath, stdlibLibraryPath: resolvedStdlibPath, caseSpec: spec)
         case .diagnostics:
-            try GoldenHarnessDump.dumpDiagnostics(sourcePath: sourcePath, stdlibLibraryPath: stdlibLibraryPath, caseSpec: spec)
+            try GoldenHarnessDump.dumpDiagnostics(sourcePath: sourcePath, stdlibLibraryPath: resolvedStdlibPath, caseSpec: spec)
         }
         return normalizedForComparison(suite: resolvedSuite, output: raw)
     }
 
     public static func resolvedStdlibProfile(forSourcePath sourcePath: String) -> GoldenStdlibProfile? {
         caseFile(sourcePath: sourcePath).spec?.stdlibProfile
-    }
-
-    private static func perCaseSubprocessTimeout(forSourcePath sourcePath: String) -> TimeInterval {
-        switch resolvedStdlibProfile(forSourcePath: sourcePath) {
-        case .source:
-            sourceProfileSubprocessTimeout
-        case .artifact, .noStdlib, nil:
-            subprocessTimeout
-        }
     }
 
     /// A spec that fails to parse, or that carries `target=` outside the Sema
@@ -168,10 +125,8 @@ public enum GoldenHarness {
     /// resolve successfully instead, and RF-GOLDEN-002 symbol-origin
     /// classification sees different declSite metadata. This silently
     /// produces output that looks plausible but does not match what CI (which
-    /// always sets `KSWIFTK_GOLDEN_STDLIB_LIBRARY`) renders — see
-    /// `stdlibLibraryEnvironmentKey`'s doc comment. A prior investigation lost
-    /// real time to exactly this when invoking `GoldenHarnessWorker` directly
-    /// from a shell without the env var, so flag it instead of failing silent.
+    /// always sets `KSWIFTK_GOLDEN_STDLIB_LIBRARY`) renders — so flag it
+    /// instead of failing silently when invoked without an artifact path.
     /// Spec-carrying cases pin their profile explicitly: `.artifact` fails in
     /// the dump when the path is missing, and `source`/`no-stdlib` intend the
     /// non-artifact mode, so only spec-free (legacy implicit) cases warn.
@@ -193,126 +148,32 @@ public enum GoldenHarness {
     }
 
 
-    public static func renderBatchInSubprocess(
+    public static func renderBatch(
         suiteName: String,
         sourcePaths: [String],
         stdlibLibraryPath: String? = nil
-    ) throws -> [GoldenHarnessBatchResult] {
-        guard !sourcePaths.isEmpty else {
-            return []
-        }
-
-        let stdoutData = try runWorker(
-            arguments: ["--batch", suiteName] + sourcePaths,
-            timeout: sourcePaths.reduce(0) { $0 + perCaseSubprocessTimeout(forSourcePath: $1) },
-            stdlibLibraryPath: stdlibLibraryPath
-        )
-        let results: [GoldenHarnessBatchResult]
-        do {
-            results = try JSONDecoder().decode([GoldenHarnessBatchResult].self, from: stdoutData)
-        } catch {
-            throw GoldenHarnessAPIError.invalidWorkerOutput(
-                "could not decode batch response: \(error)"
-            )
-        }
-        guard results.map(\.sourcePath) == sourcePaths else {
-            throw GoldenHarnessAPIError.invalidWorkerOutput(
-                "batch response paths did not match the requested paths"
-            )
-        }
-        return results
-    }
-
-    private static func runWorker(
-        arguments: [String],
-        timeout: TimeInterval,
-        stdlibLibraryPath: String? = nil
-    ) throws -> Data {
-        let process = Process()
-        let stdout = Pipe(), stderr = Pipe()
-        let stdoutAccumulator = DataAccumulator()
-        let stderrAccumulator = DataAccumulator()
-        let stdoutHandle = stdout.fileHandleForReading
-        let stderrHandle = stderr.fileHandleForReading
-        let stdoutWriteHandle = stdout.fileHandleForWriting
-        let stderrWriteHandle = stderr.fileHandleForWriting
-
-        process.executableURL = try workerExecutableURL()
-        process.arguments = arguments
-        var environment = ProcessInfo.processInfo.environment
-        if let stdlibLibraryPath {
-            environment[stdlibLibraryEnvironmentKey] = stdlibLibraryPath
-        }
-        process.environment = environment
-        process.standardOutput = stdout
-        process.standardError = stderr
-
-        // Drain stdout and stderr on dedicated threads so the subprocess is never
-        // stalled by a full pipe buffer (~64 KB on Linux). A single
-        // readDataToEndOfFile() per pipe reads all bytes in arrival order without
-        // the data-interleaving race that occurs when readabilityHandler callbacks
-        // run concurrently with a subsequent readDataToEndOfFile() call.
-        let ioGroup = DispatchGroup()
-        let stdoutDrain = PipeDrain(
-            handle: stdoutHandle,
-            accumulator: stdoutAccumulator,
-            group: ioGroup,
-            name: "GoldenHarness.stdout"
-        )
-        let stderrDrain = PipeDrain(
-            handle: stderrHandle,
-            accumulator: stderrAccumulator,
-            group: ioGroup,
-            name: "GoldenHarness.stderr"
-        )
-        stdoutDrain.start()
-        stderrDrain.start()
-
-        let terminatedSemaphore = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in terminatedSemaphore.signal() }
-        do {
-            try process.run()
-        } catch {
-            stdoutWriteHandle.closeFile()
-            stderrWriteHandle.closeFile()
-            ioGroup.wait()
-            throw error
-        }
-        stdoutWriteHandle.closeFile()
-        stderrWriteHandle.closeFile()
-        if terminatedSemaphore.wait(timeout: .now() + timeout) == .timedOut {
-            process.terminate()
-            let terminateDeadline = Date().addingTimeInterval(terminationGracePeriodSeconds)
-            while process.isRunning, Date() < terminateDeadline {
-                Thread.sleep(forTimeInterval: processPollIntervalSeconds)
+    ) -> [GoldenHarnessBatchResult] {
+        sourcePaths.map { sourcePath in
+            do {
+                return GoldenHarnessBatchResult(
+                    sourcePath: sourcePath,
+                    resolvedProfile: resolvedStdlibProfile(forSourcePath: sourcePath)?.rawValue,
+                    output: try render(
+                        suiteName: suiteName,
+                        sourcePath: sourcePath,
+                        stdlibLibraryPath: stdlibLibraryPath
+                    ),
+                    errorDescription: nil
+                )
+            } catch {
+                return GoldenHarnessBatchResult(
+                    sourcePath: sourcePath,
+                    resolvedProfile: resolvedStdlibProfile(forSourcePath: sourcePath)?.rawValue,
+                    output: nil,
+                    errorDescription: String(describing: error)
+                )
             }
-            if process.isRunning {
-                let killResult = kill(process.processIdentifier, SIGKILL)
-                if killResult != 0 && errno != ESRCH {
-                }
-                let sigkillDeadline = Date().addingTimeInterval(sigkillGracePeriodSeconds)
-                while process.isRunning, Date() < sigkillDeadline {
-                    Thread.sleep(forTimeInterval: processPollIntervalSeconds)
-                }
-            }
-            ioGroup.wait()
-            let stderrText = String(data: stderrAccumulator.snapshot(), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let errorMessage = process.isRunning
-                ? "Worker timed out and survived SIGKILL. \(stderrText)"
-                : stderrText
-            throw GoldenHarnessAPIError.workerTimedOut(errorMessage)
         }
-
-        ioGroup.wait()
-
-        let stdoutData = stdoutAccumulator.snapshot()
-        let stderrData = stderrAccumulator.snapshot()
-
-        guard process.terminationStatus == 0 else {
-            let stderrText = String(data: stderrData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            throw GoldenHarnessAPIError.workerFailed(process.terminationStatus, stderrText)
-        }
-        return stdoutData
     }
 
     @discardableResult
@@ -396,62 +257,6 @@ public enum GoldenHarness {
 
     private static func caseFile(sourcePath: String) -> GoldenHarnessCaseFile {
         GoldenHarnessCaseFile(sourceURL: URL(fileURLWithPath: sourcePath))
-    }
-
-    private static func workerExecutableURL() throws -> URL {
-        let fileManager = FileManager.default
-        let workerName = "GoldenHarnessWorker"
-
-        if let overridePath = ProcessInfo.processInfo.environment["GOLDEN_HARNESS_WORKER"],
-           fileManager.isExecutableFile(atPath: overridePath) {
-            return URL(fileURLWithPath: overridePath)
-        }
-
-        let cwd = URL(fileURLWithPath: fileManager.currentDirectoryPath)
-
-        var candidates: [URL] = []
-
-        #if os(Linux)
-        candidates.append(contentsOf: [
-            cwd.appendingPathComponent(".build/debug/\(workerName)"),
-            cwd.appendingPathComponent(".build/x86_64-unknown-linux-gnu/debug/\(workerName)"),
-            cwd.appendingPathComponent(".build/aarch64-unknown-linux-gnu/debug/\(workerName)")
-        ])
-        #else
-        candidates.append(contentsOf: [
-            cwd.appendingPathComponent(".build/debug/\(workerName)"),
-            cwd.appendingPathComponent(".build/arm64-apple-macosx/debug/\(workerName)"),
-            cwd.appendingPathComponent(".build/x86_64-apple-macosx/debug/\(workerName)")
-        ])
-        #endif
-
-        if let currentExecutable = Bundle.main.executablePath {
-            candidates.append(URL(fileURLWithPath: currentExecutable).deletingLastPathComponent().appendingPathComponent(workerName))
-        }
-
-        for candidate in candidates {
-            // swiftlint:disable:next for_where
-            if fileManager.isExecutableFile(atPath: candidate.path) {
-                return candidate
-            }
-        }
-
-        let buildRoot = cwd.appendingPathComponent(".build")
-        if let enumerator = fileManager.enumerator(
-            at: buildRoot,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles]
-        ) {
-            for case let candidate as URL in enumerator {
-                if candidate.lastPathComponent == workerName,
-                   fileManager.isExecutableFile(atPath: candidate.path) {
-                    return candidate
-                }
-            }
-        }
-
-        let searchedPaths = candidates.map { $0.path }.joined(separator: ", ")
-        throw GoldenHarnessAPIError.workerExecutableNotFound("\(workerName) (searched: \(searchedPaths))")
     }
 
 }
@@ -666,47 +471,5 @@ private enum GoldenHarnessSemaComparisonNormalizer {
             mutable.replaceCharacters(in: match.range, with: "\(prefix)\(newValues.joined(separator: "_"))")
         }
         return mutable as String
-    }
-}
-
-private final class DataAccumulator: @unchecked Sendable {
-    private let lock = NSLock()
-    private var buffer = Data()
-
-    func append(_ data: Data) {
-        guard !data.isEmpty else { return }
-        lock.lock()
-        defer { lock.unlock() }
-        buffer.append(data)
-    }
-
-    func snapshot() -> Data {
-        lock.lock()
-        defer { lock.unlock() }
-        return buffer
-    }
-}
-
-private final class PipeDrain: @unchecked Sendable {
-    private let handle: FileHandle
-    private let accumulator: DataAccumulator
-    private let group: DispatchGroup
-    private let name: String
-
-    init(handle: FileHandle, accumulator: DataAccumulator, group: DispatchGroup, name: String) {
-        self.handle = handle
-        self.accumulator = accumulator
-        self.group = group
-        self.name = name
-    }
-
-    func start() {
-        group.enter()
-        let thread = Thread { [self] in
-            accumulator.append(handle.readDataToEndOfFile())
-            group.leave()
-        }
-        thread.name = name
-        thread.start()
     }
 }

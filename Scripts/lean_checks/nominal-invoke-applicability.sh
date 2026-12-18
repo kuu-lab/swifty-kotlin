@@ -1,2 +1,0 @@
-run_lean_check '^CompilerCoreSemaTests\.NominalInvokeApplicabilityTests/(selectsFirstApplicableTierOrFallsBackToFirstNonemptyTier|matchesImplicitExplicitAndUnknownLambdaArities)' "$@"
-run_lean_integration_check '^CompilerCoreSemaTests\.NominalInvokeApplicabilityTests/(bindsNominalPropertyInvokeUsingLambdaArity)' "$@"

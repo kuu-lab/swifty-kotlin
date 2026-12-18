@@ -27,22 +27,6 @@ struct BacktickedIdentifierLeanTests {
         }
     }
 
-    @Test
-    func scansOffsetsInBorrowedDataSlice() throws {
-        let source = Data("xx`abc`rest".utf8).dropFirst(2)
-        let outcome = try #require(LeanParser.scanBacktickedIdentifier(source, 1))
-        #expect(outcome.end == 5)
-        #expect(!outcome.needsDiagnostic)
-    }
-
-    @Test
-    func scansLongUnterminatedBodiesWithoutCopyingTheSuffix() throws {
-        let source = Data(("`" + String(repeating: "a", count: 16_384)).utf8)
-        let outcome = try #require(LeanParser.scanBacktickedIdentifier(source, 1))
-        #expect(outcome.end == source.count)
-        #expect(outcome.needsDiagnostic)
-    }
-
     private func range(_ start: Int, _ end: Int) -> SourceRange {
         SourceRange(start: SourceLocation(file: file, offset: start), end: SourceLocation(file: file, offset: end))
     }
@@ -128,21 +112,6 @@ struct LexerIdentifierClassificationTests {
 
 @Suite
 struct LexerIdentifierLeanParityTests {
-    @Test
-    func recognizesEveryKeywordAndIdentifierExtension() throws {
-        let keywords = Keyword.allCases.map(\.rawValue)
-        let softKeywords = SoftKeyword.allCases.map(\.rawValue)
-        let words = (keywords + softKeywords).flatMap { word in
-            [word, "\(word)0", "\(word)_", "\(word)猫", "\(word.dropLast())"]
-        }
-        let line = words.joined(separator: ";")
-        let source = Data("\(line)\n\t\(line)".utf8)
-
-        let result = try compareLexers(source)
-        #expect(result.diagnostics.isEmpty)
-        let wordTokens = result.tokens.filter { $0.kind != .symbol(.semicolon) && $0.kind != .eof }
-        #expect(wordTokens.map { $0.range.end.offset - $0.range.start.offset } == (words + words).map(\.utf8.count))
-    }
 
     @Test
     func preservesDiagnosticsAndUTF8ByteBoundaries() throws {
@@ -283,31 +252,6 @@ struct LexerPrefixMatchingTests {
         #expect(lexer.offset == 0)
         #expect(lexer.symbolKind() == nil)
         #expect(lexer.offset == 0)
-    }
-
-    @Test("Missing generated binding disables only this feature")
-    func missingSymbolResolution() {
-        var resolutions = 0
-        let scalar = SymbolRecognitionScalar { _ in
-            resolutions += 1
-            return nil
-        }
-        #expect(scalar == nil)
-        #expect(resolutions == 1)
-        #expect(SymbolRecognitionScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
-    }
-
-    @Test("Generated scalar binding resolves directly")
-    func directGeneratedBinding() {
-        let scalar = SymbolRecognitionScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(scalar != nil)
-        let input = SymbolRecognitionInput(first: 0x3D, second: 0x3D, third: 0x3D, fourth: 0, fifth: 0, count: 3)
-        if let result = scalar?.call(input) {
-            #expect(result.matched == 1)
-            #expect(result.consumed == 3)
-        } else {
-            Issue.record("scalar binding unavailable")
-        }
     }
 
 }

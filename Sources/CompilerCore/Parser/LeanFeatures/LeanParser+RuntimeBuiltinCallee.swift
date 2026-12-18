@@ -6,11 +6,11 @@ extension LeanParser {
     }()
 
     static func runtimeBuiltinCalleeDecision(
-        calleeKind: UInt8,
+        calleeKind: LeanBindings.RuntimeBuiltinKind,
         argumentCount: UInt8,
-        firstArgumentKind: UInt8,
-        secondArgumentKind: UInt8
-    ) -> UInt8? {
+        firstArgumentKind: LeanBindings.RuntimeBuiltinArgumentKind,
+        secondArgumentKind: LeanBindings.RuntimeBuiltinArgumentKind
+    ) -> LeanBindings.RuntimeBuiltinCalleeDecision? {
         runtimeBuiltinCalleeScalarBinding?.call(
             RuntimeBuiltinCalleeInput(
                 calleeKind: calleeKind,
@@ -18,6 +18,6 @@ extension LeanParser {
                 firstArgumentKind: firstArgumentKind,
                 secondArgumentKind: secondArgumentKind
             )
-        )?.tag
+        )?.decision
     }
 }

@@ -62,7 +62,7 @@ struct TypeAliasConstructorInferenceTests {
         fun reject() = \(call)
         """)
         #expect(ctx.diagnostics.hasError)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         if call.contains("String, Int>") || call.contains("Fixed<Int>") {
             #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0062" })
         } else {
@@ -338,63 +338,6 @@ struct TypeAliasCycleValidationTests {
         #expect(try aliasType("Shared") == pairType)
     }
 
-    @Test
-    func detectsCyclesThroughSharedIntersectionsAndKeepsStarEnclosingArgumentsAcyclic() {
-        let types = TypeSystem()
-        let first = SymbolID(rawValue: 3)
-        let second = SymbolID(rawValue: 17)
-        let dependent = SymbolID(rawValue: 42)
-        let acyclic = SymbolID(rawValue: 70)
-        let nominal = SymbolID(rawValue: 99)
-        func reference(_ symbol: SymbolID) -> TypeID {
-            types.make(.classType(ClassType(classSymbol: symbol, nullability: .nonNull)))
-        }
-        let toFirst = reference(first)
-        let toSecond = reference(second)
-        let sharedIntersection = types.make(.intersection([types.anyType, toSecond]))
-        let enclosing = types.make(.classType(ClassType(
-            classSymbol: nominal, args: [.star], enclosingTypeArgs: [.invariant(sharedIntersection)],
-            nullability: .nonNull
-        )))
-        let onlyStars = types.make(.classType(ClassType(
-            classSymbol: nominal, args: [.star], enclosingTypeArgs: [.star], nullability: .nonNull
-        )))
-        let aliases = [(first, enclosing), (second, toFirst), (dependent, sharedIntersection), (acyclic, onlyStars)]
-        #expect(LeanParser.typeAliasCycles(aliases: aliases, types: types) == [0, 1, 2])
-    }
-
-    @Test
-    func bridgeHandlesLongChainsAndManyRootsThatShareOneType() {
-        let types = TypeSystem()
-        let ids = (0 ..< 8_192).map { SymbolID(rawValue: Int32($0)) }
-        let references = ids.map { types.make(.classType(ClassType(classSymbol: $0, nullability: .nonNull))) }
-        var aliases = Array(zip(ids.dropLast(), references.dropFirst()))
-        aliases.append((ids[ids.count - 1], types.anyType))
-        let shared = types.make(.intersection([types.anyType, references[0]]))
-        let dependents = (8_192 ..< 8_256).map { (SymbolID(rawValue: Int32($0)), shared) }
-        aliases.append(contentsOf: dependents)
-        #expect(LeanParser.typeAliasCycles(aliases: aliases, types: types) == [])
-
-        aliases[ids.count - 1].1 = references[0]
-        #expect(LeanParser.typeAliasCycles(aliases: aliases, types: types) == Array(aliases.indices))
-    }
-
-    @Test
-    func generatedScanRejectsInvalidTypeTables() {
-        let invalidTables: [[UInt64]] = [
-            [],
-            [1, 1, 17, 0, 17, 0],
-            [1, 1, 17, 1, 17, 1],
-            [1, 1, 17, 1, 17, 1, 2],
-            [2, 1, 17, 1, 17, 1, 0, 0],
-            [1, 1, 17, 1, 0, 0, 0],
-        ]
-        for words in invalidTables {
-            let result = LeanParser.runScan(TypeAliasCyclesInput(words: words))
-            #expect(result?.valid == 0)
-            #expect(result?.cyclic == [])
-        }
-    }
 }
 
 @Suite

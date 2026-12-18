@@ -163,7 +163,7 @@ struct InheritedLiteralAndMemberScopeTests {
         let source = Self.negativeSources[index]
         let ctx = try context([source], library: library)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(errors)")
         let expectedCode = switch index {
         case 3: "KSWIFTK-SEMA-0468"

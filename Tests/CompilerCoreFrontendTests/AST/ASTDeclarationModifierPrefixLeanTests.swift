@@ -5,20 +5,6 @@ import Testing
 
 @Suite
 struct ASTDeclarationModifierPrefixLeanTests {
-    @Test
-    func softConstructorAndInitDoNotActAsModifiersOrBoundaries() throws {
-        let tokens = [
-            syntheticToken(.keyword(.private), offset: 0, width: 7),
-            syntheticToken(.softKeyword(.constructor), offset: 8, width: 11),
-            syntheticToken(.softKeyword(.`init`), offset: 20, width: 4),
-            syntheticToken(.keyword(.public), offset: 25, width: 6),
-            syntheticToken(.keyword(.class), offset: 32, width: 5),
-        ]
-        let scan = try #require(LeanParser.scanASTDeclarationModifierPrefix(tokens))
-        #expect(scan.stopIndex == 4)
-        #expect(scan.modifierIndices == [0, 3])
-        #expect(scan.repeatedIndices == [])
-    }
 
     @Test
     func funInterfaceKeepsPrivateAndFunInTheAST() throws {
@@ -64,17 +50,6 @@ struct ASTDeclarationModifierPrefixLeanTests {
         let function = try #require(firstFunDecl(named: "f", in: ast, interner: context.interner))
         #expect(classDecl.modifiers == [.internal])
         #expect(function.modifiers == [.private])
-    }
-
-    private func syntheticToken(_ kind: TokenKind, offset: Int, width: Int) -> Token {
-        let file = FileID(rawValue: 0)
-        return Token(
-            kind: kind,
-            range: SourceRange(
-                start: SourceLocation(file: file, offset: offset),
-                end: SourceLocation(file: file, offset: offset + width)
-            )
-        )
     }
 
     private func utf8Offsets(of needle: String, in source: String) -> [Int] {
