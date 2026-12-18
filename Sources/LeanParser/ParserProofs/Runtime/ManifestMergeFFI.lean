@@ -1,18 +1,19 @@
 import ParserProofs.ManifestMerge
+import Init.Omega
 
 /-!
 FFI wrapper for the Android manifest merge.
 
 Trees are encoded pre-order with explicit child counts:
-`[keyId, attrCount, (attrKey, attrValue)×, childCount, children...]`.
+`[keyId, nameId, attrCount, (attrKey, attrValue)×, childCount, children...]`.
 
 Input words: `[fuel, removalCount, (pathLen, keyIds...)×, childTree..., parentTree...]`
 where each removal path is length-prefixed. The child tree is parsed first,
 then the parent tree — both at top level of their own sequence, with the
 consumed counts validated.
 
-Output words: the merged parent tree in the same encoding, prefixed by its
-total word count.
+Output words: the merged parent tree in the same encoding. The return
+value reports the number of words written.
 -/
 namespace ParserProofs.Runtime.ManifestMergeFFI
 
@@ -47,7 +48,7 @@ partial def parseTree (read : Nat → UInt64) (start : Nat) : Option (MMNode × 
 end
 
 /-- Serialize a tree pre-order into the output. -/
-partial def writeTree (write : UInt64 → IO Unit) (node : MMNode) : IO Unit := do
+def writeTree (write : UInt64 → IO Unit) (node : MMNode) : IO Unit := do
   write (UInt64.ofNat node.keyId)
   write (UInt64.ofNat node.nameId)
   write (UInt64.ofNat node.attrs.length)
@@ -55,11 +56,23 @@ partial def writeTree (write : UInt64 → IO Unit) (node : MMNode) : IO Unit := 
     write (UInt64.ofNat k)
     write (UInt64.ofNat v)
   write (UInt64.ofNat node.children.length)
-  for c in node.children do
-    writeTree write c
+  for c in node.children.attach do
+    writeTree write c.val
+termination_by sizeOf node
+decreasing_by
+  have h := List.sizeOf_lt_of_mem c.property
+  cases node
+  simp_all
+  omega
 
-partial def treeWords (node : MMNode) : Nat :=
-  4 + 2 * node.attrs.length + (node.children.map treeWords).sum
+def treeWords (node : MMNode) : Nat :=
+  4 + 2 * node.attrs.length + (node.children.attach.map (fun c => treeWords c.val)).sum
+termination_by sizeOf node
+decreasing_by
+  have h := List.sizeOf_lt_of_mem c.property
+  cases node
+  simp_all
+  omega
 
 @[export kswiftk_lean_manifest_merge_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
