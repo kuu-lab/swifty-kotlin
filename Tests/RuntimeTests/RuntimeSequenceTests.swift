@@ -1447,22 +1447,16 @@ struct RuntimeSequenceTests {
 
     // MARK: - Sequence.minus (STDLIB-562)
 
-    @Test func minusRemovesFirstOccurrenceOfElement() {
-        let seq = makeSequence([1, 2, 3, 2, 4])
-        let result = kk_sequence_minus(seq, 2)
-        #expect(sequenceElements(result) == [1, 3, 2, 4])
-    }
-
-    @Test func minusElementNotPresent() {
-        let seq = makeSequence([1, 2, 3])
-        let result = kk_sequence_minus(seq, 99)
-        #expect(sequenceElements(result) == [1, 2, 3])
-    }
-
-    @Test func minusOnEmptySequence() {
-        let seq = makeSequence([])
-        let result = kk_sequence_minus(seq, 1)
-        #expect(sequenceElements(result) == [])
+    @Test func minusRemovesOnlyTheFirstMatchingElement() {
+        let cases: [(input: [Int], element: Int, expected: [Int])] = [
+            ([1, 2, 3, 2, 4], 2, [1, 3, 2, 4]),
+            ([1, 2, 3], 99, [1, 2, 3]),
+            ([], 1, []),
+        ]
+        for (input, element, expected) in cases {
+            let result = kk_sequence_minus(makeSequence(input), element)
+            #expect(sequenceElements(result) == expected, "input: \(input), removing: \(element)")
+        }
     }
 
     @Test func plusResultIsSequence() {
