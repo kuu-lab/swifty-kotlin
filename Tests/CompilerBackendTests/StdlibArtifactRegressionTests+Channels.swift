@@ -47,8 +47,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [true, false], [0, 2])
-    func testChannelReceiveRejectsInvalidResultAndBareSyntax(fromSource: Bool, optimization: Int) throws {
+    // KIR-dump diagnostics are produced without running LLVM.
+    @Test(arguments: [true, false])
+    func testChannelReceiveRejectsInvalidResultAndBareSyntax(fromSource: Bool) throws {
         let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
         let source = """
         import kotlinx.coroutines.channels.Channel
@@ -69,7 +70,6 @@ extension StdlibArtifactRegressionTests {
                 outputPath: output,
                 emit: .kirDump,
                 target: CompilerTestSupport.defaultTargetTriple(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
                 includeStdlib: fromSource,
                 stdlibLibraryPath: artifactPath,
                 allowDefaultStdlibLibrary: false

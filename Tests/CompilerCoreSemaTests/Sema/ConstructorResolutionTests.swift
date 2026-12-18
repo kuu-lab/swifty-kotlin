@@ -205,12 +205,13 @@ struct SecondaryConstructorDeprecationSuppressionTests {
 struct ProtectedNestedInheritedConstructorTests {
     @Test
     func sourceModeAllowsOwnerAndSubclassToCallInheritedProtectedConstructor() throws {
-        try checkValidAccess(fromSource: true, optimization: 0)
+        try checkValidAccess(fromSource: true)
     }
 
-    @Test(arguments: [0, 2])
-    func stdlibArtifactAllowsOwnerAndSubclassToCallInheritedProtectedConstructor(optimization: Int) throws {
-        try checkValidAccess(fromSource: false, optimization: optimization)
+    // Both routes stop at Sema; the native optimizer cannot affect access checks.
+    @Test
+    func stdlibArtifactAllowsOwnerAndSubclassToCallInheritedProtectedConstructor() throws {
+        try checkValidAccess(fromSource: false)
     }
 
     @Test(arguments: [false, true])
@@ -239,10 +240,9 @@ struct ProtectedNestedInheritedConstructorTests {
         }
         """
         try withTemporaryFiles(contents: [source]) { paths in
-            let context = try makeSemaContext(
+            let context = makeSemaContext(
                 inputs: paths,
-                fromSource: fromSource,
-                optimization: 0
+                fromSource: fromSource
             )
             try runSema(context)
 
@@ -254,7 +254,7 @@ struct ProtectedNestedInheritedConstructorTests {
         }
     }
 
-    private func checkValidAccess(fromSource: Bool, optimization: Int) throws {
+    private func checkValidAccess(fromSource: Bool) throws {
         let source = """
         open class CommonMarkdownConstraints {
             protected data class ListMarkerInfo(val markerLength: Int, val markerType: Char)
@@ -268,10 +268,9 @@ struct ProtectedNestedInheritedConstructorTests {
         }
         """
         try withTemporaryFiles(contents: [source]) { paths in
-            let context = try makeSemaContext(
+            let context = makeSemaContext(
                 inputs: paths,
-                fromSource: fromSource,
-                optimization: optimization
+                fromSource: fromSource
             )
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
@@ -280,9 +279,8 @@ struct ProtectedNestedInheritedConstructorTests {
 
     private func makeSemaContext(
         inputs: [String],
-        fromSource: Bool,
-        optimization: Int
-    ) throws -> CompilationContext {
+        fromSource: Bool
+    ) -> CompilationContext {
         if !fromSource {
             TestStdlibCache.shared.prepare()
         }
@@ -293,7 +291,6 @@ struct ProtectedNestedInheritedConstructorTests {
                 .appendingPathComponent(UUID().uuidString).path,
             emit: .kirDump,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             includeStdlib: true,
             stdlibLibraryPath: fromSource ? nil : CompilerOptions.defaultStdlibLibraryPath,
             allowDefaultStdlibLibrary: false
