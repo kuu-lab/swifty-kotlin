@@ -26,11 +26,11 @@ def decodeFacts (words : Array UInt64) : Option Facts :=
     }
 
 def edgeParents (words : Array UInt64) (facts : Facts) (child : UInt64) : List UInt64 := Id.run do
-  let mut parents := []
+  let mut parents : Array UInt64 := #[]
   for index in [0:facts.edgeCount] do
     if wordAt words (facts.edgeOffset + 2 * index) == child then
-      parents := parents ++ [wordAt words (facts.edgeOffset + 2 * index + 1)]
-  return parents
+      parents := parents.push (wordAt words (facts.edgeOffset + 2 * index + 1))
+  return parents.toList
 
 def inheritsFrom (fuel : Nat) (words : Array UInt64) (facts : Facts)
     (ancestor : UInt64) (pending visited : List UInt64) : Bool :=
