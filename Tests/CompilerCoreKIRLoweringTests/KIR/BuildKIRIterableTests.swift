@@ -146,7 +146,7 @@ extension BuildKIRRegressionTests {
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
         try expectSourceBackedCalls(
-            named: KnownCompilerNames(interner: ctx.interner).partition,
+            named: ctx.interner.intern("partition"),
             in: body, context: ctx, count: 1
         )
         try expectResolvedKIRCallTargets(in: body, context: ctx)
