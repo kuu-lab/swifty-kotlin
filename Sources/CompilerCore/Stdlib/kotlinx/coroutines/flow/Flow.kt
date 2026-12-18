@@ -107,7 +107,7 @@ public suspend fun <T> Flow<T>.first(): T {
     } catch (e: AbortFlowException) {
         if (e.owner !== collector) throw e
     }
-    if (!found) throw NoSuchElementException("Flow is empty.")
+    if (!found) throw NoSuchElementException("Expected at least one element")
     @Suppress("UNCHECKED_CAST")
     return result as T
 }

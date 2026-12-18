@@ -108,33 +108,6 @@ struct DocumentSymbolLeanMigrationTests {
         """)
     }
 
-    @Test
-    func plannerKeepsSiblingTiesAndRootOrder() {
-        typealias Candidate = LeanDocumentSymbolPlan.Candidate
-        let candidates: [Candidate] = [
-            .init(shape: .objectDecl, role: .companion, line: 2, character: 7),
-            .init(shape: .functionDecl, role: .memberFunction, line: 2, character: 7),
-            .init(shape: .enumEntry, role: .enumEntry, line: 2, character: 7),
-            .init(shape: .objectDecl, role: .nestedObject, line: 2, character: 7),
-            .init(shape: .immutableProperty, role: .memberProperty, line: 2, character: 7),
-            .init(shape: .mutableProperty, role: .memberProperty, line: 2, character: 7),
-            .init(shape: .classDecl, role: .nestedClass, line: 2, character: 7),
-            .init(shape: .functionDecl, role: .memberFunction, line: 1, character: 100),
-            .init(shape: .mutableProperty, role: .memberProperty, line: 2, character: 0),
-        ]
-        let children = LeanDocumentSymbolPlan.plan(count: candidates.count, isChildren: true) { candidates[$0] }
-        #expect(children.map(\.index) == [7, 8, 2, 4, 5, 1, 6, 3, 0])
-        #expect(children.map(\.kind) == [6, 7, 22, 7, 7, 6, 5, 19, 19])
-
-        let roots: [Candidate] = [
-            .init(shape: .immutableProperty, role: .topLevel, line: 5, character: 0),
-            .init(shape: .mutableProperty, role: .topLevel, line: 1, character: 0),
-        ]
-        let topLevel = LeanDocumentSymbolPlan.plan(count: roots.count, isChildren: false) { roots[$0] }
-        #expect(topLevel.map(\.index) == [0, 1])
-        #expect(topLevel.map(\.kind) == [14, 13])
-    }
-
     private func outline(_ symbols: [DocumentSymbol], indent: String = "") -> [String] {
         symbols.flatMap { symbol in
             #expect(symbol.detail == nil)

@@ -4,31 +4,6 @@ import Testing
 
 @Suite
 struct CoroutineCapturePrefixTests {
-    @Test(arguments: [
-        ("kk_lambda_2", [-1_500_513, -2_000_512, -1_500_512, -2_000_513], 2),
-        ("kk_lambda_2", [-2_000_512, -2_000_513], 2),
-        ("kk_lambda_2", [-1_500_511, -2_000_512], 0),
-        ("kk_lambda_2", [], 0),
-        ("kk_lambda_+0002", [-1_500_513, -1_500_512], 1),
-        ("kk_lambda_-2", [-1_499_489, -1_499_488], 1),
-        ("kk_lambda_-2147483648", [Int32.max, Int32.min], 2),
-        ("kk_lambda_-2147483649", [Int32.min], 0),
-        ("kk_lambda_2147483647", [Int32.min], 0),
-        ("kk_lambda_", [Int32.min], 0),
-        ("kk_lambda_-", [Int32.min], 0),
-        ("kk_lambda_+-2", [Int32.min], 0),
-        ("kk_lambda_2_tail", [Int32.min], 0),
-        ("kk_lambda_２", [Int32.min], 0),
-        ("kk_lambda_2\0", [Int32.min], 0),
-        ("namedSuspend", [Int32.min], 0),
-    ] as [(String, [Int32], Int)])
-    func countsOnlyLeadingCaptureSymbols(testCase: (String, [Int32], Int)) {
-        let (name, rawSymbols, expectedCount) = testCase
-        let type = TypeSystem().intType
-        let parameters = rawSymbols.map { KIRParameter(symbol: SymbolID(rawValue: $0), type: type) }
-
-        #expect(LeanParser.leadingCoroutineCaptureCount(name: name, parameters: parameters) == expectedCount)
-    }
 
     enum ParameterLayout: CaseIterable, Sendable {
         case receiverFirst

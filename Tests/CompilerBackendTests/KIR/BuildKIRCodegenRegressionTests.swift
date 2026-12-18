@@ -596,7 +596,7 @@ struct BuildKIRCodegenRegressionTests {
     }
 
     @Test
-    func testBuildKIRLowersListWindowedToPrivateBridge() throws {
+    func testBuildKIRPrefersListWindowedSourceForAllDefaultShapes() throws {
         let source = """
         fun main(values: List<Int>) {
             values.windowed(3)
@@ -611,10 +611,9 @@ struct BuildKIRCodegenRegressionTests {
 
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let functions = try abiFunctions(["list_windowed"], in: RuntimeABISpec.collectionHOFFunctions, privateBridge: true)
             let callNames = extractCallees(from: body, interner: ctx.interner)
-            #expect(functions.allSatisfy { callNames.contains($0.name) })
-            #expect(!containsKotlinCallee("windowed", in: callNames))
+            #expect(!callNames.contains("__kk_list_windowed"))
+            #expect(callNames.filter { $0.contains("windowed") }.count == 3)
             try expectDeclaredCallees(in: body, context: ctx)
         }
     }
