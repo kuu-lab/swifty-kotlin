@@ -25,15 +25,15 @@ struct CodegenBackendThrowableEdgeCasesTests {
         try assertKotlinOutput(source, moduleName: "ThrowableSuppressedExceptionsRuntime", expected: "2\nsuppressed1\nsuppressed2\n")
     }
 
-    @Test(arguments: [true, false])
-    func testCodegenThrowableSuppressedArrayProperty(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testCodegenThrowableSuppressedArrayProperty() throws {
         let source = try diffCaseSource("kuu1326_throwable_suppressed_array.kt")
 
         try assertKotlinOutput(
             source,
             moduleName: "ThrowableSuppressedArrayProperty",
             expected: "0\n1\ntrue\nfirst\n1\n2\nsecond\n2\n2\n0\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

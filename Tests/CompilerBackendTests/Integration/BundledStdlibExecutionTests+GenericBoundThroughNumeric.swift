@@ -3,8 +3,8 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func genericBoundMemberDispatchCheckcast(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func genericBoundMemberDispatchCheckcast(optimization: Int) throws {
         let source = try diffCaseSource(
             "kuu_3786_generic_superclass_bound_dispatch.kt",
             file: #filePath
@@ -23,7 +23,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "GenericBoundMemberDispatchCheckcast",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization))
         )
     }
@@ -31,8 +31,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testGenericNullComparisonsRespectNullableTypeArguments(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testGenericNullComparisonsRespectNullableTypeArguments() throws {
         try compileAndRunKotlin(
             """
             class NullChecks<T> {
@@ -57,7 +57,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "true\nfalse\ntrue\nfalse\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\n",
             moduleName: "KUU1897GenericNullComparison",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

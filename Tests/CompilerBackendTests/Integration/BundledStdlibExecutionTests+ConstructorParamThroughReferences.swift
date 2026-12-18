@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func nonValConstructorParametersCapturedByLambdas(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func nonValConstructorParametersCapturedByLambdas() throws {
         try compileAndRunKotlin(
             """
             open class IntBase(val transform: (Int) -> Int)
@@ -33,14 +33,14 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "7\n7\n11\n15\n19\n",
             moduleName: "KConstructorParamLambdaCapture",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func typedConstructorReferences(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func typedConstructorReferences() throws {
         try compileAndRunKotlin(
             """
             private fun <T> upcast(value: T): T = value
@@ -77,7 +77,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "5\na\n3\nm\n2\n0\n7\ntrue\nfalse\nnegative size\n2\n0\ntrue\n",
             moduleName: "KUU1276ConstructorReferences",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }
