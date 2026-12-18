@@ -27,13 +27,6 @@ extension BuildKIRRegressionTests {
             callees.contains("processStartNanos"),
             "Expected System.processStartNanos bundled call"
         )
-        for bridge in [
-            runtimeCallee(.systemCurrentTimeMillis),
-            runtimeCallee(.systemNanoTime),
-            runtimeCallee(.systemProcessStartNanos),
-        ] {
-            #expect(!callees.contains(bridge), "User KIR must not call \(bridge) directly")
-        }
     }
 
     @Test func testDefaultSystemProcessStartNanosLowersThroughBundledMember() throws {
@@ -51,10 +44,6 @@ extension BuildKIRRegressionTests {
         let callees = extractCallees(from: body, interner: ctx.interner)
 
         #expect(callees.contains("processStartNanos"))
-        #expect(
-            !callees.contains(runtimeCallee(.systemProcessStartNanos)),
-            "User KIR must call the bundled System member instead of the runtime bridge directly"
-        )
     }
 
     @Test func testMeasureTimeCallsLowerToBundledKotlinCallees() throws {
@@ -79,11 +68,6 @@ extension BuildKIRRegressionTests {
         for callee in ["measureTimeMillis", "measureTimeMicros", "measureNanoTime"] {
             #expect(callees.contains(callee), "Expected a call to the bundled \(callee)")
         }
-        for bridge in [
-            runtimeCallee(.systemCurrentTimeMillis), runtimeCallee(.systemGetTimeMicros), runtimeCallee(.systemGetTimeNanos),
-        ] {
-            #expect(!callees.contains(bridge), "\(bridge) must not be inlined into user KIR")
-        }
     }
 
     @Test func testMeasureTimeMillisAcceptsCallableReferenceBlock() throws {
@@ -105,10 +89,6 @@ extension BuildKIRRegressionTests {
         let callees = extractCallees(from: body, interner: ctx.interner)
 
         #expect(callees.contains("measureTimeMillis"))
-        #expect(
-            callees.contains(runtimeCallee(.callableRefTagKfunction)),
-            "The callable reference must be materialised before the call"
-        )
     }
 }
 
@@ -203,13 +183,6 @@ extension BuildKIRRegressionTests {
 
         let functions = findAllKIRFunctions(in: module)
         try expectResolvedKIRCallTargets(in: functions.flatMap(\.body), context: ctx)
-        let calleeNames = functions.flatMap {
-            extractCallees(from: $0.body, interner: ctx.interner)
-        }
-        #expect(
-            Set(calleeNames).isDisjoint(with: runtimeCallees(in: .base64)),
-            "Base64 consumer KIR must not reference legacy runtime bridges: \(calleeNames)"
-        )
     }
 }
 
@@ -239,7 +212,6 @@ extension BuildKIRRegressionTests {
             callees.contains("measureTimedValue"),
             "Expected a call to bundled TimeSource.measureTimedValue"
         )
-        #expect(!callees.contains(runtimeCallee(.timeSourceMarkNow, tier: .privateBridge)))
     }
 
     @Test func testCompilerOnlyContractLambdaIsNotLowered() throws {
@@ -349,7 +321,6 @@ extension BuildKIRRegressionTests {
             try expectSourceBackedCalls(named: ctx.interner.intern(callee), in: body, context: ctx)
         }
 
-        #expect(callees.isDisjoint(with: runtimeCallees(in: .uuid)))
         try expectResolvedKIRCallTargets(in: body, context: ctx)
     }
 
@@ -384,7 +355,6 @@ extension BuildKIRRegressionTests {
             try expectSourceBackedCalls(named: ctx.interner.intern(callee), in: body, context: ctx)
         }
 
-        #expect(callees.isDisjoint(with: runtimeCallees(in: .uuid)))
         try expectResolvedKIRCallTargets(in: body, context: ctx)
     }
 

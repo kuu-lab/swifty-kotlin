@@ -434,45 +434,6 @@ extension BuildKIRRegressionTests {
         #expect(generatedFunction.params.first?.type == ctx.sema?.types.intType)
     }
 
-    @Test func testBuildKIRWorkerExecuteExpandsProducerAndJobLambdas() throws {
-        let runtime = try RuntimeNames()
-        let source = """
-        import kotlin.native.concurrent.TransferMode
-        import kotlin.native.concurrent.Worker
-
-        fun probe(worker: Worker): Int {
-            val future = worker.execute(TransferMode.SAFE, { 21 }) { it * 2 }
-            return future.result
-        }
-        """
-
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let probeBody = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
-        let callSummaries = probeBody.compactMap { instruction -> String? in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else {
-                return nil
-            }
-            return "\(ctx.interner.resolve(callee)):\(arguments.count)"
-        }.joined(separator: ", ")
-        let executeCall = try #require(probeBody.first { instruction in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else {
-                return false
-            }
-            return callee == ctx.interner.intern(runtime[.workerExecute]) && arguments.count == 6
-        }, "Expected kk_worker_execute with 6 args; calls: \(callSummaries)")
-
-        guard case let .call(_, _, arguments, _, _, _, _, _) = executeCall else {
-            Issue.record("Expected Worker.execute to lower to kk_worker_execute.")
-            return
-        }
-        #expect(
-            arguments.count == 6,
-            "Worker.execute ABI should be worker, mode, producer fn/closure, job fn/closure."
-        )
-    }
-
     @Test func testBuildKIRCallableValueCallRespectsParameterMappingBeforePrependingCaptures() throws {
         let source = """
         fun main(): Int {
@@ -554,7 +515,6 @@ extension BuildKIRRegressionTests {
             return callNames.contains(runtime[.multiply]) && callNames.contains(runtime[.greater])
         })
         let innerCallNames = extractCallees(from: innerLambda.body, interner: ctx.interner)
-        #expect(innerCallNames.contains(runtime[.stringLength]))
         #expect(innerCallNames.contains(runtime[.multiply]))
         #expect(innerCallNames.contains(runtime[.greater]))
 

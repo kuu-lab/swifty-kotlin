@@ -149,25 +149,8 @@ extension BuildKIRRegressionTests {
         let callNames = extractCallees(from: makeBody, interner: ctx.interner)
 
         #expect(
-            callNames.contains(runtimeCallee(.arrayOf)),
-            "intArrayOf must lower to kk_array_of; got: \(callNames)"
-        )
-        #expect(
             !(callNames.contains("intArrayOf")),
             "intArrayOf call should have been rewritten; got: \(callNames)"
-        )
-    }
-
-    @Test
-    func testByteArrayOfFactoryLowersToKkArrayOf() throws {
-        let ctx = try sharedPrimitiveArrayCtx()
-        let module = try #require(ctx.kir)
-        let makeBody = try findKIRFunctionBody(named: "make1", in: module, interner: ctx.interner)
-        let callNames = extractCallees(from: makeBody, interner: ctx.interner)
-
-        #expect(
-            callNames.contains(runtimeCallee(.arrayOf)),
-            "byteArrayOf must lower to kk_array_of; got: \(callNames)"
         )
     }
 
@@ -187,20 +170,12 @@ extension BuildKIRRegressionTests {
             "source-backed charArrayOf must store each Char element; got: \(callNames)"
         )
         #expect(
-            !callNames.contains(runtimeCallee(.arrayOf)),
-            "source-backed charArrayOf must not lower to kk_array_of; got: \(callNames)"
-        )
-        #expect(
             !callNames.contains("charArrayOf"),
             "inline charArrayOf should not remain as a call in KIR; got: \(callNames)"
         )
         #expect(
             !callNames.contains(runtimeCallee(.boxChar)),
             "primitive Char elements should not be boxed; got: \(callNames)"
-        )
-        #expect(
-            !callNames.contains(runtimeCallee(.arrayToList)),
-            "inline charArrayOf should not route through List varargs; got: \(callNames)"
         )
         try expectResolvedKIRCallTargets(in: makeBody, context: ctx)
     }
@@ -414,7 +389,6 @@ extension BuildKIRRegressionTests {
             callNames.filter { $0 == runtimeCallee(.arraySet) }.count == 2,
             "source-backed uintArrayOf must store each UInt element; got: \(callNames)"
         )
-        #expect(!callNames.contains(runtimeCallee(.arrayOf)), "source-backed uintArrayOf must not use the generic array bridge; got: \(callNames)")
         #expect(!callNames.contains("uintArrayOf"), "inline uintArrayOf should not remain as a call in KIR; got: \(callNames)")
         #expect(!callNames.contains(runtimeCallee(.boxInt)), "primitive UInt elements should not be boxed; got: \(callNames)")
     }

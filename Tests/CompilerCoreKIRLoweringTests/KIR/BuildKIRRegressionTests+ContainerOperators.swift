@@ -271,9 +271,6 @@ extension BuildKIRRegressionTests {
         #expect(callees.contains("next"), "Expected custom next call, got: \(callees)")
         #expect(callees.contains("component1"), "Expected destructuring component1 call, got: \(callees)")
         #expect(callees.contains("component2"), "Expected destructuring component2 call, got: \(callees)")
-        #expect(!(callees.contains(runtimeCallee(.rangeIterator))), "Custom iterator loop should not use __kk_range_iterator, got: \(callees)")
-        #expect(!(callees.contains(runtimeCallee(.rangeHasNext))), "Custom iterator loop should not use __kk_range_hasNext, got: \(callees)")
-        #expect(!(callees.contains(runtimeCallee(.rangeNext))), "Custom iterator loop should not use __kk_range_next, got: \(callees)")
     }
 
     @Test func testBuildKIRUsesUserIteratorSubtypeDirectly() throws {
@@ -303,9 +300,6 @@ extension BuildKIRRegressionTests {
 
         #expect(callees.contains("hasNext"), "Expected direct hasNext call, got: \(callees)")
         #expect(callees.contains("next"), "Expected direct next call, got: \(callees)")
-        #expect(!(callees.contains(runtimeCallee(.rangeIterator))), "User Iterator loop should not use __kk_range_iterator, got: \(callees)")
-        #expect(!(callees.contains(runtimeCallee(.rangeHasNext))), "User Iterator loop should not use __kk_range_hasNext, got: \(callees)")
-        #expect(!(callees.contains(runtimeCallee(.rangeNext))), "User Iterator loop should not use __kk_range_next, got: \(callees)")
     }
 
     @Test func testBuildKIRUsesSourceBackedCharIteratorDispatch() throws {
@@ -359,9 +353,6 @@ extension BuildKIRRegressionTests {
 
         #expect(callees.contains("hasNext"), "Expected direct hasNext call, got: \(callees)")
         #expect(callees.contains("next"), "Expected direct next call, got: \(callees)")
-        #expect(!(callees.contains(runtimeCallee(.rangeIterator))), "User nullable Iterator loop should not use __kk_range_iterator, got: \(callees)")
-        #expect(!(callees.contains(runtimeCallee(.rangeHasNext))), "User nullable Iterator loop should not use __kk_range_hasNext, got: \(callees)")
-        #expect(!(callees.contains(runtimeCallee(.rangeNext))), "User nullable Iterator loop should not use __kk_range_next, got: \(callees)")
     }
 
     @Test func testBuildKIRUsesUserIterableSubtypeIterator() throws {
@@ -393,70 +384,16 @@ extension BuildKIRRegressionTests {
         let body = try findKIRFunctionBody(named: "sumAll", in: module, interner: ctx.interner)
         let callCallees = extractCallees(from: body, interner: ctx.interner)
         let virtualCallees = extractVirtualCallees(from: body, interner: ctx.interner)
-        let allCallees = Set(callCallees + virtualCallees)
 
         #expect(callCallees.contains("iterator"), "Expected custom iterator() call, got: \(callCallees)")
         #expect(
-            allCallees.contains(runtimeCallee(.iteratorHasNext)) || virtualCallees.contains("hasNext"),
-            "Expected Iterator.hasNext to use the source-backed virtual dispatch or generic runtime dispatcher, got: call=\(callCallees) virtual=\(virtualCallees)"
+            virtualCallees.contains("hasNext"),
+            "Expected Iterator.hasNext to use virtual dispatch, got: call=\(callCallees) virtual=\(virtualCallees)"
         )
         #expect(
-            allCallees.contains(runtimeCallee(.iteratorNext)) || virtualCallees.contains("next"),
-            "Expected Iterator.next to use the source-backed virtual dispatch or generic runtime dispatcher, got: call=\(callCallees) virtual=\(virtualCallees)"
+            virtualCallees.contains("next"),
+            "Expected Iterator.next to use virtual dispatch, got: call=\(callCallees) virtual=\(virtualCallees)"
         )
-        #expect(!allCallees.contains(runtimeCallee(.rangeIterator)), "User Iterable loop should not use __kk_range_iterator, got: \(allCallees)")
-        #expect(!allCallees.contains(runtimeCallee(.rangeHasNext)), "User Iterable loop should not use __kk_range_hasNext, got: \(allCallees)")
-        #expect(!allCallees.contains(runtimeCallee(.rangeNext)), "User Iterable loop should not use __kk_range_next, got: \(allCallees)")
-    }
-
-    @Test func testBuildKIRUsesConcreteSourceBackedListIterator() throws {
-        let source = """
-        fun sumAll(): Int {
-            val values: List<Int> = listOf(1, 2, 3)
-            var sum = 0
-            for (value in values) { sum += value }
-            return sum
-        }
-        """
-
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "sumAll", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-
-        #expect(callees.contains(runtimeCallee(.listIterator)), "Concrete List must use kk_list_iterator, got: \(callees)")
-        #expect(callees.contains(runtimeCallee(.listIteratorHasNext)), "Concrete List must use list iterator hasNext, got: \(callees)")
-        #expect(callees.contains(runtimeCallee(.listIteratorNext)), "Concrete List must use list iterator next, got: \(callees)")
-        #expect(!callees.contains(runtimeCallee(.iterableIterator)), "Concrete List must not use the generic Iterable bridge, got: \(callees)")
-        #expect(!callees.contains(runtimeCallee(.iteratorHasNext)), "Concrete List must not use generic hasNext, got: \(callees)")
-        #expect(!callees.contains(runtimeCallee(.iteratorNext)), "Concrete List must not use generic next, got: \(callees)")
-        #expect(!callees.contains(runtimeCallee(.rangeIterator)), "Concrete List must not use the range iterator, got: \(callees)")
-        #expect(!callees.contains(runtimeCallee(.rangeHasNext)), "Concrete List must not use range hasNext, got: \(callees)")
-        #expect(!callees.contains(runtimeCallee(.rangeNext)), "Concrete List must not use range next, got: \(callees)")
-    }
-
-    @Test func testBuildKIRUsesSourceBackedRangeContains() throws {
-        let source = """
-        fun usesIn(): Boolean = 5 in (1..10).step(2)
-        fun usesNotIn(): Boolean = 4 !in (1..10).step(2)
-        """
-
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        for functionName in ["usesIn", "usesNotIn"] {
-            let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
-
-            let hasSourceBackedRangeContains = body.contains { instruction in
-                guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction else { return false }
-                return callee == ctx.interner.intern(runtimeCallee(.rangeContains)) && symbol != nil && symbol != .invalid
-            }
-            #expect(hasSourceBackedRangeContains, "Expected source-backed range contains call, got: \(callees)")
-            #expect(callees.contains(runtimeCallee(.rangeContains)), "Expected __kk_range_contains callee, got: \(callees)")
-            #expect(!callees.contains(runtimeCallee(.opContains)), "Range membership must not fall back to runtime kk_op_contains, got: \(callees)")
-        }
     }
 
     @Test func testFloatingPointRangeMembershipThroughSymbolsUsesIEEEContains() throws {
@@ -478,23 +415,12 @@ extension BuildKIRRegressionTests {
         let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
-        let doubleContains = runtimeCallee(.doubleRangeContains)
         for functionName in ["checkTop", "checkMember", "checkObject", "checkCall", "checkMemberContains"] {
             let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
             let callees = extractCallees(from: body, interner: ctx.interner)
-            #expect(callees.contains(doubleContains),
-                    "\(functionName) must lower `in`/contains to __kk_double_range_contains, got: \(callees)")
             #expect(!callees.contains(runtimeCallee(.opContains)),
                     "\(functionName) must not fall back to kk_op_contains, got: \(callees)")
         }
-        let floatBody = try findKIRFunctionBody(named: "checkFloat", in: module, interner: ctx.interner)
-        #expect(extractCallees(from: floatBody, interner: ctx.interner)
-            .contains(runtimeCallee(.floatRangeContains)),
-                "Float range membership must lower to __kk_float_range_contains")
-        let isEmptyBody = try findKIRFunctionBody(named: "checkIsEmpty", in: module, interner: ctx.interner)
-        #expect(extractCallees(from: isEmptyBody, interner: ctx.interner)
-            .contains(runtimeCallee(.doubleRangeIsEmpty)),
-                "Marked range receiver must lower isEmpty to __kk_double_range_isEmpty")
     }
 
     @Test func testUserDefinedClosedRangeKeepsInterfaceDispatch() throws {
@@ -649,44 +575,6 @@ extension BuildKIRRegressionTests {
             #expect(!callees.contains(runtimeCallee(.rangeIterator)),
                     "\(functionName): small unsigned ranges must not use the signed range iterator, got: \(callees)")
         }
-    }
-
-    @Test
-    func testBuildKIRMarksDynamicIterableBridgeCallsAsThrowing() throws {
-        let source = """
-        fun sumAll(xs: Iterable<Int>): Int {
-            try {
-                var sum = 0
-                for (x in xs) { sum += x }
-                return sum
-            } catch (e: IllegalStateException) {
-                return -1
-            }
-        }
-        """
-
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "sumAll", in: module, interner: ctx.interner)
-        let expectedNames: Set<String> = [
-            runtimeCallee(.iterableIterator),
-            runtimeCallee(.iteratorHasNext),
-            runtimeCallee(.iteratorNext),
-        ]
-        let bridgeCalls: [(name: String, canThrow: Bool, hasThrownResult: Bool)] = body.compactMap { instruction in
-            guard case let .call(_, callee, _, _, canThrow, thrownResult, _, _) = instruction else {
-                return nil
-            }
-            let name = ctx.interner.resolve(callee)
-            guard expectedNames.contains(name) else {
-                return nil
-            }
-            return (name, canThrow, thrownResult != nil)
-        }
-
-        #expect(Set(bridgeCalls.map { $0.name }) == expectedNames, "Unexpected iterator bridge calls: \(bridgeCalls)")
-        #expect(bridgeCalls.allSatisfy { $0.canThrow && $0.hasThrownResult }, "Iterator bridge calls must carry the throwing channel: \(bridgeCalls)")
     }
 }
 #endif

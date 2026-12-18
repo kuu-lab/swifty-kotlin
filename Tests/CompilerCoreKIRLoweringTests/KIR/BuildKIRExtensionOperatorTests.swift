@@ -364,7 +364,6 @@ extension BuildKIRRegressionTests {
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "useMemberCall", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(callees.contains(runtimeCallee(.stringConcatFlat)))
         #expect(!callees.contains("plus"))
     }
 

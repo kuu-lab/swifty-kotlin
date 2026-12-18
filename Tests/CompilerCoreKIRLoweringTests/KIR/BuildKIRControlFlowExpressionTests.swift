@@ -338,15 +338,13 @@ extension BuildKIRRegressionTests {
 
     @Test
     func testExternalStringStubWithDefaultArgsDoesNotCallDefaultStub() throws {
-        let runtime = try RuntimeNames()
         let ctx = try sharedDefaultArgsCtx()
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main0", in: module, interner: ctx.interner)
         let callees = extractCallees(from: mainBody, interner: ctx.interner)
-        #expect(!callees.contains("kk_string_split_flat"), "String.split should no longer lower directly to kk_string_split_flat: \(callees)")
         #expect(
-            callees.contains("split") || callees.contains(runtime[.stringSplit]),
+            callees.contains("split"),
             "Expected source-backed String.split path, got: \(callees)"
         )
         #expect(!(callees.contains { $0.contains("split$default") }),
