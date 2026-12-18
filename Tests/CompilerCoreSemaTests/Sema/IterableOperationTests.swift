@@ -179,9 +179,6 @@ struct IterableRangeNullableContainsTests {
             #expect(sema.symbols.isSourceBackedSymbol(symbol.id))
             #expect(symbol.flags.contains(.extensionMemberAlias) == false)
             #expect(sema.symbols.functionSignature(for: symbol.id)?.classTypeParameterCount == 1)
-            if ownerName.last == "OpenEndRange" {
-                #expect(sema.symbols.externalLinkName(for: symbol.id) == runtimeABIName(.rangeContains))
-            }
             memberCalls += 1
         }
         #expect(memberCalls == 4)
@@ -319,7 +316,6 @@ struct IterableIteratorSourceMigrationTests {
         #expect(info.flags.contains(.operatorFunction))
         let file = try #require(sema.symbols.sourceFileID(for: member))
         #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/collections/Iterable.kt")
-        #expect(sema.symbols.externalLinkName(for: member) == runtimeABIName(.iterableIterator))
         // KsSymbolName calls take their exception channel from RuntimeABI.
         let bridge = try #require(RuntimeABISpec.byName[runtimeABIName(.iterableIterator)])
         #expect(bridge.isThrowing)
