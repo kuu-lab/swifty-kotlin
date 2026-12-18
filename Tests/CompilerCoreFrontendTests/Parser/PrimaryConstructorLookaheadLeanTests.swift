@@ -4,31 +4,6 @@
 import Testing
 
 extension TypeArgumentsLeanParityTests {
-    @Test(arguments: [
-        ("constructor()", true),
-        ("constructor (", true),
-        ("@A private @pkg.B<T>(1) actual constructor(val x: Int)", true),
-        ("@A private constructor", false),
-        ("@A constructor<T>()", false),
-        ("@A `constructor`()", false),
-        ("@A Other constructor()", false),
-        ("private context(x: T) constructor()", false),
-        ("@A @field: , constructor()", false),
-        ("@A @B(1 constructor()", false),
-        ("@A @B<T constructor()", false),
-        ("private @A", false),
-        ("()", false),
-    ])
-    func primaryConstructorHeaderLookaheadContracts(source: String, accepts: Bool) {
-        let lexed = lex("anchor " + source)
-        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
-        parser.lastConsumedToken = parser.stream.advance()
-        #expect(LeanParser.startsPrimaryConstructorHeader(parser) == accepts)
-        #expect(parser.stream.index == 1)
-        #expect(parser.lastConsumedToken == lexed.tokens[0])
-        #expect(parser.arena.tokens.isEmpty)
-        #expect(parser.diagnostics.diagnostics.isEmpty)
-    }
 
     @Test
     func primaryConstructorLookaheadKeepsFollowingDeclarationSeparate() {

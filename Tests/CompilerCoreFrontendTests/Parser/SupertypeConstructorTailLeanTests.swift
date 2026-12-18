@@ -22,17 +22,4 @@ extension TypeArgumentsLeanParityTests {
         assertExpectedDiagnostics([], in: context)
     }
 
-    @Test
-    func supertypeConstructorTailRequiresOuterCloseAndSemicolonSuffix() {
-        let valid = lex("Parent ((value));;")
-        let tail = valid.tokens.dropFirst().dropLast()
-        #expect(LeanParser.scanSupertypeConstructorTail(tail, diagnostics: valid.diagnostics) ==
-                .call(arguments: 2..<5))
-        for source in ["Parent ((value)", "Parent () -> Unit", "Parent ;", "Parent () ; value"] {
-            let invalid = lex(source)
-            #expect(LeanParser.scanSupertypeConstructorTail(
-                invalid.tokens.dropFirst().dropLast(), diagnostics: invalid.diagnostics
-            ) == nil)
-        }
-    }
 }

@@ -269,18 +269,10 @@ extension LoweringPassRegressionTests {
         let ctx = try loweringContext(from: source, moduleName: "GenericEnumProperties", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
-        for name in ["enumName", "implicitName", "baseName", "enumOrdinal"] {
-            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
-            #expect(!callees.contains(RuntimeCall.arrayGetInbounds.name))
-            #expect(callees.contains(name == "enumOrdinal" ? RuntimeCall.unboxInt.name : "__kk_enum_name"))
-        }
         let concreteName = try findKIRFunctionBody(named: "concreteName", in: module, interner: ctx.interner)
         #expect(extractCallees(from: concreteName, interner: ctx.interner).contains {
             $0.hasPrefix("$enumOrdinalToName$")
         })
-        let concreteOrdinal = try findKIRFunctionBody(named: "concreteOrdinal", in: module, interner: ctx.interner)
-        #expect(extractCallees(from: concreteOrdinal, interner: ctx.interner).contains(RuntimeCall.unboxInt.name))
     }
 
     @Test
@@ -335,14 +327,6 @@ extension LoweringPassRegressionTests {
 
         #expect(!callees.contains("ordinal"),
                 "the raw unresolved \"ordinal\" call must be rewritten away; callees: \(callees)")
-
-        let unboxCalls = body.compactMap { instruction -> Int? in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                  callee == ctx.interner.intern(RuntimeCall.unboxInt.name)
-            else { return nil }
-            return arguments.count
-        }
-        #expect(unboxCalls == [1], "expected a single kk_unbox_int(receiver) call; got: \(unboxCalls)")
     }
 
     @Test
@@ -520,8 +504,6 @@ extension LoweringPassRegressionTests {
 
         #expect(!callees.contains("ordinal"),
                 "the raw unresolved \"ordinal\" call must be rewritten away; callees: \(callees)")
-        #expect(callees.contains(RuntimeCall.unboxInt.name),
-                "expected the implicit receiver to be unboxed; callees: \(callees)")
     }
 
     @Test

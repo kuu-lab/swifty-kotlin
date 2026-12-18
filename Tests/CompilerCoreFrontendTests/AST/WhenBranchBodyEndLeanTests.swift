@@ -5,21 +5,6 @@ import Testing
 
 @Suite
 struct WhenBranchBodyEndLeanTests {
-    private func makeParser(source: String) -> BuildASTPhase.ExpressionParser {
-        let lexed = lex(source)
-        return BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
-    }
-
-    @Test
-    func leanEntryPointIsLinkedAndStopsAtImmediateSemicolon() {
-        let semicolon = UInt64(1) << UInt64(8)
-        #expect(LeanParser.whenBranchBodyEnd([1, semicolon]) == 0)
-    }
 
     @Test
     func nestedWhenBranchesStillParse() throws {

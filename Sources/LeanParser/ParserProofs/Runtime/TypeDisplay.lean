@@ -1,4 +1,4 @@
-import ParserProofs.TypeDisplay
+import ParserProofs.TypeAliasToDisplay
 import ParserProofs.GeneratedEnumCodes
 
 namespace ParserProofs.Runtime.TypeDisplay

@@ -33,13 +33,6 @@ extension CallTypeChecker {
         }
         guard calleeName != knownNames.contains else { return nil }
 
-        if calleeName == knownNames.size,
-           args.isEmpty,
-           ctx.ast.arena.isExplicitCall(id)
-        {
-            return nil
-        }
-
         if sema.requiresResolvedLibraryCalls, knownNames.jvmSourceCollectionCalls.contains(calleeName) { return nil }
         if sema.bindings.exprTypes[receiverID] == nil {
             _ = driver.inferExpr(receiverID, ctx: ctx, locals: &locals)
@@ -355,12 +348,6 @@ extension CallTypeChecker {
             return nil
         }
 
-        if calleeName == knownNames.flatten, !isSequenceReceiver,
-           receiverElementType != sema.types.anyType,
-           !receiverClassifier.isCollectionLikeType(receiverElementType) {
-            return nil
-        }
-
         // The bundled `zip` overloads take `other: Iterable<R>` / `Array<out R>`
         // (plus an optional `(T, R) -> V` transform); Sequence receivers are
         // already excluded by isSupportedCollectionFallbackMember. An argument
@@ -379,6 +366,13 @@ extension CallTypeChecker {
                 let otherMatchesBundledShape: Bool
                 if let boundOtherType {
                     let nonNullOther = sema.types.makeNonNullable(boundOtherType)
+                    if driver.helpers.iterableSupertypeElementType(
+                        for: nonNullOther,
+                        sema: sema,
+                        interner: interner
+                    ) != nil {
+                        return nil
+                    }
                     let iterableSymbol = sema.symbols.lookupNominal(
                         fqName: knownNames.kotlinCollectionsIterableFQName
                     )
@@ -610,17 +604,7 @@ extension CallTypeChecker {
             zipArgumentCtx.callArgumentExprBeingInferred = args[0].expr
             let otherType = sema.bindings.exprTypes[args[0].expr]
                 ?? driver.inferExpr(args[0].expr, ctx: zipArgumentCtx, locals: &locals)
-            let otherElementType: TypeID
-            if case let .classType(otherClassType) = sema.types.kind(of: sema.types.makeNonNullable(otherType)),
-               let firstArg = otherClassType.args.first
-            {
-                otherElementType = switch firstArg {
-                case let .invariant(t), let .out(t), let .in(t): t
-                case .star: sema.types.anyType
-                }
-            } else {
-                otherElementType = sema.types.anyType
-            }
+            let otherElementType = collectionArgumentElementType(otherType, sema: sema, interner: interner)
             let typeArguments: [TypeID]
             if args.count >= 2,
                let transformType = sema.bindings.exprTypes[args[1].expr],
@@ -776,7 +760,7 @@ extension CallTypeChecker {
         switch memberName {
         case "elementAt", "indexOf", "lastIndexOf", "asIterable", "asSequence",
              "toSet", "toMutableList", "joinToString", "maxOrNull", "sumOf",
-             "zip", "associateWith", "groupBy", "partition", "takeWhile",
+             "zip", "associateWith", "partition", "takeWhile",
              "dropWhile", "distinct", "sortedDescending", "flatMap", "intersect",
              "union", "subtract", "withIndex", "shuffled":
             return true
@@ -881,7 +865,7 @@ extension CallTypeChecker {
         switch memberName {
         case "takeWhile", "dropWhile":
             returnType = sema.types.booleanType
-        case "sumOf", "associateWith", "groupBy", "flatMap":
+        case "sumOf", "associateWith", "flatMap":
             returnType = sema.types.anyType
         default:
             return nil
@@ -924,7 +908,7 @@ extension CallTypeChecker {
             nullability: .nonNull
         )))
         let memberName = interner.resolve(calleeName)
-        let lambdaBodyReturnType: TypeID? = if ["sumOf", "associateWith", "groupBy", "flatMap"]
+        let lambdaBodyReturnType: TypeID? = if ["sumOf", "associateWith", "flatMap"]
             .contains(memberName),
             args.count == 1,
             let argument = ctx.ast.arena.expr(args[0].expr),

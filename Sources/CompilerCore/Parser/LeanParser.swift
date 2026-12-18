@@ -1897,6 +1897,20 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         return result == 1
     }
 
+    private static let doBodyTokenFactsScalarBinding = DoBodyTokenFactsScalar(resolve: resolveFeatureSymbol)
+
+    static func doBodyTokenFacts(
+        _ token: Token, next: Token, hasLeadingNewline: Bool
+    ) -> DoBodyTokenFactsResult? {
+        doBodyTokenFactsScalarBinding?.call(DoBodyTokenFactsInput(
+            boundaryKind: UInt8(statementBoundaryTokenCode(token.kind).rawValue),
+            splitKind: UInt8(tokenCode(token.kind).rawValue),
+            leadingNewline: hasLeadingNewline,
+            identifierLike: token.kind.isLabelName,
+            nextAt: next.kind == .symbol(.at)
+        ))
+    }
+
     enum ControlFlowBodyDispatch: Int32 {
         case inlineBody = 0, block, ifStatement, whenStatement, tryStatement, loop
     }

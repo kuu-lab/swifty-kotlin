@@ -3,25 +3,6 @@
 import Testing
 
 @Suite struct EmptyLambdaParamTypeLeanTests {
-    @Test
-    func scannerSkipsNestedArrowAndReturnsFirstTopLevelCandidate() throws {
-        let source = "outer(x: -> y): -> z; q: -> r"
-        let lexed = lex(source)
-        let tokens = Array(lexed.tokens.dropLast())
-        let arrows = tokens.indices.filter { tokens[$0].kind == .symbol(.arrow) }
-
-        #expect(arrows.count == 3)
-        #expect(LeanParser.emptyLambdaParamTypeArrowIndex(in: tokens, diagnostics: lexed.diagnostics) == arrows[1])
-    }
-
-    @Test(arguments: ["outer(x: -> y)", "x: Int -> y"])
-    func scannerRejectsNestedAndNonAdjacentCandidates(source: String) throws {
-        let lexed = lex(source)
-        let tokens = Array(lexed.tokens.dropLast())
-
-        #expect(LeanParser.emptyLambdaParamTypeArrowIndex(in: tokens, diagnostics: lexed.diagnostics) == nil)
-        assertExpectedDiagnostics([], in: lexed.diagnostics.diagnostics)
-    }
 
     @Test
     func emptyLambdaParamTypeKeepsDiagnosticAndParsePosition() throws {

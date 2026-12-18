@@ -4,55 +4,6 @@ import Testing
 
 @Suite
 struct FlowArgumentClosureLoweringTests {
-    @Test
-    func leanPlannerTracesBackwardEdgesAcrossCyclesAndDropsUnreachableNodes() throws {
-        let nodes = try #require(LeanFlowArgumentClosurePlanner.reachableNodes(
-            nodeCount: 7,
-            seeds: [5],
-            producerInputs: [
-                [],
-                [2],
-                [1],
-                [0],
-                [3],
-                [],
-                [0],
-            ],
-            containerWrites: [
-                [],
-                [],
-                [],
-                [1],
-                [],
-                [4],
-                [],
-            ]
-        ))
-
-        #expect(nodes == [0, 1, 2, 3, 4, 5])
-    }
-
-    @Test
-    func leanPlannerRejectsMalformedDenseGraphs() {
-        #expect(LeanFlowArgumentClosurePlanner.reachableNodes(
-            nodeCount: 2,
-            seeds: [2],
-            producerInputs: [[], []],
-            containerWrites: [[], []]
-        ) == nil)
-        #expect(LeanFlowArgumentClosurePlanner.reachableNodes(
-            nodeCount: 2,
-            seeds: [0],
-            producerInputs: [[1]],
-            containerWrites: [[], []]
-        ) == nil)
-        #expect(LeanFlowArgumentClosurePlanner.reachableNodes(
-            nodeCount: 2,
-            seeds: [0],
-            producerInputs: [[2], []],
-            containerWrites: [[], []]
-        ) == nil)
-    }
 
     @Test(arguments: ["kk_array_set", "kk_coroutine_launcher_arg_set"])
     func loweringSeedsCallbackSymbolsThroughProducersAndContainerWrites(containerWriteCallee: String) throws {

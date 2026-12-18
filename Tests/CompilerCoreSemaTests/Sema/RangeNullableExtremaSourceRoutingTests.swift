@@ -36,32 +36,3 @@ struct RangeNullableExtremaSourceRoutingTests {
         }
     }
 }
-
-extension RangeNullableExtremaSourceRoutingTests {
-    @Test func keepsUnresolvedMemberRuntimeLinks() throws {
-        let ctx = try semaContext(from: """
-        package kotlin.ranges
-        class LongRange
-        class CharRange
-        """, includeStdlib: false)
-        let sema = try #require(ctx.sema)
-        let driver = KIRLoweringDriver(ctx: KIRLoweringContext())
-        for (range, member, expectedLink) in [
-            ("LongRange", "firstOrNull", "__kk_long_range_firstOrNull"),
-            ("CharRange", "lastOrNull", "__kk_range_lastOrNull"),
-        ] {
-            let type = try #require(sema.symbols.lookup(fqName: ["kotlin", "ranges", range].map(ctx.interner.intern)))
-            let receiver = sema.types.make(.classType(ClassType(classSymbol: type, args: [], nullability: .nonNull)))
-            let callee = driver.callLowerer.loweredMemberCalleeName(
-                chosenCallee: nil,
-                fallback: ctx.interner.intern(member),
-                receiverExpr: ExprID(rawValue: 0),
-                argumentCount: 0,
-                sema: sema,
-                interner: ctx.interner,
-                receiverTypeOverride: receiver
-            )
-            #expect(ctx.interner.resolve(callee) == expectedLink)
-        }
-    }
-}

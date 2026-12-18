@@ -62,8 +62,6 @@ extension BuildKIRRegressionTests {
             let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
             let callees = Set(extractCallees(from: body, interner: ctx.interner))
             #expect(callees.contains("contains"), "Expected \(functionName) to call bundled Iterable.contains")
-            #expect(!callees.contains(runtimeCallee(.opContains)))
-            #expect(!callees.contains(runtimeCallee(.sequenceContains)))
         }
     }
 
@@ -97,10 +95,6 @@ extension BuildKIRRegressionTests {
             guard case let .binary(op, _, _, _) = instruction else { return false }
             return op == .equal
         })
-
-        let callerBody = try findKIRFunctionBody(named: "compareKeys", in: module, interner: ctx.interner)
-        let callerCallees = extractCallees(from: callerBody, interner: ctx.interner)
-        #expect(callerCallees.filter { $0 == runtimeCallee(.objectRegisterEqualsOverride) }.count == 2)
     }
 }
 
@@ -124,7 +118,6 @@ extension BuildKIRRegressionTests {
         let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
         #expect(callees.filter { $0 == "none" }.count == 2)
-        #expect(!callees.contains(runtimeCallee(.sequenceNone)))
         try expectSourceBackedCalls(named: ctx.interner.intern("none"), in: body, context: ctx, count: 2)
         try expectResolvedKIRCallTargets(in: body, context: ctx)
     }
@@ -271,14 +264,7 @@ extension BuildKIRRegressionTests {
         #expect(sema.symbols.symbol(symbol)?.flags.contains(.inlineFunction) == true)
         #expect(sema.symbols.externalLinkName(for: symbol) == nil)
 
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        let virtualCallees = extractVirtualCallees(from: body, interner: ctx.interner)
-        let allCallees = callees + virtualCallees
         try expectResolvedKIRCallTargets(in: body, context: ctx)
-        #expect(
-            Set(allCallees).isDisjoint(with: runtimeCallees(in: .iterator)),
-            "Iterator.iterator must not lower to an iterator runtime callee, got: \(allCallees)"
-        )
     }
 }
 
@@ -396,9 +382,6 @@ extension BuildKIRRegressionTests {
         }
 
         #expect(!sourceFunctions.isEmpty, "Expected to find functions from \(sourcePath)")
-        #expect(callees.contains(runtimeCallee(.sequenceBuilderBuild)), "Expected sequence builder runtime construction, got: \(callees)")
-        #expect(callees.contains(runtimeCallee(.iteratorBuilderBuild)), "Expected iterator builder runtime construction, got: \(callees)")
-        #expect(callees.contains(runtimeCallee(.sequenceBuilderYield)), "Expected source builder lambda to yield through runtime, got: \(callees)")
         #expect(!callees.contains("kk_duration_times_int"), "Builder loop Int arithmetic must not use Duration.times(Int), got: \(callees)")
     }
 

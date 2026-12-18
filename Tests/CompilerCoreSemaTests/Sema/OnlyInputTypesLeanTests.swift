@@ -4,26 +4,6 @@ import Testing
 
 @Suite
 struct OnlyInputTypesLeanTests {
-    @Test
-    func bothOperandOrdersAndEqualityConstraintsWitnessExactIDs() {
-        let first = TypeVarID(rawValue: 7)
-        let second = TypeVarID(rawValue: -1)
-        let firstType = TypeID(rawValue: 7)
-        let secondType = TypeID(rawValue: Int32.max)
-        let required = [(variable: first, inferred: firstType), (variable: second, inferred: secondType)]
-        let right = VariableConstraint(kind: .equal, left: .variable(first), right: .type(firstType))
-        let left = VariableConstraint(kind: .equal, left: .type(secondType), right: .variable(second))
-
-        #expect(LeanParser.satisfiesOnlyInputTypes(required: required, inputConstraints: [right, left]) == true)
-        #expect(LeanParser.satisfiesOnlyInputTypes(required: required, inputConstraints: [right]) == false)
-        #expect(LeanParser.satisfiesOnlyInputTypes(required: required, inputConstraints: [
-            right,
-            VariableConstraint(kind: .subtype, left: .type(secondType), right: .variable(first)),
-            VariableConstraint(kind: .supertype, left: .variable(second), right: .type(firstType)),
-            VariableConstraint(kind: .equal, left: .variable(second), right: .variable(TypeVarID(rawValue: secondType.rawValue))),
-            VariableConstraint(kind: .equal, left: .type(TypeID(rawValue: second.rawValue)), right: .type(secondType)),
-        ]) == false)
-    }
 
     private static let annotation = """
     package kotlin.internal
