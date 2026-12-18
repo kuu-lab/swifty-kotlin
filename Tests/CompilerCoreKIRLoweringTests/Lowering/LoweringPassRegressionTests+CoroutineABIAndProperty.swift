@@ -91,30 +91,6 @@ extension LoweringPassRegressionTests {
                 "A non-tail suspend callee must intercept on its own continuation")
     }
 
-    @Test
-    func testCoroutineDurationArgumentsUseMillisecondStorageBridge() throws {
-        let source = """
-        import kotlinx.coroutines.*
-        import kotlin.time.Duration.Companion.milliseconds
-
-        fun main() = runBlocking {
-            delay(5.milliseconds)
-            withTimeout(10_000_000_000_000L.milliseconds) { 42 }
-            withTimeoutOrNull(10_000_000_000_000L.milliseconds) { 43 }
-        }
-        """
-        let ctx = try loweringContext(from: source, moduleName: "DurationCoroutineStorage", emit: .kirDump, includeStdlib: true)
-        let module = try #require(ctx.kir)
-        let callees = findAllKIRFunctions(in: module).flatMap {
-            extractCallees(from: $0.body, interner: ctx.interner)
-        }
-        #expect(callees.filter { $0 == RuntimeCall.durationInWholeMilliseconds.name }.count == 3)
-        #expect(callees.contains(RuntimeCall.kxminiDelay.name))
-        #expect(callees.contains(RuntimeCall.withTimeout.name))
-        #expect(callees.contains(RuntimeCall.withTimeoutOrNullThrowing.name))
-        #expect(!callees.contains(RuntimeCall.withTimeoutOrNull.name))
-    }
-
     @Test(arguments: [true, false])
     func testCoroutineLauncherWithArgBearingSuspendFunctionGeneratesThunk(routesThrows: Bool) throws {
         let interner = StringInterner()

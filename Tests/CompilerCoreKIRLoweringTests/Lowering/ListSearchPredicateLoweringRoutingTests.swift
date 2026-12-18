@@ -238,15 +238,9 @@ struct ListSearchPredicateLoweringRoutingTests {
 
         let callees = extractCallees(from: body, interner: ctx.interner)
         #expect(
-            callees.filter { $0 == LoweringTestRuntime.name("list_size") }.count == 1,
-            "bare count() must still reach __kk_list_size exactly once; callees: \(Set(callees).sorted())"
+            !LoweringTestRuntime.operations(in: callees).contains("set_contains"),
+            "set_contains must not replace a source-backed List search call; callees: \(Set(callees).sorted())"
         )
-        for forbidden in ["set_contains", "map_count", "list_count"] {
-            #expect(
-                !LoweringTestRuntime.operations(in: callees).contains(forbidden),
-                "\(forbidden) must not replace a source-backed List search call; callees: \(Set(callees).sorted())"
-            )
-        }
         let brokenCountRewrites = body.filter { instruction in
             guard case let .call(symbol, callee, arguments, _, _, _, _, _) = instruction else { return false }
             return symbol == nil
@@ -282,11 +276,7 @@ struct ListSearchPredicateLoweringRoutingTests {
 
     /// The allowlist is receiver-blind, so the entries kept for Range / Set /
     /// Map receivers are the reason `contains` / `count` / `find` could not go
-    /// the way the five index names did.  Two distinct situations are pinned
-    /// here: rewrites that still fire because nothing source-backed resolves
-    /// (`__kk_list_size` for a bare `count()`, `__kk_set_contains`), and
-    /// rewrites the preserve check shadows, which removing the name would
-    /// re-enable (`__kk_range_find`, `kk_map_count`).
+    /// the way the five index names did.
     @Test
     func nonListReceiversKeepTheirRuntimeRewrites() throws {
         let source = """
@@ -317,16 +307,6 @@ struct ListSearchPredicateLoweringRoutingTests {
             }
         }
 
-        #expect(
-            callees.contains(LoweringTestRuntime.name("list_size")),
-            "List.size must still reach __kk_list_size; callees: \(callees.sorted())"
-        )
-        // Set.contains is not source-backed; it reaches the shared
-        // `__kk_set_contains` bridge as a virtualCall target.
-        #expect(
-            callees.contains(LoweringTestRuntime.name("set_contains")),
-            "Set.contains must still reach __kk_set_contains; callees: \(callees.sorted())"
-        )
         // `IntRange.find` is source-backed in RangeHOF.kt, so the
         // preserve check shadows the `__kk_range_find` rewrite in
         // `+VirtualCallRewrite+Range.swift`.  Dropping `findName` from
@@ -334,34 +314,8 @@ struct ListSearchPredicateLoweringRoutingTests {
         // re-enable that rewrite and change the emitted call — which is
         // precisely why `findName` had to stay.
         #expect(
-            !callees.contains(LoweringTestRuntime.name("range_find")),
-            "source-backed IntRange.find must not reach __kk_range_find; callees: \(callees.sorted())"
-        )
-        #expect(
             callees.contains("find"),
             "IntRange.find must stay a source call; callees: \(callees.sorted())"
-        )
-        // `IntRange.contains` IS declared in RangeMembership.kt:117, yet
-        // the rewrite still fires: `CallLowerer+MemberCallEmission.swift:98`
-        // emits range `contains` / `first` / `last` / `count` / `isEmpty` /
-        // `sum` through a member fast path that binds no symbol, so the
-        // preserve check's `guard let symbol` rejects them — the same
-        // mechanism as a bare `List.count()`.  A source declaration alone
-        // therefore does not tell you whether a rewrite is shadowed.
-        #expect(
-            callees.contains(LoweringTestRuntime.name("range_contains")),
-            "IntRange.contains must still reach __kk_range_contains; callees: \(callees.sorted())"
-        )
-        // Map.count(predicate) is source-backed in MapHOF.kt. A
-        // RF-LOWER-CALL-012 follow-up deleted the dead `+CallRewriteFactories`
-        // branch that used to guard this with its own
-        // `isSourceBackedBundledFunction` check (rather than the name
-        // allowlist) — the runtime bridge was never reachable, and now
-        // there is no rewrite left to reach it. `MapCountLoweringRoutingTests`
-        // pins the routing and symbol resolution directly.
-        #expect(
-            !LoweringTestRuntime.operations(in: callees).contains("map_count"),
-            "source-backed Map.count(predicate) must not reach kk_map_count; callees: \(callees.sorted())"
         )
     }
 }

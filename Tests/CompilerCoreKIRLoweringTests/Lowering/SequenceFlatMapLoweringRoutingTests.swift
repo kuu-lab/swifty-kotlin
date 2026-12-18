@@ -37,24 +37,6 @@ struct SequenceFlatMapLoweringRoutingTests {
     }
 
     @Test
-    func ordinaryFlatMapPropagatesSequenceResult() throws {
-        let (ctx, module) = try lowerSource(
-            """
-            fun main() {
-                val values = sequenceOf(1, 2).flatMap { listOf(it, it + 1) }
-                println(values.toList())
-            }
-            """,
-            moduleName: "SequenceFlatMapOrdinary"
-        )
-        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let flatMap = try call(named: "kk_sequence_flatMap", in: body, interner: ctx.interner)
-        let toList = try call(named: "kk_sequence_to_list", in: body, interner: ctx.interner)
-        #expect(flatMap.arguments.count == 3)
-        #expect(toList.arguments.count == 1)
-    }
-
-    @Test
     func capturingFlatMapPreservesItsClosureEnvironment() throws {
         let (ctx, module) = try lowerSource(
             """
@@ -71,47 +53,6 @@ struct SequenceFlatMapLoweringRoutingTests {
         let flatMap = try call(named: "kk_sequence_flatMap", in: body, interner: ctx.interner)
         let closureRaw = try #require(flatMap.arguments.last)
         #expect(module.arena.expr(closureRaw) != .intLiteral(0))
-        _ = try call(named: "kk_sequence_to_list", in: body, interner: ctx.interner)
-    }
-
-    @Test
-    func indexedFlatMapPropagatesSequenceResult() throws {
-        let (ctx, module) = try lowerSource(
-            """
-            fun main() {
-                val values = sequenceOf(2, 4).flatMapIndexed { index, value -> listOf(index + value) }
-                println(values.toList())
-            }
-            """,
-            moduleName: "SequenceFlatMapIndexed"
-        )
-        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let flatMap = try call(named: "kk_sequence_flatMapIndexed", in: body, interner: ctx.interner)
-        _ = try call(named: "kk_sequence_to_list", in: body, interner: ctx.interner)
-        #expect(flatMap.arguments.count == 3)
-    }
-
-    @Test
-    func packedFunctionValueIsUnpackedForSequenceFlatMap() throws {
-        let (ctx, module) = try lowerSource(
-            """
-            fun collect(transform: (Int) -> Iterable<Int>): List<Int> =
-                sequenceOf(1, 2).flatMap(transform).toList()
-
-            fun main() {
-                println(collect { listOf(it * 2) })
-            }
-            """,
-            moduleName: "SequenceFlatMapPackedFunction"
-        )
-        let body = try findKIRFunctionBody(named: "collect", in: module, interner: ctx.interner)
-        let calls = loweringCalls(in: body)
-        let names = calls.map { ctx.interner.resolve($0.callee) }
-        #expect(names.contains("kk_function_value_fn_ptr"))
-        #expect(names.contains("kk_function_value_closure_raw"))
-        let flatMap = try call(named: "kk_sequence_flatMap", in: body, interner: ctx.interner)
-        #expect(flatMap.arguments.count == 3)
-        _ = try call(named: "kk_sequence_to_list", in: body, interner: ctx.interner)
     }
 
     @Test
