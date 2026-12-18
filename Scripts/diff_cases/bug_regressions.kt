@@ -830,10 +830,12 @@ private fun case_kuu_3667_map_indexed_write_valid() {
     var i = 1
     arr[i] = 6
     arr[0] += 2
+    val previous = arr[1]++
     val l = mutableListOf(1)
     l[0] = 9
     println(m["a"])
     println(arr[0].toString() + arr[1].toString() + l[0].toString())
+    println(previous)
 }
 
 // Regression (KUU-3781): an expression-bodied anonymous function carrying a

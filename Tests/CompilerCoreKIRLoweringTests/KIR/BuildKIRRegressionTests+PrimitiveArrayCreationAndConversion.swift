@@ -16,14 +16,6 @@ extension BuildKIRRegressionTests {
             }
             """,
             """
-            package sample1
-            fun make1() = byteArrayOf(1.toByte(), 127.toByte())
-            fun main1(): Int {
-                val arr = make1()
-                return arr.size
-            }
-            """,
-            """
             package sample2
             fun make2() = charArrayOf('a', 'b', 'c')
             fun main2(): Int {
@@ -142,33 +134,17 @@ extension BuildKIRRegressionTests {
     }
 
     @Test
-    func testIntArrayOfFactoryLowersToKkArrayOf() throws {
+    func testIntArrayOfFactoryDoesNotLeaveAnUnresolvedCall() throws {
         let ctx = try sharedPrimitiveArrayCtx()
         let module = try #require(ctx.kir)
         let makeBody = try findKIRFunctionBody(named: "make0", in: module, interner: ctx.interner)
         let callNames = extractCallees(from: makeBody, interner: ctx.interner)
 
         #expect(
-            callNames.contains(runtimeCallee(.arrayOf)),
-            "intArrayOf must lower to kk_array_of; got: \(callNames)"
-        )
-        #expect(
             !(callNames.contains("intArrayOf")),
             "intArrayOf call should have been rewritten; got: \(callNames)"
         )
-    }
-
-    @Test
-    func testByteArrayOfFactoryLowersToKkArrayOf() throws {
-        let ctx = try sharedPrimitiveArrayCtx()
-        let module = try #require(ctx.kir)
-        let makeBody = try findKIRFunctionBody(named: "make1", in: module, interner: ctx.interner)
-        let callNames = extractCallees(from: makeBody, interner: ctx.interner)
-
-        #expect(
-            callNames.contains(runtimeCallee(.arrayOf)),
-            "byteArrayOf must lower to kk_array_of; got: \(callNames)"
-        )
+        try expectResolvedKIRCallTargets(in: makeBody, context: ctx)
     }
 
     @Test

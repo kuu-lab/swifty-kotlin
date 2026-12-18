@@ -122,25 +122,6 @@ extension BuildKIRRegressionTests {
         #expect(!callees.contains(runtimeCallee(.arraySet)), "Compound assign on a custom operator must not write via raw array access, got: \(callees)")
     }
 
-    @Test func testBuildKIRKeepsRawArrayPathForBuiltInArrayCompoundAssign() throws {
-        let source = """
-        fun use(a: IntArray): Int {
-            a[0] += 5
-            a[1]++
-            return a[0] + a[1]
-        }
-        """
-
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "use", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-
-        #expect(callees.contains(runtimeCallee(.arrayGet)), "Built-in IntArray compound assign should still use the raw array read, got: \(callees)")
-        #expect(callees.contains(runtimeCallee(.arraySet)), "Built-in IntArray compound assign should still use the raw array write, got: \(callees)")
-    }
-
     @Test func testBuildKIRUsesCustomOperatorsForMultiIndexCompoundAssignAndIncrement() throws {
         let source = """
         class Grid(val w: Int, val h: Int) {

@@ -123,7 +123,6 @@ extension BuildKIRRegressionTests {
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(callees.filter { $0 == "none" }.count == 2)
         #expect(!callees.contains(runtimeCallee(.sequenceNone)))
         try expectSourceBackedCalls(named: ctx.interner.intern("none"), in: body, context: ctx, count: 2)
         try expectResolvedKIRCallTargets(in: body, context: ctx)
@@ -175,9 +174,6 @@ extension BuildKIRRegressionTests {
 
         let module = try #require(ctx.kir)
         let probeBody = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: probeBody, interner: ctx.interner)
-        #expect(callees.contains("single"), "Expected non-inline Iterable.single call in KIR")
-        #expect(callees.contains("singleOrNull"), "Expected non-inline Iterable.singleOrNull call in KIR")
         let names = KnownCompilerNames(interner: ctx.interner)
         try expectSourceBackedCalls(named: names.single, in: probeBody, context: ctx, count: 2)
         try expectSourceBackedCalls(named: names.singleOrNull, in: probeBody, context: ctx, count: 2)
@@ -199,9 +195,6 @@ extension BuildKIRRegressionTests {
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
-        let callees = Set(extractCallees(from: body, interner: ctx.interner))
-
-        #expect(callees.contains("take"), "Expected Iterable.take to remain a bundled Kotlin callee")
         try expectSourceBackedCalls(
             named: KnownCompilerNames(interner: ctx.interner).take, in: body, context: ctx, count: 1
         )
