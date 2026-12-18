@@ -1,5 +1,5 @@
 name = "leanParserProofs"
-defaultTargets = ["ParserProofs"]
+defaultTargets = ["ParserProofs", "ParserProofsTests"]
 [leanOptions]
 warningAsError = true
 
@@ -16,3 +16,10 @@ globs = ["ParserProofs.Runtime.+", "ParserProofs.MethodDescriptor"]
 [[lean_lib]]
 name = "ParserProofs"
 globs = ["ParserProofs.+"]
+
+# Keep the same import/module names under a separate source root.
+[[lean_lib]]
+name = "ParserProofsTests"
+srcDir = "TestSources"
+roots = ["ParserProofs.Tests"]
+globs = ["ParserProofs.Tests.+"]

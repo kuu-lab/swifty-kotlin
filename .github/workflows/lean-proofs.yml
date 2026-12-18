@@ -21,6 +21,6 @@ jobs:
           use-restore-keys: "false"
       - name: Generate Swift enum codes
         run: bash Scripts/build_lean.sh --generate-enum-codes
-      - name: Build Lean proof modules
+      - name: Build Lean proof and test modules
         working-directory: Sources/LeanParser
-        run: lake build
+        run: lake build ParserProofs ParserProofsTests
