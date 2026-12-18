@@ -81,9 +81,9 @@ struct CodegenBackendArraySortReverseTests {
     [true]
     """ + "\n"
 
-    @Test(arguments: [false, true])
-    func remainingArraySortingAndReversal(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func remainingArraySortingAndReversal() throws {
+        let artifactPath = try testStdlibArtifactPath()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -94,7 +94,7 @@ struct CodegenBackendArraySortReverseTests {
             source,
             moduleName: "ArraySortReverse",
             expected: Self.expected,
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )

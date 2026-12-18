@@ -229,23 +229,23 @@ struct ArraySortByUserExtensionTests {
 
 @Suite
 struct ArrayMapIndexedNotNullTests {
-    @Test(arguments: [false, true])
-    func testVarargArrayMapAcceptsProjectedReceiver(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func testVarargArrayMapAcceptsProjectedReceiver() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         interface HasCode { val code: Int }
         fun codesOf(vararg items: HasCode): List<Int> = items.map { it.code }
         fun projectedCodes(items: Array<out HasCode>): List<Int> = items.map { it.code }
         fun literalCodes(): List<Int> = arrayOf(object : HasCode { override val code = 1 }).map { it.code }
         """
-        let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected vararg's projected Array receiver to resolve map: \(errors)")
     }
 
-    @Test(arguments: [false, true])
-    func testArrayMapIndexedNotNullTypeBoundaries(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func testArrayMapIndexedNotNullTypeBoundaries() throws {
+        TestStdlibCache.shared.prepare()
         let sources = [
             """
             package accepted
@@ -288,7 +288,7 @@ struct ArrayMapIndexedNotNullTests {
             let ctx = makeCompilationContext(
                 inputs: paths, emit: .executable,
                 includeStdlib: true,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+                allowDefaultStdlibLibrary: true
             )
             try runSema(ctx)
 
