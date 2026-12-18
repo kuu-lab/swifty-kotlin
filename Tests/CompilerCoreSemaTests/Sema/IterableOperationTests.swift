@@ -360,7 +360,7 @@ struct IterableFilterNotNullVarianceTests {
         """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         let errors = ctx.errorDiagnostics
-        #expect(errors.isEmpty, "Expected both List receivers to resolve with library=\(useLibrary): \(errors)")
+        #expect(errors.isEmpty, "Expected both List receivers to resolve with the precompiled stdlib: \(errors)")
     }
 }
 
