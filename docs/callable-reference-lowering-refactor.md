@@ -270,7 +270,7 @@ Sema の Golden は Sema の出力しか見ないので、KIR を変えないリ
 
 | PR | 範囲 | 合格条件 | 依存 | 状態 |
 |---|---|---|---|---|
-| **PR1a** | Step 0 の計測。`CallableRefThunkBuilder`（パラメータ、プロローグ、戻り値、decl の登録。呼び出し部分はクロージャ）を導入し、**H2 と H4** を移す。§2.2 の統合はしない | KIR の raw 一致、§5.1 の KIR と Backend の callable 系テスト、diff_kotlinc の callable 系 2 ケース | なし（master から） | 起動済み |
+| **PR1a** | Step 0 の計測。`CallableRefThunkBuilder`（パラメータ、プロローグ、戻り値、decl の登録。呼び出し部分はクロージャ）を導入し、**H2 と H4** を移す。§2.2 の統合はしない | KIR の raw 一致、§5.1 の KIR と Backend の callable 系テスト、diff_kotlinc の callable 系 2 ケース | なし（master から） | draft PR [kuu-lab/swifty-kotlin#18053](https://github.com/kuu-lab/swifty-kotlin/pull/18053)（ブランチ `claude/callable-ref-thunk-builder-1a-be0032`） |
 | PR1b | **H3、H5、H7**、anyToString、二項・単項演算子を移す | 同上 | PR1a のブランチの上に stacked PR | 起動待ち |
 | PR1c | **H1 adapter と SAM thunk** を移す（`withContextReceiverValues` と `define` によるシンボルを扱う） | 同上 | PR1b のブランチの上に stacked PR | 起動待ち |
 | PR2 | 2 段の Plan（§4）。`CaptureResolution` と `CallTargetResolution` を抽出し、`plan(for:)` と `switch` を導入する。§4.3 の統合 | KIR の raw 一致が理想。差があれば説明する | PR1c のブランチの上に stacked PR | 起動待ち |
