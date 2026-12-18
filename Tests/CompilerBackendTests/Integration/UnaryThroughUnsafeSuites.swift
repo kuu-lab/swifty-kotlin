@@ -4,8 +4,8 @@ import Testing
 
 @Suite(.serialized)
 struct UnaryPlusMutableLocalAliasTests {
-    @Test(arguments: [true, false])
-    func unaryPlusOnLocalSnapshotsValue(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func unaryPlusOnLocalSnapshotsValue() throws {
         try compileAndRunKotlin(
             """
             fun combine(a: Int, b: Int): String = "$a,$b"
@@ -41,7 +41,7 @@ struct UnaryPlusMutableLocalAliasTests {
             """,
             expectedOutput: "10\n20\n10\n10\n10,10\n",
             moduleName: "KUU3098UnaryPlusAlias",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

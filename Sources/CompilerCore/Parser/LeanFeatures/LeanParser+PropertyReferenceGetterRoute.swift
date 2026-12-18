@@ -6,11 +6,11 @@ extension LeanParser {
     }()
 
     static func propertyReferenceGetterRoute(
-        cachedVirtualThunk: UInt8,
-        virtualGetterAvailable: UInt8,
-        sourceGetterAvailable: UInt8,
-        externalGetterAvailable: UInt8
-    ) -> UInt8? {
+        cachedVirtualThunk: Bool,
+        virtualGetterAvailable: Bool,
+        sourceGetterAvailable: Bool,
+        externalGetterAvailable: Bool
+    ) -> LeanBindings.PropertyReferenceGetterRoute? {
         propertyReferenceGetterRouteScalar?.call(
             PropertyReferenceGetterRouteInput(
                 cachedVirtualThunk: cachedVirtualThunk,
@@ -18,6 +18,6 @@ extension LeanParser {
                 sourceGetterAvailable: sourceGetterAvailable,
                 externalGetterAvailable: externalGetterAvailable
             )
-        )?.tag
+        )?.route
     }
 }

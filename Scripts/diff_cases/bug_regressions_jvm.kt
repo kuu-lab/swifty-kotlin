@@ -887,7 +887,115 @@ private fun case_kuu_4515_local_class_member_capture() {
     println(v)
 }
 
+// Copies the stdout-only JVM M4 fixture: classesConstructorsPropertiesAndDynamicDispatch
+interface JvmM4Named {
+    val name: String
+    fun label(): String = name
+}
+open class JvmM4Base(val start: Int) {
+    protected fun adjusted(value: Int): Int = value + start
+    open fun score(): Int = start
+}
+class JvmM4Counter(var count: Int): JvmM4Base(count), JvmM4Named {
+    override val name: String = "counter"
+    val doubled: Int get() = count * 2
+    init { count += 1 }
+    constructor(): this(10) { count += 2 }
+    override fun score(): Int = super.score() + count
+    fun add(n: Int): Int { count += n; return count }
+    fun protectedCall(): Int = adjusted(count)
+    private fun secret(): Int = 3
+    fun privateCall(): Int = secret()
+}
+fun JvmM4Show(x: JvmM4Named): String = x.label()
+private fun case_jvm_m4_class_dispatch() {
+    val c = JvmM4Counter()
+    println(c.count)
+    c.count = 20
+    println(c.add(2))
+    println(c.doubled)
+    println(c.score())
+    println(JvmM4Show(c))
+    val b: JvmM4Base = c
+    println(b.score())
+    println(c.protectedCall())
+    println(c.privateCall())
+}
+
+// Copies the stdout-only JVM M4 fixture: initializationOrderCustomAccessorsAndConstructorChains
+fun JvmM4Trace(n: Int): Int { println(n); return n }
+open class JvmM4Parent(open val number: Int) {
+    val copied = number
+    init { println(copied) }
+}
+class JvmM4Child(override val number: Int): JvmM4Parent(number)
+class JvmM4Storage {
+    var value = JvmM4Trace(1)
+        get() { field += 1; return field }
+        set(v) { field = v * 2 }
+    init { value = 5; println(2) }
+    val fixed: Int
+    init { this.fixed = JvmM4Trace(3) }
+    var raw: Int
+        get() = field
+    init { raw = 4 }
+    constructor(n: Int) { value = n }
+    constructor(): this(6) { value = 7 }
+    fun readRaw(): Int = raw
+}
+private fun case_jvm_m4_initialization_order() {
+    val child = JvmM4Child(7)
+    println(child.number)
+    println(child.copied)
+    val store = JvmM4Storage()
+    println(store.value)
+    println(store.fixed)
+    println(store.readRaw())
+    store.value += 1
+    println(store.value)
+}
+
+// Copies the stdout-only JVM M4 fixture: abstractClassesCovariantBridgesAndInterfaceSuper
+open class JvmM4Item { open fun number(): Int = 1 }
+class JvmM4ChildItem: JvmM4Item() { override fun number(): Int = 2 }
+interface JvmM4Factory { fun create(): JvmM4Item; val current: JvmM4Item }
+abstract class JvmM4AbstractFactory: JvmM4Factory {
+    abstract override fun create(): JvmM4ChildItem
+    abstract override val current: JvmM4ChildItem
+}
+class JvmM4Maker: JvmM4AbstractFactory() {
+    override fun create(): JvmM4ChildItem = JvmM4ChildItem()
+    override val current: JvmM4ChildItem get() = JvmM4ChildItem()
+}
+open class JvmM4InheritedFactoryBase {
+    fun create(): JvmM4ChildItem = JvmM4ChildItem()
+    val current: JvmM4ChildItem = JvmM4ChildItem()
+}
+class JvmM4InheritedMaker: JvmM4InheritedFactoryBase(), JvmM4Factory
+interface JvmM4A { val amount: Int get() = 3; fun score(): Int = 4 }
+interface JvmM4B: JvmM4A
+class JvmM4C: JvmM4B {
+    override val amount: Int get() = super<JvmM4B>.amount + 1
+    override fun score(): Int = super<JvmM4B>.score() + 1
+}
+private fun case_jvm_m4_covariant_super() {
+    val factory: JvmM4Factory = JvmM4Maker()
+    println(factory.create().number())
+    println(factory.current.number())
+    val abstractFactory: JvmM4AbstractFactory = JvmM4Maker()
+    println(abstractFactory.create().number())
+    val c: JvmM4A = JvmM4C()
+    println(c.amount)
+    println(c.score())
+    val inherited: JvmM4Factory = JvmM4InheritedMaker()
+    println(inherited.create().number())
+    println(inherited.current.number())
+}
+
 fun main() {
+    println("[jvm_m4_class_dispatch]"); case_jvm_m4_class_dispatch()
+    println("[jvm_m4_initialization_order]"); case_jvm_m4_initialization_order()
+    println("[jvm_m4_covariant_super]"); case_jvm_m4_covariant_super()
     println("[kuu1082_iterator_builder_next]")
     case_kuu1082_iterator_builder_next()
     println("[kuu1394_mutable_ends_map_remove]")

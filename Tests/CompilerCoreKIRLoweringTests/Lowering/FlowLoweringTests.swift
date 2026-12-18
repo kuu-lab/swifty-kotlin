@@ -103,8 +103,9 @@ struct FlowHandleLifetimeLoweringTests {
             symbolByExprRaw: [:], names: names, isFlowScopeFunction: false
         )
         #expect(rewritten.instructions.filter { instruction in
-            if case .call(_, names.kkFlowCollect, _, _, _, _, _, _) = instruction { return true }
-            return false
+            guard case let .call(_, _, arguments, _, canThrow, thrownResult, _, _) = instruction else { return false }
+            return arguments.count == 3 && arguments.prefix(2).elementsEqual([handle, callback])
+                && canThrow && thrownResult == thrown
         }.count == (finalConsume ? 2 : 1))
         var afterLoop = false
         return rewritten.instructions.compactMap { instruction in
@@ -358,8 +359,10 @@ struct FlowScopeOwnershipTests {
             return result
         }.first)
         let releaseIndices = instructions.enumerated().compactMap { index, instruction -> Int? in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction,
-                  interner.resolve(callee) == "__kk_flow_release"
+            guard index > 0, instructions.indices.contains(index + 1),
+                  case let .call(_, _, arguments, _, _, _, _, _) = instruction,
+                  let slot = arguments.first,
+                  instructions[index + 1] == .copy(from: null, to: slot)
             else { return nil }
             return index
         }

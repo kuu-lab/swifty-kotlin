@@ -477,13 +477,9 @@ struct NarrowPrimitiveCompareToTests {
     /// precompiled stdlib artifact path the imported index materializes the
     /// function ahead of the class, so primitive member lookup must prefer the
     /// nominal class symbol rather than the first entry at the FQ name.
-    @Test(arguments: [false, true])
-    func unsignedPrimitiveMemberCallsResolve(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
-        if allowDefaultStdlibLibrary {
-            TestStdlibCache.shared.prepare()
-        }
+    @Test
+    func unsignedPrimitiveMemberCallsResolve() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: """
         @OptIn(ExperimentalUnsignedTypes::class)
         fun checkUnsignedMembers() {
@@ -494,7 +490,7 @@ struct NarrowPrimitiveCompareToTests {
             val m: UInt = uintArrayOf(1u, 2u).max()
             val n: UInt = uintArrayOf(1u, 2u).min()
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

@@ -9,9 +9,6 @@ structure Input where
   methodSlot : UInt64
   argumentCount : UInt64
 
-structure Result where
-  route : UInt8
-
 inductive Route where
   | vtable
   | fixedItable
@@ -19,6 +16,9 @@ inductive Route where
   | lazyIsInitialized
   | lazyGetValue
   | invalid
+
+structure Result where
+  route : Route
 
 def select (input : Input) : Route :=
   match input.dispatchKind with
@@ -47,6 +47,6 @@ theorem usesDynamicLookup (actualID lazyID methodSlot argumentCount : UInt64)
   all_goals simp [select, *]
 
 -- @describe scalar
-def run (input : Input) : Result := ⟨(select input).ctorIdx.toUInt8⟩
+def run (input : Input) : Result := ⟨select input⟩
 
 end ParserProofs.Runtime.WasmVirtualCallPlan

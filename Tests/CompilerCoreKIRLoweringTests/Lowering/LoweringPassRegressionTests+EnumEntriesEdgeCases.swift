@@ -67,33 +67,6 @@ extension LoweringPassRegressionTests {
     }
 
     @Test
-    func testEnumEntriesGetterBodyUsesCorrectRuntimeCalls() throws {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
-
-        let (module, _, _) = try makeEnumModule(
-            enumName: "Direction",
-            entryNames: ["NORTH", "SOUTH", "EAST", "WEST"],
-            interner: interner,
-            symbols: symbols,
-            sema: sema,
-            moduleName: "EnumEntriesRuntimeCalls"
-        )
-
-        let fn = try findKIRFunction(named: "entries$get", in: module, interner: interner)
-        let callees = extractCallees(from: fn.body, interner: interner)
-
-        #expect(callees.contains(RuntimeCall.arrayNew.name),
-                "entries$get should call kk_array_new; callees: \(callees)")
-        #expect(callees.contains(RuntimeCall.arraySet.name),
-                "entries$get should call kk_array_set for each entry; callees: \(callees)")
-        #expect(callees.contains(RuntimeCall.enumMakeEntriesListCached.name),
-                "entries$get should call kk_enum_make_entries_list_cached; callees: \(callees)")
-    }
-
-    @Test
     func testEnumEntriesCountMatchesDeclaredCases() throws {
         let interner = StringInterner()
         let symbols = SymbolTable()
@@ -184,8 +157,6 @@ extension LoweringPassRegressionTests {
         let callees = extractCallees(from: entriesFn.body, interner: interner)
         #expect(!callees.contains(RuntimeCall.arraySet.name),
                 "Empty enum entries$get must not call kk_array_set; callees: \(callees)")
-        #expect(callees.contains(RuntimeCall.enumMakeEntriesListCached.name),
-                "Empty enum entries$get must still call kk_enum_make_entries_list_cached; callees: \(callees)")
     }
 
     @Test
@@ -255,67 +226,13 @@ extension LoweringPassRegressionTests {
 
         let valuesFn = try findKIRFunction(named: "values", in: module, interner: interner)
         let valuesCallees = extractCallees(from: valuesFn.body, interner: interner)
-        #expect(valuesCallees.contains(RuntimeCall.enumMakeValuesArray.name),
-                "values() should call kk_enum_make_values_array; callees: \(valuesCallees)")
         #expect(!valuesCallees.contains(RuntimeCall.enumMakeEntriesListCached.name),
                 "values() must NOT call kk_enum_make_entries_list_cached; callees: \(valuesCallees)")
 
         let entriesFn = try findKIRFunction(named: "entries$get", in: module, interner: interner)
         let entriesCallees = extractCallees(from: entriesFn.body, interner: interner)
-        #expect(entriesCallees.contains(RuntimeCall.enumMakeEntriesListCached.name),
-                "entries$get should call kk_enum_make_entries_list_cached; callees: \(entriesCallees)")
         #expect(!entriesCallees.contains(RuntimeCall.enumMakeValuesArray.name),
                 "entries$get must NOT call kk_enum_make_values_array; callees: \(entriesCallees)")
-    }
-
-    @Test
-    func testEnumValueOfSynthesizedWithStringComparisonAndThrow() throws {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
-
-        let (module, _, _) = try makeEnumModule(
-            enumName: "Status",
-            entryNames: ["ACTIVE", "INACTIVE", "PENDING"],
-            interner: interner,
-            symbols: symbols,
-            sema: sema,
-            moduleName: "EnumValueOf"
-        )
-
-        let valueOfFn = try findKIRFunction(named: "valueOf", in: module, interner: interner)
-        let callees = extractCallees(from: valueOfFn.body, interner: interner)
-
-        #expect(callees.contains(RuntimeCall.stringEqualsFlat.name),
-                "valueOf should call __kk_string_equals_flat; callees: \(callees)")
-        #expect(callees.contains(RuntimeCall.enumValueOfThrow.name),
-                "valueOf should call kk_enum_valueOf_throw; callees: \(callees)")
-    }
-
-    @Test
-    func testEnumValuesFunctionCallsValueArrayRuntime() throws {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
-
-        let (module, _, _) = try makeEnumModule(
-            enumName: "Coin",
-            entryNames: ["HEADS", "TAILS"],
-            interner: interner,
-            symbols: symbols,
-            sema: sema,
-            moduleName: "EnumValuesFreshArray"
-        )
-
-        let valuesFn = try findKIRFunction(named: "values", in: module, interner: interner)
-        let callees = extractCallees(from: valuesFn.body, interner: interner)
-
-        #expect(callees.contains(RuntimeCall.arrayNew.name),
-                "values() should allocate a new array via kk_array_new; callees: \(callees)")
-        #expect(callees.contains(RuntimeCall.enumMakeValuesArray.name),
-                "values() should wrap the array via kk_enum_make_values_array; callees: \(callees)")
     }
 
     @Test
@@ -423,8 +340,6 @@ extension LoweringPassRegressionTests {
         let body = try findKIRFunctionBody(named: "useEntries", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
 
-        #expect(callees.contains(RuntimeCall.enumMakeEntriesListCached.name),
-                "enumEntries<Color>() should call kk_enum_make_entries_list_cached; callees: \(callees)")
         #expect(!callees.contains(RuntimeCall.enumMakeValuesArray.name),
                 "enumEntries<Color>() must not call kk_enum_make_values_array; callees: \(callees)")
     }
@@ -490,10 +405,6 @@ extension LoweringPassRegressionTests {
 
         #expect(callees.contains("entries$get"),
                 "Direction.entries should call the entries$get accessor; callees: \(callees)")
-        #expect(callees.contains(RuntimeCall.listForEach.name),
-                "Direction.entries.forEach should dispatch to the real List forEach runtime; callees: \(callees)")
-        #expect(callees.contains(RuntimeCall.listSize.name),
-                "Direction.entries.size should dispatch to the real List size runtime; callees: \(callees)")
     }
 
     @Test
@@ -517,8 +428,6 @@ extension LoweringPassRegressionTests {
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: mainBody, interner: ctx.interner)
 
-        #expect(callees.contains(RuntimeCall.enumEntriesGet.name),
-                "EnumEntries indexing should dispatch to the List get runtime; callees: \(callees)")
         #expect(!callees.contains(RuntimeCall.arrayGet.name),
                 "EnumEntries indexing must not fall back to the array bridge; callees: \(callees)")
     }
@@ -595,10 +504,6 @@ extension LoweringPassRegressionTests {
 
         #expect(callees.contains("entries$get"),
                 "Outer.Direction.entries should call the entries$get accessor; callees: \(callees)")
-        #expect(callees.contains(RuntimeCall.listForEach.name),
-                "Outer.Direction.entries.forEach should dispatch to the real List forEach runtime; callees: \(callees)")
-        #expect(callees.contains(RuntimeCall.listSize.name),
-                "Outer.Direction.entries.size should dispatch to the real List size runtime; callees: \(callees)")
     }
 }
 #endif

@@ -1,61 +1,42 @@
+#if canImport(Testing)
 @testable import CompilerCore
 @testable import CompilerTestSupport
-import Foundation
-#if canImport(Testing)
 import Testing
 
 @Suite(.serialized)
 struct CodegenBackendCollectionIsNullOrEmptyTests {
     @Test
-    func testCodegenNullableCollectionsIsNullOrEmptyUsesExpectedRouting() throws {
+    func testNullableCollectionsIsNullOrEmptyAtRuntime() throws {
         let source = """
+        fun list(value: List<Int>?) = value.isNullOrEmpty()
+        fun set(value: Set<Int>?) = value.isNullOrEmpty()
+        fun map(value: Map<String, Int>?) = value.isNullOrEmpty()
+        fun array(value: Array<Int>?) = value.isNullOrEmpty()
+        fun collection(value: Collection<Int>?) = value.isNullOrEmpty()
+
         fun main() {
-            val nullableList: List<Int>? = null
-            val nullableSet: Set<Int>? = null
-            val nullableMap: Map<String, Int>? = null
-            val nullableArray: Array<Int>? = null
-            val nullableCollection: Collection<Int>? = null
-            println(nullableList.isNullOrEmpty())
-            println(nullableSet.isNullOrEmpty())
-            println(nullableMap.isNullOrEmpty())
-            println(nullableArray.isNullOrEmpty())
-            println(nullableCollection.isNullOrEmpty())
+            println(list(null))
+            println(list(emptyList()))
+            println(list(listOf(1)))
+            println(set(null))
+            println(set(emptySet()))
+            println(set(setOf(1)))
+            println(map(null))
+            println(map(emptyMap()))
+            println(map(mapOf("entry" to 1)))
+            println(array(null))
+            println(array(emptyArray()))
+            println(array(arrayOf(1)))
+            println(collection(null))
+            println(collection(emptySet()))
+            println(collection(setOf(1)))
         }
         """
-
-        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
-        try LoweringPhase().run(ctx)
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let throwFlags = extractThrowFlags(from: body, interner: ctx.interner)
-        #expect(throwFlags[try runtimeABICallee("list_is_empty")]?.allSatisfy { $0 == false } == true)
-        #expect(throwFlags[try runtimeABICallee("set_is_empty")]?.allSatisfy { $0 == false } == true)
-        let sema = try #require(ctx.sema)
-        let mapIsEmptyCallee = try runtimeABICallee("map_is_empty")
-        let mapIsEmptyCalls = body.compactMap { instruction -> (symbol: SymbolID?, canThrow: Bool)? in
-            guard case let .call(symbol, callee, _, _, canThrow, _, _, _) = instruction,
-                  ctx.interner.resolve(callee) == mapIsEmptyCallee
-            else {
-                return nil
-            }
-            return (symbol, canThrow)
-        }
-        #expect(!mapIsEmptyCalls.isEmpty)
-        #expect(mapIsEmptyCalls.allSatisfy { call in call.symbol != nil && !call.canThrow })
-        #expect(mapIsEmptyCalls.contains { call in
-            guard let symbol = call.symbol,
-                  let semanticSymbol = sema.symbols.symbol(symbol)
-            else {
-                return false
-            }
-            return ctx.interner.resolve(semanticSymbol.name) == "isEmpty"
-        })
-        #expect(throwFlags[try runtimeABICallee("array_is_empty")]?.allSatisfy { $0 == false } == true)
-        // A bare Collection<T>? receiver may hold a Set box at runtime, so
-        // isNullOrEmpty must use the type-tag dispatching collection bridge
-        // rather than the List-only kk_list_is_empty (KUU-543).
-        #expect(throwFlags[try runtimeABICallee("collection_isEmpty")]?.allSatisfy { $0 == false } == true)
+        try assertKotlinOutput(
+            source,
+            moduleName: "NullableCollectionsIsNullOrEmpty",
+            expected: String(repeating: "true\ntrue\nfalse\n", count: 5)
+        )
     }
 }
 #endif

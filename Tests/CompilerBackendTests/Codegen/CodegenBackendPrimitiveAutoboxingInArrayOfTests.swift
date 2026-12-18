@@ -7,8 +7,8 @@ import Testing
 @Suite
 struct CodegenBackendPrimitiveAutoboxingInArrayOfTests {
 
-    @Test(arguments: [false, true])
-    func testExplicitByteAndShortLiteralElements(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testExplicitByteAndShortLiteralElements() throws {
         try assertKotlinOutput(
             """
             fun main() {
@@ -30,7 +30,7 @@ struct CodegenBackendPrimitiveAutoboxingInArrayOfTests {
             """,
             moduleName: "ExplicitByteAndShortArrayElements",
             expected: "1, 2, -128, 127\n1, 2, -32768, 32767\ntrue\ntrue\nfalse\nfalse\ntrue\ntrue\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

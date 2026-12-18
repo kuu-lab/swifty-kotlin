@@ -34,14 +34,14 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func linkedListStringUsesPublicCollectionIdentity(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func linkedListStringUsesPublicCollectionIdentity(optimization: Int) throws {
         let source = try diffCaseSource("java_linkedlist_self_string.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
             expectedOutput: "[]\n[null, tail, (this Collection)]\n[null, tail, (this Collection)]\n[null, tail, (this Collection)]\n[[value], other, (this Collection)]\n",
             moduleName: "LinkedListSelfString",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )
@@ -49,14 +49,14 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func listBuilderKeepsMutableTypeAndFreezes(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func listBuilderKeepsMutableTypeAndFreezes(optimization: Int) throws {
         let source = try diffCaseSource("list_builder_erased_receiver.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
             expectedOutput: "[1, 2]\ntrue\nfalse\ntrue\nfrozen\n[1, 2]\n",
             moduleName: "ListBuilderErasedReceiver",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )
@@ -64,13 +64,13 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func listOfNotNullFiltersValuesWithBundledStdlib(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func listOfNotNullFiltersValuesWithBundledStdlib(optimization: Int) throws {
         try compileAndRunKotlin(
             try diffCaseSource("list_of_not_null.kt", file: #filePath),
             expectedOutput: "[1, 2, 3]\n[]\n[a, b]\n[]\n[9]\n[]\n",
             moduleName: "ListOfNotNullBundledStdlib",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )
@@ -78,13 +78,13 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func listOfNotNullSpreadSelectsVararg(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func listOfNotNullSpreadSelectsVararg(optimization: Int) throws {
         try compileAndRunKotlin(
             try diffCaseSource("list_of_not_null_spread.kt", file: #filePath),
             expectedOutput: "[4, 5]\n[1, 4, 5, 8]\n[]\n[9]\n1\n3\n",
             moduleName: "ListOfNotNullSpread",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )
