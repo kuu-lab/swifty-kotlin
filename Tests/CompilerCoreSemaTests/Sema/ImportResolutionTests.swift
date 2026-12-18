@@ -49,7 +49,7 @@ struct DefaultImportClassifierPriorityTests {
         }
         fun main() { println(probe()) }
         """, emit: .executable, allowDefaultStdlibLibrary: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "expected java.util.ArrayDeque to win over the default import: \(errors)")
     }
 
@@ -64,7 +64,7 @@ struct DefaultImportClassifierPriorityTests {
         }
         fun main() { println(probe()) }
         """, emit: .executable, allowDefaultStdlibLibrary: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 }
@@ -82,7 +82,7 @@ struct DefaultImportedFunctionValueShadowingTests {
 
         val emptyMap: Map<String, String> = emptyMap()
         """, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         let errorSummaries = errors.map { diagnostic in
             let path = diagnostic.primaryRange.map { ctx.sourceManager.path(of: $0.start.file) } ?? "<unknown>"
             return "\(diagnostic.code): \(diagnostic.message) at \(path)"
@@ -130,7 +130,7 @@ struct DefaultArgumentExpectedTypeInferenceTests {
         fun <T> nullable(t: T): W<T> = W(G(t))
         fun concrete(): W<String> = W(G("ok"))
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -389,7 +389,7 @@ struct UserExtensionStdlibPriorityTests {
     func userExtensionShadowsBundledStdlibExtension() throws {
         TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: [userExtension], allowDefaultStdlibLibrary: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 
         let callees = try chosenCallees(named: "toBigDecimal", in: ctx)
@@ -405,7 +405,7 @@ struct UserExtensionStdlibPriorityTests {
     func bundledStdlibExtensionStillResolvesWithoutUserDeclaration() throws {
         TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: [bundledOnly], allowDefaultStdlibLibrary: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 
         let callees = try chosenCallees(named: "toBigDecimal", in: ctx)
@@ -424,7 +424,7 @@ struct UserExtensionStdlibPriorityTests {
     func inapplicableUserExtensionDoesNotShadowBundledStdlibExtension() throws {
         TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: [inapplicableUserExtension], allowDefaultStdlibLibrary: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 
         let callees = try chosenCallees(named: "toBigDecimal", in: ctx)
@@ -445,7 +445,7 @@ struct UserExtensionStdlibPriorityTests {
     func userPartitionExtensionKeepsPairResultType() throws {
         TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: [userPartitionExtension], allowDefaultStdlibLibrary: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 
         let callees = try chosenCallees(named: "partition", in: ctx)
@@ -490,7 +490,7 @@ struct ImportedNestedSupertypeCollisionTests {
         """, includeStdlib: true)
 
         #expect(
-            ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty,
+            ctx.errorDiagnostics.isEmpty,
             "Root declarations must not shadow imported coroutine types in bundled source: \(ctx.diagnostics.diagnostics)"
         )
 
@@ -546,7 +546,7 @@ struct ImportedMemberShadowedOwnerTests {
             """
         ]
         let context = try semaContext(from: sources, includeStdlib: true, stdlibLibraryPath: library)
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
     }
 }

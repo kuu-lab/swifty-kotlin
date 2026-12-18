@@ -1,5 +1,5 @@
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
@@ -28,7 +28,7 @@ struct CollectionContainsAllReceiverTests {
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
 
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let diagnostics = ctx.errorDiagnostics
         #expect(diagnostics.count == 12, "\(ctx.diagnostics.diagnostics)")
         #expect(diagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" })
         let sema = try #require(ctx.sema)
@@ -249,6 +249,39 @@ struct CollectionHOFExpectedTypeBackpropTests {
         }
     }
 
+    @Test
+    func firstNotNullTransformKeepsNullableSeedForUnitExpectedResult() throws {
+        let source = """
+        fun makeUnit(): Unit {}
+
+        fun unitResult(values: List<Int>): Unit {
+            val selected: Unit = values.firstNotNullOf {
+                if (it == 2) makeUnit() else null
+            }
+        }
+
+        fun nullableUnitResult(values: List<Int>): Unit? {
+            val selected: Unit? = values.firstNotNullOfOrNull {
+                if (it == 2) makeUnit() else null
+            }
+            return selected
+        }
+
+        fun explicitStringResult(values: List<Int>): String? =
+            values.firstNotNullOfOrNull {
+                if (it == 2) null else "found"
+            }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: nil)
+            try runSema(ctx)
+            #expect(
+                !ctx.diagnostics.hasError,
+                "Expected nullable firstNotNull transform seeds for Unit and explicit result types, got: \(ctx.diagnostics.diagnostics)"
+            )
+        }
+    }
+
     @Test(arguments: [false, true])
     func unconstrainedFlatMapTransformStillRejects(useLibrary: Bool) throws {
         if useLibrary { TestStdlibCache.shared.prepare() }
@@ -321,8 +354,6 @@ struct CollectionHOFManifestDecodeErrorTests {
 
                 let sample0Path = paths[0]
 
-
-
                 let sample0Diagnostics = diagnosticsForPath(sample0Path, in: ctx)
 
                 let collectionsFQ: [InternedString] = [
@@ -357,8 +388,6 @@ struct CollectionHOFManifestDecodeErrorTests {
 
                 let sample1Path = paths[1]
 
-
-
                 let sample1Diagnostics = diagnosticsForPath(sample1Path, in: ctx)
 
                 let collectionsFQ: [InternedString] = [
@@ -387,9 +416,6 @@ struct CollectionHOFManifestDecodeErrorTests {
             }
 
             do {
-
-
-
 
                 let collectionsFQ: [InternedString] = [
                     interner.intern("kotlin"),

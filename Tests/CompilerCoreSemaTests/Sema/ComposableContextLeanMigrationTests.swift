@@ -1,6 +1,6 @@
 #if canImport(Testing)
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
 
@@ -13,58 +13,6 @@ struct ComposableContextLeanMigrationTests {
     annotation class ReadOnlyComposable
     annotation class DisallowComposableCalls
     """
-
-    @Test
-    func typedBridgeEvaluatesFunctionLambdaAndSuppressionTransitions() {
-        let inlineLambda = LeanParser.composableLambdaFacts(
-            isDisallowed: false,
-            isComposable: false,
-            isInlineLambda: true,
-            isInlineAnonymousFunction: false
-        )
-        let inlineAnonymous = LeanParser.composableLambdaFacts(
-            isDisallowed: false,
-            isComposable: false,
-            isInlineLambda: false,
-            isInlineAnonymousFunction: true
-        )
-        let composableLambda = LeanParser.composableLambdaFacts(
-            isDisallowed: false,
-            isComposable: true,
-            isInlineLambda: false,
-            isInlineAnonymousFunction: false
-        )
-        let disallowedComposableLambda = LeanParser.composableLambdaFacts(
-            isDisallowed: true,
-            isComposable: true,
-            isInlineLambda: false,
-            isInlineAnonymousFunction: false
-        )
-
-        let composableArgument = LeanParser.composableContextStatus(
-            lambdaFacts: [composableLambda], hasFunction: false, isComposable: false, isReadOnly: false, isSuppressed: false
-        )
-        #expect(composableArgument?.allowed == true)
-        #expect(composableArgument?.isReadOnly == false)
-
-        let transparentInlineLambda = LeanParser.composableContextStatus(
-            lambdaFacts: [inlineLambda], hasFunction: true, isComposable: true, isReadOnly: true, isSuppressed: false
-        )
-        #expect(transparentInlineLambda?.allowed == true)
-        #expect(transparentInlineLambda?.isReadOnly == true)
-
-        let transparentInlineAnonymous = LeanParser.composableContextStatus(
-            lambdaFacts: [inlineAnonymous], hasFunction: true, isComposable: true, isReadOnly: false, isSuppressed: false
-        )
-        #expect(transparentInlineAnonymous?.allowed == true)
-        #expect(transparentInlineAnonymous?.isReadOnly == false)
-
-        let disallowedWinsOverComposable = LeanParser.composableContextStatus(
-            lambdaFacts: [disallowedComposableLambda], hasFunction: true, isComposable: true, isReadOnly: true, isSuppressed: false
-        )
-        #expect(disallowedWinsOverComposable?.allowed == false)
-        #expect(disallowedWinsOverComposable?.isReadOnly == false)
-    }
 
     @Test
     func composableValidationDiagnosticsKeepCallExpressionRanges() throws {
@@ -102,8 +50,8 @@ struct ComposableContextLeanMigrationTests {
         """
 
         let ctx = try compile(userSource)
-        let invocationDiagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0493" }
-        let readOnlyDiagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0494" }
+        let invocationDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0493")
+        let readOnlyDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0494")
         #expect(invocationDiagnostics.count == 2, "\(ctx.diagnostics.diagnostics)")
         #expect(readOnlyDiagnostics.count == 1, "\(ctx.diagnostics.diagnostics)")
 

@@ -116,29 +116,6 @@ struct SupertypeHeaderLeanMigrationTests {
     }
 
     @Test
-    func infixByLambdaBraceDoesNotStartAnonymousObjectBody() throws {
-        let lexed = lex("I by value by {} {}")
-        let tokens = lexed.tokens.filter { $0.kind != .eof }
-        let byIndices = tokens.indices.filter { tokens[$0].kind == .softKeyword(.by) }
-        let infixBy = try #require(byIndices.last)
-        let lambdaClose = try #require(tokens.indices.first {
-            $0 > infixBy && tokens[$0].kind == .symbol(.rBrace)
-        })
-        let bodyStart = try #require(tokens.indices.first {
-            $0 > lambdaClose && tokens[$0].kind == .symbol(.lBrace)
-        })
-        let scan = try #require(LeanParser.scanSupertypeHeader(
-            in: tokens,
-            from: 0,
-            mode: .anonymousObject,
-            diagnostics: lexed.diagnostics,
-            delegateMarker: .at(byIndices[0])
-        ))
-
-        #expect(scan.boundaryIndex == bodyStart)
-    }
-
-    @Test
     func simpleAnonymousObjectSupertypeDoesNotInheritExpressionDepth() throws {
         var expression = "object : I {}"
         for _ in 0..<10 {

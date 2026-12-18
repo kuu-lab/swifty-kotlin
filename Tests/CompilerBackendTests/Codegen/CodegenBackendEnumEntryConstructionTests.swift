@@ -93,6 +93,46 @@ struct CodegenBackendEnumEntryConstructionTests {
     }
 
     @Test
+    func testDefaultConstructorExpressionsAreEvaluatedOnce() throws {
+        let source = """
+        var calls = 0
+        fun nextValue(): Int { calls++; return calls }
+        enum class E(val value: Int = nextValue()) { A(), B() }
+
+        fun main() {
+            println(calls)
+            println(E.A.value)
+            println(E.A.value)
+            println(E.B.value)
+            println(calls)
+        }
+        """
+
+        try assertKotlinOutput(
+            source,
+            moduleName: "EnumDefaultExpressionsOnce",
+            expected: "0\n1\n1\n2\n2\n"
+        )
+    }
+
+    @Test
+    func testPrimaryConstructorVarWritesUseEntryStorage() throws {
+        try assertKotlinOutput(
+            """
+            enum class E(var value: Int) { A(1) }
+
+            fun main() {
+                println(E.A.value)
+                E.A.value = 7
+                println(E.A.value)
+            }
+            """,
+            moduleName: "EnumPrimaryVarWrite",
+            expected: "1\n7\n"
+        )
+    }
+
+    @Test
     func testSecondaryConstructorSelectionAndBodies() throws {
         let source = """
         enum class E(val label: String, val code: Int) {

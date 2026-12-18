@@ -46,7 +46,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
         """)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected the lambda body to infer IFoo<Unit>: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -68,7 +68,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
         """)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Sibling arguments must infer generic SAM type arguments: \(errors)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -85,7 +85,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
         """)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "A projected Comparator parameter must provide a concrete SAM shape: \(errors)")
         #expect(try #require(ctx.sema).bindings.samConversionExprs.count == 1)
     }
@@ -98,7 +98,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
         """)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "An invariant Comparator parameter must provide a concrete SAM shape: \(errors)")
         #expect(try #require(ctx.sema).bindings.samConversionExprs.count == 1)
     }
@@ -112,7 +112,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
         """)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Sibling arguments must infer generic SAM type arguments: \(errors)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -135,7 +135,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
         """)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "The SAM value must satisfy the explicit type argument: \(errors)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -164,7 +164,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
         """)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "The call must infer T = Sup and expose get(): \(errors)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -192,7 +192,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
         """)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "listOf<Sup>(Sup { 7 }) must type-check like kotlinc: \(errors)")
     }
 
@@ -210,7 +210,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
         }
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "The annotated SAM input must infer Holder<Item>: \(errors)")
     }
 
@@ -281,7 +281,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
         """)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Explicit SAM type arguments must not leak probe errors: \(errors)")
     }
 }

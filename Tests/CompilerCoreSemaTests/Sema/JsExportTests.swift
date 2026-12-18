@@ -477,9 +477,7 @@ struct JsFileNameAnnotationTests {
             """)
             try runSema(ctx)
 
-            let warnings = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-JS-EXPORT-NON-EXPORTABLE-TYPE"
-            }
+            let warnings = ctx.diagnosticsWithCode("KSWIFTK-SEMA-JS-EXPORT-NON-EXPORTABLE-TYPE")
             #expect(warnings.count == 1, "\(ctx.diagnostics.diagnostics)")
             #expect(warnings.first?.message.contains("parameter 1 of 'takesUnit'") == true)
         }
@@ -498,9 +496,7 @@ struct JsFileNameAnnotationTests {
             """)
             try runSema(ctx)
 
-            let warnings = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-JS-EXPORT-NON-EXPORTABLE-TYPE"
-            }
+            let warnings = ctx.diagnosticsWithCode("KSWIFTK-SEMA-JS-EXPORT-NON-EXPORTABLE-TYPE")
             #expect(warnings.count == 2, "\(ctx.diagnostics.diagnostics)")
             #expect(warnings.contains { $0.message.contains("nestedStarArray") })
             #expect(warnings.contains { $0.message.contains("directStarArray") })
@@ -522,9 +518,7 @@ struct JsFileNameAnnotationTests {
             """)
             try runSema(ctx)
 
-            let warnings = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-JS-EXPORT-NON-EXPORTABLE-TYPE"
-            }
+            let warnings = ctx.diagnosticsWithCode("KSWIFTK-SEMA-JS-EXPORT-NON-EXPORTABLE-TYPE")
             #expect(warnings.count == 1, "\(ctx.diagnostics.diagnostics)")
             #expect(warnings.first?.message.contains("acceptsFunctionTakingUnit") == true)
         }

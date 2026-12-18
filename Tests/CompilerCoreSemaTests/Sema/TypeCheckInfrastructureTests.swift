@@ -36,7 +36,7 @@ struct TypeCheckScopeBuilderTests {
             """,
         ])
         do { try runSema(ctx) } catch {}
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 2, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0040" }, "\(errors)")
         let lines = Set(errors.compactMap { $0.primaryRange?.start }.map {
@@ -407,7 +407,7 @@ struct TypeCheckSemaPhaseLargeStackRegressionTests {
             // with SIGBUS) is the regression signal.
             try runSema(ctx)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
         }
     }
@@ -439,7 +439,7 @@ struct TypeCheckSemaPhaseLargeStackRegressionTests {
                 try runSema(ctx)
             }
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
         }
     }

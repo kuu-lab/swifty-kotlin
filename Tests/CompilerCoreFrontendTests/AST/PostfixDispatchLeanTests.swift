@@ -1,57 +1,11 @@
 #if canImport(Testing)
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
 
 @Suite
 struct PostfixDispatchLeanTests {
-    private func action(
-        _ current: TokenKind?,
-        next: TokenKind? = nil,
-        third: TokenKind? = nil
-    ) -> LeanParser.PostfixSuffixAction {
-        LeanParser.postfixSuffixAction(
-            current: current,
-            next: next,
-            third: third,
-            diagnostics: nil,
-            range: nil
-        )
-    }
-
-    @Test
-    func bridgeDispatchesRequiredSuffixHeads() {
-        #expect(action(.symbol(.lParen)) == .call)
-        #expect(action(.symbol(.lBracket)) == .indexedAccess)
-        #expect(action(.symbol(.dot)) == .memberAccess)
-        #expect(action(.symbol(.questionDot)) == .safeMemberAccess)
-        #expect(action(.symbol(.lessThan)) == .typeArguments)
-        #expect(action(.symbol(.question)) == .nullableReference)
-        #expect(action(.symbol(.lBrace)) == .trailingLambda)
-        #expect(action(.symbol(.plusPlus)) == .incrementDecrement)
-        #expect(action(.symbol(.minusMinus)) == .incrementDecrement)
-        #expect(action(.symbol(.bangBang)) == .nullAssert)
-        #expect(action(.symbol(.doubleColon)) == .callableReference)
-    }
-
-    @Test
-    func bridgeRecognizesOnlyExactLabeledTrailingLambdaLookahead() {
-        let label = TokenKind.identifier(InternedString(rawValue: 1))
-        #expect(action(label, next: .symbol(.at), third: .symbol(.lBrace)) == .labeledTrailingLambda)
-        #expect(action(label) == .stop)
-        #expect(action(label, next: .symbol(.at)) == .stop)
-        #expect(action(label, next: .symbol(.at), third: .symbol(.lParen)) == .stop)
-    }
-
-    @Test
-    func bridgeStopsForNonSuffixTokens() {
-        #expect(action(nil) == .stop)
-        #expect(action(.eof) == .stop)
-        #expect(action(.symbol(.semicolon)) == .stop)
-        #expect(action(.symbol(.plus)) == .stop)
-        #expect(action(.symbol(.comma)) == .stop)
-    }
 
     @Test
     func legacyStartPredicateKeepsItsOriginalTokenSet() {

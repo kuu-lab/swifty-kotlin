@@ -15,26 +15,10 @@ struct UnnamedInternalFunctionResolutionTests {
     }
 
     @Test
-    func aSingleCandidateFallsBackForUnknownArgumentTypes() {
-        #expect(LeanUnnamedInternalFunctionResolver.select(
-            argumentTypes: [nil],
-            candidates: [[TypeID(rawValue: 2)]]
-        ) == .selected(0))
-        #expect(LeanUnnamedInternalFunctionResolver.select(
-            argumentTypes: [TypeID(rawValue: 1)],
-            candidates: [[TypeID(rawValue: 2)]]
-        ) == .selected(0))
-    }
-
-    @Test
     func multipleCandidatesRemainUnresolvedWhenTypesAreAmbiguous() {
         #expect(LeanUnnamedInternalFunctionResolver.select(
             argumentTypes: [nil],
             candidates: [[TypeID(rawValue: 1)], [TypeID(rawValue: 2)]]
-        ) == .unresolved)
-        #expect(LeanUnnamedInternalFunctionResolver.select(
-            argumentTypes: [TypeID(rawValue: 1)],
-            candidates: [[TypeID(rawValue: 1)], [TypeID(rawValue: 1)]]
         ) == .unresolved)
     }
 

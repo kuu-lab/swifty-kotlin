@@ -115,28 +115,30 @@ struct NoArgPlugin: CompilerPlugin {
                     for: classID, supertype: superclassSymbol
                 )
             }
-            if let superclassInfo = symbols.symbol(superclassSymbol) {
-                let candidates = symbols.lookupAll(
-                    fqName: superclassInfo.fqName + [initName]
-                ).filter {
-                    symbols.symbol($0)?.kind == .constructor
-                        && symbols.parentSymbol(for: $0) == superclassSymbol
+            let superclassInfo = symbols.symbol(superclassSymbol)
+            let candidates = superclassInfo.map { info in
+                symbols.lookupAll(fqName: info.fqName + [initName]).compactMap { ctor
+                    -> (id: SymbolID, signature: FunctionSignature)? in
+                    guard symbols.symbol(ctor)?.kind == .constructor,
+                          symbols.parentSymbol(for: ctor) == superclassSymbol,
+                          let signature = symbols.functionSignature(for: ctor)
+                    else { return nil }
+                    return (ctor, signature)
                 }
-                let applicable = candidates.filter { ctor in
-                    guard let signature = symbols.functionSignature(for: ctor) else { return false }
-                    if signature.parameterTypes.isEmpty { return true }
-                    return signature.parameterTypes.indices.allSatisfy {
-                        signature.valueParameterHasDefaultValues.indices.contains($0)
-                            && signature.valueParameterHasDefaultValues[$0]
-                    }
-                }
-                superCtor = applicable.min { lhs, rhs in
-                    let l = symbols.functionSignature(for: lhs)?.parameterTypes.count ?? .max
-                    let r = symbols.functionSignature(for: rhs)?.parameterTypes.count ?? .max
-                    return l < r
-                }
+            } ?? []
+            let signatures = candidates.map {
+                (arity: $0.signature.parameterTypes.count,
+                 defaultFlags: $0.signature.valueParameterHasDefaultValues)
             }
-            if superCtor == nil, symbols.symbol(superclassSymbol)?.kind != .enumClass {
+            let isEnum = superclassInfo?.kind == .enumClass
+            let plan = LeanParser.noArgSuperConstructor(candidates: signatures, isEnum: isEnum)
+                ?? legacySuperConstructorPlan(candidates: signatures, isEnum: isEnum)
+            switch plan {
+            case let .delegate(index):
+                superCtor = candidates[index].id
+            case .implicitEnumSuper:
+                break
+            case .missingSuper:
                 context.diagnostics.error(
                     "KSWIFTK-SEMA-0483",
                     "zero-argument constructor was not found in the superclass.",
@@ -223,5 +225,18 @@ struct NoArgPlugin: CompilerPlugin {
         context.sema.pluginGeneratedConstructors[ctorSymbol] = PluginGeneratedConstructorInfo(
             runsInitializers: runsInitializers
         )
+    }
+
+    private func legacySuperConstructorPlan(
+        candidates: [(arity: Int, defaultFlags: [Bool])],
+        isEnum: Bool
+    ) -> NoArgSuperConstructorPlan {
+        let selected = candidates.indices.filter { index in
+            let candidate = candidates[index]
+            return candidate.arity <= candidate.defaultFlags.count
+                && candidate.defaultFlags.prefix(candidate.arity).allSatisfy { $0 }
+        }.min { candidates[$0].arity < candidates[$1].arity }
+        if let selected { return .delegate(selected) }
+        return isEnum ? .implicitEnumSuper : .missingSuper
     }
 }

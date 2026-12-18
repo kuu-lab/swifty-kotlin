@@ -322,6 +322,24 @@ struct UnitCoercionGenericCallInferenceTests {
     }
 
     @Test
+    func discardedCallDoesNotInventReifiedTypeArgument() throws {
+        let ctx = try semaContext(from: """
+        inline fun <reified R : Any> R?.materialize(): R? = this
+        inline fun <reified R : Any> String.unrelatedResult(): R? = null
+        fun accept(block: () -> Unit) {}
+        fun probe(value: String) {
+            value.unrelatedResult()
+            accept { value.unrelatedResult() }
+            value.unrelatedResult<Int>()
+            val contextual: Int? = value.unrelatedResult()
+            value.materialize()
+        }
+        """, expecting: [.error("KSWIFTK-SEMA-INFER", count: 2)], includeStdlib: false)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.map(\.code) == ["KSWIFTK-SEMA-INFER", "KSWIFTK-SEMA-INFER"])
+    }
+
+    @Test
     func explicitAndFixedReturnCallsRemainAccepted() throws {
         let source = """
         fun <K> materialize(): K = "str" as K
@@ -448,7 +466,7 @@ struct ContravariantContinuationConstraintTests {
             let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
             let context = makeCompilationContext(inputs: paths, includeStdlib: true, stdlibLibraryPath: library)
             try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
             let sema = try #require(context.sema)
             let callable = try #require(context.symbol("kotlinx.coroutines.intrinsics.startCoroutineCancellable"))
@@ -475,7 +493,7 @@ struct ContravariantContinuationConstraintTests {
             let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
             let context = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.count == 2, "\(errors.map { "\($0.code): \($0.message)" })")
             #expect(errors.allSatisfy { $0.code == "KSWIFTK-TYPE-0001" })
         }
@@ -504,7 +522,7 @@ struct ContravariantContinuationConstraintTests {
             let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
             let context = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
         }
     }
@@ -533,7 +551,7 @@ struct ContravariantContinuationConstraintTests {
             let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
             let context = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.count == 4, "\(errors.map { "\($0.code): \($0.message)" })")
             #expect(errors.allSatisfy { $0.code == "KSWIFTK-TYPE-0001" })
         }

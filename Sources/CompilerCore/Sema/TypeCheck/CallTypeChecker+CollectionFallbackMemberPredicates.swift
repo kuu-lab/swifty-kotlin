@@ -123,7 +123,7 @@ extension CallTypeChecker {
             return isListReceiver
         }
         if collectionSpecificMembers.contains(memberName) {
-            return isListReceiver || isSetReceiver || isSequenceReceiver
+            return isSequenceReceiver || (memberName == knownNames.singleOrNull && (isListReceiver || isSetReceiver))
         }
         if memberName == knownNames.getOrElse {
             return isListReceiver || isMapReceiver
@@ -245,7 +245,7 @@ extension CallTypeChecker {
             return false
         }
         switch memberName {
-        case knownNames.size, knownNames.isEmpty, knownNames.iterator, knownNames.asSequence,
+        case knownNames.iterator, knownNames.asSequence,
              knownNames.asIterable,
              knownNames.toList, knownNames.toTypedArray, knownNames.reversed,
             knownNames.asReversed, knownNames.sorted,

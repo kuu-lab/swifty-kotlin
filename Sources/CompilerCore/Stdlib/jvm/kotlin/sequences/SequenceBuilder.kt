@@ -65,7 +65,9 @@ private class BuilderIterator<T>(private val block: suspend SequenceScope<T>.() 
         return value
     }
 }
+@kotlin.experimental.ExperimentalTypeInference
 fun <T> sequence(block: suspend SequenceScope<T>.() -> Unit): Sequence<T> = object: Sequence<T> {
     override fun iterator(): Iterator<T> = BuilderIterator(block)
 }
+@kotlin.experimental.ExperimentalTypeInference
 fun <T> iterator(block: suspend SequenceScope<T>.() -> Unit): Iterator<T> = BuilderIterator(block)

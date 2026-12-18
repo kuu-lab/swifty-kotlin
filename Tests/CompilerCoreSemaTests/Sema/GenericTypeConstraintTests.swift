@@ -115,7 +115,7 @@ struct GenericGetterNullableTraversalTests {
         }
         """)
         try? runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == expected || $0.message.contains(expected) }, "\(errors)")
         #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0040" }, "\(errors)")
     }
@@ -135,7 +135,7 @@ struct GenericGetterNullableTraversalTests {
         }
         """)
         try? runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         let errorLines = Set(errors.compactMap { diagnostic in
             diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
         })

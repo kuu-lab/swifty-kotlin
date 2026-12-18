@@ -5,9 +5,8 @@ final class KIRNominalDispatchCache {
     private var vtableAccessorImplementationsByNominal: [SymbolID: [(slot: Int, dispatchAccessor: SymbolID, implementation: SymbolID)]] = [:]
     private var transitiveInterfaceSupertypesByNominal: [SymbolID: [SymbolID]] = [:]
     private var itableImplementationsByNominal: [SymbolID: [SymbolID: SymbolID]] = [:]
-    private var interfacePropertyGetterSlotsByInterface: [SymbolID: [KIRInterfacePropertyGetterSlot]] = [:]
+    private var interfacePropertyLayouts: [SymbolID: KIRInterfacePropertyLayout] = [:]
     private var interfacePropertyGetterSlotByPropertyByInterface: [SymbolID: [SymbolID: Int]] = [:]
-    private var interfacePropertySetterSlotsByInterface: [SymbolID: [KIRInterfacePropertySetterSlot]] = [:]
     private var interfacePropertySetterSlotByPropertyByInterface: [SymbolID: [SymbolID: Int]] = [:]
 
     func vtableImplementations(
@@ -66,21 +65,25 @@ final class KIRNominalDispatchCache {
         return resolved
     }
 
+    private func interfacePropertyLayout(
+        for interfaceSymbol: SymbolID,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> KIRInterfacePropertyLayout {
+        if let cached = interfacePropertyLayouts[interfaceSymbol] {
+            return cached
+        }
+        let layout = kirInterfacePropertyLayout(interfaceSymbol: interfaceSymbol, sema: sema, interner: interner)
+        interfacePropertyLayouts[interfaceSymbol] = layout
+        return layout
+    }
+
     func interfacePropertyGetterSlots(
         for interfaceSymbol: SymbolID,
         sema: SemaModule,
         interner: StringInterner
     ) -> [KIRInterfacePropertyGetterSlot] {
-        if let cached = interfacePropertyGetterSlotsByInterface[interfaceSymbol] {
-            return cached
-        }
-        let computed = kirInterfacePropertyGetterSlots(
-            interfaceSymbol: interfaceSymbol,
-            sema: sema,
-            interner: interner
-        )
-        interfacePropertyGetterSlotsByInterface[interfaceSymbol] = computed
-        return computed
+        interfacePropertyLayout(for: interfaceSymbol, sema: sema, interner: interner).getters
     }
 
     func interfacePropertyGetterSlot(
@@ -107,17 +110,7 @@ final class KIRNominalDispatchCache {
         sema: SemaModule,
         interner: StringInterner
     ) -> [KIRInterfacePropertySetterSlot] {
-        if let cached = interfacePropertySetterSlotsByInterface[interfaceSymbol] {
-            return cached
-        }
-        let getterSlots = interfacePropertyGetterSlots(
-            for: interfaceSymbol,
-            sema: sema,
-            interner: interner
-        )
-        let computed = kirInterfacePropertySetterSlots(from: getterSlots, sema: sema)
-        interfacePropertySetterSlotsByInterface[interfaceSymbol] = computed
-        return computed
+        interfacePropertyLayout(for: interfaceSymbol, sema: sema, interner: interner).setters
     }
 
     func interfacePropertySetterSlot(

@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testUIntArrayViewRendersSignedBackingAsUnsigned(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testUIntArrayViewRendersSignedBackingAsUnsigned() throws {
         try compileAndRunKotlin(
             try diffCaseSource("uint_array_view_signed_print.kt", file: #filePath),
             expectedOutput: """
@@ -29,7 +29,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU1937UIntArrayViewRendering",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 

@@ -17,7 +17,8 @@ extension BundledStdlibExecutionTests {
             3
             1;2.3;4
 
-            """
+            """,
+            allowDefaultStdlibLibrary: false
         )
     }
 }

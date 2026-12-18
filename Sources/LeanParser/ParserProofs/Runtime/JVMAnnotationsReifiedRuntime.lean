@@ -1,6 +1,6 @@
 import ParserProofs.JVMAnnotationsReified
 import Init.Data.SInt.Basic
-import ParserProofs.JVMReified
+import ParserProofs.JVMConstantToReified
 
 set_option warningAsError true
 

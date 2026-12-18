@@ -30,7 +30,7 @@ enum DiffLoadedLibraries {
             _dyld_get_image_name(index).map { String(cString: $0) }
         }
         #elseif os(Linux)
-        guard let maps = try? String(contentsOfFile: "/proc/self/maps", encoding: .utf8) else { return nil }
+        guard let maps = readToEndOfFile("/proc/self/maps") else { return nil }
         paths = linuxMappedPaths(maps)
         #else
         return nil
@@ -61,12 +61,29 @@ enum DiffLoadedLibraries {
         path.hasPrefix("/System/") || path.hasPrefix("/usr/lib/") || path.hasPrefix("/lib/") || path.hasPrefix("/lib64/")
     }
 
-    static func linuxMappedPaths(_ maps: String) -> [String] {
-        maps.split(separator: "\n").compactMap { line in
-            let fields = line.split(maxSplits: 5, whereSeparator: { $0 == " " || $0 == "\t" })
-            guard fields.count == 6, fields[1].contains("x"), fields[5].hasPrefix("/") else { return nil }
-            return String(fields[5])
+    #if os(Linux)
+    // procfs reports size 0 and returns short reads, and Foundation in Swift 6.3 stops at the first short read.
+    private static func readToEndOfFile(_ path: String) -> String? {
+        let descriptor = open(path, O_RDONLY | O_CLOEXEC)
+        guard descriptor >= 0 else { return nil }
+        defer { close(descriptor) }
+        var bytes: [UInt8] = []
+        var chunk = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            let count = chunk.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, $0.count) }
+            if count == 0 { break }
+            if count < 0 {
+                if errno == EINTR { continue }
+                return nil
+            }
+            bytes.append(contentsOf: chunk[0 ..< count])
         }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+    #endif
+
+    static func linuxMappedPaths(_ maps: String) -> [String] {
+        requireLeanResult(linuxMappedPathsWithLean(maps))
     }
 }
 
@@ -288,70 +305,5 @@ extension NativeEmitter {
             hasValidResolvedSymbol: hasValidResolvedSymbol
         ))
         return alias == .none ? nil : alias.runtimeName
-    }
-}
-
-public final class StdlibBuildTiming {
-    private let path: String
-    private let identifier: String
-    private let kind: String
-    private let startUptime: TimeInterval
-
-    private init(path: String, kind: String) {
-        self.path = path
-        self.kind = kind
-        identifier = UUID().uuidString
-        startUptime = ProcessInfo.processInfo.systemUptime
-    }
-
-    public static func start(kind: String) -> StdlibBuildTiming? {
-        start(kind: kind, path: ProcessInfo.processInfo.environment["KSWIFTK_STDLIB_TIMINGS"])
-    }
-
-    static func start(kind: String, path: String?) -> StdlibBuildTiming? {
-        guard let path, !path.isEmpty else { return nil }
-        let timing = StdlibBuildTiming(path: path, kind: kind)
-        timing.append(event: "start", success: nil)
-        return timing
-    }
-
-    public func finish(success: Bool) {
-        append(event: "end", success: success)
-    }
-
-    private func append(event: String, success: Bool?) {
-        var record: [String: Any] = [
-            "version": 1,
-            "id": identifier,
-            "kind": kind,
-            "event": event,
-            "pid": Int(getpid()),
-            "timestamp": Date().timeIntervalSince1970,
-        ]
-        if let success {
-            record["success"] = success
-            record["elapsed_seconds"] = max(0, ProcessInfo.processInfo.systemUptime - startUptime)
-        }
-        guard var data = try? JSONSerialization.data(withJSONObject: record, options: [.sortedKeys]) else {
-            return
-        }
-        data.append(0x0A)
-        let fd = path.withCString { open($0, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0o600) }
-        guard fd >= 0 else { return }
-        defer { close(fd) }
-        var status = stat()
-        guard fstat(fd, &status) == 0, status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return }
-        guard flock(fd, LOCK_EX) == 0 else { return }
-        defer { _ = flock(fd, LOCK_UN) }
-        data.withUnsafeBytes { bytes in
-            guard let base = bytes.baseAddress else { return }
-            var offset = 0
-            while offset < bytes.count {
-                let count = write(fd, base.advanced(by: offset), bytes.count - offset)
-                if count < 0, errno == EINTR { continue }
-                guard count > 0 else { break }
-                offset += count
-            }
-        }
     }
 }

@@ -1,5 +1,5 @@
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
@@ -50,44 +50,6 @@ struct SuspendCancellableCoroutineInferenceTests {
             #expect(sema.bindings.callBinding(for: call)?.substitutedTypeArguments == [sema.types.unitType])
         }
     }
-}
-
-@Suite("Suspend conversion planner")
-struct SuspendConversionPlannerTests {
-    @Test("Already-suspend sources and non-suspend targets are rejected")
-    func structuralProperties() {
-        #expect(LeanSuspendConversionPlanner.decide(
-            targetIsSuspendFunction: true, sourceKind: .functionType,
-            sourceIsSuspend: true, sourceNonNull: true
-        ) == .reject)
-        #expect(LeanSuspendConversionPlanner.decide(
-            targetIsSuspendFunction: false, sourceKind: .functionType,
-            sourceIsSuspend: false, sourceNonNull: true
-        ) == .reject)
-        #expect(LeanSuspendConversionPlanner.decide(
-            targetIsSuspendFunction: true, sourceKind: .classInheritedOnly,
-            sourceIsSuspend: false, sourceNonNull: true
-        ) == .useInherited)
-    }
-    @Test("Missing generated binding disables only this feature")
-    func missingSymbolResolution() {
-        var resolutions = 0
-        let scalar = SuspendConversionScalar { _ in
-            resolutions += 1
-            return nil
-        }
-        #expect(scalar == nil)
-        #expect(resolutions == 1)
-        #expect(SuspendConversionScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
-    }
-
-    @Test("Generated scalar binding resolves directly")
-    func directGeneratedBinding() {
-        let scalar = SuspendConversionScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(scalar != nil)
-        #expect(scalar?.call(SuspendConversionInput(targetIsSuspendFunction: 1, kind: 2, isSuspend: 0, nonNull: 0))?.tag == 2)
-    }
-
 }
 
 @Suite
@@ -257,7 +219,7 @@ struct SuspendExtensionCallableReferenceTests {
         @OptIn(ExperimentalCoroutinesApi::class)
         fun main() { \(body) }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
 
@@ -273,7 +235,7 @@ struct SuspendExtensionCallableReferenceTests {
         fun consume(body: suspend Scope.() -> Unit) {}
         fun main() { \(body) }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
 
@@ -289,7 +251,7 @@ struct SuspendExtensionCallableReferenceTests {
         \(other)
         fun main() { consume(body = Scope::body) }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
 
@@ -329,7 +291,7 @@ struct SuspendFunction0IntrinsicSourceTests {
         fun <T> start(function: suspend () -> T, completion: Continuation<T>): Any? =
             function.startCoroutineUninterceptedOrReturn(completion)
         """, includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
 
         let symbols = try #require(ctx.sema?.symbols)
         let prefix = ["kotlin", "coroutines", "intrinsics"].map(ctx.interner.intern)
@@ -489,7 +451,7 @@ struct SuspendFunctionReceiverBuilderAliasTests {
             """,
         ]
         let ctx = try semaContext(from: sources, includeStdlib: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
 
         let sema = try #require(ctx.sema)

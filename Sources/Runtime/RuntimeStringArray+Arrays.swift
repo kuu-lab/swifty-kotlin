@@ -42,17 +42,24 @@ public func kk_array_get(_ arrayRaw: Int, _ index: Int, _ outThrown: UnsafeMutab
 @_cdecl("kk_array_get_inbounds")
 public func kk_array_get_inbounds(_ arrayRaw: Int, _ index: Int) -> Int {
     guard let array = runtimeArrayBox(from: arrayRaw),
-          index >= 0, index < array.count
+          let value = array.legacyRawValueIfInBounds(index)
     else {
         runtimeStructuredPanic("kk_array_get_inbounds precondition failed")
     }
-    return array[index]
+    return value
 }
 
 @_cdecl("kk_array_set")
 public func kk_array_set(_ arrayRaw: Int, _ index: Int, _ value: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeThrowingBridge(outThrown) {
-        guard let array = runtimeArrayBox(from: arrayRaw) else {
+    // A value outside the pointer bounds is never a boxed object, so the
+    // ArrayStoreException check below cannot apply to an untracked store.
+    let resolved = runtimeArrayBox(from: arrayRaw)
+    if let resolved, case .stored = resolved.storePrimitiveIfUntracked(value, at: index) {
+        outThrown?.pointee = 0
+        return value
+    }
+    return runtimeThrowingBridge(outThrown) {
+        guard let array = resolved else {
             throw RuntimeThrownHandle(runtimeAllocateThrowable(message: "Array reference is null."))
         }
         guard index >= 0, index < array.count else {
@@ -93,11 +100,11 @@ public func kk_array_set_typed(
     else {
         return 0
     }
-    array.setValue(
-        value,
-        at: index,
-        anyFallbackTag: Int32(truncatingIfNeeded: anyFallbackTag)
-    )
+    let tag = Int32(truncatingIfNeeded: anyFallbackTag)
+    if case .stored = array.storePrimitiveIfUntracked(value, at: index, anyFallbackTag: tag) {
+        return value
+    }
+    array.setValue(value, at: index, anyFallbackTag: tag)
     return value
 }
 

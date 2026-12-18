@@ -31,7 +31,7 @@ let compilerCoreSwiftSettings: [SwiftSetting] = {
 let allTestTargets: [Target] = [
     .testTarget(
         name: "CompilerCoreTests",
-        dependencies: ["CompilerCore", "CompilerTestSupport", "GoldenHarnessSupport", "GoldenHarnessWorker", "TestStdlibCache"],
+        dependencies: ["CompilerCore", "CompilerTestSupport", "GoldenHarnessSupport", "TestStdlibCache"],
         path: "Tests/CompilerCoreTests",
         exclude: [
             "GoldenCases",
@@ -122,14 +122,6 @@ let package = Package(
         )
     ],
     targets: [
-        .plugin(name: "VerifyLeanParser", capability: .buildTool()),
-        // Register the Lean tree in SwiftPM's package structure so renames invalidate cached plugin inputs.
-        .target(
-            name: "LeanParserSourceInputs",
-            path: "Sources/LeanParser",
-            exclude: ["Bridge.c", "Bridge", "BridgeSupport.h", "lakefile.toml", "lake-manifest.json", "lean-toolchain"],
-            resources: [.copy("ParserProofs")]
-        ),
         .target(
             name: "RuntimeABI"
         ),
@@ -158,8 +150,7 @@ let package = Package(
                 .copy("LeanParserResources"),
                 .copy("Plugins/JvmPluginHost.java"),
             ],
-            swiftSettings: compilerCoreSwiftSettings,
-            plugins: [.plugin(name: "VerifyLeanParser")]
+            swiftSettings: compilerCoreSwiftSettings
         ),
         .target(
             name: "CompilerBackend",
@@ -202,11 +193,6 @@ let package = Package(
         .executableTarget(
             name: "KSwiftLSPCLI",
             dependencies: ["LSPServer", "CompilerCore", "CompilerBackend"]
-        ),
-        .executableTarget(
-            name: "GoldenHarnessWorker",
-            dependencies: ["GoldenHarnessSupport"],
-            path: "Sources/GoldenHarnessWorker"
         ),
         .target(
             name: "Runtime",

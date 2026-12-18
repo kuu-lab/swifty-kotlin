@@ -142,42 +142,12 @@ struct CharacterLiteralRecoveryTests {
         Diagnostic(severity: .error, code: problem.code, message: problem.message, primaryRange: range(offsets), secondaryRanges: [])
     }
 
-    @Test
-    func scansOffsetsInBorrowedDataSlice() throws {
-        let source = Data("zz'abc'x".utf8).dropFirst(2)
-        let outcome = try #require(LeanParser.scanCharacterLiteral(source, at: 0))
-        #expect(outcome.tokenEnd == 5)
-        #expect(outcome.cursor == 5)
-        #expect(outcome.diagnostics.count == 1)
-        #expect(outcome.diagnostics.first?.problem == .surplus)
-        #expect(outcome.diagnostics.first?.start == 0)
-        #expect(outcome.diagnostics.first?.end == 3)
-    }
-
     private func range(_ offsets: Range<Int>) -> SourceRange {
         let file = FileID(rawValue: 0)
         return SourceRange(
             start: SourceLocation(file: file, offset: offsets.lowerBound),
             end: SourceLocation(file: file, offset: offsets.upperBound)
         )
-    }
-}
-
-@Suite("Integer literal generated scan")
-struct IntegerLiteralGeneratedTests {
-    @Test("Generated scan resolves directly through the typed dispatch")
-    func directGeneratedScan() {
-        // "123" as int -> outcome 0, bits 123
-        let oneTwoThree: [UInt8] = [0x31, 0x32, 0x33]
-        let result = LeanParser.runScan(IntegerLiteralInput(bytes: oneTwoThree, kind: 0))
-        #expect(result != nil)
-        #expect(result?.outcome == 0)
-        #expect(result?.bits == 123)
-        // oversized magnitude -> invalidMagnitude or overflow outcome (not success)
-        let hugeBytes: [UInt8] = Array("99999999999999999999999".utf8)
-        let huge = LeanParser.runScan(IntegerLiteralInput(bytes: hugeBytes, kind: 0))
-        #expect(huge != nil)
-        #expect(huge?.outcome == 4 || huge?.outcome == 5)
     }
 }
 
@@ -295,28 +265,6 @@ struct NumericLiteralScanTests {
         #expect(tokens[0].range == range(0 ..< 1))
     }
 
-    @Test
-    func leanBridgeScansLongLiteralFromByteOffset() throws {
-        let digits = String(repeating: "9", count: 4096)
-        let source = "1 " + digits + "L +"
-        let start = 2
-        let scan = try #require(LeanParser.scanNumericLiteral(Data(source.utf8), start: start, cursor: start))
-
-        #expect(scan.endPos == start + digits.utf8.count + 1)
-        #expect(scan.kind == 1)
-        #expect(scan.diags.isEmpty)
-    }
-
-    @Test
-    func leanBridgeReportsDiagnosticsInOrder() throws {
-        let scan = try #require(LeanParser.scanNumericLiteral(Data("42ul".utf8), start: 0, cursor: 0))
-
-        #expect(scan.endPos == 4)
-        #expect(scan.kind == 2)
-        #expect(scan.diags.count == 1)
-        #expect(scan.diags.first?.variant == 3)
-    }
-
     private func range(_ offsets: Range<Int>) -> SourceRange {
         let file = FileID(rawValue: 0)
         return SourceRange(
@@ -389,11 +337,6 @@ struct RawStringQuoteRunTests {
         let result = lex("\"\"\"")
         #expect(result.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0002"])
         #expect(result.tokens.map(\.kind) == [.rawStringQuote, .eof])
-    }
-
-    @Test(arguments: [0, 1, 2, 3, 4, 8, Int.max])
-    func leanBridgeReturnsBodyLength(quoteCount: Int) {
-        #expect(LeanParser.rawStringQuoteBodyLength(quoteCount) == (quoteCount < 3 ? quoteCount : quoteCount - 3))
     }
 
     @Test(arguments: ["", "$$", "$$$"], [0, 1, 2, 3, 4, 8])
@@ -596,24 +539,4 @@ struct StringBodyScanLeanTests {
         ])
     }
 
-    @Test
-    func longStringTemplateScanResumesPastLongName() throws {
-        let text = String(repeating: "a", count: 70_000)
-        let name = "π" + text
-        let body = text + "$" + name + "$`b c`\""
-        let bytes = Data(body.utf8)
-        let first = try #require(LeanParser.stringBodyScan(in: bytes, at: 0))
-        #expect(first.map(\.type) == [0, 6])
-        #expect(first.last?.start == text.utf8.count)
-        #expect(first.last?.end == text.utf8.count + 1 + name.utf8.count)
-
-        let (tokens, diagnostics) = lex("\"" + body)
-        #expect(tokens.map(\.kind) == [
-            .stringQuote, .stringSegment(interner.intern(text)),
-            .templateSimpleNameStart, .identifier(interner.intern(name)),
-            .templateSimpleNameStart, .backtickedIdentifier(interner.intern("b c")),
-            .stringQuote, .eof,
-        ])
-        #expect(diagnostics.diagnostics.isEmpty)
-    }
 }

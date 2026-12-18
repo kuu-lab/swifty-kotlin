@@ -123,9 +123,6 @@ extension CallTypeChecker {
             request.sema.types.makeNonNullable(receiverType),
             sema: request.sema
         )
-        let isIterableIndexReceiver = !isSequenceReceiver
-            && !receiverClassifier.isCollectionLikeType(receiverType)
-            && receiverClassifier.isNominalIterableType(receiverType)
         let isRangeReceiver = MemberRuntimeDispatch.rangeReceiverKind(
             receiverExpr: request.receiverID,
             receiverType: receiverType,
@@ -280,7 +277,7 @@ extension CallTypeChecker {
         {
             return nil
         }
-        if ["indexOf", "lastIndexOf", "subList"].contains(calleeStr),
+        if calleeStr == "subList",
            let listOwner = request.sema.symbols.lookupNominal(fqName: request.knownNames.kotlinCollectionsListFQName),
            driver.helpers.allNominalSymbols(of: receiverType, types: request.sema.types, symbols: request.sema.symbols).contains(where: {
                request.sema.types.isNominalSubtypeSymbol($0, of: listOwner)
@@ -288,7 +285,6 @@ extension CallTypeChecker {
         {
             return nil
         }
-        let isIterableIndexFamilyHOF = ["indexOf", "indexOfFirst", "indexOfLast"].contains(calleeStr)
         if request.knownNames.iterableMaxFamilyNames.contains(request.calleeName),
            (isCollectionReceiver || isIterableReceiver),
            !isSequenceReceiver,
@@ -307,7 +303,6 @@ extension CallTypeChecker {
         let isCollectionHOF = (isActiveCollectionHOFName || isIterableFilterFamilyHOF)
             && (isCollectionReceiver
                 || isSequenceReceiver
-                || (isIterableIndexFamilyHOF && isIterableIndexReceiver)
                 || (isIterableFilterFamilyHOF && isIterableReceiver)
                 || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference)
                 || (calleeStr == "none" && isIterableReceiver)
@@ -354,10 +349,8 @@ extension CallTypeChecker {
             isSequenceReceiver: isSequenceReceiver,
             isSetReceiver: isSetReceiver,
             isEnumEntriesReceiver: isEnumEntriesReceiver,
-            isIterableIndexReceiver: isIterableIndexReceiver,
             isRangeReceiver: isRangeReceiver,
             calleeStr: calleeStr,
-            isIterableIndexFamilyHOF: isIterableIndexFamilyHOF,
             isIterableFilterFamilyHOF: isIterableFilterFamilyHOF,
             isCollectionHOF: isCollectionHOF,
             isSourceBackedGenericOnEach: isSourceBackedGenericOnEach,
@@ -428,6 +421,19 @@ extension CallTypeChecker {
                 name: request.calleeName
             )
         } ?? false
+        if isFlowReceiver, hasBundledFlowDeclaration,
+           let ownerFQName = flowOwnerFQNameForPriorityCheck,
+           hasSourceFlowTransformResult(
+               name: request.calleeName,
+               ownerFQName: ownerFQName,
+               sema: request.sema
+           )
+        {
+            // The source signature, not the lambda's syntax, determines the
+            // result type. Let ordinary resolution infer it even for a
+            // callable reference or an already-typed suspend function value.
+            return nil
+        }
         if isFlowReceiver,
            hasBundledFlowDeclaration,
            !["buffer", "transform", "takeWhile", "dropWhile", "catch", "retry", "retryWhen"].contains(request.interner.resolve(request.calleeName)),
@@ -614,3 +620,31 @@ extension CallTypeChecker {
     }
 }
 // swiftlint:enable cyclomatic_complexity file_length function_body_length
+
+extension CallTypeChecker {
+    private func hasSourceFlowTransformResult(
+        name: InternedString,
+        ownerFQName: [InternedString],
+        sema: SemaModule
+    ) -> Bool {
+        let types = sema.types
+        return sema.symbols.lookupAll(fqName: Array(ownerFQName.dropLast()) + [name]).contains { candidate in
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  let receiver = signature.receiverType,
+                  case let .classType(receiverClass) = types.kind(of: receiver),
+                  case let .classType(resultClass) = types.kind(of: signature.returnType),
+                  sema.symbols.symbol(receiverClass.classSymbol)?.fqName == ownerFQName,
+                  resultClass.classSymbol == receiverClass.classSymbol
+            else { return false }
+            return signature.typeParameterSymbols.contains { parameter in
+                !types.typeContainsTypeParam(receiver, symbol: parameter)
+                    && types.typeContainsTypeParam(signature.returnType, symbol: parameter)
+                    && signature.parameterTypes.contains { type in
+                        guard case let .functionType(callback) = types.kind(of: type) else { return false }
+                        return types.typeContainsTypeParam(callback.returnType, symbol: parameter)
+                    }
+            }
+        }
+    }
+}

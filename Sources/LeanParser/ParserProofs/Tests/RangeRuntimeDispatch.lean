@@ -1,4 +1,4 @@
-import ParserProofs.RangeRuntimeDispatch
+import ParserProofs.RangeMemberToRuntime
 
 namespace ParserProofs.Tests.RangeRuntimeDispatch
 

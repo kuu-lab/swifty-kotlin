@@ -185,7 +185,7 @@ struct OptInFirstDiagnosticLeanMigrationTests {
         """
         let ctx = makeNoStdlibContext(source)
         try runSema(ctx)
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-OPT-IN")
         #expect(diagnostics.count == 3, "\(ctx.diagnostics.diagnostics)")
         #expect(diagnostics.map(\.severity) == [.warning, .error, .error], "\(diagnostics)")
         #expect(diagnostics[0].message.contains("WarningMarker"))
@@ -212,7 +212,7 @@ struct OptInFirstDiagnosticLeanMigrationTests {
         """
         let ctx = makeNoStdlibContext(source)
         try runSema(ctx)
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-OPT-IN")
         #expect(diagnostics.count == 1, "\(ctx.diagnostics.diagnostics)")
         #expect(diagnostics.first?.severity == .error)
     }

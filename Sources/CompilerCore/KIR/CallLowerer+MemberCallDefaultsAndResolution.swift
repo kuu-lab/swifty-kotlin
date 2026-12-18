@@ -1,41 +1,24 @@
 // swiftlint:disable file_length
 
 extension CallLowerer {
-    /// Safe-call collection fallback can lose the declaration's default-value
-    /// metadata, so the generic argument normalizer may leave raw null
-    /// sentinels in the call. Recover the omitted parameters from the source
-    /// labels before emitting the source-backed call.
     func joinToStringDefaultMask(
         sourceArguments: [CallArgument],
         interner: StringInterner
     ) -> Int64 {
-        let parameterNames = ["separator", "prefix", "postfix", "limit", "truncated"]
-        var suppliedParameters = Set<Int>()
-        var nextPositionalParameter = 0
-
-        for argument in sourceArguments {
-            if let label = argument.label,
-               let parameterIndex = parameterNames.firstIndex(of: interner.resolve(label))
-            {
-                suppliedParameters.insert(parameterIndex)
-                continue
-            }
-
-            while suppliedParameters.contains(nextPositionalParameter) {
-                nextPositionalParameter += 1
-            }
-            guard nextPositionalParameter < parameterNames.count else {
-                continue
-            }
-            suppliedParameters.insert(nextPositionalParameter)
-            nextPositionalParameter += 1
+        let input = JoinToStringDefaultMaskInput(
+            argumentLabels: sourceArguments.map { argument in
+                argument.label.map { UInt64(UInt32(bitPattern: $0.rawValue)) } ?? .max
+            },
+            separatorLabel: UInt64(interner.intern("separator").rawValue),
+            prefixLabel: UInt64(interner.intern("prefix").rawValue),
+            postfixLabel: UInt64(interner.intern("postfix").rawValue),
+            limitLabel: UInt64(interner.intern("limit").rawValue),
+            truncatedLabel: UInt64(interner.intern("truncated").rawValue)
+        )
+        guard let result = LeanParser.runScan(input) else {
+            preconditionFailure("Invalid Lean joinToString default mask result")
         }
-
-        var defaultMask: Int64 = 0
-        for parameterIndex in parameterNames.indices where !suppliedParameters.contains(parameterIndex) {
-            defaultMask |= Int64(1) << parameterIndex
-        }
-        return defaultMask
+        return Int64(result.mask)
     }
 
     func materializeJoinToStringDefaultArguments(
@@ -331,6 +314,23 @@ extension CallLowerer {
         )
     }
 
+    private func usesLegacyRangeStepBridge(
+        chosenCallee: SymbolID?,
+        sema: SemaModule,
+        knownNames: KnownCompilerNames
+    ) -> Bool {
+        guard let chosenCallee,
+              sema.symbols.isSourceBackedSymbol(chosenCallee),
+              !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+        else { return true }
+
+        guard sema.symbols.symbol(chosenCallee)?.fqName == knownNames.kotlinRangesPackageFQName + [knownNames.step],
+              let signature = sema.symbols.functionSignature(for: chosenCallee),
+              signature.parameterTypes.count == 1
+        else { return false }
+        return signature.parameterTypes[0] == sema.types.intType || signature.parameterTypes[0] == sema.types.longType
+    }
+
     func loweredMemberCalleeName(
         chosenCallee: SymbolID?,
         fallback: InternedString,
@@ -380,15 +380,24 @@ extension CallLowerer {
         if let rangeDispatchKey,
            fallbackName == "step",
            callArgumentCount <= 1,
+           callArgumentCount == 0 || usesLegacyRangeStepBridge(chosenCallee: chosenCallee, sema: sema, knownNames: knownNames),
            let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey)
         {
             return interner.intern(runtimeLinkName)
         }
 
+        let hasSelectedSourceRangeExtremum: Bool
+        if let chosenCallee, fallbackName == "firstOrNull" || fallbackName == "lastOrNull" {
+            hasSelectedSourceRangeExtremum = sema.symbols.isSourceBackedSymbol(chosenCallee)
+                && !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+        } else {
+            hasSelectedSourceRangeExtremum = false
+        }
         if let rangeDispatchKey,
            !hasHOFLambdaArg,
-           let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey),
-           ["random", "firstOrNull", "lastOrNull", "randomOrNull"].contains(fallbackName)
+           !hasSelectedSourceRangeExtremum,
+           ["random", "firstOrNull", "lastOrNull", "randomOrNull"].contains(fallbackName),
+           let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey)
         {
             return interner.intern(runtimeLinkName)
         }
@@ -507,6 +516,15 @@ extension CallLowerer {
                    )
                 {
                     return collectionSize
+                }
+                if fallbackName == "firstNotNullOfOrNull",
+                   sema.symbols.isSourceBackedSymbol(chosenCallee),
+                   !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+                   let declaredReceiver = sema.symbols.functionSignature(for: chosenCallee)?.receiverType,
+                   isGenericKotlinArrayType(
+                       sema.types.makeNonNullable(declaredReceiver), sema: sema, interner: interner
+                   ) {
+                    return interner.intern(externalLinkName)
                 }
                 if let collectionProperty = unresolvedCollectionMemberCallee(
                     memberName: fallback,
@@ -672,256 +690,88 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> (getterSymbol: SymbolID, kind: KIRDispatchKind)? {
-        guard isBroadcastChannelReceiverType(receiverType, sema: sema, interner: interner)
-        else {
+        // Keep unrelated property reads off the per-call Lean FFI path.
+        guard isBroadcastChannelReceiverType(receiverType, sema: sema, interner: interner) else {
             return nil
         }
+        let receiverSymbol: SymbolID? = {
+            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
+            guard case let .classType(classType) = sema.types.kind(of: nonNullReceiverType) else {
+                return nil
+            }
+            return classType.classSymbol
+        }()
+        let broadcastChannelSymbol = sema.symbols.lookup(
+            fqName: KnownCompilerNames(interner: interner).kotlinxCoroutinesBroadcastChannelFQName
+        )
         let calleeInfo = sema.symbols.symbol(callee)
         let propertySymbol = sema.symbols.accessorOwnerProperty(for: callee)
             ?? (calleeInfo?.kind == .property ? callee : nil)
-        guard let propertySymbol,
-              let ownerSymbol = sema.symbols.parentSymbol(for: propertySymbol),
-              sema.symbols.symbol(ownerSymbol)?.kind == .interface,
-              isChannelRuntimeBridgeName(sema.symbols.externalLinkName(for: propertySymbol))
-                  || isChannelRuntimeBridgeCallee(callee, sema: sema),
-              let methodSlot = kirInterfacePropertyGetterSlot(
-                  interfaceProperty: propertySymbol,
-                  interfaceSymbol: ownerSymbol,
-                  sema: sema,
-                  interner: interner,
-                  cache: driver.ctx.nominalDispatchCache
-              )
-        else {
+        let ownerSymbol = propertySymbol.flatMap { sema.symbols.parentSymbol(for: $0) }
+        let propertyInfo = propertySymbol.flatMap { sema.symbols.symbol($0) }
+        let ownerInfo = ownerSymbol.flatMap { sema.symbols.symbol($0) }
+        let calleeKind: LeanBroadcastChannelPropertyGetterDispatchPlanner.CalleeKind = {
+            guard let propertySymbol else { return .other }
+            if callee == propertySymbol, calleeInfo?.kind == .property {
+                return .property
+            }
+            if let decoded = SyntheticSymbolScheme.decodedPropertyAccessor(callee),
+               decoded.property == propertySymbol
+            {
+                return decoded.kind == .getter ? .getterAccessor : .setterAccessor
+            }
+            if sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol) == callee {
+                return .getterAccessor
+            }
+            if sema.symbols.extensionPropertySetterAccessor(for: propertySymbol) == callee {
+                return .setterAccessor
+            }
+            return .other
+        }()
+        let getterSlot: Int? = {
+            guard let propertySymbol, let ownerSymbol else { return nil }
+            return kirInterfacePropertyGetterSlot(
+                interfaceProperty: propertySymbol,
+                interfaceSymbol: ownerSymbol,
+                sema: sema,
+                interner: interner,
+                cache: driver.ctx.nominalDispatchCache
+            )
+        }()
+        let extensionGetterSymbol = propertySymbol.flatMap {
+            sema.symbols.extensionPropertyGetterAccessor(for: $0)
+        }
+        let syntheticGetterSymbol = propertySymbol.map {
+            SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: $0)
+        } ?? .invalid
+        let interfaceTypeID = ownerSymbol.map {
+            RuntimeTypeCheckToken.stableNominalTypeID(symbol: $0, sema: sema, interner: interner)
+        } ?? 0
+        guard let plan = LeanBroadcastChannelPropertyGetterDispatchPlanner.plan(
+            receiverSymbol: receiverSymbol,
+            broadcastChannelSymbol: broadcastChannelSymbol,
+            ownerKind: ownerInfo?.kind == .interface ? .interface : .other,
+            propertyKind: propertyInfo?.kind == .property ? .property : .other,
+            calleeKind: calleeKind,
+            propertyHasRuntimeChannelBridge: propertySymbol.map {
+                isChannelRuntimeBridgeName(sema.symbols.externalLinkName(for: $0))
+            } ?? false,
+            accessorHasRuntimeChannelBridge: isChannelRuntimeBridgeCallee(callee, sema: sema),
+            getterSlot: getterSlot,
+            extensionGetterSymbol: extensionGetterSymbol,
+            syntheticGetterSymbol: syntheticGetterSymbol,
+            interfaceTypeID: interfaceTypeID
+        ) else {
             return nil
         }
-        let interfaceTypeID = RuntimeTypeCheckToken.stableNominalTypeID(
-            symbol: ownerSymbol, sema: sema, interner: interner
+        return (
+            plan.getterSymbol,
+            .itableDynamic(interfaceTypeID: plan.interfaceTypeID, methodSlot: plan.methodSlot)
         )
-        let getterSymbol = sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol)
-            ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
-        return (getterSymbol, .itableDynamic(interfaceTypeID: interfaceTypeID, methodSlot: methodSlot))
     }
 
     private func isChannelRuntimeBridgeName(_ linkName: String?) -> Bool {
         guard let linkName else { return false }
         return linkName.hasPrefix("kk_channel_") || linkName.hasPrefix("__kk_channel_")
-    }
-
-
-    func closedRangeInterfaceRuntimeName(
-        memberName: String,
-        receiverExpr: ExprID,
-        receiverType: TypeID,
-        chosenCallee: SymbolID?,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> InternedString? {
-        // A source-backed rangeUntil result can retain its nominal
-        // OpenEndRange<Float/Double> type even if the element-type side channel
-        // is absent on the member receiver expression. Only use the nominal
-        // fallback for expressions tracked as runtime ranges: user-defined
-        // OpenEndRange implementations must keep their own member dispatch.
-        let nominalFloatingPointElementType: TypeID? = {
-            guard sema.bindings.isRangeExpr(receiverExpr)
-                || sema.bindings.identifierSymbol(for: receiverExpr).map({
-                    sema.bindings.isRangeSymbol($0)
-                }) == true,
-                case let .classType(classType) = sema.types.kind(
-                    of: sema.types.makeNonNullable(receiverType)
-                ),
-                let symbol = sema.symbols.symbol(classType.classSymbol),
-                symbol.fqName == KnownCompilerNames(interner: interner).kotlinRangesOpenEndRangeFQName
-            else {
-                return nil
-            }
-            switch classType.args.first {
-            case let .invariant(type), let .out(type), let .in(type):
-                return sema.types.makeNonNullable(type)
-            case .star, nil:
-                return nil
-            }
-        }()
-        let floatingPointElementType = sema.bindings.floatingPointRangeElementType(forExpr: receiverExpr)
-            ?? sema.bindings.identifierSymbol(for: receiverExpr).flatMap {
-                sema.bindings.floatingPointRangeElementType(forSymbol: $0)
-            }
-            ?? nominalFloatingPointElementType
-        if let floatingPointElementType,
-           floatingPointElementType == sema.types.floatType || floatingPointElementType == sema.types.doubleType
-        {
-            if memberName == "endExclusive" {
-                if let chosenCallee {
-                    let property = sema.symbols.accessorOwnerProperty(for: chosenCallee)
-                        ?? (sema.symbols.symbol(chosenCallee)?.kind == .property ? chosenCallee : nil)
-                        ?? sema.symbols.parentSymbol(for: chosenCallee).flatMap { parent in
-                            sema.symbols.symbol(parent)?.kind == .property ? parent : nil
-                        }
-                    guard let property,
-                          let owner = sema.symbols.parentSymbol(for: property).flatMap(sema.symbols.symbol),
-                          owner.fqName == KnownCompilerNames(interner: interner).kotlinRangesOpenEndRangeFQName
-                    else { return nil }
-                } else if !sema.bindings.isOpenFloatingPointRangeExpr(receiverExpr),
-                          nominalFloatingPointElementType == nil
-                {
-                    return nil
-                }
-            }
-            let chosenContainsArgumentIsPrimitive: Bool = if let chosenCallee,
-                                                               let signature = sema.symbols.functionSignature(for: chosenCallee),
-                                                               let argumentType = signature.parameterTypes.first
-            {
-                if case .primitive = sema.types.kind(of: argumentType) {
-                    true
-                } else {
-                    false
-                }
-            } else {
-                false
-            }
-            if memberName == "contains",
-               let chosenCallee,
-               let signature = sema.symbols.functionSignature(for: chosenCallee),
-               let argumentType = signature.parameterTypes.first,
-               sema.types.makeNonNullable(argumentType) != floatingPointElementType,
-               chosenContainsArgumentIsPrimitive
-            {
-                // KUU-3228: the resolved cross-type contains keeps the range
-                // ABI on tracked boxes: `floatRangeContains`
-                // (ClosedRange<Float>.contains(Double)) truncates the argument
-                // via `toFloat` in MemberCallEmission, while
-                // `doubleRangeContains` widens Float to Double — mirroring the
-                // stdlib extensions the same call resolves to on the JVM.
-                let nonNullArgumentType = sema.types.makeNonNullable(argumentType)
-                if floatingPointElementType == sema.types.floatType,
-                   nonNullArgumentType == sema.types.doubleType
-                {
-                    return interner.intern("__kk_float_range_contains")
-                }
-                if floatingPointElementType == sema.types.doubleType,
-                   nonNullArgumentType == sema.types.floatType
-                {
-                    return interner.intern("__kk_double_range_contains")
-                }
-                return nil
-            }
-            switch memberName {
-            case "start":
-                return interner.intern(
-                    floatingPointElementType == sema.types.floatType
-                        ? "__kk_float_range_start"
-                        : "__kk_double_range_start"
-                )
-            case "endInclusive", "endExclusive":
-                return interner.intern(
-                    floatingPointElementType == sema.types.floatType
-                        ? "__kk_float_range_endInclusive"
-                        : "__kk_double_range_endInclusive"
-                )
-            case "contains":
-                return interner.intern(
-                    floatingPointElementType == sema.types.floatType
-                        ? "__kk_float_range_contains"
-                        : "__kk_double_range_contains"
-                )
-            case "isEmpty":
-                return interner.intern(
-                    floatingPointElementType == sema.types.floatType
-                        ? "__kk_float_range_isEmpty"
-                        : "__kk_double_range_isEmpty"
-                )
-            case "lessThanOrEquals":
-                return interner.intern(
-                    floatingPointElementType == sema.types.floatType
-                        ? "__kk_float_range_lessThanOrEquals"
-                        : "__kk_double_range_lessThanOrEquals"
-                )
-            default:
-                break
-            }
-        }
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        guard case let .classType(classType) = sema.types.kind(of: nonNullReceiverType),
-              let closedRangeSymbol = sema.symbols.lookup(fqName: [
-                  interner.intern("kotlin"),
-                  interner.intern("ranges"),
-                  interner.intern("ClosedRange"),
-              ]),
-              let liftedArgs = sema.types.liftedNominalSupertypeArgs(
-                  from: classType.classSymbol,
-                  childArgs: classType.args,
-                  to: closedRangeSymbol
-              ),
-              let typeArg = liftedArgs.first
-        else {
-            return nil
-        }
-        guard MemberRuntimeDispatch.rangeReceiverKind(
-            receiverExpr: receiverExpr,
-            receiverType: receiverType,
-            sema: sema,
-            interner: interner
-        ) != nil else {
-            return nil
-        }
-        let elementType: TypeID
-        switch typeArg {
-        case let .invariant(type), let .out(type), let .in(type):
-            elementType = type
-        case .star:
-            return nil
-        }
-        // Keep an explicitly selected cross-type extension on its Kotlin body.
-        // A nominal member can also have a receiverType in its normalized
-        // signature; exclude class/interface-owned functions before comparing
-        // the unsubstituted parameter type (for example OpenEndRange<T>.contains(T)).
-        // Same-type extensions are shadowed by the range member in Kotlin, so
-        // retain the normal runtime member path for those.
-        let chosenContainsIsExtension: Bool = if let chosenCallee,
-                                                  let signature = sema.symbols.functionSignature(for: chosenCallee),
-                                                  signature.receiverType != nil,
-                                                  let chosenSymbol = sema.symbols.symbol(chosenCallee)
-        {
-            if let ownerID = sema.symbols.parentSymbol(for: chosenCallee),
-               let owner = sema.symbols.symbol(ownerID)
-            {
-                switch owner.kind {
-                case .class, .interface, .object, .enumClass, .annotationClass:
-                    chosenSymbol.fqName != owner.fqName + [chosenSymbol.name]
-                default:
-                    true
-                }
-            } else {
-                true
-            }
-        } else {
-            false
-        }
-        if memberName == "contains",
-           chosenContainsIsExtension,
-           let chosenCallee,
-           let signature = sema.symbols.functionSignature(for: chosenCallee),
-           let argumentType = signature.parameterTypes.first,
-           sema.types.makeNonNullable(argumentType) != sema.types.makeNonNullable(elementType),
-           Self.isSourceBackedLinkName(
-               sema.symbols.externalLinkName(for: chosenCallee)
-           )
-        {
-            return nil
-        }
-
-        switch memberName {
-        case "contains":
-            if elementType == sema.types.ulongType {
-                return nil
-            }
-            return interner.intern("__kk_range_contains")
-        case "isEmpty":
-            if elementType == sema.types.ulongType {
-                return nil
-            }
-            return interner.intern("__kk_range_isEmpty")
-        default:
-            return nil
-        }
     }
 }

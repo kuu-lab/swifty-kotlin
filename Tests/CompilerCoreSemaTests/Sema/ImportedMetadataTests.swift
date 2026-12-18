@@ -43,7 +43,7 @@ struct ImportedBooleanConstValidationTests {
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             try #require(sema.symbols.constValueExprKind(for: copied) == .boolLiteral(literal == "b:1"))
         } else {
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             try #require(errors.count == 1, "\(errors)")
             try #require(errors.first?.code == "KSWIFTK-SEMA-0083")
             try #require(sema.symbols.constValueExprKind(for: imported) == nil)
@@ -137,7 +137,7 @@ struct ImportedConstProducerContractTests {
             searchPaths: [artifact.path], includeStdlib: false
         )
         try runSema(negative)
-        let errors = negative.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = negative.errorDiagnostics
         try #require(errors.count == 1, "\(errors)")
         try #require(errors.first?.code == "KSWIFTK-SEMA-0083")
         let negativeSema = try #require(negative.sema)
@@ -346,6 +346,97 @@ struct ImportedMetadataVisibilityTests {
     }
 
     @Test
+    func importedInternalAccessHonorsDiagnosticSuppressionWithoutWideningPrivateAccess() {
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        let diagnostics = DiagnosticEngine()
+        let file = FileID(rawValue: 100)
+        let range = SourceRange(
+            start: SourceLocation(file: file, offset: 10),
+            end: SourceLocation(file: file, offset: 20)
+        )
+        let outsideRange = SourceRange(
+            start: SourceLocation(file: file, offset: 30),
+            end: SourceLocation(file: file, offset: 40)
+        )
+        diagnostics.addSuppression(code: "INVISIBLE_MEMBER", range: range)
+
+        func imported(_ name: String, _ visibility: Visibility) -> SemanticSymbol {
+            let interned = interner.intern(name)
+            let id = symbols.define(
+                kind: .function,
+                name: interned,
+                fqName: [interned],
+                declSite: nil,
+                visibility: visibility,
+                flags: [.importedLibrary]
+            )
+            return symbols.symbol(id)!
+        }
+
+        let checker = VisibilityChecker(symbols: symbols, diagnostics: diagnostics, interner: interner)
+        let internalSymbol = imported("internalFn", .internal)
+        let privateSymbol = imported("privateFn", .private)
+        #expect(checker.isAccessible(internalSymbol, fromFile: file, enclosingClass: nil, usageRange: range))
+        #expect(!checker.isAccessible(internalSymbol, fromFile: file, enclosingClass: nil, usageRange: outsideRange))
+        #expect(!checker.isAccessible(privateSymbol, fromFile: file, enclosingClass: nil, usageRange: range))
+    }
+
+    @Test
+    func privateAccessKeepsFileLocalAndCompanionScopes() throws {
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        let file = FileID(rawValue: 100)
+        let otherFile = FileID(rawValue: 101)
+        func define(
+            _ name: String,
+            kind: SymbolKind,
+            visibility: Visibility,
+            declarationFile: FileID? = nil
+        ) -> SymbolID {
+            let interned = interner.intern(name)
+            let declSite = declarationFile.map { fileID in
+                let location = SourceLocation(file: fileID, offset: 0)
+                return SourceRange(start: location, end: location)
+            }
+            return symbols.define(
+                kind: kind,
+                name: interned,
+                fqName: [interned],
+                declSite: declSite,
+                visibility: visibility
+            )
+        }
+
+        let checker = VisibilityChecker(symbols: symbols, interner: interner)
+        let filePrivate = try #require(symbols.symbol(define(
+            "FilePrivate", kind: .class, visibility: .private, declarationFile: file
+        )))
+        #expect(checker.isAccessible(filePrivate, fromFile: file, enclosingClass: nil))
+        #expect(!checker.isAccessible(filePrivate, fromFile: otherFile, enclosingClass: nil))
+
+        let local = try #require(symbols.symbol(define("local", kind: .local, visibility: .private)))
+        #expect(checker.isAccessible(local, fromFile: otherFile, enclosingClass: nil))
+
+        let owner = define("Owner", kind: .class, visibility: .public)
+        let companion = define("Companion", kind: .object, visibility: .public)
+        symbols.setCompanionObjectSymbol(companion, for: owner)
+        let ownerMember = define("ownerMember", kind: .property, visibility: .private)
+        symbols.setParentSymbol(owner, for: ownerMember)
+        let ownerMemberSymbol = try #require(symbols.symbol(ownerMember))
+        #expect(checker.isAccessible(ownerMemberSymbol, fromFile: otherFile, enclosingClass: companion))
+
+        let companionMember = define("companionMember", kind: .property, visibility: .private)
+        symbols.setParentSymbol(companion, for: companionMember)
+        let companionMemberSymbol = try #require(symbols.symbol(companionMember))
+        #expect(checker.isAccessible(companionMemberSymbol, fromFile: otherFile, enclosingClass: owner))
+
+        let nested = define("Nested", kind: .class, visibility: .public)
+        symbols.setParentSymbol(owner, for: nested)
+        #expect(checker.isAccessible(ownerMemberSymbol, fromFile: otherFile, enclosingClass: nested))
+    }
+
+    @Test
     func importedStdlibTypesCannotBeNamedOrInheritedByClient() throws {
         TestStdlibCache.shared.prepare()
         let sources = [
@@ -373,7 +464,7 @@ struct ImportedObjectPropertyAssignmentTests {
         fun qualifiedWrite() { C.p = 2 }
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected error diagnostics: \(errors.map(\.code))")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -414,7 +505,7 @@ struct ImportedObjectPropertyAssignmentTests {
         fun readQualified(): Int = D.q
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected error diagnostics: \(errors.map(\.code))")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)

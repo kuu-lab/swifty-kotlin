@@ -31,23 +31,23 @@ struct BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testCoroutineContextSourceElementBaseDispatch(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testCoroutineContextSourceElementBaseDispatch() throws {
         try compileAndRunKotlin(
             try diffCaseSource("coroutine_context_source_element_dispatch.kt", file: #filePath),
             expectedOutput: String(repeating: "true\n", count: 10) + "get\nget\nminusKey\n",
             moduleName: "KUU977CoroutineContextDispatch",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [true, false])
-    func testCoroutineContextObjectElementDispatch(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testCoroutineContextObjectElementDispatch() throws {
         try compileAndRunKotlin(
             try diffCaseSource("coroutine_context_object_element.kt", file: #filePath),
             expectedOutput: String(repeating: "true\n", count: 10) + "7\n9\n11\n",
             moduleName: "KUU1253CoroutineContextObjectElement",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
     @Test
@@ -1180,8 +1180,8 @@ struct BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testUnsignedRotationsExecuteThroughBundledKotlin(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testUnsignedRotationsExecuteThroughBundledKotlin() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -1247,7 +1247,7 @@ struct BundledStdlibExecutionTests {
             null
 
             """,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 

@@ -2,8 +2,8 @@ import CompilerBackend
 import CompilerCore
 import Foundation
 
-/// Manifest: one case per line, tab-separated —
-/// `<stdout-file>\t<stderr-file>\t<exit-code-file>\t<kswiftc arg>...`.
+// Manifest: one case per line, tab-separated.
+// `<stdout-file>\t<stderr-file>\t<exit-code-file>\t<kswiftc arg>...`.
 enum BatchMode {
     static func run(manifestPath: String) -> Int32 {
         guard let text = try? String(contentsOfFile: manifestPath, encoding: .utf8) else {
@@ -20,13 +20,11 @@ enum BatchMode {
             close(savedOut)
             close(savedErr)
         }
-        for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
-            let fields = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-            guard fields.count >= 4 else { continue }
-            let exitCode = withRedirectedOutput(stdout: fields[0], stderr: fields[1]) {
-                CLICompilerService.shared.run(args: Array(fields.dropFirst(3)), reuseJVMClasspath: true)
+        for job in LeanBatchManifestJob.parse(text) {
+            let exitCode = withRedirectedOutput(stdout: job.stdout, stderr: job.stderr) {
+                CLICompilerService.shared.run(args: job.arguments, reuseJVMClasspath: true)
             }
-            try? "\(exitCode)\n".write(toFile: fields[2], atomically: true, encoding: .utf8)
+            try? "\(exitCode)\n".write(toFile: job.exitCode, atomically: true, encoding: .utf8)
         }
         return 0
     }
@@ -46,7 +44,6 @@ enum BatchMode {
         for fd in [outFD, errFD, savedOut, savedErr] where fd >= 0 { close(fd) }
         return code
     }
-
 }
 
 func printUsage() {
@@ -200,7 +197,6 @@ final class CLICompilerService: @unchecked Sendable {
             IncrementalCompilationCache.environmentFingerprintProvider = { options in
                 incrementalEnvironmentFingerprint(for: options)
             }
-            let timing = options.stdlibOnly ? StdlibBuildTiming.start(kind: "cli-stdlib-only") : nil
             let exitCode = driver.run(options: options)
             if exitCode == 0, options.stdlibOnly {
                 StdlibArtifactBuilder.attachRuntimePrelinkIfAvailable(
@@ -208,7 +204,6 @@ final class CLICompilerService: @unchecked Sendable {
                     target: options.target
                 )
             }
-            timing?.finish(success: exitCode == 0)
             return Int32(exitCode)
         } catch let error as CLIParseError {
             if error == .usageRequested {

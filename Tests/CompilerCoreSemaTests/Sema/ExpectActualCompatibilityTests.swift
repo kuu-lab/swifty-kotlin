@@ -29,7 +29,7 @@ struct ExpectActualCompatibilityTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics for a mutable expect property: \(errors)")
     }
 
@@ -53,7 +53,7 @@ struct ExpectActualCompatibilityTests {
             )
             try runSema(ctx)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
             let sema = try #require(ctx.sema)
@@ -87,7 +87,7 @@ struct ExpectActualCompatibilityTests {
             )
             try runSema(ctx)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(errors.map(\.code) == ["KSWIFTK-MPP-UNRESOLVED"], "Unexpected diagnostics: \(errors)")
         }
     }
@@ -114,7 +114,7 @@ struct ExpectActualCompatibilityTests {
             )
             try runSema(ctx)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
             let sema = try #require(ctx.sema)
@@ -142,7 +142,7 @@ struct ExpectActualCompatibilityTests {
             )
             try runSema(ctx)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(errors.map(\.code) == ["KSWIFTK-MPP-UNRESOLVED"], "Unexpected diagnostics: \(errors)")
         }
     }
@@ -155,7 +155,7 @@ struct ExpectActualCompatibilityTests {
             expect annotation class JsName(val name: String)
             """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             !errors.contains { $0.code == "KSWIFTK-MPP-UNRESOLVED" },
             "Optional expect annotation classes may omit an actual declaration: \(errors)"
@@ -179,7 +179,7 @@ struct ExpectActualCompatibilityTests {
             expect fun requiredPlatformValue(): Int
             """, expecting: [.error("KSWIFTK-MPP-UNRESOLVED")], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.map(\.code) == ["KSWIFTK-MPP-UNRESOLVED"], "Unexpected diagnostics: \(errors)")
         #expect(errors.first?.message.contains("sample.kmp.requiredPlatformValue") == true)
     }
@@ -192,7 +192,7 @@ struct ExpectActualCompatibilityTests {
             }
             """, expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(!errors.isEmpty)
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-MPP-UNRESOLVED" }, "Unexpected diagnostics: \(errors)")
     }
@@ -227,7 +227,7 @@ struct ExpectActualCompatibilityTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -252,7 +252,7 @@ struct ExpectActualCompatibilityTests {
             }
             """,
         ]) { ctx in
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             let sema = try #require(ctx.sema)
 
             let reentrantLockFQName = [
@@ -310,7 +310,7 @@ struct ExpectActualCompatibilityTests {
             actual typealias ReentrantLock = UnderlyingLock
             """,
         ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)]) { ctx in
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(
                 errors.contains { $0.code == "KSWIFTK-MPP-UNRESOLVED" && $0.message.contains("ReentrantLock.unlock") },
                 "Expected a missing actual member diagnostic, got: \(errors)"
@@ -329,7 +329,7 @@ struct ExpectActualCompatibilityTests {
             actual typealias ReentrantLock = () -> Int
             """,
         ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)]) { ctx in
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(
                 errors.contains { $0.code == "KSWIFTK-MPP-UNRESOLVED" },
                 "Expected an incompatible actual typealias diagnostic, got: \(errors)"
@@ -385,7 +385,7 @@ struct ExpectActualCompatibilityTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -419,7 +419,7 @@ struct ExpectActualCompatibilityTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected expect/actual member properties to pair, got: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -459,7 +459,7 @@ struct ExpectActualCompatibilityTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
 
@@ -488,7 +488,7 @@ struct ExpectActualCompatibilityTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected override through expect/actual pair to judge the actual member, got: \(errors)")
     }
 
@@ -502,7 +502,7 @@ struct ExpectActualCompatibilityTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -528,7 +528,7 @@ struct ExpectActualCompatibilityTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -558,7 +558,7 @@ struct ExpectActualCompatibilityTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -608,7 +608,7 @@ struct ExpectActualCompatibilityTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Actual-only companion members must resolve through the expect class: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -627,7 +627,7 @@ struct ExpectActualCompatibilityTests {
             }
             """, expecting: [.anySeverity("KSWIFTK-SEMA-0009", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 2, "Expected a missing-body error for each member: \(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0009" }, "Unexpected diagnostics: \(errors)")
     }
@@ -642,7 +642,7 @@ struct ExpectActualCompatibilityTests {
 
         // Missing actual is diagnosed independently of overload resolution.
         // Both member-style calls must still bind the expect declaration.
-        let codes = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.compactMap(\.code)
+        let codes = ctx.errorDiagnostics.compactMap(\.code)
         #expect(codes.contains("KSWIFTK-MPP-UNRESOLVED"))
         #expect(!codes.contains("KSWIFTK-SEMA-0002"), "Expect extension must be a viable call candidate: \(ctx.diagnostics.diagnostics)")
         #expect(!codes.contains("KSWIFTK-SEMA-0003"), "Expect extension must not become ambiguous: \(ctx.diagnostics.diagnostics)")
@@ -667,7 +667,7 @@ struct ExpectActualCompatibilityTests {
             fun UShort.rb(): UShort = toShort().reverseByteOrder().toUShort()
             """,
         ], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Linked actual must resolve both calls without ambiguous overloads: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -695,7 +695,7 @@ struct ExpectActualCompatibilityTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Paired class constructors should not be ambiguous: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -741,7 +741,7 @@ struct ExpectActualCompatibilityTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Paired class construction should satisfy the actual function return type: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -770,7 +770,7 @@ struct ExpectActualCompatibilityTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "A value of the paired actual class should satisfy the linked return type: \(errors)")
     }
 
@@ -792,7 +792,7 @@ struct ExpectActualCompatibilityTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "An actual class value should satisfy the paired generic function parameter: \(errors)")
     }
 
@@ -815,7 +815,7 @@ struct ExpectActualCompatibilityTests {
             }
             """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -861,7 +861,7 @@ struct ExpectActualCompatibilityTests {
                     """,
                 ],
                 assertion: { ctx in
-                    let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+                    let errors = ctx.errorDiagnostics
                     #expect(errors.isEmpty, "Expected no semantic errors, got: \(errors)")
 
                     let sema = try #require(ctx.sema)
@@ -910,7 +910,7 @@ struct ExpectActualCompatibilityTests {
                     """,
                 ],
                 assertion: { ctx in
-                    let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+                    let errors = ctx.errorDiagnostics
                     #expect(errors.isEmpty, "Expected no semantic errors, got: \(errors)")
 
                     let sema = try #require(ctx.sema)
@@ -939,7 +939,7 @@ struct ExpectActualCompatibilityTests {
                     """,
                 ],
                 assertion: { ctx in
-                    let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+                    let errors = ctx.errorDiagnostics
                     #expect(
                         errors.isEmpty,
                         "Expected no semantic errors (in particular no ambiguous overload), got: \(errors)"
@@ -996,7 +996,7 @@ struct ExpectActualCompatibilityTests {
             includeStdlib: false
         )
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             !errors.contains { $0.code == "KSWIFTK-SEMA-0424" },
             "Companion-object properties of an expect class declare contracts only: \(errors)"
@@ -1017,7 +1017,7 @@ struct ExpectActualCompatibilityTests {
             includeStdlib: false
         )
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             !errors.contains { $0.code == "KSWIFTK-SEMA-0054" },
             "Expect-class secondary constructors are bodiless declarations: \(errors)"
@@ -1064,7 +1064,7 @@ struct ExpectActualCompatibilityTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "Expect members must remain declaration-only while actual members provide implementations: \(errors)"
@@ -1116,7 +1116,7 @@ struct ExpectActualCompatibilityTests {
             )
             try runSema(ctx)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(
                 !errors.contains { $0.code == "KSWIFTK-SEMA-0424" || $0.code == "KSWIFTK-SEMA-0054" },
                 "Members of nested types inside an expect class are also contracts: \(errors)"
@@ -1145,7 +1145,7 @@ struct ExpectActualCompatibilityTests {
             )
             try runSema(ctx)
 
-            let codes = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code)
+            let codes = ctx.errorDiagnostics.map(\.code)
             #expect(
                 codes.contains("KSWIFTK-SEMA-0453"),
                 "Expected 'expect' initializer diagnostic: \(ctx.diagnostics.diagnostics)"
@@ -1187,7 +1187,7 @@ struct ExpectActualCompatibilityTests {
             includeStdlib: false
         )
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             !errors.contains { $0.code == "KSWIFTK-SEMA-0424" },
             "Nested-class members inside an expect class are contracts too: \(errors)"
@@ -1219,7 +1219,7 @@ struct ExpectActualCompatibilityTests {
             }
             """,
         ]) { ctx in
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(
                 errors.isEmpty,
                 "Inferred-type actual members must satisfy their expect contracts: \(errors)"
@@ -1258,7 +1258,7 @@ struct ExpectActualCompatibilityTests {
             }
             """,
         ]) { ctx in
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(
                 errors.isEmpty,
                 "An inferred companion actual on a constructor-bearing class must satisfy its expect contract: \(errors)"
@@ -1293,7 +1293,7 @@ struct ExpectActualCompatibilityTests {
             actual fun topF() = 1
             """,
         ]) { ctx in
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(
                 errors.isEmpty,
                 "Inferred actual types must not trip expect/actual matching: \(errors)"
@@ -1345,7 +1345,7 @@ struct ExpectActualCompatibilityTests {
             }
             """,
         ], expecting: [.anySeverity("KSWIFTK-SEMA-0424", atLeast: true)]) { ctx in
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(
                 errors.contains { $0.code == "KSWIFTK-SEMA-0424" },
                 "Actual companion properties still need an initializer: \(errors)"
@@ -1367,7 +1367,7 @@ struct ExpectActualCompatibilityTests {
 
         // The diagnostic engine dedupes identical diagnostics, so multiple
         // property params collapse to a single constructor-level error.
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.contains { $0.code == "KSWIFTK-SEMA-0456" },
             "Property parameters on an expect class constructor are diagnosed: \(errors)"
@@ -1385,7 +1385,7 @@ struct ExpectActualCompatibilityTests {
             includeStdlib: false
         )
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             !errors.contains { $0.code == "KSWIFTK-SEMA-0456" },
             "Non-property expect constructor parameters are legal: \(errors)"
@@ -1406,7 +1406,7 @@ struct ExpectActualCompatibilityTests {
             includeStdlib: false
         )
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.filter { $0.code == "KSWIFTK-SEMA-0457" }.count == 2,
             "Expect class and object supertype calls are diagnosed: \(errors)"
@@ -1428,7 +1428,7 @@ struct ExpectActualCompatibilityTests {
             )
             try runSema(ctx)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(
                 errors.contains { $0.code == "KSWIFTK-SEMA-0458" },
                 "Expect enum class with a constructor is diagnosed: \(errors)"
@@ -1460,7 +1460,7 @@ struct ExpectActualCompatibilityTests {
             includeStdlib: false
         )
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.filter { $0.code == "KSWIFTK-SEMA-0459" }.count == 2,
             "Both `A { ... }` and `B {}` are diagnosed but not `C`: \(errors)"
@@ -1485,7 +1485,7 @@ struct ExpectActualCompatibilityTests {
             )
             try runSema(ctx)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(
                 errors.contains { $0.code == "KSWIFTK-SEMA-0459" },
                 "Entry bodies inside an implicitly-expect enum are diagnosed: \(errors)"
@@ -1510,7 +1510,7 @@ struct ExpectActualCompatibilityTests {
             includeStdlib: false
         )
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             !errors.contains { $0.code == "KSWIFTK-SEMA-0456" },
             "Annotation and value expect classes keep their `val` parameters: \(errors)"
@@ -1535,7 +1535,7 @@ struct ExpectActualCompatibilityTests {
             )
             try runSema(ctx)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(
                 !errors.contains {
                     $0.code == "KSWIFTK-SEMA-0457"

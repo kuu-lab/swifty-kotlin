@@ -38,60 +38,11 @@ extension CallTypeChecker {
         request: MemberCallInferenceRequest,
         lookupReceiverType: TypeID
     ) {
-        if request.calleeName == request.knownNames.withDefault,
-           ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(lookupReceiverType)
-        {
-            let mutableMapCandidates = candidates.filter { candidate in
-                guard request.sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      let receiver = signature.receiverType,
-                      let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: request.sema.types),
-                      let symbol = request.sema.symbols.symbol(receiverSymbol)
-                else {
-                    return false
-                }
-                return symbol.fqName == request.knownNames.kotlinCollectionsMutableMapFQName
-            }
-            if !mutableMapCandidates.isEmpty {
-                candidates = mutableMapCandidates
-            }
-        }
-        if request.calleeName == request.knownNames.coerceIn,
-           !request.args.contains(where: { request.sema.bindings.isFloatingPointRangeExpr($0.expr) })
-        {
-            candidates.removeAll { candidate in
-                guard let signature = request.sema.symbols.functionSignature(for: candidate),
-                      signature.typeParameterSymbols.count == 1,
-                      signature.parameterTypes.count == 1,
-                      let (_, parameterSymbol) = resolveClassTypeSymbol(
-                          signature.parameterTypes[0], sema: request.sema
-                      )
-                else {
-                    return false
-                }
-                return parameterSymbol.name == request.knownNames.closedFloatingPointRange
-            }
-        }
-        if request.calleeName == request.knownNames.coerceIn,
-           request.args.contains(where: { request.sema.bindings.isFloatingPointRangeExpr($0.expr) })
-        {
-            let genericRangeCandidates = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
-                guard let symbol = request.sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      request.sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      signature.typeParameterSymbols.count == 1,
-                      signature.parameterTypes.count == 1,
-                      let (_, parameterSymbol) = resolveClassTypeSymbol(
-                          signature.parameterTypes[0], sema: request.sema
-                      )
-                else {
-                    return false
-                }
-                return parameterSymbol.name == request.knownNames.closedFloatingPointRange
-            }
-            candidates.append(contentsOf: genericRangeCandidates.filter { !candidates.contains($0) })
-        }
+        candidates = planDefaultAndCoerceInCandidates(
+            candidates,
+            request: request,
+            lookupReceiverType: lookupReceiverType
+        )
     }
 
     func filterRegularMemberCallCandidates(
@@ -108,6 +59,7 @@ extension CallTypeChecker {
         flowElementType: TypeID,
         hasLeadingLocaleArgument: Bool,
         isSuperCall: Bool,
+        supertypeSymbols: Set<SymbolID>,
         locals: inout LocalBindings
     ) -> (candidates: [SymbolID], earlyReturnType: TypeID?) {
 
@@ -147,47 +99,84 @@ extension CallTypeChecker {
             protectedAccessReceiverType: memberLookupType
         )
         let memberName = request.interner.resolve(request.calleeName)
-        if !isClassNameReceiver,
-           !request.safeCall,
-           request.args.isEmpty,
-           request.explicitTypeArgs.isEmpty,
-           request.ast.arena.isExplicitCall(request.id),
-           invisible.isEmpty,
-           request.sema.types.nullability(of: receiverType) == .nullable,
-           memberName == "toString" || memberName == "hashCode",
-           !visible.contains(where: { candidate in
-               guard let signature = request.sema.symbols.functionSignature(for: candidate),
-                     signature.parameterTypes.isEmpty,
-                     let declaredReceiver = signature.receiverType,
-                     request.sema.types.nullability(of: declaredReceiver) == .nullable
-               else {
-                   return false
-               }
-               return request.sema.types.isSubtype(receiverType, declaredReceiver)
-           })
-        {
-            // Kotlin exposes toString() and hashCode() through nullable Any
-            // extensions. Flat-representation and class receivers can expose
-            // only non-null synthetic members, which the normal resolver must
-            // reject for a nullable receiver before KIR can use the Any ABI.
-            let resultType = memberName == "toString" ? request.sema.types.stringType : request.sema.types.intType
+        let nullableAnyFallbackShape = !isClassNameReceiver
+            && !request.safeCall
+            && request.args.isEmpty
+            && request.explicitTypeArgs.isEmpty
+            && request.ast.arena.isExplicitCall(request.id)
+            && request.sema.types.nullability(of: receiverType) == .nullable
+            && (memberName == "toString" || memberName == "hashCode")
+        let applicableNullableExtensionCandidates: [SymbolID] = nullableAnyFallbackShape
+            ? collectExtensionCallCandidates(
+                named: request.calleeName,
+                memberLookupType: memberLookupType,
+                isSuperCall: isSuperCall,
+                supertypeSymbols: supertypeSymbols,
+                ctx: request.ctx,
+                locals: locals,
+                sema: request.sema,
+                interner: request.interner,
+                callShapeMatches: {
+                    self.extensionCandidateMatchesCallShape(
+                        $0, request: request, argumentTypes: argTypes, receiverType: lookupReceiverType
+                    )
+                }
+            ).filter { candidate in
+                guard let signature = request.sema.symbols.functionSignature(for: candidate),
+                      signature.parameterTypes.isEmpty,
+                      let declaredReceiver = signature.receiverType,
+                      request.sema.types.nullability(of: declaredReceiver) == .nullable
+                else {
+                    return false
+                }
+                return request.sema.types.isSubtype(receiverType, declaredReceiver)
+            }
+            : []
+        let hasApplicableNullableExtension = nullableAnyFallbackShape
+            && (!applicableNullableExtensionCandidates.isEmpty
+                || visible.contains(where: { candidate in
+                    guard let signature = request.sema.symbols.functionSignature(for: candidate),
+                          signature.parameterTypes.isEmpty,
+                          let declaredReceiver = signature.receiverType,
+                          request.sema.types.nullability(of: declaredReceiver) == .nullable
+                    else {
+                        return false
+                    }
+                    return request.sema.types.isSubtype(receiverType, declaredReceiver)
+                }))
+        if let resultType = NullableAnyExtensionFallbackPolicy.resultType(
+            isClassNameReceiver: isClassNameReceiver,
+            safeCall: request.safeCall,
+            hasArguments: !request.args.isEmpty,
+            hasExplicitTypeArguments: !request.explicitTypeArgs.isEmpty,
+            isExplicitCall: request.ast.arena.isExplicitCall(request.id),
+            hasInvisibleCandidates: !invisible.isEmpty,
+            receiverNullable: request.sema.types.nullability(of: receiverType) == .nullable,
+            memberName: memberName,
+            hasApplicableNullableExtension: hasApplicableNullableExtension,
+            types: request.sema.types
+        ) {
             request.sema.bindings.bindExprType(request.id, type: resultType)
             return ([], resultType)
         }
         // Provisional lambda arguments are Any until preparation. A nearer
         // receiver must not erase an overload before its callable shape and
         // explicit type-argument count have been checked.
-        let shapeCompatible = visible.filter {
+        let visibleCandidates = applicableNullableExtensionCandidates.isEmpty
+            ? visible
+            : applicableNullableExtensionCandidates
+        let shapeCompatible = visibleCandidates.filter {
             extensionCandidateMatchesCallShape(
                 $0, request: request, argumentTypes: argTypes, receiverType: lookupReceiverType
             )
         }
         var candidates = preferMostSpecificMemberReceiverCandidates(
-            shapeCompatible.isEmpty ? visible : shapeCompatible,
+            shapeCompatible.isEmpty ? visibleCandidates : shapeCompatible,
             receiverType: lookupReceiverType,
             argumentTypes: argTypes,
             sema: request.sema,
-            interner: request.interner
+            interner: request.interner,
+            call: request
         )
         if request.calleeName == request.knownNames.forEach, !request.sema.requiresResolvedLibraryCalls {
             filterIterableForEachCandidates(&candidates, request: request, lookupReceiverType: lookupReceiverType)

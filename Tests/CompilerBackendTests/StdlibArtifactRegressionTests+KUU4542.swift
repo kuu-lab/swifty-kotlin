@@ -37,32 +37,13 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
-
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "KUU4542ThrowableSubclassToStringArtifact",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n")
-                    == "NamedThrowable: subclass\nNoArgThrowable\ntrue\nMessageCauseThrowable: message\nMessageCauseThrowable: message\ntrue\ntrue\noverride\noverride\n"
-            )
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "KUU4542ThrowableSubclassToStringArtifact",
+            expected: "NamedThrowable: subclass\nNoArgThrowable\ntrue\nMessageCauseThrowable: message\nMessageCauseThrowable: message\ntrue\ntrue\noverride\noverride\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 }

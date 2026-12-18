@@ -26,7 +26,7 @@ struct ImpossibleIsCheckSuppressionTests {
             fun box() = unchecked<String>(null) is IntArray
             """)
         assertNoDiagnostic("KSWIFTK-SEMA-0415", in: ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected errors: \(errors.map { $0.code + ": " + $0.message })")
     }
 
@@ -44,7 +44,7 @@ struct ImpossibleIsCheckSuppressionTests {
             class Box
             fun check(s: String) = s is Box
             """, expecting: [.anySeverity("KSWIFTK-SEMA-0415", atLeast: true)])
-        let matching = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0415" }
+        let matching = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0415")
         #expect(matching.count == 1, "Expected one SEMA-0415, got: \(matching)")
         #expect(matching.first?.severity == .error, "Declared-type incompatibility must stay an error: \(matching)")
     }
@@ -72,10 +72,10 @@ struct ImpossibleIsCheckSuppressionTests {
                 }
             }
             """, expecting: [.anySeverity("KSWIFTK-SEMA-0415", atLeast: true)])
-        let matching = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0415" }
+        let matching = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0415")
         #expect(matching.count == 1, "Expected one SEMA-0415, got: \(matching)")
         #expect(matching.first?.severity == .warning, "Smart-cast-only incompatibility must be a warning: \(matching)")
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected errors: \(errors.map { $0.code + ": " + $0.message })")
     }
 
@@ -124,7 +124,7 @@ struct ImpossibleIsCheckPlatformCompatibilityTests {
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(ctx)
 
-            let impossibleChecks = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0415" }
+            let impossibleChecks = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0415")
             let checkLines = impossibleChecks.compactMap { diagnostic in
                 diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
             }
@@ -209,9 +209,7 @@ struct UncheckedCastDiagnosticTests {
         """, expecting: [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST", atLeast: true)], includeStdlib: true)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
 
-        let warnings = context.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-UNCHECKED-CAST"
-        }
+        let warnings = context.diagnosticsWithCode("KSWIFTK-SEMA-UNCHECKED-CAST")
         let bundledWarnings = warnings.filter {
             $0.primaryRange.map { context.sourceManager.origin(of: $0.start.file)?.isBundledStdlib == true } == true
         }

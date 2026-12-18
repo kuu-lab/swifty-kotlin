@@ -246,7 +246,7 @@ struct ReifiedTypeArgumentInferenceTests {
 
         let context = try semaContext(from: source, includeStdlib: false)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
 
@@ -262,7 +262,7 @@ struct ReifiedTypeArgumentInferenceTests {
 
         let context = try semaContext(from: source, includeStdlib: false)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
 
@@ -281,7 +281,7 @@ struct ReifiedTypeArgumentInferenceTests {
 
         let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-REIFIED", atLeast: true)], includeStdlib: false)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-REIFIED", "Expected a reified arrayOf diagnostic: \(errors)")
     }
@@ -306,7 +306,7 @@ struct ReifiedTypeArgumentInferenceTests {
 
         let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-REIFIED", atLeast: true)], includeStdlib: false)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-REIFIED", "Expected a reified intersection diagnostic: \(errors)")
 
@@ -346,7 +346,7 @@ struct ReifiedTypeArgumentInferenceTests {
 
         let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-REIFIED", atLeast: true)], includeStdlib: false)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == 4, "Unexpected diagnostics: \(errors)")
         #expect(
             errors.allSatisfy { $0.code == "KSWIFTK-SEMA-REIFIED" },
@@ -368,7 +368,7 @@ struct ReifiedTypeArgumentInferenceTests {
 
         let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-REIFIED", atLeast: true)], includeStdlib: false)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == 2, "Unexpected diagnostics: \(errors)")
         #expect(
             errors.allSatisfy { $0.code == "KSWIFTK-SEMA-REIFIED" },
@@ -392,7 +392,7 @@ struct ReifiedTypeArgumentInferenceTests {
 
         let context = try semaContext(from: source, includeStdlib: false)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
 
@@ -421,7 +421,7 @@ struct ReifiedTypeArgumentInferenceTests {
 
         let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-REIFIED", atLeast: true)], includeStdlib: false)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == 6, "Unexpected diagnostics: \(errors)")
         #expect(
             errors.allSatisfy { $0.code == "KSWIFTK-SEMA-REIFIED" },
@@ -461,7 +461,7 @@ struct ReifiedTypeArgumentInferenceTests {
 
         let context = try semaContext(from: source, includeStdlib: false)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
 
@@ -486,7 +486,7 @@ struct ReifiedTypeArgumentInferenceTests {
             let context = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runSema(context)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.count >= 3, "Unexpected diagnostics: \(errors)")
             #expect(
                 errors.allSatisfy { $0.code != "KSWIFTK-SEMA-REIFIED" },
@@ -507,7 +507,7 @@ struct ReifiedTypeArgumentInferenceTests {
 
         let context = try semaContext(from: source, includeStdlib: false)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(context.ast)
@@ -543,7 +543,7 @@ struct ReifiedTypeArgumentInferenceTests {
 
         let context = try semaContext(from: source, includeStdlib: false)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
 

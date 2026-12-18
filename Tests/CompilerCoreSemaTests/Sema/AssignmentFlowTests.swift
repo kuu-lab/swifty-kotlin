@@ -218,7 +218,7 @@ struct DefinitePropertyInitializationTests {
 
     private func check(_ source: String, missing: Int) throws {
         let ctx = try semaContext(from: source, expecting: missing == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-0424", count: missing, atLeast: true)], includeStdlib: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0424" }.count == missing, "\(source): \(errors)")
         if missing == 0 { #expect(errors.isEmpty, "\(source): \(errors)") }
     }
@@ -292,7 +292,7 @@ struct MutableNullAssertionTests {
     func rejectsInvalidatedOrDeferredNarrowing(body: String) throws {
         let context = makeContext(declarations + "\nfun check(head: Node?, flag: Boolean): Int {\n" + body + "\n}")
         try runSema(context)
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0473" }, "\(errors)")
     }
 
@@ -334,7 +334,7 @@ struct MutableNullAssertionTests {
     func rejectsNullAssertNarrowingOnUnevaluatedPaths(body: String) throws {
         let context = makeContext(declarations + "\nfun check(head: Node?, flag: Boolean): Int {\n" + body + "\n}")
         try runSema(context)
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0002" }, "\(errors)")
     }
 
@@ -366,7 +366,7 @@ struct MutableNullAssertionTests {
     func rejectsReceiverPositionNarrowingLeakThroughSafeCallArgs(body: String) throws {
         let context = makeContext(boxDeclarations + "\nfun check(flag: Boolean): Int {\n" + body + "\n}")
         try runSema(context)
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0026" }, "\(errors)")
     }
 

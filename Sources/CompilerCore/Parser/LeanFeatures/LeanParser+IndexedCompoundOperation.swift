@@ -29,10 +29,7 @@ enum IndexedCompoundOperation {
         }
     }
 
-    enum Conversion: UInt8 {
-        case identity = 0, stringify, floatToDouble, intToFloat, intToDouble
-        case longToFloat, longToDouble, toByte, toShort, toUByte, toUShort
-    }
+    typealias Conversion = LeanBindings.IndexedCompoundOperation.Conversion
 
     struct Plan {
         let callee: Callee
@@ -43,26 +40,23 @@ enum IndexedCompoundOperation {
 }
 
 extension LeanParser {
-    private enum IndexedOperandKind: UInt8 {
-        case other = 0, string, nullableString, float, double, int, long, uint, ulong
-        case byte, short, ubyte, ushort
+    private typealias IndexedOperandKind = LeanBindings.IndexedCompoundOperation.OperandKind
 
-        init(_ kind: TypeKind) {
-            switch kind {
-            case .stringStruct(.nonNull): self = .string
-            case .stringStruct(.nullable): self = .nullableString
-            case .primitive(.float, _): self = .float
-            case .primitive(.double, _): self = .double
-            case .primitive(.int, _): self = .int
-            case .primitive(.long, _): self = .long
-            case .primitive(.uint, _): self = .uint
-            case .primitive(.ulong, _): self = .ulong
-            case .primitive(.byte, _): self = .byte
-            case .primitive(.short, _): self = .short
-            case .primitive(.ubyte, _): self = .ubyte
-            case .primitive(.ushort, _): self = .ushort
-            default: self = .other
-            }
+    private static func indexedOperandKind(_ kind: TypeKind) -> IndexedOperandKind {
+        switch kind {
+        case .stringStruct(.nonNull): .string
+        case .stringStruct(.nullable): .nullableString
+        case .primitive(.float, _): .float
+        case .primitive(.double, _): .double
+        case .primitive(.int, _): .int
+        case .primitive(.long, _): .long
+        case .primitive(.uint, _): .uint
+        case .primitive(.ulong, _): .ulong
+        case .primitive(.byte, _): .byte
+        case .primitive(.short, _): .short
+        case .primitive(.ubyte, _): .ubyte
+        case .primitive(.ushort, _): .ushort
+        default: .other
         }
     }
 
@@ -85,8 +79,8 @@ extension LeanParser {
         case .modAssign: 5
         }
         let types = sema.types
-        let element = elementType.map { IndexedOperandKind(types.kind(of: $0)) } ?? .other
-        let rawValueKind = IndexedOperandKind(types.kind(of: valueType))
+        let element = elementType.map { indexedOperandKind(types.kind(of: $0)) } ?? .other
+        let rawValueKind = indexedOperandKind(types.kind(of: valueType))
         let valueKind: IndexedOperandKind
         if rawValueKind == .other {
             switch types.kind(of: types.makeNonNullable(valueType)) {
@@ -101,22 +95,23 @@ extension LeanParser {
         }
         let resultKind = types.kind(of: resultType)
         let row = IndexedCompoundOperationInput(
-            operation: operation, elementKind: element.rawValue, valueKind: valueKind.rawValue,
-            resultKind: IndexedOperandKind(resultKind).rawValue,
-            wrapResult: types.nullability(of: resultType) == .nonNull ? 1 : 0
+            operation: operation,
+            elementKind: element,
+            valueKind: valueKind,
+            resultKind: indexedOperandKind(resultKind),
+            wrapResult: types.nullability(of: resultType) == .nonNull
         )
         guard let result = indexedCompoundOperationBinding?.call(row),
-              let callee = IndexedCompoundOperation.Callee(rawValue: result.callee),
-              let elementConversion = IndexedCompoundOperation.Conversion(rawValue: result.elementConversion),
-              let valueConversion = IndexedCompoundOperation.Conversion(rawValue: result.valueConversion),
-              let resultConversion = IndexedCompoundOperation.Conversion(rawValue: result.resultConversion)
+              let callee = IndexedCompoundOperation.Callee(rawValue: result.callee)
         else {
             reportUnavailable(sema.diagnostics, at: nil)
             return nil
         }
         return .init(
-            callee: callee, elementConversion: elementConversion,
-            valueConversion: valueConversion, resultConversion: resultConversion
+            callee: callee,
+            elementConversion: result.elementConversion,
+            valueConversion: result.valueConversion,
+            resultConversion: result.resultConversion
         )
     }
 }

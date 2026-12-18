@@ -72,7 +72,7 @@ struct ByteStringBuilderContractTests {
         """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         try runSema(ctx)
         try checkContractProvenance(ctx, library: allowDefaultStdlibLibrary)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.count == 2,
+        #expect(ctx.errorDiagnostics.count == 2,
                 "Both unimported extensions must fail: \(ctx.diagnostics.diagnostics)")
     }
 

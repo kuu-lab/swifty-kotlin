@@ -258,7 +258,7 @@ struct ConstructorLambdaExpectedTypeTests {
     ])
     func propagatesConstructorParameterTypes(source: String) throws {
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Constructor arguments should type-check: \(errors)")
         let sema = try #require(ctx.sema)
         #expect(!sema.bindings.constructorDelegationTargets.isEmpty)
