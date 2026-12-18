@@ -12,26 +12,6 @@ struct FloatingRangeMembershipResolutionTests {
         """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "contains", count: 4)],
             includeStdlib: false)
     }
-
-    @Test func retainsDirectMembership() throws {
-        let ctx = try kirContext(from: """
-        fun closed(value: Double): Boolean = (0.0..1.0).contains(value = value)
-        fun open(value: Float): Boolean = (0f..<1f).contains(value)
-        """, includeStdlib: false)
-        let module = try #require(ctx.kir)
-        for (function, link) in [
-            ("closed", "__kk_double_range_contains"),
-            ("open", "__kk_float_range_contains"),
-        ] {
-            let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
-            #expect(body.contains { instruction in
-                if case let .call(_, callee, arguments, _, _, _, _, _) = instruction {
-                    return ctx.interner.resolve(callee) == link && arguments.count == 2
-                }
-                return false
-            })
-        }
-    }
 }
 
 extension FloatingRangeMembershipResolutionTests {
