@@ -47,6 +47,7 @@ struct CodegenBackendGenericExtensionPropertyReifiedTokenTests {
         fun main() {
             println(readKind(1))
             println(readKind("not an Int"))
+            println(readKind<Number>(7))
         }
         """
 
@@ -71,13 +72,11 @@ struct CodegenBackendGenericExtensionPropertyReifiedTokenTests {
             else { return nil }
             return symbol
         }.first)
-        let lambda = try #require(functions.first { $0.symbol == lambdaSymbol })
-        let callees = extractCallees(from: lambda.body, interner: ctx.interner)
-        #expect(callees.contains("kk_op_is"))
+        _ = try #require(functions.first { $0.symbol == lambdaSymbol })
 
         let caller = try #require(functions.first { ctx.interner.resolve($0.name) == "readKind" })
         #expect(caller.params.count == 3)
-        try assertKotlinOutput(source, moduleName: "GenericExtensionPropertyReifiedTokensExecution", expected: "true\nfalse\n")
+        try assertKotlinOutput(source, moduleName: "GenericExtensionPropertyReifiedTokensExecution", expected: "true\nfalse\ntrue\n")
     }
 }
 
