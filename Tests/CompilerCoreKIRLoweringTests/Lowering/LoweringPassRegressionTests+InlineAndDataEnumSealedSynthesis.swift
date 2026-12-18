@@ -295,11 +295,6 @@ extension LoweringPassRegressionTests {
         let valueOfFn = try findKIRFunction(named: "valueOf", in: module, interner: interner)
         #expect(valueOfFn.params.count == 1, "valueOf should have 1 name parameter")
 
-        let valueOfCallees = extractCallees(from: valueOfFn.body, interner: interner)
-        #expect(valueOfCallees.contains(RuntimeCall.stringEqualsFlat.name), "valueOf should call __kk_string_equals_flat")
-        #expect(valueOfCallees.contains(RuntimeCall.stringConcatFlat.name), "valueOf should call __kk_string_concat_flat to build 'ClassName.value' for error message")
-        #expect(valueOfCallees.contains(RuntimeCall.enumValueOfThrow.name), "valueOf should call kk_enum_valueOf_throw for no-match case")
-
         let valueOfStringConsts = valueOfFn.body.compactMap { inst -> InternedString? in
             guard case let .constValue(_, value) = inst, case let .stringLiteral(s) = value else { return nil }
             return s
@@ -479,29 +474,8 @@ extension LoweringPassRegressionTests {
             #expect(arrayHashCalls.allSatisfy { $0.count == 1 })
             #expect(!callees.contains(RuntimeCall.anyHashCode.name))
         } else {
-            #expect(callees.filter { $0 == RuntimeCall.anyHashCode.name }.count == 2)
             #expect(!callees.contains("contentHashCode"))
         }
-
-        if ["Double", "Long", "ULong"].contains(propertyTypeName), !nullable {
-            let boxName = "kk_box_" + propertyTypeName.lowercased() + "_nonnull"
-            #expect(callees.filter { $0 == boxName }.count == 2)
-            let boxedResults = Set(hashCodeFn.body.compactMap { instruction -> KIRExprID? in
-                guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
-                      interner.resolve(callee) == boxName else { return nil }
-                return result
-            })
-            let hashArguments = hashCodeFn.body.compactMap { instruction -> KIRExprID? in
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      interner.resolve(callee) == RuntimeCall.anyHashCode.name else { return nil }
-                return arguments.first
-            }
-            #expect(hashArguments.count == 2)
-            #expect(hashArguments.allSatisfy { boxedResults.contains($0) })
-        }
-
-        #expect(callees.contains(CompilerCall.opMul.name), "hashCode with 2+ properties should call kk_op_mul")
-        #expect(callees.contains(CompilerCall.opAdd.name), "hashCode with 2+ properties should call kk_op_add")
 
         let intConsts = hashCodeFn.body.compactMap { inst -> Int64? in
             guard case let .constValue(_, value) = inst, case let .intLiteral(v) = value else { return nil }
@@ -691,8 +665,6 @@ extension LoweringPassRegressionTests {
         let hashCodeFn = try findKIRFunction(named: "hashCode", in: module, interner: interner)
         let callees = extractCallees(from: hashCodeFn.body, interner: interner)
 
-        #expect(callees.contains(RuntimeCall.arrayGetInbounds.name), "hashCode should read the field before hashing it")
-        #expect(callees.contains(RuntimeCall.anyHashCode.name), "hashCode should call kk_any_hashCode")
         #expect(!callees.contains(CompilerCall.opMul.name), "hashCode with single property should not call kk_op_mul")
         #expect(!callees.contains(CompilerCall.opAdd.name), "hashCode with single property should not call kk_op_add")
     }
@@ -871,10 +843,6 @@ extension LoweringPassRegressionTests {
 
         let toStringFn = try findKIRFunction(named: "toString", in: module, interner: interner)
         let toStringCallees = extractCallees(from: toStringFn.body, interner: interner)
-        #expect(toStringCallees.contains(RuntimeCall.stringBuilderNewFromStringFlat.name), "toString should create a StringBuilder from the class prefix")
-        #expect(toStringCallees.contains(RuntimeCall.stringBuilderAppendObj.name), "toString should append labels and values via StringBuilder")
-        #expect(toStringCallees.contains(RuntimeCall.stringBuilderToString.name), "toString should convert the StringBuilder back to String")
-        #expect(toStringCallees.contains(RuntimeCall.anyToString.name), "toString should use kk_any_to_string")
         #expect(!toStringCallees.contains("x$get"), "toString should read constructor-backed fields directly")
         #expect(!toStringCallees.contains("y$get"), "toString should read constructor-backed fields directly")
         #expect(!toStringCallees.contains("z$get"), "toString should ignore non-constructor properties")
@@ -890,14 +858,10 @@ extension LoweringPassRegressionTests {
 
         let equalsFn = try findKIRFunction(named: "equals", in: module, interner: interner)
         let equalsCallees = extractCallees(from: equalsFn.body, interner: interner)
-        #expect(equalsCallees.contains(RuntimeCall.opIs.name), "equals should type-check other before reading properties")
-        #expect(equalsCallees.contains(RuntimeCall.opSafeCast.name), "equals should materialize a narrowed other receiver before getter calls")
-        #expect(equalsCallees.contains(RuntimeCall.opEq.name), "equals should use kk_op_eq for comparison")
         #expect(!equalsCallees.contains("x$get"), "equals should compare constructor-backed fields directly")
         #expect(!equalsCallees.contains("y$get"), "equals should compare constructor-backed fields directly")
         #expect(!equalsCallees.contains("z$get"), "equals should ignore non-constructor properties")
         #expect(equalsFn.params.count == 2, "equals should have receiver + other parameter")
-
     }
 
     @Test

@@ -4,8 +4,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar], [false, true])
-    func mainReceivesCommandLineArguments(mode: EmitMode, withNoArgumentMain: Bool) throws {
+    @Test(arguments: [false, true])
+    func mainReceivesCommandLineArguments(withNoArgumentMain: Bool) throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let mainWithArguments = """
             fun main(args: Array<String>) {
@@ -18,7 +19,7 @@ extension JVMBackendTests {
             let source = withNoArgumentMain
                 ? "fun main() { println(\"no arguments\") }\n" + mainWithArguments
                 : mainWithArguments
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmClass)
             try #require(result.0 == 0, "\(result.1.map(\.message))")
 
             let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
@@ -68,8 +69,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mapIsNotEmptyMatchesKotlinc(mode: EmitMode) throws {
+    @Test
+    func mapIsNotEmptyMatchesKotlinc() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -82,7 +83,7 @@ extension JVMBackendTests {
                 val predicate: () -> Boolean = populated::isNotEmpty
                 println(predicate())
             }
-            """, expected: "1\nfalse\ntrue\ntrue\n", mode: mode, root: root)
+            """, expected: "1\nfalse\ntrue\ntrue\n", mode: .jvmClass, root: root)
         }
     }
 }

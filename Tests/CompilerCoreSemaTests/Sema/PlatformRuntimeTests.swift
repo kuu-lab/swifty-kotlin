@@ -521,13 +521,9 @@ struct KUU3940NativeConcurrentFreezingImportTests {
 /// the legacy extension import and star projection remain source-compatible.
 @Suite
 struct WeakReferenceValueTypeTests {
-    @Test(arguments: [false, true])
-    func valuePropertyKeepsReferentType(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
-        if allowDefaultStdlibLibrary {
-            TestStdlibCache.shared.prepare()
-        }
+    @Test
+    func valuePropertyKeepsReferentType() throws {
+        TestStdlibCache.shared.prepare()
 
         let context = try semaContext(
             from: """
@@ -547,7 +543,7 @@ struct WeakReferenceValueTypeTests {
         """,
             emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }

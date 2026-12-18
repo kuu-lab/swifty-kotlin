@@ -416,14 +416,19 @@ public enum LeanSafeMemberCallPlanner {
         isConstCallee: Bool,
         receiverNonNullable: Bool
     ) -> Strategy {
-        if let tag = LeanParser.safeMemberCallStrategy(
-            lateinitForm: isLateinitForm ? 1 : 0, scopeFunction: isScopeFunction ? 1 : 0,
-            noArgs: hasNoArgs ? 1 : 0, constCallee: isConstCallee ? 1 : 0,
-            receiverNonNullable: receiverNonNullable ? 1 : 0
-        ), let strategy = Strategy(rawValue: UInt64(tag)) {
-            return strategy
+        guard let strategy = LeanParser.safeMemberCallStrategy(
+            lateinitForm: isLateinitForm, scopeFunction: isScopeFunction,
+            noArgs: hasNoArgs, constCallee: isConstCallee,
+            receiverNonNullable: receiverNonNullable
+        ) else {
+            preconditionFailure("LeanSafeMemberCallPlanner did not return a valid result")
         }
-        preconditionFailure("LeanSafeMemberCallPlanner did not return a valid result")
+        return switch strategy {
+        case .lateinitIsInitialized: .lateinitIsInitialized
+        case .scopeFunction: .scopeFunction
+        case .constFold: .constFold
+        case .defaultDispatch: .defaultDispatch
+        }
     }
 }
 

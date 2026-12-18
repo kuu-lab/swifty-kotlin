@@ -137,7 +137,7 @@ extension JVMBackendTests {
             fun main() { println(Options().verbose) }
             """,
                 root: root,
-                expected: "false\n",
+                expected: "false\n", mode: .jvmJar,
                 classpath: [annotations.path],
                 runtimeClasspath: runtime.components(separatedBy: ":"),
                 useJarLauncher: false
@@ -287,7 +287,7 @@ extension JVMBackendTests {
             fun main() { println(answer()) }
             """,
                 root: root,
-                expected: "42\n",
+                expected: "42\n", mode: .jvmJar,
                 classpath: [annotations.path],
                 runtimeClasspath: runtime.components(separatedBy: ":"),
                 useJarLauncher: false
