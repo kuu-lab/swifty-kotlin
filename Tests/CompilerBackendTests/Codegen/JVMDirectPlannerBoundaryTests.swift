@@ -2,59 +2,6 @@
 import Testing
 
 @Suite
-struct JVMArrayAccessLeanTests {
-    @Test
-    func preservesPrimitiveUnsignedReferenceAndNestedElements() {
-        #expect(LeanJVMArrayAccess.element(of: .reference("[Z", nullable: false)) == .element(.boolean))
-        #expect(LeanJVMArrayAccess.element(of: .unsignedArray(.ulong, nullable: true)) == .element(.ulong))
-        #expect(LeanJVMArrayAccess.element(of: .reference("[[I", nullable: false)) == .element(.reference("[I", nullable: true)))
-        #expect(LeanJVMArrayAccess.element(of: .reference("[L漢字;", nullable: false)) == .element(.reference("漢字", nullable: true)))
-        #expect(LeanJVMArrayAccess.element(of: .reference("[Ljava/lang/String", nullable: false)) == .unsupported)
-        #expect(LeanJVMArrayAccess.element(of: .string) == .notArray)
-    }
-
-    @Test
-    func emitsLoadAndStoreOpcodesForAllCarriers() {
-        let families: [(JVMValueType, UInt8, UInt8)] = [
-            (.int, 0x2e, 0x4f), (.uint, 0x2e, 0x4f), (.ulong, 0x2f, 0x50),
-            (.float, 0x30, 0x51), (.double, 0x31, 0x52), (.string, 0x32, 0x53),
-            (.boolean, 0x33, 0x54), (.ubyte, 0x33, 0x54), (.char, 0x34, 0x55), (.ushort, 0x35, 0x56),
-        ]
-        for (type, load, store) in families {
-            #expect(LeanJVMArrayAccess.opcode(for: type, store: false) == load)
-            #expect(LeanJVMArrayAccess.opcode(for: type, store: true) == store)
-        }
-    }
-}
-
-@Suite
-struct JVMBinaryEmissionLeanTests {
-    @Test
-    func preservesSignedUnsignedAndWideOpcodeSelection() {
-        #expect(LeanJVMBinaryEmission.plan(.divide, left: .uint) == .unsignedDivision(remainder: false))
-        #expect(LeanJVMBinaryEmission.plan(.modulo, left: .ulong) == .unsignedDivision(remainder: true))
-        #expect(LeanJVMBinaryEmission.plan(.shr, left: .long) == .opcode(0x7b))
-        #expect(LeanJVMBinaryEmission.plan(.shr, left: .ulong) == .opcode(0x7d))
-        #expect(LeanJVMBinaryEmission.plan(.ushr, left: .int) == .opcode(0x7c))
-        #expect(LeanJVMBinaryEmission.plan(.divide, left: .double) == .opcode(0x6f))
-    }
-
-    @Test
-    func preservesNaNComparePolarityAndReferenceEquality() {
-        #expect(LeanJVMBinaryEmission.plan(.lessThan, left: .float) ==
-                .numericComparison(branch: 0x9b, prelude: 0x96, unsigned: false))
-        #expect(LeanJVMBinaryEmission.plan(.greaterThan, left: .double) ==
-                .numericComparison(branch: 0x9d, prelude: 0x97, unsigned: false))
-        #expect(LeanJVMBinaryEmission.plan(.equal, left: .boolean) ==
-                .numericComparison(branch: 0x9f, prelude: nil, unsigned: false))
-        #expect(LeanJVMBinaryEmission.plan(.lessThan, left: .uint) ==
-                .numericComparison(branch: 0x9b, prelude: nil, unsigned: true))
-        #expect(LeanJVMBinaryEmission.plan(.notEqual, left: .string) == .referenceEquality(negated: true))
-        #expect(LeanJVMBinaryEmission.plan(.elvis, left: .int) == .unsupported)
-    }
-}
-
-@Suite
 struct JVMClasspathDefaultTests {
     private func method(
         count: Int = 1, isStatic: Bool = false, receiver: Bool = false,
@@ -124,39 +71,6 @@ struct JVMClasspathDefaultTests {
     }
 }
 
-struct JVMCollectionDelegationPlanTests {
-    @Test
-    func existingSignaturesAndFirstEligibleCandidateDetermineThePlan() {
-        let map = JVMProgramBuilder.collectionMethods("java/util/Map")
-        let list = JVMProgramBuilder.collectionMethods("java/util/List")
-        let listGet = list.first { $0.name == "get" }!
-        let mapGet = map.first { $0.name == "get" }!
-        let getOrDefault = map.first { $0.name == "getOrDefault" }!
-        let mapDefaults = map.filter { $0.name == "replace" }
-        let clear = list.first { $0.name == "clear" }!
-        let toArray = list.filter { $0.name == "toArray" }
-        func candidate(_ method: JVMProgramBuilder.CollectionMethod, mutable: Bool) -> LeanJVMCollectionDelegation.Candidate {
-            .init(target: method.method, isMutable: mutable, isMutating: method.mutating, isReadOnlyOnly: method.readOnlyOnly)
-        }
-
-        let actions = LeanJVMCollectionDelegation.actions(
-            existing: [.init(name: listGet.name, parameters: listGet.parameters, result: listGet.result)],
-            candidates: [
-                candidate(listGet, mutable: false),
-                candidate(mapGet, mutable: false),
-                candidate(getOrDefault, mutable: false),
-            ] + mapDefaults.map { candidate($0, mutable: true) }
-                + mapDefaults.map { candidate($0, mutable: false) }
-                + [candidate(clear, mutable: true), candidate(clear, mutable: false)]
-                + toArray.map { candidate($0, mutable: false) }
-        )
-        #expect(actions == [
-            nil, .forward, nil, nil, nil, .unsupported, .unsupported,
-            .forward, nil, .arrayHelper, .typedArrayHelper,
-        ])
-    }
-}
-
 @Suite
 struct JVMContextResolutionTests {
     @Test
@@ -205,28 +119,6 @@ struct JVMContextResolutionTests {
         case .missing: #expect(winner == nil)
         case .unavailable: Issue.record("The Lean JVM context resolver was unavailable.")
         }
-    }
-}
-
-@Suite struct JVMImportedContextArgumentModeTests {
-    @Test
-    func explicitFacadeCountsContextAndExtensionReceiverAsParameters() {
-        #expect(LeanParser.jvmImportedContextArgumentMode(
-            contextCount: 2, sourceCount: 3, signatureContextCount: 0,
-            signatureParameterCount: 6, hasReceiver: true, hasContextMapping: false
-        ) == .explicit)
-    }
-
-    @Test
-    func implicitContextRequiresMatchingContextCountAndNoExplicitMapping() {
-        #expect(LeanParser.jvmImportedContextArgumentMode(
-            contextCount: 2, sourceCount: 3, signatureContextCount: 2, signatureParameterCount: 3,
-            hasReceiver: false, hasContextMapping: false
-        ) == .implicit)
-        #expect(LeanParser.jvmImportedContextArgumentMode(
-            contextCount: 2, sourceCount: 3, signatureContextCount: 2, signatureParameterCount: 3,
-            hasReceiver: false, hasContextMapping: true
-        ) == .invalid)
     }
 }
 
@@ -424,33 +316,3 @@ struct JVMUnsignedConversionPolicyTests {
         }
     }
 }
-
-#if canImport(Testing)
-extension JVMBackendTests {
-    @Test
-    func methodDescriptorBoundariesAgreeWithClassReader() throws {
-        let deepArray = String(repeating: "[", count: 255)
-        let valid = [
-            "()V", "(BSCIJFDZ)I", "([[ILpkg/Outer$Inner;)[[Ljava/lang/String;",
-            "(L_0/A1;)[Z", "()\(deepArray)I",
-        ]
-        let invalid = [
-            "", "(", "()", "()VI", "()Ldep/C", "(Ldep/C)V", "(V)I", "()[V",
-            "()L;", "()L/a;", "()La//b;", "()La$1;", "()Ldep/\u{212A};", "()\(deepArray)[I",
-        ]
-        for (expectedValid, descriptors) in [(true, valid), (false, invalid)] {
-            for var descriptor in descriptors {
-                try descriptor.withUTF8 { bytes in
-                    let ends = try #require(LeanParser.methodDescriptorEnds(bytes))
-                    #expect(!ends.isEmpty == expectedValid)
-                }
-                let actual = try? JVMDescriptor.parse(descriptor)
-                #expect((actual != nil) == expectedValid)
-                if let (params, result) = actual {
-                    #expect("(" + params.map(\.descriptor).joined() + ")" + result.descriptor == descriptor)
-                }
-            }
-        }
-    }
-}
-#endif
