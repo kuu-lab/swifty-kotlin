@@ -1349,7 +1349,42 @@ private fun case_kuu_range_until_min_bound() {
     val c = 'x' until '\u0000'; println("${c.first.code} ${c.last.code} ${c.isEmpty()}")
 }
 
+// Preserves source regression kuu4593_definitely_null_assertion_member.kt.
+// KUU-4593: Member accesses on a definitely-null `!!` receiver resolve
+// against the asserted declared type and still throw NullPointerException.
+class Box(val foo: Int) {
+    fun bar(): Int = foo
+}
+
+fun case_codegen_kuu4593_definitely_null_assertion_member() {
+    var b: Box? = Box(1)
+    b = null
+    try {
+        println(b!!.foo)
+    } catch (e: NullPointerException) {
+        println("prop-npe")
+    }
+
+    var l: List<Int>? = listOf(1, 2, 3)
+    l = null
+    try {
+        println(l!!.size)
+    } catch (e: NullPointerException) {
+        println("size-npe")
+    }
+
+    var c: Box? = Box(2)
+    c = null
+    try {
+        println(c!!.bar())
+    } catch (e: NullPointerException) {
+        println("fun-npe")
+    }
+}
+
 fun main() {
+    println("[kuu4593_definitely_null_assertion_member]")
+    case_codegen_kuu4593_definitely_null_assertion_member()
     println("[kuu1142_private_use_surrogate_collision]")
     case_kuu1142_private_use_surrogate_collision()
     println("[kuu1326_no_when_branch_matched_exception]")
