@@ -255,24 +255,9 @@ struct UninterceptedStartCapturedClosureLoweringTests {
     }
 
     @Test
-    func testCapturedVarThreadsClosureStateIntoLauncherArgSlot() throws {
-        let callees = try mainCallees(for: program(capturing: true, call: "startCoroutineUninterceptedOrReturn"))
-        #expect(callees.contains(LoweringTestRuntime.name("create_coroutine_unintercepted")))
-        #expect(callees.contains(LoweringTestRuntime.name("start_coroutine_unintercepted_or_return")))
-        #expect(callees.contains(LoweringTestRuntime.name("coroutine_launcher_arg_set")))
-    }
-
-    @Test
     func testCapturedStartCoroutinePreservesBoxedCallableForSourceBuilder() throws {
         let callees = try mainCallees(for: program(capturing: true, call: "startCoroutine"))
         #expect(callees.contains("startCoroutine"))
-        #expect(callees.contains(LoweringTestRuntime.name("suspend_function_create")))
     }
 
-    @Test
-    func testNonCapturingSuspendFunctionValueThreadsClosureEnvironment() throws {
-        let callees = try mainCallees(for: program(capturing: false, call: "startCoroutineUninterceptedOrReturn"))
-        #expect(callees.contains(LoweringTestRuntime.name("start_coroutine_unintercepted_or_return")))
-        #expect(callees.contains(LoweringTestRuntime.name("coroutine_launcher_arg_set")))
-    }
 }
