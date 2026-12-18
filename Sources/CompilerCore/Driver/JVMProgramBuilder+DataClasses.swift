@@ -21,6 +21,7 @@ extension JVMProgramBuilder {
 
     func dataMethods(_ plan: JVMClassPlan, existing: [JVMFunction]) throws -> [JVMFunction] {
         let props = try dataProperties(plan), type: JVMValueType = .reference(plan.name, nullable: false)
+        let propertyPlans = props.map { LeanParser.jvmDataClassPropertyPlan($0.type) }
         var generated: [JVMFunction] = []
         let symbols = methodSymbolsOwned(by: plan.name).filter { sema.symbols.symbol($0)?.flags.contains(.synthetic) == true }.sorted { $0.rawValue < $1.rawValue }
         for symbol in symbols {
@@ -42,14 +43,16 @@ extension JVMProgramBuilder {
                 let unequal = b.label()
                 b.instructions += [.instanceOf(other, plan.name, check), .jumpIfFalse(check, unequal)]
                 let cast = try b.convert(other, to: type)
-                for property in props {
+                for (property, propertyPlan) in zip(props, propertyPlans) {
                     let a = try b.value(property.type), c = try b.value(property.type)
                     b.instructions += [.getField(property.field!, own, a), .getField(property.field!, cast, c)]
-                    if property.type == .float || property.type == .double {
-                        let owner = property.type == .float ? "java/lang/Float" : "java/lang/Double"
-                        let compare = try b.jdkCall(owner, "compare", [property.type, property.type], .int, arguments: [a, c])!
+                    switch propertyPlan.equality {
+                    case .ordinary:
+                        b.instructions.append(.binary(.equal, a, c, check))
+                    case .floatingCompare:
+                        let compare = try b.jdkCall(property.type.boxName!, "compare", [property.type, property.type], .int, arguments: [a, c])!
                         b.instructions.append(.binary(.equal, compare, try b.constant(.int(0), .int), check))
-                    } else { b.instructions.append(.binary(.equal, a, c, check)) }
+                    }
                     b.instructions.append(.jumpIfFalse(check, unequal))
                 }
                 b.jump(yes); b.mark(unequal)
@@ -57,15 +60,22 @@ extension JVMProgramBuilder {
                 b.mark(yes); b.instructions += [.constant(.boolean(true), check), .returnValue(check)]
             } else if method.name == "hashCode" {
                 let result = try b.constant(.int(0), .int), factor = try b.constant(.int(31), .int)
-                for property in props {
-                    let field = try b.value(property.type); b.instructions.append(.getField(property.field!, own, field))
+                for (property, propertyPlan) in zip(props, propertyPlans) {
+                    let field = try b.value(property.type)
+                    b.instructions.append(.getField(property.field!, own, field))
                     let hash: JVMValue
-                    if property.type.referenceName?.hasPrefix("[") == true {
-                        let array = property.type.referenceName!, parameter = array.dropFirst().first == "L" || array.hasPrefix("[[") ? JVMValueType.reference("[Ljava/lang/Object;", nullable: true) : property.type
-                        hash = try b.jdkCall("java/util/Arrays", "hashCode", [parameter], .int, arguments: [field])!
-                    } else if let wrapper = JVMClasspathIndex.boxed(property.type).referenceName, property.type.referenceName == nil {
-                        hash = try b.jdkCall(wrapper, property.type.unsignedName == nil ? "hashCode" : "hashCode-impl", [property.type], .int, arguments: [field])!
-                    } else { hash = try b.jdkCall("java/util/Objects", "hashCode", [.reference("java/lang/Object", nullable: true)], .int, arguments: [field])! }
+                    switch propertyPlan.hashing {
+                    case .object:
+                        hash = try b.jdkCall("java/util/Objects", "hashCode", [.reference("java/lang/Object", nullable: true)], .int, arguments: [field])!
+                    case .objectArray:
+                        hash = try b.jdkCall("java/util/Arrays", "hashCode", [.reference("[Ljava/lang/Object;", nullable: true)], .int, arguments: [field])!
+                    case .primitiveArray:
+                        hash = try b.jdkCall("java/util/Arrays", "hashCode", [property.type], .int, arguments: [field])!
+                    case .primitiveWrapper:
+                        hash = try b.jdkCall(property.type.boxName!, "hashCode", [property.type], .int, arguments: [field])!
+                    case .unsignedWrapper:
+                        hash = try b.jdkCall(property.type.boxName!, "hashCode-impl", [property.type], .int, arguments: [field])!
+                    }
                     b.instructions += [.binary(.multiply, result, factor, result), .binary(.add, result, hash, result)]
                 }
                 b.instructions.append(.returnValue(result))
@@ -108,18 +118,29 @@ extension JVMProgramBuilder {
         return generated
     }
 
+    func dataCopyDefaultLayout(owner: String, parameters: [JVMValueType], propertyCount: Int) throws -> JVMDefaultMethodLayout {
+        guard let layout = JVMDefaultMethodLayout(receiver: .reference(owner, nullable: false), original: parameters,
+                                                  valueParameterCount: propertyCount)
+        else { throw JVMFrontendError(message: "JVM data copy default parameter limit exceeded.") }
+        return layout
+    }
+
     func dataCopyDefault(_ plan: JVMClassPlan, copy: JVMFunction, properties: [JVMProperty]) throws -> JVMFunction {
-        let type = JVMValueType.reference(plan.name, nullable: false), masks = (properties.count + 31) / 32
-        let parameters = [type] + copy.reference.parameters + Array(repeating: JVMValueType.int, count: masks) + [.reference("java/lang/Object", nullable: true)]
-        guard parameters.reduce(0, { $0 + $1.width }) <= 255 else { throw JVMFrontendError(message: "JVM data copy default parameter limit exceeded.") }
-        let b = try nominalBuilder(plan, name: "copy$default", parameters: parameters, result: type, staticBody: true)
-        let original = Array(b.locals), receiver = original[0]
+        let type = JVMValueType.reference(plan.name, nullable: false)
+        let layout = try dataCopyDefaultLayout(owner: plan.name, parameters: copy.reference.parameters, propertyCount: properties.count)
+        let maskLayout = LeanDefaultMaskLayoutPlanner.authoritativeLayout(paramCount: properties.count, indices: properties.count)
+        let b = try nominalBuilder(plan, name: "copy$default", parameters: layout.parameters, result: type, staticBody: true)
+        let original = b.locals
+        let receiver = original[layout.receiverIndex!]
+        let values = original[layout.originalIndices], masks = original[layout.maskIndices]
         var arguments: [JVMValue] = []
         for (i, property) in properties.enumerated() {
-            let result = try b.value(property.type), check = try b.value(.int), provided = b.label(), end = b.label()
-            let mask = original[1 + properties.count + i / 32], bit = try b.constant(.int(Int32(bitPattern: UInt32(1) << UInt32(i % 32))), .int)
-            b.instructions += [.binary(.bitwiseAnd, mask, bit, check), .binary(.equal, check, try b.constant(.int(0), .int), check), .jumpIfFalse(check, provided), .copy(original[1 + i], result)]
-            b.jump(end); b.mark(provided); b.instructions.append(.getField(property.field!, receiver, result)); b.mark(end)
+            let result = try b.value(property.type), provided = b.label(), end = b.label()
+            let position = maskLayout.positions[i]
+            let bit = Int32(bitPattern: UInt32(1) << UInt32(position.bit))
+            b.instructions.append(.defaultArgument(masks[masks.startIndex + position.word], bit, provided))
+            b.instructions.append(.getField(property.field!, receiver, result))
+            b.jump(end); b.mark(provided); b.instructions.append(.copy(values[values.startIndex + i], result)); b.mark(end)
             arguments.append(result)
         }
         let result = try b.jdkCall(plan.name, "copy", copy.reference.parameters, type, receiver: receiver, arguments: arguments)!

@@ -6,47 +6,42 @@ extension LambdaLowerer {
         lambdaParamCount: Int,
         sema: SemaModule
     ) -> Bool {
-        if symbol == SyntheticSymbolScheme.lambdaReceiverSymbol(for: lambdaExprID) {
-            return false
+        let ownParameters: ClosedRange<Int32>?
+        if lambdaParamCount > 0 {
+            let first = syntheticLambdaParamSymbol(lambdaExprID: lambdaExprID, paramIndex: 0)
+            let last = syntheticLambdaParamSymbol(lambdaExprID: lambdaExprID, paramIndex: lambdaParamCount - 1)
+            ownParameters = last.rawValue ... first.rawValue
+        } else {
+            ownParameters = nil
         }
-        if (0 ..< lambdaParamCount).contains(where: { index in
-            symbol == syntheticLambdaParamSymbol(lambdaExprID: lambdaExprID, paramIndex: index)
-        }) {
-            return false
-        }
-        if driver.ctx.localValue(for: symbol) != nil {
-            return true
-        }
-        if driver.ctx.localDelegateStorage(for: symbol) != nil {
-            return true
-        }
-        if driver.ctx.capturedOuterReceiverExprID(for: symbol) != nil {
-            return true
-        }
-        if symbol == driver.ctx.activeImplicitReceiverSymbol(),
-           driver.ctx.activeImplicitReceiverExprID() != nil
-        {
-            return true
-        }
-        if activeImplicitReceiverValue(forCapturedReceiver: symbol, sema: sema) != nil {
-            return true
-        }
-        if canLoadCapturedLocalFromEnclosingInnerInstance(symbol, sema: sema) {
-            return true
-        }
-        guard let semanticSymbol = sema.symbols.symbol(symbol) else {
-            return false
-        }
-        if semanticSymbol.kind == .typeParameter,
-           semanticSymbol.flags.contains(.reifiedTypeParameter)
-        {
-            let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: symbol)
-            return driver.ctx.localValue(for: tokenSymbol) != nil
-        }
-        if sema.bindings.isContractCallsInPlaceInitializedSymbol(symbol) {
-            return true
-        }
-        return false
+        let activeReceiver = driver.ctx.activeImplicitReceiver()
+        return LeanLambdaCaptureEligibility.canCapture(
+            candidate: symbol,
+            ownReceiver: SyntheticSymbolScheme.lambdaReceiverSymbol(for: lambdaExprID),
+            ownParameters: ownParameters,
+            hasLocalValue: driver.ctx.localValue(for: symbol) != nil,
+            hasDelegateStorage: driver.ctx.localDelegateStorage(for: symbol) != nil,
+            hasOuterReceiver: driver.ctx.capturedOuterReceiverExprID(for: symbol) != nil,
+            hasActiveReceiver: activeReceiver?.symbol == symbol,
+            sameOwnerReceiver: {
+                activeReceiver != nil && activeImplicitReceiverValue(forCapturedReceiver: symbol, sema: sema) != nil
+            },
+            enclosingInnerInstance: {
+                canLoadCapturedLocalFromEnclosingInnerInstance(symbol, sema: sema)
+            },
+            semanticKind: {
+                guard let semanticSymbol = sema.symbols.symbol(symbol) else { return .missing }
+                return semanticSymbol.kind == .typeParameter && semanticSymbol.flags.contains(.reifiedTypeParameter)
+                    ? .reifiedTypeParameter : .ordinary
+            },
+            reifiedToken: {
+                let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: symbol)
+                return driver.ctx.localValue(for: tokenSymbol) != nil
+            },
+            contractInitialization: {
+                sema.bindings.isContractCallsInPlaceInitializedSymbol(symbol)
+            }
+        )
     }
 
     private func canLoadCapturedLocalFromEnclosingInnerInstance(
@@ -173,50 +168,14 @@ extension LambdaLowerer {
     }
 
     private func collectReifiedTypeParameterSymbols(
-        in type: TypeID,
+        in types: [TypeID],
         sema: SemaModule,
         referenced: inout [SymbolID],
         seen: inout Set<SymbolID>
     ) {
-        switch sema.types.kind(of: sema.types.makeNonNullable(type)) {
-        case let .typeParam(typeParameter):
-            guard let symbol = sema.symbols.symbol(typeParameter.symbol),
-                  symbol.flags.contains(.reifiedTypeParameter),
-                  seen.insert(typeParameter.symbol).inserted else { return }
-            referenced.append(typeParameter.symbol)
-
-        case let .classType(classType):
-            for argument in classType.args {
-                switch argument {
-                case let .invariant(inner), let .out(inner), let .in(inner):
-                    collectReifiedTypeParameterSymbols(in: inner, sema: sema, referenced: &referenced, seen: &seen)
-                case .star:
-                    continue
-                }
-            }
-
-        case let .functionType(functionType):
-            for receiver in functionType.contextReceivers {
-                collectReifiedTypeParameterSymbols(in: receiver, sema: sema, referenced: &referenced, seen: &seen)
-            }
-            if let receiver = functionType.receiver {
-                collectReifiedTypeParameterSymbols(in: receiver, sema: sema, referenced: &referenced, seen: &seen)
-            }
-            for parameter in functionType.params {
-                collectReifiedTypeParameterSymbols(in: parameter, sema: sema, referenced: &referenced, seen: &seen)
-            }
-            collectReifiedTypeParameterSymbols(in: functionType.returnType, sema: sema, referenced: &referenced, seen: &seen)
-
-        case let .kClassType(kClassType):
-            collectReifiedTypeParameterSymbols(in: kClassType.argument, sema: sema, referenced: &referenced, seen: &seen)
-
-        case let .intersection(members):
-            for member in members {
-                collectReifiedTypeParameterSymbols(in: member, sema: sema, referenced: &referenced, seen: &seen)
-            }
-
-        default:
-            return
+        for symbol in LeanReifiedTypeTokenCapture.symbols(in: types, sema: sema) {
+            guard seen.insert(symbol).inserted else { continue }
+            referenced.append(symbol)
         }
     }
 
@@ -270,16 +229,16 @@ extension LambdaLowerer {
         }
         for binding in [sema.bindings.callBindings[exprID], sema.bindings.extensionPropertyGetterCalls[exprID], sema.bindings.callableReferenceBinding(for: exprID)].compactMap({ $0 }) {
             guard let signature = sema.symbols.functionSignature(for: binding.chosenCallee) else { continue }
-            for index in signature.reifiedTypeParameterIndices.sorted()
-                where index < binding.substitutedTypeArguments.count
-            {
-                collectReifiedTypeParameterSymbols(
-                    in: binding.substitutedTypeArguments[index],
-                    sema: sema,
-                    referenced: &referenced,
-                    seen: &seen
-                )
+            let reifiedArgumentTypes = signature.reifiedTypeParameterIndices.sorted().compactMap { index in
+                binding.substitutedTypeArguments.indices.contains(index)
+                    ? binding.substitutedTypeArguments[index] : nil
             }
+            collectReifiedTypeParameterSymbols(
+                in: reifiedArgumentTypes,
+                sema: sema,
+                referenced: &referenced,
+                seen: &seen
+            )
             // Implicit context arguments resolved during overload resolution
             // are used by the call even though nothing in the expression
             // names them — enclosing receivers recorded on the binding must
@@ -351,7 +310,7 @@ extension LambdaLowerer {
            ) != nil
         {
             collectReifiedTypeParameterSymbols(
-                in: resultType,
+                in: [resultType],
                 sema: sema,
                 referenced: &referenced,
                 seen: &seen

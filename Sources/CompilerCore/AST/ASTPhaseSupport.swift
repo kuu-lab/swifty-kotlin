@@ -41,34 +41,20 @@ extension BuildASTPhase {
     func deferredJVMInlineBody(
         for function: FunDecl, from node: NodeID, in cst: SyntaxArena, interner: StringInterner
     ) -> JVMInlineBodySyntax? {
-        guard function.isInline, function.annotations.isEmpty, function.contextReceivers.isEmpty,
-              function.valueParams.allSatisfy({ $0.defaultValue == nil })
-        else { return nil }
-
-        let tokens = collectDirectTokens(from: node, in: cst)
-        guard !tokens.contains(where: { $0.kind == .symbol(.assign) }),
-              let block = cst.children(of: node).compactMap({ child -> NodeID? in
+        let children = cst.children(of: node)
+        let hasDirectAssignment = children.contains { child in
+            guard case let .token(id) = child else { return false }
+            return cst.token(id)?.kind == .symbol(.assign)
+        }
+        guard LeanParser.canScanDeferredJVMInlineBody(for: function, hasDirectAssignment: hasDirectAssignment),
+              let block = children.lazy.compactMap({ child -> NodeID? in
                   guard case let .node(id) = child, cst.node(id).kind == .block else { return nil }
                   return id
               }).first
         else { return nil }
 
         let statements = collectBlockStatementGroups(from: block, in: cst)
-        guard statements.count > 1,
-              statements.allSatisfy({ group in
-                  !group.raw.contains { token in
-                      switch token.kind {
-                      case .keyword(.class), .keyword(.interface), .keyword(.object),
-                           .keyword(.typealias), .keyword(.super):
-                          true
-                      case let .identifier(name), let .backtickedIdentifier(name):
-                          interner.resolve(name) == "contract"
-                      default:
-                          false
-                      }
-                  }
-              })
-        else { return nil }
+        guard LeanParser.canDeferJVMInlineBody(statements, interner: interner) else { return nil }
         return JVMInlineBodySyntax(arena: cst, block: block)
     }
 }

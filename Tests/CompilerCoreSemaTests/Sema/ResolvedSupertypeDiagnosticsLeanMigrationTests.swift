@@ -24,7 +24,7 @@ struct ResolvedSupertypeDiagnosticsLeanMigrationTests {
             enum class State : Base() { Ready }
             """
         let ctx = try makeContext(for: source)
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0405" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0405")
         let declarationStart = try #require(source.range(of: "enum class State")).lowerBound
         let expectedOffset = source.utf8.distance(
             from: source.startIndex,
@@ -41,7 +41,7 @@ struct ResolvedSupertypeDiagnosticsLeanMigrationTests {
             enum class Parent { First }
             enum class Child : Parent { Second }
             """)
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0405" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0405")
 
         #expect(diagnostics.count == 1, "\(ctx.diagnostics.diagnostics)")
         #expect(diagnostics.first?.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line } == 2)
@@ -61,7 +61,7 @@ struct ResolvedSupertypeDiagnosticsLeanMigrationTests {
                 Kind
             """
         let ctx = try makeContext(for: source)
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0438" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0438")
         let lines = diagnostics.compactMap { diagnostic in
             diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
         }

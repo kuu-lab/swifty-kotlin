@@ -3,13 +3,18 @@ import Foundation
 @testable import Runtime
 import Testing
 
-// KUU-2773: expected bit patterns come from java.lang.StrictMath (fdlibm), which
-// is what the JVM's kotlin.math resolves to. The host libm is off by 1-3 ULP.
+// KUU-2773: the asin/acos bit patterns follow java.lang.StrictMath (fdlibm).
+// KUU-3035: exp instead uses platform libm (see #11058); the exact references
+// for these inputs are correctly rounded, not the fdlibm approximations.
 @Suite
 struct RuntimeMathFdlibmTests {
-    @Test func testExpMatchesFdlibmBitPatterns() {
+    @Test func testExpMatchesCorrectlyRoundedReferenceBitPatterns() {
         let cases: [(Double, UInt64)] = [
-            (1.0, 0x4005_BF0A_8B14_576A),
+            (1.0, 0x4005_BF0A_8B14_5769),
+            (0.0, 0x3FF0_0000_0000_0000),
+            (-0.0, 0x3FF0_0000_0000_0000),
+            (.infinity, 0x7FF0_0000_0000_0000),
+            (-.infinity, 0x0000_0000_0000_0000),
             (0.5, 0x3FFA_6129_8E1E_069C),
             (-1.0, 0x3FD7_8B56_362C_EF38),
             (10.0, 0x40D5_829D_CF95_0560),

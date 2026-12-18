@@ -222,7 +222,7 @@ struct ExpressionBodyNullableInferredReturnTests {
         fun f(): Any? = null
         fun g() = f()
         """)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
         #expect(returnType == sema.types.nullableAnyType)
     }
 
@@ -232,7 +232,7 @@ struct ExpressionBodyNullableInferredReturnTests {
         inline fun <T> h(x: T): Any? = x
         fun k() = h(1)
         """)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
         #expect(returnType == sema.types.nullableAnyType)
     }
 
@@ -242,7 +242,7 @@ struct ExpressionBodyNullableInferredReturnTests {
         fun f2(): Int? = null
         fun g2() = f2()
         """)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
         #expect(returnType == sema.types.make(.primitive(.int, .nullable)))
     }
 

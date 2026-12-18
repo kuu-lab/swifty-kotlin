@@ -229,7 +229,7 @@ struct GenericConstructorLambdaResultInferenceTests {
     @Test
     func infersGenericConstructorResultFromGeneratedTupleLambdaReturns() throws {
         let ctx = try makeTestContext(Self.generatedSources)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -309,7 +309,7 @@ struct GenericConstructorElvisVarargInferenceTests {
         """)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -497,7 +497,7 @@ struct InferenceReuseAfterUnrelatedErrorTests {
         _ = context.sourceManager.addFile(path: healthyPath, contents: Data(source.utf8))
         try runSema(context)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(!errors.isEmpty)
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0025" && $0.message.contains("Missing") })
         let sema = try #require(context.sema)

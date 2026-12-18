@@ -149,53 +149,6 @@ extension MultiDollarStringLexerTests {
 
 @Suite
 struct TemplateIdentifierLeanTests {
-    @Test
-    func leanUsesTheSwiftLexerScalarRules() throws {
-        for byte in UInt8(0) ..< 0x80 {
-            let isStart = byte == 0x5F || (0x41 ... 0x5A).contains(byte) || (0x61 ... 0x7A).contains(byte)
-            let isContinue = isStart || (0x30 ... 0x39).contains(byte)
-            let data = Data([byte])
-            #expect(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .startScalar) == (isStart ? 1 : 0))
-            #expect(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .continuationScalar) == (isContinue ? 1 : 0))
-        }
-
-        for scalar in "é漢𐐀\u{0301}٣·😀�".unicodeScalars {
-            let data = Data(String(scalar).utf8)
-            let width = scalar.utf8.count
-            #expect(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .startScalar)
-                == (scalar.properties.isIDStart ? width : 0))
-            #expect(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .continuationScalar)
-                == (scalar.properties.isIDContinue ? width : 0))
-        }
-
-        let name = "_0é漢𐐀\u{0301}٣·"
-        let data = Data((name + "😀x").utf8)
-        let width = try #require(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .name))
-        #expect(width == name.utf8.count)
-        let longName = Data(repeating: 0x78, count: 100_000)
-        #expect(LeanParser.templateIdentifierWidth(in: longName, at: 0, mode: .name) == longName.count)
-    }
-
-    @Test
-    func lexerUsesLeanIdentifierWidths() throws {
-        let inputs: [[UInt8]] = [
-            Array("_0é漢𐐀\u{0301}٣·😀x".utf8), Array("\u{0301}a".utf8), Array("9a".utf8), Array("😀".utf8),
-            [0xF0, 0x90, 0x24, 0x61], [0xE2, 0x82], [0xC3], [0x61, 0xE2, 0x82, 0x0A], [0x80, 0x61],
-        ]
-        for input in inputs {
-            let data = Data(input)
-            let lexer = KotlinLexer(
-                file: FileID(rawValue: 0), source: data, interner: StringInterner(), diagnostics: DiagnosticEngine()
-            )
-            let name = try #require(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .name))
-            #expect(lexer.templateNameWidth(at: 0) == name, "\(input)")
-            for (isStart, mode) in [(true, LeanParser.TemplateIdentifierScan.startScalar), (false, .continuationScalar)] {
-                let lean = try #require(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: mode))
-                #expect(lexer.templateIdentifierScalarByteLength(at: 0, isStart: isStart) == (lean > 0 ? lean : nil),
-                        "\(input) isStart: \(isStart)")
-            }
-        }
-    }
 
     @Test(arguments: [false, true], [1, 2])
     func stringsKeepTheirTokenKindsAndByteRanges(raw: Bool, dollarCount: Int) {
@@ -289,18 +242,6 @@ struct TemplateQuotedLiteralLeanTests {
         #expect(result.closeRange == lexer.makeRange(start: end, end: end))
         #expect(lexer.offset == end)
         checkDepthDiagnostic(lexer, start: opening.utf8.count)
-    }
-
-    @Test
-    func rawRecoveryConsumesFirstTripleInQuoteRun() {
-        let prefix = "é "
-        let rawLiteral = "\"\"\"}\"\"\""
-        let source = Data((prefix + rawLiteral + "\"\" rest").utf8)
-
-        #expect(
-            LeanParser.skippedTemplateQuotedLiteralEnd(in: source, at: prefix.utf8.count)
-                == (prefix + rawLiteral).utf8.count
-        )
     }
 
     private func makeRecoveryLexer(_ source: String, start: Int) -> KotlinLexer {

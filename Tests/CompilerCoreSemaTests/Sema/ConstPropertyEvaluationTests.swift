@@ -40,7 +40,7 @@ struct ConstPropertyEvaluationTests {
         const val INVERTED = D.inv()
         const val LONG_INVERTED = 0L.inv()
         """, includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
         let sema = try #require(ctx.sema)
         let expected: [String: KIRExprKind] = [
             "A": .intLiteral(3), "B": .stringLiteral(ctx.interner.intern("xy")),
@@ -79,46 +79,43 @@ struct ConstPropertyEvaluationTests {
         const val DOUBLE_INFINITY = 1.0 / 0.0
         const val DOUBLE_NAN = 0.0 / 0.0
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
-            let sema = try #require(ctx.sema)
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        let sema = try #require(ctx.sema)
 
-            for (name, expected) in [
-                ("FLOAT_INFINITY", Double.infinity),
-                ("NEGATIVE_FLOAT_INFINITY", -Double.infinity),
-                ("FLOAT_SUM", 2.0),
-            ] {
-                let symbol = try #require(sema.symbols.lookup(fqName: ["floatingConstants", name].map { ctx.interner.intern($0) }))
-                guard case let .floatLiteral(value) = sema.symbols.constValueExprKind(for: symbol) else {
-                    Issue.record("Missing Float constant for \(name)")
-                    continue
-                }
-                #expect(value == expected)
+        for (name, expected) in [
+            ("FLOAT_INFINITY", Double.infinity),
+            ("NEGATIVE_FLOAT_INFINITY", -Double.infinity),
+            ("FLOAT_SUM", 2.0),
+        ] {
+            let symbol = try #require(sema.symbols.lookup(fqName: ["floatingConstants", name].map { ctx.interner.intern($0) }))
+            guard case let .floatLiteral(value) = sema.symbols.constValueExprKind(for: symbol) else {
+                Issue.record("Missing Float constant for \(name)")
+                continue
             }
-
-            let doubleInfinity = try #require(sema.symbols.lookup(fqName: ["floatingConstants", "DOUBLE_INFINITY"].map { ctx.interner.intern($0) }))
-            guard case let .doubleLiteral(doubleInfinityValue) = sema.symbols.constValueExprKind(for: doubleInfinity) else {
-                Issue.record("Missing Double Infinity constant")
-                return
-            }
-            #expect(doubleInfinityValue == .infinity)
-
-            let floatNaN = try #require(sema.symbols.lookup(fqName: ["floatingConstants", "FLOAT_NAN"].map { ctx.interner.intern($0) }))
-            guard case let .floatLiteral(floatNaNValue) = sema.symbols.constValueExprKind(for: floatNaN) else {
-                Issue.record("Missing Float NaN constant")
-                return
-            }
-            #expect(floatNaNValue.isNaN)
-
-            let doubleNaN = try #require(sema.symbols.lookup(fqName: ["floatingConstants", "DOUBLE_NAN"].map { ctx.interner.intern($0) }))
-            guard case let .doubleLiteral(doubleNaNValue) = sema.symbols.constValueExprKind(for: doubleNaN) else {
-                Issue.record("Missing Double NaN constant")
-                return
-            }
-            #expect(doubleNaNValue.isNaN)
+            #expect(value == expected)
         }
+
+        let doubleInfinity = try #require(sema.symbols.lookup(fqName: ["floatingConstants", "DOUBLE_INFINITY"].map { ctx.interner.intern($0) }))
+        guard case let .doubleLiteral(doubleInfinityValue) = sema.symbols.constValueExprKind(for: doubleInfinity) else {
+            Issue.record("Missing Double Infinity constant")
+            return
+        }
+        #expect(doubleInfinityValue == .infinity)
+
+        let floatNaN = try #require(sema.symbols.lookup(fqName: ["floatingConstants", "FLOAT_NAN"].map { ctx.interner.intern($0) }))
+        guard case let .floatLiteral(floatNaNValue) = sema.symbols.constValueExprKind(for: floatNaN) else {
+            Issue.record("Missing Float NaN constant")
+            return
+        }
+        #expect(floatNaNValue.isNaN)
+
+        let doubleNaN = try #require(sema.symbols.lookup(fqName: ["floatingConstants", "DOUBLE_NAN"].map { ctx.interner.intern($0) }))
+        guard case let .doubleLiteral(doubleNaNValue) = sema.symbols.constValueExprKind(for: doubleNaN) else {
+            Issue.record("Missing Double NaN constant")
+            return
+        }
+        #expect(doubleNaNValue.isNaN)
+        
     }
 
     @Test
@@ -153,7 +150,7 @@ struct ConstPropertyEvaluationTests {
             object Later { const val CODE: Int = 65 }
             """,
         ], includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
         let sema = try #require(ctx.sema)
         let expectedInts: [String: Int64] = [
             "CODE": 66, "IMPORTED": 65, "SHIFTED": 15, "UNSIGNED_SHIFT": 2147483647,
@@ -211,7 +208,7 @@ struct ConstPropertyEvaluationTests {
         const val ALIASED_MAX = UINT_MAX
         """, includeStdlib: true)
 
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
         let sema = try #require(ctx.sema)
         let expected: [String: KIRExprKind] = [
             "UBYTE_MIN": .uintLiteral(0),
@@ -274,7 +271,7 @@ struct ConstPropertyEvaluationTests {
             """,
         ], includeStdlib: true)
 
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
         let sema = try #require(ctx.sema)
         let expected: [String: KIRExprKind] = [
             "NOT": .boolLiteral(false),
@@ -320,7 +317,7 @@ struct ConstPropertyEvaluationTests {
         const val FLOAT_SEVENTY_ONE = "" + 71 * Float.MIN_VALUE
         """, includeStdlib: true)
 
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
         let sema = try #require(ctx.sema)
         let expected = [
             "DOUBLE_TWO": "9.9E-324", "DOUBLE_TEN": "4.9E-323",
@@ -348,7 +345,7 @@ struct ConstPropertyEvaluationTests {
         const val LONG_FLOOR_DIV_INT = Long.MAX_VALUE.floorDiv(-1)
         """, includeStdlib: true)
 
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
         let sema = try #require(ctx.sema)
         let expected: [String: KIRExprKind] = [
             "INT_MOD_LONG": .longLiteral(-2),
@@ -375,7 +372,7 @@ struct ConstPropertyEvaluationTests {
         const val FLOAT_NEGATIVE = (-1.0f).mod(Float.POSITIVE_INFINITY)
         """, includeStdlib: true)
 
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
         let sema = try #require(ctx.sema)
         let expected: [String: KIRExprKind] = [
             "DOUBLE_NEGATIVE": .doubleLiteral(.infinity),
@@ -401,7 +398,7 @@ struct ConstPropertyEvaluationTests {
         const val WIDE_CODE: Long = '\\uFFFF'.code.toLong()
         """, includeStdlib: true)
 
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
         let sema = try #require(ctx.sema)
         let expected: [String: KIRExprKind] = [
             "CR": .intLiteral(13),
@@ -444,7 +441,7 @@ struct ConstPropertyEvaluationTests {
         const val TO_FLOAT = 1.1.toFloat()
         const val TO_DOUBLE = 0.1f.toDouble()
         """, includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
         let sema = try #require(ctx.sema)
         let expected: [String: KIRExprKind] = [
             "NAN_LT": .boolLiteral(true), "NAN_GE": .boolLiteral(true),
@@ -472,7 +469,7 @@ struct ConstPropertyEvaluationTests {
         const val TEXT = "u " + (1u + 2u)
         const val LONG_TEXT = "l " + (1uL + 2uL)
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0083", atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0083" }
+        let errors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0083")
         #expect(errors.count == 2, "Expected unsigned arithmetic concat to be non-constant: \(errors)")
         let sema = try #require(ctx.sema)
         for name in ["TEXT", "LONG_TEXT"] {
@@ -508,7 +505,7 @@ struct ConstPropertyEvaluationTests {
         const val NOT_CONSTANT = runtimeInt.toString()
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0083", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1)
         #expect(errors.first?.code == "KSWIFTK-SEMA-0083")
 
@@ -569,7 +566,7 @@ struct ConstPropertyEvaluationTests {
         const val NOT_CONSTANT = runtimeText.length
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0083", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1)
         #expect(errors.first?.code == "KSWIFTK-SEMA-0083")
 
@@ -607,7 +604,7 @@ struct ConstPropertyEvaluationTests {
         const val NOT_CONSTANT = "x" + RUNTIME_VALUE
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0083", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1)
         #expect(errors.first?.code == "KSWIFTK-SEMA-0083")
 
@@ -656,7 +653,7 @@ struct ConstPropertyEvaluationTests {
         const val BAD = nonConstFun()
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0083", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0083")
 
@@ -704,7 +701,7 @@ struct ConstPropertyEvaluationTests {
         const val UNSIGNED_TOSTRING = 1u.toString()
         const val UNSIGNED_CONCAT_CALL = "x" + 1u.toString()
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0083", atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0083" }
+        let errors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0083")
         #expect(errors.count == 3, "Expected unsigned receiver calls to be non-constant: \(errors)")
         let sema = try #require(ctx.sema)
         for name in ["UNSIGNED_COMPARE", "UNSIGNED_TOSTRING", "UNSIGNED_CONCAT_CALL"] {
@@ -723,7 +720,7 @@ struct ConstPropertyEvaluationTests {
         const val B: Int
         """, includeStdlib: true)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0081" }
+        let errors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0081")
         // kotlinc: getter-bearing const reports "cannot have a getter" at the
         // accessor; bare const reports "must have an initializer".
         #expect(errors.count == 2)
@@ -732,7 +729,7 @@ struct ConstPropertyEvaluationTests {
         // "property must be initialized" also fires for the bare const, like
         // kotlinc, but not for the getter-bearing one (its accessor
         // initializes it).
-        let uninit = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0424" }
+        let uninit = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0424")
         #expect(uninit.count == 1)
     }
 
@@ -762,7 +759,7 @@ struct ConstPropertyEvaluationTests {
         const val CONDITIONAL: Int = if (true) 1 else 2
         const val CUSTOM_INVERSION: Int = SMALL.inv()
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0083", atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0083" }
+        let errors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0083")
         #expect(errors.count == 11, "Expected all nonconstant initializers to be rejected: \(errors)")
         let sema = try #require(ctx.sema)
         for name in ["PLAIN", "COMPUTED", "CALL", "INFIX", "CUSTOM_SHIFT", "CUSTOM_ARGUMENT", "ZERO", "CONDITIONAL", "CUSTOM_INVERSION"] {

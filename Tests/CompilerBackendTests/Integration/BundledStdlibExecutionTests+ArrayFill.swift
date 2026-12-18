@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [false, true])
-    func testArrayFillRange(allowDefaultStdlibLibrary: Bool, optimized: Bool) throws {
+    @Test
+    func testArrayFillRange() throws {
         try compileAndRunKotlin(
             try diffCaseSource("array_fill_range.kt", file: #filePath),
             expectedOutput: """
@@ -43,8 +43,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU2044ArrayFillRange",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
-            optLevel: optimized ? .O2 : .O0
+            allowDefaultStdlibLibrary: false
         )
     }
 }

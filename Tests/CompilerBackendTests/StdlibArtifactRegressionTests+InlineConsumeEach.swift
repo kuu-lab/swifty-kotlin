@@ -46,26 +46,13 @@ extension StdlibArtifactRegressionTests {
             println("done")
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "InlineConsumeEach",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "2\n10\n20\ntrue\ndone\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "InlineConsumeEach",
+            expected: "2\n10\n20\ntrue\ndone\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            requireNoDiagnosticErrors: true
+        )
     }
 }

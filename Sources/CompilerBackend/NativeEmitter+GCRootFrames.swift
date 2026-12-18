@@ -85,16 +85,6 @@ extension NativeEmitter.FunctionEmissionContext {
                   entryBlock: builderState.entryBlock,
                   allocaBuilder: allocaBuilder,
                   fallbackBuilder: builder
-              ),
-              let pushFunction = declareExternalFunction(
-                  named: "kk_gc_push_root_frame",
-                  parameterTypes: [pointerType, int64Type],
-                  returnType: int64Type
-              ),
-              let leaveFunction = declareExternalFunction(
-                  named: "kk_gc_frame_leave",
-                  parameterTypes: [int64Type, int64Type],
-                  returnType: int64Type
               )
         else {
             throw LLVMBackendError.nativeEmissionFailed("failed to prepare GC root frame")
@@ -102,7 +92,6 @@ extension NativeEmitter.FunctionEmissionContext {
 
         gcRootFrameActive = true
         gcRootFrameSlotCount = rootCount
-        gcFrameLeaveFunction = leaveFunction
 
         for (ordinal, parameterIndex) in parameterIndices.enumerated() {
             guard let slot = bindings.buildArrayElementPointer(
@@ -141,8 +130,8 @@ extension NativeEmitter.FunctionEmissionContext {
                 throw LLVMBackendError.nativeEmissionFailed("failed to initialize GC root slot")
             }
         }
-        // Register the frame with its raw reference parameters already in
-        // place, so a collector never observes a partially published frame.
+        // kk_gc_frame_enter publishes the slots, so the raw reference
+        // parameters must be in place before it runs.
         for (parameterIndex, slot) in parameterRoots {
             guard let value = parameterValues[function.params[parameterIndex].symbol] else {
                 throw LLVMBackendError.nativeEmissionFailed("missing GC root parameter")
@@ -154,34 +143,38 @@ extension NativeEmitter.FunctionEmissionContext {
                 throw LLVMBackendError.nativeEmissionFailed("failed to initialize GC parameter root")
             }
         }
-        guard let countValue = bindings.constInt(int64Type, value: UInt64(rootCount)) else {
-            gcRootFrameActive = false
-            throw LLVMBackendError.nativeEmissionFailed("failed to create GC root count")
-        }
         guard let rootFramePointer = bindings.buildPointerCast(
             builder,
             value: arrayPointer,
             type: pointerType,
             name: nameCounter.nextName("gc_root_frame_")
         ) else {
+            gcRootFrameActive = false
             throw LLVMBackendError.nativeEmissionFailed("failed to cast GC root frame pointer")
         }
-        guard bindings.buildCall(
-            builder,
-            functionType: pushFunction.type,
-            callee: pushFunction.value,
-            arguments: [rootFramePointer, countValue],
-            name: nameCounter.nextName("gc_push_frame_")
-        ) != nil else {
-            throw LLVMBackendError.nativeEmissionFailed("failed to register GC root frame")
-        }
+        gcRootFramePointer = rootFramePointer
+    }
 
-        for (parameterIndex, slot) in parameterRoots {
-            guard let value = parameterValues[function.params[parameterIndex].symbol] else {
-                continue
-            }
-            emitGCRootStore(slot: slot, value: value)
+    func emitGCFrameEnter() throws {
+        guard let pointerType = typeLowering?.dataPointerType,
+              let enterFunction = declareExternalFunction(
+                  named: "kk_gc_frame_enter_traced",
+                  parameterTypes: [pointerType, int64Type, int64Type, int64Type, int64Type, int64Type],
+                  returnType: int64Type
+              ),
+              let rootSlots = gcRootFramePointer ?? bindings.constPointerNull(pointerType),
+              let rootCount = bindings.constInt(int64Type, value: UInt64(gcRootFrameActive ? gcRootFrameSlotCount : 0))
+        else {
+            throw LLVMBackendError.nativeEmissionFailed("failed to enter GC frame")
         }
+        _ = bindings.buildCall(
+            builder,
+            functionType: enterFunction.type,
+            callee: enterFunction.value,
+            arguments: [rootSlots, rootCount]
+                + (gcFrameStackTraceArguments ?? Array(repeating: zeroValue!, count: 4)),
+            name: nameCounter.nextName("gc_frame_enter_")
+        )
     }
 
     func emitGCRootStore(
@@ -234,18 +227,23 @@ extension NativeEmitter.FunctionEmissionContext {
         )
     }
 
-    func emitGCFrameLeave(returning value: LLVMCAPIBindings.LLVMValueRef?) {
-        guard let leaveFunction = gcFrameLeaveFunction else {
-            return
-        }
-        let rawValue = value.flatMap { bindings.isAggregateStructValue($0) ? nil : $0 } ?? zeroValue
-        let hasRootFrame = bindings.constInt(int64Type, value: gcRootFrameActive ? 1 : 0) ?? zeroValue
+    private func emitGCFrameExitCall(
+        result: LLVMCAPIBindings.LLVMValueRef?,
+        thrown: LLVMCAPIBindings.LLVMValueRef?
+    ) {
+        guard let exitFunction = declareExternalFunction(
+            named: "kk_gc_frame_exit",
+            parameterTypes: [int64Type, int64Type],
+            returnType: int64Type
+        ) else { return }
+        let returned = result.flatMap { bindings.isAggregateStructValue($0) ? nil : $0 } ?? zeroValue!
+        let exception = thrown.flatMap { bindings.isAggregateStructValue($0) ? nil : $0 } ?? zeroValue!
         _ = bindings.buildCall(
             builder,
-            functionType: leaveFunction.type,
-            callee: leaveFunction.value,
-            arguments: [rawValue, hasRootFrame],
-            name: nameCounter.nextName("gc_leave_frame_")
+            functionType: exitFunction.type,
+            callee: exitFunction.value,
+            arguments: [returned, exception],
+            name: nameCounter.nextName("gc_frame_exit_")
         )
     }
 
@@ -264,12 +262,8 @@ extension NativeEmitter.FunctionEmissionContext {
         precondition(plan.rootFrameExitCount == (gcRootFrameActive ? 1 : 0) && plan.handoffPendingRoot == hasHandoff)
         for event in plan.events {
             switch event {
-            case .frameLeave:
-                emitGCFrameLeave(returning: handoff)
-            case .shadowPop:
-                emitGCShadowPop(result: result, thrown: thrown)
-            case .stackTraceExit:
-                emitRuntimeStackTraceExit()
+            case .frameExit:
+                emitGCFrameExitCall(result: result, thrown: thrown)
             case .returnValue:
                 _ = bindings.buildRet(builder, value: returnValue)
             }
@@ -277,41 +271,26 @@ extension NativeEmitter.FunctionEmissionContext {
     }
 
     private func isGCRootReferenceType(_ type: TypeID?) -> Bool {
-        guard let type, let typeSystem else { return true }
-        switch typeSystem.kind(of: type) {
-        case .any, .classType, .typeParam, .functionType, .intersection, .kClassType,
-             .primitive(_, .nullable), .primitive(_, .platformType):
-            return true
-        case .error, .unit, .nullableUnit, .platformUnit, .nothing, .stringStruct, .primitive(_, .nonNull):
-            return false
-        }
+        if let cached = gcTypeRootEligibility[type] { return cached }
+        let isRoot = LeanGCRootFramePlanner.isReferenceType(type.flatMap { typeSystem?.kind(of: $0) })
+        gcTypeRootEligibility[type] = isRoot
+        return isRoot
     }
 
     private func isGCRootGlobal(_ symbol: SymbolID) -> Bool {
-        let declaredGlobal = module.arena.declarations.compactMap { declaration -> KIRGlobal? in
-            guard case let .global(global) = declaration, global.symbol == symbol else {
-                return nil
-            }
-            return global
-        }.first
-        if let declaredGlobal {
-            return !declaredGlobal.isThreadLocal && isGCRootReferenceType(declaredGlobal.type)
-        }
-        if symbols?.annotations(for: symbol).contains(where: {
-            KnownCompilerAnnotation.nativeThreadLocal.matches($0.annotationFQName)
-        }) == true {
-            return false
-        }
-        switch symbols?.symbol(symbol)?.kind {
-        case .object, .property, .field, .backingField:
-            // Some imported globals have a linker slot but no KIRGlobal entry.
-            // Their serialized type is unavailable here, so retain their slot
-            // conservatively; non-reference integer values are ignored by the
-            // collector unless their bits match a registered object handle.
-            return true
-        default:
-            return false
-        }
+        if let cached = gcGlobalRootEligibility[symbol] { return cached }
+        let isRoot = LeanGCRootFramePlanner.isGlobalRoot(
+            declaredGlobal: emitter.declaredGlobalsBySymbol[symbol],
+            typeSystem: typeSystem,
+            importedThreadLocal: {
+                symbols?.annotations(for: symbol).contains {
+                    KnownCompilerAnnotation.nativeThreadLocal.matches($0.annotationFQName)
+                } == true
+            },
+            importedKind: { symbols?.symbol(symbol)?.kind }
+        )
+        gcGlobalRootEligibility[symbol] = isRoot
+        return isRoot
     }
 
     private func appendGCRootFrameInstruction(

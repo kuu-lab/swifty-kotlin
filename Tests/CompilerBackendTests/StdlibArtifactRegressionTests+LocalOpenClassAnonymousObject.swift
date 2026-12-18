@@ -76,24 +76,16 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { inputPath in
-            let output = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: output) }
-            let ctx = try runCodegenPipeline(
-                inputPath: inputPath,
-                moduleName: "LocalOpenClassAnonymousObject",
-                outputPath: output,
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: !useArtifact,
-                stdlibLibraryPath: artifactPath
-            )
-            try assertNoDiagnosticErrors(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: output, arguments: [], timeout: 10)
-            #expect(result.exitCode == 0, "\(result.stderr)")
-            #expect(result.stdout == "OK\nK\nK\nK\n")
-            #expect(result.stderr.isEmpty)
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "LocalOpenClassAnonymousObject",
+            expected: "OK\nK\nK\nK\n",
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: !useArtifact,
+            requireNoDiagnosticErrors: true,
+            timeout: 10
+        )
     }
 }

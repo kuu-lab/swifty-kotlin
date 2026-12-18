@@ -26,9 +26,9 @@ typedef struct {
 extern void lean_initialize_runtime_module(void);
 extern void lean_initialize_thread(void);
 extern void lean_finalize_thread(void);
-extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_WasmBranchDepth(uint8_t builtin);
+extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_WasmLoweringRuntime(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t builtin);
-extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_StringLiteralScanFFI(uint8_t builtin);
+extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_StringLiteralToTemplate(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_LocalDestructuringFFI(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_CoroutineLivenessFFI(uint8_t builtin);
 
@@ -36,7 +36,7 @@ extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_TailrecPlan
 
 static uint64_t unpack_scan_result(lean_object *result);
 
-extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_WasmStaticDataLayoutFFI(uint8_t builtin);
+extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_WasmSectionsRuntime(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_JVMClassfileRuntime(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_IdentifierRecognitionFFI(uint8_t builtin);
 
@@ -166,7 +166,7 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *string_literal_scan_result = initialize_leanParserProofs_ParserProofs_Runtime_StringLiteralScanFFI(1);
+    lean_object *string_literal_scan_result = initialize_leanParserProofs_ParserProofs_Runtime_StringLiteralToTemplate(1);
     ok = lean_io_result_is_ok(string_literal_scan_result);
     lean_dec_ref(string_literal_scan_result);
     if (!ok) {
@@ -179,9 +179,9 @@ int kswiftk_lean_parser_init(void) {
         return 0;
     }
 
-    lean_object *wasm_branch_depth_result = initialize_leanParserProofs_ParserProofs_Runtime_WasmBranchDepth(1);
-    ok = lean_io_result_is_ok(wasm_branch_depth_result);
-    lean_dec_ref(wasm_branch_depth_result);
+    lean_object *wasm_lowering_runtime_result = initialize_leanParserProofs_ParserProofs_Runtime_WasmLoweringRuntime(1);
+    ok = lean_io_result_is_ok(wasm_lowering_runtime_result);
+    lean_dec_ref(wasm_lowering_runtime_result);
     if (!ok) {
         return 0;
     }
@@ -215,9 +215,9 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *wasm_data_result = initialize_leanParserProofs_ParserProofs_Runtime_WasmStaticDataLayoutFFI(1);
-    ok = lean_io_result_is_ok(wasm_data_result);
-    lean_dec_ref(wasm_data_result);
+    lean_object *wasm_sections_runtime_result = initialize_leanParserProofs_ParserProofs_Runtime_WasmSectionsRuntime(1);
+    ok = lean_io_result_is_ok(wasm_sections_runtime_result);
+    lean_dec_ref(wasm_sections_runtime_result);
     if (!ok) {
         return 0;
     }
@@ -518,6 +518,32 @@ uint64_t kswiftk_lean_word_plan_read_input(size_t context, uint64_t index) {
     return io->input[index];
 }
 
+// The v1 byte scan packs bytes little-endian into UInt64 words. Make one
+// owned Lean ByteArray: do not expose caller storage or copy the pad bytes.
+lean_object *kswiftk_lean_word_plan_read_bytes(size_t context, uint64_t index, uint64_t byte_count) {
+    word_plan_io *io = (word_plan_io *)context;
+    uint64_t packed_words = byte_count / sizeof(uint64_t) + (byte_count % sizeof(uint64_t) != 0);
+    if (index > io->input_count || packed_words > io->input_count - index ||
+        byte_count > SIZE_MAX || lean_alloc_sarray_would_overflow(1, (size_t)byte_count)) {
+        io->invalid = 1;
+        return lean_alloc_sarray(1, 0, 0);
+    }
+
+    size_t count = (size_t)byte_count;
+    lean_object *bytes = lean_alloc_sarray(1, count, count);
+    if (count == 0) return bytes;
+    uint8_t *dst = lean_sarray_cptr(bytes);
+    const uint64_t *src = io->input + index;
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    memcpy(dst, src, count);
+#else
+    for (size_t i = 0; i < count; ++i) {
+        dst[i] = (uint8_t)(src[i / sizeof(uint64_t)] >> (8 * (i % sizeof(uint64_t))));
+    }
+#endif
+    return bytes;
+}
+
 lean_object *kswiftk_lean_word_plan_write_output(size_t context, uint64_t index, uint64_t value) {
     word_plan_io *io = (word_plan_io *)context;
     if (index >= io->capacity) {
@@ -526,6 +552,36 @@ lean_object *kswiftk_lean_word_plan_write_output(size_t context, uint64_t index,
         io->output[index] = value;
     }
     io->written += 1;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+// The specialized Lean Array UInt64 is a generic object array with boxed
+// UInt64 entries. Borrow its storage for this synchronous call only. Keep the
+// same valid-prefix writes, sticky invalid bit and attempted-write count as
+// the scalar indexed writer, even when the final result must be rejected.
+lean_object *kswiftk_lean_word_plan_write_output_array(
+    size_t context, uint64_t index, b_lean_obj_arg values
+) {
+    word_plan_io *io = (word_plan_io *)context;
+    size_t count = lean_array_size(values);
+    if (count == 0) return lean_io_result_mk_ok(lean_box(0));
+
+    size_t writable = 0;
+    if (index < io->capacity) {
+        size_t start = (size_t)index;
+        size_t remaining = io->capacity - start;
+        writable = count < remaining ? count : remaining;
+        for (size_t i = 0; i < writable; ++i) {
+            io->output[start + i] = lean_unbox_uint64(lean_array_get_core(values, i));
+        }
+    }
+    if (writable != count) io->invalid = 1;
+
+    if (count > SIZE_MAX - io->written) {
+        io->invalid = 1;
+    } else {
+        io->written += count;
+    }
     return lean_io_result_mk_ok(lean_box(0));
 }
 

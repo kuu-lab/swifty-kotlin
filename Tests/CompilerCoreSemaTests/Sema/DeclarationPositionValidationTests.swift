@@ -43,7 +43,7 @@ struct DeclarationPositionValidationTests {
     ])
     func propertyModifiersOnFunctionParametersAreRejected(source: String, modifier: String) throws {
         let ctx = try semaContextWithoutStdlib(from: source, expecting: [.error(atLeast: true)])
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0444" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0444")
 
         #expect(diagnostics.contains {
             $0.message == "'\(modifier)' on function parameter is prohibited."
@@ -62,7 +62,7 @@ struct DeclarationPositionValidationTests {
     ])
     func whereClausesRequireFunctionTypeParameters(source: String) throws {
         let ctx = try semaContextWithoutStdlib(from: source, expecting: [.error(atLeast: true)])
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0445" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0445")
 
         #expect(diagnostics.count == 1, "Expected one where-clause diagnostic, got: \(diagnostics)")
         #expect(
@@ -175,7 +175,7 @@ struct DeclarationPositionValidationTests {
             """, expecting: [.error(atLeast: true)])
         // kotlinc: 'Class'/'Interface' is prohibited here, named object 'N'
         // cannot be local — per declaration.
-        let prohibited = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0451" }
+        let prohibited = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0451")
         #expect(prohibited.count == 2)
         let cannotBeLocal = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0429" && $0.message.contains("named object 'N'")
@@ -203,6 +203,19 @@ struct DeclarationPositionValidationTests {
             """)
         assertNoDiagnostic("KSWIFTK-SEMA-0451", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0429", in: ctx)
+    }
+
+    @Test
+    func duplicateTypeParameterNamesReportOnceInSecondOccurrenceOrder() throws {
+        let ctx = try semaContextWithoutStdlib(
+            from: "class C<A, B, B, A, B> {}",
+            expecting: [.error(atLeast: true)]
+        )
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0436")
+        #expect(diagnostics.map(\.message) == [
+            "conflicting declarations: B, B.",
+            "conflicting declarations: A, A.",
+        ])
     }
 
     @Test(arguments: [
@@ -266,7 +279,7 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContext(from: """
             abstract final class A
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         #expect(conflicts.contains { $0.message == "modifier 'abstract' is incompatible with 'final'." })
         #expect(conflicts.contains { $0.message == "modifier 'final' is incompatible with 'abstract'." })
@@ -276,7 +289,7 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContext(from: """
             sealed final class S
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         #expect(conflicts.contains { $0.message == "modifier 'sealed' is incompatible with 'final'." })
         #expect(conflicts.contains { $0.message == "modifier 'final' is incompatible with 'sealed'." })
@@ -286,7 +299,7 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContext(from: """
             private protected class C
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         // A conflicted `protected` suppresses the top-level applicability error.
         assertNoDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
@@ -296,7 +309,7 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContext(from: """
             private internal protected class D
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 3)
         #expect(conflicts.contains { $0.message == "modifier 'protected' is incompatible with 'private'." })
     }
@@ -307,10 +320,10 @@ struct DeclarationPositionValidationTests {
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
         // kotlinc reports 'abstract' not applicable and 'final' incompatible
         // with 'abstract'; the conflict wins over 'final's applicability error.
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.count == 1)
         #expect(notApplicable.contains { $0.message.contains("'abstract'") })
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 1)
         #expect(conflicts.contains { $0.message == "modifier 'final' is incompatible with 'abstract'." })
     }
@@ -319,10 +332,10 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContext(from: """
             final open fun g() {}
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.count == 1)
         #expect(notApplicable.contains { $0.message.contains("'final'") })
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 1)
         #expect(conflicts.contains { $0.message == "modifier 'open' is incompatible with 'final'." })
     }
@@ -331,7 +344,7 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContext(from: """
             data inner class D(val x: Int)
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         // A conflicted `inner` suppresses the inside-file diagnostic.
         assertNoDiagnostic("KSWIFTK-SEMA-0401", in: ctx)
@@ -343,7 +356,7 @@ struct DeclarationPositionValidationTests {
                 abstract final fun af(): Int
             }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
     }
 
@@ -353,7 +366,7 @@ struct DeclarationPositionValidationTests {
                 private abstract fun pa(): Int
             }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         #expect(conflicts.contains { $0.message == "modifier 'private' is incompatible with 'abstract'." })
         #expect(conflicts.contains { $0.message == "modifier 'abstract' is incompatible with 'private'." })
@@ -365,7 +378,7 @@ struct DeclarationPositionValidationTests {
                 abstract private fun ap(): Int
             }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         #expect(conflicts.contains { $0.message == "modifier 'abstract' is incompatible with 'private'." })
         #expect(conflicts.contains { $0.message == "modifier 'private' is incompatible with 'abstract'." })
@@ -377,7 +390,7 @@ struct DeclarationPositionValidationTests {
                 private abstract val pa: Int
             }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
     }
 
@@ -397,10 +410,10 @@ struct DeclarationPositionValidationTests {
                 expect actual fun ea(): Int
             }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.count == 1)
         #expect(notApplicable.contains { $0.message == "modifier 'expect' is not applicable to 'member function'." })
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 1)
         #expect(conflicts.contains { $0.message == "modifier 'actual' is incompatible with 'expect'." })
     }
@@ -411,10 +424,10 @@ struct DeclarationPositionValidationTests {
                 expect actual val ea: Int
             }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.count == 1)
         #expect(notApplicable.contains { $0.message.contains("'expect'") })
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 1)
         #expect(conflicts.contains { $0.message == "modifier 'actual' is incompatible with 'expect'." })
     }
@@ -423,7 +436,7 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContext(from: """
             expect actual fun ea(): Int
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         #expect(conflicts.contains { $0.message == "modifier 'expect' is incompatible with 'actual'." })
         #expect(conflicts.contains { $0.message == "modifier 'actual' is incompatible with 'expect'." })
@@ -435,7 +448,7 @@ struct DeclarationPositionValidationTests {
                 private abstract fun pa()
             }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         assertHasDiagnostic("KSWIFTK-SEMA-0426", in: ctx)
     }
@@ -446,7 +459,7 @@ struct DeclarationPositionValidationTests {
                 private abstract val pa: Int
             }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         assertNoDiagnostic("KSWIFTK-SEMA-0428", in: ctx)
     }
@@ -472,7 +485,7 @@ struct DeclarationPositionValidationTests {
             "expect private typealias T = Int",
         ] {
             let ctx = try semaContextWithoutStdlib(from: source, expecting: [.error(atLeast: true)])
-            let diags = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0451" }
+            let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0451")
             #expect(diags.count == 1, "expected one cannot-be-private for \(source)")
             #expect(diags.first?.message == "'expect' declaration cannot be private.")
         }
@@ -485,7 +498,7 @@ struct DeclarationPositionValidationTests {
             "class C { expect fun m() {} }",
         ] {
             let ctx = try semaContextWithoutStdlib(from: source, expecting: [.error(atLeast: true)])
-            let diags = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0452" }
+            let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0452")
             #expect(diags.count == 1, "expected one cannot-have-a-body for \(source)")
             #expect(diags.first?.message == "'expect' declaration cannot have a body.")
         }
@@ -526,7 +539,7 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContextWithoutStdlib(from: """
             expect val v: Int get() = 1
             """, expecting: [.error(atLeast: true)])
-        let diags = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0452" }
+        let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0452")
         #expect(diags.count == 1)
     }
 
@@ -543,7 +556,7 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContextWithoutStdlib(from: """
             expect class E { expect fun m() }
             """, expecting: [.error(atLeast: true)])
-        let diags = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(diags.contains { $0.message == "modifier 'expect' is not applicable to 'member function'." })
     }
 
@@ -554,7 +567,7 @@ struct DeclarationPositionValidationTests {
             "class B { expect object N }",
         ] {
             let ctx = try semaContextWithoutStdlib(from: source, expecting: [.error(atLeast: true)])
-            let diags = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+            let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
             #expect(diags.contains { $0.message == "modifier 'expect' is not applicable to 'nested class'." },
                     "expected nested-class diagnostic for \(source)")
         }
@@ -570,7 +583,7 @@ struct DeclarationPositionValidationTests {
     func expectNominalDelegationIsRejected(declaration: String) throws {
         let source = "interface I\nval i = object : I {}\n\(declaration)"
         let ctx = try semaContextWithoutStdlib(from: source, expecting: [.error(atLeast: true)])
-        let diags = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0460" }
+        let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0460")
         #expect(diags.count == 1, "expected one delegation diagnostic for \(declaration)")
         #expect(
             diags.first?.message
@@ -592,7 +605,7 @@ struct DeclarationPositionValidationTests {
             val j = object : J {}
             expect class E : I by i, J by j
             """, expecting: [.error(atLeast: true)])
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0460" }.count == 2)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0460").count == 2)
     }
 
     @Test func nestedNominalsInsideExpectOwnerAreRejected() throws {
@@ -606,7 +619,7 @@ struct DeclarationPositionValidationTests {
             }
             """, expecting: [.error(atLeast: true)])
         // Members of an expect owner are implicitly expected.
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0460" }.count == 3)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0460").count == 3)
     }
 
     @Test func memberExpectNominalReportsDelegationAlongsideNotApplicable() throws {
@@ -620,7 +633,7 @@ struct DeclarationPositionValidationTests {
             """, expecting: [.error(atLeast: true)])
         // kotlinc emits the delegation error even though `expect` itself is
         // not applicable to a nested class.
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0460" }.count == 2)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0460").count == 2)
         assertHasDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
@@ -653,7 +666,7 @@ struct DeclarationPositionValidationTests {
             interface K : I by i
             """
         let ctx = try semaContextWithoutStdlib(from: source, expecting: [.error(atLeast: true)])
-        let diags = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0461" }
+        let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0461")
         #expect(diags.count == 1)
         #expect(diags.first?.message == "delegation cannot be used in interfaces.")
         // kotlinc underlines only the delegated type `I`, not `by i`.
@@ -671,8 +684,8 @@ struct DeclarationPositionValidationTests {
         // kotlinc reports 'delegation cannot be used in interfaces.' and
         // 'implementation by delegation in 'expect' classes is prohibited.'
         // on the same specifier.
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0461" }.count == 1)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0460" }.count == 1)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0461").count == 1)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0460").count == 1)
     }
 
     @Test func interfaceDelegationReportsEachEntry() throws {
@@ -683,7 +696,7 @@ struct DeclarationPositionValidationTests {
             val j = object : J {}
             interface K : I by i, J by j
             """, expecting: [.error(atLeast: true)])
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0461" }.count == 2)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0461").count == 2)
     }
 
     @Test func nestedInterfaceInsideExpectOwnerReportsBothErrors() throws {
@@ -695,8 +708,8 @@ struct DeclarationPositionValidationTests {
             }
             """, expecting: [.error(atLeast: true)])
         // Members of an expect owner are implicitly expected.
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0461" }.count == 1)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0460" }.count == 1)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0461").count == 1)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0460").count == 1)
     }
 
     @Test func interfaceDelegationOutsideInterfacesIsAccepted() throws {
@@ -716,7 +729,7 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContextWithoutStdlib(from: """
             fun f() { expect fun g() }
             """)
-        let diags = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0426" }
+        let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0426")
         #expect(diags.isEmpty)
     }
 
@@ -759,16 +772,16 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContextWithoutStdlib(from: """
             fun f() { inner interface J; private interface K; data interface M }
             """, expecting: [.error(atLeast: true)])
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.map(\.message) == [
             "modifier 'inner' is not applicable to 'interface'.",
             "modifier 'data' is not applicable to 'interface'.",
         ])
-        let inside = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0401" }
+        let inside = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0401")
         #expect(inside.map(\.message) == [
             "modifier 'private' is not applicable inside 'function'."
         ])
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0429" }.count == 3)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0429").count == 3)
     }
 
     @Test func localInterfaceSkipsLegalModifiers() throws {
@@ -777,14 +790,14 @@ struct DeclarationPositionValidationTests {
             """, expecting: [.error(atLeast: true)])
         assertNoDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0401", in: ctx)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0429" }.count == 3)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0429").count == 3)
     }
 
     @Test func localCompanionInterfaceIsDiagnosed() throws {
         let ctx = try semaContextWithoutStdlib(from: """
             fun f() { companion interface N }
             """, expecting: [.error(atLeast: true)])
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.map(\.message) == [
             "modifier 'companion' is not applicable to 'interface'."
         ])
@@ -796,7 +809,7 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContextWithoutStdlib(from: """
             fun f() { enum interface E }
             """, expecting: [.error(atLeast: true)])
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.map(\.message) == [
             "modifier 'enum' is not applicable to 'interface'."
         ])
@@ -810,7 +823,7 @@ struct DeclarationPositionValidationTests {
             enum interface E
             """, expecting: [.error(atLeast: true)])
         assertNoDiagnostic("KSWIFTK-PARSE-0002", in: ctx)
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.map(\.message) == [
             "modifier 'enum' is not applicable to 'interface'."
         ])
@@ -831,7 +844,7 @@ struct DeclarationPositionValidationTests {
             private private private class A
             data data class B(val x: Int)
             """, expecting: [.error(atLeast: true)])
-        let repeated = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0448" }
+        let repeated = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0448")
         #expect(repeated.map(\.message) == [
             "repeated 'private'.",
             "repeated 'private'.",
@@ -846,7 +859,7 @@ struct DeclarationPositionValidationTests {
                 companion companion object B
             }
             """, expecting: [.error(atLeast: true)])
-        let repeated = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0448" }
+        let repeated = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0448")
         #expect(repeated.map(\.message) == [
             "repeated 'private'.",
             "repeated 'companion'.",
@@ -857,7 +870,7 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContextWithoutStdlib(from: """
             fun g(private private x: Int) {}
             """, expecting: [.error(atLeast: true)])
-        let repeated = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0448" }
+        let repeated = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0448")
         #expect(repeated.map(\.message) == ["repeated 'private'."])
     }
 
@@ -867,11 +880,11 @@ struct DeclarationPositionValidationTests {
                 vararg vararg fun v(vararg xs: Int) {}
             }
             """, expecting: [.error(atLeast: true)])
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.map(\.message) == [
             "modifier 'vararg' is not applicable to 'member function'."
         ])
-        let repeated = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0448" }
+        let repeated = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0448")
         #expect(repeated.map(\.message) == ["repeated 'vararg'."])
     }
 
@@ -882,7 +895,7 @@ struct DeclarationPositionValidationTests {
             data val fieldGetter: Int get() = field
             data var mutableFieldless: Int get() = 1 set(v) {}
             """, expecting: [.error(atLeast: true)])
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.map(\.message) == [
             "modifier 'data' is not applicable to 'top level property with backing field'.",
             "modifier 'data' is not applicable to 'top level property without backing field or delegate'.",
@@ -898,7 +911,7 @@ struct DeclarationPositionValidationTests {
                 data val abstractMember: Int
             }
             """, expecting: [.error(atLeast: true)])
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.map(\.message) == [
             "modifier 'data' is not applicable to 'member property with delegate'.",
             "modifier 'data' is not applicable to 'member property with backing field'.",
@@ -914,7 +927,7 @@ struct DeclarationPositionValidationTests {
                 companion val y = 2
             }
             """, expecting: [.error(atLeast: true)])
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.map(\.message) == [
             "modifier 'enum' is not applicable to 'local function'.",
             "modifier 'enum' is not applicable to 'local variable'.",
@@ -933,7 +946,7 @@ struct DeclarationPositionValidationTests {
                 private private fun g() {}
             }
             """, expecting: [.error(atLeast: true)])
-        let repeated = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0448" }
+        let repeated = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0448")
         #expect(repeated.map(\.message) == [
             "repeated 'private'.",
             "repeated 'data'.",
@@ -946,7 +959,7 @@ struct DeclarationPositionValidationTests {
             enum val untyped get() = field
             interface I { data val member: Int }
             """, expecting: [.error(atLeast: true)])
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.map(\.message) == [
             "modifier 'enum' is not applicable to 'top level property without backing field or delegate'.",
             "modifier 'data' is not applicable to 'member property without backing field or delegate'.",
@@ -989,7 +1002,7 @@ struct DeclarationPositionValidationTests {
             fun f() { inner object I1 }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
         // kotlinc calls named objects 'standalone object' even when local.
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.map(\.message) == [
             "modifier 'inner' is not applicable to 'standalone object'."
         ])
@@ -1001,7 +1014,7 @@ struct DeclarationPositionValidationTests {
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
         // kotlinc: visibility on local objects is "not applicable inside
         // 'function'", not a kind conflict.
-        let inside = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0401" }
+        let inside = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0401")
         #expect(inside.count == 3)
         #expect(inside.allSatisfy { $0.message.hasSuffix("inside 'function'.") })
         assertNoDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
@@ -1021,7 +1034,7 @@ struct DeclarationPositionValidationTests {
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
         // kotlinc: 'inner' and 'enum' to 'local class' — no positional
         // inside-function diagnostic for kind-invalid `inner`.
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.count == 2)
         #expect(notApplicable.allSatisfy { $0.message.hasSuffix("to 'local class'.") })
         assertNoDiagnostic("KSWIFTK-SEMA-0401", in: ctx)
@@ -1033,7 +1046,7 @@ struct DeclarationPositionValidationTests {
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
         // kotlinc reports only 'enum to local class' for each; modality and
         // `data` modifiers are subsumed by the misplaced-enum error.
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.count == 3)
         #expect(notApplicable.allSatisfy { $0.message == "modifier 'enum' is not applicable to 'local class'." })
     }
@@ -1044,15 +1057,15 @@ struct DeclarationPositionValidationTests {
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
         // kotlinc: kind-forbidden modifiers report 'annotation class' (not
         // 'local class'), visibility is positional, 0429 still fires.
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.map(\.message) == [
             "modifier 'final' is not applicable to 'annotation class'."
         ])
-        let inside = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0401" }
+        let inside = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0401")
         #expect(inside.map(\.message) == [
             "modifier 'private' is not applicable inside 'function'."
         ])
-        let local = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0429" }
+        let local = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0429")
         #expect(local.count == 2)
     }
 
@@ -1062,7 +1075,7 @@ struct DeclarationPositionValidationTests {
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
         // `annotation enum class` is an enum with an invalid modifier —
         // kotlinc reports 'annotation'/'enum' to 'local class' only.
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.count == 2)
         assertNoDiagnostic("KSWIFTK-SEMA-0429", in: ctx)
     }
@@ -1075,7 +1088,7 @@ struct DeclarationPositionValidationTests {
             external object O1
             """, expecting: [.error(atLeast: true)])
         // kotlinc calls every nominal 'class' for the external check.
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.count == 4)
         #expect(notApplicable.allSatisfy { $0.message == "modifier 'external' is not applicable to 'class'." })
     }
@@ -1118,7 +1131,7 @@ struct DeclarationPositionValidationTests {
             """, expecting: [.error(atLeast: true)])
         // kotlinc names the generic 'property' target for `external` and does
         // not stack 'must be initialized' or interface-external diagnostics.
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.map(\.message) == Array(
             repeating: "modifier 'external' is not applicable to 'property'.",
             count: 5
@@ -1136,7 +1149,7 @@ struct DeclarationPositionValidationTests {
             """, expecting: [.error(atLeast: true)])
         // 'members of interfaces cannot be external' is function-only in
         // kotlinc; nominal members get the plain not-applicable error.
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.map(\.message) == [
             "modifier 'external' is not applicable to 'class'.",
             "modifier 'external' is not applicable to 'class'.",
@@ -1150,7 +1163,7 @@ struct DeclarationPositionValidationTests {
             inner enum class E2 { A }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
         // kind-invalid `inner` owns the diagnostic — no inside-file duplicate.
-        let notApplicable = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.map(\.message) == [
             "modifier 'inner' is not applicable to 'interface'.",
             "modifier 'inner' is not applicable to 'enum class'.",
@@ -1281,7 +1294,7 @@ struct DeclarationPositionValidationTests {
     ])
     func operatorOfOutsideCompanionIsRejected(source: String) throws {
         let ctx = try semaContextWithoutStdlib(from: source, expecting: [.error(atLeast: true)])
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0439" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0439")
         #expect(diagnostics.contains {
             $0.message == "'operator' modifier is not applicable: must be a member of companion."
         })
@@ -1299,7 +1312,7 @@ struct DeclarationPositionValidationTests {
                 }
             }
             """, expecting: [.error(atLeast: true)])
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0455" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0455")
         #expect(diagnostics.count == 2, "Expected one diagnostic per 'of' overload, got: \(diagnostics)")
         #expect(diagnostics.allSatisfy {
             $0.message == "one of the overloads of operator 'of' must have a single 'vararg' parameter."
@@ -1370,7 +1383,7 @@ struct DeclarationPositionValidationTests {
     ])
     func multipleVarargParametersAreRejected(source: String) throws {
         let ctx = try semaContextWithoutStdlib(from: source, expecting: [.error(atLeast: true)])
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0441" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0441")
         #expect(diagnostics.count == 2, "Expected one diagnostic per vararg modifier, got: \(diagnostics)")
 
         let expectedOffsets = [source.range(of: "vararg")!, source.range(of: "vararg", options: .backwards)!]
@@ -1593,7 +1606,7 @@ struct DeclarationPositionValidationTests {
     func visibilityModifierOnValueParameterIsRejected(_ modifier: String) throws {
         let ctx = try semaContextWithoutStdlib(from: "class C(\(modifier) value: Int)", expecting: [.error(atLeast: true)])
 
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(diagnostics.map(\.message) == [
             "modifier '\(modifier)' is not applicable to 'value parameter'."
         ])
@@ -1613,7 +1626,7 @@ struct DeclarationPositionValidationTests {
     func modifierOnFunctionValueParameterIsRejected(_ modifier: String) throws {
         let ctx = try semaContextWithoutStdlib(from: "fun f(\(modifier) x: Int) = x", expecting: [.error(atLeast: true)])
 
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(diagnostics.map(\.message) == [
             "modifier '\(modifier)' is not applicable to 'value parameter'."
         ])
@@ -1626,7 +1639,7 @@ struct DeclarationPositionValidationTests {
     func parameterLevelModifierOnConstructorPropertyIsRejected(_ modifier: String) throws {
         let ctx = try semaContextWithoutStdlib(from: "class C(\(modifier) val x: Int)", expecting: [.error(atLeast: true)])
 
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(diagnostics.map(\.message) == [
             "modifier '\(modifier)' is not applicable to 'value parameter'."
         ])
@@ -1645,7 +1658,7 @@ struct DeclarationPositionValidationTests {
     @Test func abstractConstructorPropertyIsRejected() throws {
         let ctx = try semaContextWithoutStdlib(from: "class C(abstract val x: Int)", expecting: [.error(atLeast: true)])
 
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0450" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0450")
         #expect(diagnostics.map(\.message) == [
             "property in primary constructor cannot be declared as abstract."
         ])
@@ -1657,7 +1670,7 @@ struct DeclarationPositionValidationTests {
             fun g(crossinline y: () -> Unit) {}
             class C(noinline val z: () -> Unit)
             """, expecting: [.error(atLeast: true)])
-        let diagnostics = plain.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0449" }
+        let diagnostics = plain.diagnosticsWithCode("KSWIFTK-SEMA-0449")
         #expect(diagnostics.count == 3)
 
         let inline = try semaContextWithoutStdlib(from: """
@@ -1674,7 +1687,7 @@ struct DeclarationPositionValidationTests {
                 constructor(var y: Int, z: Int)
             }
             """, expecting: [.error(atLeast: true)])
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0444" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0444")
         #expect(diagnostics.map(\.message) == [
             "'val' on secondary constructor parameter is prohibited.",
             "'var' on secondary constructor parameter is prohibited.",
@@ -1688,7 +1701,7 @@ struct DeclarationPositionValidationTests {
             class C { var c: Int = 0; set(private v) { field = v } }
             class D { var d: Int = 0; set(data v) { field = v } }
             """, expecting: [.error(atLeast: true)])
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0400" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(diagnostics.map(\.message) == [
             "modifier 'private' is not applicable to 'value parameter'.",
             "modifier 'data' is not applicable to 'value parameter'.",
@@ -1699,7 +1712,7 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContextWithoutStdlib(from: """
             class C { var c: Int = 0; set(vararg v) { field = v } }
             """, expecting: [.error(atLeast: true)])
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0401" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0401")
         #expect(diagnostics.map(\.message) == [
             "modifier 'vararg' is not applicable inside 'setter'.",
         ])
@@ -1709,7 +1722,7 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContextWithoutStdlib(from: """
             class C { var c: Int = 0; set(noinline v) { field = v } }
             """, expecting: [.error(atLeast: true)])
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0449" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0449")
         #expect(diagnostics.map(\.message) == [
             "modifier is only allowed for function parameters of an inline function.",
         ])
@@ -1719,7 +1732,7 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContextWithoutStdlib(from: """
             class C { var c: Int = 0; set(val v) { field = v } }
             """, expecting: [.error(atLeast: true)])
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-PARSE-0002" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-PARSE-0002")
         #expect(diagnostics.map(\.message) == [
             "Expected parameter name.",
             "Expected ')'.",
@@ -1748,7 +1761,7 @@ struct DeclarationPositionValidationTests {
         let ctx = try semaContextWithoutStdlib(from: """
             class C { var c: Int = 0; set(vararg v) { field = v } }
             """)
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-PARSE-0002" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-PARSE-0002")
         #expect(diagnostics.isEmpty)
     }
 
@@ -1776,7 +1789,7 @@ struct DeclarationPositionValidationTests {
         // Legal property-level modifiers still report conflicts on the
         // parameter tokens rather than the synthesized property.
         let ctx = try semaContextWithoutStdlib(from: "class C(private protected val x: Int)", expecting: [.error(atLeast: true)])
-        let conflicts = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.map(\.message) == [
             "modifier 'private' is incompatible with 'protected'.",
             "modifier 'protected' is incompatible with 'private'.",
@@ -1816,7 +1829,7 @@ struct DeclarationPositionValidationTests {
 
     @Test func conflictingTopLevelFunctionVisibilityModifiersAreRejected() throws {
         let ctx = try semaContextWithoutStdlib(from: "private public fun f() = 1", expecting: [.error(atLeast: true)])
-        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let errors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(errors.map(\.message) == [
             "modifier 'private' is incompatible with 'public'.",
             "modifier 'public' is incompatible with 'private'.",
@@ -1829,7 +1842,7 @@ struct DeclarationPositionValidationTests {
     ])
     func conflictingMemberVisibilityModifierPairsAreRejected(pair: String) throws {
         let ctx = try semaContextWithoutStdlib(from: "class C { \(pair) fun f() {} }", expecting: [.error(atLeast: true)])
-        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let errors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         let modifiers = pair.split(separator: " ")
         #expect(errors.map(\.message) == [
             "modifier '\(modifiers[0])' is incompatible with '\(modifiers[1])'.",
@@ -1843,7 +1856,7 @@ struct DeclarationPositionValidationTests {
     ])
     func conflictingConstructorVisibilityModifiersAreRejected(source: String) throws {
         let ctx = try semaContextWithoutStdlib(from: source, expecting: [.error(atLeast: true)])
-        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0402" }
+        let errors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(errors.map(\.message) == [
             "modifier 'private' is incompatible with 'public'.",
             "modifier 'public' is incompatible with 'private'.",
@@ -2067,7 +2080,7 @@ struct DeclarationPositionValidationTests {
                 val c: Int get() = field
             }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let diags = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0424" }
+        let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0424")
         #expect(diags.count == 3, "diagnostics: \(diags.map(\.message))")
         for diag in diags {
             #expect(diag.message == "property in interface cannot have a backing field.")
@@ -2084,7 +2097,7 @@ struct DeclarationPositionValidationTests {
             }
             object O { var c: Int get() = 2 }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let diags = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0424" }
+        let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0424")
         #expect(diags.count == 3, "diagnostics: \(diags.map(\.message))")
         for diag in diags {
             #expect(diag.message == "property must be initialized.")
@@ -2096,7 +2109,7 @@ struct DeclarationPositionValidationTests {
             class C { var x: Int }
             abstract class D { var y: Int }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let diags = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0424" }
+        let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0424")
         #expect(diags.count == 2, "diagnostics: \(diags.map(\.message))")
         for diag in diags {
             #expect(diag.message == "property must be initialized or be abstract.")
@@ -2120,7 +2133,7 @@ struct DeclarationPositionValidationTests {
             sealed class S { fun s() }
             fun tf()
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let diags = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0009" }
+        let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0009")
         #expect(diags.count == 5, "diagnostics: \(diags.map(\.message))")
         #expect(diags.prefix(4).allSatisfy {
             $0.message.hasSuffix("without a body must be abstract.")
@@ -2154,7 +2167,7 @@ struct DeclarationPositionValidationTests {
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0009", in: ctx)
         assertHasDiagnostic("KSWIFTK-SEMA-0426", in: ctx)
-        let diags = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0009" }
+        let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0009")
         #expect(diags.count == 1, "diagnostics: \(diags.map(\.message))")
         #expect(diags.first?.message == "function 'inner' without a body must be abstract.")
     }
@@ -2190,7 +2203,7 @@ struct DeclarationPositionValidationTests {
             }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0426", in: ctx)
-        let diags = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0009" }
+        let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0009")
         #expect(diags.count == 1, "diagnostics: \(diags.map(\.message))")
         #expect(diags.first?.message == "function 'e' without a body must be abstract.")
     }
@@ -2205,9 +2218,7 @@ struct DeclarationPositionValidationTests {
             class Outer { class Inner { fun m() { abstract fun i() } } }
             fun tf() { class LC { fun m() { abstract fun lc() } } }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let diags = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-MODIFIER-CONFLICT"
-        }
+        let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-MODIFIER-CONFLICT")
         #expect(diags.count == 5, "diagnostics: \(diags.map(\.message))")
         #expect(diags.map(\.message).sorted() == [
             "abstract function 'c' in non-abstract class 'C'.",
@@ -2251,9 +2262,7 @@ struct DeclarationPositionValidationTests {
             class C { fun m() { external fun b() { } } }
             fun outer2() { external fun c(): Int }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let diags = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-EXTERNAL"
-        }
+        let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-EXTERNAL")
         #expect(diags.count == 2, "diagnostics: \(diags.map(\.message))")
         #expect(diags.allSatisfy {
             $0.message == "external declaration cannot have a body."
@@ -2270,9 +2279,7 @@ struct DeclarationPositionValidationTests {
             interface I { fun m() { abstract fun i() { } } }
             fun tf() { abstract fun t() { } }
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let diags = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-ABSTRACT"
-        }
+        let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-ABSTRACT")
         #expect(diags.count == 3, "diagnostics: \(diags.map(\.message))")
         #expect(diags.map(\.message).sorted() == [
             "function 'a' with a body cannot be abstract.",

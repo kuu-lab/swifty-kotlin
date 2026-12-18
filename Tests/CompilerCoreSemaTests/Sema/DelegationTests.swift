@@ -59,7 +59,7 @@ struct DelegatedPropertyExtensionGetValueTests {
         ]
         let ctx = try semaContext(from: sources, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         let hasErrors = ctx.diagnostics.hasError
         #expect(!hasErrors, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
 
@@ -104,7 +104,7 @@ struct DelegatedPropertyExtensionGetValueTests {
 
         let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
 
         let sema = try #require(ctx.sema)
@@ -396,7 +396,7 @@ struct MultilinePropertyDelegateTests {
             allowDefaultStdlibLibrary: useStdlibArtifact
         )
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0424" }.count == 1, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0424" }, "\(errors)")
 

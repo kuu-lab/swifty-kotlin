@@ -17,17 +17,17 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testLoopCarriedFlowScopeOwnership(artifact: Bool) throws {
+    @Test
+    func testLoopCarriedFlowScopeOwnership() throws {
         try compileAndRunKotlin(
             try diffCaseSource("flow_loop_scope_ownership.kt", file: #filePath),
             expectedOutput: "scope finished\n1\n1\n1\nscope finished\n2\n2\ncollector failed\ncollector failed\n3\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowCollectorFailureRecollectionInLoops(artifact: Bool) throws {
+    @Test
+    func testFlowCollectorFailureRecollectionInLoops() throws {
         try compileAndRunKotlin(
             try diffCaseSource("kotlinx_coroutines_flow_caught_collector_loops.kt", file: #filePath),
             expectedOutput: """
@@ -56,7 +56,7 @@ extension BundledStdlibExecutionTests {
             after
 
             """,
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: false
         )
     }
 

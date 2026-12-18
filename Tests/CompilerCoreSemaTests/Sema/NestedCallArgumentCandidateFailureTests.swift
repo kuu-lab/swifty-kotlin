@@ -248,7 +248,7 @@ struct NestedCallArgumentCandidateFailureTests {
 
         try runSema(context)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(
             errors.map(\.code) == ["KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0024"],
             "Expected only root unresolved-member diagnostics, got: \(errors)"
@@ -264,7 +264,7 @@ struct NestedCallArgumentCandidateFailureTests {
 
         try runSema(context)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(
             errors.map(\.code) == ["KSWIFTK-SEMA-0024"],
             "Expected only the root unresolved-member diagnostic, got: \(errors)"

@@ -42,30 +42,21 @@ theorem try_is_preserved (state : State) (role : ChildRole) (includeLabeledRetur
   cases role <;> simp [step, h]
 
 structure Input where
-  role : UInt8
-  resultPosition : UInt8
-  nested : UInt8
-  inTry : UInt8
-  includeLabeledReturns : UInt8
+  role : ChildRole
+  resultPosition : Bool
+  nested : Bool
+  inTry : Bool
+  includeLabeledReturns : Bool
 
 structure Result where
-  resultPosition : UInt8
-  nested : UInt8
-  inTry : UInt8
-
-private def decodeRole (role : UInt8) : ChildRole :=
-  match role with
-  | 1 => .result
-  | 2 => .returnValue
-  | 3 => .labeledReturnValue
-  | 4 => .nestedBody
-  | 5 => .tryBody
-  | _ => .operand
+  resultPosition : Bool
+  nested : Bool
+  inTry : Bool
 
 -- @describe scalar
 def run (input : Input) : Result :=
-  let state : State := ⟨input.resultPosition != 0, input.nested != 0, input.inTry != 0⟩
-  let child := step state (decodeRole input.role) (input.includeLabeledReturns != 0)
-  ⟨if child.resultPosition then 1 else 0, if child.nested then 1 else 0, if child.inTry then 1 else 0⟩
+  let state : State := ⟨input.resultPosition, input.nested, input.inTry⟩
+  let child := step state input.role input.includeLabeledReturns
+  ⟨child.resultPosition, child.nested, child.inTry⟩
 
 end ParserProofs.Runtime.TailrecPositionStep

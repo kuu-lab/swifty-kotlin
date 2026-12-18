@@ -14,28 +14,18 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
         for (fileName, expected) in cases {
             let source = try diffCaseSource(fileName)
-            for (surface, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
+            for (_, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
                 for optLevel in [OptimizationLevel.O0, .O2] {
-                    try withTemporaryFile(contents: source) { inputPath in
-                        let outputBase = FileManager.default.temporaryDirectory
-                            .appendingPathComponent(UUID().uuidString).path
-                        defer { try? FileManager.default.removeItem(atPath: outputBase) }
-                        let context = try runCodegenPipeline(
-                            inputPath: inputPath,
-                            moduleName: "ObjectLiteralStringReceiver",
-                            outputPath: outputBase,
-                            optLevel: optLevel,
-                            allowDefaultStdlibLibrary: false,
-                            stdlibLibraryPath: libraryPath
-                        )
-                        try assertNoDiagnosticErrors(context)
-                        try LinkPhase().run(context)
-                        let result = try CommandRunner.run(executable: outputBase, arguments: [])
-                        let route = "\(fileName), \(surface), \(optLevel)"
-                        #expect(result.exitCode == 0, "\(route): \(result.stderr)")
-                        #expect(result.stderr.isEmpty, "\(route): \(result.stderr)")
-                        #expect(result.stdout == expected, "\(route): \(String(reflecting: result.stdout))")
-                    }
+                    try assertKotlinExecutableOutput(
+                        source,
+                        moduleName: "ObjectLiteralStringReceiver",
+                        expected: expected,
+                        expectEmptyStderr: true,
+                        optLevel: optLevel,
+                        stdlibLibraryPath: libraryPath,
+                        allowDefaultStdlibLibrary: false,
+                        requireNoDiagnosticErrors: true
+                    )
                 }
             }
         }

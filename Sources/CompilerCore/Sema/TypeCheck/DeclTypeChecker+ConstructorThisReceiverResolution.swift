@@ -39,9 +39,21 @@ extension DeclTypeChecker {
         ctx: TypeInferenceContext,
         locals: LocalBindings
     ) -> [SymbolID: [Int: (type: TypeID, symbol: SymbolID?)]] {
+        let thisArgumentIndices = args.indices.filter { index in
+            guard !args[index].isSpread,
+                  case .thisRef(label: nil, _) = ctx.ast.arena.expr(args[index].expr)
+            else { return false }
+            return true
+        }
+        guard !thisArgumentIndices.isEmpty, !candidates.isEmpty else { return [:] }
+
         let sema = ctx.sema
-        let receivers = constructorThisReceiverTower(ctx: ctx, locals: locals)
+        guard let receivers = constructorThisReceiverTower(ctx: ctx, locals: locals) else {
+            LeanParser.reportUnavailable(sema.diagnostics, at: callRange)
+            return [:]
+        }
         guard !receivers.isEmpty else { return [:] }
+        let nonNullableReceiverTypes = receivers.map { sema.types.makeNonNullable($0.type) }
 
         let callArgs = zip(args, argTypes).map { argument, type in
             CallArg.source(argument, type: type, callRange: callRange, ast: ctx.ast)
@@ -57,10 +69,8 @@ extension DeclTypeChecker {
                   )
             else { continue }
 
-            for (argumentIndex, argument) in args.enumerated() {
-                guard !argument.isSpread,
-                      case .thisRef(label: nil, _) = ctx.ast.arena.expr(argument.expr),
-                      let parameterIndex = parameterMapping[argumentIndex],
+            for argumentIndex in thisArgumentIndices {
+                guard let parameterIndex = parameterMapping[argumentIndex],
                       signature.parameterTypes.indices.contains(parameterIndex)
                 else { continue }
 
@@ -70,58 +80,63 @@ extension DeclTypeChecker {
                     targetType: targetType,
                     ctx: ctx
                 )
-                guard let receiver = receivers.first(where: { receiver in
-                    sema.types.isSubtype(
-                        sema.types.makeNonNullable(receiver.type),
-                        sema.types.makeNonNullable(parameterType)
-                    )
-                }) else { continue }
-                result[candidate, default: [:]][argumentIndex] = receiver
+                let nonNullableParameterType = sema.types.makeNonNullable(parameterType)
+                let compatibility: [UInt8] = nonNullableReceiverTypes.map {
+                    sema.types.isSubtype($0, nonNullableParameterType) ? 1 : 0
+                }
+                guard let selected = LeanParser.firstCompatibleConstructorThisReceiver(compatibility) else {
+                    LeanParser.reportUnavailable(sema.diagnostics, at: callRange)
+                    return [:]
+                }
+                if let selected {
+                    result[candidate, default: [:]][argumentIndex] = receivers[selected]
+                }
             }
         }
         return result
     }
 
+    private typealias ConstructorThisReceiver = (type: TypeID, symbol: SymbolID?)
+
     private func constructorThisReceiverTower(
         ctx: TypeInferenceContext,
         locals: LocalBindings
-    ) -> [(type: TypeID, symbol: SymbolID?)] {
+    ) -> [ConstructorThisReceiver]? {
         let sema = ctx.sema
-        let thisName = ctx.interner.intern("this")
-        var receiverValues: [(type: TypeID, symbol: SymbolID?)] = []
-        var seenTypes: Set<TypeID> = []
+        let thisLocal = locals[ctx.interner.intern("this")]
+        var sources: [ConstructorThisReceiver?] = [
+            thisLocal.map { ($0.type, $0.symbol) },
+            ctx.implicitReceiverType.map { ($0, nil) },
+        ]
+        sources.append(contentsOf: ctx.implicitReceiverStack.map { ($0.type, $0.symbol) })
+        sources.append(contentsOf: ctx.outerReceiverTypes.map { receiver in
+            receiver.symbol.map { (receiver.type, $0) }
+        })
 
-        func appendReceiver(_ type: TypeID, symbol: SymbolID?) {
-            guard type != sema.types.errorType, seenTypes.insert(type).inserted else { return }
-            receiverValues.append((type, symbol))
-
+        func companionReceiver(for type: TypeID) -> ConstructorThisReceiver? {
             guard let owner = driver.helpers.nominalSymbol(of: type, types: sema.types),
                   let companion = sema.symbols.companionObjectSymbol(for: owner)
-            else { return }
+            else { return nil }
             let companionType = sema.symbols.propertyType(for: companion)
                 ?? sema.types.make(.classType(ClassType(
                     classSymbol: companion,
                     args: [],
                     nullability: .nonNull
                 )))
-            guard seenTypes.insert(companionType).inserted else { return }
-            receiverValues.append((companionType, companion))
+            return (companionType, companion)
         }
 
-        if let thisLocal = locals[thisName] {
-            appendReceiver(thisLocal.type, symbol: thisLocal.symbol)
+        let companions = sources.map { $0.flatMap { companionReceiver(for: $0.type) } }
+        let types = zip(sources, companions).map { ($0?.type, $1?.type) }
+        guard let offsets = LeanParser.constructorThisReceiverOffsets(
+            sources: types,
+            implicitStackCount: ctx.implicitReceiverStack.count,
+            errorType: sema.types.errorType
+        ) else { return nil }
+        return offsets.compactMap { offset in
+            let row = offset / 2
+            return offset.isMultiple(of: 2) ? sources[row] : companions[row]
         }
-        if let implicitReceiverType = ctx.implicitReceiverType {
-            appendReceiver(implicitReceiverType, symbol: nil)
-        }
-        for receiver in ctx.implicitReceiverStack.reversed() {
-            appendReceiver(receiver.type, symbol: receiver.symbol)
-        }
-        for receiver in ctx.outerReceiverTypes.reversed() {
-            guard let symbol = receiver.symbol else { continue }
-            appendReceiver(receiver.type, symbol: symbol)
-        }
-        return receiverValues
     }
 
     private func instantiatedConstructorParameterType(

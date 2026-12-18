@@ -615,6 +615,7 @@ extension CallTypeChecker {
             flowElementType: flowElementType,
             hasLeadingLocaleArgument: hasLeadingLocaleArgument,
             isSuperCall: isSuperCall,
+            supertypeSymbols: supertypeSymbols,
             locals: &locals
         )
         if let result = filtered.earlyReturnType {

@@ -46,22 +46,13 @@ extension LibraryMetadataImportIntegrationTests {
                 println(holder.paddingValue())
             }
             """
-            try withTemporaryFile(contents: consumerSource) { path in
-                let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
-                let ctx = makeCompilationContext(
-                    inputs: [path], moduleName: "ProtectedConsumer", emit: .executable,
-                    outputPath: output, searchPaths: [libraryPath]
-                )
-                try runToKIR(ctx)
-                try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-                try LoweringPhase().run(ctx)
-                try CodegenPhase().run(ctx)
-                try LinkPhase().run(ctx)
-                let result = try CommandRunner.run(executable: output, arguments: [])
-                #expect(result.exitCode == 0)
-                #expect(result.stdout == "0\n42\n99\n")
-            }
+            try assertKotlinExecutableOutput(
+                consumerSource,
+                moduleName: "ProtectedConsumer",
+                expected: "0\n42\n99\n",
+                searchPaths: [libraryPath],
+                requireNoDiagnosticErrors: true
+            )
 
             for access in ["holder.stored", "holder.increase(1)"] {
                 let source = """

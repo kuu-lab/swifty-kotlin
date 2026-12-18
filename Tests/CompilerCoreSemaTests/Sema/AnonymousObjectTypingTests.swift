@@ -357,9 +357,7 @@ struct AnonymousObjectFinalInheritanceTests {
         fun anonymous() = object : FinalAlias<String>() {}
         """)
 
-        let finalDiagnostics = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-FINAL"
-        }
+        let finalDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-FINAL")
         #expect(
             finalDiagnostics.count == 2,
             "Expected the named-class and anonymous-object checks, got: \(ctx.diagnostics.diagnostics)"
@@ -378,9 +376,7 @@ struct AnonymousObjectFinalInheritanceTests {
         fun directAnonymous() = object : A() {}
         """)
 
-        let finalDiagnostics = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-FINAL"
-        }
+        let finalDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-FINAL")
         #expect(
             finalDiagnostics.count == 1,
             "Expected the direct object-literal reproduction to be rejected, got: \(ctx.diagnostics.diagnostics)"
@@ -406,9 +402,7 @@ struct AnonymousObjectFinalInheritanceTests {
             usesLibraryArtifact: usesLibraryArtifact
         )
 
-        let finalDiagnostics = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-FINAL"
-        }
+        let finalDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-FINAL")
         #expect(
             finalDiagnostics.count == 2,
             "Expected top-level and local final classes to be rejected with stdlib artifact=\(usesLibraryArtifact), got: \(ctx.diagnostics.diagnostics)"
@@ -424,9 +418,7 @@ struct AnonymousObjectFinalInheritanceTests {
         fun anonymous() = object : DataBase(2) {}
         """)
 
-        let dataDiagnostics = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-DATA-INHERIT"
-        }
+        let dataDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-DATA-INHERIT")
         #expect(
             dataDiagnostics.count == 2,
             "Expected the named-class and anonymous-object checks, got: \(ctx.diagnostics.diagnostics)"
@@ -466,9 +458,7 @@ struct AnonymousObjectFinalInheritanceTests {
         fun invalid() = object : FirstBase(), SecondBase() {}
         """)
 
-        let multipleClassDiagnostics = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-0170"
-        }
+        let multipleClassDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0170")
         #expect(
             multipleClassDiagnostics.count == 1,
             "Expected the existing multiple-class diagnostic, got: \(ctx.diagnostics.diagnostics)"
@@ -485,9 +475,7 @@ struct AnonymousObjectFinalInheritanceTests {
             usesLibraryArtifact: usesLibraryArtifact
         )
 
-        let finalDiagnostics = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-FINAL"
-        }
+        let finalDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-FINAL")
         #expect(
             finalDiagnostics.count == 1,
             "Expected KSWIFTK-SEMA-FINAL with stdlib artifact=\(usesLibraryArtifact), got: \(ctx.diagnostics.diagnostics)"

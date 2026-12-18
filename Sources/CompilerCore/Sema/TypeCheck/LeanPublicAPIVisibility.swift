@@ -1,16 +1,6 @@
 enum LeanPublicAPIVisibility {
-    enum PublishedAPIStatus: UInt8 {
-        case unchecked = 0
-        case absent = 1
-        case present = 2
-    }
-
-    enum Action: UInt8 {
-        case reject = 0
-        case readPublishedAPI = 1
-        case inheritOwner = 2
-        case checkOwnerAllowingProtected = 3
-    }
+    typealias PublishedAPIStatus = LeanBindings.Runtime.PublicAPIVisibility.PublishedAPIStatus
+    typealias Action = LeanBindings.Runtime.PublicAPIVisibility.Action
 
     private static let binding = PublicAPIVisibilityScalar(resolve: LeanParser.resolveFeatureSymbol)
 
@@ -21,16 +11,22 @@ enum LeanPublicAPIVisibility {
         inheritsOwner: Bool,
         publishedAPI: PublishedAPIStatus
     ) -> Action {
+        let declVisibility: LeanBindings.Runtime.PublicAPIVisibility.DeclVisibility = switch visibility {
+        case .public: .publicDecl
+        case .private: .privateDecl
+        case .internal: .internalDecl
+        case .protected: .protectedDecl
+        }
         let input = PublicAPIVisibilityInput(
-            visibility: UInt8(visibility.rawValue),
-            allowProtected: allowProtected ? 1 : 0,
-            packageRestricted: packageRestricted ? 1 : 0,
-            inheritsOwner: inheritsOwner ? 1 : 0,
-            publishedAPI: publishedAPI.rawValue
+            visibility: declVisibility,
+            allowProtected: allowProtected,
+            packageRestricted: packageRestricted,
+            inheritsOwner: inheritsOwner,
+            publishedAPI: publishedAPI
         )
-        guard let result = binding?.call(input), let action = Action(rawValue: result.action) else {
+        guard let result = binding?.call(input) else {
             preconditionFailure("Lean public API visibility is unavailable")
         }
-        return action
+        return result.action
     }
 }

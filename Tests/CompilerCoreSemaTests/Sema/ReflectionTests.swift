@@ -34,7 +34,7 @@ struct ReflectFindAnnotationTests {
             fun literal(): Tag? = Host::class.findAnnotation<Tag>()
             """,
         ], includeStdlib: true, allowDefaultStdlibLibrary: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "reflect", "full", "findAnnotation"].map(ctx.interner.intern)
@@ -92,7 +92,7 @@ struct ReflectFindAnnotationTests {
             "package rejected\(index)\n" + source
         }, includeStdlib: true, allowDefaultStdlibLibrary: false)
         do { try runSema(ctx) } catch { }
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         let files = ctx.sourceManager.fileIDs().filter { ctx.sourceManager.origin(of: $0) == .user }
         #expect(files.count == sources.count)
         for (index, file) in files.enumerated() {
@@ -108,7 +108,7 @@ struct ReflectFindAnnotationTests {
         class Host
         fun main() { println(Host::class.findAnnotation<String>()) }
         """, includeStdlib: true, allowDefaultStdlibLibrary: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let body = try findKIRFunctionBody(named: "main", in: #require(ctx.kir), interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
@@ -205,7 +205,7 @@ struct ReflectFindAssociatedObjectTests {
         let paths = ctx.sourceManager.fileIDs().filter { ctx.sourceManager.origin(of: $0) == .user }
         #expect(paths.count == 3)
 
-        let optInDiagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
+        let optInDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-OPT-IN")
         let sample1Path = paths[1]
         let sample1OptInDiagnostics = optInDiagnostics.filter { $0.primaryRange?.start.file == sample1Path }
         let sample2Path = paths[2]
@@ -270,7 +270,7 @@ struct ReflectFullImportGatingTests {
             "package gated\(index)\n" + source
         }, includeStdlib: true, allowDefaultStdlibLibrary: false)
         do { try runSema(ctx) } catch { }
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         let files = ctx.sourceManager.fileIDs().filter { ctx.sourceManager.origin(of: $0) == .user }
         #expect(files.count == sources.count)
         for (index, file) in files.enumerated() {
@@ -306,7 +306,7 @@ struct ReflectFullImportGatingTests {
             fun sub(k: KClass<*>) = k.checkSubclass(String::class)
             """,
         ], includeStdlib: true, allowDefaultStdlibLibrary: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
         let reflectFullIsSubclassOf = Set(sema.symbols.lookupAll(fqName: [
@@ -333,7 +333,7 @@ struct ReflectFullImportGatingTests {
         fun members(k: KClass<*>) = k.memberProperties
         fun declMembers(k: KClass<*>) = k.declaredMemberFunctions
         """, includeStdlib: true, allowDefaultStdlibLibrary: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
         for name in ["cast", "safeCast"] {
@@ -433,7 +433,7 @@ struct ReflectKCallableSourceTests {
             includeStdlib: true,
             allowDefaultStdlibLibrary: false
         )
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.contains { $0.code == "KSWIFTK-TYPE-0001" },
             "Expected KSWIFTK-TYPE-0001 for a lambda against a KCallable bound, got: \(errors.map { "\($0.code): \($0.message)" })"

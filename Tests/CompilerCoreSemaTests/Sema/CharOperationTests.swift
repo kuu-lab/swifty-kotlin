@@ -152,7 +152,7 @@ struct CharProgressionSourceShellTests {
             fun progressionIterator(p: CharProgression): CharIterator = p.iterator()
             fun rangeIterator(r: CharRange): CharIterator = r.iterator()
             """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Char progression and range must still resolve: \(errors)")
 
         let sema = try #require(ctx.sema)

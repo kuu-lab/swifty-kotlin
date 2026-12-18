@@ -103,23 +103,4 @@ struct RangeSourceMemberResolutionLeanMigrationTests {
         #expect(result.lookupTypeKind == nil)
     }
 
-    @Test("Generated word binding resolves through typed dispatch")
-    func generatedBindingRoundTrip() {
-        let input = RangeSourceMemberResolutionInput(
-            hasClassType: false,
-            nominalKind: 0,
-            isRangeExpr: true,
-            allowSyntacticRangeExpression: false,
-            isFloatingPointRangeExpr: false,
-            isCharRangeExpr: false,
-            isULongRangeExpr: true,
-            isUIntRangeExpr: false,
-            primitiveType: 1,
-            isDownTo: true
-        )
-        let result = LeanParser.runWordBatch([input])?.first
-        #expect(result?.markerKind == 5)
-        #expect(result?.receiverKind == 10)
-        #expect(result?.lookupTypeKind == 10)
-    }
 }

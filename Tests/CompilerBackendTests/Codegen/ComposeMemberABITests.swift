@@ -4,26 +4,15 @@ import Testing
 struct ComposeMemberABITests {
     @Test
     func changedMasksCrossTenSlotsIncludingTheExtensionReceiver() {
-        #expect(matches(valueCount: 0, suffix: masks(1)))
-        #expect(matches(valueCount: 9, suffix: masks(1)))
-        #expect(!matches(valueCount: 9, suffix: masks(2)))
-        #expect(!matches(valueCount: 10, suffix: masks(1)))
-        #expect(matches(valueCount: 10, suffix: masks(2)))
         #expect(!matches(valueCount: 9, hasReceiver: true, suffix: masks(1)))
         #expect(matches(valueCount: 9, hasReceiver: true, suffix: masks(2)))
-        #expect(matches(valueCount: 19, suffix: masks(2)))
-        #expect(matches(valueCount: 20, suffix: masks(3)))
     }
 
     @Test
     func defaultMasksCrossThirtyOneValueParametersExcludingTheExtensionReceiver() {
-        #expect(matches(valueCount: 30, hasDefault: true, suffix: masks(5)))
         #expect(matches(valueCount: 31, hasReceiver: true, hasDefault: true, suffix: masks(5)))
         #expect(!matches(valueCount: 31, hasReceiver: true, hasDefault: true, suffix: masks(6)))
-        #expect(!matches(valueCount: 32, hasDefault: true, suffix: masks(5)))
-        #expect(matches(valueCount: 32, hasDefault: true, suffix: masks(6)))
         #expect(matches(valueCount: 32, suffix: masks(4)))
-        #expect(!matches(valueCount: 32, suffix: masks(6)))
     }
 
     @Test

@@ -1,3 +1,9 @@
+private enum VirtualFunctionReferenceThunkCallee {
+    case runtimeBackedList(InternedString)
+    case enumEntryDispatch(symbol: SymbolID, name: InternedString)
+    case virtualDispatch(KIRDispatchKind)
+}
+
 extension LambdaLowerer {
     func virtualFunctionReferenceThunk(
         targetSymbol: SymbolID,
@@ -6,32 +12,31 @@ extension LambdaLowerer {
         arena: KIRArena,
         interner: StringInterner
     ) -> (symbol: SymbolID, name: InternedString)? {
-        guard let targetInfo = sema.symbols.symbol(targetSymbol),
-              targetInfo.kind == .function,
-              let signature = sema.symbols.functionSignature(for: targetSymbol),
-              signature.contextReceiverTypes.isEmpty,
-              signature.contextParameterTypes.isEmpty,
-              !TypeCheckHelpers().declaresExtensionReceiver(targetSymbol, sema: sema, interner: interner),
-              let ownerType = signature.receiverType,
-              let owner = sema.symbols.parentSymbol(for: targetSymbol),
-              let ownerInfo = sema.symbols.symbol(owner),
-              ownerInfo.kind == .class || ownerInfo.kind == .interface || ownerInfo.kind == .enumClass,
-              signature.valueParameterSymbols.count == signature.parameterTypes.count
-        else {
-            return nil
+        let targetInfo = sema.symbols.symbol(targetSymbol)
+        let signature = sema.symbols.functionSignature(for: targetSymbol)
+        let owner = sema.symbols.parentSymbol(for: targetSymbol)
+        let ownerInfo = owner.flatMap { sema.symbols.symbol($0) }
+        let ownerKind: VirtualFunctionReferenceOwnerKind = if let ownerInfo {
+            switch ownerInfo.kind {
+            case .class: .classType
+            case .interface: .interfaceType
+            case .enumClass: .enumClass
+            default: .other
+            }
+        } else {
+            .none
         }
-        let dispatchReceiverType = receiverStaticType ?? ownerType
-        // Enum entry implementations live behind the enum class's
-        // `$enumEntryDispatch$` ordinal switch — an enum-owned abstract or
-        // overridden member's declaring symbol is only a stub, so a bound
-        // reference that called it directly would run the stub and read a
-        // null result (e.g. `::foo.invoke()` inside an enum entry). Route
-        // through the same helper `tryEmitEnumEntryDispatchCall` uses for
-        // ordinary `receiver.foo()` calls. When no entry overrides the
-        // member there is no helper and the concrete member is called
-        // directly, exactly like the ordinary call path.
+        let ownerType = signature?.receiverType
+        let declaresExtensionReceiver = TypeCheckHelpers().declaresExtensionReceiver(
+            targetSymbol, sema: sema, interner: interner
+        )
+        // An enum-owned symbol can be an abstract stub even when an entry supplies the concrete override.
         let enumDispatchCallee: (symbol: SymbolID, name: InternedString)? = {
-            guard ownerInfo.kind == .enumClass else { return nil }
+            guard let ownerInfo,
+                  let targetInfo
+            else {
+                return nil
+            }
             let helperName = NameMangler.enumEntryDispatchHelperName(
                 for: targetInfo, interner: interner
             )
@@ -49,45 +54,68 @@ extension LambdaLowerer {
             }
             return (helper, helperInfo.name)
         }()
-        // Runtime-backed MutableList boxes have no Kotlin itable. Match the
-        // direct-call lowering for MutableList.add so a bound reference uses
-        // the runtime bridge instead of looking up a missing interface slot.
-        let runtimeBackedListCallee: InternedString? = receiverStaticType.flatMap { receiverType in
-            guard targetInfo.name == interner.intern("add"),
-                  signature.parameterTypes.count == 1,
-                  signature.returnType == sema.types.booleanType
-            else {
-                return nil
-            }
+        let runtimeBackedListCallee: InternedString? = {
+            guard let receiverStaticType, let targetInfo else { return nil }
+            // Runtime-backed MutableList boxes have no Kotlin itable, so add references need the member-call bridge.
             return driver.callLowerer.runtimeBackedListMemberCallee(
                 memberName: targetInfo.name,
-                receiverType: receiverType,
+                receiverType: receiverStaticType,
                 chosenCallee: targetSymbol,
                 sema: sema,
                 interner: interner
             )
-        }
-        // Imported collection interfaces normally keep their established
-        // callable-reference lowering. Runtime-backed MutableList values are
-        // the exception: they have no Kotlin itable, so the reference must
-        // target the same direct runtime bridge as an ordinary member call.
-        guard runtimeBackedListCallee != nil
-            || (!ownerInfo.flags.contains(.synthetic) && !ownerInfo.flags.contains(.importedLibrary))
-        else {
-            return nil
-        }
-        let dispatch = runtimeBackedListCallee == nil && enumDispatchCallee == nil
-            ? driver.callLowerer.resolveVirtualDispatch(
+        }()
+        let dispatch: KIRDispatchKind? = ownerType.flatMap { ownerType in
+            driver.callLowerer.resolveVirtualDispatch(
                 callee: targetSymbol,
-                receiverTypeID: dispatchReceiverType,
+                receiverTypeID: receiverStaticType ?? ownerType,
                 sema: sema,
                 interner: interner
             )
-            : nil
-        guard runtimeBackedListCallee != nil || dispatch != nil || enumDispatchCallee != nil else {
+        }
+        guard let plan = LeanParser.virtualFunctionReferencePlan(VirtualFunctionReferenceFacts(
+            targetIsFunction: targetInfo?.kind == .function,
+            hasSignature: signature != nil,
+            contextFree: signature.map {
+                $0.contextReceiverTypes.isEmpty && $0.contextParameterTypes.isEmpty
+            } ?? false,
+            hasNoExtensionReceiver: !declaresExtensionReceiver,
+            hasOwnerReceiverType: ownerType != nil,
+            ownerKind: ownerKind,
+            parameterCountMatches: signature.map {
+                $0.valueParameterSymbols.count == $0.parameterTypes.count
+            } ?? false,
+            ownerIsSyntheticOrImported: ownerInfo.map {
+                $0.flags.contains(.synthetic) || $0.flags.contains(.importedLibrary)
+            } ?? false,
+            isAddMember: targetInfo?.name == interner.intern("add"),
+            hasSingleValueParameter: signature?.parameterTypes.count == 1,
+            returnsBoolean: signature?.returnType == sema.types.booleanType,
+            runtimeBackedListMemberAvailable: runtimeBackedListCallee != nil,
+            enumDispatchHelperAvailable: enumDispatchCallee != nil,
+            virtualDispatchAvailable: dispatch != nil
+        )) else {
             return nil
         }
-
+        let selectedCallee: VirtualFunctionReferenceThunkCallee
+        switch plan {
+        case .ineligible:
+            return nil
+        case .runtimeBackedList:
+            guard let runtimeBackedListCallee else { return nil }
+            selectedCallee = .runtimeBackedList(runtimeBackedListCallee)
+        case .enumEntryDispatch:
+            guard let enumDispatchCallee else { return nil }
+            selectedCallee = .enumEntryDispatch(
+                symbol: enumDispatchCallee.symbol,
+                name: enumDispatchCallee.name
+            )
+        case .virtualDispatch:
+            guard let dispatch else { return nil }
+            selectedCallee = .virtualDispatch(dispatch)
+        }
+        guard let targetInfo, let signature, let ownerType else { return nil }
+        let dispatchReceiverType = receiverStaticType ?? ownerType
         let name = targetInfo.name
         let thunkFQName = [
             interner.intern("kk_function_virtual_thunk_\(targetSymbol.rawValue)_\(dispatchReceiverType.rawValue)"),
@@ -131,12 +159,13 @@ extension LambdaLowerer {
             body.append(.constValue(result: argExpr, value: .symbolRef(paramSymbol)))
             argExprs.append(argExpr)
         }
-        if let runtimeBackedListCallee {
+        switch selectedCallee {
+        case let .runtimeBackedList(callee):
             let boxedResult = arena.appendTemporary(type: sema.types.anyType)
             let thrownResult = arena.appendTemporary(type: sema.types.nullableAnyType)
             body.append(.constValue(result: thrownResult, value: .null))
             body.append(.call(
-                callee: runtimeBackedListCallee,
+                callee: callee,
                 arguments: [receiverExpr] + argExprs,
                 result: boxedResult,
                 canThrow: true,
@@ -152,11 +181,11 @@ extension LambdaLowerer {
             body.append(.rethrow(value: thrownResult))
             body.append(.label(continuationLabel))
             body.append(.returnValue(result))
-        } else if let enumDispatchCallee {
+        case let .enumEntryDispatch(symbol, callee):
             let result = arena.appendTemporary(type: signature.returnType)
             body.append(.call(
-                symbol: enumDispatchCallee.symbol,
-                callee: enumDispatchCallee.name,
+                symbol: symbol,
+                callee: callee,
                 arguments: [receiverExpr] + argExprs,
                 result: result,
                 canThrow: false
@@ -167,7 +196,7 @@ extension LambdaLowerer {
             default:
                 body.append(.returnValue(result))
             }
-        } else if let dispatch {
+        case let .virtualDispatch(dispatch):
             let result = arena.appendTemporary(type: signature.returnType)
             let probeEndLabel = driver.callLowerer.emitFloatingPointRangeMemberProbe(
                 chosenCallee: targetSymbol,

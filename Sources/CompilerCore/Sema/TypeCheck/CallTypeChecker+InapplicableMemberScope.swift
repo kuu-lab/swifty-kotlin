@@ -133,7 +133,7 @@ extension CallTypeChecker {
                 guard let symbol = ctx.cachedSymbol(candidate) else { return false }
                 return LeanParser.memberApplicabilityScopeAdmission(
                     excluded: excluded.contains(candidate),
-                    kind: UInt64(LeanParser.symbolKindTransportOrdinal(symbol.kind)),
+                    kind: LeanParser.symbolKindTransportOrdinal(symbol.kind),
                     dslBlocked: ctx.isCandidateBlockedByDslMarker(candidate),
                     accessible: ctx.visibilityChecker.isAccessible(
                         symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol

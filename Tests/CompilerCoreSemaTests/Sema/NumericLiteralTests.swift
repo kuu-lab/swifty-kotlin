@@ -30,7 +30,7 @@ struct AppleNestedNumericConversionInferenceTests {
             assertEquals(-1L, negative)
         }
         """, library: library)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -46,7 +46,7 @@ struct AppleNestedNumericConversionInferenceTests {
             assertEquals(2uL.convert<String>(), 2L)
         }
         """, library: library)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(!errors.isEmpty)
         #expect(errors.contains { $0.message.contains("missingConversion") })
 
@@ -55,7 +55,7 @@ struct AppleNestedNumericConversionInferenceTests {
         fun <T> same(first: T, second: T) {}
         fun main() { same(0.number(), 0uL) }
         """, library: library)
-        let boundErrors = bounds.diagnostics.diagnostics.filter { $0.severity == .error }
+        let boundErrors = bounds.errorDiagnostics
         #expect(!boundErrors.isEmpty, "An unsigned expectation cannot satisfy the Number bound")
 
         let ambiguity = try context("""
@@ -64,7 +64,7 @@ struct AppleNestedNumericConversionInferenceTests {
         fun select(length: ULong) {}
         fun main() { select(length = 2.convert()) }
         """, library: library)
-        let ambiguityCodes = ambiguity.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code)
+        let ambiguityCodes = ambiguity.errorDiagnostics.map(\.code)
         #expect(ambiguityCodes.contains("KSWIFTK-SEMA-0003"), "\(ambiguityCodes)")
     }
 
@@ -77,7 +77,7 @@ struct AppleNestedNumericConversionInferenceTests {
             val nonempty: Boolean = check(byteArrayOf(1, 2))
         }
         """, library: library)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -89,7 +89,7 @@ struct AppleNestedNumericConversionInferenceTests {
             import kotlinx.cinterop.*
             fun main() = memScoped { \(call) }
             """, library: library)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(!errors.isEmpty, "\(call) must remain invalid")
         }
     }
@@ -104,9 +104,9 @@ struct AppleNestedNumericConversionInferenceTests {
         fun integerVariable(pointer: CPointer<IntVar>): IntVar = pointer[0]
         fun <T : CPointed> variable(pointer: CPointer<T>): T = pointer[0]
         """, library: library)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
-        let duplicateCodes = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0102" }.map(\.code)
+        let duplicateCodes = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0102").map(\.code)
         #expect(duplicateCodes.isEmpty)
     }
 }
@@ -501,12 +501,6 @@ struct BranchLongLiteralJoinTests {
 }
 
 extension BranchLongLiteralJoinTests {
-    @Test
-    func leanCandidatesRespectTypePairing() {
-        #expect(LeanParser.longBranchLiteralCandidates([.int, .nothing, .int, .long, .other], pairedCount: 3) == [0, 2])
-        #expect(LeanParser.longBranchLiteralCandidates([.int, .nothing, .int], pairedCount: 3) == [])
-        #expect(LeanParser.longBranchLiteralCandidates([.long, .int, .other], pairedCount: 3) == [])
-    }
 
     @Test(arguments: ["other", "\"end\""])
     func ineligibleBranchPreservesEarlierLiteral(ineligible: String) throws {

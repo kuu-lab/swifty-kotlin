@@ -86,26 +86,4 @@ struct LateinitIsInitializedLeanTests {
         """, includeStdlib: false)
     }
 
-    @Test func walksOnlyAsFarAsTheEnclosingOwner() {
-        var queries: [LeanParser.LateinitQuery] = []
-        let decision = LeanParser.lateinitIsInitializedDecision(
-            literal: true, file: FileID(rawValue: 0), enclosingClass: SymbolID(rawValue: 2), symbolCount: 3
-        ) { query, id in
-            queries.append(query)
-            switch query {
-            case .isUnbound: return 0
-            case .propertyFlags: return 3
-            case .owner: return 1
-            case .parent:
-                #expect(id == 2)
-                return 1
-            case .valueIsKProperty0, .declaringFile:
-                Issue.record("Unexpected \(query) query")
-                return 0
-            }
-        }
-
-        #expect(decision == .accept)
-        #expect(queries == [.isUnbound, .propertyFlags, .owner, .parent])
-    }
 }

@@ -5,10 +5,28 @@ import re
 import sys
 from pathlib import Path
 
+from FieldTypes import (
+    collect_enums,
+    enum_raw_type,
+    field_word_width,
+    is_enum,
+    is_option,
+    lean_ctor_name,
+    lean_ident,
+    lean_qualified_name,
+    render_swift_enums,
+    swift_enum_type,
+    swift_ident,
+    swift_type_name,
+)
 from Scalar import generate_scalars
 
 
 SCAN_INPUT_TYPES = ("ByteArray", "Array UInt64", "List Nat")
+# Keep other operations on the scalar output path until their real workload
+# warrants a bulk writer. This is a transport choice, not part of the v1 layout
+# or the operation's hashed signature.
+BULK_WORD_SCAN_OUTPUTS = {"ParserProofs.Runtime.DeflateHuffman.run"}
 
 
 def parse_swift_enum_cases(source, name, max_value=255):
@@ -405,19 +423,116 @@ def generate_enum_codes(
     (out / "GeneratedEnumCodes.swift").write_text("\n".join(swift) + "\n")
 
 
-def lean_scan_operation(function, inputs, outputs, key):
+def register_shard_enum(table, prefix, spec):
+    name = spec["name"]
+    entry = table.get(name)
+    if entry is None:
+        helper = f"{prefix}_{len(table)}"
+        table[name] = (helper, list(spec["cases"]))
+        return helper
+    return entry[0]
+
+
+def lean_word_decode_field(field_idx, typ, word_at, decode_enums, indent):
+    if typ == "Bool":
+        return [], f"({word_at(0)} == 1)"
+    if typ == "UInt64":
+        return [], word_at(0)
+    if isinstance(typ, str):
+        return [], f"{word_at(0)}.to{typ}"
+    var = f"decoded_{field_idx}"
+    if is_enum(typ):
+        helper = register_shard_enum(decode_enums, "decodeEnum", typ)
+        return [f"{indent}let some {var} := {helper} {word_at(0)} | return 0xffffffffffffffff"], var
+    if is_option(typ):
+        inner = typ["inner"]
+        lines = [f"{indent}let {var} ← match {word_at(0)}, {word_at(1)} with",
+                 f"{indent}  | 0, 0 => pure none"]
+        if inner == "Bool":
+            lines += [f"{indent}  | 1, 0 => pure (some false)",
+                      f"{indent}  | 1, 1 => pure (some true)"]
+        elif inner == "UInt64":
+            lines.append(f"{indent}  | 1, raw => pure (some raw)")
+        elif isinstance(inner, str):
+            lines.append(f"{indent}  | 1, raw => pure (some raw.to{inner})")
+        elif is_enum(inner):
+            helper = register_shard_enum(decode_enums, "decodeEnum", inner)
+            lines += [f"{indent}  | 1, raw =>",
+                      f"{indent}    match {helper} raw with",
+                      f"{indent}    | some value => pure (some value)",
+                      f"{indent}    | none => return 0xffffffffffffffff"]
+        else:
+            raise ValueError(f"unsupported Option inner type: {inner}")
+        lines.append(f"{indent}  | _, _ => return 0xffffffffffffffff")
+        return lines, var
+    raise ValueError(f"unsupported input field type: {typ}")
+
+
+def lean_word_encode_field(field, typ, idx_at, encode_enums, indent):
+    lean_f = lean_ident(field)
+    if typ == "Bool":
+        return [f"{indent}writeWord ctx {idx_at(0)} (if result.{lean_f} then 1 else 0)"]
+    if typ == "UInt64":
+        return [f"{indent}writeWord ctx {idx_at(0)} result.{lean_f}"]
+    if typ == "Nat":
+        return [
+            f"{indent}if result.{lean_f} >= 2^64 then return 0xffffffffffffffff",
+            f"{indent}writeWord ctx {idx_at(0)} result.{lean_f}.toUInt64",
+        ]
+    if isinstance(typ, str):
+        return [f"{indent}writeWord ctx {idx_at(0)} result.{lean_f}.toUInt64"]
+    if is_enum(typ):
+        helper = register_shard_enum(encode_enums, "encodeEnum", typ)
+        return [f"{indent}writeWord ctx {idx_at(0)} ({helper} result.{lean_f})"]
+    if is_option(typ):
+        inner = typ["inner"]
+        lines = [
+            f"{indent}match result.{lean_f} with",
+            f"{indent}| none =>",
+            f"{indent}  writeWord ctx {idx_at(0)} 0",
+            f"{indent}  writeWord ctx {idx_at(1)} 0",
+            f"{indent}| some value =>",
+            f"{indent}  writeWord ctx {idx_at(0)} 1",
+        ]
+        if inner == "Bool":
+            lines.append(f"{indent}  writeWord ctx {idx_at(1)} (if value then 1 else 0)")
+        elif inner == "UInt64":
+            lines.append(f"{indent}  writeWord ctx {idx_at(1)} value")
+        elif inner == "Nat":
+            lines.append(f"{indent}  if value >= 2^64 then return 0xffffffffffffffff")
+            lines.append(f"{indent}  writeWord ctx {idx_at(1)} value.toUInt64")
+        elif isinstance(inner, str):
+            lines.append(f"{indent}  writeWord ctx {idx_at(1)} value.toUInt64")
+        elif is_enum(inner):
+            helper = register_shard_enum(encode_enums, "encodeEnum", inner)
+            lines.append(f"{indent}  writeWord ctx {idx_at(1)} ({helper} value)")
+        else:
+            raise ValueError(f"unsupported Option inner type: {inner}")
+        return lines
+    raise ValueError(f"unsupported output field type: {typ}")
+
+
+# The JVM d1 reader receives packed bytes for potentially large Kotlin class
+# metadata. Keep the v1 frame unchanged and opt in only this byte scan.
+BULK_BYTE_SCAN_INPUTS = {"ParserProofs.Runtime.KotlinMetadataD1Decode.run"}
+
+
+def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enums):
     """Single-row word operation whose first input field is a variable-length
     sequence (ByteArray, Array UInt64 or List Nat).
 
     Layout: word 1 is the element count, then the data words (packed
     little-endian for bytes, verbatim for UInt64), then each remaining fixed
-    field in one word."""
-    no = len(outputs)
+    field (1 word for scalars/enums, 2 words for Option)."""
     fixed = inputs[1:]
-    nfixed = len(fixed)
+    fixed_in_words = sum(field_word_width(typ) for _, typ in fixed)
     byte_field, byte_type = inputs[0]
     wordlist = byte_type != "ByteArray"
-    if byte_type == "List Nat":
+    if function in BULK_BYTE_SCAN_INPUTS:
+        if byte_type != "ByteArray":
+            raise ValueError(f"bulk byte input requires ByteArray, not {byte_type}")
+        decode = ["    let byteArray := readBytes ctx 2 byteCount.toUInt64"]
+    elif byte_type == "List Nat":
         decode = ["    let mut values : List Nat := []",
                   "    for j in [0:byteCount] do",
                   "      values := (readWord ctx (1 + byteCount - j).toUInt64).toNat :: values"]
@@ -436,142 +551,299 @@ def lean_scan_operation(function, inputs, outputs, key):
             f"def op_{key} (ctx : USize) (size : UInt64) : IO UInt64 := do",
             "  let byteCount := (readWord ctx 1).toNat",
             f"  let packedWords := {packed}",
-            f"  if size.toNat != 2 + packedWords + {nfixed} then return 0xffffffffffffffff"] + [line[2:] for line in decode] + [
-            f"  let result := {function} {{",
-            f"    {byte_field} := " + ("values" if byte_type == "List Nat" else "byteArray")]
-    for index, (field, typ) in enumerate(fixed):
-        word = f"(readWord ctx (2 + packedWords + {index}).toUInt64)"
-        value = {"Bool": f"({word} == 1)", "UInt64": word}.get(typ, f"{word}.to{typ}")
-        lean.append(f"    {field} := {value}")
+            f"  if size.toNat != 2 + packedWords + {fixed_in_words} then return 0xffffffffffffffff"] + [line[2:] for line in decode]
+
+    field_assigns = [f"{lean_ident(byte_field)} := " + ("values" if byte_type == "List Nat" else "byteArray")]
+    offset = 0
+    for field_idx, (field, typ) in enumerate(fixed):
+        base_off = offset
+        prelude, value = lean_word_decode_field(
+            field_idx,
+            typ,
+            lambda delta, b=base_off: f"(readWord ctx (2 + packedWords + {b + delta}).toUInt64)",
+            decode_enums,
+            "  ",
+        )
+        lean.extend(prelude)
+        field_assigns.append(f"{lean_ident(field)} := {value}")
+        offset += field_word_width(typ)
+
+    lean.append(f"  let result := {function} {{")
+    lean.extend(f"    {assign}" for assign in field_assigns)
     lean.append("  }")
     array_out = [typ == "Array UInt64" for _, typ in outputs]
     if any(array_out):
         if sum(array_out) != 1 or not array_out[-1]:
             raise ValueError(f"Array UInt64 output must be the only array output and come last in {function}")
     fixed_out = outputs[:-1] if any(array_out) else outputs
-    for index, (field, typ) in enumerate(fixed_out):
-        word = f"result.{field}"
-        if typ == "Bool":
-            word = f"(if {word} then 1 else 0)"
-        elif typ != "UInt64":
-            if typ == "Nat":
-                lean.append(f"  if {word} >= 2^64 then return 0xffffffffffffffff")
-            word += ".toUInt64"
-        lean.append(f"  writeWord ctx ({index} : UInt64) {word}")
-    nfixedout = len(fixed_out)
+    out_offset = 0
+    for field, typ in fixed_out:
+        base_off = out_offset
+        lean.extend(lean_word_encode_field(
+            field,
+            typ,
+            lambda delta, b=base_off: f"({b + delta} : UInt64)",
+            encode_enums,
+            "  ",
+        ))
+        out_offset += field_word_width(typ)
     if any(array_out):
-        afield = outputs[-1][0]
+        afield = lean_ident(outputs[-1][0])
         lean.append(f"  let outCount := result.{afield}.size")
-        lean.append("  for j in [0:outCount] do")
-        lean.append(f"    writeWord ctx ({nfixedout} + j).toUInt64 (result.{afield}.getD j 0)")
-        lean.append(f"  return (({nfixedout} + outCount) : Nat).toUInt64")
+        if function in BULK_WORD_SCAN_OUTPUTS:
+            lean.append(f"  writeWords ctx {out_offset} result.{afield}")
+        else:
+            lean.append("  for j in [0:outCount] do")
+            lean.append(f"    writeWord ctx ({out_offset} + j).toUInt64 (result.{afield}.getD j 0)")
+        lean.append(f"  return (({out_offset} + outCount) : Nat).toUInt64")
     else:
-        lean.append(f"  return ({no} : UInt64)")
+        lean.append(f"  return ({out_offset} : UInt64)")
     return lean
 
 
-def lean_fixed_variable_operation(function, inputs, outputs, key):
+def lean_fixed_variable_operation(function, inputs, outputs, key, decode_enums, encode_enums):
     """Single-row word operation with fixed inputs and a trailing Array UInt64
-    output. Layout: words 1..ni are the fixed inputs; the output is the fixed
-    output fields followed by the array elements, returning the total written
-    count."""
-    ni = len(inputs)
+    output. Layout: words 1..in_words are the fixed inputs; the output is the
+    fixed output fields followed by the array elements, returning the total
+    written count."""
+    in_words = sum(field_word_width(typ) for _, typ in inputs)
     array_out = [typ == "Array UInt64" for _, typ in outputs]
     if sum(array_out) != 1 or not array_out[-1]:
         raise ValueError(f"Array UInt64 output must be the only array output and come last in {function}")
     fixed_out = outputs[:-1]
     lean = [f"@[export kswiftk_typed_op_{key}]",
             f"def op_{key} (ctx : USize) (size : UInt64) : IO UInt64 := do",
-            f"  if size.toNat != 1 + {ni} then return 0xffffffffffffffff",
-            f"  let result := {function} {{"]
-    for index, (field, typ) in enumerate(inputs):
-        word = f"(readWord ctx (1 + {index}).toUInt64)"
-        value = {"Bool": f"({word} == 1)", "UInt64": word}.get(typ, f"{word}.to{typ}")
-        lean.append(f"    {field} := {value}")
+            f"  if size.toNat != 1 + {in_words} then return 0xffffffffffffffff"]
+    field_assigns = []
+    offset = 0
+    for field_idx, (field, typ) in enumerate(inputs):
+        base_off = offset
+        prelude, value = lean_word_decode_field(
+            field_idx,
+            typ,
+            lambda delta, b=base_off: f"(readWord ctx (1 + {b + delta}).toUInt64)",
+            decode_enums,
+            "  ",
+        )
+        lean.extend(prelude)
+        field_assigns.append(f"{lean_ident(field)} := {value}")
+        offset += field_word_width(typ)
+    lean.append(f"  let result := {function} {{")
+    lean.extend(f"    {assign}" for assign in field_assigns)
     lean.append("  }")
-    for index, (field, typ) in enumerate(fixed_out):
-        word = f"result.{field}"
-        if typ == "Bool":
-            word = f"(if {word} then 1 else 0)"
-        elif typ != "UInt64":
-            if typ == "Nat":
-                lean.append(f"  if {word} >= 2^64 then return 0xffffffffffffffff")
-            word += ".toUInt64"
-        lean.append(f"  writeWord ctx ({index} : UInt64) {word}")
-    nfixedout = len(fixed_out)
-    afield = outputs[-1][0]
+    out_offset = 0
+    for field, typ in fixed_out:
+        base_off = out_offset
+        lean.extend(lean_word_encode_field(
+            field,
+            typ,
+            lambda delta, b=base_off: f"({b + delta} : UInt64)",
+            encode_enums,
+            "  ",
+        ))
+        out_offset += field_word_width(typ)
+    afield = lean_ident(outputs[-1][0])
     lean.append(f"  let outCount := result.{afield}.size")
     lean.append("  for j in [0:outCount] do")
-    lean.append(f"    writeWord ctx ({nfixedout} + j).toUInt64 (result.{afield}.getD j 0)")
-    lean.append(f"  return (({nfixedout} + outCount) : Nat).toUInt64")
+    lean.append(f"    writeWord ctx ({out_offset} + j).toUInt64 (result.{afield}.getD j 0)")
+    lean.append(f"  return (({out_offset} + outCount) : Nat).toUInt64")
     return lean
 
 
-def lean_operation(function, inputs, outputs, key):
+def lean_operation(function, inputs, outputs, key, decode_enums, encode_enums):
     if any(typ == "List Nat" for _, typ in outputs):
         raise ValueError(f"List Nat is only supported as an input field in {function}")
-    ni, no = len(inputs), len(outputs)
-    if any(typ in SCAN_INPUT_TYPES for _, typ in inputs):
-        variable = [typ for _, typ in inputs if typ in SCAN_INPUT_TYPES]
-        if inputs[0][1] not in SCAN_INPUT_TYPES or len(variable) != 1:
+    if any(isinstance(typ, str) and typ in SCAN_INPUT_TYPES for _, typ in inputs):
+        variable = [typ for _, typ in inputs if isinstance(typ, str) and typ in SCAN_INPUT_TYPES]
+        if not (isinstance(inputs[0][1], str) and inputs[0][1] in SCAN_INPUT_TYPES) or len(variable) != 1:
             raise ValueError(f"variable-length input must be the only such field and come first in {function}")
-        return lean_scan_operation(function, inputs, outputs, key)
+        return lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enums)
     if any(typ == "Array UInt64" for _, typ in outputs):
-        return lean_fixed_variable_operation(function, inputs, outputs, key)
+        return lean_fixed_variable_operation(function, inputs, outputs, key, decode_enums, encode_enums)
+    ni = sum(field_word_width(typ) for _, typ in inputs)
+    no = sum(field_word_width(typ) for _, typ in outputs)
     lean = [f"@[export kswiftk_typed_op_{key}]",
             f"def op_{key} (ctx : USize) (size : UInt64) : IO UInt64 := do",
             f"  if (size.toNat - 1) % {ni} != 0 then return 0xffffffffffffffff",
             f"  let count := (size.toNat - 1) / {ni}", "  for i in [0:count] do"]
-    fields = []
-    for index, (field, typ) in enumerate(inputs):
-        word = f"(readWord ctx (1 + i * {ni} + {index}).toUInt64)"
-        value = {"Bool": f"({word} == 1)", "UInt64": word}.get(typ, f"{word}.to{typ}")
-        fields.append(f"{field} := {value}")
+    field_assigns = []
+    offset = 0
+    for field_idx, (field, typ) in enumerate(inputs):
+        base_off = offset
+        prelude, value = lean_word_decode_field(
+            field_idx,
+            typ,
+            lambda delta, b=base_off: f"(readWord ctx (1 + i * {ni} + {b + delta}).toUInt64)",
+            decode_enums,
+            "    ",
+        )
+        lean.extend(prelude)
+        field_assigns.append(f"{lean_ident(field)} := {value}")
+        offset += field_word_width(typ)
     lean.append(f"    let result := {function} {{")
-    lean.extend(f"      {field}" for field in fields)
+    lean.extend(f"      {assign}" for assign in field_assigns)
     lean.append("    }")
-    for index, (field, typ) in enumerate(outputs):
-        word = f"result.{field}"
-        if typ == "Bool":
-            word = f"(if {word} then 1 else 0)"
-        elif typ != "UInt64":
-            if typ == "Nat":
-                lean.append(f"    if {word} >= 2^64 then return 0xffffffffffffffff")
-            word += ".toUInt64"
-        lean.append(f"    writeWord ctx (i * {no} + {index}).toUInt64 {word}")
+    out_offset = 0
+    for field, typ in outputs:
+        base_off = out_offset
+        lean.extend(lean_word_encode_field(
+            field,
+            typ,
+            lambda delta, b=base_off: f"(i * {no} + {b + delta}).toUInt64",
+            encode_enums,
+            "    ",
+        ))
+        out_offset += field_word_width(typ)
     lean.append(f"  return (count * {no}).toUInt64")
 
     return lean
 
 
+def swift_word_encode_scalar(typ, expr):
+    if typ == "Bool":
+        return f"{expr} ? 1 : 0"
+    if is_enum(typ):
+        return f"UInt64({expr}.rawValue)"
+    return f"UInt64({expr})"
+
+
+def swift_append_encode_field(field, typ):
+    swift_f = swift_ident(field)
+    if is_option(typ):
+        inner = typ["inner"]
+        return [
+            f"        if let value = self.{swift_f} {{",
+            "            words.append(1)",
+            f"            words.append({swift_word_encode_scalar(inner, 'value')})",
+            "        } else {",
+            "            words.append(0)",
+            "            words.append(0)",
+            "        }",
+        ]
+    return [f"        words.append({swift_word_encode_scalar(typ, f'self.{swift_f}')})"]
+
+
+def swift_buffer_encode_field(field, typ, offset):
+    swift_f = swift_ident(field)
+    if is_option(typ):
+        inner = typ["inner"]
+        return [
+            f"        if let value = self.{swift_f} {{",
+            f"            words[start + {offset}] = 1",
+            f"            words[start + {offset + 1}] = {swift_word_encode_scalar(inner, 'value')}",
+            "        } else {",
+            f"            words[start + {offset}] = 0",
+            f"            words[start + {offset + 1}] = 0",
+            "        }",
+        ]
+    return [f"        words[start + {offset}] = {swift_word_encode_scalar(typ, f'self.{swift_f}')}"]
+
+
+def swift_decode_word_fields(outputs, fixed_out_words):
+    lines = []
+    args = []
+    offset = 0
+    for idx, (field, typ) in enumerate(outputs):
+        var = f"decoded_{idx}"
+        if typ == "Array UInt64":
+            lines.append(
+                f"        let {var} = (0 ..< max(0, written - {fixed_out_words})).map {{ words[start + {fixed_out_words} + $0] }}"
+            )
+            args.append(f"{field}: {var}")
+            continue
+        if typ == "Bool":
+            lines.append(f"        let {var} = words[start + {offset}] == 1")
+        elif typ in ("UInt64", "Nat"):
+            lines.append(f"        let {var} = words[start + {offset}]")
+        elif isinstance(typ, str):
+            lines.append(f"        guard let {var} = {typ}(exactly: words[start + {offset}]) else {{ return nil }}")
+        elif is_enum(typ):
+            raw_type = enum_raw_type(len(typ["cases"]))
+            enum_type = swift_enum_type(typ["name"])
+            lines.append(
+                f"        guard let raw_{idx} = {raw_type}(exactly: words[start + {offset}]),"
+                f" let {var} = {enum_type}(rawValue: raw_{idx}) else {{ return nil }}"
+            )
+        elif is_option(typ):
+            inner = typ["inner"]
+            inner_swift = swift_type_name(inner)
+            lines += [
+                f"        let {var}: {inner_swift}?",
+                f"        switch words[start + {offset}] {{",
+                "        case 0:",
+                f"            guard words[start + {offset + 1}] == 0 else {{ return nil }}",
+                f"            {var} = nil",
+                "        case 1:",
+            ]
+            if inner == "Bool":
+                lines += [
+                    f"            switch words[start + {offset + 1}] {{",
+                    f"            case 0: {var} = false",
+                    f"            case 1: {var} = true",
+                    "            default: return nil",
+                    "            }",
+                ]
+            elif inner in ("UInt64", "Nat"):
+                lines.append(f"            {var} = words[start + {offset + 1}]")
+            elif isinstance(inner, str):
+                lines.append(
+                    f"            guard let value = {inner}(exactly: words[start + {offset + 1}]) else {{ return nil }}"
+                )
+                lines.append(f"            {var} = value")
+            elif is_enum(inner):
+                raw_type = enum_raw_type(len(inner["cases"]))
+                enum_type = swift_enum_type(inner["name"])
+                lines.append(
+                    f"            guard let raw = {raw_type}(exactly: words[start + {offset + 1}]),"
+                    f" let value = {enum_type}(rawValue: raw) else {{ return nil }}"
+                )
+                lines.append(f"            {var} = value")
+            else:
+                raise ValueError(f"unsupported Option inner type: {inner}")
+            lines += [
+                "        default:",
+                "            return nil",
+                "        }",
+            ]
+        else:
+            raise ValueError(f"unsupported output field type: {typ}")
+        args.append(f"{field}: {var}")
+        offset += field_word_width(typ)
+    return lines, args
+
+
 def swift_scan_operation(name, inputs, outputs, key):
-    no = len(outputs)
     fixed = inputs[1:]
+    fixed_in_words = sum(field_word_width(typ) for _, typ in fixed)
+    array_out = [typ == "Array UInt64" for _, typ in outputs]
+    has_array = any(array_out)
+    fixed_out = outputs[:-1] if has_array else outputs
+    fixed_out_words = sum(field_word_width(typ) for _, typ in fixed_out)
+    output_width = fixed_out_words + (1 if has_array else 0)
     swift = []
     for suffix, fields in [("Input", inputs), ("Result", outputs)]:
         swift.append(f"struct {name}{suffix}: Equatable {{")
         for field, typ in fields:
-            mapped = {"ByteArray": "[UInt8]", "Array UInt64": "[UInt64]", "List Nat": "[UInt64]"}.get(typ, "UInt64" if typ == "Nat" else typ)
-            swift.append(f"    let {field}: {mapped}")
+            swift.append(f"    let {swift_ident(field)}: {swift_type_name(typ)}")
         swift.append("}")
     if key is None:
         return swift
     wordlist = inputs[0][1] != "ByteArray"
+    first_field = swift_ident(inputs[0][0])
     if wordlist:
-        field = inputs[0][0]
         encode = ["        var words: [UInt64] = []",
-                  f"        words.reserveCapacity(self.{field}.count + {2 + len(fixed)})",
+                  f"        words.reserveCapacity(self.{first_field}.count + {2 + fixed_in_words})",
                   "        words.append(Self.key)",
-                  f"        words.append(UInt64(self.{field}.count))",
-                  f"        words.append(contentsOf: self.{field})"]
+                  f"        words.append(UInt64(self.{first_field}.count))",
+                  f"        words.append(contentsOf: self.{first_field})"]
     else:
-        encode = [f"        var words: [UInt64] = [Self.key, UInt64(self.{inputs[0][0]}.count)]",
+        encode = [f"        var words: [UInt64] = [Self.key, UInt64(self.{first_field}.count)]",
                   "        var index = 0",
-                  f"        while index < self.{inputs[0][0]}.count {{",
+                  f"        while index < self.{first_field}.count {{",
                   "            var word: UInt64 = 0",
                   "            var shift: UInt64 = 0",
-                  f"            while index < self.{inputs[0][0]}.count, shift < 64 {{",
-                  f"                word |= UInt64(self.{inputs[0][0]}[index]) << shift",
+                  f"            while index < self.{first_field}.count, shift < 64 {{",
+                  f"                word |= UInt64(self.{first_field}[index]) << shift",
                   "                index += 1",
                   "                shift += 8",
                   "            }",
@@ -579,84 +851,59 @@ def swift_scan_operation(name, inputs, outputs, key):
                   "        }"]
     swift += [f"extension {name}Input: LeanScanRequest {{",
               f"    static let key: UInt64 = {key}",
-              f"    static let outputWidth = {no}",
+              f"    static let outputWidth = {output_width}",
               "    func encodeInvocationWords() -> [UInt64] {"] + encode
     for field, typ in fixed:
-        val = f"self.{field}"
-        val = f"{val} ? 1 : 0" if typ == "Bool" else f"UInt64({val})"
-        swift.append(f"        words.append({val})")
-    array_out = [typ == "Array UInt64" for _, typ in outputs]
-    has_array = any(array_out)
-    fixed_no = len(outputs) - (1 if has_array else 0)
+        swift.extend(swift_append_encode_field(field, typ))
+    decode_lines, args = swift_decode_word_fields(outputs, fixed_out_words)
     swift += ["        return words", "    }",
-              f"    static var fixedOutputWidth: Int {{ {fixed_no} }}",
-              f"    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> {name}Result {{"]
-    args = []
-    for index, (field, typ) in enumerate(outputs):
-        if typ == "Array UInt64":
-            val = f"(0 ..< max(0, written - {fixed_no})).map {{ words[start + {fixed_no} + $0] }}"
-        else:
-            val = f"words[start + {index}]"
-            if typ == "Bool":
-                val += " == 1"
-            elif typ not in ("UInt64", "Nat"):
-                val = f"{typ}({val})"
-        args.append(f"{field}: {val}")
-    swift += [f"        {name}Result(" + ", ".join(args) + ")", "    }", "}"]
+              f"    static var fixedOutputWidth: Int {{ {fixed_out_words} }}",
+              f"    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> {name}Result? {{"]
+    swift.extend(decode_lines)
+    swift += [f"        return {name}Result(" + ", ".join(args) + ")", "    }", "}"]
     return swift
 
 
 def swift_fixed_variable_operation(name, inputs, outputs, key):
-    no = len(outputs)
-    array_out = [typ == "Array UInt64" for _, typ in outputs]
-    fixed_no = len(outputs) - 1
+    fixed_out = outputs[:-1]
+    fixed_out_words = sum(field_word_width(typ) for _, typ in fixed_out)
+    output_width = fixed_out_words + 1
     swift = []
     for suffix, fields in [("Input", inputs), ("Result", outputs)]:
         swift.append(f"struct {name}{suffix}: Equatable {{")
         for field, typ in fields:
-            mapped = {"Array UInt64": "[UInt64]"}.get(typ, "UInt64" if typ == "Nat" else typ)
-            swift.append(f"    let {field}: {mapped}")
+            swift.append(f"    let {swift_ident(field)}: {swift_type_name(typ)}")
         swift.append("}")
     if key is None:
         return swift
     swift += [f"extension {name}Input: LeanScanRequest {{",
               f"    static let key: UInt64 = {key}",
-              f"    static let outputWidth = {no}",
+              f"    static let outputWidth = {output_width}",
               "    func encodeInvocationWords() -> [UInt64] {",
               "        var words: [UInt64] = [Self.key]"]
     for field, typ in inputs:
-        val = f"self.{field}"
-        val = f"{val} ? 1 : 0" if typ == "Bool" else f"UInt64({val})"
-        swift.append(f"        words.append({val})")
+        swift.extend(swift_append_encode_field(field, typ))
+    decode_lines, args = swift_decode_word_fields(outputs, fixed_out_words)
     swift += ["        return words", "    }",
-              f"    static var fixedOutputWidth: Int {{ {fixed_no} }}",
-              f"    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> {name}Result {{"]
-    args = []
-    for index, (field, typ) in enumerate(outputs):
-        if typ == "Array UInt64":
-            val = f"(0 ..< max(0, written - {fixed_no})).map {{ words[start + {fixed_no} + $0] }}"
-        else:
-            val = f"words[start + {index}]"
-            if typ == "Bool":
-                val += " == 1"
-            elif typ not in ("UInt64", "Nat"):
-                val = f"{typ}({val})"
-        args.append(f"{field}: {val}")
-    swift += [f"        {name}Result(" + ", ".join(args) + ")", "    }", "}"]
+              f"    static var fixedOutputWidth: Int {{ {fixed_out_words} }}",
+              f"    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> {name}Result? {{"]
+    swift.extend(decode_lines)
+    swift += [f"        return {name}Result(" + ", ".join(args) + ")", "    }", "}"]
     return swift
 
 
 def swift_operation(name, inputs, outputs, key):
-    ni, no = len(inputs), len(outputs)
-    if inputs and inputs[0][1] in SCAN_INPUT_TYPES:
+    if inputs and isinstance(inputs[0][1], str) and inputs[0][1] in SCAN_INPUT_TYPES:
         return swift_scan_operation(name, inputs, outputs, key)
     if any(typ == "Array UInt64" for _, typ in outputs):
         return swift_fixed_variable_operation(name, inputs, outputs, key)
+    ni = sum(field_word_width(typ) for _, typ in inputs)
+    no = sum(field_word_width(typ) for _, typ in outputs)
     swift = []
     for suffix, fields in [("Input", inputs), ("Result", outputs)]:
         swift.append(f"struct {name}{suffix}: Equatable {{")
         for field, typ in fields:
-            swift.append(f"    let {field}: {'UInt64' if typ == 'Nat' else typ}")
+            swift.append(f"    let {swift_ident(field)}: {swift_type_name(typ)}")
         swift.append("}")
     if key is None:
         return swift
@@ -665,20 +912,14 @@ def swift_operation(name, inputs, outputs, key):
               f"    static let inputWidth = {ni}",
               f"    static let outputWidth = {no}",
               "    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {"]
-    for index, (field, typ) in enumerate(inputs):
-        val = f"self.{field}"
-        val = f"{val} ? 1 : 0" if typ == "Bool" else f"UInt64({val})"
-        swift.append(f"        words[start + {index}] = {val}")
-    swift += ["    }", f"    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> {name}Result {{"]
-    args = []
-    for index, (field, typ) in enumerate(outputs):
-        val = f"words[start + {index}]"
-        if typ == "Bool":
-            val += " == 1"
-        elif typ not in ("UInt64", "Nat"):
-            val = f"{typ}({val})"
-        args.append(f"{field}: {val}")
-    swift += [f"        {name}Result(" + ", ".join(args) + ")", "    }", "}"]
+    offset = 0
+    for field, typ in inputs:
+        swift.extend(swift_buffer_encode_field(field, typ, offset))
+        offset += field_word_width(typ)
+    decode_lines, args = swift_decode_word_fields(outputs, no)
+    swift += ["    }", f"    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> {name}Result? {{"]
+    swift.extend(decode_lines)
+    swift += [f"        return {name}Result(" + ", ".join(args) + ")", "    }", "}"]
     return swift
 
 
@@ -688,12 +929,16 @@ DISPATCH_SHARDS = 8
 def generate(operations, out):
     # File moves must preserve the generated binding order and ABI identifiers.
     operations = sorted(operations, key=lambda operation: operation["signature"]["function"])
+    enums = collect_enums(operations)
     generate_scalars([op for op in operations if op["signature"]["abi"] == "scalar"], out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
+    shard_decode_enums = [{} for _ in range(DISPATCH_SHARDS)]
+    shard_encode_enums = [{} for _ in range(DISPATCH_SHARDS)]
+    shards_with_bulk_output = set()
     c_decls = ['#include "../BridgeSupport.h"', ""]
     c_cases = []
-    swift = []
+    swift = render_swift_enums(enums)
     seen = set()
     for operation in operations:
         op = operation["signature"]
@@ -707,10 +952,21 @@ def generate(operations, out):
         outputs = op["output"]["fields"]
         if op["abi"] == "word":
             shard = key % DISPATCH_SHARDS
+            if function in BULK_WORD_SCAN_OUTPUTS:
+                shards_with_bulk_output.add(shard)
             mod = operation["module"]
             if mod not in shard_imports[shard]:
                 shard_imports[shard].append(mod)
-            shard_defs[shard].extend(lean_operation(function, inputs, outputs, key))
+            if function in BULK_BYTE_SCAN_INPUTS and not any(
+                line.startswith("opaque readBytes ") for line in shard_defs[shard]
+            ):
+                shard_defs[shard].extend([
+                    '@[extern "kswiftk_lean_word_plan_read_bytes"]',
+                    'opaque readBytes (ctx : USize) (index byteCount : UInt64) : ByteArray',
+                ])
+            shard_defs[shard].extend(lean_operation(
+                function, inputs, outputs, key, shard_decode_enums[shard], shard_encode_enums[shard]
+            ))
             c_decls.append(f"extern lean_object *kswiftk_typed_op_{key}(size_t, uint64_t);")
             c_cases.append(f"    case {key}ULL: return kswiftk_typed_op_{key};")
         elif op["abi"] == "scalar":
@@ -727,6 +983,20 @@ def generate(operations, out):
                      'opaque readWord (ctx : USize) (index : UInt64) : UInt64',
                      '@[extern "kswiftk_lean_word_plan_write_output"]',
                      'opaque writeWord (ctx : USize) (index value : UInt64) : IO Unit']
+            if shard in shards_with_bulk_output:
+                lean += ['@[extern "kswiftk_lean_word_plan_write_output_array"]',
+                         'opaque writeWords (ctx : USize) (index : UInt64) (values : @& Array UInt64) : IO Unit']
+            for enum_name, (helper, cases) in shard_decode_enums[shard].items():
+                qname = lean_qualified_name(enum_name)
+                lean.append(f"private def {helper} : UInt64 → Option {qname}")
+                for idx, case in enumerate(cases):
+                    lean.append(f"  | {idx} => some {lean_ctor_name(enum_name, case)}")
+                lean.append("  | _ => none")
+            for enum_name, (helper, cases) in shard_encode_enums[shard].items():
+                qname = lean_qualified_name(enum_name)
+                lean.append(f"private def {helper} : {qname} → UInt64")
+                for idx, case in enumerate(cases):
+                    lean.append(f"  | {lean_ctor_name(enum_name, case)} => {idx}")
             lean.extend(shard_defs[shard])
         lean += [f"end ParserProofs.Runtime.TypedDispatch{shard}"]
         (out / f"TypedDispatch{shard}.lean").write_text("\n".join(lean) + "\n")

@@ -27,7 +27,7 @@ struct LocalClassSuperConstructorOuterCaptureTests {
         )
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Local super ctor arg on outer member should resolve: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -74,7 +74,7 @@ struct LocalClassSuperConstructorOuterCaptureTests {
         )
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "this@Outer in a local super ctor arg should resolve: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -379,7 +379,7 @@ struct LocalClassTypeParameterTests {
 
         val leak: Outer? = null
         """)
-        let unresolved = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0025" }
+        let unresolved = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0025")
         #expect(unresolved.count == 1, "\(ctx.diagnostics.diagnostics)")
         #expect(unresolved.first?.message == "Unresolved type 'Outer'.")
     }

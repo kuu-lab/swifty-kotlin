@@ -290,33 +290,28 @@ struct CodegenBackendSetHOFTests {
             println(empty.singleOrNull())
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = try runCodegenPipeline(inputPath: path, moduleName: "SetEmptyEdgeCases", emit: .executable, outputPath: outputBase)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n") ==
-                """
-                []
-                []
-                []
-                []
-                true
-                false
-                0
-                []
-                []
-                0
-                null
-                null
-                first-empty
-                last-empty
-                null
-                null
-                """ + "\n"
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "SetEmptyEdgeCases",
+            expected: """
+            []
+            []
+            []
+            []
+            true
+            false
+            0
+            []
+            []
+            0
+            null
+            null
+            first-empty
+            last-empty
+            null
+            null
+            """ + "\n"
+        )
     }
 
     @Test
@@ -342,31 +337,26 @@ struct CodegenBackendSetHOFTests {
             println(order)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = try runCodegenPipeline(inputPath: path, moduleName: "SetSingleEdgeCases", emit: .executable, outputPath: outputBase)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n") ==
-                """
-                7
-                7
-                7
-                7
-                7
-                [7]
-                [7]
-                7
-                1
-                true
-                true
-                [14]
-                [7, 70]
-                7
-                """ + "\n"
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "SetSingleEdgeCases",
+            expected: """
+            7
+            7
+            7
+            7
+            7
+            [7]
+            [7]
+            7
+            1
+            true
+            true
+            [14]
+            [7, 70]
+            7
+            """ + "\n"
+        )
     }
 
     @Test
@@ -386,25 +376,20 @@ struct CodegenBackendSetHOFTests {
             println(noMatch.any { it % 2 == 0 })
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = try runCodegenPipeline(inputPath: path, moduleName: "SetMatchExtremes", emit: .executable, outputPath: outputBase)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n") ==
-                """
-                [2, 4, 6]
-                []
-                true
-                true
-                []
-                [1, 3, 5]
-                false
-                false
-                """ + "\n"
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "SetMatchExtremes",
+            expected: """
+            [2, 4, 6]
+            []
+            true
+            true
+            []
+            [1, 3, 5]
+            false
+            false
+            """ + "\n"
+        )
     }
 }
 #endif

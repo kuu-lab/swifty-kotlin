@@ -6,19 +6,6 @@ public enum KIRInterpreterOutcome: Equatable, Sendable {
 }
 
 public enum KIRInterpreter {
-    private static let stdlibInitMarkers = [
-        "___companion_init_", "___object_init_",
-        "___enum_static_init_", "___kk_library_top_level_init_",
-    ]
-
-    /// Imported initializer link names can carry a file-facade qualifier
-    /// (`kk_fn_HexExtensionsKt___companion_init_...`). The triple underscore is
-    /// the qualifier separator plus the initializer's own `__` prefix.
-    static func isStdlibInitSymbolName(_ resolved: String) -> Bool {
-        resolved.hasPrefix("kk_fn_")
-            && Self.stdlibInitMarkers.contains(where: { resolved.contains($0) })
-    }
-
     public static func run(context ctx: CompilationContext) -> KIRInterpreterOutcome {
         guard let kir = ctx.kir, let ast = ctx.ast, let sema = ctx.sema else {
             return .fallback(reason: "frontend state unavailable")
@@ -46,6 +33,31 @@ private enum IValue: Equatable {
     case string(String)
     case unit
     case null
+
+    var equalityOperand: (kind: UInt8, bits: UInt64) {
+        switch self {
+        case .null: (0, 0)
+        case let .int(value): (1, UInt64(bitPattern: value))
+        case .string, .unit: (2, 0)
+        }
+    }
+}
+
+private enum InterpreterComparison: UInt8 {
+    case boxedFloat = 0
+    case boxedDouble = 1
+    case nullableBoxedFloat = 2
+    case nullableBoxedDouble = 3
+    case nullablePrimitiveEqual = 4
+    case nullablePrimitiveNotEqual = 5
+}
+
+private enum InterpreterComparisonOutcome: UInt8 {
+    case unequal = 0
+    case equal = 1
+    case expectedInteger = 2
+    case hostEquality = 3
+    case hostInequality = 4
 }
 
 private struct InterpreterBail: Error {
@@ -55,27 +67,6 @@ private struct InterpreterBail: Error {
 final class KIRInterpreterEngine {
     private static let maxCallDepth = 5000
 
-    private static let supportedBuiltins: Set<String> = [
-        "kk_unbox_int_static", "kk_unbox_bool_static", "kk_unbox_long_static",
-        "kk_box_int", "kk_box_bool", "kk_box_long", "kk_box_long_nonnull",
-        "kk_box_int_static", "kk_box_bool_static", "kk_box_long_static",
-        "kk_box_long_nonnull_static", "kk_box_byte_static", "kk_box_short_static",
-        "kk_unbox_int", "kk_unbox_bool", "kk_unbox_long",
-        "kk_int_narrow", "kk_uint_narrow",
-        "kk_op_add", "kk_op_sub", "kk_op_mul", "kk_op_div", "kk_op_mod", "kk_op_rem",
-        "kk_op_eq", "kk_op_ne", "kk_op_lt", "kk_op_le", "kk_op_gt", "kk_op_ge",
-        "kk_double_equals", "kk_float_equals",
-        "kk_nullable_double_equals", "kk_nullable_float_equals",
-        "kk_nullable_primitive_eq", "kk_nullable_primitive_ne",
-        "kk_op_and", "kk_op_or", "kk_op_not",
-        "kk_bitwise_and", "kk_bitwise_or", "kk_bitwise_xor",
-        "kk_op_ishl", "kk_op_ishr",
-        "__kk_int_range_induction_le", "__kk_int_range_induction_add",
-        "__kk_string_concat_flat", "kk_any_to_string",
-        "__kk_print_raw", "__kk_println_raw",
-        "kk_coroutine_current_context", "kk_native_heap_get", "kk_coroutine_current_is_active",
-    ]
-
     private enum Callee {
         case user(KIRFunction)
         case builtin(String)
@@ -83,11 +74,17 @@ final class KIRInterpreterEngine {
         case stdlibInit
     }
 
+    private struct CalleeKey: Hashable {
+        let symbol: SymbolID?
+        let name: InternedString
+    }
+
     private let kir: KIRModule
     private let sema: SemaModule
     private let interner: StringInterner
     private let globalSymbols: Set<SymbolID>
     private var globals: [SymbolID: IValue] = [:]
+    private var callees: [CalleeKey: Callee?] = [:]
     private var labelIndexByFunction: [SymbolID: [Int32: Int]] = [:]
     private var output = ""
     private var depth = 0
@@ -124,40 +121,32 @@ final class KIRInterpreterEngine {
     }
 
     private func resolveCallee(symbol: SymbolID?, name: InternedString) -> Callee? {
-        if let symbol, let function = kir.arena.function(for: symbol) {
-            return .user(function)
-        }
-        if let symbol, let console = consoleCallee(symbol) {
-            return console
-        }
-        let resolved = interner.resolve(name)
-        if Self.supportedBuiltins.contains(resolved) {
-            return .builtin(resolved)
-        }
-        if KIRInterpreter.isStdlibInitSymbolName(resolved) {
-            return .stdlibInit
-        }
-        return nil
-    }
+        let key = CalleeKey(symbol: symbol, name: name)
+        if let cached = callees[key] { return cached }
 
-    private func consoleCallee(_ symbol: SymbolID) -> Callee? {
-        guard let info = sema.symbols.symbol(symbol), info.fqName.count == 3,
-              interner.resolve(info.fqName[0]) == "kotlin", interner.resolve(info.fqName[1]) == "io"
-        else { return nil }
-        let newline: Bool
-        switch interner.resolve(info.fqName[2]) {
-        case "println": newline = true
-        case "print": newline = false
-        default: return nil
+        let function = symbol.flatMap { kir.arena.function(for: $0) }
+        let info = symbol.flatMap { sema.symbols.symbol($0) }
+        let signature = symbol.flatMap { sema.symbols.functionSignature(for: $0) }
+        let linkName = interner.resolve(name)
+        let kind = requireLeanResult(LeanParser.interpreterCallee(
+            hasBody: function != nil,
+            linkName: linkName,
+            symbolName: info?.fqName.map(interner.resolve) ?? [],
+            signature: signature,
+            stringType: sema.types.stringType
+        ))
+        let callee: Callee? = switch kind {
+        case .unsupported: nil
+        case .user: .user(requireLeanResult(function))
+        case .builtin: .builtin(linkName)
+        case .stdlibInit: .stdlibInit
+        case .print: .console(newline: false, hasArgument: false)
+        case .printString: .console(newline: false, hasArgument: true)
+        case .println: .console(newline: true, hasArgument: false)
+        case .printlnString: .console(newline: true, hasArgument: true)
         }
-        guard let signature = sema.symbols.functionSignature(for: symbol),
-              signature.receiverType == nil, signature.contextReceiverTypes.isEmpty
-        else { return nil }
-        if signature.parameterTypes.isEmpty { return .console(newline: newline, hasArgument: false) }
-        if signature.parameterTypes == [sema.types.stringType] {
-            return .console(newline: newline, hasArgument: true)
-        }
-        return nil
+        callees.updateValue(callee, forKey: key)
+        return callee
     }
 
     private enum GraphAnalysis {
@@ -429,6 +418,30 @@ final class KIRInterpreterEngine {
             return v
         }
         func flag(_ condition: Bool) -> IValue { .int(condition ? 1 : 0) }
+        func compare(_ comparison: InterpreterComparison, peerFlag: Int64 = 0) throws -> IValue {
+            let lhs = args[0].equalityOperand
+            let rhs = args[1].equalityOperand
+            let input = InterpreterEqualityInput(
+                comparison: comparison.rawValue,
+                lhsKind: lhs.kind,
+                rhsKind: rhs.kind,
+                lhsBits: lhs.bits,
+                rhsBits: rhs.bits,
+                peerFlag: UInt64(bitPattern: peerFlag)
+            )
+            guard let result = LeanParser.bindings?.scalars.interpreterEquality.call(input),
+                  let outcome = InterpreterComparisonOutcome(rawValue: result.outcome)
+            else {
+                throw InterpreterBail(reason: "\(name): Lean equality unavailable")
+            }
+            switch outcome {
+            case .unequal: return flag(false)
+            case .equal: return flag(true)
+            case .expectedInteger: throw InterpreterBail(reason: "\(name): expected integer operand")
+            case .hostEquality: return flag(args[0] == args[1])
+            case .hostInequality: return flag(args[0] != args[1])
+            }
+        }
 
         func evaluateInteger(
             _ operation: LeanParser.IntegerOperation,
@@ -470,59 +483,19 @@ final class KIRInterpreterEngine {
         case "kk_op_ne":
             guard args.count == 2 else { throw InterpreterBail(reason: "\(name): arity") }
             return flag(args[0] != args[1])
-        case "kk_double_equals":
-            let a = Double(bitPattern: UInt64(bitPattern: try int(0)))
-            let b = Double(bitPattern: UInt64(bitPattern: try int(1)))
-            return flag((a.isNaN && b.isNaN) || a.bitPattern == b.bitPattern)
-        case "kk_float_equals":
-            let a = Float(bitPattern: UInt32(truncatingIfNeeded: try int(0)))
-            let b = Float(bitPattern: UInt32(truncatingIfNeeded: try int(1)))
-            return flag((a.isNaN && b.isNaN) || a.bitPattern == b.bitPattern)
-        case "kk_nullable_double_equals":
+        case "kk_double_equals", "kk_float_equals":
+            guard args.count >= 2 else { throw InterpreterBail(reason: "\(name): expected integer operand") }
+            return try compare(name == "kk_double_equals" ? .boxedDouble : .boxedFloat)
+        case "kk_nullable_double_equals", "kk_nullable_float_equals":
             guard args.count == 2 else { throw InterpreterBail(reason: "\(name): arity") }
-            let lhsNull = args[0] == .null, rhsNull = args[1] == .null
-            if lhsNull || rhsNull { return flag(lhsNull && rhsNull) }
-            let a = Double(bitPattern: UInt64(bitPattern: try int(0)))
-            let b = Double(bitPattern: UInt64(bitPattern: try int(1)))
-            return flag((a.isNaN && b.isNaN) || a.bitPattern == b.bitPattern)
-        case "kk_nullable_float_equals":
-            guard args.count == 2 else { throw InterpreterBail(reason: "\(name): arity") }
-            let lhsNull = args[0] == .null, rhsNull = args[1] == .null
-            if lhsNull || rhsNull { return flag(lhsNull && rhsNull) }
-            let a = Float(bitPattern: UInt32(truncatingIfNeeded: try int(0)))
-            let b = Float(bitPattern: UInt32(truncatingIfNeeded: try int(1)))
-            return flag((a.isNaN && b.isNaN) || a.bitPattern == b.bitPattern)
+            return try compare(name == "kk_nullable_double_equals" ? .nullableBoxedDouble : .nullableBoxedFloat)
         case "kk_nullable_primitive_eq", "kk_nullable_primitive_ne":
             guard args.count == 3, case let .int(peerFlag) = args[2] else {
                 throw InterpreterBail(reason: "\(name): arity")
             }
-            // Mirrors runtimeNullablePrimitiveEqualityCheck: flag 0/1 use
-            // value equality once nullness is ruled out; flags 2-5 mark a
-            // Double/Float peer and compare IEEE-754 (boxes are identity in
-            // the interpreter, so a raw word is already the payload bits).
-            let equal: Bool
-            if peerFlag >= 2 {
-                let nullableIsNull = args[0] == .null
-                let peerIsNull = (peerFlag == 4 || peerFlag == 5) && args[1] == .null
-                if nullableIsNull || peerIsNull {
-                    equal = nullableIsNull && peerIsNull
-                } else if peerFlag == 2 || peerFlag == 4 {
-                    let a = Double(bitPattern: UInt64(bitPattern: try int(0)))
-                    let b = Double(bitPattern: UInt64(bitPattern: try int(1)))
-                    equal = a == b
-                } else {
-                    let a = Float(bitPattern: UInt32(truncatingIfNeeded: try int(0)))
-                    let b = Float(bitPattern: UInt32(truncatingIfNeeded: try int(1)))
-                    equal = a == b
-                }
-            } else {
-                let nullableIsNull = args[0] == .null
-                let peerIsNull = peerFlag != 0 && args[1] == .null
-                equal = nullableIsNull || peerIsNull
-                    ? nullableIsNull && peerIsNull
-                    : args[0] == args[1]
-            }
-            return flag(name == "kk_nullable_primitive_eq" ? equal : !equal)
+            let comparison: InterpreterComparison = name == "kk_nullable_primitive_eq"
+                ? .nullablePrimitiveEqual : .nullablePrimitiveNotEqual
+            return try compare(comparison, peerFlag: peerFlag)
         case "kk_op_lt": return flag(try int(0) < int(1))
         case "kk_op_le", "__kk_int_range_induction_le": return flag(try int(0) <= int(1))
         case "kk_op_gt": return flag(try int(0) > int(1))
