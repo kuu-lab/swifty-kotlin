@@ -238,6 +238,7 @@ ffi	^CompilerCoreSemaTests\.JsFileNameAnnotationArgumentSelectionTests/
 ffi	^CompilerCoreSemaTests\.JsFileNameAnnotationTests/(unitIsAllowedOnlyInFunctionReturnPosition|nestedArraysAreCheckedRecursivelyAndStarIsRejected|externalClassesAndFunctionTypeResultsFollowExportRules)
 ffi	^CompilerCoreSemaTests\.JsStaticValidationLeanMigrationTests/
 ffi	^CompilerCoreSemaTests\.JvmRecordValidationTests/(jvmTargetGateAndRecordShapeDiagnostics|compositeDiagnosticsPreserveDeclarationOrder)
+ffi	^CompilerCoreSemaTests\.LeanBatchCallTests/
 ffi	^CompilerCoreSemaTests\.MemberPropertyWriteApproximationTests/
 ffi	^CompilerCoreSemaTests\.MemberRuntimeDispatchTests/
 ffi	^CompilerCoreSemaTests\.MemberRuntimeDispatchTests/testStringRuntimeDispatch
@@ -269,6 +270,7 @@ ffi	^CompilerCoreSemaTests\.WhenBranchMergeLeanTests/
 ffi	^CompilerCoreSemaTests\.WhenConditionKeyTests/
 ffi	^CompilerCoreSemaTests\.WhenSiblingRetryLeanTests/
 ffi	^CompilerCoreTests\.AndroidManifestMergerTests/
+ffi	^CompilerCoreSemaTests\.WordBatchTransportTests/
 ffi	^CompilerCoreTests\.(DeflateHuffmanDecodeLeanParityTests|DeflateHuffmanTests)/
 ffi	^CompilerCoreTests\.(KlibFunctionTypeShapeLeanParityTests|KlibLambdaImportTests)/
 ffi	^CompilerCoreTests\.KlibLambdaImportTests/
