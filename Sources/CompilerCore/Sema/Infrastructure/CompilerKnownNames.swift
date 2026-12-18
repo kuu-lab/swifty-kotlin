@@ -332,7 +332,6 @@ package struct KnownCompilerNames {
     let elementAtOrNull: InternedString
     let filter: InternedString
     let filterIndexed: InternedString
-    let filterIsInstance: InternedString
     let filterIsInstanceTo: InternedString
     let filterNotNull: InternedString
     let filterNotNullTo: InternedString
@@ -962,7 +961,6 @@ package struct KnownCompilerNames {
         elementAtOrNull = interner.intern("elementAtOrNull")
         filter = interner.intern("filter")
         filterIndexed = interner.intern("filterIndexed")
-        filterIsInstance = interner.intern("filterIsInstance")
         filterIsInstanceTo = interner.intern("filterIsInstanceTo")
         filterNotNull = interner.intern("filterNotNull")
         filterNotNullTo = interner.intern("filterNotNullTo")
@@ -1359,7 +1357,6 @@ package struct KnownCompilerNames {
             "sortedDescending",
             "sortedByDescending",
             "sortedWith",
-            "filterIsInstance",
             "singleOrNull",
             "joinToString",
             "elementAt",
@@ -1457,7 +1454,6 @@ package struct KnownCompilerNames {
             "sortedDescending",
             "sortedByDescending",
             "sortedWith",
-            "filterIsInstance",
             "toCollection",
             "subList",
             "slice",
