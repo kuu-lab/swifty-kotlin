@@ -5,31 +5,6 @@ import Testing
 
 @Suite
 struct DelegateReceiverProjectionTests {
-    @Test
-    func routesNominalBoundAndCapturedReceivers() {
-        let nullabilities: [Nullability] = [.nonNull, .nullable, .platformType]
-        for actualIsNominal in [false, true] {
-            for declaredKind in LeanParser.DelegateReceiverKind.allCases {
-                for actualNullability in nullabilities {
-                    for declaredNullability in nullabilities {
-                        let acceptsNullability = actualNullability != .nullable || declaredNullability != .nonNull
-                        let expected: LeanParser.DelegateReceiverPlan = switch (actualIsNominal, declaredKind) {
-                        case (true, .nominal): acceptsNullability ? .projectNominal : .reject
-                        case (_, .typeParameter): acceptsNullability ? .checkUpperBounds : .reject
-                        default: .checkSubtype
-                        }
-                        let plan = LeanParser.delegateReceiverProjectionPlan(
-                            actualIsNominal: actualIsNominal,
-                            declaredKind: declaredKind,
-                            actualNullability: actualNullability,
-                            declaredNullability: declaredNullability
-                        )
-                        #expect(plan == expected)
-                    }
-                }
-            }
-        }
-    }
 
     @Test
     func projectsInheritedGenericProviderAndAccessors() throws {

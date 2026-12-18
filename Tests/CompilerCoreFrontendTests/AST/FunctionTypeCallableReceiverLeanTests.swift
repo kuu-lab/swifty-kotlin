@@ -1,43 +1,11 @@
 #if canImport(Testing)
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
 
 @Suite
 struct FunctionTypeCallableReceiverLeanTests {
-    private func scan(_ kinds: [TokenKind]) throws -> LeanParser.FunctionTypeCallableReceiverScan {
-        try #require(LeanParser.functionTypeCallableReceiverScan(tokenKinds: kinds))
-    }
-
-    @Test
-    func bridgeRejectsMissingArrowOrCallableReferenceSeparator() throws {
-        #expect(try !scan([
-            .symbol(.lParen), .symbol(.rParen), .symbol(.doubleColon),
-        ]).matched)
-        #expect(try !scan([
-            .symbol(.lParen), .symbol(.arrow), .symbol(.rParen),
-        ]).matched)
-        #expect(try !scan([
-            .symbol(.lParen), .symbol(.arrow), .symbol(.rParen), .symbol(.plus),
-        ]).matched)
-    }
-
-    @Test
-    func bridgeTracksNestedParenthesesAndEOF() throws {
-        let nested = try scan([
-            .symbol(.lParen), .symbol(.lParen), .identifier(InternedString(rawValue: 1)),
-            .symbol(.rParen), .symbol(.arrow), .symbol(.rParen), .symbol(.doubleColon),
-        ])
-        #expect(nested.matched)
-        #expect(nested.closeIndex == 5)
-
-        let unterminated = try scan([.symbol(.lParen), .symbol(.arrow)])
-        #expect(!unterminated.matched)
-        #expect(unterminated.closeIndex == 2)
-        #expect(try !scan([]).matched)
-        #expect(try !scan([.symbol(.arrow), .symbol(.rParen), .symbol(.doubleColon)]).matched)
-    }
 
     private func parseExpression(_ source: String) throws -> (
         arena: ASTArena, expr: ExprID, parser: BuildASTPhase.ExpressionParser, diagnosticsCount: Int

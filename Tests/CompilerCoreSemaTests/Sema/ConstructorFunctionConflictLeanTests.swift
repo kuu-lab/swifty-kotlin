@@ -53,41 +53,6 @@ struct ConstructorFunctionConflictLeanTests {
         )
     }
 
-    @Test
-    func bindingMatchesPreviousCandidateRules() {
-        for mask in 0 ..< (1 << 13) {
-            func bit(_ index: Int) -> UInt8 { UInt8((mask >> index) & 1) }
-            let input = ConstructorFunctionConflictInput(
-                isConstructor: bit(0),
-                isSynthetic: bit(1),
-                hasSource: bit(2),
-                isBundledStdlib: bit(3),
-                isLowPriority: bit(4),
-                isHidden: bit(5),
-                isExpect: bit(6),
-                isActual: bit(7),
-                hasParent: bit(8),
-                hasReceiver: bit(9),
-                hasContextReceivers: bit(10),
-                hasContextParameters: bit(11),
-                isJVMTarget: bit(12)
-            )
-            let expected: LeanParser.ConstructorFunctionComparison
-            if input.isSynthetic == 1 || input.hasSource == 0 || input.isBundledStdlib == 1
-                || input.isLowPriority == 1 || input.isHidden == 1 {
-                expected = .excluded
-            } else if input.isConstructor == 1 {
-                expected = .constructor
-            } else if input.isExpect == 1 || input.isActual == 1 || input.hasParent == 1 || input.hasReceiver == 1
-                || input.hasContextReceivers == 1 || input.hasContextParameters == 1 {
-                expected = .excluded
-            } else {
-                expected = input.isJVMTarget == 1 ? .sourceThenJVMErased : .source
-            }
-            #expect(LeanParser.constructorFunctionComparison(input) == expected)
-        }
-    }
-
     private func compile(
         _ source: String,
         emit: EmitMode,

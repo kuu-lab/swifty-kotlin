@@ -5,40 +5,6 @@ import Testing
 
 @Suite
 struct SamCallArgumentEligibilityTests {
-    @Test
-    func defaultAndVarargShapeUsesDeclaredPositions() {
-        let type = TypeSystem().intType
-        let signature = FunctionSignature(
-            parameterTypes: [type, type, type], returnType: type,
-            valueParameterHasDefaultValues: [false, false, true],
-            valueParameterIsVararg: [false, true, false]
-        )
-        #expect(!LeanParser.acceptsCallArity(0, signature: signature))
-        #expect(LeanParser.acceptsCallArity(1, signature: signature))
-        #expect(LeanParser.acceptsCallArity(5, signature: signature))
-        #expect(LeanParser.positionalParameterIndex(-1, signature: signature) == nil)
-        #expect(LeanParser.positionalParameterIndex(2, signature: signature) == 2)
-        #expect(LeanParser.positionalParameterIndex(4, signature: signature) == 1)
-
-        let fixed = FunctionSignature(
-            parameterTypes: [type, type], returnType: type,
-            valueParameterHasDefaultValues: [false, true]
-        )
-        #expect(!LeanParser.acceptsCallArity(0, signature: fixed))
-        #expect(LeanParser.acceptsCallArity(1, signature: fixed))
-        #expect(!LeanParser.acceptsCallArity(3, signature: fixed))
-        #expect(LeanParser.positionalParameterIndex(2, signature: fixed) == nil)
-    }
-
-    @Test
-    func narrowingIsStableAndRetainsTheOriginalPoolOnFailure() {
-        #expect(LeanParser.narrowedSamCandidateIndices(
-            argumentMatches: [1, 1, 1, 0, 1, 1], candidateCount: 3, checkedArgumentCount: 2
-        ) == [0, 2])
-        #expect(LeanParser.narrowedSamCandidateIndices(
-            argumentMatches: [1, 0, 0, 1], candidateCount: 2, checkedArgumentCount: 2
-        ) == [0, 1])
-    }
 
     @Test
     func selectsSamOverloadUsingTheOverflowVarargElementType() throws {

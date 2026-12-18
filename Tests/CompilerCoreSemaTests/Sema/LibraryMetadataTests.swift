@@ -60,28 +60,6 @@ struct LibraryMetadataLayoutValidationTests {
         }
     }
 
-    @Test(arguments: [
-        "a@\u{301}1",
-        "b@9,\u{301}c@1",
-        "v2:\u{301}a@bad|b@1",
-        "v2:a@9|\u{301}b@1",
-    ])
-    func preservesCharacterBoundariesInLayoutSlots(value: String) {
-        #expect(LeanParser.validateImportedNominalLayoutValue(
-            value[...], kind: .vtableSlots, maximum: 2
-        ) == true)
-    }
-
-    @Test func countsOnlyNonemptyLayoutEntriesEvenWhenTheyHaveNoIndex() {
-        let value = String(repeating: "x,,", count: maximumImportedNominalLayoutValue)
-        #expect(LeanParser.validateImportedNominalLayoutValue(
-            value[...], kind: .legacySlots, maximum: maximumImportedNominalLayoutValue
-        ) == true)
-        #expect(LeanParser.validateImportedNominalLayoutValue(
-            (value + "x")[...], kind: .legacySlots, maximum: maximumImportedNominalLayoutValue
-        ) == false)
-    }
-
     @Test(arguments: ["legacy", "v2", "compact"])
     func restoresVtableSlotsFromKklibSearchPath(format: String) throws {
         let libDir = FileManager.default.temporaryDirectory

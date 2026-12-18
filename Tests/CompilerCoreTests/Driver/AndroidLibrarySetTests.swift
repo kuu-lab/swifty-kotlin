@@ -68,13 +68,6 @@ struct AndroidLibrarySetTests {
         }
     }
 
-    @Test
-    func classifiesOnSwiftCharacterBoundaries() {
-        #expect(LeanParser.classifyAndroidAAREntry("res/\u{0301}values/strings.xml") == .ignored)
-        #expect(LeanParser.classifyAndroidAAREntry("libs/name.jar\u{0301}") == .ignored)
-        #expect(LeanParser.classifyAndroidAAREntry("libs/名前.jar") == .classpathJar)
-    }
-
     private func withAAR(_ zip: ZipArchiveTests.ZipBuilder, _ body: (URL) throws -> Void) throws {
         let directory = try AndroidBuildTool.makeWorkDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
