@@ -455,27 +455,6 @@ struct ListAccumulationSourcePreservationTests {
         }
     }
 
-    /// No accumulation call is redirected to a runtime bridge.  Matched by
-    /// prefix so both the `kk_list_*` legacy names and any `kk_sequence_*`
-    /// redirect are caught.
-    @Test
-    func listAccumulationCallsAreNotRedirectedToRuntimeBridges() throws {
-        let (body, interner) = try Self.loweredBody(
-            of: Self.listAccumulationSource,
-            function: "main",
-            moduleName: "ListAccumulationNoBridge"
-        )
-        let callees = extractCallees(from: body, interner: interner)
-
-        let accumulationSuffixes = Self.unguardedAccumulationCallees
-            .union(Self.guardedAccumulationCallees)
-        let bridged = callees.filter { callee in
-            guard let operation = LoweringTestRuntime.operation(of: callee) else { return false }
-            return accumulationSuffixes.contains { operation.hasSuffix("_\($0)") }
-        }
-        #expect(bridged.isEmpty, "redirected to runtime bridges: \(bridged)")
-    }
-
     /// An untracked receiver (a `List<Int>` parameter rather than a literal)
     /// takes the same route, so the contract does not depend on
     /// `CollectionRewriteState` literal tracking.

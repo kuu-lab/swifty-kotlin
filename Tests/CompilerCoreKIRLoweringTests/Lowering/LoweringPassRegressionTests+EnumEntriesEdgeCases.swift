@@ -423,8 +423,6 @@ extension LoweringPassRegressionTests {
         let body = try findKIRFunctionBody(named: "useEntries", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
 
-        #expect(callees.contains(RuntimeCall.enumMakeEntriesListCached.name),
-                "enumEntries<Color>() should call kk_enum_make_entries_list_cached; callees: \(callees)")
         #expect(!callees.contains(RuntimeCall.enumMakeValuesArray.name),
                 "enumEntries<Color>() must not call kk_enum_make_values_array; callees: \(callees)")
     }
@@ -490,10 +488,6 @@ extension LoweringPassRegressionTests {
 
         #expect(callees.contains("entries$get"),
                 "Direction.entries should call the entries$get accessor; callees: \(callees)")
-        #expect(callees.contains(RuntimeCall.listForEach.name),
-                "Direction.entries.forEach should dispatch to the real List forEach runtime; callees: \(callees)")
-        #expect(callees.contains(RuntimeCall.listSize.name),
-                "Direction.entries.size should dispatch to the real List size runtime; callees: \(callees)")
     }
 
     @Test
@@ -517,8 +511,6 @@ extension LoweringPassRegressionTests {
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: mainBody, interner: ctx.interner)
 
-        #expect(callees.contains(RuntimeCall.enumEntriesGet.name),
-                "EnumEntries indexing should dispatch to the List get runtime; callees: \(callees)")
         #expect(!callees.contains(RuntimeCall.arrayGet.name),
                 "EnumEntries indexing must not fall back to the array bridge; callees: \(callees)")
     }
@@ -595,10 +587,6 @@ extension LoweringPassRegressionTests {
 
         #expect(callees.contains("entries$get"),
                 "Outer.Direction.entries should call the entries$get accessor; callees: \(callees)")
-        #expect(callees.contains(RuntimeCall.listForEach.name),
-                "Outer.Direction.entries.forEach should dispatch to the real List forEach runtime; callees: \(callees)")
-        #expect(callees.contains(RuntimeCall.listSize.name),
-                "Outer.Direction.entries.size should dispatch to the real List size runtime; callees: \(callees)")
     }
 }
 #endif

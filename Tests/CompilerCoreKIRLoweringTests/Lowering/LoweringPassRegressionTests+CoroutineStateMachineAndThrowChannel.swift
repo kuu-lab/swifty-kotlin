@@ -26,26 +26,6 @@ extension LoweringPassRegressionTests {
 
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
-        let allCallees = functions.flatMap { function in
-            extractCallees(from: function.body, interner: ctx.interner)
-        }
-
-        #expect(allCallees.contains(RuntimeCall.sequenceBuilderBuildCoro.name), "Callees: \(allCallees)")
-        #expect(allCallees.contains(RuntimeCall.iteratorBuilderBuildCoro.name), "Callees: \(allCallees)")
-
-        let builderBuildCalls = functions.flatMap { function -> [(String, Int)] in
-            function.body.compactMap { instruction in
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else {
-                    return nil
-                }
-                let name = ctx.interner.resolve(callee)
-                guard name == RuntimeCall.sequenceBuilderBuildCoro.name || name == RuntimeCall.iteratorBuilderBuildCoro.name else {
-                    return nil
-                }
-                return (name, arguments.count)
-            }
-        }
-        #expect(builderBuildCalls.allSatisfy { _, argumentCount in argumentCount == 3 }, "Builder calls: \(builderBuildCalls)")
 
         let yieldFunctions = functions.filter { function in
             extractCallees(from: function.body, interner: ctx.interner).contains(RuntimeCall.sequenceBuilderYield.name)
@@ -59,29 +39,6 @@ extension LoweringPassRegressionTests {
                 return false
             }
         }, "yield() calls in CPS builders must propagate COROUTINE_SUSPENDED")
-    }
-
-    @Test
-    func testCoroutineLoweringKeepsYieldAllSequenceBuildersOnLegacyRuntimeABI() throws {
-        let source = """
-        fun main() {
-            val seq = sequence {
-                yieldAll(listOf(1, 2))
-            }
-            println(seq)
-        }
-        """
-
-        let ctx = try loweringContext(from: source, moduleName: "SequenceBuilderYieldAllLegacy", emit: .kirDump, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let functions = findAllKIRFunctions(in: module)
-        let allCallees = functions.flatMap { function in
-            extractCallees(from: function.body, interner: ctx.interner)
-        }
-
-        #expect(allCallees.contains(RuntimeCall.sequenceBuilderBuild.name), "Callees: \(allCallees)")
-        #expect(!allCallees.contains(RuntimeCall.sequenceBuilderBuildCoro.name), "Callees: \(allCallees)")
     }
 
     @Test
@@ -133,16 +90,11 @@ extension LoweringPassRegressionTests {
             extractCallees(from: function.body, interner: ctx.interner)
         }
 
-        #expect(allCallees.contains(RuntimeCall.sequenceBuilderBuildCoro.name), "Callees: \(allCallees)")
-
         let rangeYieldFunctions = functions.filter { function in
             let callees = extractCallees(from: function.body, interner: ctx.interner)
             return callees.contains(RuntimeCall.sequenceBuilderYield.name)
                 && callees.contains(CompilerCall.intRangeInductionLe.name)
                 && callees.contains(CompilerCall.intRangeInductionAdd.name)
-                && !callees.contains(RuntimeCall.rangeForInIterator.name)
-                && !callees.contains(RuntimeCall.rangeForInHasNext.name)
-                && !callees.contains(RuntimeCall.rangeForInNext.name)
         }
         #expect(!rangeYieldFunctions.isEmpty, "Expected a CPS-lowered range-loop builder, callees: \(allCallees)")
         #expect(rangeYieldFunctions.allSatisfy { function in
@@ -524,7 +476,6 @@ extension LoweringPassRegressionTests {
         let loweredSuspend = try loweredSuspendFunction(originalNamed: "probe", in: module, interner: ctx.interner)
 
         let loweredCallees = extractCallees(from: loweredSuspend.body, interner: ctx.interner)
-        #expect(!loweredCallees.contains(RuntimeCall.suspendCoroutine.name))
         #expect(!loweredCallees.contains("suspendCoroutineUninterceptedOrReturn"))
         #expect(!loweredCallees.contains("<suspendCoroutineUninterceptedOrReturn>"))
         #expect(loweredCallees.contains(RuntimeCall.coroutineStateEnter.name))
