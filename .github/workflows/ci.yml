@@ -143,6 +143,11 @@ jobs:
           echo "Detected $worker_count logical CPUs"
       - name: Build core Swift targets
         run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
+      - name: Generate Lean FFI oracle data for downstream Swift tests
+        env:
+          LEAN_CHECK_SCOPE: ffi
+          LEAN_CHECK_WRITE_ORACLES: .build/ci-lean-oracles
+        run: bash Scripts/check_lean.sh --skip-build
       - name: Package core build outputs
         run: |
           if ! command -v zstd >/dev/null 2>&1; then
@@ -179,11 +184,9 @@ jobs:
           - name: Backend tests
             test_targets: CompilerBackendTests
             lean_check_modules: CompilerBackendTests
-            needs_lean: false
           - name: Core, Frontend, KIR, LSP & CLI tests
             test_targets: CompilerCoreFrontendTests,CompilerCoreKIRLoweringTests,CompilerCoreTests,LSPServerTests,KSwiftKCLITests
             lean_check_modules: CompilerCoreFrontendTests,CompilerCoreKIRLoweringTests,CompilerCoreTests,LSPServerTests,KSwiftKCLITests
-            needs_lean: true
     env:
       KSWIFTK_CI_FAST_BUILD: "1"
       KSWIFTK_CI_TEST_TARGETS: ${{ matrix.test_targets }}
@@ -200,14 +203,6 @@ jobs:
         uses: ./.github/actions/setup-swift
         with:
           swift-version: "6.3"
-      - name: Setup Lean
-        if: ${{ matrix.needs_lean }}
-        uses: ./.github/actions/setup-lean
-      - name: Setup Lean parser cache
-        if: ${{ matrix.needs_lean }}
-        uses: ./.github/actions/setup-lean-cache
-        with:
-          save: "false"
       - name: Download core build artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -240,6 +235,8 @@ jobs:
       - name: Build Swift test bundle
         run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
       - name: Check bundled Lean parser
+        env:
+          LEAN_CHECK_READ_ORACLES: .build/ci-lean-oracles
         run: LEAN_CHECK_SCOPE=ffi bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS
       - name: Reproduce hints
         if: always()
