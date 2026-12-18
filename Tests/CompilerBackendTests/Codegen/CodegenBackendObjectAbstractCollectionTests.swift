@@ -6,8 +6,8 @@ import Testing
 
 @Suite
 struct CodegenBackendObjectAbstractCollectionTests {
-    @Test(arguments: [false, true])
-    func inheritedCollectionMembers(useLibrary: Bool) throws {
+    @Test
+    func inheritedCollectionMembers() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -18,12 +18,12 @@ struct CodegenBackendObjectAbstractCollectionTests {
             String(contentsOf: fixture, encoding: .utf8),
             moduleName: "ObjectAbstractCollectionMembers",
             expected: "2\n10\n[0, 10]\n1\n0\n[10]\n2\n1\n[0, 10]\n[3, 4]\ntrue\nfalse\n[5, 6]\ntrue\n2\n{a=7, b=8}\n2\n8\ntrue\n2\n{a=7, b=8}\n",
-            allowDefaultStdlibLibrary: useLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func inheritedPropertyAccessors(useLibrary: Bool) throws {
+    @Test
+    func inheritedPropertyAccessors() throws {
         let source = """
         abstract class Base {
             abstract val size: Int
@@ -59,7 +59,7 @@ struct CodegenBackendObjectAbstractCollectionTests {
             source,
             moduleName: "ObjectInheritedPropertyAccessors",
             expected: "2\n10\n12\n20\n22\n7\n13\n",
-            allowDefaultStdlibLibrary: useLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

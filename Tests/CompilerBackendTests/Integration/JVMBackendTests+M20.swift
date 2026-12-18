@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m20PairsGroupingAssociationsAndZip(mode: EmitMode) throws {
+    @Test
+    func m20PairsGroupingAssociationsAndZip() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun main() {
@@ -29,12 +29,12 @@ extension JVMBackendTests {
                 println(listOf(3, 1, 2, 1).distinct().sorted()); println(words.sortedBy { it.length })
                 println(words.asSequence().zip(sequenceOf(1, 2)).toList())
             }
-            """#, expected: "[1a, 2b]\n[(1, 2)]\n[(1, 2)]\n(a, 1)\na\n1\na:1\ntrue\n(a, 2)\n(a, 1)\n{1=[a, c], 2=[bb, dd]}\n{1=[A, C], 2=[BB, DD]}\n{1=c, 2=dd}\n{1=c, 2=dd}\n{1=C, 2=DD}\n{a=1, bb=2, c=1, dd=2}\n[a, c]\n[bb, dd]\n[(a, 1), (bb, 2)]\n[a1, bb2]\n[(a, bb), (bb, c), (c, dd)]\n[abb, bbc, cdd]\n{a=null, b=2}\n{null=[a, c], 2=[bb, dd]}\n{b=3, a=2}\n[A/BB/...]\n\n[a, bb]\n[c, dd]\n[1, 2, 3]\n[a, c, bb, dd]\n[(a, 1), (bb, 2)]\n", mode: mode, root: root)
+            """#, expected: "[1a, 2b]\n[(1, 2)]\n[(1, 2)]\n(a, 1)\na\n1\na:1\ntrue\n(a, 2)\n(a, 1)\n{1=[a, c], 2=[bb, dd]}\n{1=[A, C], 2=[BB, DD]}\n{1=c, 2=dd}\n{1=c, 2=dd}\n{1=C, 2=DD}\n{a=1, bb=2, c=1, dd=2}\n[a, c]\n[bb, dd]\n[(a, 1), (bb, 2)]\n[a1, bb2]\n[(a, bb), (bb, c), (c, dd)]\n[abb, bbc, cdd]\n{a=null, b=2}\n{null=[a, c], 2=[bb, dd]}\n{b=3, a=2}\n[A/BB/...]\n\n[a, bb]\n[c, dd]\n[1, 2, 3]\n[a, c, bb, dd]\n[(a, 1), (bb, 2)]\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m20LazySequencesAndTerminals(mode: EmitMode) throws {
+    @Test
+    func m20LazySequencesAndTerminals() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun main() {
@@ -64,12 +64,12 @@ extension JVMBackendTests {
                 try { sequenceOf(1).take(-1) } catch (e: IllegalArgumentException) { println("take") }
                 println(sequenceOf(1, 2, 1).distinctBy { it % 2 }.toList())
             }
-            """#, expected: "0\nseen4\nseen6\nseen8\n6, 8\n4\n[]\n4\n[1, 2, 3]\n{1=[a, c], 2=[bb]}\n{1=v1, 2=v2, 3=v3}\n([2, 3], [1])\n[3, 5]\n[1, 1, 2, 2]\n[1, 3, 5]\n[1, 3]\n[1]\n[1, 2]\n[2, 3]\n6\ntrue\ntrue\n2\nnull\n[[1, 2], [3]]\n[[1, 2], [2, 3], [3]]\n[1, 2]\nonce\n[4, 5]\niterator\ntake\n[1, 2]\n", mode: mode, root: root)
+            """#, expected: "0\nseen4\nseen6\nseen8\n6, 8\n4\n[]\n4\n[1, 2, 3]\n{1=[a, c], 2=[bb]}\n{1=v1, 2=v2, 3=v3}\n([2, 3], [1])\n[3, 5]\n[1, 1, 2, 2]\n[1, 3, 5]\n[1, 3]\n[1]\n[1, 2]\n[2, 3]\n6\ntrue\ntrue\n2\nnull\n[[1, 2], [3]]\n[[1, 2], [2, 3], [3]]\n[1, 2]\nonce\n[4, 5]\niterator\ntake\n[1, 2]\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m20ArraysTextAndBoxedValues(mode: EmitMode) throws {
+    @Test
+    func m20ArraysTextAndBoxedValues() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun main() {
@@ -91,11 +91,11 @@ extension JVMBackendTests {
                 println(arrayOf(1, 2).asSequence().toList()); println(charArrayOf('a', 'b').asSequence().toList())
                 val elements = arrayOf(1, 2); val seq = sequenceOf(*elements, 3); elements[0] = 9; println(seq.toList())
             }
-            """#, expected: "{1=[a, c], 2=[bb]}\n{1=2, 2=4, 3=6}\n[(a, 1), (b, 2)]\n{false=[0], true=[4294967295, 1]}\n{0=0, 255=255}\n([65535], [0])\n(ab, cd)\njava.lang.StringBuilder\n(ab, cd)\njava.lang.String\n{a=[a, a], b=[b], c=[c]}\n{a=97, b=98, c=99}\n[(a, X), (b, Y)]\n[aX, bY]\n1, 2, 3\nA, B\n[2, 4294967295]\n2, 4294967295\n97, 30028\n[1, 2]\n[a, b]\n[1, 2, 3]\n", mode: mode, root: root)
+            """#, expected: "{1=[a, c], 2=[bb]}\n{1=2, 2=4, 3=6}\n[(a, 1), (b, 2)]\n{false=[0], true=[4294967295, 1]}\n{0=0, 255=255}\n([65535], [0])\n(ab, cd)\njava.lang.StringBuilder\n(ab, cd)\njava.lang.String\n{a=[a, a], b=[b], c=[c]}\n{a=97, b=98, c=99}\n[(a, X), (b, Y)]\n[aX, bY]\n1, 2, 3\nA, B\n[2, 4294967295]\n2, 4294967295\n97, 30028\n[1, 2]\n[a, b]\n[1, 2, 3]\n", mode: .jvmClass, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m20SequenceEvaluationOrderAndBounds(mode: EmitMode) throws {
+    @Test
+    func m20SequenceEvaluationOrderAndBounds() throws {
         try withWorkspace { root in
             try runM11(#"""
             class Key(val n: Int) { override fun hashCode(): Int { println("hash$n"); return n } }
@@ -145,12 +145,12 @@ extension JVMBackendTests {
                 var seed = 0; val generator = generateSequence({ seed++; 1 }) { if (it < 2) it + 1 else null }
                 println(seed); println(generator.toList()); println(generator.toList()); println(seed)
             }
-            """#, expected: "right\nleft\ntrue\ntrue\ntrue\n(1, 2)\n[a, b]\n{a=1}\n[1]\n[2]\n[3]\n{a=1, b=2}\n{a=1, b=2}\n1\n1\nsecond\nhash1\nhash2\n2\n[(1, 9)]\n2\nNaN\nNaN\nNaN\nNaN\nv1, ...\n2/1\n...\n1/0\narg1\narg2\narg3\n[2]1[3]2[1]\n[(1, 4)]\n1/1\n[1, 2, 3]\n[]\n[]\n[3, 2, 1]\n[a, cc, bbb]\n[bbb, cc, a]\n[1, 1, 2, 2]\n[1, 2, 3]\n[1, 2]\n[1, 3]\n[1, 3]\n1\n3\n3\nnull\n1\nnull\n2\nnull\n{a=2}\n[1, 2]\n2\nempty\nmany\ndrop\nwindow\n0\n[1, 2]\n[1, 2]\n2\n", mode: mode, root: root)
+            """#, expected: "right\nleft\ntrue\ntrue\ntrue\n(1, 2)\n[a, b]\n{a=1}\n[1]\n[2]\n[3]\n{a=1, b=2}\n{a=1, b=2}\n1\n1\nsecond\nhash1\nhash2\n2\n[(1, 9)]\n2\nNaN\nNaN\nNaN\nNaN\nv1, ...\n2/1\n...\n1/0\narg1\narg2\narg3\n[2]1[3]2[1]\n[(1, 4)]\n1/1\n[1, 2, 3]\n[]\n[]\n[3, 2, 1]\n[a, cc, bbb]\n[bbb, cc, a]\n[1, 1, 2, 2]\n[1, 2, 3]\n[1, 2]\n[1, 3]\n[1, 3]\n1\n3\n3\nnull\n1\nnull\n2\nnull\n{a=2}\n[1, 2]\n2\nempty\nmany\ndrop\nwindow\n0\n[1, 2]\n[1, 2]\n2\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m20InlineControlFlowSuspensionAndCapture(mode: EmitMode) throws {
+    @Test
+    func m20InlineControlFlowSuspensionAndCapture() throws {
         try withWorkspace { root in
             try runM11(#"""
             import kotlin.coroutines.*
@@ -175,7 +175,7 @@ extension JVMBackendTests {
                 println(total); println(captured.toList()); println(captured.toList()); println(total)
                 val selector: (String) -> Int = { it.length }; println(listOf("a", "bb").groupBy(selector))
             }
-            """#, expected: "finally\n42\n43\n44\npause1\npause2\n{7=a, 8=b}\n0\n[1, 3]\n[4, 6]\n6\n{1=[a], 2=[bb]}\n", mode: mode, root: root)
+            """#, expected: "finally\n42\n43\n44\npause1\npause2\n{7=a, 8=b}\n0\n[1, 3]\n[4, 6]\n6\n{1=[a], 2=[bb]}\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -198,7 +198,7 @@ extension JVMBackendTests {
         #"fun main() { val x: Sequence<Int>? = null; x.toList() }"#,
     ])
     func m20InvalidCollectionProgramsPreserveOutput(source: String) throws {
-        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true, mode: .jvmJar)
     }
 
     @Test

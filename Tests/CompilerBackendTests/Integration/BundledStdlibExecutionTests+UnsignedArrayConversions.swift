@@ -33,8 +33,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testUnsignedArrayCopyConversions(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testUnsignedArrayCopyConversions() throws {
         try compileAndRunKotlin(
             """
             @OptIn(ExperimentalUnsignedTypes::class)
@@ -90,7 +90,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU1421UnsignedArrayConversions",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

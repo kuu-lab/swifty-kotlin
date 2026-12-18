@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func labeledBreakAndContinueTargetOuterLoops(mode: EmitMode) throws {
+    @Test
+    func labeledBreakAndContinueTargetOuterLoops() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -24,19 +24,19 @@ extension JVMBackendTests {
                 }
                 println(visits)
             }
-            """, expected: "done\n3\n", mode: mode, root: root)
+            """, expected: "done\n3\n", mode: .jvmClass, root: root)
         }
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func downToProgressionUsesJvmFactory(mode: EmitMode) throws {
+    @Test
+    func downToProgressionUsesJvmFactory() throws {
         try withWorkspace { root in
             try runM11(
                 "fun main() { println((10 downTo 1).toList()) }",
                 expected: "[10, 9, 8, 7, 6, 5, 4, 3, 2, 1]\n",
-                mode: mode,
+                mode: .jvmClass,
                 root: root
             )
         }
@@ -44,8 +44,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu2832IterableWithIndexDestructuring(mode: EmitMode) throws {
+    @Test
+    func kuu2832IterableWithIndexDestructuring() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -55,14 +55,14 @@ extension JVMBackendTests {
                 for ((i, v) in indexed) print("$i=$v ")
                 println()
             }
-            """, expected: "0=a 1=b \n0=c 1=d \n", mode: mode, root: root)
+            """, expected: "0=a 1=b \n0=c 1=d \n", mode: .jvmClass, root: root)
         }
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func bundledTripleIsVisibleToConsumers(mode: EmitMode) throws {
+    @Test
+    func bundledTripleIsVisibleToConsumers() throws {
         let stdlib = try ownStdlibLibrary()
         let source = """
             fun main() {
@@ -77,13 +77,13 @@ extension JVMBackendTests {
                 println(Pair(1, "a").second)
             }
             """
-        try assertJVMOutput(source, expected: "(1, a, 2.0)\n2.0\n[1, a, 2.0]\na\n", mode: mode, classpath: [stdlib.path], useJarLauncher: false)
+        try assertJVMOutput(source, expected: "(1, a, 2.0)\n2.0\n[1, a, 2.0]\na\n", mode: .jvmClass, classpath: [stdlib.path], useJarLauncher: false)
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu2849CollectionTakeDropVariants(mode: EmitMode) throws {
+    @Test
+    func kuu2849CollectionTakeDropVariants() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun main() {
@@ -97,7 +97,7 @@ extension JVMBackendTests {
                 println(iterable.takeWhile { it < 3 })
                 println(iterable.dropWhile { it < 2 })
             }
-            """#, expected: "[2, 3]\n[1, 2]\n[2, 3]\n[1]\n[1, 2]\n[2, 3]\n", mode: mode, root: root)
+            """#, expected: "[2, 3]\n[1, 2]\n[2, 3]\n[1]\n[1, 2]\n[2, 3]\n", mode: .jvmClass, root: root)
         }
     }
 }

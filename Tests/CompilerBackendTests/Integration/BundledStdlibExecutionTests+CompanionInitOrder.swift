@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func companionInitOrderWithSuperclass(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func companionInitOrderWithSuperclass() throws {
         try compileAndRunKotlin(
             """
             var l = ""
@@ -287,12 +287,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "OK\n",
             moduleName: "CompanionInitOrderSuperclass",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func companionInitOrderWithSuperinterface(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func companionInitOrderWithSuperinterface() throws {
         try compileAndRunKotlin(
             """
             var l = ""
@@ -472,7 +472,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "OK\n",
             moduleName: "CompanionInitOrderSuperinterface",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

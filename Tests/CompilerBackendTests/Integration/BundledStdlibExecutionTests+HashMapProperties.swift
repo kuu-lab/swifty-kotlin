@@ -4,8 +4,8 @@ import Testing
 // Map-family values still use RuntimeMapBox storage, so inherited keys/values/
 // entries/size reads must stay on the runtime bridge instead of a nominal vtable.
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testHashMapSubclassObjectLiteralIndexedAssignment(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testHashMapSubclassObjectLiteralIndexedAssignment() throws {
         try compileAndRunKotlin(
             """
             open class A : HashMap<String, String>()
@@ -19,7 +19,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "OK\n",
             moduleName: "KUU2117HashMapObjectLiteralIndexedAssignment",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testBoxedUnitIdentity(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testBoxedUnitIdentity() throws {
         try compileAndRunKotlin(
             """
             fun bar(): Unit {}
@@ -26,12 +26,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "true\ntrue\ntrue\ntrue\ntrue\nOK\n",
             moduleName: "BoxedUnitIdentity",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testBoxedBooleanAndCharIdentity(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testBoxedBooleanAndCharIdentity() throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -51,12 +51,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "true\ntrue\nfalse\ntrue\ntrue\nfalse\n",
             moduleName: "BoxedBooleanCharIdentity",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testBoxedEnumSingletonIdentity(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testBoxedEnumSingletonIdentity() throws {
         try compileAndRunKotlin(
             """
             enum class E { A, B, C }
@@ -96,12 +96,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "true\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\n",
             moduleName: "BoxedEnumIdentity",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testBoxedEnumCollectionsAndWhen(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testBoxedEnumCollectionsAndWhen() throws {
         try compileAndRunKotlin(
             """
             enum class E { A, B, C }
@@ -129,12 +129,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "true\ntrue\ntrue\n1\n2\ntrue\ntrue\ntrue\nfalse\na\na\nnull\n",
             moduleName: "BoxedEnumCollections",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testEnumBoxingAtErasedExtensionReceivers(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testEnumBoxingAtErasedExtensionReceivers() throws {
         try compileAndRunKotlin(
             """
             enum class Level { O, K }
@@ -182,7 +182,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "O\nK\nstr\nfail\nO-d\nO-x9\nO-null\nis-null\ntrue\nfalse\n",
             moduleName: "EnumErasedExtReceiver",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

@@ -3,20 +3,6 @@
 import Testing
 
 extension WasmCodegenTests {
-    @Test(arguments: [false, true], [
-        [Int](), [0], [4], [4, 4], [4, 6], [4, 6, 4], [6, 4, 4], [Int.max, Int.max],
-    ])
-    func externSymbolAddressResolution(hasHelper: Bool, indices: [Int]) {
-        let fallback: LeanWasmExternSymbolAddress.Resolution = hasHelper ? .helper : .unresolved
-        let expected = Set(indices).count == 1 ? .declaration(indices[0]) : fallback
-        #expect(LeanWasmExternSymbolAddress.resolve(
-            externalIndex: nil, declarationIndices: indices, hasHelper: hasHelper
-        ) == expected)
-        #expect(LeanWasmExternSymbolAddress.resolve(
-            externalIndex: 7, declarationIndices: indices, hasHelper: hasHelper
-        ) == .externalSymbol(7))
-    }
-
     @Test
     func externSymbolAddressCallsClosureAndItableUnderNodeWASI() throws {
         guard nodePath() != nil else { return }

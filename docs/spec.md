@@ -461,7 +461,7 @@ Kotlin の lexical/syntax ルールは spec と公式 grammar を基準にする
 
 ## J4.1 Token モデル
 
-現行実装は `Sources/CompilerCore/Lexer/TokenModel.swift`。
+現行実装は `Sources/CompilerSyntaxModel/TokenModel.swift`。
 
 ```swift
 public enum TriviaPiece: Equatable {
@@ -1549,7 +1549,7 @@ swift test --show-codecov-path
   * `Sources/CompilerCore/Sema/Resolution/OverloadResolver.swift`
   * `Sources/CompilerCore/Parser/SyntaxArena.swift`
   * `Sources/CompilerCore/Sema/Models/CompilerTypes.swift`
-  * `Sources/CompilerCore/Lexer/TokenModel.swift`
+  * `Sources/CompilerSyntaxModel/TokenModel.swift`
   * `Sources/CompilerCore/AST/ASTModels.swift`
 * しきい値を CI gate 化する場合は、`--show-codecov-path` が出力する JSON を parse する tracked script を追加してから、この節へ script 名と環境変数を戻す。
 

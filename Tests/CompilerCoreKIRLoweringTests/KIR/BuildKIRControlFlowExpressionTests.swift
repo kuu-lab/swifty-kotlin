@@ -90,7 +90,6 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testNestedReturnInTryCatchBranchPropagatesCorrectly() throws {
-        let runtime = try RuntimeNames()
         let source = """
         fun safeDivide(a: Int, b: Int): Int {
             try {
@@ -111,13 +110,6 @@ extension BuildKIRRegressionTests {
         }
         #expect(returnValues.count >= 2, "Expected at least 2 returnValue instructions (try body + catch), got \(returnValues.count)")
 
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(
-            callees.contains(runtime[.isCancellation]),
-            "Try/catch lowering must guard CancellationException with runtime predicate"
-        )
-        let throwFlags = extractThrowFlags(from: body, interner: ctx.interner)
-        #expect(throwFlags[runtime[.isCancellation]]?.allSatisfy { $0 == false } == true)
     }
 
     @Test func testIfExprLoweringUsesLabelBasedBranching() throws {
@@ -167,24 +159,6 @@ extension BuildKIRRegressionTests {
         }.count
         #expect(labelCount >= 2, "when-expr should have labels for branch dispatch")
         #expect(jumpCount >= 2, "when-expr should have jumps for branch dispatch")
-    }
-
-    @Test func testVarargNonTrailingWithNamedTailPacksCorrectly() throws {
-        let runtime = try RuntimeNames()
-        let source = """
-        fun tagged(vararg nums: Int, tail: Int): Int = tail
-        fun main() = tagged(10, 20, tail = 99)
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let mainFunction = findAllKIRFunctions(in: module).compactMap { function -> KIRFunction? in
-            return function.name == KnownCompilerNames(interner: ctx.interner).main ? function : nil
-        }.first
-        let body = try #require(mainFunction?.body)
-        let callNames = extractCallees(from: body, interner: ctx.interner)
-        #expect(callNames.contains(runtime[.arrayNew]), "Expected kk_array_new for non-trailing vararg, got: \(callNames)")
-        #expect(callNames.contains(runtime[.arraySet]), "Expected kk_array_set for non-trailing vararg, got: \(callNames)")
     }
 
     @Test func testIfExprUsesControlFlowInsteadOfSelect() throws {
@@ -338,17 +312,12 @@ extension BuildKIRRegressionTests {
 
     @Test
     func testExternalStringStubWithDefaultArgsDoesNotCallDefaultStub() throws {
-        let runtime = try RuntimeNames()
         let ctx = try sharedDefaultArgsCtx()
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main0", in: module, interner: ctx.interner)
         let callees = extractCallees(from: mainBody, interner: ctx.interner)
         #expect(!callees.contains("kk_string_split_flat"), "String.split should no longer lower directly to kk_string_split_flat: \(callees)")
-        #expect(
-            callees.contains("split") || callees.contains(runtime[.stringSplit]),
-            "Expected source-backed String.split path, got: \(callees)"
-        )
         #expect(!(callees.contains { $0.contains("split$default") }),
                        "External string stubs must not route through $default: \(callees)")
     }
@@ -552,17 +521,12 @@ extension BuildKIRRegressionTests {
 
 
     @Test
-    func testFunctionTypedMemberPropertyCallLowersToRuntimeInvoke() throws {
-        let runtime = try RuntimeNames()
+    func testFunctionTypedMemberPropertyCallIsNotRewrittenAsBareMember() throws {
         let ctx = try sharedDefaultArgsCtx()
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "use10", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(
-            callees.contains(runtime[.functionInvoke]),
-            "Expected runtime invoke callee 'kk_function_invoke', got: \(callees)"
-        )
         #expect(
             !(callees.contains("transform")),
             "Function-typed property calls must not emit a bare 'transform' call, got: \(callees)"

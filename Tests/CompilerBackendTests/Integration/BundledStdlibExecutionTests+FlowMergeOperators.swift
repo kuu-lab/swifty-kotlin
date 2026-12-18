@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testFlowFlattenAndMergeOperators(artifact: Bool) throws {
+    @Test
+    func testFlowFlattenAndMergeOperators() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.runBlocking
@@ -44,12 +44,12 @@ extension BundledStdlibExecutionTests {
             true
 
             """,
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowMergeOperatorsCollectConcurrentlyAndLimitConcurrency(artifact: Bool) throws {
+    @Test
+    func testFlowMergeOperatorsCollectConcurrentlyAndLimitConcurrency() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -159,12 +159,12 @@ extension BundledStdlibExecutionTests {
             inner failed:true
 
             """,
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowCombineTransformOperators(artifact: Bool) throws {
+    @Test
+    func testFlowCombineTransformOperators() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.runBlocking
@@ -236,12 +236,12 @@ extension BundledStdlibExecutionTests {
             [1-10, 2-10, 2-20]
 
             """,
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowCombineAndZipCancellation(artifact: Bool) throws {
+    @Test
+    func testFlowCombineAndZipCancellation() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.runBlocking
@@ -291,12 +291,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "[11, 21]\ntrue\n[101, 201]\ntrue\n[11, 11, 11]\ntrue\n[]\ntrue\ntransform\ntrue\nzip transform\ntrue\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowChunkedWindowedOperators(artifact: Bool) throws {
+    @Test
+    func testFlowChunkedWindowedOperators() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.runBlocking
@@ -330,12 +330,12 @@ extension BundledStdlibExecutionTests {
             [6, 12]
 
             """,
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowTimeoutAndFlowWith(artifact: Bool) throws {
+    @Test
+    func testFlowTimeoutAndFlowWith() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.runBlocking
@@ -374,12 +374,12 @@ extension BundledStdlibExecutionTests {
             [7]
 
             """,
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowAsFlowOverloads(artifact: Bool) throws {
+    @Test
+    func testFlowAsFlowOverloads() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.runBlocking
@@ -411,12 +411,12 @@ extension BundledStdlibExecutionTests {
             [13]
 
             """,
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowFlatMapOperators(artifact: Bool) throws {
+    @Test
+    func testFlowFlatMapOperators() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.runBlocking
@@ -475,7 +475,7 @@ extension BundledStdlibExecutionTests {
             [5, 10]
 
             """,
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

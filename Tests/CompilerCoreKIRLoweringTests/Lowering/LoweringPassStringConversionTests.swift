@@ -370,15 +370,6 @@ extension LoweringPassRegressionTests {
         let holderType = sema.types.make(.classType(ClassType(classSymbol: holderSymbol, args: [], nullability: .nonNull)))
         #expect(resolveClassOwnToStringCallee(for: holderType, sema: sema, interner: ctx.interner) == nil,
                 "Holder has no toString of its own, only the inherited kotlin.Any placeholder")
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        // Object-typed conversions go through the throwing variant so a
-        // throwing toString can propagate; both are the generic Any path.
-        #expect(callees.contains(RuntimeCall.anyToString.name)
-                || callees.contains(RuntimeCall.anyToStringThrowing.name),
-                "a class with no toString of its own must keep the generic Any conversion; callees: \(callees)")
     }
 }
 

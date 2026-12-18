@@ -126,14 +126,14 @@ private func usesVtable(owner: SemanticSymbol, member: SemanticSymbol?, sema: Se
     let virtualMemberFlag = member?.flags.intersection([.openType, .abstractType, .overrideMember]).isEmpty == false
 
     return LeanParser.virtualDispatchUsesVtable(VirtualDispatchVtableInput(
-        extensionAccessor: member == nil ? 1 : 0,
-        anyRuntimeBridge: anyRuntimeBridge ? 1 : 0,
-        internalMember: member?.visibility == .internal ? 1 : 0,
-        finalMember: member?.flags.contains(.finalMember) == true ? 1 : 0,
-        virtualMemberFlag: virtualMemberFlag ? 1 : 0,
-        ownerHasSubtypes: hasSubtypes ? 1 : 0,
-        ownerAbstract: ownerAbstract ? 1 : 0,
-        ownerOpen: ownerOpen ? 1 : 0
+        extensionAccessor: member == nil,
+        anyRuntimeBridge: anyRuntimeBridge,
+        internalMember: member?.visibility == .internal,
+        finalMember: member?.flags.contains(.finalMember) == true,
+        virtualMemberFlag: virtualMemberFlag,
+        ownerHasSubtypes: hasSubtypes,
+        ownerAbstract: ownerAbstract,
+        ownerOpen: ownerOpen
     ))
 }
 

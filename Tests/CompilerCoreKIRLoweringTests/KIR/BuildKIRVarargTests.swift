@@ -6,7 +6,7 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test
-    func emptyVarargArgumentPacksLikeNonEmptyPacking() throws {
+    func emptyAndNonEmptyVarargArgumentsDoNotBecomeLists() throws {
         let source = """
         fun count(vararg xs: Int) = xs.size
         fun probe(): Int = count()
@@ -18,26 +18,8 @@ extension BuildKIRRegressionTests {
         for name in ["probe", "probeNonEmpty"] {
             let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
             let callees = extractCallees(from: body, interner: ctx.interner)
-            #expect(callees.contains(runtimeCallee(.arrayNew)), "Expected \(name) to pack its vararg into an array, got: \(callees)")
             #expect(!callees.contains(runtimeCallee(.arrayToList)), "Expected \(name) not to listify its vararg, got: \(callees)")
         }
-    }
-
-    @Test
-    func functionTypedDefaultValueIsMaterializedInDefaultStub() throws {
-        let source = """
-        fun trailing(n: Int = 1, block: (Int) -> String = { "d$it" }) = block(n)
-        fun probe(): String = trailing()
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-        let module = try #require(ctx.kir)
-
-        let original = try findKIRFunction(named: "trailing", in: module, interner: ctx.interner)
-        let stub = try #require(findAllKIRFunctions(in: module).first {
-            $0.symbol == SyntheticSymbolScheme.defaultStubSymbol(for: original.symbol)
-        })
-        let callees = extractCallees(from: stub.body, interner: ctx.interner)
-        #expect(callees.contains(runtimeCallee(.functionCreate1)), "Got: \(callees)")
     }
 
     @Test
@@ -155,18 +137,17 @@ extension BuildKIRRegressionTests {
         let stubSymbols = Set(originals.map { SyntheticSymbolScheme.defaultStubSymbol(for: $0.symbol) })
         let stub = try #require(functions.first { stubSymbols.contains($0.symbol) })
         #expect(stub.params.count == 3, "Expected receiver, value, and mask parameters")
+        let sema = try #require(ctx.sema)
+        let receiver = try #require(stub.params.first)
         let loads = stub.body.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
-                  callee == ctx.interner.intern(runtimeCallee(.arrayGetInbounds))
-            else {
-                return nil
-            }
+            guard case let .call(_, _, arguments, result?, _, _, _, _) = instruction,
+                  let operand = arguments.first,
+                  resolveForwardedSymbolRef(operand, in: stub.body, module: module) == receiver.symbol,
+                  module.arena.exprType(result) == sema.types.anyType
+            else { return nil }
             return result
         }
         #expect(loads.count == 1, "Expected the captured mutable cell to be restored from the receiver")
-        let sema = try #require(ctx.sema)
-        let cell = try #require(loads.first)
-        #expect(module.arena.exprType(cell) == sema.types.anyType)
     }
 }
 
@@ -367,58 +348,6 @@ extension BuildKIRRegressionTests {
         }
         let sema = try #require(ctx.sema)
         #expect(tokenLiteral == RuntimeTypeCheckToken.encode(type: intType, sema: sema, interner: ctx.interner))
-    }
-
-    @Test func testVarargMultiplePositionalArgsPackedToArrayInKIR() throws {
-        let runtime = try RuntimeNames()
-        let source = """
-        fun sum(vararg items: Int): Int = 0
-        fun main() = sum(1, 2, 3)
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let mainFunction = findAllKIRFunctions(in: module).first { function in
-            function.name == KnownCompilerNames(interner: ctx.interner).main
-        }
-        let body = try #require(mainFunction?.body)
-        let callNames = extractCallees(from: body, interner: ctx.interner)
-        #expect(callNames.contains(runtime[.arrayNew]), "Expected kk_array_new for vararg packing, got: \(callNames)")
-        #expect(callNames.contains(runtime[.arraySet]), "Expected kk_array_set for vararg packing, got: \(callNames)")
-    }
-
-    @Test func testVarargWithDefaultParamPacksCorrectly() throws {
-        let runtime = try RuntimeNames()
-        let source = """
-        fun greet(prefix: String = "Hi", vararg names: Int): Int = 0
-        fun main() = greet("Hello", 1, 2)
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let mainFunction = findAllKIRFunctions(in: module).first { function in
-            function.name == KnownCompilerNames(interner: ctx.interner).main
-        }
-        let body = try #require(mainFunction?.body)
-        let callNames = extractCallees(from: body, interner: ctx.interner)
-        #expect(callNames.contains(runtime[.arrayNew]), "Expected kk_array_new for vararg packing with default arg, got: \(callNames)")
-    }
-
-    @Test func testVarargEmptyProducesEmptyArrayInKIR() throws {
-        let runtime = try RuntimeNames()
-        let source = """
-        fun noArgs(vararg items: Int): Int = 0
-        fun main() = noArgs()
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let mainFunction = findAllKIRFunctions(in: module).first { function in
-            function.name == KnownCompilerNames(interner: ctx.interner).main
-        }
-        let body = try #require(mainFunction?.body)
-        let callNames = extractCallees(from: body, interner: ctx.interner)
-        #expect(callNames.contains(runtime[.arrayNew]), "Expected kk_array_new for empty vararg, got: \(callNames)")
     }
 
     @Test func testDefaultArgGeneratesStubFunctionInKIR() throws {

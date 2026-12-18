@@ -10,7 +10,7 @@ extension LeanParser {
         guard let layout = jvmStaticWrapperLayoutBinding?.call(JvmStaticWrapperLayoutInput(
             parameterCount: UInt64(parameterCount),
             valueParameterCount: UInt64(valueParameterCount),
-            returnsUnit: returnsUnit ? 1 : 0
+            returnsUnit: returnsUnit
         )) else {
             preconditionFailure("Lean @JvmStatic wrapper layout is unavailable")
         }
@@ -27,13 +27,13 @@ extension LeanParser {
         hasQualifiedSuperType: Bool
     ) -> JvmStaticCallPlanResult {
         guard let plan = jvmStaticCallPlanBinding?.call(JvmStaticCallPlanInput(
-            isVirtual: isVirtual ? 1 : 0,
-            dropsReceiver: dropsReceiver ? 1 : 0,
-            hasArguments: hasArguments ? 1 : 0,
-            canThrow: canThrow ? 1 : 0,
-            hasThrownResult: hasThrownResult ? 1 : 0,
-            isSuperCall: isSuperCall ? 1 : 0,
-            hasQualifiedSuperType: hasQualifiedSuperType ? 1 : 0
+            isVirtual: isVirtual,
+            dropsReceiver: dropsReceiver,
+            hasArguments: hasArguments,
+            canThrow: canThrow,
+            hasThrownResult: hasThrownResult,
+            isSuperCall: isSuperCall,
+            hasQualifiedSuperType: hasQualifiedSuperType
         )) else {
             preconditionFailure("Lean @JvmStatic call plan is unavailable")
         }

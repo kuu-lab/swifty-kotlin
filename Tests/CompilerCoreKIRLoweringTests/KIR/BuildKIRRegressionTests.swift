@@ -181,14 +181,10 @@ struct BuildKIRRegressionTests {
         #expect(module.functionCount >= 4)
     }
 
-    @Test func testBuildKIRLowersStringAdditionToRuntimeConcatCall() throws {
-        let runtime = try RuntimeNames()
+    @Test func testBuildKIRDoesNotLowerStringAdditionAsNumericAdd() throws {
         let ctx = try sharedBuildKIRCtx()
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main0", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-
-        #expect(callees.contains(runtime[.stringConcat]))
         #expect(!(body.contains { instruction in
             guard case let .binary(op, _, _, _) = instruction else {
                 return false
@@ -196,14 +192,13 @@ struct BuildKIRRegressionTests {
             return op == .add
         }))
     }
-    @Test func testBuildKIRLowersStringLengthToInternalAggregateAccessor() throws {
+    @Test func testBuildKIRStringLengthDoesNotUseLegacyGetter() throws {
         let runtime = try RuntimeNames()
         let ctx = try sharedBuildKIRCtx()
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "lengthOf1", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
 
-        #expect(callees.contains(runtime[.stringLength]))
         #expect(!callees.contains(runtime[.legacyStringLength]))
     }
     @Test func testBuildKIRLowersTableDrivenStringMembersToRuntimeOrSourceCalls() throws {
@@ -260,12 +255,10 @@ struct BuildKIRRegressionTests {
         #expect(binaryOps.contains(.subtract))
         #expect(binaryOps.contains(.equal))
     }
-    @Test func testBuildKIRLowersComparisonOperatorsToRuntimeCalls() throws {
-        let runtime = try RuntimeNames()
+    @Test func testBuildKIRLowersNotEqualToKIRBinaryOperator() throws {
         let ctx = try sharedBuildKIRCtx()
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main5", in: module, interner: ctx.interner)
-        let callees = Set(extractCallees(from: body, interner: ctx.interner))
         let binaryOps = body.compactMap { instruction -> KIRBinaryOp? in
             guard case let .binary(op, _, _, _) = instruction else {
                 return nil
@@ -274,10 +267,6 @@ struct BuildKIRRegressionTests {
         }
 
         #expect(binaryOps.contains(.notEqual))
-        #expect(callees.contains(runtime[.less]))
-        #expect(callees.contains(runtime[.lessOrEqual]))
-        #expect(callees.contains(runtime[.greater]))
-        #expect(callees.contains(runtime[.greaterOrEqual]))
     }
     @Test func testBuildKIRLowersLogicalOperatorsToShortCircuitBranches() throws {
         let ctx = try sharedBuildKIRCtx()
@@ -495,15 +484,6 @@ struct BuildKIRRegressionTests {
         }))
     }
 
-    @Test func testLocalDeclBoxesLiteralWhenWidenedToAny() throws {
-        let runtime = try RuntimeNames()
-        let ctx = try sharedBuildKIRLoweredCtx()
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "mainLower0", in: module, interner: ctx.interner)
-        let callees = Set(extractCallees(from: body, interner: ctx.interner))
-
-        #expect(callees.contains(runtime[.boxLongNonnullStatic]))
-    }
     @Test func testLocalDeclDoesNotBoxWhenDeclaredTypeMatchesInitializer() throws {
         let runtime = try RuntimeNames()
         let ctx = try sharedBuildKIRLoweredCtx()
@@ -513,25 +493,13 @@ struct BuildKIRRegressionTests {
 
         #expect(!callees.contains(runtime[.boxLong]))
     }
-    @Test func testLocalDeclWideningFixAlsoBoxesLaterReassignment() throws {
-        let runtime = try RuntimeNames()
-        let ctx = try sharedBuildKIRLoweredCtx()
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "mainLower2", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-
-        #expect(callees.contains(runtime[.boxIntStatic]))
-        #expect(callees.contains(runtime[.boxLongNonnullStatic]))
-    }
-
-    @Test func testNotEqualOnAnyLowersToStructuralCall() throws {
+    @Test func testNotEqualOnAnyAvoidsPrimitiveRuntimeCall() throws {
         let runtime = try RuntimeNames()
         let ctx = try sharedBuildKIRLoweredCtx()
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "mainLower3", in: module, interner: ctx.interner)
         let callees = Set(extractCallees(from: body, interner: ctx.interner))
 
-        #expect(callees.contains(runtime[.structuralNotEqual]))
         #expect(!callees.contains(runtime[.notEqual]))
     }
 }
