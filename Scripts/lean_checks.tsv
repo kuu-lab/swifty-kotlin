@@ -314,7 +314,7 @@ ffi	^CompilerCoreSemaTests\.WhenBranchMergeLeanTests/
 ffi	^CompilerCoreSemaTests\.WhenConditionKeyTests/
 ffi	^CompilerCoreSemaTests\.WhenCoverageInputSelectionLeanTests/
 ffi	^CompilerCoreSemaTests\.WhenSiblingRetryLeanTests/
-ffi	^CompilerCoreTests\.(AndroidXMLEntityLeanMigrationTests|AndroidManifestMergerTests)/
+ffi	^CompilerCoreTests\.AndroidManifestMergerTests/
 ffi	^CompilerCoreTests\.(DeflateHuffmanDecodeLeanParityTests|DeflateHuffmanTests)/
 ffi	^CompilerCoreTests\.(KlibFunctionTypeShapeLeanParityTests|KlibLambdaImportTests)/
 ffi	^CompilerCoreTests\.KlibLambdaImportTests/
@@ -331,7 +331,6 @@ ffi	^CompilerCoreTests\.AndroidXActivityViewModelLeanMigrationTests/
 ffi	^CompilerCoreTests\.AndroidXContextServiceLeanMigrationTests/
 ffi	^CompilerCoreTests\.AndroidXMLAttributeOrderTests/
 ffi	^CompilerCoreTests\.AndroidXMLEscapeTests/
-ffi	^CompilerCoreTests\.AndroidXMLSerializationLeanMigrationTests/
 ffi	^CompilerCoreTests\.AssignmentOverloadEligibilityLeanMigrationTests/
 ffi	^CompilerCoreTests\.CompilerPluginAllOpenTests/testLeanSelectionPreservesPrivateFinalAndNestedMemberFlags
 ffi	^CompilerCoreTests\.CompilerPluginConfigLeanMigrationTests/
@@ -363,7 +362,6 @@ ffi	^CompilerCoreTests\.JVMMetadataStringsTests/
 ffi	^CompilerCoreTests\.JVMMetadataWireLeanParityTests/
 ffi	^CompilerCoreTests\.JVMNameHashTests/
 ffi	^CompilerCoreTests\.JVMNominalCaptureStorageLeanMigrationTests/
-ffi	^CompilerCoreTests\.JVMRawConstantPoolLeanParityTests/
 ffi	^CompilerCoreTests\.JVMRawMethodCodeTests/
 ffi	^CompilerCoreTests\.JVMReifiedClonesTests/	oracle=JVMInstructionLengthVectors.lean:KSWIFTK_JVM_INSTRUCTION_LENGTH_VECTORS_ORACLE
 ffi	^CompilerCoreTests\.JVMReifiedTypeTests/
