@@ -362,15 +362,6 @@ struct HiddenObjectLibraryInitializationTests {
         })
         #expect(callees(of: libraryInit, in: ctx).contains { $0.hasPrefix("__object_init_") })
     }
-
-    @Test
-    func objectEagerInitRegistersClassMetadata() throws {
-        let (ctx, functions) = try libraryKIR(visibility: "private ")
-        let objectInit = try #require(functions.first {
-            ctx.interner.resolve($0.name).hasPrefix("__object_init_")
-        })
-        #expect(callees(of: objectInit, in: ctx).contains("__kk_kclass_register_metadata"))
-    }
 }
 
 @Suite

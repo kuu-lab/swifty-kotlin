@@ -168,6 +168,9 @@ JVM:         LoadSources → JVMPreparation → Lex → Parse → BuildAST → J
 - 実ファイルパス・特殊な emit/searchPaths・パイプライン例外を catch して診断だけ見る等、DSL で表現できないケースは従来どおり `withTemporaryFile` + `makeCompilationContext` を使ってよい
 - 回帰テストは引き続き「1 修正 = 1 ファイル / `+拡張` ファイル」構造を維持する（並行 PR のマージコンフリクト回避のため、ファイル統合はしない）
 - Lean 移行 PR では、移行前の Swift 実装をテスト内に再実装して比較する legacy / fallback / reference parity テストを追加しない。代わりに、仕様・境界値・エラーケースに対する明示的な期待値テストと、必要に応じた統合テストを書く
+- RuntimeTests が呼んでよいのは `Sources/Runtime` に実在するシンボルだけ。消えた entry をテスト側 `@_cdecl` で戻さない
+- host libm / Foundation の1行ラッパに IEEE 特殊値表を足さない。fdlibm 移植、Kotlin 固有の丸め・NaN・飽和、例外 ctor だけを Runtime で見る
+- stdlib の意味論（`map` / `max` / `isNullOrEmpty` の結果）は既存の実行テストに足す。Runtime の C 直叩きと Codegen の stdout と Integration の stdout に同じ期待を三重に増やさない
 
 ## Cursor Cloud specific instructions
 

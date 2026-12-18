@@ -3,7 +3,7 @@
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFTransformCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeStr {
-        case "map", "filter", "filterNot", "filterKeys", "filterValues", "mapNotNull", "firstNotNullOf", "firstNotNullOfOrNull", "forEach", "flatMap", "flatMapIndexed", "any", "none", "all",
+        case "map", "filter", "filterNot", "filterKeys", "filterValues", "mapNotNull", "firstNotNullOf", "firstNotNullOfOrNull", "forEach", "flatMap", "flatMapIndexed", "any", "none",
              "count", "first", "last", "single", "singleOrNull", "find", "associateBy", "associateWith", "associate",
              "mapValues", "mapKeys", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "onEach", "distinct", "withIndex", "requireNoNulls", "asSequence", "sum", "average", "reversed", "asReversed":
             if args.isEmpty {
@@ -117,28 +117,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     }
                 case "asReversed":
                     resultType = receiverType
-                case "flatten":
-                    let innerElementType = extractIterableOrSequenceElementType(
-                        collectionElementType,
-                        sema: sema,
-                        interner: interner
-                    )
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: innerElementType
-                        )
-                    } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: listSymbol,
-                            args: [.invariant(innerElementType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
                 default: resultType = sema.types.anyType
                 }
                 if ["any", "none", "first", "last", "single", "singleOrNull"].contains(calleeStr) {
@@ -247,7 +225,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             } else {
                 let lambdaReturnType: TypeID = switch calleeStr {
-                case "filter", "filterNot", "filterKeys", "filterValues", "any", "none", "all", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "find", "first", "last", "single", "singleOrNull": sema.types.booleanType
+                case "filter", "filterNot", "filterKeys", "filterValues", "any", "none", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "find", "first", "last", "single", "singleOrNull": sema.types.booleanType
                 case "forEach", "onEach": sema.types.unitType
                 case "count": sema.types.booleanType
                 case "map", "mapKeys", "mapValues", "associateBy", "associateWith",
@@ -495,7 +473,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                             sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                         }
                     }
-                case "any", "none", "all": resultType = sema.types.booleanType
+                case "any", "none": resultType = sema.types.booleanType
                 case "count": resultType = sema.types.intType
                 case "first", "last", "single": resultType = collectionElementType
                 case "singleOrNull": resultType = sema.types.makeNullable(collectionElementType)
@@ -687,7 +665,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 default: resultType = sema.types.anyType
                 }
 
-                if ["any", "none", "all", "count", "find", "first", "last", "single", "singleOrNull"].contains(calleeStr) {
+                if ["any", "none", "count", "find", "first", "last", "single", "singleOrNull"].contains(calleeStr) {
                     let didBindListSource = bindBundledListSourceFunction(
                         typeArguments: [collectionElementType]
                     )

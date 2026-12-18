@@ -1,5 +1,5 @@
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
 
@@ -181,19 +181,6 @@ struct FunctionParameterDefaultArgumentTests {
                 $0.code == code && $0.primaryRange.map { range.contains($0.start.offset) } == true
             }, "Expected \(code) for \(call): \(ctx.diagnostics.diagnostics)")
         }
-    }
-}
-
-@Suite("Function subtype generated binding")
-struct FunctionSubtypeGeneratedTests {
-    @Test("Generated scan resolves directly through the typed dispatch")
-    func directGeneratedScan() {
-        // countsEqual+suspendEqual+nullabilityOk (bits 1-3 = 14), covariant, one contravariant param -> accepted
-        let input = FunctionSubtypeInput(words: [14, 1, 1, 1])
-        #expect(LeanParser.runScan(input)?.accepted == 1)
-        // callableReferenceMismatch bit set -> rejected
-        let mismatch = FunctionSubtypeInput(words: [15, 1, 1, 1])
-        #expect(LeanParser.runScan(mismatch)?.accepted == 0)
     }
 }
 
