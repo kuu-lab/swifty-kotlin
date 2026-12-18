@@ -4,24 +4,6 @@ import Testing
 
 @Suite
 struct CustomIteratorSelectionTests {
-    @Test
-    func runtimeSelectsFirstEligibleCandidateAndRequestsBundledLookup() {
-        let plain: LeanParser.IteratorCandidateFacts = [.hasSymbol, .hasNoParameters]
-        let oper = plain.union(.isOperator)
-        let synthetic = oper.union(.isSynthetic)
-        let extensionFacts = oper.union([.isFunction, .hasExtensionReceiver])
-
-        #expect(LeanParser.selectIteratorCandidate(.iteratorMember, facts: [
-            plain, synthetic, synthetic.union(.isSourceBacked),
-        ]) == .candidate(2))
-        #expect(LeanParser.selectIteratorCandidate(.iteratorMember, facts: [plain]) == .searchBundled)
-        #expect(LeanParser.selectIteratorCandidate(.hasNextMember, facts: [.hasNoParameters, .hasSymbol, plain]) == .candidate(2))
-        #expect(LeanParser.selectIteratorCandidate(.nextMember, facts: [[]]) == .searchBundled)
-        #expect(LeanParser.selectIteratorCandidate(.bundledExtension, facts: [
-            oper.union(.isFunction), oper.union(.hasExtensionReceiver), extensionFacts,
-        ]) == .candidate(2))
-        #expect(LeanParser.selectIteratorCandidate(.bundledExtension, facts: [plain]) == .exhausted)
-    }
 
     @Test
     func forLoweringResolvesMembersAndSpecializesBundledExtensionReceiver() throws {

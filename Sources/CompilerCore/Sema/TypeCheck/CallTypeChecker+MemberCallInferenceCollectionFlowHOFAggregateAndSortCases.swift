@@ -431,69 +431,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
-        case "groupBy":
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: sema.types.nullableAnyType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            let keyType = inferredLambdaReturnType(
-                argExpr: args[0].expr, ast: ast, sema: sema
-            )
-            var valueElementType = collectionElementType
-            if args.count >= 2 {
-                let valueLambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                    params: [collectionElementType],
-                    returnType: sema.types.nullableAnyType
-                )))
-                if let lambdaExpr = ast.arena.expr(args[1].expr), case .lambdaLiteral = lambdaExpr {
-                    sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
-                }
-                _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: valueLambdaExpectedType)
-                valueElementType = inferredLambdaReturnType(
-                    argExpr: args[1].expr, ast: ast, sema: sema
-                )
-            }
-            if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner),
-               let mapSymbol = lookupStdlibSymbol("Map", symbols: sema.symbols, interner: interner)
-            {
-                let listType = sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(valueElementType)],
-                    nullability: .nonNull
-                )))
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: mapSymbol,
-                    args: [.invariant(keyType), .invariant(listType)],
-                    nullability: .nonNull
-                )))
-                if isSequenceReceiver {
-                    sourceBackedSequenceAggregateTypeArguments = args.count >= 2
-                        ? [collectionElementType, keyType, valueElementType]
-                        : [collectionElementType, keyType]
-                }
-            } else {
-                resultType = sema.types.anyType
-            }
-            let groupByTypeArgs: [TypeID] = args.count >= 2
-                ? [collectionElementType, keyType, valueElementType]
-                : [collectionElementType, keyType]
-            let didBindSource = bindBundledListSourceFunction(typeArguments: groupByTypeArgs)
-                || bindBundledIterableSourceFunction(typeArguments: groupByTypeArgs)
-            if didBindSource {
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-                if args.count >= 2,
-                   let lambdaExpr = ast.arena.expr(args[1].expr),
-                   lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[1].expr)
-                }
-            }
-
         case "associateByTo", "associateWithTo", "groupByTo":
             guard args.count == 2 || (args.count == 3 && calleeStr != "associateWithTo") else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
@@ -1089,41 +1026,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             resultType = (calleeStr == "maxOfWithOrNull" || calleeStr == "minOfWithOrNull")
                 ? sema.types.makeNullable(selectorResultType)
                 : selectorResultType
-
-        case "partition":
-            guard args.count == 1 else {
-                sema.bindings.bindExprType(id, type: sema.types.anyType)
-                return sema.types.anyType
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: sema.types.booleanType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            if let pairSymbol = sema.symbols.lookupByShortName(interner.intern("Pair")).first,
-               let listSymbol = sema.symbols.lookupByShortName(interner.intern("List")).first
-            {
-                let listType = sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(collectionElementType)],
-                    nullability: .nonNull
-                )))
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: pairSymbol,
-                    args: [.invariant(listType), .invariant(listType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                resultType = sema.types.anyType
-            }
-            if bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            }
 
             default:
                 break

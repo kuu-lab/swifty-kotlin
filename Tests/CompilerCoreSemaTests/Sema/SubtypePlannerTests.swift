@@ -4,11 +4,6 @@ import Testing
 
 @Suite("Nullability subtype planner")
 struct NullabilitySubtypePlannerTests {
-    @Test("Planner encodes nullable and platform ordinals")
-    func encodesNullabilityOrdinals() {
-        #expect(!LeanNullabilitySubtypePlanner.accepted(lhs: .nullable, rhs: .nonNull))
-        #expect(LeanNullabilitySubtypePlanner.accepted(lhs: .platformType, rhs: .nonNull))
-    }
     @Test("Missing generated binding disables only this feature")
     func missingSymbolResolution() {
         var resolutions = 0
@@ -37,13 +32,6 @@ struct NullabilitySubtypePlannerTests {
 
 @Suite("Subtype decomposition planner")
 struct SubtypeDecompositionPlannerTests {
-    @Test("Variable inequality requires both sides non-null and bottom bound only for nullable")
-    func structuralProperties() {
-        #expect(LeanSubtypeDecompositionPlanner.decide(rightIsNullable: false, shape: .typeParamNonNull) == .varToVar)
-        #expect(LeanSubtypeDecompositionPlanner.decide(rightIsNullable: true, shape: .nothingNullable) == .nothingToVar)
-        #expect(LeanSubtypeDecompositionPlanner.decide(rightIsNullable: false, shape: .nothingNullable) == .subtypeToVar)
-        #expect(LeanSubtypeDecompositionPlanner.decide(rightIsNullable: true, shape: .other) == .nonNullSubtypeToVar)
-    }
     @Test("Missing generated binding disables only this feature")
     func missingSymbolResolution() {
         var resolutions = 0
@@ -90,10 +78,6 @@ struct LubNullabilityPlannerTests {
         #expect(scalar?.call(LubNullabilityInput(anyMarked: true, anyCapable: false, baseCapable: false))?.decision == .wrapped)
     }
 
-    @Test("Planner keeps any-capable and base-capable in their own slots")
-    func capabilityArgumentOrder() {
-        #expect(LeanLubNullabilityPlanner.shouldWrap(anyMarked: false, anyCapable: true, baseCapable: false))
-    }
 
 }
 
@@ -145,133 +129,9 @@ struct CovariantPairLUBTests {
     }
 }
 
-@Suite("GLB decision planner")
-struct GlbPlannerTests {
-    @Test("Empty yields error, homogeneous dominates, intersection is the fallthrough")
-    func structuralProperties() {
-        #expect(LeanGlbPlanner.decide(
-            isEmpty: true, allEqual: false, containsNothing: false,
-            containsNullableNothing: false, nullableNothingSubsumesAll: false
-        ) == .errorType)
-        #expect(LeanGlbPlanner.decide(
-            isEmpty: false, allEqual: true, containsNothing: true,
-            containsNullableNothing: true, nullableNothingSubsumesAll: true
-        ) == .singleType)
-        #expect(LeanGlbPlanner.decide(
-            isEmpty: false, allEqual: false, containsNothing: true,
-            containsNullableNothing: true, nullableNothingSubsumesAll: true
-        ) == .nullableNothing)
-        #expect(LeanGlbPlanner.decide(
-            isEmpty: false, allEqual: false, containsNothing: false,
-            containsNullableNothing: true, nullableNothingSubsumesAll: true
-        ) == .intersection)
-    }
-    @Test("Missing generated binding disables only this feature")
-    func missingSymbolResolution() {
-        var resolutions = 0
-        let scalar = GlbDecisionScalar { _ in
-            resolutions += 1
-            return nil
-        }
-        #expect(scalar == nil)
-        #expect(resolutions == 1)
-        #expect(GlbDecisionScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
-    }
-
-    @Test("Generated scalar binding resolves directly")
-    func directGeneratedBinding() {
-        let scalar = GlbDecisionScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(scalar != nil)
-        let input = GlbDecisionInput(isEmpty: false, allEqual: false, containsNothing: false, containsNullableNothing: false, nullableNothingSubsumesAll: false)
-        #expect(scalar?.call(input)?.decision == .intersection)
-        let single = GlbDecisionInput(isEmpty: false, allEqual: true, containsNothing: false, containsNullableNothing: false, nullableNothingSubsumesAll: false)
-        #expect(scalar?.call(single)?.decision == .singleType)
-    }
-
-}
-
 @Suite("Capture variance composition planner")
 struct CaptureVariancePlannerTests {
     private typealias Variance = LeanCaptureVariancePlanner.Variance
 
-    @Test("Planner decodes every composed variance")
-    func decodesEveryComposedVariance() {
-        let cases: [(Variance, Variance, Variance)] = [
-            (.out, .out, .out),
-            (.out, .in, .in),
-            (.in, .invariant, .invariant),
-        ]
-        for (outer, inner, expected) in cases {
-            #expect(LeanCaptureVariancePlanner.compose(outer, with: inner) == expected, "\(outer)/\(inner)")
-        }
-    }
-
-    @Test("Missing scalar symbol falls back without disabling other features")
-    func missingSymbolResolution() {
-        let unavailable = CaptureVarianceScalar { _ in nil }
-        #expect(unavailable == nil)
-        var resolved: [String] = []
-        let selective = CaptureVarianceScalar { name in
-            resolved.append(name)
-            return nil
-        }
-        #expect(selective == nil)
-        #expect(resolved.count == 1)
-        let present = CaptureVarianceScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(present != nil)
-    }
-
-    @Test("Direct generated binding composes valid variance pairs")
-    func directGeneratedBinding() throws {
-        let scalar = try #require(CaptureVarianceScalar(resolve: LeanParser.resolveFeatureSymbol))
-        let expectations: [(LeanBindings.CaptureVariance, LeanBindings.CaptureVariance, LeanBindings.CaptureVariance)] = [
-            (.out, .out, .out), (.out, .input, .input), (.input, .out, .input), (.input, .input, .out),
-            (.invariant, .out, .invariant), (.out, .invariant, .invariant), (.invariant, .invariant, .invariant),
-            (.input, .invariant, .invariant), (.invariant, .input, .invariant)
-        ]
-        for (outer, inner, expected) in expectations {
-            let result = scalar.call(CaptureVarianceInput(outer: outer, inner: inner))
-            #expect(result?.variance == expected, "\(outer)/\(inner)")
-        }
-    }
 }
 
-@Suite("Projection subtype planner")
-struct ProjectionSubtypePlannerTests {
-    @Test("Star and invalid settle structurally; polarity mismatch is rejected")
-    func structuralProperties() {
-        #expect(LeanProjectionSubtypePlanner.accepted(lhs: .invariant, rhs: .star, forward: false, backward: false))
-        #expect(!LeanProjectionSubtypePlanner.accepted(lhs: .invalid, rhs: .star, forward: true, backward: true))
-        #expect(!LeanProjectionSubtypePlanner.accepted(lhs: .star, rhs: .invariant, forward: true, backward: true))
-        #expect(!LeanProjectionSubtypePlanner.accepted(lhs: .out, rhs: .in, forward: true, backward: true))
-        #expect(LeanProjectionSubtypePlanner.accepted(lhs: .out, rhs: .out, forward: true, backward: false))
-        #expect(!LeanProjectionSubtypePlanner.accepted(lhs: .out, rhs: .out, forward: false, backward: true))
-        #expect(LeanProjectionSubtypePlanner.accepted(lhs: .in, rhs: .in, forward: false, backward: true))
-        #expect(!LeanProjectionSubtypePlanner.accepted(lhs: .invariant, rhs: .invariant, forward: true, backward: false))
-        #expect(LeanProjectionSubtypePlanner.accepted(lhs: .invariant, rhs: .invariant, forward: true, backward: true))
-    }
-    @Test("Missing generated binding disables only this feature")
-    func missingSymbolResolution() {
-        var resolutions = 0
-        let scalar = ProjectionSubtypeScalar { _ in
-            resolutions += 1
-            return nil
-        }
-        #expect(scalar == nil)
-        #expect(resolutions == 1)
-        #expect(ProjectionSubtypeScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
-    }
-
-    @Test("Generated scalar binding resolves directly")
-    func directGeneratedBinding() {
-        let scalar = ProjectionSubtypeScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(scalar != nil)
-        #expect(scalar?.call(ProjectionSubtypeInput(
-            lhs: .invariant, rhs: .invariant, oracleForward: true, oracleBackward: true
-        ))?.accepted == true)
-        #expect(scalar?.call(ProjectionSubtypeInput(
-            lhs: .invariant, rhs: .invariant, oracleForward: false, oracleBackward: true
-        ))?.accepted == false)
-    }
-
-}

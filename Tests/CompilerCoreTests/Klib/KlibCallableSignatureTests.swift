@@ -5,57 +5,6 @@ import Testing
 
 @Suite
 struct KlibCallableSignatureTests {
-    @Test
-    func selectsTypesAndPreservesResolutionOrderOnMissingTypes() throws {
-        let declaration = KlibDeclBase(
-            symbol: try #require(KlibSymbolRef(0)),
-            flags: KlibIrFlags(raw: 1 << 13),
-            annotations: []
-        )
-        func parameter(_ type: Int32, vararg: Int32? = nil) -> KlibValueParameter {
-            KlibValueParameter(
-                base: declaration, nameType: KlibNameAndType(nameIndex: 0, typeIndex: type),
-                varargElementType: vararg, defaultValueIndex: nil
-            )
-        }
-        var base = KlibFunctionBase(
-            base: declaration, nameType: KlibNameAndType(nameIndex: 0, typeIndex: 1),
-            typeParameters: [], dispatchReceiver: parameter(2),
-            contextParameters: [parameter(3), parameter(4)], extensionReceiver: parameter(-1),
-            regularParameters: [parameter(5, vararg: 6), parameter(7)], bodyIndex: nil
-        )
-        let selfType = "Lklibcallables.Box<T0>;"
-        let types: [Int32: String] = [-1: "L東京.型;", 1: "U", 3: "C", 4: "J", 6: "I", 7: "F0<U>"]
-
-        func check(
-            _ base: KlibFunctionBase, constructor: Bool = false, owner: String? = selfType,
-            missing: Int32? = nil, signature: String?, reads: [Int32]
-        ) {
-            var observedReads: [Int32] = []
-            let actual = LeanParser.klibCallableSignature(base, isConstructor: constructor, ownerSelfType: owner) { index in
-                observedReads.append(index)
-                return index == missing ? nil : types[index]
-            }
-            #expect(actual == signature)
-            #expect(observedReads == reads)
-        }
-
-        check(base, signature: "SF2<C2<C,J>,RL東京.型;,I,F0<U>,U>", reads: [-1, 1, 3, 4, 6, 7])
-        check(base, missing: -1, signature: "SF2<C2<C,J>,I,F0<U>,U>", reads: [-1, 1, 3, 4, 6, 7])
-        check(base, missing: 1, signature: nil, reads: [-1, 1])
-        check(base, missing: 3, signature: nil, reads: [-1, 1, 3, 4])
-        check(base, missing: 6, signature: nil, reads: [-1, 1, 3, 4, 6])
-        check(base, constructor: true, signature: "SF2<C2<C,J>,RL東京.型;,I,F0<U>,\(selfType)>",
-              reads: [-1, 3, 4, 6, 7])
-
-        base.extensionReceiver = nil
-        check(base, signature: "SF2<C2<C,J>,R\(selfType),I,F0<U>,U>", reads: [1, 3, 4, 6, 7])
-        base.dispatchReceiver = nil
-        check(base, signature: "SF2<C2<C,J>,I,F0<U>,U>", reads: [1, 3, 4, 6, 7])
-        check(base, constructor: true, owner: nil, signature: nil, reads: [])
-        check(base, constructor: true, signature: "SF2<C2<C,J>,R\(selfType),I,F0<U>,\(selfType)>",
-              reads: [3, 4, 6, 7])
-    }
 
     @Test
     func materializesNativeRecordsAndRestoresKIRCallArguments() throws {

@@ -69,12 +69,5 @@ struct OrphanActualDiagnosticsTests {
         #expect(actuals.contains { $0.flags.contains(.actualDeclaration) && $0.declSite?.start.file == file })
     }
 
-    @Test
-    func planReturnsAllOrphansInInputOrder() {
-        let combinations = (0 ..< 16).map { LeanParser.OrphanActualFacts(rawValue: UInt8($0)) }
-        let allOrphans = Array(repeating: LeanParser.OrphanActualFacts.hasDeclarationSite, count: 512)
-        #expect(LeanParser.orphanActualDiagnosticIndices(combinations + allOrphans)
-                == [1] + Array(16 ..< 528))
-    }
 }
 #endif

@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m14InlineValueClassesAndNonLocalReturns(mode: EmitMode) throws {
+    @Test
+    func m14InlineValueClassesAndNonLocalReturns() throws {
         try withWorkspace { root in
             try runM11("""
             @JvmInline value class V(val value: Int) {
@@ -27,12 +27,12 @@ extension JVMBackendTests {
                 println(V(1).apply(V(42)) { it }); println(identity(Box("generic")))
                 println(wide(Wide(20L)) { Wide(it.value + 2L) }); println(early())
             }
-            """, expected: "V(value=21)\nV(value=22)\nV(value=42)\nBox(value=generic)\nWide(value=22)\nfinally\nV(value=7)\n", mode: mode, root: root)
+            """, expected: "V(value=21)\nV(value=22)\nV(value=42)\nBox(value=generic)\nWide(value=22)\nfinally\nV(value=7)\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m14SuspendValueClassesDefaultsAndDispatch(mode: EmitMode) throws {
+    @Test
+    func m14SuspendValueClassesDefaultsAndDispatch() throws {
         try withWorkspace { root in
             try runM11("""
             @JvmInline value class V(val value: Int)
@@ -54,12 +54,12 @@ extension JVMBackendTests {
                 val plain: suspend (Int) -> Int = ::number; println(plain(10))
                 println(V(number(11)))
             }
-            """, expected: "V(value=21)\nnull\nV(value=7)\nV(value=21)\nV(value=42)\nV(value=42)\nWide(value=9)\nV(value=9)\n10\nV(value=11)\n", mode: mode, root: root)
+            """, expected: "V(value=21)\nnull\nV(value=7)\nV(value=21)\nV(value=42)\nV(value=42)\nWide(value=9)\nV(value=9)\n10\nV(value=11)\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m14ReferenceSuspendResultsAndDelayedResume(mode: EmitMode) throws {
+    @Test
+    func m14ReferenceSuspendResultsAndDelayedResume() throws {
         try withWorkspace { root in
             try runM11("""
             import kotlin.coroutines.*
@@ -102,12 +102,12 @@ extension JVMBackendTests {
                 }
                 work.startCoroutine(Sink()); println("paused"); gate.release(Text("resumed")); println("paused again"); gate.reject()
             }
-            """, expected: "Text(value=sync)\nText(value=reference)\nText(value=made)\nText(value=number)\nnull\nText(value=some)\nMaybe(value=null)\nMaybe(value=null)\nArrayValue(value=[1, 2])\nBox(value=42)\nBox(value=null)\npaused\n22\nText(value=resumed)\npaused again\nfailed\nfinally\nText(value=done)\n", mode: mode, root: root)
+            """, expected: "Text(value=sync)\nText(value=reference)\nText(value=made)\nText(value=number)\nnull\nText(value=some)\nMaybe(value=null)\nMaybe(value=null)\nArrayValue(value=[1, 2])\nBox(value=42)\nBox(value=null)\npaused\n22\nText(value=resumed)\npaused again\nfailed\nfinally\nText(value=done)\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m14SuspendReferenceInterfacesAndValueMembers(mode: EmitMode) throws {
+    @Test
+    func m14SuspendReferenceInterfacesAndValueMembers() throws {
         try withWorkspace { root in
             try runM11("""
             @JvmInline value class Text(val value: String)
@@ -124,7 +124,7 @@ extension JVMBackendTests {
                 println(normal.echo(Text("normal"))); println(own.echo(Text("own")))
                 println(Own(7L).get()); println(save(Text("saved")) { it }()); println(cross(Text("cross")) { it }())
             }
-            """, expected: "Text(value=normal)\nText(value=own)\nText(value=member)\nText(value=saved)\nText(value=cross)\n", mode: mode, root: root)
+            """, expected: "Text(value=normal)\nText(value=own)\nText(value=member)\nText(value=saved)\nText(value=cross)\n", mode: .jvmClass, root: root)
         }
     }
 

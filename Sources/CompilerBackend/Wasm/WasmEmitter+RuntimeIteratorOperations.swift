@@ -1,0 +1,654 @@
+import Foundation
+import CompilerCore
+
+extension WasmRuntimeHelpers {
+    static func emitThrow(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        ctorName: String
+    ) {
+        code.call(ctx.emittedHelperIndex(for: ctorName, argumentCount: 1))
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+    }
+
+    enum IterCollectMode {
+        case toMutableList, toMutableSet, toHashSet, toSet
+        case take, drop, reversed, distinct, flatten, filterNotNull
+        case zipWithNext, withIndex, unzip, chunked, zip
+        case sorted, sortedDesc, sortedWith, sortedBy, sortedByDesc
+    }
+
+    static func emitIterCollectBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        mode: IterCollectMode,
+        argumentCount: Int
+    ) {
+        let it = argumentCount, dst = argumentCount + 1
+        let e = argumentCount + 2, i = argumentCount + 3
+        let aux = argumentCount + 4, it2 = argumentCount + 5
+        let arr = argumentCount + 6, cnt = argumentCount + 7
+        let isSet = mode == .toMutableSet || mode == .toHashSet || mode == .toSet
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "kk_iterable_iterator", 1)
+        code.localSet(it)
+        code.i64Const(0)
+        emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+        code.localSet(arr)
+        if isSet {
+            let typeID = mode == .toHashSet
+                ? stableNominalTypeID("kotlin.collections.HashSet")
+                : stableNominalTypeID("kotlin.collections.LinkedHashSet")
+            emitListBoxBody(
+                &code, ctx: ctx, typeID: typeID,
+                readOnly: mode == .toSet,
+                arrayLocal: arr, countLocal: nil, objectLocal: dst,
+                listItables: false
+            )
+            emitCollectionItableRegistrations(
+                &code, ctx: ctx, objectLocal: dst, set: true, entry: false
+            )
+        } else {
+            code.localGet(arr)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_array_list_of", 2)
+            code.localSet(dst)
+        }
+        if mode == .zip {
+            code.localGet(1)
+            emitHelperCall(&code, ctx: ctx, "kk_iterable_iterator", 1)
+            code.localSet(it2)
+        }
+        if mode == .unzip {
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_array_list_of", 2)
+            code.localSet(aux)
+        }
+        if mode == .chunked {
+            code.localGet(1)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LeS)
+            code.openIf()
+            emitLiteralString(&code, ctx: ctx, "size must be greater than 0")
+            emitThrow(&code, ctx: ctx,
+                      ctorName: "__kk_illegal_argument_exception_new_message")
+            code.end()
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_array_list_of", 2)
+            code.localSet(it2)
+        }
+        code.i64Const(0)
+        code.localSet(i)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(it)
+        emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+        code.op(WasmOpcode.i64Eqz)
+        code.brIf(1)
+        if mode == .take {
+            code.localGet(i)
+            code.localGet(1)
+            code.op(WasmOpcode.i64GeS)
+            code.brIf(1)
+        }
+        if mode == .zip {
+            code.localGet(it2)
+            emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+            code.op(WasmOpcode.i64Eqz)
+            code.brIf(1)
+        }
+        code.localGet(it)
+        emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+        code.localSet(e)
+        switch mode {
+        case .take, .toMutableList, .toMutableSet, .toHashSet, .toSet,
+             .reversed, .sorted, .sortedDesc, .sortedWith, .sortedBy,
+             .sortedByDesc:
+            code.localGet(dst)
+            code.localGet(e)
+            code.call(ctx.emittedHelperIndex(
+                for: isSet ? "__kk_mutable_set_add" : "__kk_mutable_list_add",
+                argumentCount: 2
+            ))
+            code.op(WasmOpcode.drop)
+            code.localGet(i)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(i)
+        case .distinct:
+            code.localGet(dst)
+            code.localGet(e)
+            emitHelperCall(&code, ctx: ctx, "__kk_mutable_set_add", 2)
+            code.op(WasmOpcode.drop)
+        case .drop:
+            code.localGet(i)
+            code.localGet(1)
+            code.op(WasmOpcode.i64GeS)
+            code.openIf()
+            code.localGet(dst)
+            code.localGet(e)
+            emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+            code.op(WasmOpcode.drop)
+            code.end()
+            code.localGet(i)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(i)
+        case .flatten:
+            code.localGet(e)
+            emitHelperCall(&code, ctx: ctx, "kk_iterable_iterator", 1)
+            code.localSet(it2)
+            code.openBlock()
+            code.openLoop()
+            code.localGet(it2)
+            emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+            code.op(WasmOpcode.i64Eqz)
+            code.brIf(1)
+            code.localGet(dst)
+            code.localGet(it2)
+            emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+            emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+            code.op(WasmOpcode.drop)
+            code.br(0)
+            code.end()
+            code.end()
+        case .filterNotNull:
+            code.localGet(e)
+            code.i64Const(L.nullSentinel)
+            code.op(WasmOpcode.i64Ne)
+            code.openIf()
+            code.localGet(dst)
+            code.localGet(e)
+            emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+            code.op(WasmOpcode.drop)
+            code.end()
+        case .zipWithNext:
+            code.localGet(i)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64GtS)
+            code.openIf()
+            code.localGet(dst)
+            code.localGet(aux)
+            code.localGet(e)
+            emitHelperCall(&code, ctx: ctx, "__kk_pair_new", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+            code.op(WasmOpcode.drop)
+            code.end()
+            code.localGet(e)
+            code.localSet(aux)
+            code.localGet(i)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(i)
+        case .withIndex:
+            code.localGet(dst)
+            code.localGet(i)
+            code.localGet(e)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_indexed_value_new", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+            code.op(WasmOpcode.drop)
+            code.localGet(i)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(i)
+        case .unzip:
+            code.localGet(dst)
+            code.localGet(e)
+            emitHelperCall(&code, ctx: ctx, "__kk_pair_first", 1)
+            emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+            code.op(WasmOpcode.drop)
+            code.localGet(aux)
+            code.localGet(e)
+            emitHelperCall(&code, ctx: ctx, "__kk_pair_second", 1)
+            emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+            code.op(WasmOpcode.drop)
+        case .chunked:
+            code.localGet(it2)
+            code.localGet(e)
+            emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+            code.op(WasmOpcode.drop)
+            emitLoadAt(&code, baseLocal: it2, byteOffset: L.listCountOffset)
+            code.localGet(1)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.localGet(dst)
+            code.localGet(it2)
+            emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+            code.op(WasmOpcode.drop)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_array_list_of", 2)
+            code.localSet(it2)
+            code.end()
+        case .zip:
+            code.localGet(dst)
+            code.localGet(e)
+            code.localGet(it2)
+            emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+            emitHelperCall(&code, ctx: ctx, "__kk_pair_new", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+            code.op(WasmOpcode.drop)
+        }
+        code.br(0)
+        code.end()
+        code.end()
+        switch mode {
+        case .reversed, .sortedDesc:
+            if mode == .sortedDesc {
+                code.localGet(dst)
+                code.i64Const(0)
+                emitHelperCall(&code, ctx: ctx, "__kk_wasm_stable_sort_with", 2)
+                code.op(WasmOpcode.drop)
+            }
+            emitLoadAt(&code, baseLocal: dst, byteOffset: L.listArrayOffset)
+            code.localSet(arr)
+            emitLoadAt(&code, baseLocal: dst, byteOffset: L.listCountOffset)
+            code.localSet(cnt)
+            code.i64Const(0)
+            code.localSet(i)
+            code.openBlock()
+            code.openLoop()
+            code.localGet(i)
+            code.localGet(cnt)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64ShrU)
+            code.op(WasmOpcode.i64GeU)
+            code.brIf(1)
+            code.localGet(arr)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(i)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i32Const(8)
+            code.op(WasmOpcode.i32Mul)
+            code.op(WasmOpcode.i32Add)
+            code.i64Load(offset: 0)
+            code.localSet(e)
+            code.localGet(arr)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(i)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i32Const(8)
+            code.op(WasmOpcode.i32Mul)
+            code.op(WasmOpcode.i32Add)
+            code.localGet(arr)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(cnt)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Sub)
+            code.localGet(i)
+            code.op(WasmOpcode.i64Sub)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i32Const(8)
+            code.op(WasmOpcode.i32Mul)
+            code.op(WasmOpcode.i32Add)
+            code.i64Load(offset: 0)
+            code.i64Store(offset: 0)
+            code.localGet(arr)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(cnt)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Sub)
+            code.localGet(i)
+            code.op(WasmOpcode.i64Sub)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i32Const(8)
+            code.op(WasmOpcode.i32Mul)
+            code.op(WasmOpcode.i32Add)
+            code.localGet(e)
+            code.i64Store(offset: 0)
+            code.localGet(i)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(i)
+            code.br(0)
+            code.end()
+            code.end()
+        case .sorted:
+            code.localGet(dst)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_stable_sort_with", 2)
+            code.op(WasmOpcode.drop)
+        case .sortedWith:
+            code.localGet(dst)
+            code.localGet(1)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_stable_sort_with", 2)
+            code.op(WasmOpcode.drop)
+        case .sortedBy, .sortedByDesc:
+            code.localGet(dst)
+            code.localGet(1)
+            code.i64Const(mode == .sortedByDesc ? 1 : 0)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_stable_sort_by_selector", 3)
+            code.op(WasmOpcode.drop)
+        case .chunked:
+            emitLoadAt(&code, baseLocal: it2, byteOffset: L.listCountOffset)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64GtS)
+            code.openIf()
+            code.localGet(dst)
+            code.localGet(it2)
+            emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+            code.op(WasmOpcode.drop)
+            code.end()
+        case .unzip:
+            code.localGet(dst)
+            code.localGet(aux)
+            emitHelperCall(&code, ctx: ctx, "__kk_pair_new", 2)
+            code.op(WasmOpcode.return)
+        default:
+            break
+        }
+        code.localGet(dst)
+    }
+
+    enum IterScalarMode {
+        case count, sumInt, sumFp
+        case min, max, minOrNull, maxOrNull
+        case first, firstOrNull, last, lastOrNull
+        case single, singleOrNull, elementAt, elementAtOrNull
+    }
+
+    static func emitIterScalarBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        mode: IterScalarMode,
+        argumentCount: Int
+    ) {
+        let it = argumentCount, e = argumentCount + 1
+        let acc = argumentCount + 2, i = argumentCount + 3
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "kk_iterable_iterator", 1)
+        code.localSet(it)
+        if mode == .first || mode == .firstOrNull {
+            code.localGet(it)
+            emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            if mode == .firstOrNull {
+                code.i64Const(L.nullSentinel)
+            } else {
+                emitLiteralString(&code, ctx: ctx, "Collection is empty.")
+                emitThrow(&code, ctx: ctx,
+                          ctorName: "__kk_no_such_element_exception_new_message")
+            }
+            code.op(WasmOpcode.return)
+            code.end()
+            code.localGet(it)
+            emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+            return
+        }
+        if mode == .min || mode == .max || mode == .minOrNull || mode == .maxOrNull {
+            code.localGet(it)
+            emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            if mode == .minOrNull || mode == .maxOrNull {
+                code.i64Const(L.nullSentinel)
+            } else {
+                emitLiteralString(&code, ctx: ctx, "Collection is empty.")
+                emitThrow(&code, ctx: ctx,
+                          ctorName: "__kk_no_such_element_exception_new_message")
+            }
+            code.op(WasmOpcode.return)
+            code.end()
+            code.localGet(it)
+            emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+            code.localSet(acc)
+            code.openBlock()
+            code.openLoop()
+            code.localGet(it)
+            emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+            code.op(WasmOpcode.i64Eqz)
+            code.brIf(1)
+            code.localGet(it)
+            emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+            code.localSet(e)
+            code.localGet(e)
+            code.localGet(acc)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_compare_values", 2)
+            code.i64Const(0)
+            code.op(mode == .min || mode == .minOrNull
+                    ? WasmOpcode.i64LtS : WasmOpcode.i64GtS)
+            code.openIf()
+            code.localGet(e)
+            code.localSet(acc)
+            code.end()
+            code.br(0)
+            code.end()
+            code.end()
+            code.localGet(acc)
+            return
+        }
+        if mode == .single || mode == .singleOrNull {
+            code.localGet(it)
+            emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            if mode == .singleOrNull {
+                code.i64Const(L.nullSentinel)
+            } else {
+                emitLiteralString(&code, ctx: ctx, "Collection is empty.")
+                emitThrow(&code, ctx: ctx,
+                          ctorName: "__kk_no_such_element_exception_new_message")
+            }
+            code.op(WasmOpcode.return)
+            code.end()
+            code.localGet(it)
+            emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+            code.localSet(e)
+            code.localGet(it)
+            emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+            code.i64Truthy()
+            code.openIf()
+            if mode == .singleOrNull {
+                code.i64Const(L.nullSentinel)
+            } else {
+                emitLiteralString(
+                    &code, ctx: ctx, "Collection has more than one element."
+                )
+                emitThrow(&code, ctx: ctx,
+                          ctorName: "__kk_illegal_argument_exception_new_message")
+            }
+            code.op(WasmOpcode.return)
+            code.end()
+            code.localGet(e)
+            return
+        }
+        code.i64Const(0)
+        code.localSet(acc)
+        code.i64Const(0)
+        code.localSet(i)
+        let hasFlag = mode == .last || mode == .lastOrNull
+        code.openBlock()
+        code.openLoop()
+        code.localGet(it)
+        emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+        code.op(WasmOpcode.i64Eqz)
+        code.brIf(1)
+        code.localGet(it)
+        emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+        code.localSet(e)
+        switch mode {
+        case .count:
+            code.localGet(acc)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(acc)
+        case .sumInt:
+            code.localGet(acc)
+            code.localGet(e)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(acc)
+        case .sumFp:
+            emitLoadAt(&code, baseLocal: e, byteOffset: 16)
+            code.op(WasmOpcode.f64ReinterpretI64)
+            code.localGet(acc)
+            code.op(WasmOpcode.f64ReinterpretI64)
+            code.op(WasmOpcode.f64Add)
+            code.op(WasmOpcode.i64ReinterpretF64)
+            code.localSet(acc)
+        case .last, .lastOrNull:
+            code.localGet(e)
+            code.localSet(acc)
+            code.i64Const(1)
+            code.localSet(i)
+        case .elementAt, .elementAtOrNull:
+            code.localGet(i)
+            code.localGet(1)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.localGet(e)
+            code.op(WasmOpcode.return)
+            code.end()
+            code.localGet(i)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(i)
+        default:
+            break
+        }
+        code.br(0)
+        code.end()
+        code.end()
+        switch mode {
+        case .last, .lastOrNull:
+            if hasFlag {
+                code.localGet(i)
+                code.op(WasmOpcode.i64Eqz)
+                code.openIf()
+                if mode == .lastOrNull {
+                    code.i64Const(L.nullSentinel)
+                } else {
+                    emitLiteralString(&code, ctx: ctx, "Collection is empty.")
+                    emitThrow(
+                        &code, ctx: ctx,
+                        ctorName: "__kk_no_such_element_exception_new_message"
+                    )
+                }
+                code.op(WasmOpcode.return)
+                code.end()
+            }
+            code.localGet(acc)
+        case .elementAt, .elementAtOrNull:
+            if mode == .elementAtOrNull {
+                code.i64Const(L.nullSentinel)
+            } else {
+                emitLiteralString(
+                    &code, ctx: ctx,
+                    "Index out of bounds for collection iteration."
+                )
+                emitThrow(&code, ctx: ctx,
+                          ctorName: "__kk_index_out_of_bounds_exception_new_message")
+            }
+        default:
+            code.localGet(acc)
+        }
+    }
+
+    enum PrimArrayMode {
+        case sumInt, sumFp, sortedCopy, sortedCopyDesc
+    }
+
+    static func emitPrimArrayScanBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        mode: PrimArrayMode,
+        argumentCount: Int
+    ) {
+        let n = argumentCount, i = argumentCount + 1
+        let acc = argumentCount + 2, dst = argumentCount + 3
+        let obj = argumentCount + 4
+        emitLoadMetaBody(&code)
+        code.localSet(n)
+        if mode == .sortedCopy || mode == .sortedCopyDesc {
+            code.localGet(n)
+            emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+            code.localSet(dst)
+            code.i64Const(0)
+            code.localSet(i)
+            code.openBlock()
+            code.openLoop()
+            code.localGet(i)
+            code.localGet(n)
+            code.op(WasmOpcode.i64GeS)
+            code.brIf(1)
+            code.localGet(dst)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(i)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i32Const(8)
+            code.op(WasmOpcode.i32Mul)
+            code.op(WasmOpcode.i32Add)
+            code.localGet(0)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(i)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i32Const(8)
+            code.op(WasmOpcode.i32Mul)
+            code.op(WasmOpcode.i32Add)
+            code.i64Load(offset: 0)
+            code.i64Store(offset: 0)
+            code.localGet(i)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(i)
+            code.br(0)
+            code.end()
+            code.end()
+            code.localGet(dst)
+            code.i64Const(mode == .sortedCopyDesc ? 1 : 0)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_prim_array_sort", 2)
+            code.op(WasmOpcode.drop)
+            emitListBoxBody(
+                &code, ctx: ctx,
+                typeID: L.listTypeID, readOnly: true,
+                arrayLocal: dst, countLocal: n, objectLocal: obj
+            )
+            code.localGet(obj)
+            return
+        }
+        code.i64Const(0)
+        code.localSet(acc)
+        code.i64Const(0)
+        code.localSet(i)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(i)
+        code.localGet(n)
+        code.op(WasmOpcode.i64GeS)
+        code.brIf(1)
+        code.localGet(0)
+        code.op(WasmOpcode.i32WrapI64)
+        code.localGet(i)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(8)
+        code.op(WasmOpcode.i32Mul)
+        code.op(WasmOpcode.i32Add)
+        code.i64Load(offset: 0)
+        if mode == .sumFp {
+            code.op(WasmOpcode.f64ReinterpretI64)
+            code.localGet(acc)
+            code.op(WasmOpcode.f64ReinterpretI64)
+            code.op(WasmOpcode.f64Add)
+            code.op(WasmOpcode.i64ReinterpretF64)
+        } else {
+            code.localGet(acc)
+            code.op(WasmOpcode.i64Add)
+        }
+        code.localSet(acc)
+        code.localGet(i)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(i)
+        code.br(0)
+        code.end()
+        code.end()
+        code.localGet(acc)
+    }
+}

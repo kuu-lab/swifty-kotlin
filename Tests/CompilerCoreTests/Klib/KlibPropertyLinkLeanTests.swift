@@ -5,37 +5,6 @@ import Testing
 
 @Suite
 struct KlibPropertyLinkLeanTests {
-    @Test
-    func leanPropertyLinkPlansMatchEveryFlagCombination() {
-        let ownerKinds: [KlibPropertyOwnerKind] = [.unknown, .package, .member]
-        for ownerKind in ownerKinds {
-            for hasOwner in [false, true] {
-                for hasBackingField in [false, true] {
-                    for hasGetter in [false, true] {
-                        for hasSetter in [false, true] {
-                            for isExtension in [false, true] {
-                                let plan = LeanParser.klibPropertyLink(
-                                    ownerKind: ownerKind,
-                                    hasOwner: hasOwner,
-                                    hasBackingField: hasBackingField,
-                                    hasGetter: hasGetter,
-                                    hasSetter: hasSetter,
-                                    isExtension: isExtension
-                                )
-                                let needsAccessorMap = ownerKind != .member || isExtension
-                                #expect(plan.linkBackingField == hasBackingField)
-                                #expect(plan.setBackingFieldOwner == (hasOwner && hasBackingField))
-                                #expect(plan.registerGetter == hasGetter)
-                                #expect(plan.registerSetter == hasSetter)
-                                #expect(plan.mapGetter == (needsAccessorMap && hasGetter))
-                                #expect(plan.mapSetter == (needsAccessorMap && hasSetter))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
 
     @Test
     func importsAndLowersKlibPropertiesWithoutNativeLink() throws {

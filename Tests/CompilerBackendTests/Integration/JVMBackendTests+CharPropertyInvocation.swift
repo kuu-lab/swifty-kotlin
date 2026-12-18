@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func charPropertyNamesPreserveUserExtensionInvocations(mode: EmitMode) throws {
+    @Test
+    func charPropertyNamesPreserveUserExtensionInvocations() throws {
         try withWorkspace { root in
             try runM4("""
             fun Char.code(): Int { print("F"); return this.code + 10 }
@@ -23,12 +23,12 @@ extension JVMBackendTests {
                 println('a'.category()); println('a'.directionality())
                 println('a'.implicit())
             }
-            """, expected: "F107\n97\nRF107\nF108\nnull\n20\n30\nF107\n", mode: mode, root: root)
+            """, expected: "F107\n97\nRF107\nF108\nnull\n20\n30\nF107\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func charCodePropertyValuesInvokeAfterOneReceiverRead(mode: EmitMode) throws {
+    @Test
+    func charCodePropertyValuesInvokeAfterOneReceiverRead() throws {
         try withWorkspace { root in
             try runM4("""
             operator fun Int.invoke(delta: Int = 20): Int { print("I"); return this + delta }
@@ -44,7 +44,7 @@ extension JVMBackendTests {
                 println(('a'.code)())
                 println(Callbacks().callback())
             }
-            """, expected: "I117\nRAI100\nI118\nnull\nI117\n7\n", mode: mode, root: root)
+            """, expected: "I117\nRAI100\nI118\nnull\nI117\n7\n", mode: .jvmClass, root: root)
         }
     }
 

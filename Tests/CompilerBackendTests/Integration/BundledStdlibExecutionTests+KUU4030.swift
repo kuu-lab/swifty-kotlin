@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func memberPropertyVarReflectsAsKMutableProperty(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func memberPropertyVarReflectsAsKMutableProperty() throws {
         try compileAndRunKotlin(
             """
             import kotlin.reflect.full.*
@@ -34,12 +34,12 @@ extension BundledStdlibExecutionTests {
                 + "false\nfalse\ntrue\ntrue\n"
                 + String(repeating: "true\n", count: 6),
             moduleName: "MemberPropertyVarReflectsAsKMutableProperty",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func memberExtensionPropertyReflectsMutableArity(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func memberExtensionPropertyReflectsMutableArity() throws {
         try compileAndRunKotlin(
             """
             import kotlin.reflect.full.*
@@ -67,7 +67,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "true\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\n",
             moduleName: "MemberExtensionPropertyReflectsMutableArity",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

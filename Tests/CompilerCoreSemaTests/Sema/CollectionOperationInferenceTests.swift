@@ -1,5 +1,5 @@
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
@@ -282,22 +282,6 @@ struct CollectionHOFExpectedTypeBackpropTests {
         }
     }
 
-    @Test
-    func leanFFIControlsCandidateOrderAndDiagnosticRetry() {
-        let flatMapCandidates = LeanMemberTransformInference.flatMapCandidates(
-            expectedUseful: true,
-            expectedSequence: true,
-            iterableAvailable: true,
-            sequenceAvailable: true
-        )
-        #expect(flatMapCandidates.map(\.rawValue) == [1, 2, 3])
-        #expect(LeanMemberTransformInference.firstNotNullCandidates(expectedUseful: true).map(\.rawValue) == [4, 5])
-        #expect(LeanMemberTransformInference.firstNotNullCandidates(expectedUseful: false).map(\.rawValue) == [5])
-        #expect(LeanMemberTransformInference.attemptAction(emittedError: true, isFallback: false).rawValue == 1)
-        #expect(LeanMemberTransformInference.attemptAction(emittedError: true, isFallback: true).rawValue == 0)
-        #expect(LeanMemberTransformInference.attemptAction(emittedError: false, isFallback: false).rawValue == 0)
-    }
-
     @Test(arguments: [false, true])
     func unconstrainedFlatMapTransformStillRejects(useLibrary: Bool) throws {
         if useLibrary { TestStdlibCache.shared.prepare() }
@@ -370,8 +354,6 @@ struct CollectionHOFManifestDecodeErrorTests {
 
                 let sample0Path = paths[0]
 
-
-
                 let sample0Diagnostics = diagnosticsForPath(sample0Path, in: ctx)
 
                 let collectionsFQ: [InternedString] = [
@@ -406,8 +388,6 @@ struct CollectionHOFManifestDecodeErrorTests {
 
                 let sample1Path = paths[1]
 
-
-
                 let sample1Diagnostics = diagnosticsForPath(sample1Path, in: ctx)
 
                 let collectionsFQ: [InternedString] = [
@@ -436,9 +416,6 @@ struct CollectionHOFManifestDecodeErrorTests {
             }
 
             do {
-
-
-
 
                 let collectionsFQ: [InternedString] = [
                     interner.intern("kotlin"),

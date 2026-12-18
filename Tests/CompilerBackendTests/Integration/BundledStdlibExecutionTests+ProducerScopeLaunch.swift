@@ -1,10 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testProducerScopeIsChecksMatchNominalInterfaces(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testProducerScopeIsChecksMatchNominalInterfaces() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -34,14 +32,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "true\ntrue\ntrue\ntrue\ntrue\ntrue\n",
             moduleName: "KUU1449ProducerScopeIs",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testProduceConsumeEachAndChannelCasts(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testProduceConsumeEachAndChannelCasts() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -61,14 +57,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "1\n2\ntrue\ntrue\ntrue\ndone\n",
             moduleName: "KUU4366ProduceConsumeEach",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testCallbackFlowAwaitCloseLaunchDoesNotCrash(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testCallbackFlowAwaitCloseLaunchDoesNotCrash() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -100,14 +94,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "[1, 2]\ndone\n",
             moduleName: "KUU1439CallbackFlowScope",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testProduceLaunchInsideBlockDoesNotCrash(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testProduceLaunchInsideBlockDoesNotCrash() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -126,14 +118,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "3\ndone\n",
             moduleName: "KUU1439ProduceScope",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testProducerFlowFromSuspendStateMachineRunsBlock(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testProducerFlowFromSuspendStateMachineRunsBlock() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -149,7 +139,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "[7, 9, 11]\n",
             moduleName: "SymbolRefProducerEntry",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

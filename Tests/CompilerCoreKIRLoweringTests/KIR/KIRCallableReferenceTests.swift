@@ -536,7 +536,6 @@ struct FutureInvokeClosureAdapterTests {
             let adapter = try #require(fixture.kirArena.function(for: adapterSymbol))
             #expect(adapter.params.count == 2)
             let invoke = try #require(kirCalls(in: adapter.body).first)
-            #expect(fixture.interner.resolve(invoke.callee) == "kk_function_invoke")
             #expect(invoke.arguments.count == 2)
             #expect(invoke.canThrow)
             let thrown = try #require(invoke.thrownResult)

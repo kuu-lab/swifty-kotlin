@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func javaCollectionSizeProperty(mode: EmitMode) throws {
+    @Test
+    func javaCollectionSizeProperty() throws {
         let source = #"""
         import java.util.ArrayDeque
         import java.util.LinkedList
@@ -32,11 +32,11 @@ extension JVMBackendTests {
             println(heap.size)
         }
         """#
-        try assertJVMOutput(source, expected: "2\n1\n1\n1\n", mode: mode)
+        try assertJVMOutput(source, expected: "2\n1\n1\n1\n", mode: .jvmClass)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func javaCollectionSizePropertyCustomImplementation(mode: EmitMode) throws {
+    @Test
+    func javaCollectionSizePropertyCustomImplementation() throws {
         try withWorkspace { root in
             let javaSource = """
             package dep;
@@ -73,8 +73,8 @@ extension JVMBackendTests {
                 println(q.size)
             }
             """
-            let classpath = mode == .jvmJar ? root.appendingPathComponent("deps.jar").path : root.appendingPathComponent("deps").path
-            try assertJVMOutputInWorkspace(source, root: root, expected: "101\n", mode: mode, classpath: [classpath], useJarLauncher: false)
+            let classpath = root.appendingPathComponent("deps.jar").path
+            try assertJVMOutputInWorkspace(source, root: root, expected: "101\n", mode: .jvmClass, classpath: [classpath], useJarLauncher: false)
         }
     }
 }

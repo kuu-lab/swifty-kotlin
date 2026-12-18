@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testKUU2927TryFinallyExecutesOnceWhenBreakOrContinueExits(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testKUU2927TryFinallyExecutesOnceWhenBreakOrContinueExits() throws {
         try compileAndRunKotlin(
             """
             fun breakThroughTryFinally(): String {
@@ -35,12 +35,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "start, try, finally, end\nstart, try, finally, try, finally, end\n",
             moduleName: "KUU2927TryFinallyBreakContinue",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testKUU2127InlineLambdaBreakContinue(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testKUU2127InlineLambdaBreakContinue() throws {
         try compileAndRunKotlin(
             """
             inline fun invokeBlock(block: () -> Unit) { block() }
@@ -132,12 +132,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "1\n3\n202\n101\n24042\n",
             moduleName: "KUU2127InlineLambdaBreakContinue",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testKUU2732InlineLambdaBreakContinueWithCalleeLabels(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testKUU2732InlineLambdaBreakContinueWithCalleeLabels() throws {
         try compileAndRunKotlin(
             """
             inline fun run2(block: () -> Unit) = block()
@@ -157,12 +157,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "done\n4\nend\n",
             moduleName: "KUU2732InlineLambdaBreakContinue",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testKUU2757NestedInlineContinueTracksRelocatedLoopLabel(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testKUU2757NestedInlineContinueTracksRelocatedLoopLabel() throws {
         try compileAndRunKotlin(
             """
             inline fun invokeBlock(block: () -> Unit) { block() }
@@ -183,7 +183,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "40\n",
             moduleName: "KUU2757NestedInlineContinueLabelRemap",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

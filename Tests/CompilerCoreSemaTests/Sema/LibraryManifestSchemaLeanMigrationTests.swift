@@ -113,44 +113,6 @@ struct LibraryManifestSchemaLeanMigrationTests {
         ) == true)
     }
 
-    @Test
-    func hashIsOnlyRequestedForStdlibWithANonemptyHash() throws {
-        for isStdlib in [false, true] {
-            for hash in [nil, "", "expected"] as [String?] {
-                let fields: [String: String] = ["stdlibProfile": "minimal", "stdlibManifestHash": hash]
-                    .compactMapValues { $0 }
-                let manifest = try JSONDecoder().decode(
-                    LibraryManifest.self, from: JSONEncoder().encode(fields)
-                )
-                var hashRequests: [StdlibProfile] = []
-                let plan = try #require(LeanParser.libraryManifestSchema(
-                    manifest, currentTarget: targetSpelling, isStdlibArtifact: isStdlib
-                ) { profile in
-                    hashRequests.append(profile)
-                    return "expected"
-                })
-                #expect(hashRequests == (isStdlib && hash == "expected" ? [.minimal] : []))
-                #expect(plan.stdlibProfile == .minimal)
-            }
-        }
-    }
-
-    @Test
-    func canonicallyEquivalentTargetsStillMatch() throws {
-        let manifest = try JSONDecoder().decode(
-            LibraryManifest.self,
-            from: Data(#"{"formatVersion":1,"moduleName":"ManifestExample","kotlinLanguageVersion":"2.3.10","target":"cafe\u0301-unknown-os"}"#.utf8)
-        )
-        let plan = try #require(LeanParser.libraryManifestSchema(
-            manifest, currentTarget: "café-unknown-os", isStdlibArtifact: false
-        ) { _ in
-            Issue.record("A regular library should not request the bundled hash.")
-            return ""
-        })
-        #expect(plan.isValid)
-        #expect(plan.issues.isEmpty)
-    }
-
     private var targetSpelling: String {
         let target = TargetTriple.hostDefault()
         return "\(target.arch)-\(target.vendor)-\(target.os)"

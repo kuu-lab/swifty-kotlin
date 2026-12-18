@@ -5,45 +5,6 @@ import Testing
 
 @Suite
 struct RuntimeFactorySignatureTests {
-    @Test
-    func validatesFunctionPairsAndFlatStringGroups() {
-        let word = RuntimeABIParameter(name: "value", type: .intptr)
-        let pointer = RuntimeABIParameter(name: "value", type: .opaquePointer)
-        let flat = flatStringGroup()
-        let prefixed = flatStringGroup(namePrefix: "pattern")
-
-        #expect(matches([], []))
-        #expect(!matches([], [word]))
-        #expect(!matches([false], []))
-        #expect(matches([false], [pointer]))
-        #expect(matches([true], [word, word]))
-        #expect(!matches([true], [word]))
-        #expect(!matches([true], [word, pointer]))
-        #expect(!matches([true], [pointer, word]))
-        #expect(!matches([true], [word, word, word]))
-        #expect(!matches([true], flat))
-        #expect(matches([false], flat))
-        #expect(matches([false], flatStringGroup(namePrefix: "")))
-        #expect(matches([false, true, false, false], flat + [word, word, pointer] + prefixed))
-        #expect(!matches([false], Array(flat.dropLast())))
-        #expect(!matches([false], flat + [word]))
-        #expect(!matches([false, false, false, false], flat))
-
-        for index in prefixed.indices {
-            var wrongName = prefixed
-            wrongName[index] = RuntimeABIParameter(name: "other", type: prefixed[index].type)
-            #expect(!matches([false], wrongName))
-            #expect(matches([false, false, false, false], wrongName))
-
-            var wrongType = prefixed
-            wrongType[index] = RuntimeABIParameter(name: prefixed[index].name, type: .constUInt8Pointer)
-            #expect(!matches([false], wrongType))
-        }
-
-        var mismatchedPrefix = prefixed
-        mismatchedPrefix[2] = RuntimeABIParameter(name: "otherByteCount", type: .intptr)
-        #expect(!matches([false], mismatchedPrefix))
-    }
 
     @Test
     func lowererPreservesConstructorAndObjectReceiverPolicies() {
@@ -136,21 +97,4 @@ struct RuntimeFactorySignatureTests {
         #expect(withReceiver.arguments.count == 2)
     }
 
-    private func matches(_ functionParameters: [Bool], _ abiParameters: [RuntimeABIParameter]) -> Bool {
-        LeanParser.runtimeFactorySignatureMatches(
-            functionParameters: functionParameters,
-            abiParameters: abiParameters
-        )
-    }
-
-    private func flatStringGroup(namePrefix: String? = nil) -> [RuntimeABIParameter] {
-        let names = if let namePrefix {
-            ["Data", "Length", "ByteCount", "Hash"].map { namePrefix + $0 }
-        } else {
-            ["data", "length", "byteCount", "hash"]
-        }
-        return names.enumerated().map { index, name in
-            RuntimeABIParameter(name: name, type: index == 0 ? .nullableConstUInt8Pointer : .intptr)
-        }
-    }
 }

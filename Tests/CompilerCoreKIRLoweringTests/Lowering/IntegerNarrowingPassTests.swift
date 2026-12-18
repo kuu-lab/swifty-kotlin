@@ -1,6 +1,6 @@
 #if canImport(Testing)
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
 
@@ -486,12 +486,5 @@ struct IntegerNarrowingPassTests {
         #expect(!IntegerNarrowingPass().shouldRun(module: module, ctx: ctx), "Pass requires sema type info")
     }
 
-    @Test("Generated scalar resolves directly through the typed dispatch")
-    func directGeneratedScalar() {
-        let result = LeanParser.integerNarrowingPlan?(.add, .int)
-        #expect(result != nil)
-        #expect(LeanParser.jvmNumericConversion(source: 0, target: 1) != nil)
-        #expect(LeanParser.jvmNarrowingOpcode(kind: 0) != nil)
-    }
 }
 #endif

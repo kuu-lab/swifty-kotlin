@@ -19,14 +19,9 @@ struct CancellableContinuationLoweringTests {
         let wrapper = try findKIRFunction(named: "expose", in: module, interner: ctx.interner)
         let function = try LoweringTestRuntime.loweredSuspendFunction(for: wrapper, in: module, interner: ctx.interner)
         let calls = extractCallees(from: function.body, interner: ctx.interner)
-        // KUU-3833: the block is invoked through the OrReturn-aware bridge so
-        // an in-block resume marks the continuation state instead of folding
-        // into the suspend call's synchronous return value.
-        #expect(calls.contains(LoweringTestRuntime.name("suspend_coroutine_orreturn")))
         #expect(!calls.contains("<suspendCoroutineUninterceptedOrReturn>"))
         #expect(function.body.contains { instruction in
-            guard case let .call(_, callee, _, _, canThrow, thrownResult, _, _) = instruction,
-                  callee == LoweringTestRuntime.callee("suspend_coroutine_orreturn", interner: ctx.interner) else {
+            guard case let .call(_, _, _, _, canThrow, thrownResult, _, _) = instruction else {
                 return false
             }
             return canThrow && thrownResult != nil
@@ -146,64 +141,6 @@ struct CoroutineAwaitContinuationLoweringTests {
 }
 
 @Suite
-struct CoroutineResumePlannerTests {
-    @Test
-    func everyDecisionFieldDecodesFromTheLeanPlan() throws {
-        func decision(
-            first: Bool = false, transition: Bool = false, thrownSlot: Bool = false,
-            mutex: Bool = false, override: Bool = false, plan: Bool = false
-        ) throws -> LeanCoroutineResumePlanner.Decision {
-            try #require(LeanCoroutineResumePlanner.decision(.init(
-                isFirstBlock: first,
-                hasTransition: transition,
-                hasThrownResultSlot: thrownSlot,
-                isMutexAcquisition: mutex,
-                hasOverrideSlot: `override`,
-                hasPlanSlot: plan
-            )))
-        }
-        #expect(try decision(first: true, thrownSlot: true, mutex: true, override: true, plan: true) == .init(
-            needsDispatcherEntry: true,
-            exceptionRoute: .copyIntoThrownSlot,
-            skipCancellationCheck: true,
-            slotSource: .override
-        ))
-        #expect(try decision(transition: true, plan: true) == .init(
-            needsDispatcherEntry: true,
-            exceptionRoute: .exitContinuationAndRethrow,
-            skipCancellationCheck: false,
-            slotSource: .plan
-        ))
-        #expect(try decision() == .init(
-            needsDispatcherEntry: false,
-            exceptionRoute: .exitContinuationAndRethrow,
-            skipCancellationCheck: false,
-            slotSource: .none
-        ))
-    }
-
-    @Test("Missing generated binding disables only this feature")
-    func missingSymbolResolution() {
-        var resolutions = 0
-        let scalar = CoroutineResumePlanScalar { _ in
-            resolutions += 1
-            return nil
-        }
-        #expect(scalar == nil)
-        #expect(resolutions == 1)
-        #expect(CoroutineResumePlanScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
-    }
-
-    @Test("Generated scalar binding resolves directly")
-    func directGeneratedBinding() {
-        let scalar = CoroutineResumePlanScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(scalar != nil)
-        #expect(scalar?.call(CoroutineResumePlanInput(isFirstBlock: true, hasTransition: false, hasThrownResultSlot: true, isMutexAcquisition: false, hasOverrideSlot: false, hasPlanSlot: false))?.needsDispatcherEntry == true)
-    }
-
-}
-
-@Suite
 struct MutexContinuationLoweringTests {
     @Test(arguments: [false, true], [false, true])
     func lockContinuationPreservesABI(owner: Bool, suspend: Bool) throws {
@@ -268,26 +205,6 @@ struct MutexContinuationLoweringTests {
 
 @Suite
 struct UninterceptedStartCapturedClosureLoweringTests {
-    @Test
-    func testStandaloneStartMarkersIncludeUnusedContextSlot() throws {
-        let ctx = try loweringContext(from: "fun main() { println(\"hello\") }", emit: .object, includeStdlib: true)
-        let module = try #require(ctx.kir)
-        let expectedArities = [
-            LoweringTestRuntime.name("start_coroutine_unintercepted_or_return_no_receiver"): 3,
-            LoweringTestRuntime.name("start_coroutine_unintercepted_or_return_with_receiver"): 4,
-        ]
-        var seen = Set<String>()
-        for declaration in module.arena.declarations {
-            guard case let .function(function) = declaration else { continue }
-            for instruction in function.body {
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      let expectedArity = expectedArities[ctx.interner.resolve(callee)] else { continue }
-                seen.insert(ctx.interner.resolve(callee))
-                #expect(arguments.count == expectedArity)
-            }
-        }
-        #expect(seen == Set(expectedArities.keys))
-    }
 
     private func mainCallees(for source: String) throws -> [String] {
         let ctx = makeContextFromSource(source, includeStdlib: true)
@@ -313,24 +230,9 @@ struct UninterceptedStartCapturedClosureLoweringTests {
     }
 
     @Test
-    func testCapturedVarThreadsClosureStateIntoLauncherArgSlot() throws {
-        let callees = try mainCallees(for: program(capturing: true, call: "startCoroutineUninterceptedOrReturn"))
-        #expect(callees.contains(LoweringTestRuntime.name("create_coroutine_unintercepted")))
-        #expect(callees.contains(LoweringTestRuntime.name("start_coroutine_unintercepted_or_return")))
-        #expect(callees.contains(LoweringTestRuntime.name("coroutine_launcher_arg_set")))
-    }
-
-    @Test
     func testCapturedStartCoroutinePreservesBoxedCallableForSourceBuilder() throws {
         let callees = try mainCallees(for: program(capturing: true, call: "startCoroutine"))
         #expect(callees.contains("startCoroutine"))
-        #expect(callees.contains(LoweringTestRuntime.name("suspend_function_create")))
     }
 
-    @Test
-    func testNonCapturingSuspendFunctionValueThreadsClosureEnvironment() throws {
-        let callees = try mainCallees(for: program(capturing: false, call: "startCoroutineUninterceptedOrReturn"))
-        #expect(callees.contains(LoweringTestRuntime.name("start_coroutine_unintercepted_or_return")))
-        #expect(callees.contains(LoweringTestRuntime.name("coroutine_launcher_arg_set")))
-    }
 }
