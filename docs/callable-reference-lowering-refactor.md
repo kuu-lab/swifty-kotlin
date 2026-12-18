@@ -282,7 +282,57 @@ Sema の Golden は Sema の出力しか見ないので、KIR を変えないリ
 
 ### Step 0 の計測結果（PR1a がここに書き込む）
 
-_未計測_
+計測日：2026-12-19（base は `e321892e83`）。
+
+**KIR ダンプに式 ID が出るか**：出る。`--emit kir` の出力は `const r676=symbolRef(s-2000768)`、`call kk_lambda_4 symbol=_ args=[r1657] ret=r1658` のように、式 ID（`rN`）とシンボル ID（`sN`、`#-6000000N`）をそのまま書く。そのため、arena に式を足す順番やシンボルを確保する順番が変われば、raw の `cmp` で差として出る。§3 の「式 ID を確保する順番」は、KIR を完全一致させるための条件そのものである。
+
+**計測の方法**：§6 の手順どおり、各分岐の入口に `CRL-BRANCH <name> hof=<needsHOFWrapper> caps=<captureArguments.count>` を stderr に書く一時パッチを当ててビルドし、パッチは `git checkout` で戻した（コミットしていない）。`--stdlib-library` に base で解決した `.kklib` を渡したので、数えたのは利用者コードの callable reference だけで、stdlib の分は入っていない。A2〜A4、D、SAM の `hof` は `isCollectionHOFLambdaExpr` の値。
+
+**コーパス**：§5.2 の 116 本（`C` 列）と、scratch に足した 6 本（`S` 列）。116 本のうち 15 本はコンパイルが通らない（複数ファイル前提の `CallByOmittedVararg/*/consumer.kt` 9 本、`JVMOwnStdlib(Interop)` の SEMA-UNRESOLVED 4 本、compile_fail 1 本、`localFunctionEnvironmentContracts` の BuildKIR クラッシュ 1 本）。base でも new でも同じ終了コードになる。scratch に足したのは次の 6 本。
+- `h2_ctor_variants.kt`：通常、vararg、inner（bound／unbound／`o::In`）のコンストラクタ参照
+- `h4_forward_variants.kt`：inline、top-level の String、関数値の String、vararg、context receiver＋明示 receiver
+- `h3_h5_h7_variants.kt`：暗黙 receiver の `::member`、vararg（top-level／bound）
+- `hof_compareby_variants.kt`：`compareBy`／`sortedBy`／`maxByOrNull` に渡す `::f`、`obj::m`、`::W`
+- `hof_deferred_ctor_variants.kt`：`firstNotNullOf(OrNull)`／`takeLastWhile`／`Regex.replace` に渡すコンストラクタ参照と bound 参照（HOF の位置）
+- `misc_zero_branch_variants.kt`：`::FunInterface`、`Any::toString`、デフォルト引数つき関数を HOF に渡すもの、interface の中の `::member`
+
+ヒットした数（ファイル数／回数）。`hof=true` と `caps>0` の行は、どちらかが 1 回でもヒットしたものだけを載せる。
+
+| 分岐 | hof | caps | C ファイル | C 回数 | S ファイル | S 回数 |
+|---|---|---|---|---|---|---|
+| A1 funInterface ctor | false | 0 | 0 | 0 | 1 | 1 |
+| A2 単項演算子 | false | 0 | 2 | 4 | 0 | 0 |
+| A3 二項演算子 | false | 0 | 3 | 26 | 0 | 0 |
+| A4 anyToString | — | — | 0 | 0 | 0 | 0 |
+| D KProperty | false | 0 | 21 | 39 | 0 | 0 |
+| D KProperty | false | >0 | 2 | 2 | 0 | 0 |
+| SAM | false | 0 | 6 | 15 | 0 | 0 |
+| SAM | false | >0 | 4 | 5 | 0 | 0 |
+| H1 adapter | false | 0 | 21 | 78 | 0 | 0 |
+| H1 adapter | false | >0 | 8 | 27 | 0 | 0 |
+| H1 adapter | true | 0 | 0 | 0 | 1 | 1 |
+| H2 コンストラクタ | false | 0 | 4 | 4 | 2 | 5 |
+| H2 コンストラクタ | false | >0 | 0 | 0 | 1 | 3 |
+| H2 コンストラクタ | true | 0 | 0 | 0 | 1 | 2 |
+| H2 コンストラクタ | true | >0 | 0 | 0 | 1 | 1 |
+| H3 仮想ディスパッチ | — | — | 0 | 0 | 0 | 0 |
+| H4 転送 | false | 0 | 22 | 47 | 3 | 4 |
+| H4 転送 | false | >0 | 1 | 1 | 0 | 0 |
+| H4 転送 | true | 0 | 1 | 2 | 1 | 2 |
+| H4 転送 | true | >0 | 0 | 0 | 2 | 4 |
+| H5 vararg | false | 0 | 6 | 15 | 1 | 1 |
+| H5 vararg | false | >0 | 0 | 0 | 1 | 1 |
+| H6 直接 | false | 0 | 39 | 95 | 3 | 6 |
+| H6 直接 | false | >0 | 23 | 78 | 4 | 10 |
+| H7 fallback | — | — | 0 | 0 | 0 | 0 |
+
+H4 に入った理由の内訳（C と S の合計、回数）：関数値の String-return だけ 43、top-level の String-return（関数値の String-return も同時に成り立つ）1、inline 8、HOF 8。H2 の内訳：通常 8、inner かつ bound 3、inner かつ unbound 1、HOF（通常 2、inner かつ bound 1）3。
+
+読み取れること
+- **HOF の位置にある callable reference は少ない。** 既存の 116 本では H4 の 2 回（`kuu_1209_compareby_data_class.kt`）だけだった。`map`／`filter` などは Kotlin ソースの stdlib に移ったため、`isCollectionHOFLambdaExpr` が付くのは `compareBy`／`sortedBy` 系、`firstNotNullOf(OrNull)`、`takeLastWhile`、`Regex.replace`、`usePinned` などに限られる。HOF×キャプチャ非空（§7 B1 の経路）は、scratch の `compareBy<P>(keyer::key)` と `firstNotNullOfOrNull(k::pick)`、`firstNotNullOfOrNull(o::In)` で初めて通った。
+- **H3 は一度も通らなかった。** 暗黙 receiver の `::member` は、先に E の `virtualFunctionReferenceThunk` が呼び出し先を thunk に置き換えるので H6 に進む。H3 に入るには、thunk が作られず、かつ `resolveVirtualDispatch` が値を返す必要がある。PR1b で H3 を移すときは、通るケースを先に見つけるか、到達しないことを確かめる。
+- **H7 と A4 も一度も通らなかった。** `Any::toString` は A4 ではなく H4（関数値の String-return）に進んだ。
+- `reifiedThunk` があり、かつ HOF の位置にある組み合わせ（§7 B3）は見つからなかった（H6 の `reified=true` 34 回はすべて `collHOF=false`）。
 
 ## 9. Sema 側（`ExprTypeChecker+CallableRefInference.swift`、3,083 行）の分解案（概略）
 
