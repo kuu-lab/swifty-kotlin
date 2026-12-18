@@ -46,7 +46,8 @@ extension BundledStdlibExecutionTests {
             """,
         ]
 
-        for optLevel in [OptimizationLevel.O0, .O2] {
+        do {
+            let optLevel = TestOptimization.defaultLevel
             try compileAndRunKotlinSources(
                 sources,
                 expectedOutput: "OK\nOK\nOK\nOK\n",

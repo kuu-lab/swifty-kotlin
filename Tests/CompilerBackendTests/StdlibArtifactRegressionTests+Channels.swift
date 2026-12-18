@@ -23,8 +23,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [true, false], [0, 2])
-    func testChannelReceivePreservesElementType(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [true, false])
+    func testChannelReceivePreservesElementType(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

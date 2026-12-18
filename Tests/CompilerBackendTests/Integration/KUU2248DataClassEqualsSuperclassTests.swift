@@ -4,11 +4,11 @@ import Testing
 
 @Suite(.serialized)
 struct KUU2248DataClassEqualsSuperclassTests {
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [false, true])
     func synthesizedEqualsIgnoresExplicitSuperclassEquals(
-        useArtifact: Bool,
-        optimization: Int
+        useArtifact: Bool
     ) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         if useArtifact { TestStdlibCache.shared.prepare() }
 
         try compileAndRunKotlin(

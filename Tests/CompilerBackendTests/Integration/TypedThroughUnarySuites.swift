@@ -4,8 +4,9 @@ import Testing
 
 @Suite(.serialized)
 struct TypedEmptyArrayCallByTests {
-    @Test(arguments: ["source", "stdlib", "library"], [0, 2])
-    func emptyArrayComponentsMatchJVM(mode: String, optimization: Int) throws {
+    @Test(arguments: ["source", "stdlib", "library"])
+    func emptyArrayComponentsMatchJVM(mode: String) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()

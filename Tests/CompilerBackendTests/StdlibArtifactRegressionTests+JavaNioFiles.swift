@@ -103,7 +103,8 @@ extension StdlibArtifactRegressionTests {
         let expected = "hello\nhello\ntrue\ntrue\nfalse\nsegments\n0\n0,127,-128,-1\n0\n16385\n-1\n0\n0\nparts/input.txt\ntrue\n/\n0\nmissing: IOException\nmissing: Exception\n"
         let artifactPath = try Self.buildStdlibArtifact()
         for (surface, library) in [("Source", nil as String?), ("Library", artifactPath)] {
-            for optimization in [OptimizationLevel.O0, .O2] {
+            do {
+                let optimization = TestOptimization.defaultLevel
                 let output = directory.appendingPathComponent("nio-\(surface)-\(optimization)").path
                 let context = try runCodegenPipeline(
                     inputPath: input.path,

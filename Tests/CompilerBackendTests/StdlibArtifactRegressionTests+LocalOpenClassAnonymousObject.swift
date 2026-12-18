@@ -6,8 +6,9 @@ import Testing
 import TestStdlibCache
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testAnonymousObjectCanInheritOpenLocalClass(useArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func testAnonymousObjectCanInheritOpenLocalClass(useArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let artifactPath: String?
         if useArtifact {

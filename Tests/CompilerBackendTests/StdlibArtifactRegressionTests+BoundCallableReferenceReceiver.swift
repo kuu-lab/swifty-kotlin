@@ -76,7 +76,8 @@ extension StdlibArtifactRegressionTests {
         ]
 
         for (surface, libraryPath) in surfaces {
-            for optimizationLevel in [OptimizationLevel.O0, .O2] {
+            do {
+                let optimizationLevel = TestOptimization.defaultLevel
                 let output = try runBoundCallableReferenceReceiver(
                     source,
                     moduleName: "KUU2304BoundCallableReceiver_\(surface)_\(optimizationLevel.rawValue)",

@@ -761,4 +761,180 @@ struct LLVMOptimizationRegressionTests {
         }
     }
 }
+// Opt-in LLVM witnesses share the same fixtures as their ordinary feature
+// tests while always compiling them with O2, regardless of the default.
+extension LLVMOptimizationRegressionTests {
+    @Test
+    func optimizedPrimitivePrintln() throws {
+        try ConsolePrintPrimitiveLoweringTests().checkTestPrimitivePrintlnOutput(optimization: "O2")
+    }
+
+    @Test
+    func optimizedEnumEntriesInitializeBeforeCompanion() throws {
+        try EnumLazyInitGuardExecutionTests().checkEntriesInitializeBeforeCompanion(optimization: 2)
+    }
+
+    @Test
+    func optimizedForwardEnumInitializesCompanion() throws {
+        try EnumLazyInitGuardExecutionTests().checkSourceForwardStorageFreeEnumStillInitializesCompanion(optimization: 2)
+    }
+
+    @Test
+    func optimizedCompanionsInitializeInInheritanceOrder() throws {
+        try SupertypeCompanionInitExecutionTests().checkInitializesCompanionsInInheritanceOrderOnce(optimized: true)
+    }
+
+    @Test
+    func optimizedGCFrameRootSlotsAreContiguous() throws {
+        try GCShadowFrameCodegenTests().checkRootFrameSlotsAreContiguousInParameterThenExpressionOrder(optimization: 2)
+    }
+
+    @Test(arguments: [false, true])
+    func optimizedGCInitializesReferenceParametersBeforeFrameRegistration(withoutTypeInformation: Bool) throws {
+        try GCShadowFrameCodegenTests().checkReferenceParametersAreInitializedBeforeFrameRegistration(withoutTypeInformation: withoutTypeInformation, optimization: 2)
+    }
+
+    @Test
+    func optimizedGCRootsRawStringCallbackBeforeConversion() throws {
+        try GCShadowFrameCodegenTests().checkRawStringCallbackParameterIsRootedBeforeConversion(optimization: 2)
+    }
+
+    @Test
+    func optimizedGCRootsWeakReadResult() throws {
+        try GCShadowFrameCodegenTests().checkWeakReadPublishesItsResultIntoPreciseRoot(optimization: 2)
+    }
+
+    @Test
+    func optimizedGCStoresGlobalRoots() throws {
+        try GCShadowFrameCodegenTests().checkStoresStaticAndThreadLocalGlobalsAsRoots(optimization: 2)
+    }
+
+    @Test
+    func optimizedGCKeepsBalancedReturnPaths() throws {
+        try GCShadowFrameCodegenTests().checkEmitsRootsAndBalancedReturnPaths(optimization: 2)
+    }
+
+    @Test
+    func optimizedGCKeepsSafepointsAndClearsDeadRoots() throws {
+        try GCShadowFrameCodegenTests().checkEmitsMutatorSafepointsAndClearsDeadTemporaryRoots(optimization: 2)
+    }
+
+    @Test
+    func optimizedFutureUsesCallbackRuntimeABI() throws {
+        try FutureInvokeCallbackABITests().checkCallbacksUseRuntimeABI(optimization: 2)
+    }
+
+    @Test
+    func optimizedKlibUnwindsAndRunsFinally() throws {
+        try KlibTryCatchFinallyExecutionTests().checkExecutesSerializedTryCatchFinally(optimization: 2)
+    }
+
+    @Test
+    func optimizedInlineNonLocalReturnUnpinsThroughLibrary() throws {
+        try CodegenBackendUsePinnedNonLocalReturnTests().checkReturnsAndCleanupAcrossCompilationRoutes(route: "producer", optimization: 2)
+    }
+
+    @Test
+    func optimizedArtifactPreservesFrozenCollectionAliases() throws {
+        try CodegenBackendFrozenListAliasTests().checkFrozenAliases(useArtifact: true, level: .O2)
+    }
+
+    @Test
+    func branchAndThrowMergesVerifyAndRunAtO0AndO2() throws {
+        let source = """
+        fun risky(value: Int): Int {
+            if (value < 0) throw IllegalArgumentException("negative")
+            return value + 10
+        }
+
+        fun choose(flag: Boolean, value: Int): Int {
+            var result = -1
+            try {
+                if (flag) {
+                    result = risky(value)
+                } else {
+                    result = risky(value + 1)
+                }
+            } catch (error: IllegalArgumentException) {
+                result = if (flag) 17 else 29
+            }
+            return result + 1
+        }
+
+        fun main() {
+            println(choose(true, 5))
+            println(choose(false, -2))
+            println(choose(false, -1))
+        }
+        """
+
+        try withTemporaryFile(contents: source) { path in
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString + ".ll").path
+            defer { try? FileManager.default.removeItem(atPath: output) }
+            let context = try runCodegenPipeline(
+                inputPath: path,
+                moduleName: "NativeAssignmentTargetIR",
+                emit: .llvmIR,
+                outputPath: output,
+                optLevel: .O2
+            )
+            let irPath = try #require(context.generatedLLVMIRPath)
+            let ir = try String(contentsOfFile: irPath, encoding: .utf8)
+            #expect(!ir.isEmpty)
+            #expect(ir.contains("define "))
+        }
+
+        for optLevel in [OptimizationLevel.O0, .O2] {
+            try assertKotlinOutput(
+                source,
+                moduleName: "NativeAssignmentTargetExecution",
+                expected: "16\n30\n11\n",
+                optLevel: optLevel
+            )
+        }
+    }
+
+    @Test
+    func optimizedTailCallPreservesCapturedVarargAndLambdaBindings() throws {
+        try TailrecVarargSpreadLambdaTests().checkTailrecVarargSpreadRebindsFunctionParameter(
+            allowDefaultStdlibLibrary: true, optLevel: .O2
+        )
+    }
+
+    @Test
+    func optimizedLongExpressionPreservesOverflowArithmetic() throws {
+        try KUU2240OverflowLongExpressionTests().checkFreshStdlibArtifactO2()
+    }
+
+    @Test
+    func optimizedAdjacentPrefixNotRetainsEvaluation() throws {
+        try KUU2337AdjacentPrefixNotTests().checkFreshStdlibArtifactO2()
+    }
+
+    @Test
+    func optimizedImportedStringCallableReferencePreservesABI() throws {
+        try TopLevelStringCallableReferenceExecutionTests().checkReducedReproMatchesKotlinWithFreshStdlibArtifactO2()
+    }
+
+    @Test
+    func optimizedOverloadedStringCallableReferencePreservesABI() throws {
+        try TopLevelStringCallableReferenceExecutionTests().checkOverloadedOriginalMatchesKotlinWithFreshStdlibArtifactO2()
+    }
+
+    @Test
+    func optimizedWorkerFutureConsumePreservesCallbackRuntimeABI() throws {
+        try BundledStdlibExecutionTests().checkTestFutureConsumeSourceStdlibO2()
+    }
+
+    @Test
+    func optimizedValueClassRetainsBoxedReceiverToStringABI() throws {
+        try KUU3902BoxedValueClassToStringTests().checkOptimizedValueClassToStringUnwrapsBoxedReceiverWithStdlibArtifact()
+    }
+
+    @Test
+    func optimizedSecondaryConstructorPreservesKklibBackingField() throws {
+        try CodegenBackendSecondaryConstructorBackingFieldTests().checkTestSecondaryConstructorBackingFieldInKklibO2()
+    }
+}
 #endif

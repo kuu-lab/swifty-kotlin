@@ -70,8 +70,9 @@ struct IOFileFamilyExecutionTests {
                                     stdlib: stdlib, producer: producer, lane: lane, timeout: timeout)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func systemFileSystemValueDispatch(library: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func systemFileSystemValueDispatch(library: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let stdlib = library ? try artifact() : nil
         defer { stdlib?.expectUnchanged() }
         let sourceManifest = BundledStdlib.manifestHash()
@@ -108,8 +109,9 @@ struct IOFileFamilyExecutionTests {
         #expect(try io1761ArtifactHashes(root.resolvingSymlinksInPath()) == hashes)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func supplementalAPIAndLifecycleContracts(library: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func supplementalAPIAndLifecycleContracts(library: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let stdlib = library ? try artifact() : nil
         defer { stdlib?.expectUnchanged() }
         let sourceManifest = BundledStdlib.manifestHash()
@@ -166,8 +168,9 @@ struct IOFileFamilyExecutionTests {
                                 lane: "supplement33-" + (library ? "library" : "source") + "-O\(optimization)")
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func closedRawFilesFollowTheCommonSafetyContract(library: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func closedRawFilesFollowTheCommonSafetyContract(library: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let stdlib = library ? try artifact() : nil
         defer { stdlib?.expectUnchanged() }
         let sourceManifest = BundledStdlib.manifestHash()
@@ -190,8 +193,9 @@ struct IOFileFamilyExecutionTests {
                                 lane: "closed-common5-" + (library ? "library" : "source") + "-O\(optimization)", timeout: 10)
     }
 
-    @Test(arguments: [0, 2])
-    func defaultsVarargsAndFileSystemValueCrossProducerConsumer(optimization: Int) throws {
+    @Test
+    func defaultsVarargsAndFileSystemValueCrossProducerConsumer() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let stdlib = try artifact()
         defer { stdlib.expectUnchanged() }
         let sourceManifest = BundledStdlib.manifestHash()

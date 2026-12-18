@@ -6,13 +6,14 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
     @Test
-    func testJavaUtilArraysThroughSourceAndFreshArtifactAtO0AndO2() throws {
+    func testJavaUtilArraysThroughSourceAndFreshArtifact() throws {
         let source = try diffCaseSource("java_util_arrays.kt", file: #filePath)
         let expected = try diffCaseSource("java_util_arrays.expected", file: #filePath)
         let artifactPath = try Self.buildStdlibArtifact()
 
         for libraryPath in [nil, artifactPath] {
-            for optLevel in [OptimizationLevel.O0, .O2] {
+            do {
+                let optLevel = TestOptimization.defaultLevel
                 let output = try runJavaUtilArraysConsumer(
                     source,
                     moduleName: "KUU3055Arrays_\(libraryPath == nil ? "Source" : "Artifact")_\(optLevel)",

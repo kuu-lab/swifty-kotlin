@@ -7,8 +7,9 @@ import Testing
 
 @Suite
 struct NativePlatformFallbackCodegenTests {
-    @Test(arguments: [0, 2])
-    func emptyNoStdlibProgramEmitsValidLLVMAndObject(optimization: Int) throws {
+    @Test
+    func emptyNoStdlibProgramEmitsValidLLVMAndObject() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try withTemporaryFile(contents: "fun main() {}\n") { path in
             for emit in [EmitMode.llvmIR, .object] {
                 let outputPath = FileManager.default.temporaryDirectory
@@ -46,8 +47,9 @@ struct NativePlatformFallbackCodegenTests {
         }
     }
 
-    @Test(arguments: [0, 2], ["none", "source", "artifact"])
-    func platformPropertiesExecuteWithEachStdlibMode(optimization: Int, mode: String) throws {
+    @Test(arguments: ["none", "source", "artifact"])
+    func platformPropertiesExecuteWithEachStdlibMode(mode: String) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let headers = """
         @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
 

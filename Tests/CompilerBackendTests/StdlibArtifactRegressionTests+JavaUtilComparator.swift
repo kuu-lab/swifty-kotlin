@@ -38,7 +38,8 @@ extension StdlibArtifactRegressionTests {
         defer { try? FileManager.default.removeItem(atPath: artifactPath) }
 
         for (surface, libraryPath) in [("bundled source", nil), ("fresh .kklib", artifactPath)] {
-            for level in [OptimizationLevel.O0, .O2] {
+            do {
+                let level = TestOptimization.defaultLevel
                 let contents = libraryPath == nil ? [comparatorDeclaration, source] : [source]
                 try withTemporaryFiles(contents: contents) { inputs in
                     let context = makeComparatorCompilationContext(
@@ -142,7 +143,8 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
 
         for (surface, libraryPath) in [("source", nil), ("fresh .kklib", artifactPath)] {
-            for optimizationLevel in [OptimizationLevel.O0, .O2] {
+            do {
+                let optimizationLevel = TestOptimization.defaultLevel
                 let output = try runJavaUtilComparatorConsumer(
                     source,
                     moduleName: "KUU2225Comparator_\(surface)_\(optimizationLevel.rawValue)",

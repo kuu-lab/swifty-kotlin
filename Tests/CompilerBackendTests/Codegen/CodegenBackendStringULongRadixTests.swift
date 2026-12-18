@@ -2,8 +2,9 @@
 import Testing
 
 struct CodegenBackendStringULongRadixTests {
-    @Test(arguments: [0, 2])
-    func unsignedLongRadixParsingBoundaries(optimizationLevel: Int) throws {
+    @Test
+    func unsignedLongRadixParsingBoundaries() throws {
+        let optimizationLevel = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimizationLevel))
         try assertKotlinOutput(
             """

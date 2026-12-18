@@ -59,8 +59,9 @@ struct KUU2924CallerContinuationTests {
 
 @Suite(.serialized)
 struct KUU3179NestedInitLambdaCaptureTests {
-    @Test(arguments: [0, 2])
-    func nestedObjectInitBlockForwardsEnclosingCaptures(optimization: Int) throws {
+    @Test
+    func nestedObjectInitBlockForwardsEnclosingCaptures() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             diffCaseSource("kuu_3179_nested_init_run_object_init_lambda_capture.kt", file: #filePath),

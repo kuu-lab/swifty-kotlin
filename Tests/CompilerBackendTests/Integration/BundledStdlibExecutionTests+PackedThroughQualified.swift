@@ -46,8 +46,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func primitiveCallbackCheckcastUnboxesArguments(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func primitiveCallbackCheckcastUnboxesArguments(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("primitive_callback_after_cast.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -61,8 +62,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func primitiveStreamsAreSingleUse(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func primitiveStreamsAreSingleUse(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("primitive_long_double_stream_single_use.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -97,11 +99,11 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false], [0, 2])
+    @Test(arguments: [true, false])
     func qualifiedPrimitiveCallableReference(
-        allowDefaultStdlibLibrary: Bool,
-        optimizationLevel: Int
+        allowDefaultStdlibLibrary: Bool
     ) throws {
+        let optimizationLevel = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             try diffCaseSource("qualified_primitive_callable_reference.kt", file: #filePath),
             expectedOutput: "OK\nor\n6\nfalse\n6\n",

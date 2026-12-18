@@ -152,8 +152,9 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func testSuspendUnitResultIsBoxedAfterResume(optimization: Int) throws {
+    @Test
+    func testSuspendUnitResultIsBoxedAfterResume() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             try diffCaseSource("kuu_3330_suspend_unit_after_resume.kt", file: #filePath),
@@ -595,8 +596,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func testCompletionHandlerTypealiasThroughPrecompiledStdlibArtifact(optimization: Int) throws {
+    @Test
+    func testCompletionHandlerTypealiasThroughPrecompiledStdlibArtifact() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             try diffCaseSource("kuu_3973_completion_handler.kt", file: #filePath),

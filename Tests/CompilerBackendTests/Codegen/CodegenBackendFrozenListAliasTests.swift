@@ -53,8 +53,12 @@ struct CodegenBackendFrozenListAliasTests {
         ("MutableList<String>", "root.subList(0, 0)", "target.clear()"),
     ]
 
-    @Test(arguments: [0, 1, 2])
-    func frozenAliasesThrow(mode: Int) throws {
+    @Test(arguments: [false, true])
+    func frozenAliasesThrow(useArtifact: Bool) throws {
+        try checkFrozenAliases(useArtifact: useArtifact, level: TestOptimization.defaultLevel)
+    }
+
+    func checkFrozenAliases(useArtifact: Bool, level: OptimizationLevel) throws {
         var functions: [String] = []
         for (index, mutation) in Self.mutations.enumerated() {
             let (type, target, action) = mutation
@@ -95,8 +99,8 @@ struct CodegenBackendFrozenListAliasTests {
             source,
             moduleName: "FrozenListAliases",
             expected: expected,
-            optLevel: mode == 2 ? .O2 : .O0,
-            allowDefaultStdlibLibrary: mode != 0,
+            optLevel: level,
+            allowDefaultStdlibLibrary: useArtifact,
             requireNoDiagnosticErrors: true
         )
     }

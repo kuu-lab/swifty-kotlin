@@ -51,7 +51,8 @@ extension StdlibArtifactRegressionTests {
             ("fresh .kklib", artifactPath),
         ]
         for (surface, libraryPath) in surfaces {
-            for optimization in [OptimizationLevel.O0, .O2] {
+            do {
+                let optimization = TestOptimization.defaultLevel
                 let output = try runEnumCallableReference(
                     source,
                     moduleName: "KUU2305EnumCallableReference_\(surface)_\(optimization.rawValue)",

@@ -4,11 +4,11 @@ import Testing
 import TestStdlibCache
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [true, false], [0, 2])
+    @Test(arguments: [true, false])
     func testBoundInnerConstructorReferenceThroughSourceAndFreshArtifact(
-        fromSource: Bool,
-        optimization: Int
+        fromSource: Bool
     ) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -70,11 +70,11 @@ extension StdlibArtifactRegressionTests {
         #expect(result.stdout == "outer:one\nouter:two\n1\nOK\nOK\n")
     }
 
-    @Test(arguments: [true, false], [0, 2])
+    @Test(arguments: [true, false])
     func testUnboundInnerConstructorReferenceThroughDefaultAndFreshArtifact(
-        useDefaultStdlibLibrary: Bool,
-        optimization: Int
+        useDefaultStdlibLibrary: Bool
     ) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         TestStdlibCache.shared.prepare()
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)

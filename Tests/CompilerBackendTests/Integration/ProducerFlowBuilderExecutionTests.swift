@@ -14,8 +14,9 @@ struct ProducerFlowBuilderExecutionTests {
             "Tests/SharedFixtures/Kotlin/kotlinx_coroutines_flow_builder_inference.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func inferredFlowTypesExecuteLikePublishedCoroutines(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func inferredFlowTypesExecuteLikePublishedCoroutines(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try withDirectory { directory in
             let input = directory.appendingPathComponent("flow.kt").path
             let output = directory.appendingPathComponent("flow").path
@@ -29,8 +30,9 @@ struct ProducerFlowBuilderExecutionTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func separateLibraryPreservesInferredTypesAndCapturedBuilder(optimization: Int) throws {
+    @Test
+    func separateLibraryPreservesInferredTypesAndCapturedBuilder() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try withDirectory { directory in
             let stdlib = try testStdlibArtifactPath()
             let level = try #require(OptimizationLevel(rawValue: optimization))
@@ -68,8 +70,9 @@ struct ProducerFlowBuilderExecutionTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func userOverloadInCoroutinesPackageRunsWithRegularABI(fromLibrary: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func userOverloadInCoroutinesPackageRunsWithRegularABI(fromLibrary: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try withDirectory { directory in
             let stdlib = try testStdlibArtifactPath()
             let level = try #require(OptimizationLevel(rawValue: optimization))

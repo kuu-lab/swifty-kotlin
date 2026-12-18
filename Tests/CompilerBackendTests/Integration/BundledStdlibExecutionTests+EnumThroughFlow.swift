@@ -38,8 +38,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func flowBufferResolvesDefaultsAndValidation(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func flowBufferResolvesDefaultsAndValidation(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("flow_buffer_capacity_validation.kt", file: #filePath)
         try compileAndRunKotlin(
             source,

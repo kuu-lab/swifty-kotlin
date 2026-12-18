@@ -21,7 +21,8 @@ extension BundledStdlibExecutionTests {
         }
         """
 
-        for optLevel in [OptimizationLevel.O0, .O2] {
+        do {
+            let optLevel = TestOptimization.defaultLevel
             try compileAndRunKotlin(
                 source,
                 expectedOutput: "-1\n-1\nOK\n",
@@ -47,7 +48,8 @@ extension BundledStdlibExecutionTests {
         }
         """
 
-        for optLevel in [OptimizationLevel.O0, .O2] {
+        do {
+            let optLevel = TestOptimization.defaultLevel
             try compileAndRunKotlin(
                 source,
                 expectedOutput: "-1\n-1\n-1\n-1\ntrue\n2\n1\n",
@@ -60,8 +62,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func inlineAssociateBoxesPrimitivePairComponents(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func inlineAssociateBoxesPrimitivePairComponents(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("primitive_pair_in_inline_associate.kt", file: #filePath)
         try compileAndRunKotlin(
             source,

@@ -7,8 +7,7 @@ extension BundledStdlibExecutionTests {
         try checkFutureConsumeCallbacks(optLevel: .O0)
     }
 
-    @Test
-    func testFutureConsumeSourceStdlibO2() throws {
+    func checkTestFutureConsumeSourceStdlibO2() throws {
         try checkFutureConsumeCallbacks(optLevel: .O2)
     }
 

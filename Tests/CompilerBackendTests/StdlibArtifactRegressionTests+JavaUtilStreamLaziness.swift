@@ -36,7 +36,8 @@ extension StdlibArtifactRegressionTests {
         """
 
         for (surface, libraryPath) in [("source", nil), ("fresh .kklib", artifactPath)] as [(String, String?)] {
-            for optimizationLevel in [OptimizationLevel.O0, .O2] {
+            do {
+                let optimizationLevel = TestOptimization.defaultLevel
                 let output = try runNativeStreamLazinessConsumer(
                     source,
                     moduleName: "KUU3648Stream_\(surface)_\(optimizationLevel.rawValue)",

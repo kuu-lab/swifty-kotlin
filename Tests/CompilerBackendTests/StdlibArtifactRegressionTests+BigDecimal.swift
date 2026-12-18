@@ -30,11 +30,11 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [false, true])
     func testBigDecimalConstantsAcrossStdlibSurfaces(
-        useArtifact: Bool,
-        optLevelRawValue: Int
+        useArtifact: Bool
     ) throws {
+        let optLevelRawValue = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
         let artifactPath = useArtifact ? try BigDecimalZeroArtifact.path.get() : nil
         let source = """
@@ -95,8 +95,9 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func testBigDecimalNumberConversionsThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
+    @Test
+    func testBigDecimalNumberConversionsThroughFreshStdlibArtifact() throws {
+        let optLevelRawValue = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("big_decimal_number_conversions.kt")
@@ -116,8 +117,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func testBigDecimalArithmeticThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
+    @Test
+    func testBigDecimalArithmeticThroughFreshStdlibArtifact() throws {
+        let optLevelRawValue = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("big_decimal_arithmetic.kt")
@@ -137,8 +139,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func testBigDecimalRemUnaryMinusIncDecOperatorsThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
+    @Test
+    func testBigDecimalRemUnaryMinusIncDecOperatorsThroughFreshStdlibArtifact() throws {
+        let optLevelRawValue = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
         let artifactPath = try Self.buildStdlibArtifact()
         let source = """
@@ -202,8 +205,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func testBigDecimalDoubleConstructorThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
+    @Test
+    func testBigDecimalDoubleConstructorThroughFreshStdlibArtifact() throws {
+        let optLevelRawValue = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("big_decimal_constructors.kt")
@@ -223,8 +227,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func testPrimitiveToBigDecimalThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
+    @Test
+    func testPrimitiveToBigDecimalThroughFreshStdlibArtifact() throws {
+        let optLevelRawValue = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("kuu_3400_primitive_to_big_decimal.kt")
@@ -246,8 +251,9 @@ extension StdlibArtifactRegressionTests {
 
     /// Nullable `BigDecimal?` `==`/`!=` must apply `BigDecimal.equals` semantics
     /// (same scale and value), not runtime reference identity.
-    @Test(arguments: [0, 2])
-    func testNullableBigDecimalEqualityThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
+    @Test
+    func testNullableBigDecimalEqualityThroughFreshStdlibArtifact() throws {
+        let optLevelRawValue = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
         let artifactPath = try Self.buildStdlibArtifact()
         let source = """

@@ -86,8 +86,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func weakReferenceRetainsTypeAcrossErasure(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func weakReferenceRetainsTypeAcrossErasure(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             try diffCaseSource("weak_reference_nominal_type.kt", file: #filePath),
             expectedOutput: "true\ntrue\ntrue\nfalse\n",

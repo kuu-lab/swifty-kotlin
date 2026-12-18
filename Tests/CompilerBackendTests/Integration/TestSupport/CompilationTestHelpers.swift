@@ -23,7 +23,7 @@ func makeTestOptions(
     outputPath: String,
     emit: EmitMode,
     allowDefaultStdlibLibrary: Bool = true,
-    optLevel: OptimizationLevel = .O0,
+    optLevel: OptimizationLevel? = nil,
     stdlibProfile: StdlibProfile = .full,
     frontendFlags: [String] = []
 ) -> CompilerOptions {
@@ -33,7 +33,9 @@ func makeTestOptions(
         outputPath: outputPath,
         emit: emit,
         target: allowDefaultStdlibLibrary ? defaultTargetTriple() : .hostDefault(),
-        optLevel: optLevel,
+        // JVM/Android rejects native LLVM optimization. Explicit requests still
+        // reach the original validation path, including intentionally invalid O2.
+        optLevel: optLevel ?? (emit.isJVM ? .O0 : TestOptimization.defaultLevel),
         frontendFlags: frontendFlags,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
         stdlibProfile: stdlibProfile
@@ -124,7 +126,7 @@ func compileAndRunKotlin(
     expectedErrorOutput: String? = nil,
     moduleName: String = "ExecTest",
     allowDefaultStdlibLibrary: Bool = true,
-    optLevel: OptimizationLevel = .O0,
+    optLevel: OptimizationLevel = TestOptimization.defaultLevel,
     expectedStderr: String? = nil,
     requireNoCompilerDiagnostics: Bool = false,
     stdlibProfile: StdlibProfile = .full,
@@ -146,7 +148,7 @@ func compileAndRunKotlinSources(
     expectedErrorOutput: String? = nil,
     moduleName: String,
     allowDefaultStdlibLibrary: Bool,
-    optLevel: OptimizationLevel = .O0,
+    optLevel: OptimizationLevel = TestOptimization.defaultLevel,
     expectedStderr: String? = nil,
     requireNoCompilerDiagnostics: Bool = false,
     stdlibProfile: StdlibProfile = .full,

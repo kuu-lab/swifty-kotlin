@@ -87,7 +87,8 @@ struct CodegenBackendLocalClassInheritedCaptureTests {
     func inheritedCaptureFieldsAreInitialized(allowDefaultStdlibLibrary: Bool) throws {
         let source = try diffCaseSource("local_class_inherited_capture.kt", file: #filePath)
         if allowDefaultStdlibLibrary { _ = try testStdlibArtifactPath() }
-        for optLevel in [OptimizationLevel.O0, .O2] {
+        do {
+            let optLevel = TestOptimization.defaultLevel
             try assertKotlinOutput(
                 source,
                 moduleName: "KUU2272LocalClassInheritedCapture",

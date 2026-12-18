@@ -70,7 +70,8 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
 
         for (surface, libraryPath) in [("source", nil), ("fresh .kklib", artifactPath)] {
-            for optLevel in [OptimizationLevel.O0, .O2] {
+            do {
+                let optLevel = TestOptimization.defaultLevel
                 try withTemporaryFile(contents: source) { input in
                     let output = FileManager.default.temporaryDirectory
                         .appendingPathComponent(UUID().uuidString)

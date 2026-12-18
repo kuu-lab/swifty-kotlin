@@ -4,8 +4,12 @@ import Testing
 
 @Suite
 struct KlibTryCatchFinallyExecutionTests {
-    @Test(arguments: [0, 2])
-    func executesSerializedTryCatchFinally(optimization: Int) throws {
+    @Test
+    func executesSerializedTryCatchFinally() throws {
+        try checkExecutesSerializedTryCatchFinally(optimization: TestOptimization.defaultLevel.rawValue)
+    }
+
+    func checkExecutesSerializedTryCatchFinally(optimization: Int) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21")

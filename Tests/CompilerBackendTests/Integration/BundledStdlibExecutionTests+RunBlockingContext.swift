@@ -4,8 +4,9 @@ import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testRunBlockingContextContractsAndTypedCaptures(useLibrary: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func testRunBlockingContextContractsAndTypedCaptures(useLibrary: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let fixtures = runBlocking1765Fixtures()
         let contract = try Data(contentsOf: fixtures.appendingPathComponent("PortableContract.kt"))
@@ -25,8 +26,9 @@ extension BundledStdlibExecutionTests {
                                      useLibrary: useLibrary, entry: "main")
     }
 
-    @Test(arguments: [0, 2])
-    func testRunBlockingContextRealUserProducerAndSeparateConsumer(optimization: Int) throws {
+    @Test
+    func testRunBlockingContextRealUserProducerAndSeparateConsumer() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let fixtures = runBlocking1765Fixtures()
         let producer = try Data(contentsOf: fixtures.appendingPathComponent("producer.kt"))

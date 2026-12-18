@@ -40,7 +40,8 @@ extension StdlibArtifactRegressionTests {
             let caseBase = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/\(caseName)")
             let expected = try String(contentsOf: caseBase.appendingPathExtension("expected"), encoding: .utf8)
             for (_, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
-                for optLevel in [OptimizationLevel.O0, .O2] {
+                do {
+                    let optLevel = TestOptimization.defaultLevel
                     try assertKotlinExecutableOutput(
                         inputPath: caseBase.appendingPathExtension("kt").path,
                         moduleName: "BigIntegerEquality",
@@ -56,11 +57,11 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [false, true])
     func testBigIntegerZeroAcrossStdlibSurfaces(
-        useArtifact: Bool,
-        optLevelRawValue: Int
+        useArtifact: Bool
     ) throws {
+        let optLevelRawValue = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
         let artifactPath = useArtifact ? try BigIntegerZeroArtifact.path.get() : nil
         let repoRoot = URL(fileURLWithPath: #filePath)

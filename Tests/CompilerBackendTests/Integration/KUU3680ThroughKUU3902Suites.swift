@@ -46,8 +46,9 @@ struct KUU3680ContextOperatorCrashRegressionTests {
 
 @Suite(.serialized)
 struct KUU3900SuspendDelegationExecutionTests {
-    @Test(arguments: [0, 2])
-    func suspendCallThroughInterfaceDelegationDeliversResult(optimization: Int) throws {
+    @Test
+    func suspendCallThroughInterfaceDelegationDeliversResult() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             try diffCaseSource("kuu_3900_suspend_by_delegation.kt", file: #filePath),
@@ -66,8 +67,7 @@ struct KUU3902BoxedValueClassToStringTests {
         try assertBoxedValueClassToStringOutput(fromArtifact: fromArtifact, optimization: .O0)
     }
 
-    @Test
-    func optimizedValueClassToStringUnwrapsBoxedReceiverWithStdlibArtifact() throws {
+    func checkOptimizedValueClassToStringUnwrapsBoxedReceiverWithStdlibArtifact() throws {
         try assertBoxedValueClassToStringOutput(fromArtifact: true, optimization: .O2)
     }
 

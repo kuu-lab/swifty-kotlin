@@ -55,8 +55,9 @@ struct ContextParameterDefaultArgumentExecutionTests {
 
 @Suite(.serialized)
 struct CrossFileInferredExtensionReturnExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func arrayPredicateRunsInEitherFileOrder(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func arrayPredicateRunsInEitherFileOrder(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let sources = [
             """
             package sample

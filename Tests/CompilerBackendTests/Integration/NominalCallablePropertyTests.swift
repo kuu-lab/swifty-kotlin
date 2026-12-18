@@ -17,8 +17,9 @@ struct NominalCallablePropertyTests {
         return try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/\(name)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func upstreamObjectPropertyExtensionInvokeCompilesAndRuns(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func upstreamObjectPropertyExtensionInvokeCompilesAndRuns(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -35,8 +36,9 @@ struct NominalCallablePropertyTests {
         #expect(execution.stdout == "OK\n")
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func nominalPropertyExtensionInvokePreservesResolutionAndEvaluation(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func nominalPropertyExtensionInvokePreservesResolutionAndEvaluation(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -53,8 +55,9 @@ struct NominalCallablePropertyTests {
         #expect(execution.stdout == "extension\nmember\nspecific-extension\nnull\nextension\nextension\nextension\nOK\ndispatch-extension\nextension\ngetters:1\n")
     }
 
-    @Test(arguments: [0, 2])
-    func propertyInvokePropagatesNonLocalReturn(optimization: Int) throws {
+    @Test
+    func propertyInvokePropagatesNonLocalReturn() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -72,8 +75,9 @@ struct NominalCallablePropertyTests {
         #expect(execution.stdout == "member\nextension\n")
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func nominalPropertyInvocationMatchesJVM(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func nominalPropertyInvocationMatchesJVM(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -90,8 +94,9 @@ struct NominalCallablePropertyTests {
         #expect(execution.stdout == expected)
     }
 
-    @Test(arguments: [0, 2])
-    func importedLibraryRetainsPropertyAndInvokeTypes(optimization: Int) throws {
+    @Test
+    func importedLibraryRetainsPropertyAndInvokeTypes() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

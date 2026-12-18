@@ -9,8 +9,9 @@ struct GenericMethodDelegationArtifactTests {
         "7\ninferred\n9\n11\nbound\nexplicit\ninterface\nsecond\n13\ntext:overload\ntext:interface overload\ngeneric\n18\n19\nshadow\nOK\n"
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func sourceAndStdlibArtifactPreserveGenericCalls(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func sourceAndStdlibArtifactPreserveGenericCalls(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -27,8 +28,9 @@ struct GenericMethodDelegationArtifactTests {
         #expect(result.stdout == expectedOutput)
     }
 
-    @Test(arguments: [0, 2])
-    func importedInterfacesAndExportedForwardersPreserveBinders(optimization: Int) throws {
+    @Test
+    func importedInterfacesAndExportedForwardersPreserveBinders() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

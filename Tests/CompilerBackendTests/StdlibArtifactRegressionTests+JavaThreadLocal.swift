@@ -14,7 +14,8 @@ extension StdlibArtifactRegressionTests {
         ] where !sourceMode || caseName == "java_thread_local_initial_value.kt" {
             let source = try diffCaseSource(caseName, file: #filePath)
             try withTemporaryFile(contents: source) { path in
-                for level in [OptimizationLevel.O0, .O2] {
+                do {
+                    let level = TestOptimization.defaultLevel
                     let output = FileManager.default.temporaryDirectory
                         .appendingPathComponent(UUID().uuidString).path
                     defer { try? FileManager.default.removeItem(atPath: output) }

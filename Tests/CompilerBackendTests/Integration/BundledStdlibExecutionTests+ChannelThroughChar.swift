@@ -44,8 +44,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func nullableCharArrayConcatPassesItsReceiver(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func nullableCharArrayConcatPassesItsReceiver(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             try diffCaseSource("chararray_concat_to_string_safe_call.kt", file: #filePath),
             expectedOutput: "hi\nnull\nok\ncustom\nnull\nx\n1\n",
@@ -71,8 +72,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func charSequenceStreamsRemainLazy(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func charSequenceStreamsRemainLazy(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("charsequence_streams_lazy.kt", file: #filePath)
         try compileAndRunKotlin(
             source,

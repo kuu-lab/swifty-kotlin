@@ -41,7 +41,7 @@ extension StdlibArtifactRegressionTests {
     }
 
     @Test
-    func testJavaLinkedListPlatformUnitThroughSourceAndFreshArtifactAtO0AndO2() throws {
+    func testJavaLinkedListPlatformUnitThroughSourceAndFreshArtifact() throws {
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("java_util_linked_list_platform_unit.kt", file: #filePath)
         let expected = """
@@ -87,7 +87,8 @@ extension StdlibArtifactRegressionTests {
         fun nullableElement(q: LinkedList<Unit?>): Unit = q.peekLast()
         fun safeReceiver(q: LinkedList<Unit>?): Unit = q?.peekLast()
         """
-        for optLevel in [OptimizationLevel.O0, .O2] {
+        do {
+            let optLevel = TestOptimization.defaultLevel
             for stdlibLibraryPath in [nil, artifactPath] {
                 let output = try Self.runLinkedListSources([source], optLevel: optLevel,
                                                           stdlibLibraryPath: stdlibLibraryPath)
@@ -111,7 +112,7 @@ extension StdlibArtifactRegressionTests {
     }
 
     @Test
-    func testJavaLinkedListPlatformReturnsThroughSourceAndFreshArtifactAtO0AndO2() throws {
+    func testJavaLinkedListPlatformReturnsThroughSourceAndFreshArtifact() throws {
         let artifactPath = try Self.buildStdlibArtifact()
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("Fixtures/JavaLinkedListPlatformReturn")
@@ -157,7 +158,8 @@ extension StdlibArtifactRegressionTests {
         stack:true:0
 
         """
-        for optLevel in [OptimizationLevel.O0, .O2] {
+        do {
+            let optLevel = TestOptimization.defaultLevel
             for stdlibLibraryPath in [nil, artifactPath] {
                 let output = try Self.runLinkedListSources(
                     [stack,
@@ -190,7 +192,7 @@ extension StdlibArtifactRegressionTests {
     }
 
     @Test
-    func testJavaUtilLinkedListPeekLastThroughSourceAndFreshArtifactAtO0AndO2() throws {
+    func testJavaUtilLinkedListPeekLastThroughSourceAndFreshArtifact() throws {
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("java_util_linked_list_peek_last.kt", file: #filePath)
         let expectedOutput = """
@@ -224,7 +226,8 @@ extension StdlibArtifactRegressionTests {
 
         """
 
-        for optLevel in [OptimizationLevel.O0, .O2] {
+        do {
+            let optLevel = TestOptimization.defaultLevel
             for stdlibLibraryPath in [nil, artifactPath] {
                 let output = try Self.runLinkedListSources(
                     [source],
@@ -238,7 +241,7 @@ extension StdlibArtifactRegressionTests {
     }
 
     @Test
-    func testJavaUtilLinkedListConsumersThroughSourceAndFreshArtifactAtO0AndO2() throws {
+    func testJavaUtilLinkedListConsumersThroughSourceAndFreshArtifact() throws {
         let artifactPath = try Self.buildStdlibArtifact()
         let reproducer = try diffCaseSource("java_util_linked_list.kt", file: #filePath)
             .replacingOccurrences(
@@ -323,7 +326,8 @@ extension StdlibArtifactRegressionTests {
 
         """
 
-        for optLevel in [OptimizationLevel.O0, .O2] {
+        do {
+            let optLevel = TestOptimization.defaultLevel
             let sourceOutput = try Self.runLinkedListSources(
                 [reproducer, queueSource, mainSource],
                 optLevel: optLevel,

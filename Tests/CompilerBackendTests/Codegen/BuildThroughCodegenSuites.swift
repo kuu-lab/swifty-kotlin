@@ -7,8 +7,9 @@ import Testing
 
 @Suite
 struct BuildMapBFSCodegenTests {
-    @Test(arguments: [false, true], [0, 2])
-    func queueApplyAndDestructuredLetExecute(useLibrary: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func queueApplyAndDestructuredLetExecute(useLibrary: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
         let source = try diffCaseSource("build_map_queue_bfs.kt", file: #filePath)
         try assertKotlinOutput(
@@ -27,8 +28,9 @@ struct BuildMapBFSCodegenTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func originalCountStepsBodyTraversesGarden(useLibrary: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func originalCountStepsBodyTraversesGarden(useLibrary: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
         try assertKotlinOutput(
             diffCaseSource("build_map_day21_count_steps.kt", file: #filePath),

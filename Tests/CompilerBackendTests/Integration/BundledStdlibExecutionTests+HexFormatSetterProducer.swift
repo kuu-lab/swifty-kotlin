@@ -3,8 +3,9 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testHexFormatSetterProducerRoundTripRuntime(useProducerLibrary: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func testHexFormatSetterProducerRoundTripRuntime(useProducerLibrary: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try #require(optLevel == .O0 || optLevel == .O2)
         let fixtures = hex1767RepositoryRoot().appendingPathComponent("Tests/CompilerBackendTests/Fixtures/HexFormatSetterControl", isDirectory: true)

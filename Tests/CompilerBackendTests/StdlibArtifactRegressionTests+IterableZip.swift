@@ -4,11 +4,11 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [true, false], [0, 2])
+    @Test(arguments: [true, false])
     func testIterableZipInfixThroughSourceAndFreshArtifact(
-        fromSource: Bool,
-        optimization: Int
+        fromSource: Bool
     ) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

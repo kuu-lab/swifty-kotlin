@@ -34,8 +34,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func linkedListStringUsesPublicCollectionIdentity(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func linkedListStringUsesPublicCollectionIdentity(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("java_linkedlist_self_string.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -49,8 +50,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func listBuilderKeepsMutableTypeAndFreezes(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func listBuilderKeepsMutableTypeAndFreezes(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("list_builder_erased_receiver.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -64,8 +66,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func listOfNotNullFiltersValuesWithBundledStdlib(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func listOfNotNullFiltersValuesWithBundledStdlib(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             try diffCaseSource("list_of_not_null.kt", file: #filePath),
             expectedOutput: "[1, 2, 3]\n[]\n[a, b]\n[]\n[9]\n[]\n",
@@ -78,8 +81,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func listOfNotNullSpreadSelectsVararg(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func listOfNotNullSpreadSelectsVararg(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             try diffCaseSource("list_of_not_null_spread.kt", file: #filePath),
             expectedOutput: "[4, 5]\n[1, 4, 5, 8]\n[]\n[9]\n1\n3\n",

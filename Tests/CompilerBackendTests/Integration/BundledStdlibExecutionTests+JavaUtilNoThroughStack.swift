@@ -3,11 +3,11 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [false, true])
     func testJavaUtilNoSuchElementExceptionImportConstructsAndCatches(
-        allowDefaultStdlibLibrary: Bool,
-        optimization: Int
+        allowDefaultStdlibLibrary: Bool
     ) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             """
             import java.util.NoSuchElementException
@@ -61,8 +61,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func javaUtilStackMatchesItsJvmContract(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func javaUtilStackMatchesItsJvmContract(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

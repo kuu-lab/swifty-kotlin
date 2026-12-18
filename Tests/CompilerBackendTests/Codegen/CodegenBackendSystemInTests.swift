@@ -7,8 +7,9 @@ import Testing
 
 @Suite
 struct CodegenBackendSystemInTests {
-    @Test(arguments: [0, 2], [false, true])
-    func propertyIsAvailable(optimization: Int, stdlibFromSource: Bool) throws {
+    @Test(arguments: [false, true])
+    func propertyIsAvailable(stdlibFromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try runWithInput(
             try diffCaseSource("system_in.kt", file: #filePath),
             optimization: optimization,
@@ -18,8 +19,9 @@ struct CodegenBackendSystemInTests {
         )
     }
 
-    @Test(arguments: [0, 2], [false, true])
-    func byteReadsShareTheConsoleCursor(optimization: Int, stdlibFromSource: Bool) throws {
+    @Test(arguments: [false, true])
+    func byteReadsShareTheConsoleCursor(stdlibFromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try runWithInput(
             """
             fun main() {

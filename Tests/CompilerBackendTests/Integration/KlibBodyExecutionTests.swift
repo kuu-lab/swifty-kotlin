@@ -55,8 +55,9 @@ struct KlibBodyExecutionTests {
         #expect(normalized == "7\nHello, Bob\n")
     }
 
-    @Test(arguments: [0, 2])
-    func importedKlibDefaultFieldInitializersPreserveVirtualWrites(optimization: Int) throws {
+    @Test
+    func importedKlibDefaultFieldInitializersPreserveVirtualWrites() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let librarySource = """
         package defaultfields
 

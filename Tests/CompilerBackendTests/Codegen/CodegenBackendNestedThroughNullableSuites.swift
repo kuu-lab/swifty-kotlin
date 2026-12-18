@@ -63,8 +63,9 @@ struct CodegenBackendNoWhenBranchMatchedExceptionTests {
 
 @Suite
 struct CodegenBackendNullableGenericDefaultElvisTests {
-    @Test(arguments: [0, 2])
-    func nullableGenericDefaultArgumentElvisReturnsFallback(optimization: Int) throws {
+    @Test
+    func nullableGenericDefaultArgumentElvisReturnsFallback() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let source = """
         fun <T : Any?> someFunc(a: T, arg: T? = null): T = arg ?: a

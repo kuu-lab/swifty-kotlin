@@ -58,8 +58,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func resultNothingCanReturnConcreteFallback(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func resultNothingCanReturnConcreteFallback(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("result_nothing_get_or_else.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -73,8 +74,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func nullableErasedUpperBoundsPreserveNullAndCheckValues(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func nullableErasedUpperBoundsPreserveNullAndCheckValues(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("nullable_erased_upper_bound.kt", file: #filePath)
         try compileAndRunKotlin(
             source,

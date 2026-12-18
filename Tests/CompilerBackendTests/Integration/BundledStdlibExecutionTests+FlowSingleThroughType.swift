@@ -53,8 +53,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func flowHandlesRetainTheirNominalType(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func flowHandlesRetainTheirNominalType(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("flow_erased_nominal_type.kt", file: #filePath)
         try compileAndRunKotlin(
             source,

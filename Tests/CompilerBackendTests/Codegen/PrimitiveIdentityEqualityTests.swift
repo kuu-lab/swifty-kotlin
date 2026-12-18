@@ -4,8 +4,9 @@ import Testing
 
 @Suite(.serialized)
 struct PrimitiveIdentityEqualityTests {
-    @Test(arguments: [false, true], [0, 2])
-    func boxedBooleanSingletonIdentity(useArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func boxedBooleanSingletonIdentity(useArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(

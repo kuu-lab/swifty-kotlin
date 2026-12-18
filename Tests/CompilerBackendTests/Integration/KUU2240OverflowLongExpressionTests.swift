@@ -76,8 +76,7 @@ struct KUU2240OverflowLongExpressionTests {
         try assertPublicOriginalAndMinimalRun(optimization: .O0)
     }
 
-    @Test
-    func freshStdlibArtifactO2() throws {
+    func checkFreshStdlibArtifactO2() throws {
         try assertPublicOriginalAndMinimalRun(optimization: .O2)
     }
 }

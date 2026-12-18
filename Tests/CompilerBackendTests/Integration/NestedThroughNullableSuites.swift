@@ -5,8 +5,9 @@ import Testing
 
 @Suite(.serialized)
 struct NestedBlockLocalFunctionExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func upstreamAndNestedBlockCasesExecute(useArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func upstreamAndNestedBlockCasesExecute(useArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         if useArtifact { TestStdlibCache.shared.prepare() }
         try compileAndRunKotlin(
             diffCaseSource("kuu_2247_nested_block_local_functions.kt", file: #filePath),
@@ -24,11 +25,11 @@ struct NestedBlockLocalFunctionExecutionTests {
 struct NestedClassInObjectExecutionTests {
     private let expectedOutput = "OK\n1\n"
 
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [false, true])
     func enclosingSingletonCallsRunWithDefaultAndExplicitStdlibs(
-        useExplicitStdlibLibrary: Bool,
-        optimization: Int
+        useExplicitStdlibLibrary: Bool
     ) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("kuu_2321_nested_class_in_object.kt")
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -60,8 +61,9 @@ struct NestedClassInObjectExecutionTests {
 
 @Suite(.serialized)
 struct NullableReferenceBackedValueClassTests {
-    @Test(arguments: [false, true], [0, 2])
-    func nullableReferenceFieldReadsPreservePayload(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func nullableReferenceFieldReadsPreservePayload(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             try diffCaseSource("value_class_nullable_reference_field.kt", file: #filePath),
             expectedOutput: "shared\ntrue\nfalse\nshared\ntrue\ntrue\nshared\ntrue\ntrue\ntrue\nnull\nfalse\ntrue\nshared\ntrue\n",

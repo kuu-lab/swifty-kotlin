@@ -7,11 +7,11 @@ import Testing
 
 @Suite(.serialized)
 struct ExpectActualAbstractCompletenessExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [false, true])
     func expectMayDeferInheritedImplementationToActual(
-        fromSource: Bool,
-        optimization: Int
+        fromSource: Bool
     ) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -51,8 +51,9 @@ struct ExpectActualAbstractCompletenessExecutionTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func separatelyCompiledConsumerRetainsTheExpectedBaseType(optimization: Int) throws {
+    @Test
+    func separatelyCompiledConsumerRetainsTheExpectedBaseType() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

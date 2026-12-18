@@ -7,8 +7,9 @@ struct DelegatedMemberExtensionArtifactTests {
     private let expectedOutput = "OK\nOK\nbase\ndirect:OK\nString:OK\nInt:42\nInherited:OK\nplain\n"
     private let applyReceiverExpectedOutput = "OK\nOK\n"
 
-    @Test(arguments: [0, 2])
-    func delegatedMemberExtensionsPreserveBothReceiversFromFreshArtifact(optimization: Int) throws {
+    @Test
+    func delegatedMemberExtensionsPreserveBothReceiversFromFreshArtifact() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(fromSource: false, optimization: optimization)
     }
 
@@ -17,11 +18,11 @@ struct DelegatedMemberExtensionArtifactTests {
         try compileAndRun(fromSource: true, optimization: 0)
     }
 
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [false, true])
     func delegatedMemberExtensionPropertyWorksInApplyReceiverContext(
-        fromSource: Bool,
-        optimization: Int
+        fromSource: Bool
     ) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

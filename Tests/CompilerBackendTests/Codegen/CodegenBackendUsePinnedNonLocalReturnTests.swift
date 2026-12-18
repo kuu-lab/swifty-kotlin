@@ -6,8 +6,12 @@ import Testing
 
 @Suite(.serialized)
 struct CodegenBackendUsePinnedNonLocalReturnTests {
-    @Test(arguments: ["source", "stdlib", "producer"], [0, 2])
-    func returnsAndCleanupAcrossCompilationRoutes(route: String, optimization: Int) throws {
+    @Test(arguments: ["source", "stdlib", "producer"])
+    func returnsAndCleanupAcrossCompilationRoutes(route: String) throws {
+        try checkReturnsAndCleanupAcrossCompilationRoutes(route: route, optimization: TestOptimization.defaultLevel.rawValue)
+    }
+
+    func checkReturnsAndCleanupAcrossCompilationRoutes(route: String, optimization: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let stdlib = route == "source" ? nil : try StdlibArtifactRegressionTests.buildStdlibArtifact()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

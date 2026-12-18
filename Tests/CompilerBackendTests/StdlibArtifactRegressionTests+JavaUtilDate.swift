@@ -6,7 +6,7 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
     @Test
-    func testJavaUtilDateIdentityThroughSourceAndFreshArtifactAtO0AndO2() throws {
+    func testJavaUtilDateIdentityThroughSourceAndFreshArtifact() throws {
         let javaDateSurface = """
         import java.util.Date
 
@@ -72,7 +72,8 @@ extension StdlibArtifactRegressionTests {
         try CodegenPhase().run(dateLibrary)
         #expect(FileManager.default.fileExists(atPath: libraryPath + "/metadata.bin"))
 
-        for level in [OptimizationLevel.O0, .O2] {
+        do {
+            let level = TestOptimization.defaultLevel
             try withTemporaryFile(contents: javaDateSurface) { input in
                 let output = input + ".source"
                 let context = makeContext(

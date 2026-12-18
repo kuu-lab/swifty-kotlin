@@ -48,8 +48,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func callableReferenceArgumentsCrossBoxedReceiverBoundary(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func callableReferenceArgumentsCrossBoxedReceiverBoundary(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let level = try #require(OptimizationLevel(rawValue: optimization))
         try compileAndRunKotlin(
             try diffCaseSource("callable_reference_argument_boxing.kt", file: #filePath),

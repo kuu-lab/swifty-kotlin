@@ -8,7 +8,8 @@ struct GenericErasedLambdaArgExecutionTests {
     func nullableStringThroughImportedInlineBody(allowDefaultStdlibLibrary: Bool) throws {
         TestStdlibCache.shared.prepare()
         let source = try diffCaseSource("kotlin_test_null.kt", file: #filePath)
-        for optLevel in [OptimizationLevel.O0, .O2] {
+        do {
+            let optLevel = TestOptimization.defaultLevel
             try compileAndRunKotlin(
                 source,
                 expectedOutput: "present\n7\nExpected value to be null, but was: <value>.\ncustom. Expected value to be not null.\n. Expected value to be null, but was: <1>.\n0\nlazy null message. Expected value to be null, but was: <value>.\n1\nblock\n1\ndeprecated failure. Expected value to be not null.\n1\n",

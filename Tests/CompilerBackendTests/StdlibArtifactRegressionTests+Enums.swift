@@ -6,11 +6,11 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
 
-    @Test(arguments: [0, 2], [false, true])
+    @Test(arguments: [false, true])
     func testEnumEntryInitBlockInitializesEntryProperties(
-        optimization: Int,
         stdlibFromSource: Bool
     ) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = """
         enum class X {
             B {
@@ -60,8 +60,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func testEnumCompanionInitFromSource(optimization: Int) throws {
+    @Test
+    func testEnumCompanionInitFromSource() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -87,8 +88,9 @@ extension StdlibArtifactRegressionTests {
         #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
     }
 
-    @Test(arguments: [0, 2])
-    func testJetBrainsEnumCompanionInitThroughFreshArtifact(optimization: Int) throws {
+    @Test
+    func testJetBrainsEnumCompanionInitThroughFreshArtifact() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let artifactPath = try Self.buildStdlibArtifact()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -135,8 +137,9 @@ extension StdlibArtifactRegressionTests {
         #expect(minimalResult.exitCode == 0, "Execution stderr: \(minimalResult.stderr)")
     }
 
-    @Test(arguments: [0, 2])
-    func testJetBrainsEnumCompanionInitThroughBundledStdlibSource(optimization: Int) throws {
+    @Test
+    func testJetBrainsEnumCompanionInitThroughBundledStdlibSource() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

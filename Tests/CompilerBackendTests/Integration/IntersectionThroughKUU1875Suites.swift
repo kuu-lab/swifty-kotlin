@@ -17,8 +17,9 @@ struct IntersectionSmartCastMemberDispatchTests {
 
 @Suite(.serialized)
 struct JavaLangClassLoaderTests {
-    @Test(arguments: [0, 2])
-    func classLoaderGetterWorksWithFreshStdlibArtifact(optimization: Int) throws {
+    @Test
+    func classLoaderGetterWorksWithFreshStdlibArtifact() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let library = try testStdlibArtifactPath()
         let source = """
         import java.lang.Class
@@ -74,7 +75,8 @@ struct KUU1875NestedWorkflowMapArgumentsTests {
     func methodArgumentsPreserveNestedMapTypes(allowDefaultStdlibLibrary: Bool) throws {
         let source = try diffCaseSource("kuu1875_nested_workflow_method_maps.kt", file: #filePath)
         let stdlibArtifactPath = allowDefaultStdlibLibrary ? try testStdlibArtifactPath() : nil
-        for optLevel in [OptimizationLevel.O0, .O2] {
+        do {
+            let optLevel = TestOptimization.defaultLevel
             try withTemporaryFile(contents: source) { inputPath in
                 let outputPath = FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString).path

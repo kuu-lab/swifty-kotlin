@@ -2,8 +2,9 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func erasedGenericValueDestinations(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func erasedGenericValueDestinations(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("erased_generic_value_boundaries.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -47,8 +48,9 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func erasedGenericClaimConsumers(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func erasedGenericClaimConsumers(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("unchecked_cast_claim_consumers.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -87,8 +89,9 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func erasedGenericMemberResultClaim(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func erasedGenericMemberResultClaim(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("kuu4594_erased_generic_member_result.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -109,8 +112,9 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func erasedGenericDiscardedStatementResult(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func erasedGenericDiscardedStatementResult(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource(
             "kuu_4393_concurrent_map_discarded_erased_result.kt",
             file: #filePath

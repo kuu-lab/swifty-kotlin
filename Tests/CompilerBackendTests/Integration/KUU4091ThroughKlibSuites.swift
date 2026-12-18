@@ -43,8 +43,9 @@ struct KUU4091PropertyAccessorParametersTests {
 
 @Suite
 struct KlibCallArgumentExecutionTests {
-    @Test(arguments: ["current", "kotlin-2.3.21"], [0, 2])
-    func executesSerializedCalls(library: String, optimization: Int) throws {
+    @Test(arguments: ["current", "kotlin-2.3.21"])
+    func executesSerializedCalls(library: String) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/CallArguments")

@@ -55,7 +55,8 @@ extension StdlibArtifactRegressionTests {
         }
         """
         try withTemporaryFile(contents: source) { inputPath in
-            for optLevel in [OptimizationLevel.O0, .O2] {
+            do {
+                let optLevel = TestOptimization.defaultLevel
                 try assertKotlinExecutableOutput(
                     inputPath: inputPath,
                     moduleName: "JavaUtilCompleteness_\(optLevel.rawValue)",

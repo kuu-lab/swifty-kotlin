@@ -11,8 +11,9 @@ struct GenericExtensionPropertyInvocationTests {
         return try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/generic_extension_property_invocation.kt"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func genericPropertiesMatchJVM(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func genericPropertiesMatchJVM(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -29,8 +30,9 @@ struct GenericExtensionPropertyInvocationTests {
         #expect(execution.stdout == expected)
     }
 
-    @Test(arguments: [0, 2])
-    func importedLibraryRetainsPropertyAndInvokeTypes(optimization: Int) throws {
+    @Test
+    func importedLibraryRetainsPropertyAndInvokeTypes() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -76,8 +78,9 @@ struct GenericExtensionPropertyInvocationTests {
         }
     }
 
-    @Test(arguments: ["nullable", "owner", "object", "range", "reified", "accessorInline", "reifiedDNN", "reifiedNothing"], [0, 2])
-    func receiverAndDeclarationBoundaries(_ mode: String, optimization: Int) throws {
+    @Test(arguments: ["nullable", "owner", "object", "range", "reified", "accessorInline", "reifiedDNN", "reifiedNothing"])
+    func receiverAndDeclarationBoundaries(_ mode: String) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source: String
         let expected: String
         switch mode {

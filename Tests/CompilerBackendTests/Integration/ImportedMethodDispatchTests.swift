@@ -4,8 +4,9 @@ import Testing
 
 @Suite
 struct ImportedMethodDispatchTests {
-    @Test(arguments: [false, true])
-    func overloadsDispatchThroughGenericVtableAcrossLibraries(optimized: Bool) throws {
+    @Test
+    func overloadsDispatchThroughGenericVtableAcrossLibraries() throws {
+        let optimized = TestOptimization.defaultLevel == .O2
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

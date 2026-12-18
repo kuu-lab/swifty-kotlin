@@ -7,8 +7,9 @@ import Testing
 
 @Suite(.serialized)
 struct ExpectActualEnumExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func enumToStringLinksAcrossConsumerImports(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func enumToStringLinksAcrossConsumerImports(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let consumers = [
             "import x.E\nfun main(){println(E.A.toString())}",
             "import x.E.A\nfun main(){println(A.toString())}",
@@ -25,8 +26,9 @@ struct ExpectActualEnumExecutionTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func enumToStringLinksAcrossWildcardImport(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func enumToStringLinksAcrossWildcardImport(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(
             common: "package x\nexpect enum class E { A }",
             platform: "package x\nactual enum class E { A }",
@@ -61,8 +63,9 @@ struct ExpectActualEnumExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func actualEntriesKeepTheirNamesAndOrdinals(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func actualEntriesKeepTheirNamesAndOrdinals(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(
             common: "package x\nexpect enum class E { A, B }",
             platform: "package x\nactual enum class E { A, B, C }",

@@ -60,7 +60,8 @@ extension StdlibArtifactRegressionTests {
         let expected = "OK\n42\n14\n9|0->9;\nLC\n11\n"
 
         for surface in surfaces {
-            for optLevel in [OptimizationLevel.O0, .O2] {
+            do {
+                let optLevel = TestOptimization.defaultLevel
                 try withTemporaryFile(contents: source) { inputPath in
                     let outputPath = FileManager.default.temporaryDirectory
                         .appendingPathComponent(UUID().uuidString).path

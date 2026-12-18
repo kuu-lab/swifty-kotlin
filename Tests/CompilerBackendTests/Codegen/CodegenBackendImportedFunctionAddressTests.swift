@@ -7,8 +7,9 @@ import Testing
 
 @Suite
 struct CodegenBackendImportedFunctionAddressTests {
-    @Test(arguments: [0, 2])
-    func privateInlineAdapterAddressMatchesThrowingCall(optimization: Int) throws {
+    @Test
+    func privateInlineAdapterAddressMatchesThrowingCall() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let interner = StringInterner()
         let types = TypeSystem()
         let arena = KIRArena()
@@ -103,8 +104,9 @@ struct CodegenBackendImportedFunctionAddressTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func importedStringFunctionAddressMatchesCallABI(useSymbolRef: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func importedStringFunctionAddressMatchesCallABI(useSymbolRef: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let interner = StringInterner()
         let types = TypeSystem()
         let symbols = SymbolTable()

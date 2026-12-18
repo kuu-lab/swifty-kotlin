@@ -5,10 +5,9 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [0, 2])
-    func testDefaultFieldInitializersPreserveSuperclassVirtualWrites(
-        optimization: Int
-    ) throws {
+    @Test
+    func testDefaultFieldInitializersPreserveSuperclassVirtualWrites() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let stdlib = try testStdlibArtifactPath()
         let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
         let source = """

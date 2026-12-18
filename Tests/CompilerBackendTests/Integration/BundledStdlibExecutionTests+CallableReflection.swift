@@ -2,8 +2,9 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func companionPropertyCallableReferenceFromTypeReceiver(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func companionPropertyCallableReferenceFromTypeReceiver(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let level = try #require(OptimizationLevel(rawValue: optimization))
         try compileAndRunKotlin(
             try diffCaseSource("companion_property_callable_reference.kt", file: #filePath),

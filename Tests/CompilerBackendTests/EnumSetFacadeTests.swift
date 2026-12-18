@@ -143,7 +143,8 @@ struct EnumSetFacadeTests {
         ]
 
         for library in [nil, Optional(artifact)] {
-            for optimization in [OptimizationLevel.O0, .O2] {
+            do {
+                let optimization = TestOptimization.defaultLevel
                 print("EnumSet contract: \(library == nil ? "source" : "artifact") \(optimization)")
                 try compileEnumSetConsumers(accepted, library: library, optimization: optimization) { context, _ in
                     try assertNoDiagnosticErrors(context)

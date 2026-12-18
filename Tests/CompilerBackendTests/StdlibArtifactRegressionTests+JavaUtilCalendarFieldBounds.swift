@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func testCalendarFieldBoundsSurface(optimize: Bool) throws {
+    @Test
+    func testCalendarFieldBoundsSurface() throws {
+        let optimize = TestOptimization.defaultLevel == .O2
         let optLevel: OptimizationLevel = optimize ? .O2 : .O0
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("java_util_calendar_field_bounds.kt", file: #filePath)

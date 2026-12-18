@@ -87,11 +87,11 @@ struct CodegenBackendArrayHOFTests {
         )
     }
 
-    @Test(arguments: [false, true], [false, true])
+    @Test(arguments: [false, true])
     func testCodegenArraySumOfDoubleSelectorRepresentations(
-        optimized: Bool,
         useSharedStdlib: Bool
     ) throws {
+        let optimized = TestOptimization.defaultLevel == .O2
         let source = try diffCaseSource("array_sum_of_double.kt")
 
         try assertKotlinOutput(

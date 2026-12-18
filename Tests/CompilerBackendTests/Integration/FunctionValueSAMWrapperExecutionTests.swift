@@ -3,8 +3,9 @@ import Testing
 
 @Suite
 struct FunctionValueSAMWrapperExecutionTests {
-    @Test(arguments: [false, true])
-    func nullableAndDirectWrappersPreserveEvaluationOrder(optimized: Bool) throws {
+    @Test
+    func nullableAndDirectWrappersPreserveEvaluationOrder() throws {
+        let optimized = TestOptimization.defaultLevel == .O2
         try assertKotlinOutput(
             """
             fun interface Action { fun run() }

@@ -6,8 +6,9 @@ import Testing
 
 @Suite(.serialized)
 struct InlineTypeSubstitutionExecutionTests {
-    @Test(arguments: [0, 2])
-    func nestedProjectionsMatchSourceAndSeparateLibrary(optimization: Int) throws {
+    @Test
+    func nestedProjectionsMatchSourceAndSeparateLibrary() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let producer = """
         package inlinesubstitution

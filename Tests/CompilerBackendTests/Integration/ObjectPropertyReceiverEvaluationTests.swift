@@ -8,10 +8,9 @@ import Testing
 
 @Suite(.serialized)
 struct ObjectPropertyReceiverEvaluationTests {
-    @Test(arguments: [0, 2])
-    func explicitReceiverSideEffectsArePreserved(
-        optimization: Int
-    ) throws {
+    @Test
+    func explicitReceiverSideEffectsArePreserved() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let source = try diffCaseSource("kuu_2307_object_property_receiver.kt", file: #filePath)
         try assertKotlinOutput(
@@ -23,8 +22,9 @@ struct ObjectPropertyReceiverEvaluationTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func objectAccessorWritesUseTheBackingField(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func objectAccessorWritesUseTheBackingField(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

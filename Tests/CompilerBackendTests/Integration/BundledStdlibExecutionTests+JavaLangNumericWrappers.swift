@@ -2,11 +2,11 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [false, true])
     func javaLangNumericWrappers(
-        allowDefaultStdlibLibrary: Bool,
-        optimization: Int
+        allowDefaultStdlibLibrary: Bool
     ) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             """
             fun main() {

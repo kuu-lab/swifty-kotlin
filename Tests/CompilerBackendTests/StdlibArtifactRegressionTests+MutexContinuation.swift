@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testMutexUndispatchedContinuation(useArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func testMutexUndispatchedContinuation(useArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let stdlib = useArtifact ? try Self.buildStdlibArtifact() : nil
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let cases = [
@@ -37,8 +38,9 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func testMutexContinuationAcrossProducerLibrary(optimization: Int) throws {
+    @Test
+    func testMutexContinuationAcrossProducerLibrary() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

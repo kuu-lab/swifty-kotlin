@@ -4,8 +4,9 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func jvmClassMappingRejectsWrongResults(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func jvmClassMappingRejectsWrongResults(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try withTemporaryFile(contents: """
         import kotlin.reflect.KClass
@@ -26,8 +27,9 @@ extension BundledStdlibExecutionTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func jvmClassMappingIssue2062(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func jvmClassMappingIssue2062(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try compileAndRunKotlin(
             try diffCaseSource("jvm_class_mapping.kt", file: #filePath),
@@ -49,8 +51,9 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func jvmClassForNameIssue2379(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func jvmClassForNameIssue2379(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try compileAndRunKotlin(
             try diffCaseSource("kuu_2379_class_for_name.kt", file: #filePath),
@@ -61,8 +64,9 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func jvmClassMappingIssue2391(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func jvmClassMappingIssue2391(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try compileAndRunKotlin(
             try diffCaseSource("java_void_primitive_type.kt", file: #filePath),

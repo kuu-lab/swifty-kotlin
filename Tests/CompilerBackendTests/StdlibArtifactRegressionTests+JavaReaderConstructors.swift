@@ -84,7 +84,8 @@ extension StdlibArtifactRegressionTests {
         """
         let artifact = try Self.buildStdlibArtifact()
         for library in [nil, artifact] as [String?] {
-            for level in [OptimizationLevel.O0, .O2] {
+            do {
+                let level = TestOptimization.defaultLevel
                 for (consumer, expected) in [
                     (minimal, "ok\n"),
                     (source, "33\nhello\n日本語\nα\nlast\nnull\nnull\n97\nb\ntail\ncontrol\nnull\ncontrol use\nuse\nerased\nuse exception\nab\n日本語\nnull\n1\nIOException\n"),

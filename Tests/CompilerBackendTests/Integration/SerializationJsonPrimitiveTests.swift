@@ -32,8 +32,9 @@ struct SerializationJsonPrimitiveTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [0, 2])
-    func publicPrimitiveValuesCrossSeparateKlib(optimization: Int) throws {
+    @Test
+    func publicPrimitiveValuesCrossSeparateKlib() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

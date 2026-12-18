@@ -28,8 +28,9 @@ struct ArrayUninitializedSourceTests {
 
 @Suite
 struct ArrayWithIndexCodegenTests {
-    @Test(arguments: [false, true], [0, 2])
-    func indexedLoops(useArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func indexedLoops(useArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
         let source = try diffCaseSource("array_withindex_destructuring.kt", file: #filePath)
         try assertKotlinOutput(

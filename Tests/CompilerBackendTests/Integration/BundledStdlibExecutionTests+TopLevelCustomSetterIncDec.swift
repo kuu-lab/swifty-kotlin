@@ -13,8 +13,9 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func topLevelCustomSetterMatchesKt4152WithFreshStdlibLibrary(optimization: Int) throws {
+    @Test
+    func topLevelCustomSetterMatchesKt4152WithFreshStdlibLibrary() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try runTopLevelCustomSetterRegression(
             sourceFile: "kt4152_top_level_property_increment.kt",
             expectedFile: "kt4152_top_level_property_increment.expected",
@@ -35,8 +36,9 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func topLevelCustomSetterIncDecExpressionsMatchReferenceWithFreshStdlibLibrary(optimization: Int) throws {
+    @Test
+    func topLevelCustomSetterIncDecExpressionsMatchReferenceWithFreshStdlibLibrary() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try runTopLevelCustomSetterRegression(
             sourceFile: "top_level_property_custom_setter_incdec.kt",
             expectedFile: "top_level_property_custom_setter_incdec.expected",

@@ -6,8 +6,9 @@ import Testing
 
 @Suite
 struct KUU2960LocalClassCaptureExecutionTests {
-    @Test(arguments: ["O0", "O2"])
-    func localFunctionsForwardMutableCaptureCells(optimization: String) throws {
+    @Test
+    func localFunctionsForwardMutableCaptureCells() throws {
+        let optimization = TestOptimization.defaultLevel == .O2 ? "O2" : "O0"
         try assertFixture(
             "kuu_2960_recapture_local_classes.kt",
             moduleName: "KUU2960RecaptureLocalClasses",
@@ -16,8 +17,9 @@ struct KUU2960LocalClassCaptureExecutionTests {
         )
     }
 
-    @Test(arguments: ["O0", "O2"])
-    func inlineWithUsesReceiverAsInnerClassOuter(optimization: String) throws {
+    @Test
+    func inlineWithUsesReceiverAsInnerClassOuter() throws {
+        let optimization = TestOptimization.defaultLevel == .O2 ? "O2" : "O0"
         try assertFixture(
             "kuu_2960_kt10835.kt",
             moduleName: "KUU2960Kt10835",
@@ -26,8 +28,9 @@ struct KUU2960LocalClassCaptureExecutionTests {
         )
     }
 
-    @Test(arguments: ["O0", "O2"])
-    func genericWithUsesReceiverAsInnerClassOuter(optimization: String) throws {
+    @Test
+    func genericWithUsesReceiverAsInnerClassOuter() throws {
+        let optimization = TestOptimization.defaultLevel == .O2 ? "O2" : "O0"
         try assertFixture(
             "kuu_2960_kt10835a.kt",
             moduleName: "KUU2960Kt10835a",

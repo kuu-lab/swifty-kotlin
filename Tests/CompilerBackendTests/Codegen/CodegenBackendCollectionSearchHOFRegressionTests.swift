@@ -6,8 +6,9 @@ import Testing
 @Suite
 struct CodegenBackendCollectionSearchHOFRegressionTests {
 
-    @Test(arguments: [false, true], [false, true])
-    func codegenPrivateNestedContainsInFold(useArtifact: Bool, optimized: Bool) throws {
+    @Test(arguments: [false, true])
+    func codegenPrivateNestedContainsInFold(useArtifact: Bool) throws {
+        let optimized = TestOptimization.defaultLevel == .O2
         if useArtifact {
             _ = try testStdlibArtifactPath()
         }

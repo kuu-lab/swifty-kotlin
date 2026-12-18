@@ -3,8 +3,9 @@ import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testInheritedProtectedMemberExtensionDelegates(useArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func testInheritedProtectedMemberExtensionDelegates(useArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         if useArtifact { TestStdlibCache.shared.prepare() }
         try compileAndRunKotlinSources(
             [

@@ -30,8 +30,9 @@ struct GenericInterfaceValueClassDefaultArgumentTests {
         try runFromSource(source, moduleName: "KUU3617NoStdlib", includeStdlib: false, expectedOutput: "")
     }
 
-    @Test(arguments: ["int", "double", "nullable", "reference", "generic", "string"], [0, 2])
-    func valueClassBackingsWithoutStdlib(backing: String, optimization: Int) throws {
+    @Test(arguments: ["int", "double", "nullable", "reference", "generic", "string"])
+    func valueClassBackingsWithoutStdlib(backing: String) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let declaration: String
         let valueType: String
         let argument: String

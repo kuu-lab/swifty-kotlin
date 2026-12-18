@@ -6,8 +6,9 @@ import Testing
 
 @Suite(.serialized)
 struct ObjectMemberImportExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func objectMemberImportsPreserveDispatchAndInitialization(useLibrary: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func objectMemberImportsPreserveDispatchAndInitialization(useLibrary: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         TestStdlibCache.shared.prepare()
         let stdlib = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let owner = """

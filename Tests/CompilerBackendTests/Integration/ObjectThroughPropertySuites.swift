@@ -7,8 +7,9 @@ import Testing
 
 @Suite(.serialized)
 struct ObjectQualifiedCompoundAssignmentTests {
-    @Test(arguments: [0, 2])
-    func compoundAssignmentPreservesWrites(optimization: Int) throws {
+    @Test
+    func compoundAssignmentPreservesWrites() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let source = try diffCaseSource(
             "kuu_2934_object_qualified_compound_assign.kt",
@@ -39,8 +40,9 @@ struct ParserStarConsumeCodegenTests {
         return path
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func twoStageMapMatchesReference(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func twoStageMapMatchesReference(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()

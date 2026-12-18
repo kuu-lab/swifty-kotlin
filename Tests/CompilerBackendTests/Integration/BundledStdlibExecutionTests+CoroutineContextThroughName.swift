@@ -79,8 +79,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func coroutineNameRetainsItsContextType(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func coroutineNameRetainsItsContextType(fromArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             try diffCaseSource("coroutine_name_erased_type.kt", file: #filePath),
             expectedOutput: "true\ntrue\ntrue\nfalse\nfirst\nfirst\nnull\nfirst\ntrue\n",

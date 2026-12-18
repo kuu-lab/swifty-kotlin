@@ -6,10 +6,9 @@ import Testing
 
 @Suite
 struct KotlinCompilationObjectEmissionTests {
-    @Test(arguments: [0, 2])
-    func testCompileArrayFlatMapIterableTransform(
-        optimization: Int
-    ) throws {
+    @Test
+    func testCompileArrayFlatMapIterableTransform() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = """
         fun <T> flatten(values: Array<Iterable<T>>): List<T> = values.flatMap { it }
         fun <T> flattenLists(values: Array<List<T>>): List<T> = values.flatMap { it }

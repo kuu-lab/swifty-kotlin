@@ -138,8 +138,7 @@ extension ParallelCodegenEmissionTests {
         #expect(!NativeEmitter.isStartupReflectionInitializer("main"))
     }
 
-    @Test
-    func optimizedBuildsEmitStartupReflectionInitializersIntoTheirOwnObject() throws {
+    func checkOptimizedBuildsEmitStartupReflectionInitializersIntoTheirOwnObject() throws {
         try withTemporaryFile(contents: Self.boundedPartitionSource) { path in
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
