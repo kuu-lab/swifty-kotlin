@@ -255,7 +255,7 @@ public enum LeanIndexedLiteralExpectedTypePlanner {
         ) else {
             preconditionFailure("LeanIndexedLiteralExpectedTypePlanner did not return a valid result")
         }
-        return expected
+        return expected.map { $0.rawValue + 1 } ?? 0
     }
 
     /// Returns the wire tag of the source element primitive the written

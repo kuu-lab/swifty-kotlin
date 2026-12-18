@@ -1,10 +1,5 @@
 extension LeanParser {
-    enum IteratorCandidateSearch: UInt8 {
-        case iteratorMember = 0
-        case hasNextMember = 1
-        case nextMember = 2
-        case bundledExtension = 3
-    }
+    typealias IteratorCandidateSearch = LeanBindings.CustomIteratorSelection.Search
 
     struct IteratorCandidateFacts: OptionSet {
         let rawValue: UInt8
@@ -28,7 +23,7 @@ extension LeanParser {
         _ search: IteratorCandidateSearch,
         facts: some Collection<IteratorCandidateFacts>
     ) -> IteratorCandidateDecision {
-        let input = CustomIteratorSelectionInput(bytes: facts.map(\.rawValue), search: search.rawValue)
+        let input = CustomIteratorSelectionInput(bytes: facts.map(\.rawValue), search: search)
         guard let result = runScan(input) else {
             preconditionFailure("Lean custom iterator selection is unavailable")
         }

@@ -7,11 +7,7 @@ extension LeanParser {
         case concatenate(Int)
     }
 
-    enum StringTemplateConversion: UInt64 {
-        case identity
-        case nullableString
-        case runtime
-    }
+    typealias StringTemplateConversion = LeanBindings.StringTemplateLowering.Conversion
 
     static func stringTemplatePlan(_ parts: [StringTemplatePart]) -> [StringTemplateStep]? {
         let kinds: [UInt8] = parts.map {
@@ -51,7 +47,6 @@ extension LeanParser {
             stringBase: valueType.map { types.makeNonNullable($0) == stringType } ?? false,
             nullable: valueType.map { types.nullability(of: $0) != .nonNull } ?? false
         )
-        guard let result = runWordBatch([input])?.first else { return nil }
-        return StringTemplateConversion(rawValue: result.kind)
+        return runWordBatch([input])?.first?.kind
     }
 }

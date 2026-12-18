@@ -52,7 +52,7 @@ extension LeanParser {
     ) -> [Int]? {
         guard let result = runScan(InheritedConstructorFallbackInput(
             words: outerFallbackMembership.map { $0 ? 1 : 0 },
-            hasViableInherited: hasViableInherited ? 1 : 0
+            hasViableInherited: hasViableInherited
         )) else { return nil }
         return orderedPositions(result.words[...], count: outerFallbackMembership.count)
     }

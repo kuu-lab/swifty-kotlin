@@ -20,8 +20,7 @@ structure Input where
   arity : UInt64
 
 structure Result where
-  hasMethod : Bool
-  resultCarrier : UInt8
+  resultCarrier : Option Carrier
   words : Array UInt64
 
 private def carrierCode : Carrier → UInt8
@@ -34,7 +33,7 @@ private def carrierCode : Carrier → UInt8
 -- @describe word ParserProofs.Runtime.JVMAtomicMethod.run
 def run (input : Input) : Result := Id.run do
   let split := input.ownerSize.toNat
-  let noMethod : Result := ⟨false, 0, #[]⟩
+  let noMethod : Result := ⟨none, #[]⟩
   if split > input.bytes.size then return noMethod
   let some owner := String.fromUTF8? (input.bytes.extract 0 split) | return noMethod
   let some member := String.fromUTF8? (input.bytes.extract split input.bytes.size) | return noMethod
@@ -42,7 +41,7 @@ def run (input : Input) : Result := Id.run do
     input.java8 input.hasLabels input.hasSpread input.arity.toNat | return noMethod
   let carriers := method.parameters.toArray.map fun carrier => (carrierCode carrier).toUInt64
   let name := method.name.toUTF8.data.map UInt8.toUInt64
-  return ⟨true, carrierCode method.result, carriers ++ name⟩
+  return ⟨some method.result, carriers ++ name⟩
 
 end ParserProofs.Runtime.JVMAtomicMethod
 end
@@ -113,9 +112,9 @@ structure Input where
   isResultReceiver : Bool
 
 structure Result where
-  lowering : UInt8
+  lowering : Lowering
   evaluateReceiver : Bool
-  argumentEvaluation : UInt8
+  argumentEvaluation : ArgumentEvaluation
 
 -- @describe word ParserProofs.Runtime.JVMCoroutineMemberPlan.run
 def run (input : Input) : Result :=
@@ -128,7 +127,7 @@ def run (input : Input) : Result :=
     isContinuationReceiver := input.isContinuationReceiver
     isResultReceiver := input.isResultReceiver
   }
-  ⟨decision.lowering.tag, decision.evaluateReceiver, decision.argumentEvaluation.tag⟩
+  ⟨decision.lowering, decision.evaluateReceiver, decision.argumentEvaluation⟩
 
 end ParserProofs.Runtime.JVMCoroutineMemberPlan
 end
@@ -399,15 +398,8 @@ structure CallInput where
   stdlibOnly : Bool
 
 structure CallResult where
-  lowering : UInt8
+  lowering : ParserProofs.JVMResultCompanionCall.Lowering
   argumentEvaluationCount : UInt8
-
-private def loweringTag : ParserProofs.JVMResultCompanionCall.Lowering → UInt8
-  | .passThrough => 0
-  | .successCarrier => 1
-  | .successBoxed => 2
-  | .failureCarrier => 3
-  | .failureBoxed => 4
 
 private def splitNames : List UInt8 → List UInt8 × List UInt8
   | [] => ([], [])
@@ -427,7 +419,7 @@ def run (input : CallInput) : CallResult :=
     argumentCount := input.argumentCount
     stdlibOnly := input.stdlibOnly
   }
-  ⟨loweringTag decision.lowering, decision.argumentEvaluationCount⟩
+  ⟨decision.lowering, decision.argumentEvaluationCount⟩
 
 end ParserProofs.Runtime.JVMResultCompanionCall
 end
@@ -437,16 +429,22 @@ namespace ParserProofs.Runtime.JVMSequenceSuspension
 
 open ParserProofs.JVMSequenceSuspension
 
+inductive ReceiverKind where
+  | implicit
+  | explicitThis
+  | other
+  deriving DecidableEq
+
 structure Input where
   lambdaWords : Array UInt64
   position : UInt64
-  functionReceiver : UInt64
+  functionReceiver : Option UInt64
   functionReceiverIsScope : Bool
   functionIsSuspend : Bool
-  receiverKind : UInt8
-  receiverBinding : UInt64
-  outerReceiver : UInt64
-  dispatchReceiver : UInt64
+  receiverKind : ReceiverKind
+  receiverBinding : Option UInt64
+  outerReceiver : Option UInt64
+  dispatchReceiver : Option UInt64
   memberExtension : Bool
   scopeMember : Bool
   scopeExtension : Bool
@@ -455,14 +453,14 @@ structure Input where
   stdlibBuilder : Bool
 
 structure Result where
-  position : UInt64
+  position : Option UInt64
 
 def receiverID (word : UInt64) : Option UInt64 :=
   if word == 0 then none else some word
 
 -- @describe word ParserProofs.Runtime.JVMSequenceSuspension.run
 def run (input : Input) : Result := Id.run do
-  let mut context := functionContext (receiverID input.functionReceiver)
+  let mut context := functionContext input.functionReceiver
     input.functionReceiverIsScope input.functionIsSuspend
   for index in [0:input.lambdaWords.size / 5] do
     let start := index * 5
@@ -474,12 +472,11 @@ def run (input : Input) : Result := Id.run do
       suspendArgument := words.getD (start + 3) 0 == 1
       inlineArgument := words.getD (start + 4) 0 == 1
     }
-  let binding := receiverID input.receiverBinding
   let receiver := match input.receiverKind with
-    | 0 => Receiver.implicit binding (receiverID input.outerReceiver)
-        (receiverID input.dispatchReceiver) input.memberExtension
-    | 1 => Receiver.explicitThis binding
-    | _ => Receiver.other
+    | .implicit => Receiver.implicit input.receiverBinding input.outerReceiver
+        input.dispatchReceiver input.memberExtension
+    | .explicitThis => Receiver.explicitThis input.receiverBinding
+    | .other => Receiver.other
   let position := diagnosticPosition context {
     position := input.position
     receiver := receiver
@@ -489,7 +486,7 @@ def run (input : Input) : Result := Id.run do
     hasReceiverArgument := input.hasReceiverArgument
     stdlibBuilder := input.stdlibBuilder
   }
-  return ⟨position.getD 0⟩
+  return ⟨position⟩
 
 end ParserProofs.Runtime.JVMSequenceSuspension
 end

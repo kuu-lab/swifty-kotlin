@@ -329,7 +329,7 @@ extension LeanParser {
         guard let result = runScan(ObjectAccessorScanInput(
             tokens: Array(input.dropFirst(3)),
             startIndex: input[1],
-            allowIncomplete: input[2] == 0 ? 0 : 1
+            allowIncomplete: input[2] != 0
         )) else { return nil }
         return Int(result.position)
     }

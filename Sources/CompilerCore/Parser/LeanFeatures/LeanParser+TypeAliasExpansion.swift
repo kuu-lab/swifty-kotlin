@@ -1,9 +1,5 @@
 extension LeanParser {
-    enum TypeAliasEntryDecision: UInt8 {
-        case substitute = 0
-        case cycle = 1
-        case depthLimit = 2
-    }
+    typealias TypeAliasEntryDecision = LeanBindings.TypeAliasExpansion.EntryDecision
 
     enum TypeAliasRoute: UInt8 {
         case keep = 0
@@ -23,8 +19,7 @@ extension LeanParser {
             depth: UInt32(clamping: depth),
             limit: UInt32(limit)
         )
-        let result = requireLeanResult(runScan(row))
-        return requireLeanResult(TypeAliasEntryDecision(rawValue: result.decision))
+        return requireLeanResult(runScan(row)?.decision)
     }
 
     static func typeAliasTarget(

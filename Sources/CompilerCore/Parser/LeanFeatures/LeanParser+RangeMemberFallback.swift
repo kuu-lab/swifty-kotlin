@@ -4,22 +4,22 @@ extension LeanParser {
         member: String,
         arity: Int
     ) -> RangeMemberFallbackResult? {
-        let receiverTag: UInt8 = switch receiver {
-        case .intRange: 1
-        case .longRange: 2
-        case .charRange: 3
-        case .uintRange: 4
-        case .ulongRange: 5
-        case .intProgression: 6
-        case .longProgression: 7
-        case .charProgression: 8
-        case .uintProgression: 9
-        case .ulongProgression: 10
-        default: 0
+        let mappedReceiver: LeanBindings.RangeMemberFallback.Receiver = switch receiver {
+        case .intRange: .intRange
+        case .longRange: .longRange
+        case .charRange: .charRange
+        case .uintRange: .uintRange
+        case .ulongRange: .ulongRange
+        case .intProgression: .intProgression
+        case .longProgression: .longProgression
+        case .charProgression: .charProgression
+        case .uintProgression: .uintProgression
+        case .ulongProgression: .ulongProgression
+        default: .other
         }
         return runScan(RangeMemberFallbackInput(
             member: Array(member.utf8),
-            receiver: receiverTag,
+            receiver: mappedReceiver,
             arity: UInt64(arity)
         ))
     }
