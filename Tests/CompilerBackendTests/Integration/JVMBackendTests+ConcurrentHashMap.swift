@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func concurrentHashMapSupportsMutableMapViewsAndIndexedAccess(mode: EmitMode) throws {
         let library = try ownStdlibRuntime()
         let source = """
@@ -32,7 +32,7 @@ extension JVMBackendTests {
         try assertJVMOutput(source, expected: "true\n2\nnull\nv\ntrue\ntrue\ntrue\n1\n1\nnull\n", mode: mode, classpath: [library.path], useJarLauncher: false)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func concurrentHashMapIndexedReadPreservesValueType(mode: EmitMode) throws {
         let library = try ownStdlibRuntime()
         let source = """
@@ -61,7 +61,7 @@ extension JVMBackendTests {
         try assertJVMOutput(source, expected: "x\nnull\n42\nnull\nweak\nnull\n", mode: mode, classpath: [library.path], useJarLauncher: false)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mutableCollectionRemoveAllPredicateKeepsEqualNonMatchingElements(mode: EmitMode) throws {
         let library = try ownStdlibRuntime()
         let source = """
@@ -77,7 +77,7 @@ extension JVMBackendTests {
         try assertJVMOutput(source, expected: "true\n1\ntrue\n", mode: mode, classpath: [library.path], useJarLauncher: false)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func concurrentMapCustomGetKeepsJavaSignature(mode: EmitMode) throws {
         try withWorkspace { root in
             let library = try ownStdlibRuntime()

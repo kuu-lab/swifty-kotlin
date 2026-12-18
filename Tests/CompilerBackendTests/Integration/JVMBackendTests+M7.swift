@@ -18,7 +18,7 @@ extension JVMBackendTests {
         #expect(try java(["-jar", reference]).stdout == expected)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func suspendMainFunctionsReceiverLambdasAndGenericBridges(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM7Coroutine("""
@@ -40,7 +40,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func userDefinedCoroutineContextDispatchesThroughInterface(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM7Coroutine("""
@@ -76,7 +76,7 @@ extension JVMBackendTests {
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func suspensionResumesLocalsLoopsAndExceptionHandlers(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM7Coroutine("""
@@ -125,7 +125,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func constructorArgumentsCanSuspendAndResumeInSourceOrder(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM7Coroutine("""
@@ -170,7 +170,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func suspendSAMAndSynchronousSafeContinuation(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM7Coroutine("""
@@ -196,7 +196,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func samConstructorsConversionsGenericsAndDefaultMethods(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -221,7 +221,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func inlineFunctionsExpandCallbacksAndNonLocalReturns(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""

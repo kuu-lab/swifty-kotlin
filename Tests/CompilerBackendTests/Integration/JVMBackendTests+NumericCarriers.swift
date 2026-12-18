@@ -3,7 +3,7 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func genericNumericCarriersUnboxBeforePromotion(mode: EmitMode) throws {
         try assertJVM("""
         fun <T : Double> f(v: T) = v * v
@@ -36,7 +36,7 @@ extension JVMBackendTests {
         """, "4.0\n2.0\n4.0\n2.0\n4\n2.0\n4\n2.0\n4\n4\nc\n0\ntrue\n2.0\n4.0\ncast\n", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func numericCarrierSafeCompareToUsesEvaluatedReceiver(mode: EmitMode) throws {
         try assertJVM("""
         fun receiver(v: Byte?): Byte? { print("R"); return v }

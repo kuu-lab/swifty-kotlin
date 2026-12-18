@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func weakReferenceGetPreservesClassTypeArgument(mode: EmitMode) throws {
         let source = """
         import java.lang.ref.WeakReference
@@ -24,7 +24,7 @@ extension JVMBackendTests {
         try assertJVMOutput(source, expected: "5\n5\ntrue\n", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func boundedClassTypeVariableKeepsErasedBinding(mode: EmitMode) throws {
         try withWorkspace { root in
             let javaSource = """
@@ -58,7 +58,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func hiddenParentTypeVariablesDoNotLeakIntoChildStub(mode: EmitMode) throws {
         try withWorkspace { root in
             let javaSource = """

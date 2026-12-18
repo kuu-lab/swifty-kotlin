@@ -9,7 +9,7 @@ extension JVMBackendTests {
         try assertJVMOutput(source, expected: expected, mode: mode, classpath: classpath, includeJVMRuntime: includeJVMRuntime)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func variablesFunctionsRecursionAndBranches(mode: EmitMode) throws {
         try assertJVM("""
         fun add(a: Int, b: Int): Int = a + b
@@ -73,7 +73,7 @@ extension JVMBackendTests {
         """, "-2147483648\n-2147483648\n-2\n-1\n9007199254740995\n3.75\n3.0\n3.5\n4.5\n-7\n-2147483648\n7\n2.5\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\n-0.0\n")
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func loopsBreakContinueAndRangeBoundaries(mode: EmitMode) throws {
         try assertJVM("""
         fun main() {

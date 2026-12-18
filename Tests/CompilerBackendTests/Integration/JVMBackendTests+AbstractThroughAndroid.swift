@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func abstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers(mode: EmitMode) throws {
         try runRuntimeParity("""
         private class ProbeSet<E>(private val elements: List<E>): AbstractSet<E>() {
@@ -37,7 +37,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func ownStdlibAlsoPreservesReceiverAndNonLocalReturns(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(

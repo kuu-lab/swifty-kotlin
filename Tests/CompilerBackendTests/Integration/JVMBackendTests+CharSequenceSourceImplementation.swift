@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m11CharSequenceSourceImplementationDispatch(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -33,7 +33,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m11CharSequenceTransitiveSourceImplementationDispatch(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""

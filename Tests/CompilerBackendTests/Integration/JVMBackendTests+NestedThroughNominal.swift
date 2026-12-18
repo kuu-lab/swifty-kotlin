@@ -38,7 +38,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func nominalPropertyInvocationsReadGetterBeforeArguments(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""

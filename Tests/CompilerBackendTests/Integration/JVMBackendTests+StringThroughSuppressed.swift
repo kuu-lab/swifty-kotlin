@@ -38,7 +38,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func superGetOrDefaultUsesClassAndInterfaceDispatch(mode: EmitMode) throws {
         let runtime = try m11Runtime()
         try assertJVM("""

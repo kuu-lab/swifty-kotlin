@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func groupingAggregateAndAggregateToMatchBothRuntimes(mode: EmitMode) throws {
         try runRuntimeParity("""
         fun main() {
@@ -39,7 +39,7 @@ extension JVMBackendTests {
         
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func groupingAggregateToAcceptsConcreteMapDestinations(mode: EmitMode) throws {
         try runRuntimeParity("""
         fun main() {

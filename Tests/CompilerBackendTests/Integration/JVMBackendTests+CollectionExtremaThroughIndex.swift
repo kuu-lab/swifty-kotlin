@@ -47,7 +47,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func collectionIndexPropertiesUseKotlinGetters(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""

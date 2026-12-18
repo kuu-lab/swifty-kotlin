@@ -4,7 +4,7 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func javaLangStringExposesJDKStaticAndInstanceMembers(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""

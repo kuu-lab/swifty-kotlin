@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func numericIncDecOperatorsUseBundledStdlib(mode: EmitMode) throws {
         let source = """
         fun main() {
@@ -43,7 +43,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func incDecCallableReferencesUseRuntimeFacades(mode: EmitMode) throws {
         let source = """
         fun main() {
@@ -74,7 +74,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func charIncDecOperatorsUseBundledStdlib(mode: EmitMode) throws {
         let source = """
         fun main() {

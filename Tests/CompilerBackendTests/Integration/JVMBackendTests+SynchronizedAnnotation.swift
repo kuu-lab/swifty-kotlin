@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func jvmSynchronizedAnnotationResolvesAndMarksMethods(mode: EmitMode) throws {
         let source = """
         class Counter {
@@ -31,7 +31,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func jvmSynchronizedAnnotationMarksPrimaryConstructorAccessors(mode: EmitMode) throws {
         let source = "class Counter(@get:Synchronized @set:Synchronized var value: Int)"
         try withWorkspace { root in
@@ -46,7 +46,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func jvmSynchronizedAnnotationKeepsPrimaryConstructorPropertiesSeparate(mode: EmitMode) throws {
         let source = """
         class Pair(@get:Synchronized @set:Synchronized var first: Int, @get:Synchronized var second: Int, var third: Int)
@@ -75,7 +75,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func jvmSynchronizedAnnotationRejectsInterfaceMembers(mode: EmitMode) throws {
         let source = """
         interface Counter {

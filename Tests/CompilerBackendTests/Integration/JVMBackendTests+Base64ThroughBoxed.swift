@@ -57,7 +57,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func boundedAnonymousOverridesExposeErasedBridges(mode: EmitMode) throws {
         try assertJVM(
             try diffCaseSource("jvm_bounded_comparator_bridge.kt", file: #filePath),

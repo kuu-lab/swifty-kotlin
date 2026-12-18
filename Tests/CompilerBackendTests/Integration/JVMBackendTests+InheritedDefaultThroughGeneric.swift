@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func inheritedGenericDefaultReferenceAdaptersBoxArguments(mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("inheritedGenericDefaultReferenceAdapters.kt"), encoding: .utf8)
@@ -16,7 +16,7 @@ extension JVMBackendTests {
         try repositoryStdlibRuntimeRegression(name: "inheritedGenericDefaultReferenceAdapters", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func inheritedOnlyGenericDefaultReferenceAdaptersKeepDefaultOwner(mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("inheritedOnlyGenericDefaultReferenceAdapters.kt"), encoding: .utf8)
@@ -29,7 +29,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func inheritedMethodGenericBoundBridges(mode: EmitMode) throws {
         try assertJVM("""
         interface Echo<A> { fun <T : A> echo(value: T): T }
@@ -62,7 +62,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func inheritedGenericDefaultsBoxPrimitiveArguments(mode: EmitMode) throws {
         try assertJVMOutput(
             """

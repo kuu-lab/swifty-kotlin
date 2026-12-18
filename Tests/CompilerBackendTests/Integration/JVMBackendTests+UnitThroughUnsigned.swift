@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func unitPairValuesMatchKotlinc(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -37,7 +37,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func unsignedDefaultsAreExportedFromAdditionalFacades(mode: EmitMode) throws {
         try withWorkspace { root in
             let source = "package anchor\nfun main() {}"

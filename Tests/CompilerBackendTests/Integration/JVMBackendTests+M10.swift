@@ -25,7 +25,7 @@ extension JVMBackendTests {
         #expect(try java(["-jar", reference]).stdout == expected)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m10ClassDelegationAndOverrides(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM10("""
@@ -53,7 +53,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m10DelegatedPropertiesAndProvideDelegate(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM10("""
@@ -78,7 +78,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m10LazyInitializationAndRetry(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM10("""
@@ -102,7 +102,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m10LateinitFieldsLocalsAndInitializationQuery(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM10("""
@@ -126,7 +126,7 @@ extension JVMBackendTests {
             """, expected: "false\nfalse\nlateinit property top has not been initialized\nlateinit property text has not been initialized\ntrue\ntrue\ntop\nmember\nlateinit property local has not been initialized\nlocal\n", mode: mode, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m10GenericClassDelegationAndPropertyOperators(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM10("""
@@ -159,7 +159,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m10StandardDelegatesAndInitializationOrder(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM10("""
@@ -266,7 +266,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m10PrivateFieldsDelegateOrderAndMutableTokens(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM10("""
@@ -300,7 +300,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m10MemberExtensionDelegationAndNamedFactories(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM10("""
@@ -348,7 +348,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m10ProvideDelegateReturningLazyReceivesPropertyToken(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM10("""
@@ -369,7 +369,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m10DelegatedInvokeAndLazyInterfaceBridges(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM10("""

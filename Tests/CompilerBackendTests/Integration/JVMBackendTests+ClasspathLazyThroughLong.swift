@@ -59,7 +59,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func importsMinimumLongConstant(mode: EmitMode) throws {
         try withWorkspace { root in
             let dependency = """

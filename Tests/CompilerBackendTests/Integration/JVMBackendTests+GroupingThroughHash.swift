@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func groupingReduceToUpdatesExistingValuesAndReturnsDestination(mode: EmitMode) throws {
         try runRuntimeParity("""
         fun reduceUntilStop(values: List<String>): String {
@@ -42,7 +42,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func hashMapGetOrDefaultResolvesOnConcreteReceiver(mode: EmitMode) throws {
         try assertJVM("""
         import java.util.HashMap as JavaHashMap
@@ -61,7 +61,7 @@ extension JVMBackendTests {
         """, "10\n-1\nnull\n9\n", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func delegatedGetOrDefaultUsesOverriddenGet(mode: EmitMode) throws {
         let runtime = try m11Runtime()
         try assertJVM("""

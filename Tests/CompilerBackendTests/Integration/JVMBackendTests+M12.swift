@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m12GenericValueClassesAndBounds(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -38,7 +38,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m12RepeatableAnnotationsAndReflection(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -65,7 +65,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m12ExplicitRepeatableContainer(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""

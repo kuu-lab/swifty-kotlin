@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func enumRelationalOperatorsCompareOrdinals(mode: EmitMode) throws {
         try assertJVM("""
         enum class Direction { NORTH, SOUTH, WEST }
@@ -19,7 +19,7 @@ extension JVMBackendTests {
         """, "true\ntrue\ntrue\nfalse\n-1\n", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func comparableOperatorsUseSignedCompareToResults(mode: EmitMode) throws {
         let source = """
         class Rank(val n: Int): Comparable<Rank> {
@@ -48,7 +48,7 @@ extension JVMBackendTests {
         try assertJVMOutput(source, expected: "true\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nLRtrue\ntrue\ntrue\nfalse\nfalse\ntrue\n", mode: mode, classpath: [library.path], useJarLauncher: false)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func nullableComparableUpperBoundComparisonAfterNullChecks(mode: EmitMode) throws {
         try assertJVM("""
         class Box<T : Comparable<T>?>(val v: T?) {

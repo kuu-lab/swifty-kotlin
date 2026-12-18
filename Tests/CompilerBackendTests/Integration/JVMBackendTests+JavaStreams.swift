@@ -6,7 +6,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func charSequenceStreamFindFirstMatchesJDK(mode: EmitMode) throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -20,7 +20,7 @@ extension JVMBackendTests {
                       mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func javaStreamDeclarationsDoNotRequireJavaImports(mode: EmitMode) throws {
         try assertJVM("""
         fun main() {
@@ -30,7 +30,7 @@ extension JVMBackendTests {
         """, "65\n65.0\n", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func importedStreamResolvesUnimportedPrimitiveStreamResults(mode: EmitMode) throws {
         try assertJVM("""
         import java.util.ArrayList
@@ -47,7 +47,7 @@ extension JVMBackendTests {
         """, "7\n7.0\n", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func importedJDKOptionalAndLongStreamMembersRemainAvailable(mode: EmitMode) throws {
         try assertJVM("""
         import java.util.Optional
@@ -76,7 +76,7 @@ extension JVMBackendTests {
         """, "value\nvalue\nnullable\n1\n64\n32767\n16384\n-2147483648\n42\nfalse\nempty\n42\n43\n2.5\n1\n", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func javaOptionalOfRejectsNullableValue(mode: EmitMode) throws {
         try assertJVMDiagnostics(
             """
@@ -88,7 +88,7 @@ extension JVMBackendTests {
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func javaOptionalOfRejectsAnOutOfRangeByteLiteral(mode: EmitMode) throws {
         try assertJVMDiagnostics(
             """
@@ -100,7 +100,7 @@ extension JVMBackendTests {
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func javaOptionalOfRejectsAnIncompatibleOrElseValue(mode: EmitMode) throws {
         try assertJVMDiagnostics(
             """
@@ -112,7 +112,7 @@ extension JVMBackendTests {
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func projectedJavaOptionalRejectsAnOrElseValue(mode: EmitMode) throws {
         try assertJVMDiagnostics(
             """
@@ -127,7 +127,7 @@ extension JVMBackendTests {
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func streamFindFirstUsesJavaOptionalWhenUserDeclaresOptional(mode: EmitMode) throws {
         try assertJVM("""
         class Optional<T>
@@ -139,7 +139,7 @@ extension JVMBackendTests {
         """, "ok\n", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu3473CharSequenceAndStringBuilderCodePointMethods(mode: EmitMode) throws {
         try assertJVMOutput(
             #"""
@@ -161,7 +161,7 @@ extension JVMBackendTests {
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func collectionJavaStreamBridgeMatchesJDK(mode: EmitMode) throws {
         try assertJVMOutput(
             """

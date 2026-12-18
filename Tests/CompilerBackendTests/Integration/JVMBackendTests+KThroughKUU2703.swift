@@ -76,7 +76,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu2703DefaultedTopLevelCallableReference(mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

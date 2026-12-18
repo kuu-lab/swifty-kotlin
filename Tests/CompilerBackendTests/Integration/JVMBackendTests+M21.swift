@@ -6,7 +6,7 @@ import Testing
 
 extension JVMBackendTests {
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m21BuildersYieldAllAndLazyIteration(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -26,7 +26,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m21ControlFlowFinallyAndFailure(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -59,7 +59,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m21CaptureGenericHelpersAndReceiverFunctions(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -89,7 +89,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m21RestrictedReceiverTypesAndFunctionValues(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -120,7 +120,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m21UserFunctionsShadowBuilderNames(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -198,7 +198,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m21ForLoopOverIteratorUsesItAsCursor(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""

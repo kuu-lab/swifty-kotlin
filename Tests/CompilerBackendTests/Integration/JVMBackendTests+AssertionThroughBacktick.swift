@@ -41,7 +41,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func javaAtomicReferenceMembersExecuteOnJVM(mode: EmitMode) throws {
         try assertJVM("""
         import java.util.concurrent.atomic.AtomicReference

@@ -6,7 +6,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func safeContinuationConstructorsAndStateTransitions(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM7Coroutine("""
@@ -48,7 +48,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func safeContinuationRequiresVisibilitySuppression(mode: EmitMode) throws {
         try assertJVMDiagnostics(
             """

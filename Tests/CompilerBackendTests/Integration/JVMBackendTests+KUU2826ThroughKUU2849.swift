@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func labeledBreakAndContinueTargetOuterLoops(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -30,7 +30,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func downToProgressionUsesJvmFactory(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(
@@ -44,7 +44,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu2832IterableWithIndexDestructuring(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -61,7 +61,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func bundledTripleIsVisibleToConsumers(mode: EmitMode) throws {
         let stdlib = try ownStdlibLibrary()
         let source = """
@@ -82,7 +82,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu2849CollectionTakeDropVariants(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""

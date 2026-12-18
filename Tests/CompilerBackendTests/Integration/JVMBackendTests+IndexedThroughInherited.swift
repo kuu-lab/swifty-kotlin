@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func indexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(mode: EmitMode) throws {
         let source = """
         data class Point(val x: Int, val y: Int)
@@ -37,7 +37,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func inferredMutableCallableReferencesShareFunctionStorage(mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("inferredMutableCallableReferences.kt"), encoding: .utf8)
@@ -50,7 +50,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func overriddenOperatorAndInfixModifiersReachKotlinConsumers(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in

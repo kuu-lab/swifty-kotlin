@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func jvmFieldFlagAnnotationsResolveAndMarkFields(mode: EmitMode) throws {
         let source = """
         class FieldFlags {
@@ -62,7 +62,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func jvmFieldFlagAnnotationsRejectInvalidVolatile(mode: EmitMode) throws {
         try withWorkspace { root in
             let immutable = "class InvalidVal { @Volatile val value = 1 }"

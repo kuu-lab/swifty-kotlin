@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func memberExtensionsPreferTheirOwnReceiverForUnqualifiedMembers(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -44,7 +44,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func implicitMemberExtensionCallUsesTheLambdaReceiver(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""

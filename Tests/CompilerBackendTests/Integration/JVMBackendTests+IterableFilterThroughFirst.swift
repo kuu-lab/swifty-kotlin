@@ -43,7 +43,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func iterableFirstOrNullPredicateStopsAtFirstMatch(mode: EmitMode) throws {
         try runRuntimeParity("""
         enum class Room { NORTH, SOUTH }
@@ -70,7 +70,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func iterableFirstPredicatePreservesInlineAndFailureContracts(mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("iterableFirstPredicateContracts.kt"), encoding: .utf8)

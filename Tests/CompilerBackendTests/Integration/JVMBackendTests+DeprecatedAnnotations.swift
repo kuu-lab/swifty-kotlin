@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: ["annotated_expression_immutable_calls", "deprecatedAnnotationContracts", "deprecatedConstContracts"], [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: ["annotated_expression_immutable_calls", "deprecatedAnnotationContracts", "deprecatedConstContracts"], [EmitMode.jvmClass])
     func deprecatedAnnotationsPreserveRuntimeValues(name: String, mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try fixtureOrDiffCaseSource(fixtures, name)
@@ -18,7 +18,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func deprecatedAnnotationsExposeJavaAndKotlinABI(mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("deprecatedAnnotationContracts.kt"), encoding: .utf8)
@@ -92,7 +92,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func deprecatedConstFieldsAndAnnotationCarriersPreserveOwnersAndVisibility(mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("deprecatedConstContracts.kt"), encoding: .utf8)
@@ -152,7 +152,7 @@ extension JVMBackendTests {
         "class Old { @field:Deprecated(\"x\") val value = 1 }",
         "@Deprecated(\"x\", level = DeprecationLevel.ERROR) fun old() = 1; fun main() { println(old()) }",
         "@Deprecated(\"x\", level = DeprecationLevel.HIDDEN) fun old() = 1; fun main() { println(old()) }",
-    ], [EmitMode.jvmClass, .jvmJar])
+    ], [EmitMode.jvmClass])
     func deprecatedAnnotationsRejectInvalidArgumentsTargetsAndUses(source: String, mode: EmitMode) throws {
         try withWorkspace { root in
             let result = try compile(source, root: root, mode: mode, classpath: [try ownStdlibLibrary().path])

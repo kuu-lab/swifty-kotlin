@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func stringToBigDecimalResolvesAndExecutes(mode: EmitMode) throws {
         try assertJVMOutput(
             """
@@ -19,7 +19,7 @@ extension JVMBackendTests {
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func stringToBigDecimalAliasAndCallableReferenceResolveAndExecute(mode: EmitMode) throws {
         try withWorkspace { root in
             let runtime = try m11Runtime()

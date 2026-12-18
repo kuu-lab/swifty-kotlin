@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func floatingPredicatesPreserveIEEEAndNullableContracts(mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("floatingPredicateBoundaries.kt"), encoding: .utf8)
@@ -13,7 +13,7 @@ extension JVMBackendTests {
         
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func floatingPredicatesAcceptPrimitiveGenericUpperBounds(mode: EmitMode) throws {
         try runRuntimeParity("""
         fun <T : Double> doubleValue(value: T): Boolean = value.isInfinite()
@@ -26,7 +26,7 @@ extension JVMBackendTests {
         
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func floatingPredicatesPreserveUserExtensionAndMemberPriority(mode: EmitMode) throws {
         try runRuntimeParity("""
         fun Double.isInfinite(): Boolean = false

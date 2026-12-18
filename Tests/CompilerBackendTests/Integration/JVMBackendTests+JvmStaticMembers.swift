@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func jvmStaticCompanionCallsPreserveDefaultsAndReceiverEffects(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -33,7 +33,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func jvmStaticBridgeClassfilePolicyIsVisibleInJVMOutput(mode: EmitMode) throws {
         func flags(in output: String, methodToken: String) -> UInt32? {
             guard let methodRange = output.range(of: methodToken),

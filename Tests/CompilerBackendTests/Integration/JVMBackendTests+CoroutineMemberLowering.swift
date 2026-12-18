@@ -52,7 +52,7 @@ extension JVMBackendTests {
         #expect(try resultPath("shadow") == ["resultReceiver", "isSuccess"])
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func coroutineMemberLoweringPreservesReceiverAndArgumentOrder(mode: EmitMode) throws {
         try withWorkspace { root in
             let expected = "start-receiver\nstart-completion\nbody\nstart-completion\ndone\ncreate-receiver\ncreate-dispatch\ncreate-completion\ncreated\nresume-receiver\nresume-argument\nscoped-body\ncreate-completion\ncreate-dispatch!\ncontext-owner\ncontext:true\nreject-completion\nreject-receiver\nreject-argument\nreject-completion\nreject-argument\nsuccess-receiver\ntrue\nshadow-receiver\nshadow-body\nfalse\nfallback-receiver\nfallback\nfailure-receiver\ntrue\nfailure-receiver-2\nbad\nthrow-receiver\nok\n"

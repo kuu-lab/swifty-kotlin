@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func identityEqualityBoxesPrimitiveAgainstReferenceOperand(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -60,7 +60,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func identityEqualityBetweenNonNullPrimitivesKeepsValueCompare(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""

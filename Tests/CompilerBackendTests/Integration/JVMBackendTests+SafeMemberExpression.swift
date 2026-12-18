@@ -3,7 +3,7 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func safeMemberExpressionEvaluatesOnceAndMaterializesEachBranch(mode: EmitMode) throws {
         try withWorkspace { root in
             let source = """

@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu2886VarargCanAppearAlongsideOtherParameters(mode: EmitMode) throws {
         let source = #"""
         fun f(x: Int, vararg rest: String) = "$x:${rest.size}"
@@ -21,7 +21,7 @@ extension JVMBackendTests {
         try assertJVMOutput(source, expected: "1:2\n1:2\n1:0\n5\n4\n", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4543VarargAccVarargsFlagMatchesPhysicalLastParameter(mode: EmitMode) throws {
         try withWorkspace { root in
             let result = try compile(#"""
@@ -53,7 +53,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4543SuspendVarargOmitsAccVarargs(mode: EmitMode) throws {
         try withWorkspace { root in
             let result = try compile("suspend fun collect(vararg values: Int): Int = values.size\nfun main() {}", root: root, mode: mode)

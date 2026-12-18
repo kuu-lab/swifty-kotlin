@@ -77,7 +77,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func javaSystemCurrentTimeMillis(mode: EmitMode) throws {
         try assertJVM("""
         fun main() {

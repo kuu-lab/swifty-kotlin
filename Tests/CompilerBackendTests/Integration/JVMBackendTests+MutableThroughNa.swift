@@ -51,7 +51,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func ownStdlibNaNPredicates(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(

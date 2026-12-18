@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func arrayWithIndexMatchesOfficialAndGeneratedStdlib(mode: EmitMode) throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

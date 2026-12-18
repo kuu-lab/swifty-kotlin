@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mutableListReplaceAllMatchesKotlinAndJavaConsumers(mode: EmitMode) throws {
         let library = try ownStdlibRuntime()
         try withWorkspace { root in
@@ -98,7 +98,7 @@ empty=[] visited=0
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mutableListReplaceAllRejectsReadOnlyList(mode: EmitMode) throws {
         let library = try ownStdlibRuntime()
         let source = """

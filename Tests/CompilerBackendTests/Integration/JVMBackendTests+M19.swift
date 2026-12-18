@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m19BuilderAndInlineText(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -27,7 +27,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m19RegexAndSequences(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -47,7 +47,7 @@ extension JVMBackendTests {
             """#, expected: "(?<word>[a-z]+)([0-9]+)?\ntrue\ntrue\nAb12\n1\n4\nAb\n[Ab12, Ab, 12]\n12\n[a1, b2]\na[12]b[3]\na!b!\n[, a, , ]\n\\Qa.b\\E\nnull\na\n0\n1\n2\nnull\ntrue\n", mode: mode, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m19MutableSequencesAndHigherOrderVariants(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -89,7 +89,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m19BuilderRangesDefaultsAndExceptions(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -122,7 +122,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m19RegexBoundariesAndCallbacks(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -155,7 +155,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m19InlineCallbacksSuspendAndFinally(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""

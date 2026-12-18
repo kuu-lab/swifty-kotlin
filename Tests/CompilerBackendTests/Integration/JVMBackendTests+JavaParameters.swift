@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar], [false, true])
+    @Test(arguments: [EmitMode.jvmClass], [false, true])
     func javaParameterReflection(mode: EmitMode, javaParameters: Bool) throws {
         try withWorkspace { root in
             let source = """

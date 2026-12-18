@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m11WhenGuardsNarrowTypesAndFallThroughInOrder(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""

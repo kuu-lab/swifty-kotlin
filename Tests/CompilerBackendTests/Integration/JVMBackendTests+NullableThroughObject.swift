@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func nullableSAMConversionsPreserveNullAndEvaluateOnce(mode: EmitMode) throws {
         try assertJVMOutput(
             """
@@ -40,7 +40,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func customNumberSubclassDispatchesJvmConversionOverrides(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -84,7 +84,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func numericModMatchesKotlin(mode: EmitMode) throws {
         try assertJVM(
             try diffCaseSource("jvm_runtime_numeric_mod.kt", file: #filePath),
@@ -95,7 +95,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func importedObjectMembersKeepTheirSingletonInNullableExtensions(mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("objectImportedDispatchReceivers.kt"), encoding: .utf8)

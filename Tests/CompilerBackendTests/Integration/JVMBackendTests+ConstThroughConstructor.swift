@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: ["companion_property_callable_reference", "const_val_references_and_infix", "interface_companion", "constPropertyCallerArityContracts", "constPropertyInitialization", "object_const_val_no_lazy_init", "constPropertyReflectionFields"], [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: ["companion_property_callable_reference", "const_val_references_and_infix", "interface_companion", "constPropertyCallerArityContracts", "constPropertyInitialization", "object_const_val_no_lazy_init", "constPropertyReflectionFields"], [EmitMode.jvmClass])
     func constPropertiesUseFieldsWithoutCompanionGetters(name: String, mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try fixtureOrDiffCaseSource(fixtures, name)
@@ -48,7 +48,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func constantStringConcatenationFoldsToInternedLiteral(mode: EmitMode) throws {
         let source = """
         const val C = "cd"

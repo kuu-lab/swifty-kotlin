@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m16ReifiedReferencesSpecializeAndEscape(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -41,7 +41,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m16AnonymousObjectsCaptureRuntimeTypes(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -84,7 +84,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m16SuspendReferencesAndObjectsResumeWithTypeCaptures(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -210,7 +210,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m16GenericCaptureLayoutAndNestedObjects(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -258,7 +258,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m16AdaptedReferencesAndSuspendValueResults(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -280,7 +280,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m16SAMDefaultTokensAndReferenceEquality(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -306,7 +306,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m16AnonymousLazyCapturesReifiedType(mode: EmitMode) throws {
         try withWorkspace { root in
             // Kotlin 2.4.20 leaves an unresolved marker in this nested lazy

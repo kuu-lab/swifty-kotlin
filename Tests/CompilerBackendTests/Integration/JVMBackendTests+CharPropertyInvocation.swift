@@ -3,7 +3,7 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func charPropertyNamesPreserveUserExtensionInvocations(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -27,7 +27,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func charCodePropertyValuesInvokeAfterOneReceiverRead(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""

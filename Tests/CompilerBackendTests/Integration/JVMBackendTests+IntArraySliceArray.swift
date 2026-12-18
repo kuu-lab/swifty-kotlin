@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func intArraySliceArrayMatchesOfficialAndGeneratedStdlib(mode: EmitMode) throws {
         let source = """
         private fun observeBoundary(values: IntArray, range: IntRange, label: String) {

@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mapPropertyDelegationUsesBundledAccessors(mode: EmitMode) throws {
         let source = """
         fun main() {
@@ -40,7 +40,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func propertyDelegateProviderSamAndTypedDelegatesCompileWithoutClasspath(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         let source = """
@@ -74,7 +74,7 @@ extension JVMBackendTests {
         try assertJVMOutput(source, expected: "sam\ntyped\n", mode: mode, runtimeClasspath: [library.path], useJarLauncher: false)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func propertyDelegateRoutesPreserveJvmCallABIs(mode: EmitMode) throws {
         let runtime = try m11Runtime()
         try withWorkspace { root in

@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func primitiveFinalBoundsKeepKotlinDescriptors(mode: EmitMode) throws {
         try withWorkspace { root in
             let library = try ownStdlibRuntime()

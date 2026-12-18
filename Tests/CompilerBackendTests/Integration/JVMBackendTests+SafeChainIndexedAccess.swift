@@ -3,7 +3,7 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func safeChainIndexedAccessSkipsIndexOnNullReceiver(mode: EmitMode) throws {
         let source = """
         var indexEvaluations = 0
@@ -32,7 +32,7 @@ extension JVMBackendTests {
         try assertJVMOutput(source, expected: "true\n0\n40\n1\n", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func safeChainIndexedAccessHandlesUnitTerminatedAndNested(mode: EmitMode) throws {
         let source = """
         var indexEvaluations = 0

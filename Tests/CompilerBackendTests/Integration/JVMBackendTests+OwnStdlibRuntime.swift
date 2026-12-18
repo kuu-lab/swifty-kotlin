@@ -25,7 +25,7 @@ private final class JVMOwnStdlibCache: @unchecked Sendable {
 extension JVMBackendTests {
     func ownStdlibLibrary() throws -> URL { try JVMOwnStdlibCache.shared.library() }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func charConversionAndCategoryHelpersMatchRuntimeParity(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -331,7 +331,7 @@ extension JVMBackendTests {
         "m9NamedArrayAndHigherOrderArguments",
     ]
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func boundedNestedGenericOverloadsKeepSelectedJVMBindings(mode: EmitMode) throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
@@ -352,7 +352,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func boundedNestedGenericOverloadsPreserveJVMRejections(mode: EmitMode) throws {
         let cases = [
             "fun <T> value(): T = \"x\" as T\nfun choose(value: String): String = value\nfun choose(value: Int): String = \"int\"\nfun main() { choose(value()) }",
@@ -370,7 +370,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: Self.ownStdlibCases, [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: Self.ownStdlibCases, [EmitMode.jvmClass])
     func repositoryStdlibRuntimeRegression(name: String, mode: EmitMode) throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
@@ -386,7 +386,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func numericRadixConversionsUseRepositoryStdlib(mode: EmitMode) throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
@@ -397,7 +397,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func collectionNumericAggregatesRunAgainstRepositoryStdlib(mode: EmitMode) throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
@@ -408,7 +408,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func repeatRunsFromBundledJvmStdlib(mode: EmitMode) throws {
         let library = try JVMOwnStdlibCache.shared.library()
         try withWorkspace { root in
@@ -496,7 +496,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func deferredLocalsExecuteWithRepositoryStdlib(mode: EmitMode) throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")

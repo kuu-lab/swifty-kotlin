@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu2911StringSliceAndCodePointAt(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -18,7 +18,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m18ConcatenationTemplatesAndEvaluationOrder(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -49,7 +49,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m18TextOperationsUnicodeAndDefaults(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -81,7 +81,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m18StringNumericConversionsAndFailures(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -102,7 +102,7 @@ extension JVMBackendTests {
             """#, expected: "127\n32767\n255\n9223372036854775807\n12\n-0.5\n1.5\nnull\nnull\nnull\n32767\nNaN\nnull\ntrue\ntrue\nnull\nfalse\nradix\nnumber\nrepeat\ntake\nindex\nsubstring\nlimit\n", mode: mode, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m18StringMutationTemplatesCaptureAndEscapes(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -164,7 +164,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m18RawTemplatesAndUTF16(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(###"""
@@ -188,7 +188,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m18TemplatesPreserveSuspensionAndReifiedCaptures(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""

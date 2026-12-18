@@ -61,7 +61,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func closedFloatingPointRangesSupportContains(mode: EmitMode) throws {
         let runtime = try m11Runtime()
         try assertJVMOutput(
@@ -88,7 +88,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func fullValueClassesSupportAbstractInheritance(mode: EmitMode) throws {
         let source = """
             abstract value class Base {

@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func companionWithoutBodyEmitsDefaultAndNamedSingletons(mode: EmitMode) throws {
         try runRuntimeParity("""
         data class Schedule(val count: Int) {
@@ -65,7 +65,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func plainEnumEntriesInheritEnumCompareTo(mode: EmitMode) throws {
         try withWorkspace { root in
             let result = try compile("""

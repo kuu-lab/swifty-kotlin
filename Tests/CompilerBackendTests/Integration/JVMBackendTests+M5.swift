@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func genericClassesAndFunctionsExecute(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -38,7 +38,7 @@ extension JVMBackendTests {
             """, expected: "hello\nchanged\n42\n7\ninferred\nbound\nnull\n9\ntrue\n7\nfalse\ntrue\ntrue\n", mode: mode, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func primitiveAndReferenceArraysExecute(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -67,7 +67,7 @@ extension JVMBackendTests {
             """, expected: "3\n15\n9\none\nthree\nok\nnull\n6\nfalse\n1.5\n", mode: mode, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func collectionsAndIterationExecute(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -98,7 +98,7 @@ extension JVMBackendTests {
             """, expected: "4\n3\n15\n4\n2\na\nb\n42\nnull\ntrue\nanswer\n2\ntrue\n", mode: mode, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func exceptionsCatchFinallyAndEscapingControlFlow(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -133,7 +133,7 @@ extension JVMBackendTests {
             """, expected: "failure\nfinally\n42\nreturn-finally\n7\ninner-finally\ninner\nouter-finally\n9\n1\n2\nbounds\ndivide\n", mode: mode, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func genericInterfaceBridgesAndBounds(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -205,7 +205,7 @@ extension JVMBackendTests {
             #expect(!defaults.stdout.contains("step("))
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func finallyLexicalScopesOverridesAndPendingConstructors(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""

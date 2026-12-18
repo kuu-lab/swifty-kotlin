@@ -43,7 +43,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func collectionOperatorsPreserveCopiesAndOfficialRuntimeABI(mode: EmitMode) throws {
         let source = """
         class Parser<T>

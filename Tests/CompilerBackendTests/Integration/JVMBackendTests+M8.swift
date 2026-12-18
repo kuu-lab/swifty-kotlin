@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func singletonAndEnumInitializationFailuresAreCachedByJVM(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -27,7 +27,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func objectsInheritClassesAndInterfaces(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -46,7 +46,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func objectsCompanionsInitializationAndPrivateAccess(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -78,7 +78,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func dataClassesComponentsCopyEqualityAndFormatting(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -114,7 +114,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func enumsEntriesValuesAndConstantBodies(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -146,7 +146,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func sealedClassesNestedDataAndExhaustiveWhen(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""

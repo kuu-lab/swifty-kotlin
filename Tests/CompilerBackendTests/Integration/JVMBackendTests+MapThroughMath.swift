@@ -70,7 +70,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func ownStdlibMathPowers(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         let source = """

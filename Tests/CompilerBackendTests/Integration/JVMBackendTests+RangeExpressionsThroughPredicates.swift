@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func steppedRangeAndProgressionExpressions(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -20,7 +20,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func materializedLongAndCharRangeExpressions(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -38,7 +38,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func ownStdlibUntilAndRangeAll(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(

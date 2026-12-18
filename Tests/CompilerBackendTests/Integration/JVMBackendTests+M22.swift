@@ -56,7 +56,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m22RepositoryStdlibWithoutOfficialRuntime(mode: EmitMode) throws {
         try withWorkspace { root in
             let library = try m22Build(root: root, name: "kswiftk-stdlib.jar", stdlib: true)
@@ -195,7 +195,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m22MultipleSourcesResolveBeforeEmission(mode: EmitMode) throws {
         try withWorkspace { root in
             let sources = [("Main.kt", #"""

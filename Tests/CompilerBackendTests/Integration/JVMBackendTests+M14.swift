@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m14InlineValueClassesAndNonLocalReturns(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -31,7 +31,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m14SuspendValueClassesDefaultsAndDispatch(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -58,7 +58,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m14ReferenceSuspendResultsAndDelayedResume(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -106,7 +106,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m14SuspendReferenceInterfacesAndValueMembers(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""

@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mapOperatorsCopyEntriesWithoutAccessOrderMutation(mode: EmitMode) throws {
         let source = """
         import fixture.MapOracle

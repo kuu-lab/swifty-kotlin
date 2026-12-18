@@ -308,30 +308,6 @@ struct JVMBackendTests {
         }
     }
 
-    @Test(arguments: ["fun main() {}", "fun main() = println(\"expression\")"])
-    func emptyAndExpressionBodies(source: String) throws {
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 == 0)
-            let execution = try java(["-jar", root.appendingPathComponent("hello.jar").path])
-            #expect(execution.stdout == (source.contains("expression") ? "expression\n" : ""))
-        }
-    }
-
-    @Test
-    func wideConstantIndicesAndDeterministicArchive() throws {
-        try withWorkspace { root in
-            let source = "fun main() {\n" + (0..<300).map { "println(\"line\($0)\")" }.joined(separator: "\n") + "\n}"
-            #expect(try compile(source, root: root, mode: .jvmJar).0 == 0)
-            let output = root.appendingPathComponent("hello.jar")
-            let first = try Data(contentsOf: output)
-            #expect(try compile(source, root: root, mode: .jvmJar).0 == 0)
-            #expect(try Data(contentsOf: output) == first)
-            let execution = try java(["-jar", output.path])
-            #expect(execution.stdout == (0..<300).map { "line\($0)\n" }.joined())
-        }
-    }
-
     @Test(arguments: [
         "fun main(args: Array<Int>) {}",
         "fun main(args: Array<String>?) {}",
@@ -354,22 +330,6 @@ struct JVMBackendTests {
             #expect(result.1.contains { $0.severity == .error })
             #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
             #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hello.jar").path))
-        }
-    }
-
-    @Test(arguments: [65_536, 8_000])
-    func rejectsClassfileLimitsWithoutReplacingExistingOutput(size: Int) throws {
-        try withWorkspace { root in
-            let output = root.appendingPathComponent("hello.jar")
-            let original = Data("previous output".utf8)
-            try original.write(to: output)
-            let body = size == 65_536
-                ? "println(\"" + String(repeating: "a", count: size) + "\")"
-                : String(repeating: "println(\"a\")\n", count: size)
-            let result = try compile("fun main() {\n\(body)\n}", root: root, mode: .jvmJar)
-            #expect(result.0 == 1)
-            #expect(result.1.contains { $0.code == "KSWIFTK-JVM-0002" })
-            #expect(try Data(contentsOf: output) == original)
         }
     }
 

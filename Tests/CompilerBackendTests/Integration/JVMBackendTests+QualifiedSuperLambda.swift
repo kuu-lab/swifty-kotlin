@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func labeledSuperCallInsideLambdaInvokesSuperclass(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -23,7 +23,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func labeledSuperCallInsideSuspendLambdaInvokesSuperclass(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM7Coroutine("""

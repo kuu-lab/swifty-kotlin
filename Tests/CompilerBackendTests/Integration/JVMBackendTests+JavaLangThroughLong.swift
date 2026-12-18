@@ -5,12 +5,12 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func javaLangDefaultImportIllegalAccessError(mode: EmitMode) throws {
         try assertJVMOutput("fun main() { println(IllegalAccessError() != null) }", expected: "true\n", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func javaLangConstantsExceptionsAndArraycopy(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(

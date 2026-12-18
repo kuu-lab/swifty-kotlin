@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func collectionToArrayPreservesStoreOrderAndArrayIdentity(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in

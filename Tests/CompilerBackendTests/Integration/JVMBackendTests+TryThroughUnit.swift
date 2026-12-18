@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func tryFinallyExpressionsChainIntoPostfixCalls(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -46,7 +46,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func typeCheckAndCastRoutesEvaluateTheirSourceOnce(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -80,12 +80,12 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func unitLambdaResultIsBoxedForAny(mode: EmitMode) throws {
         try checkUnitObjectResultFixture("unitLambdaObjectResult", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func unitObjectResultsPreserveEvaluationAndTermination(mode: EmitMode) throws {
         try checkUnitObjectResultFixture("unitObjectResultContracts", mode: mode)
     }

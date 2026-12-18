@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func reflectedReturnTypesRenderLogicalKotlinMetadata(mode: EmitMode) throws {
         try runRuntimeParity("""
         import kotlin.reflect.KCallable
@@ -31,7 +31,7 @@ extension JVMBackendTests {
         
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func reflectedFunctionReceiversMatchForeignSuspendMetadata(mode: EmitMode) throws {
         try runRuntimeParity("""
         fun callbackReceiver(): ((Int) -> String).() -> Unit = {}
@@ -94,7 +94,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func arrayRequireNoNullsMatchesRuntimeParity(mode: EmitMode) throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

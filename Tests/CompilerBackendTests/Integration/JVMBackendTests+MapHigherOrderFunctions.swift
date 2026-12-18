@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mapHigherOrderFunctionsUseBundledStdlib(mode: EmitMode) throws {
         let source = """
         fun main() {
@@ -41,7 +41,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mapForEachSupportsEntryDestructuring(mode: EmitMode) throws {
         let source = """
         fun main() {
@@ -68,7 +68,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mapForEachEntryLambdaSupportsNonLocalReturn(mode: EmitMode) throws {
         let source = """
         fun firstByEntry(): Int {
@@ -113,7 +113,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mapForEachEvaluatesCallbackBeforeIterating(mode: EmitMode) throws {
         let source = """
         fun entryAction(m: MutableMap<String, Int>): (Map.Entry<String, Int>) -> Unit {

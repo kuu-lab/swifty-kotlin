@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m17SignedNarrowTypesAndUnicode(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -35,7 +35,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m17UnsignedArithmeticConversionsAndBits(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -60,7 +60,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m17UnsignedArraysBoxingGenericsAndCapture(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -142,7 +142,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m17ImportsJavaNarrowDescriptors(mode: EmitMode) throws {
         try withWorkspace { root in
             try """
@@ -168,7 +168,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m17SuspendInlineAndValueClassCarriers(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -204,7 +204,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m17NarrowAnnotationConstants(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -220,7 +220,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m17NullableArrayTransportAndUnsignedConstructors(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""

@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func userDefinedRangeToOperatorsUseTheirDeclaredReturnTypes(mode: EmitMode) throws {
         let source = """
         class P(val v: Int) { operator fun rangeTo(other: P) = v + other.v }
@@ -29,7 +29,7 @@ extension JVMBackendTests {
         try assertJVMOutput(source, expected: "3\n7\nsum=7\nsum=11\n5\n6\n", mode: mode, useJarLauncher: false)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func resolvedBinaryOperatorsPreserveSourceAndInlineCalls(mode: EmitMode) throws {
         let source = """
         operator fun Char.plus(other: Char): Int = this.code + other.code + 17

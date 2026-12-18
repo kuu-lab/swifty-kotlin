@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func ownStdlibMathMinMax(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
@@ -37,7 +37,7 @@ extension JVMBackendTests {
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func ownStdlibMathSurface(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(

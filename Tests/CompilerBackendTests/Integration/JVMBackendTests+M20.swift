@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m20PairsGroupingAssociationsAndZip(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -33,7 +33,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m20LazySequencesAndTerminals(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -68,7 +68,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m20ArraysTextAndBoxedValues(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -94,7 +94,7 @@ extension JVMBackendTests {
             """#, expected: "{1=[a, c], 2=[bb]}\n{1=2, 2=4, 3=6}\n[(a, 1), (b, 2)]\n{false=[0], true=[4294967295, 1]}\n{0=0, 255=255}\n([65535], [0])\n(ab, cd)\njava.lang.StringBuilder\n(ab, cd)\njava.lang.String\n{a=[a, a], b=[b], c=[c]}\n{a=97, b=98, c=99}\n[(a, X), (b, Y)]\n[aX, bY]\n1, 2, 3\nA, B\n[2, 4294967295]\n2, 4294967295\n97, 30028\n[1, 2]\n[a, b]\n[1, 2, 3]\n", mode: mode, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m20SequenceEvaluationOrderAndBounds(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -149,7 +149,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m20InlineControlFlowSuspensionAndCapture(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""

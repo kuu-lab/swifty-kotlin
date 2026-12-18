@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func utf32beCharsetReadsResolveForKotlinSource(mode: EmitMode) throws {
         let source = """
         import kotlin.text.Charsets

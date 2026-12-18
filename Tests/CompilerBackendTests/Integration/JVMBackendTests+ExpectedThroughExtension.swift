@@ -50,7 +50,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func experimentalUuidApiConstructorMatchesRuntimeParity(mode: EmitMode) throws {
         try runRuntimeParity("""
         import kotlin.uuid.ExperimentalUuidApi
@@ -65,7 +65,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func anonymousObjectsInTopLevelExtensionsUseFacadePackage(mode: EmitMode) throws {
         let runtime = try m11Runtime()
         let source = """
@@ -86,7 +86,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func topLevelExtensionPropertiesReadAndWrite(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""

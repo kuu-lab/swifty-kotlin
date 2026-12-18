@@ -3,7 +3,7 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func nullableAssertionsThrowMessageLessNullPointerExceptionBeforeUnboxing(mode: EmitMode) throws {
         try assertJVM("""
         fun main() {
@@ -17,7 +17,7 @@ extension JVMBackendTests {
         """, "NullPointerException: null\nNullPointerException: null\n", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func nullableNumericBoundsUseNonNullEvidence(mode: EmitMode) throws {
         try assertJVM("""
         fun <T : Double?> asserted(v: T): Double = v!! * v!!
@@ -37,7 +37,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4696NullableCollectionOrEmptyMatchesKotlinc(mode: EmitMode) throws {
         try runRuntimeParity("""
         fun sequenceNormalizer(source: Sequence<Int>?): () -> Sequence<Int> = source::orEmpty

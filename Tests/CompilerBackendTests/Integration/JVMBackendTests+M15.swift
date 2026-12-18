@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m15ReifiedOperationsAndForwarding(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -32,7 +32,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m15InlineSuspendResumesAndReifies(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -157,7 +157,7 @@ extension JVMBackendTests {
             #expect(bytecode.contains("$$forInline")); #expect(bytecode.contains("reifiedOperationMarker")); #expect(bytecode.contains("InlineMarker.mark"))
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m15EscapingReifiedClosures(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""

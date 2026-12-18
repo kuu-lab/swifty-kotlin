@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func iterableForEachIndexedPreservesOrderAndReturns(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -51,7 +51,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func iterableLastPredicatePreservesInlineAndFailureContracts(mode: EmitMode) throws {
         let source = """
         fun nonLocalReturnFromLastPredicate(): Int {

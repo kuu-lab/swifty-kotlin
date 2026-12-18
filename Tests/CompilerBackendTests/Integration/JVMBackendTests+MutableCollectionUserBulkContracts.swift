@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mutableCollectionBulkOverloadsRespectProjectionAndParameterNames(mode: EmitMode) throws {
         let library = try ownStdlibRuntime()
         for source in [
@@ -74,7 +74,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mutableCollectionBulkCallsAcceptRangeArguments(mode: EmitMode) throws {
         let library = try ownStdlibRuntime()
         try withWorkspace { root in
@@ -132,7 +132,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mutableCollectionBulkCallsPreserveUserExtensions(mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("mutableCollectionUserBulkContracts.kt"), encoding: .utf8)

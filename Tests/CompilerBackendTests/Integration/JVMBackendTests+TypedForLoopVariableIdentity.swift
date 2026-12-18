@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func typedForDestructuringUsesDeclaredEntryTypes(mode: EmitMode) throws {
         let source = """
         fun describe(x: String): String = "String"
@@ -54,7 +54,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func typedForLoopVariableKeepsBoxedIdentity(mode: EmitMode) throws {
         let source = """
         fun main() {

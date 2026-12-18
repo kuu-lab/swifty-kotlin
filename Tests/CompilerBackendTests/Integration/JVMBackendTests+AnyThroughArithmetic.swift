@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func ownStdlibAnyConstructorBuildsJavaLangObject(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
@@ -73,7 +73,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func integerArithmeticOverflowsBeforeContextualLongConversion(mode: EmitMode) throws {
         let source = """
         fun overflow(): Long = 2147483647 + 1

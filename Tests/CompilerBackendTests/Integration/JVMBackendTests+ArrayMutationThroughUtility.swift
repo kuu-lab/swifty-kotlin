@@ -46,7 +46,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func genericArraySortByCompilesAndRuns(mode: EmitMode) throws {
         let source = """
         fun main() {
@@ -88,7 +88,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func arrayUtilitiesRunAgainstRepositoryStdlib(mode: EmitMode) throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

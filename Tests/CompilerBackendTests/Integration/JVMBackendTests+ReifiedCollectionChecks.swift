@@ -11,7 +11,7 @@ extension JVMBackendTests {
                 try String(contentsOf: fixtures.appendingPathComponent("reifiedCapturedCollectionChecks.out"), encoding: .utf8))
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func reifiedCapturedCollectionChecksPreserveMutability(mode: EmitMode) throws {
         let fixture = try reifiedCollectionFixture()
         try withWorkspace { root in

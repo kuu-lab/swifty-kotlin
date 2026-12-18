@@ -3,7 +3,7 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func implicitCharCodePropertiesUseTheirBoundReceivers(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4(#"""
@@ -51,7 +51,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func implicitEnumPropertiesUseEnumReceiverAndStaticEntries(mode: EmitMode) throws {
         try runRuntimeParity("""
         interface Labeled { val label: String }

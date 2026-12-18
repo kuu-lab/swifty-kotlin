@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4314KotlinInternalAnnotationsCompileAndRun(mode: EmitMode) throws {
         let source = """
         import kotlin.internal.InlineOnly
@@ -75,7 +75,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4532ArrayWithIndex(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""

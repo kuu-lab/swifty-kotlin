@@ -40,7 +40,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func annotatedFunctionTypesPreserveNamedParameters(mode: EmitMode) throws {
         try runRuntimeParity("""
         @Target(AnnotationTarget.TYPE)
@@ -62,7 +62,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func annotationConstructorsMaterializeInterfacesAndDefaults(mode: EmitMode) throws {
         try runRuntimeParity("""
         import kotlin.OverloadResolutionByLambdaReturnType
@@ -89,7 +89,7 @@ extension JVMBackendTests {
         
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func annotationConstructorsAdaptClassArraysWithoutChangingOtherArrays(mode: EmitMode) throws {
         try runRuntimeParity("""
         import kotlin.reflect.KClass

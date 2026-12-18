@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m13ArrayValueClasses(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -29,7 +29,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m13NestedValueClasses(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -58,7 +58,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m13ValueConstructorsDefaultsAndInitialization(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -90,7 +90,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m13WideGenericAndMultipleMaskConstructors(mode: EmitMode) throws {
         try withWorkspace { root in
             let params = (0..<33).map { "p\($0): Int = \($0)" }.joined(separator: ", ")

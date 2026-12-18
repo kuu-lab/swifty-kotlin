@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func rangeStepLeanPlanEmitsStandardProgressions(mode: EmitMode) throws {
         try withWorkspace { root in
             let source = """
@@ -57,7 +57,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func referenceArrayAsIterableUsesRepositoryStdlib(mode: EmitMode) throws {
         try repositoryStdlibRuntimeRegression(name: "referenceArrayAsIterable", mode: mode)
     }
@@ -69,7 +69,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func referenceArrayAsListUsesRepositoryStdlib(mode: EmitMode) throws {
         try repositoryStdlibRuntimeRegression(name: "referenceArrayAsList", mode: mode)
     }

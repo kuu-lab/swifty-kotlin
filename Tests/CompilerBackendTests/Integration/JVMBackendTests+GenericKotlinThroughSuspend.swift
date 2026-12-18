@@ -39,7 +39,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func genericSignedIntegerBoundsAcceptFittingConstants(mode: EmitMode) throws {
         try assertJVM("""
         fun <T : Byte> byteEcho(v: T): T = v

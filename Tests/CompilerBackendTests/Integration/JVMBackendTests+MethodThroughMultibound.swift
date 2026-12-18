@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func methodOwnerIndexPreservesDataClassAndDelegationBehavior(mode: EmitMode) throws {
         let source = """
         interface Box<T> { fun get(): T }

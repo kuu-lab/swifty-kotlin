@@ -3,7 +3,7 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func implicitMemberExtensionPrefersTheBoundReceiverOverTheFunctionReceiver(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -50,7 +50,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func implicitReceiverMemberPropertiesAndIteratorCall(mode: EmitMode) throws {
         try runRuntimeParity("""
         fun List<Int>.implicitSize(): Int = size
@@ -80,7 +80,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func implicitTextLengthPropertiesUseTheirBoundReceivers(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""

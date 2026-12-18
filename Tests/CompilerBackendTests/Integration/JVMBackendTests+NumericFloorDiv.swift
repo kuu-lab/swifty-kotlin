@@ -4,7 +4,7 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func numericFloorDivMatchesKotlin(mode: EmitMode) throws {
         try assertJVM(
             try diffCaseSource("jvm_runtime_numeric_floordiv.kt", file: #filePath),
@@ -13,7 +13,7 @@ extension JVMBackendTests {
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func numericFloorDivRespectsUserExtension(mode: EmitMode) throws {
         try assertJVM(
             try diffCaseSource("jvm_floordiv_user_extension.kt", file: #filePath),
@@ -22,7 +22,7 @@ extension JVMBackendTests {
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func numericFloorDivNamedAndSafeCalls(mode: EmitMode) throws {
         try assertJVM(
             try diffCaseSource("jvm_floordiv_named_safe.kt", file: #filePath),

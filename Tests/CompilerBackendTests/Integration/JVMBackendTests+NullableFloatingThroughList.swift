@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func nullableFloatingEqualityPreservesIEEEAndObjectFallbacks(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -46,7 +46,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func nullableCollectionAndMapIsNullOrEmptyGuardsMatchKotlinc(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(

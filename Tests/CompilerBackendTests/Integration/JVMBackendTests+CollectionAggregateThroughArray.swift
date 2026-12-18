@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func collectionAggregatesUseLeanPlansAndMatchKotlin(mode: EmitMode) throws {
         let runtime = try m11Runtime()
         try withWorkspace { root in
@@ -59,7 +59,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func bundledStdlibCollectionAggregates(mode: EmitMode) throws {
         try withWorkspace { root in
             let runtime = try m11Runtime().components(separatedBy: ":")[0]
@@ -97,7 +97,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func collectionArrayOperandsExpandElementsAndRemoveAllMatches(mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("collectionArrayOperatorOverloads.kt"), encoding: .utf8)

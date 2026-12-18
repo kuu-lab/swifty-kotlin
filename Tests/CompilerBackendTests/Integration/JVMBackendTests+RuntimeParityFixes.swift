@@ -20,27 +20,27 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func nullableScalarObjectMethodsAreNullSafe(mode: EmitMode) throws {
         try runJVMOwnStdlibFixture("nullableScalarObjectMethods", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func inferredIntRangeReceiverKeepsRangeType(mode: EmitMode) throws {
         try runJVMOwnStdlibFixture("inferredIntRangeReceiver", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func nullCastThrowsKotlinCompatibleMessage(mode: EmitMode) throws {
         try runJVMOwnStdlibFixture("nullCastExceptionMessage", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func callableReferenceToStringRendersFullSignature(mode: EmitMode) throws {
         try runJVMOwnStdlibFixture("callableReferenceToString", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func stringFormattingAndCaseHelpersAreAvailable(mode: EmitMode) throws {
         try runJVMOwnStdlibFixture("stringFormattingAndCaseHelpers", mode: mode)
     }

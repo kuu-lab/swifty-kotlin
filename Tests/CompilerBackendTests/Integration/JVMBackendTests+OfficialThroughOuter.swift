@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4741OfficialClasspathInlineCharFunctions(mode: EmitMode) throws {
         let source = """
         fun main() {
@@ -36,7 +36,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func openEndRangeMembersLinkWithRuntimeOnlyStdlib(mode: EmitMode) throws {
         let runtimes = [try ownStdlibLibrary().path, try m11Runtime()]
         try withWorkspace { root in

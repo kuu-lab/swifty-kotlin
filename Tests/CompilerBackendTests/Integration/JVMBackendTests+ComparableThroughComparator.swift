@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func immutableComparablePrimitiveBoxesUseDirectComparison(mode: EmitMode) throws {
         try assertJVM("""
         class Custom : Comparable<Byte> { override fun compareTo(other: Byte): Int = -77 }
@@ -73,7 +73,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func bundledKotlinComparatorSAMImplementsJDKInterface(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""

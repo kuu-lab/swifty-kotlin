@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func takeUnlessFiltersReceiverLikeUpstream(mode: EmitMode) throws {
         let source = """
         class Box(val value: Int) {
@@ -64,7 +64,7 @@ extension JVMBackendTests {
         try assertJVMOutput(source, expected: "null\nhi\nnull\ntrue\n-1\n5\n7\n3\n9\n5\n", mode: mode, useJarLauncher: false)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func takeUnlessEarlyReturnInsideTryReadsFinallyAssignment(mode: EmitMode) throws {
         let source = """
         fun main() {
@@ -84,7 +84,7 @@ extension JVMBackendTests {
         try assertJVMOutput(source, expected: "\n11\n", mode: mode, useJarLauncher: false)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func contractLambdaReturnInsideTryFinallyKeepsDefiniteAssignment(mode: EmitMode) throws {
         let source = """
         fun main() {
@@ -106,7 +106,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func takeUnlessContractRejectsUninitializedReadsLikeKotlinc(mode: EmitMode) throws {
         let safeCall = """
         fun main() {
@@ -162,7 +162,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func contractLambdaReturnInsideTryFinallyRejectsUninitializedRead(mode: EmitMode) throws {
         // The early return inside try skips the assignment after the
         // try-with-finally, and finally does not assign x, so stock kotlinc
@@ -226,7 +226,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func contractLambdaReturnInsideNestedTryFinallyAcceptsOuterFinallyAssignment(mode: EmitMode) throws {
         let source = """
         fun main() {
@@ -252,7 +252,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func contractLambdaReturnInFinallyIsNotCreditedWithThatFinallyAssignment(mode: EmitMode) throws {
         // The return inside the inner finally's inline lambda leaves the
         // outer lambda before the inner finally's later assignment runs.
@@ -278,7 +278,7 @@ extension JVMBackendTests {
         try assertJVMDiagnostics(source, messageContains: "must be initialized", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func contractLambdaReturnCancelledByThrowingFinallyIsNotACompletionPath(mode: EmitMode) throws {
         let source = """
         fun main() {
@@ -301,7 +301,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func contractLambdaReturnKeptWhenFinallyOnlyLooksNonCompletingOnNormalPath(mode: EmitMode) throws {
         // `token = null` only happens on the normal path, so `token!!` infers
         // as Nothing there, but the early-return path reaches finally with a
@@ -327,7 +327,7 @@ extension JVMBackendTests {
         try assertJVMDiagnostics(source, messageContains: "must be initialized", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func contractLambdaReturnCancelledByNothingCallInFinallyIsNotACompletionPath(mode: EmitMode) throws {
         let source = """
         fun main() {

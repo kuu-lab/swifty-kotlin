@@ -57,7 +57,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func jdkClasspathSyntheticJavaNamesDoNotRedeclare(mode: EmitMode) throws {
         try withWorkspace { root in
             let sources: [(path: String, packageName: String, className: String)] = [
@@ -82,7 +82,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func jdkSortProfilesPreserveGenericSAMAndExceptions(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(

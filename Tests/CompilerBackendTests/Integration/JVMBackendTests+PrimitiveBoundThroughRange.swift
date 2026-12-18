@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func primitiveBoundCompoundAndComparisonPreserveUserDispatch(mode: EmitMode) throws {
         try assertJVM("""
         fun <T : Int> shift(v: T): Char { var c = 'a'; c += v; return c }

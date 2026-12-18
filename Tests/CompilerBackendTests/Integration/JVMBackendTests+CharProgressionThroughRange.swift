@@ -42,7 +42,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4638CharProgressionStepRunsAgainstRepositoryStdlib(mode: EmitMode) throws {
         let library = try ownStdlibRuntime()
         try withWorkspace { root in

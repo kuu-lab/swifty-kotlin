@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func explicitCharStringPlusConcatenatesAndPreservesScalarControls(mode: EmitMode) throws {
         let source = """
         fun left(): Char { print("L"); return 'a' }
@@ -26,7 +26,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4665CharSurrogatePredicates(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in

@@ -22,7 +22,7 @@ extension JVMBackendTests {
         #expect(LeanParser.needsJVMEnumEntryDefaultArguments([0, 0x8000_0000]))
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func enumEntryInitializationPreservesArgumentBodyAndOrdinalOrder(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""

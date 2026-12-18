@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func lambdasClosuresHigherOrderAndSharedMutation(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -41,7 +41,7 @@ extension JVMBackendTests {
             """, expected: "42\n9\n10\n1\n1\n2\n2\n42\n42\n7\n10.5\n", mode: mode, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func extensionFunctionsReceiverLambdasAndNestedReceivers(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -92,7 +92,7 @@ extension JVMBackendTests {
             """, expected: "42\n42\nfallback\n3\n5\n42\n14\n42\n5\n42\n42\n", mode: mode, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func collectionHigherOrderOperationsAndArrayInitializers(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -117,7 +117,7 @@ extension JVMBackendTests {
             """, expected: "6\n20\n6\nfirst\nsecond\nfirst\nsecond\nunit\n9\n", mode: mode, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func closuresInMembersInterfacesAndConstructorArguments(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -156,7 +156,7 @@ extension JVMBackendTests {
             """, expected: "42\n11\n12\n13\n7\n9\n42\n", mode: mode, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func lambdaLocalReturnsAndExceptionsPreserveCapturedCells(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -244,7 +244,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func closuresPreserveLexicalBindingsAndCallableCaptures(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""

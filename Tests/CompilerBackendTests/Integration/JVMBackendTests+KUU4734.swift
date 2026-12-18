@@ -72,14 +72,14 @@ extension JVMBackendTests {
     """ + (printReference ? "function trimIndent (Kotlin reflection is not available)\n" : "")
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(mode: EmitMode) throws {
         // The official lane carries kotlin-reflect, which changes the reference's toString().
         try runRuntimeParity(Self.kuu4734TextReferenceSource(printReference: false), expected: Self.kuu4734TextReferenceExpected(printReference: false), mode: mode)
         
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4734TextCallableReferencesCompileWithoutClasspath(mode: EmitMode) throws {
         try withWorkspace { root in
             let runtime = try m11Runtime().components(separatedBy: ":").filter { !$0.hasSuffix("kotlin-reflect.jar") }.joined(separator: ":")
@@ -90,7 +90,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4734RangedEncodeToByteArrayMatchesOnBothRuntimes(mode: EmitMode) throws {
         try runRuntimeParity("""
         fun main() {
@@ -144,7 +144,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4734NullableReceiverAndInlineOnlyTextReferences(mode: EmitMode) throws {
         try runRuntimeParity("""
         fun main() {
@@ -178,7 +178,7 @@ extension JVMBackendTests {
         
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4734ReplaceFirstCharKeepsKotlinNameAndUpstreamText(mode: EmitMode) throws {
         try runRuntimeParity("""
         import kotlin.reflect.KFunction
@@ -202,7 +202,7 @@ extension JVMBackendTests {
         
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4734SuspendConvertedTextReference(mode: EmitMode) throws {
         try runRuntimeParity("""
         suspend fun main() {

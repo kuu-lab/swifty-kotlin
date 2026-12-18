@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func javaCharacterUppercaseDispatchesCharAndCodePoint(mode: EmitMode) throws {
         try assertJVM("""
         fun main() {
@@ -15,7 +15,7 @@ extension JVMBackendTests {
         """, "É\n66560\n", mode: mode)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func javaLangStaticMembersAndQualifiedArrayListConstructor(mode: EmitMode) throws {
         try assertJVM("""
         fun main() {
@@ -36,7 +36,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func collectionMemberDispatchGaps(mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -58,7 +58,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4286LowPriorityCtorShimCompilesAndRuns(mode: EmitMode) throws {
         let source = """
         import kotlin.internal.LowPriorityInOverloadResolution

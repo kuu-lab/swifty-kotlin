@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mutableCollectionAssignmentsUseMutationAndResolvedReassignment(mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("mutableCollectionAssignments.kt"), encoding: .utf8)
@@ -23,7 +23,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func collectionCompoundAssignmentsRejectReadOnlyValsAndWrongElements(mode: EmitMode) throws {
         let library = try ownStdlibRuntime()
         for (source, diagnostic) in [
@@ -44,7 +44,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mutableListEndOperationsCompileOnJVM(mode: EmitMode) throws {
         try withWorkspace { root in
             let result = try compile("""

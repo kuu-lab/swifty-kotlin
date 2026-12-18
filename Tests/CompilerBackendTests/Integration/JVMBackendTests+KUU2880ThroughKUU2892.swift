@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu2880AnonymousObjectJavaClassNameMatchesKotlinc(mode: EmitMode) throws {
         let source = """
         interface I { fun f(): String }

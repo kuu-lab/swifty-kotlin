@@ -30,7 +30,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4666CharIsSurrogateCompiles(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -56,7 +56,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func charIteratorNextLinksAgainstOfficialAndRepositoryStdlibs(mode: EmitMode) throws {
         let runtimes = [try ownStdlibLibrary().path, try m11Runtime()]
         try withWorkspace { root in

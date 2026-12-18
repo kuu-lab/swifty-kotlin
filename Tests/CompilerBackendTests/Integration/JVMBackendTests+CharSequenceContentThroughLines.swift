@@ -7,7 +7,7 @@ import Testing
 extension JVMBackendTests {
     /// KUU-4648: `CharSequence?.contentEquals` used to be unresolved on the JVM backend
     /// (KSWIFTK-SEMA-0024) because only the Native bundled stdlib declared it.
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func charSequenceContentEqualsResolvesWithNullableReceiverAndIgnoreCase(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""

@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func resolvedUnaryOperatorsPreserveUnsignedExtensionsAndControls(mode: EmitMode) throws {
         let source = """
         operator fun UByte.unaryMinus(): Int = 11

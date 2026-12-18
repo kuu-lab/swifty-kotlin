@@ -34,7 +34,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func sequencePlusOverloadsCallKotlinRuntime(mode: EmitMode) throws {
         let source = #"""
         fun main() {

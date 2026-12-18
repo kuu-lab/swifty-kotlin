@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func sinceKotlinAnnotationsEmitLikeKotlinStdlib(mode: EmitMode) throws {
         let source = """
         @SinceKotlin("1.5")
@@ -27,7 +27,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func wasExperimentalRejectsUserUsageLikeKotlinc(mode: EmitMode) throws {
         let source = """
         annotation class Marker

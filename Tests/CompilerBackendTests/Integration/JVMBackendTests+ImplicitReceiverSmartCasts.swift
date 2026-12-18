@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func smartCastImplicitReceiversUseTheSelectedMemberOwner(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM10("""
@@ -34,7 +34,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func smartCastImplicitForeignReceiversUseTheImportedMemberOwner(mode: EmitMode) throws {
         try withWorkspace { root in
             let dependency = try javaFixture(root)

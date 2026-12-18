@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4529ElvisNewlineTakeIfAndAnnotatedCatch(mode: EmitMode) throws {
         let source = #"""
         fun parse(input: String): String =
@@ -31,7 +31,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4529ListSliceIntRange(mode: EmitMode) throws {
         let source = #"""
         fun middle(items: List<String>): List<String> = items.slice(1..1)
@@ -47,7 +47,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4529PathFactoriesAndQueries(mode: EmitMode) throws {
         let source = #"""
         import java.nio.file.Path

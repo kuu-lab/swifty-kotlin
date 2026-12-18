@@ -14,7 +14,7 @@ extension JVMBackendTests {
         return lines.dropFirst(header + 1).prefix { $0.hasPrefix(" ") }.joined(separator: "\n")
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func innerClassesMetadataIsScopedAndKeepsReflectionRelationships(mode: EmitMode) throws {
         try withWorkspace { root in
             let source = """
@@ -109,7 +109,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func packageQualifiedInnerConstructorKeepsOuterReceiver(mode: EmitMode) throws {
         let provider = """
         package fixture

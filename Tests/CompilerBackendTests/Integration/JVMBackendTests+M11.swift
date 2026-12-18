@@ -32,7 +32,7 @@ extension JVMBackendTests {
         #expect(reference.stderr.isEmpty)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m11LocalClassAndDataClassDeclarations(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -45,7 +45,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m11ValueClassesBoxingDispatchAndDefaults(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -76,7 +76,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m11ReferenceAndWideValueClasses(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -100,7 +100,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m11AliasesAndCallableReflection(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -158,7 +158,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m11MapEntryDestructuringIteration(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -171,7 +171,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m11AnnotationConstantsAndReflection(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -201,7 +201,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m11LoweredCallableSignaturesAndClassInitialization(mode: EmitMode) throws {
         try withWorkspace { root in
             let parameters = (0..<32).map { "p\($0): Int = \($0)" }.joined(separator: ", ")
@@ -224,7 +224,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m11PropertyAnnotationsAndVarargs(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""

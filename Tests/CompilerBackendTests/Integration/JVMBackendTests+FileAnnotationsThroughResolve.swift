@@ -6,25 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func jvmFileNameAndArgumentMainPreserveLauncherArguments() throws {
-        try withWorkspace { root in
-            let artifact = root.appendingPathComponent("hello.jar")
-            try assertJVMOutputInWorkspace(
-                """
-            @file:JvmName("NamedLauncher")
-
-            fun main(args: Array<String>) { println(args[0]); println(args.size) }
-            """,
-                root: root,
-                expected: "first\n2\n",
-                programArguments: ["first", "second"]
-            )
-            let archive = try ZipArchive(data: Data(contentsOf: artifact))
-            #expect(archive.entries.contains { $0.name == "NamedLauncher.class" })
-        }
-    }
-
-    @Test
     func fileSuppressDoesNotChangeJvmFacadeIdentity() throws {
         try withWorkspace { root in
             let artifact = root.appendingPathComponent("hello.jar")

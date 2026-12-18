@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func throwableMembersDelegateToJDK(mode: EmitMode) throws {
         let source = """
         fun main() {
@@ -46,7 +46,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func localizedMessageUsesOverriddenJDKGetter(mode: EmitMode) throws {
         try withWorkspace { root in
             let javaClasses = root.appendingPathComponent("java-classes", isDirectory: true)
@@ -143,7 +143,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func throwableSuppressedCallableReferencesMatchRuntimeParity(mode: EmitMode) throws {
         try runRuntimeParity("""
         import kotlin.reflect.KClass

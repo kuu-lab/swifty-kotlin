@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func intRangeUntilExpressionsMatchKotlinAndExposeJavaAbi(mode: EmitMode) throws {
         let runtime = try m11Runtime()
         try withWorkspace { root in

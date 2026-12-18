@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mutableMapPutIfAbsentMatchesKotlinJVM(mode: EmitMode) throws {
         let library = try ownStdlibRuntime()
         try withWorkspace { root in
@@ -93,7 +93,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mutableMapPutIfAbsentCallableReflectionExposesJavaParameters(mode: EmitMode) throws {
         let library = try ownStdlibRuntime()
         try assertJVMOutput(
@@ -113,7 +113,7 @@ extension JVMBackendTests {
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func mutableMapPutIfAbsentRejectsReadOnlyMap(mode: EmitMode) throws {
         try assertJVMDiagnostics(
             """

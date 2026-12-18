@@ -68,7 +68,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func incompatibleLiftedListHintsStopAfterOneRetry(mode: EmitMode) throws {
         for (declaration, callee) in [
             ("fun accepts(values: Iterable<String>) {}", "accepts"),

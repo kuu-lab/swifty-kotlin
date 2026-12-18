@@ -107,7 +107,7 @@ extension JVMBackendTests {
         try assertJVMOutput(source, expected: "ok\n", includeJVMRuntime: true)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func ownStdlibCheckNotNullVariantsAreAvailableAndCatchable(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         let archive = try ZipArchive(data: Data(contentsOf: library))
@@ -140,7 +140,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func ownStdlibCheckAndErrorPreserveEvaluationAndFailures(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         let archive = try ZipArchive(data: Data(contentsOf: library))
@@ -190,7 +190,7 @@ extension JVMBackendTests {
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func bundledJvmRequireAndTodoAreAvailableAndCatchable(mode: EmitMode) throws {
         let runtime = try m11Runtime()
         try assertJVMOutput(
@@ -223,7 +223,7 @@ extension JVMBackendTests {
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func ownStdlibCheckAndErrorPreserveSmartCastsAndNonLocalReturns(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(

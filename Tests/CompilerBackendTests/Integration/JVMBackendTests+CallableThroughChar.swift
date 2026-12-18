@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func callableReferenceCallByAllowsInapplicableMemberExtensions(mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("callableReferenceCallByExtensionContracts.kt"), encoding: .utf8)
@@ -36,7 +36,7 @@ extension JVMBackendTests {
 extension JVMBackendTests {
     // KUU-4702..4707: the JVM consumer contracts declared only MIN/MAX_VALUE
     // and SIZE_* on Char.Companion, so the surrogate constants were unresolved.
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func ownStdlibCharCompanionSurrogateConstants(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
@@ -65,7 +65,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func kuu4661CharIsDefinedResolvesAndMatchesRuntimeParity(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in

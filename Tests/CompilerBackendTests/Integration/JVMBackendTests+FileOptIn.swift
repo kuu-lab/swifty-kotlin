@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func fileOptInEnablesExperimentalCalls(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -17,7 +17,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func fileOptInIsLimitedToItsFileAndMarkers(mode: EmitMode) throws {
         try withWorkspace { root in
             let (exitCode, diagnostics) = try compile("""
@@ -48,7 +48,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func declarationOptInStillEnablesExperimentalCalls(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""

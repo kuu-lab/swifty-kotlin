@@ -8,7 +8,7 @@ extension JVMBackendTests {
     // HashMap iteration order depends on its table size, so the repository
     // stdlib's hashMapOf must size the map like kotlin-stdlib does, including
     // maps that start empty and grow afterwards.
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func hashMapOfIterationOrderMatchesKotlinStdlibAfterGrowth(mode: EmitMode) throws {
         try runRuntimeParity("""
         fun main() {

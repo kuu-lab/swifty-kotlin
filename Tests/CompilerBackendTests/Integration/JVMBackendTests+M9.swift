@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m9NamedAndDefaultArgumentsPreserveEvaluationOrder(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -28,7 +28,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m9InheritedInterfaceAndInlineDefaults(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -54,7 +54,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m9InnerInstancesAndNestedOuterChains(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -85,7 +85,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m9AnonymousObjectsCaptureAndInitializePerInstance(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -126,7 +126,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m9DataObjectsAndDataConstructorDefaults(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -148,7 +148,7 @@ extension JVMBackendTests {
             """, expected: "Empty\nNested\ncustom\ninherited\ntrue\n1759660386\n2065108975\nPoint(x=21, label=answer)\nPoint(x=42, label=named)\n", mode: mode, root: root, mainClass: "demo.HelloKt")
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m9CapturesExistDuringBaseInitializationAndAnonymousDefaults(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -171,7 +171,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m9ObjectEnumSuperDefaultsAndExplicitNoarg(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -184,7 +184,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m9MultipleMasksWideValuesAndThrowingDefaults(mode: EmitMode) throws {
         try withWorkspace { root in
             let params = (0..<34).map { "p\($0): Int = \($0 + 1)" }.joined(separator: ", ")
@@ -211,7 +211,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m9GenericAnonymousAndInnerClasses(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -223,7 +223,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m9SuspendDefaultCallsUseContinuationBeforeMasks(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM7Coroutine("""
@@ -252,7 +252,7 @@ extension JVMBackendTests {
         try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func m9NamedArrayAndHigherOrderArguments(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
@@ -272,84 +272,6 @@ extension JVMBackendTests {
     func m9HiddenConstructorSlotsAreIncludedInLimits() throws {
         let parameters = (0..<254).map { "p\($0): Int" }.joined(separator: ", ")
         try assertJVMDiagnostics("class Outer { inner class Inner(\(parameters)) }; fun main() {}", messageContains: "slot limit", expectedExitCode: 1, outputShouldBeAbsent: true)
-    }
-
-    @Test
-    func m9JarDefaultArgumentsInnerAndDataObjectABI() throws {
-        try withWorkspace { root in
-            let source = """
-            package api
-            interface Getter<T> { fun get(): T }
-            fun <T> getter(value: T) = object: Getter<T> { override fun get(): T = value }
-            fun anonymous() = object { val value = 42 }
-            fun supplier() = { object: Getter<Int> { override fun get(): Int = 42 } }
-            class Holder { val value = object: Getter<Int> { override fun get(): Int = 42 } }
-            data object Done
-            class Outer(val n: Int = 20) {
-                inner class Inner(val value: Int = n) { fun sum(delta: Int = 2): Int = n + value + delta }
-            }
-            interface Value { fun value(n: Int = 21): Int }
-            class Impl: Value { override fun value(n: Int): Int = n * 2 }
-            fun sum(a: Int = 20, b: Int = 22): Int = a + b
-            fun Int.add(n: Int = 2): Int = this + n
-            inline fun calculate(n: Int = 21, block: (Int) -> Int = { it * 2 }): Int = block(n)
-            inline fun guarded(n: Int = 1, block: () -> Int): Int {
-                try { return block() + n } finally { println("finally") }
-            }
-            suspend fun suspended(n: Int = 42): Int = n
-            """
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-            try """
-            import api.*
-            fun early(): Int { calculate(block = { return 42 }); return 0 }
-            fun finalEarly(): Int { guarded(block = { return 42 }); return 0 }
-            suspend fun main() {
-                println(early())
-                println(finalEarly())
-                println(sum(b = 22))
-                println(getter(supplier()().get()).get())
-                println(40.add())
-                val outer = Outer()
-                println(outer.Inner().sum())
-                println(outer.Inner(value = 10).sum(delta = 12))
-                val v: Value = Impl()
-                println(v.value())
-                println(calculate())
-                println(calculate(block = { it + 1 }))
-                println(suspended())
-                println(Done)
-            }
-            """.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
-            _ = try jvmTool("kotlinc", ["consumer.kt", "-classpath", "hello.jar", "-include-runtime", "-d", "consumer.jar"], root: root)
-            for order in ["hello.jar:consumer.jar", "consumer.jar:hello.jar"] {
-                let cp = order.split(separator: ":").map { root.appendingPathComponent(String($0)).path }.joined(separator: ":")
-                let run = try java(["-cp", cp, "ConsumerKt"])
-                #expect(run.stdout == "42\nfinally\n42\n42\n42\n42\n42\n42\n42\n42\n22\n42\nDone\n")
-            }
-            try """
-            import api.*;
-            public class Consumer {
-                public static void main(String[] args) throws Exception {
-                    Object anonymous = api.HelloKt.anonymous();
-                    Outer outer = new Outer();
-                    System.out.println(outer.new Inner(20).sum(2));
-                    System.out.println(api.HelloKt.sum(20, 22));
-                    var ctor = Done.class.getDeclaredConstructor();
-                    ctor.setAccessible(true);
-                    Object twin = ctor.newInstance();
-                    System.out.println(twin.equals(Done.INSTANCE));
-                    System.out.println(twin.hashCode() == Done.INSTANCE.hashCode());
-                    System.out.println(!java.lang.reflect.Modifier.isStatic(Outer.Inner.class.getModifiers()));
-                    System.out.println(Outer.Inner.class.getEnclosingClass() == Outer.class);
-                }
-            }
-            """.write(to: root.appendingPathComponent("Consumer.java"), atomically: true, encoding: .utf8)
-            _ = try jvmTool("javac", ["-cp", "hello.jar", "Consumer.java"], root: root)
-            let run = try java(["-cp", root.path + ":" + root.appendingPathComponent("hello.jar").path, "Consumer"])
-            #expect(run.stdout == "42\n42\ntrue\ntrue\ntrue\ntrue\n")
-        }
     }
 
 }

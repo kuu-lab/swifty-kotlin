@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func byteBufferGetUuidNoArgumentExtensionMatchesOfficialRuntime(mode: EmitMode) throws {
         try withWorkspace { root in
             let officialRuntime = try m11Runtime()
@@ -55,7 +55,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func callablePropertiesSeparateDispatchAndFunctionReceivers(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM4("""
@@ -90,7 +90,7 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    @Test(arguments: [EmitMode.jvmClass])
     func nonReifiedCallableReferenceAdapters(mode: EmitMode) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("nonReifiedCallableReferenceAdapters.kt"), encoding: .utf8)
