@@ -72,17 +72,23 @@ public enum LeanCoroutineResumePlanner {
 
     public static func decision(_ input: Input) -> Decision? {
         guard let encoded = LeanParser.coroutineResumeDecision(
-            isFirstBlock: input.isFirstBlock ? 1 : 0, hasTransition: input.hasTransition ? 1 : 0,
-            hasThrownResultSlot: input.hasThrownResultSlot ? 1 : 0, isMutexAcquisition: input.isMutexAcquisition ? 1 : 0,
-            hasOverrideSlot: input.hasOverrideSlot ? 1 : 0, hasPlanSlot: input.hasPlanSlot ? 1 : 0
-        ),
-              let route = ExceptionRoute(rawValue: UInt64(encoded.exceptionRoute)),
-              let source = SlotSource(rawValue: UInt64(encoded.slotSource))
-        else { return nil }
+            isFirstBlock: input.isFirstBlock, hasTransition: input.hasTransition,
+            hasThrownResultSlot: input.hasThrownResultSlot, isMutexAcquisition: input.isMutexAcquisition,
+            hasOverrideSlot: input.hasOverrideSlot, hasPlanSlot: input.hasPlanSlot
+        ) else { return nil }
+        let route: ExceptionRoute = switch encoded.exceptionRoute {
+        case .copyIntoThrownSlot: .copyIntoThrownSlot
+        case .exitContinuationAndRethrow: .exitContinuationAndRethrow
+        }
+        let source: SlotSource = switch encoded.slotSource {
+        case .none: .none
+        case .plan: .plan
+        case .override: .override
+        }
         return Decision(
-            needsDispatcherEntry: encoded.needsDispatcherEntry != 0,
+            needsDispatcherEntry: encoded.needsDispatcherEntry,
             exceptionRoute: route,
-            skipCancellationCheck: encoded.skipCancellationCheck != 0,
+            skipCancellationCheck: encoded.skipCancellationCheck,
             slotSource: source
         )
     }
@@ -482,18 +488,19 @@ public enum LeanThrownChannelPlanner {
     }
 
     public static func plan(hasSlot: Bool, hasResult: Bool, hasCopyTarget: Bool) -> Plan? {
-        guard let code = LeanParser.thrownSlotPlan(
+        guard let plan = LeanParser.thrownSlotPlan(
             hasSlot: hasSlot,
             hasResult: hasResult,
             hasCopyTarget: hasCopyTarget
         ) else {
             preconditionFailure("Lean throw channel planner is unavailable")
         }
-        if code == 0 { return nil }
-        guard let plan = Plan(rawValue: code) else {
-            preconditionFailure("Invalid Lean throw channel plan: \(code)")
+        return switch plan {
+        case .missingSlot: nil
+        case .storeResult: .storeResult
+        case .storeCopyTarget: .storeCopyTarget
+        case .branchOnNonzero: .branchOnNonzero
         }
-        return plan
     }
 }
 

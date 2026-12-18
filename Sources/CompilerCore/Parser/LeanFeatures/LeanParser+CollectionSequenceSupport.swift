@@ -195,9 +195,9 @@ extension LeanParser {
     static func sequenceFlatMapPlan(
         operation: UInt8,
         callbackForm: UInt8,
-        receiverIsSequence: UInt8,
-        receiverIsArray: UInt8,
-        isSequenceStdlibFunction: UInt8
+        receiverIsSequence: Bool,
+        receiverIsArray: Bool,
+        isSequenceStdlibFunction: Bool
     ) -> SequenceFlatMapPlanResult? {
         sequenceFlatMapPlanScalarBinding?.call(
             SequenceFlatMapPlanInput(
@@ -217,10 +217,10 @@ extension LeanParser {
     }()
 
     static func sequencePlusMinusRewriteDecision(
-        operation: UInt8,
-        receiverIsTracked: UInt8,
-        argument: UInt8,
-        hasResult: UInt8
+        operation: LeanBindings.SequencePlusMinusOperation,
+        receiverIsTracked: Bool,
+        argument: LeanBindings.SequencePlusMinusArgument,
+        hasResult: Bool
     ) -> SequencePlusMinusPlanResult? {
         sequencePlusMinusRewriteScalarBinding?.call(
             SequencePlusMinusPlanInput(

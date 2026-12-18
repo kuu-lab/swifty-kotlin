@@ -499,21 +499,9 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    enum InferredFunctionReturnStartAction: UInt8 {
-        case skip = 0
-        case eager = 1
-    }
-
-    enum InferredFunctionReturnProbeAction: UInt8 {
-        case keep = 0
-        case rollback = 1
-    }
-
-    enum InferredFunctionReturnRecursionAction: UInt8 {
-        case inactive = 0
-        case deferOnly = 1
-        case deferAndDiagnose = 2
-    }
+    typealias InferredFunctionReturnStartAction = LeanBindings.InferredFunctionReturns.StartAction
+    typealias InferredFunctionReturnProbeAction = LeanBindings.InferredFunctionReturns.ProbeAction
+    typealias InferredFunctionReturnRecursionAction = LeanBindings.InferredFunctionReturns.RecursionAction
 
     private static let inferredFunctionReturnStartBinding =
         InferredFunctionReturnStartScalar(resolve: resolveFeatureSymbol)
@@ -528,24 +516,22 @@ extension LeanParser {
         isChecking: Bool,
         isDeferred: Bool
     ) -> InferredFunctionReturnStartAction {
-        let result = requireLeanResult(inferredFunctionReturnStartBinding?.call(InferredFunctionReturnStartInput(
-            isRegistered: isRegistered ? 1 : 0,
-            isChecked: isChecked ? 1 : 0,
-            isChecking: isChecking ? 1 : 0,
-            isDeferred: isDeferred ? 1 : 0
-        )))
-        return requireLeanResult(InferredFunctionReturnStartAction(rawValue: result.action))
+        requireLeanResult(inferredFunctionReturnStartBinding?.call(InferredFunctionReturnStartInput(
+            isRegistered: isRegistered,
+            isChecked: isChecked,
+            isChecking: isChecking,
+            isDeferred: isDeferred
+        ))?.action)
     }
 
     static func inferredFunctionReturnProbe(
         hasError: Bool,
         hasRecursiveError: Bool
     ) -> InferredFunctionReturnProbeAction {
-        let result = requireLeanResult(inferredFunctionReturnProbeBinding?.call(InferredFunctionReturnProbeInput(
-            hasError: hasError ? 1 : 0,
-            hasRecursiveError: hasRecursiveError ? 1 : 0
-        )))
-        return requireLeanResult(InferredFunctionReturnProbeAction(rawValue: result.action))
+        requireLeanResult(inferredFunctionReturnProbeBinding?.call(InferredFunctionReturnProbeInput(
+            hasError: hasError,
+            hasRecursiveError: hasRecursiveError
+        ))?.action)
     }
 
     static func inferredFunctionReturnRecursion(
@@ -553,12 +539,11 @@ extension LeanParser {
         isChecking: Bool,
         hasDuplicateDiagnostic: Bool
     ) -> InferredFunctionReturnRecursionAction {
-        let result = requireLeanResult(inferredFunctionReturnRecursionBinding?.call(InferredFunctionReturnRecursionInput(
-            isRegistered: isRegistered ? 1 : 0,
-            isChecking: isChecking ? 1 : 0,
-            hasDuplicateDiagnostic: hasDuplicateDiagnostic ? 1 : 0
-        )))
-        return requireLeanResult(InferredFunctionReturnRecursionAction(rawValue: result.action))
+        requireLeanResult(inferredFunctionReturnRecursionBinding?.call(InferredFunctionReturnRecursionInput(
+            isRegistered: isRegistered,
+            isChecking: isChecking,
+            hasDuplicateDiagnostic: hasDuplicateDiagnostic
+        ))?.action)
     }
 }
 

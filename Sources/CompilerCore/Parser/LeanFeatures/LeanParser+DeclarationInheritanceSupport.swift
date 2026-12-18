@@ -626,7 +626,7 @@ extension LeanParser {
         ReifiedPatchPlanScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func reifiedPatchPlanAction(_ input: ReifiedPatchPlanInput) -> UInt8? {
+    static func reifiedPatchPlanAction(_ input: ReifiedPatchPlanInput) -> LeanBindings.ReifiedPatchPlan.PatchAction? {
         reifiedPatchPlanScalarBinding?.call(input)?.action
     }
 }
