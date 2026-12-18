@@ -16,7 +16,7 @@ import Testing
 /// what makes the deleted List `count(predicate)` rewrite unreachable.
 ///
 /// The same name allowlist is receiver-blind, so it still has to protect the
-/// non-List rewrites.  `nonListReceiversKeepTheirRuntimeRewrites` fixes those
+/// non-List rewrites.  `intRangeFindStaysASourceCall` checks the `find` entry
 /// separately, so RF-LOWER-CALL-011/012 can tell a dead entry from a
 /// load-bearing one instead of deleting by name.
 @Suite
@@ -278,7 +278,7 @@ struct ListSearchPredicateLoweringRoutingTests {
     /// Map receivers are the reason `contains` / `count` / `find` could not go
     /// the way the five index names did.
     @Test
-    func nonListReceiversKeepTheirRuntimeRewrites() throws {
+    func intRangeFindStaysASourceCall() throws {
         let source = """
         fun main() {
             val xs = listOf(1, 2, 3)
