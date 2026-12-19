@@ -43,6 +43,141 @@ fun caseYieldAllLaziness(): String {
     return "$first,$second|${events.joinToString(",")}"
 }
 
+private fun caseEdgeSequenceAssociateUniqueKeys() {
+    val result = sequenceOf(1, 2, 3).associate { it to it * 10 }
+    println(result)
+}
+
+private fun caseEdgeSequenceAssociateEmptySeq() {
+    val result = emptySequence<Int>().associate { it to it * 10 }
+    println(result)
+    println(result.size)
+}
+
+private fun caseEdgeSequenceAssociateStringKeys() {
+    val result = sequenceOf("a", "bb", "ccc").associate { it to it.length }
+    println(result["a"])
+    println(result["bb"])
+    println(result["ccc"])
+}
+
+private fun caseEdgeSequenceAssociateKeyLookup() {
+    val result = sequenceOf(1, 2, 3).associate { it to it * it }
+    println(result[1])
+    println(result[2])
+    println(result[3])
+}
+
+private fun caseEdgeSequenceAssociateWithRuntime() {
+    val result = sequenceOf(1, 2, 3).associateWith { value ->
+        value * value
+    }
+    println(result[1])
+    println(result[2])
+    println(result[3])
+}
+
+private fun caseEdgeSequenceAssociateRuntime() {
+    val result = sequenceOf(1, 2, 3).associate { (it % 2) to (it * 10) }
+    println(result)
+}
+
+private fun caseEdgeSequenceAssociateByRuntime() {
+    val result = sequenceOf(1, 2, 3).associateBy { it % 2 }
+    println(result)
+}
+
+private fun caseEdgeSequenceAssociateToRuntime() {
+    val src = sequenceOf("a", "bb", "ccc")
+    val dest = mutableMapOf<String, Int>()
+    src.associateTo(dest) { it to it.length }
+    println(dest["a"])
+    println(dest["bb"])
+    println(dest["ccc"])
+}
+
+private fun caseEdgeSequenceAssociateByToRuntime() {
+    val src = sequenceOf("apple", "banana", "pear")
+    val dest = mutableMapOf<Int, String>()
+    src.associateByTo(dest) { it.length }
+    println(dest[5])
+    println(dest[6])
+    println(dest[4])
+}
+
+private fun caseEdgeSequenceAssociateWithToRuntime() {
+    val src = sequenceOf(1, 2, 3)
+    val dest = mutableMapOf<Int, Int>()
+    src.associateWithTo(dest) { it * it }
+    println(dest[1])
+    println(dest[2])
+    println(dest[3])
+}
+
+private fun caseEdgeSequenceGroupByToRuntime() {
+    val src = sequenceOf(1, 2, 3, 4, 5)
+    val dest = mutableMapOf<String, MutableList<Int>>()
+    src.groupByTo(dest) { if (it % 2 == 0) "even" else "odd" }
+    println(dest["even"])
+    println(dest["odd"])
+}
+
+private fun caseEdgeSequenceMapToStringDestination() {
+    val src = sequenceOf(1, 2, 3)
+    val dest = mutableListOf("seed")
+    val result = src.mapTo(dest) { it.toString() }
+    println(result)
+    println(dest)
+}
+
+private fun caseEdgeSequenceMapNotNullToStringDestination() {
+    val src = sequenceOf(1, 2, 3, 4)
+    val dest = mutableListOf("seed")
+    val result = src.mapNotNullTo(dest) {
+        if (it % 2 == 0) it.toString() else null
+    }
+    println(result)
+    println(dest)
+}
+
+private fun caseEdgeSequenceMapIndexedToStringDestination() {
+    val src = sequenceOf(10, 20, 30)
+    val dest = mutableListOf("seed")
+    val result = src.mapIndexedTo(dest) { index, value ->
+        index.toString() + ":" + value.toString()
+    }
+    println(result)
+    println(dest)
+}
+
+private fun caseEdgeSequenceFlatMapToRuntime() {
+    val src = sequenceOf("a", "bc")
+    val dest = mutableListOf("seed")
+    val result = src.flatMapTo(dest) { value ->
+        listOf(value, value + value)
+    }
+    println(result)
+}
+
+private fun caseEdgeSequenceMapIndexedNotNullToSameDestination() {
+    val src = sequenceOf(10, 20, 30, 40)
+    val dest = mutableListOf("seed")
+    val result = src.mapIndexedNotNullTo(dest) { index, value ->
+        if (index % 2 == 0) index.toString() + ":" + value.toString() else null
+    }
+    println(result === dest)
+    println(result)
+}
+
+private fun caseEdgeSequenceFlatMapIndexedToRuntime() {
+    val src = sequenceOf("a", "bc")
+    val dest = mutableListOf("seed")
+    val result = src.flatMapIndexedTo(dest) { index, value ->
+        listOf(index.toString() + ":" + value, value + value)
+    }
+    println(result)
+}
+
 private fun case_sequence_destination_to() {
     val filterDestination = mutableListOf(99)
     println(sequenceOf(-2, -1, 0, 1, 2).filterTo(filterDestination) { it > 0 })
@@ -487,6 +622,41 @@ fun main() {
 
     println("[sequence_destination_to]")
     case_sequence_destination_to()
+    println("[edge_sequence_associate_unique_keys]")
+    caseEdgeSequenceAssociateUniqueKeys()
+    println("[edge_sequence_associate_empty_seq]")
+    caseEdgeSequenceAssociateEmptySeq()
+    println("[edge_sequence_associate_string_keys]")
+    caseEdgeSequenceAssociateStringKeys()
+    println("[edge_sequence_associate_key_lookup]")
+    caseEdgeSequenceAssociateKeyLookup()
+    println("[edge_sequence_associate_with_runtime]")
+    caseEdgeSequenceAssociateWithRuntime()
+    println("[edge_sequence_associate_runtime]")
+    caseEdgeSequenceAssociateRuntime()
+    println("[edge_sequence_associate_by_runtime]")
+    caseEdgeSequenceAssociateByRuntime()
+    println("[edge_sequence_associate_to_runtime]")
+    caseEdgeSequenceAssociateToRuntime()
+    println("[edge_sequence_associate_by_to_runtime]")
+    caseEdgeSequenceAssociateByToRuntime()
+    println("[edge_sequence_associate_with_to_runtime]")
+    caseEdgeSequenceAssociateWithToRuntime()
+    println("[edge_sequence_group_by_to_runtime]")
+    caseEdgeSequenceGroupByToRuntime()
+    println("[edge_sequence_map_to_string_destination]")
+    caseEdgeSequenceMapToStringDestination()
+    println("[edge_sequence_map_not_null_to_string_destination]")
+    caseEdgeSequenceMapNotNullToStringDestination()
+    println("[edge_sequence_map_indexed_to_string_destination]")
+    caseEdgeSequenceMapIndexedToStringDestination()
+    println("[edge_sequence_flat_map_to_runtime]")
+    caseEdgeSequenceFlatMapToRuntime()
+    println("[edge_sequence_map_indexed_not_null_to_same_destination]")
+    caseEdgeSequenceMapIndexedNotNullToSameDestination()
+    println("[edge_sequence_flat_map_indexed_to_runtime]")
+    caseEdgeSequenceFlatMapIndexedToRuntime()
+
     println("[sequence_explicit_type_no_yield_associate_to]")
     case_sequence_explicit_type_no_yield_associate_to()
     println("[sequence_firstnotnullof]")

@@ -21,6 +21,102 @@ fun caseMutableClosureCapture(): String {
     return "$first|$second|$count"
 }
 
+// Inline require/check must preserve the captured receiver locals in its
+// lazy message lambda. Keep the exception message, not just its class.
+private class EdgeSingleCaptureChecker {
+    fun check(array: ByteArray, fromIndex: Int): ByteArray {
+        require(fromIndex in 0..array.size) {
+            "fromIndex is $fromIndex"
+        }
+        return array
+    }
+}
+
+private fun caseRequireLambdaSingleCaptureMember() {
+    val checker = EdgeSingleCaptureChecker()
+    val array = byteArrayOf(1, 2, 3, 4, 5)
+    try {
+        checker.check(array, 9)
+    } catch (e: IllegalArgumentException) {
+        println("[require_lambda_single_capture_member] IllegalArgumentException: ${e.message}")
+    }
+}
+
+private class EdgeTwoCaptureChecker {
+    fun check(array: ByteArray, fromIndex: Int): ByteArray {
+        require(fromIndex in 0..array.size) {
+            "fromIndex ($fromIndex) size is ${array.size}"
+        }
+        return array
+    }
+}
+
+private fun caseRequireLambdaTwoCapturesMember() {
+    val checker = EdgeTwoCaptureChecker()
+    val array = byteArrayOf(1, 2, 3, 4, 5)
+    try {
+        checker.check(array, 9)
+    } catch (e: IllegalArgumentException) {
+        println("[require_lambda_two_captures_member] IllegalArgumentException: ${e.message}")
+    }
+}
+
+private class EdgeThreeCaptureChecker {
+    fun check(array: ByteArray, fromIndex: Int, toIndex: Int): ByteArray {
+        require(fromIndex in 0..array.size && toIndex in 0..array.size) {
+            "fromIndex ($fromIndex) or toIndex ($toIndex) are out of range: 0..${array.size}."
+        }
+        array[fromIndex] = 99
+        return array
+    }
+}
+
+private fun caseRequireLambdaThreeCapturesMember() {
+    val checker = EdgeThreeCaptureChecker()
+    val array = byteArrayOf(1, 2, 3, 4, 5)
+    try {
+        checker.check(array, 3, 6)
+    } catch (e: IllegalArgumentException) {
+        println("[require_lambda_three_captures_member] IllegalArgumentException: ${e.message}")
+    }
+}
+
+private fun edgeCheckFourCaptures(array: ByteArray, fromIndex: Int, toIndex: Int, extra: Int): ByteArray {
+    require(fromIndex in 0..array.size && toIndex in 0..array.size) {
+        "fromIndex ($fromIndex) toIndex ($toIndex) extra ($extra) size is ${array.size}."
+    }
+    return array
+}
+
+private fun caseRequireLambdaFourCapturesTopLevel() {
+    val array = byteArrayOf(1, 2, 3, 4, 5)
+    try {
+        edgeCheckFourCaptures(array, 3, 6, 42)
+    } catch (e: IllegalArgumentException) {
+        println("[require_lambda_four_captures_top_level] IllegalArgumentException: ${e.message}")
+    }
+}
+
+private class EdgeMultiCaptureValidator {
+    var state = 0
+
+    fun validate(name: String, minLen: Int, maxLen: Int): String {
+        check(name.length in minLen..maxLen) {
+            "name '$name' (len=${name.length}) must be between $minLen and $maxLen"
+        }
+        return name
+    }
+}
+
+private fun caseCheckLambdaMultiCaptureMember() {
+    val validator = EdgeMultiCaptureValidator()
+    try {
+        validator.validate("hi", 5, 10)
+    } catch (e: IllegalStateException) {
+        println("[check_lambda_multi_capture_member] IllegalStateException: ${e.message}")
+    }
+}
+
 // Preserves source regression unbraced_if_assignments.kt.
 private fun choose(flag: Boolean): Int {
     var value = 0
@@ -238,6 +334,11 @@ fun main() {
     case_codegen_kuu1853_nullable_string_assignment()
     println("[smartcast_capture] ${caseSmartCastCapture()}")
     println("[mutable_capture] ${caseMutableClosureCapture()}")
+    caseRequireLambdaSingleCaptureMember()
+    caseRequireLambdaTwoCapturesMember()
+    caseRequireLambdaThreeCapturesMember()
+    caseRequireLambdaFourCapturesTopLevel()
+    caseCheckLambdaMultiCaptureMember()
     println("[kuu_3183_bound_reference]")
     caseKuu3183BoundReference()
     println("[kuu_3183_captured_var_finally]")
