@@ -588,7 +588,8 @@ private def wlIntervals (input : WLInput) (defs : WLSpanMap) (uses : WLSpanMap) 
 
 private def wlStartsAt (bodyCount : Nat) (intervals : List WLInterval) : Array (List WLInterval) :=
   let empty := Array.replicate (bodyCount + 1) []
-  intervals.foldl (fun rows interval => rows.modify interval.start fun row => row ++ [interval]) empty
+  let reversed := intervals.foldl (fun rows interval => rows.modify interval.start (interval :: ·)) empty
+  reversed.map List.reverse
 
 private structure WLAllocState where
   assignments : List (Nat × Nat)
