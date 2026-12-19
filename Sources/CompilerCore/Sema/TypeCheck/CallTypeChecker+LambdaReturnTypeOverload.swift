@@ -1130,6 +1130,20 @@ extension CallTypeChecker {
                     !hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: $0, sema: ctx.sema)
                 }
                 guard !unannotatedCandidates.isEmpty else {
+                    // Both a concrete selector and an inferred generic selector
+                    // may end up with the same result type. They are applicable,
+                    // but still have to be compared by ordinary specificity.
+                    if let winner = ctx.resolver.mostSpecificCandidateWithEquivalentRefinedLambdaResults(
+                        candidates: refinedCandidates,
+                        call: call,
+                        lambdaArgumentIndex: lambdaIndex,
+                        implicitReceiverType: implicitReceiverType,
+                        candidateArgumentTypes: candidateArgumentTypes,
+                        resultIsDiscarded: ctx.isCallResultDiscarded,
+                        ctx: ctx.sema
+                    ) {
+                        return resolve([winner], expectedType: nil)
+                    }
                     return ambiguousCallResult(range: range, candidateSymbols: refinedCandidates, sema: ctx.sema)
                 }
                 let ordinarySelection = resolve(refinedCandidates, expectedType: nil)
