@@ -70,6 +70,47 @@ struct AnnotatedLambdaReturnApplicabilityTests {
         )
     }
 
+    @Test func genericNestedReturnsPreferTheUnannotatedDeclarationOnATie() throws {
+        _ = try customAnnotatedContext(
+            """
+            interface Left<out T>
+            interface Right<out T>
+            class Both : Left<String>, Right<String>
+            class RightOnly : Right<String>
+
+            fun <T, R> dispatchValue(seed: T, block: (T) -> Left<R>): Int = 1
+
+            @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+            @OverloadResolutionByLambdaReturnType
+            fun <T, R> dispatchValue(seed: T, block: (T) -> Right<R>): String = "right"
+
+            fun testBoth(): Int = dispatchValue(0) { Both() }
+            fun testRight(): String = dispatchValue(0) { RightOnly() }
+            """,
+        )
+    }
+
+    @Test func genericNestedReturnsRemainAmbiguousWhenBothAreAnnotated() throws {
+        _ = try customAnnotatedContext(
+            """
+            interface Left<out T>
+            interface Right<out T>
+            class Both : Left<String>, Right<String>
+
+            @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+            @OverloadResolutionByLambdaReturnType
+            fun <T, R> dispatchValue(seed: T, block: (T) -> Left<R>): Int = 1
+
+            @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+            @OverloadResolutionByLambdaReturnType
+            fun <T, R> dispatchValue(seed: T, block: (T) -> Right<R>): String = "right"
+
+            fun testBoth() { dispatchValue(0) { Both() } }
+            """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)]
+        )
+    }
+
     @Test func annotationDoesNotDemoteAnOrdinarilyMoreSpecificCandidate() throws {
         _ = try customAnnotatedContext(
             """

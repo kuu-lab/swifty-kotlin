@@ -232,12 +232,8 @@ extension CoroutineLoweringPass {
             let graph = rootedOrder.map { expression in
                 successors[expression].map { rootedIndexByExpression[$0] }.sorted()
             }
-            guard let reachable = LeanParser.reachableGraphNodeOrder(graph),
-                  reachable.allSatisfy({ graph.indices.contains($0) })
-            else { return nil }
-            let family = Set(reachable.map { expressions[rootedOrder[$0]] })
-            guard family.contains(root) else { return nil }
-            families[root] = family
+            let reachable = requireLeanResult(LeanParser.reachableGraphNodeOrder(graph))
+            families[root] = Set(reachable.map { expressions[rootedOrder[$0]] })
         }
         return families
     }
@@ -289,11 +285,17 @@ extension CoroutineLoweringPass {
                 guard appendExpression(value) else { return nil }
             }
         }
-        guard let result = LeanParser.runScan(FlowOwnershipPlanInput(values: input)), result.valid != 0 else {
-            return nil
+        guard let result = LeanParser.runScan(FlowOwnershipPlanInput(values: input)), result.valid != 0,
+              let eligible = Self.decodeEligibleFlowRoots(result.eligibleRoots, roots: roots)
+        else {
+            preconditionFailure("The bundled Lean library did not return a valid flow ownership plan. Rebuild it with Scripts/build_lean.sh.")
         }
+        return eligible
+    }
+
+    private static func decodeEligibleFlowRoots(_ positions: [UInt64], roots: [KIRExprID]) -> Set<KIRExprID>? {
         var eligible: Set<KIRExprID> = []
-        for position in result.eligibleRoots {
+        for position in positions {
             guard let index = Int(exactly: position), roots.indices.contains(index),
                   eligible.insert(roots[index]).inserted
             else { return nil }

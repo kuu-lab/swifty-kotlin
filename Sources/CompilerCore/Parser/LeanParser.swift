@@ -1418,7 +1418,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     static var integerNarrowingPlan: ((UInt8, UInt8) -> UInt16)? {
         guard let binding = integerNarrowingScalarBinding else { return nil }
         return { operation, resultKind in
-            binding.call(IntegerNarrowingInput(operation: operation, resultKind: resultKind))?.plan ?? 0
+            requireLeanResult(binding.call(IntegerNarrowingInput(operation: operation, resultKind: resultKind))).plan
         }
     }
 
