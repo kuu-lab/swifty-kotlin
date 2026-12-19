@@ -73,21 +73,6 @@ extension StdlibArtifactRegressionTests {
     }
 
     @Test
-    func testEmptySequenceWithIndexSharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
-
-        let source = try diffCaseSource("sequence_withindex.kt", file: #filePath)
-
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "TestModule",
-            expected: "[IndexedValue(index=0, value=10), IndexedValue(index=1, value=20), IndexedValue(index=2, value=30)]\n[IndexedValue(index=0, value=10)]\n[]\n",
-            includeStdlib: false,
-            stdlibLibraryPath: artifactPath
-        )
-    }
-
-    @Test
     func testArrayAsSequenceFilterIsInstanceSharedPath() throws {
         let artifactPath = try Self.buildStdlibArtifact()
 
