@@ -1,3 +1,5 @@
+import Std.Data.HashSet.Lemmas
+
 /-!
 # Android manifest merge (KUU-4947)
 
@@ -31,6 +33,27 @@ structure MMNode where
     child's original attribute order. -/
 def mmMergeAttrs (existing : List (Nat × Nat)) (additions : List (Nat × Nat)) : List (Nat × Nat) :=
   existing ++ additions.filter (fun (k, _) => existing.all (fun (k2, _) => k2 != k))
+
+private def mmMergeAttrsFast (existing : List (Nat × Nat)) (additions : List (Nat × Nat)) :
+    List (Nat × Nat) :=
+  let keys := Std.HashSet.ofList (existing.map Prod.fst)
+  existing ++ additions.filter (fun entry => !keys.contains entry.1)
+
+@[csimp] private theorem mmMergeAttrs_eq_fast : @mmMergeAttrs = @mmMergeAttrsFast := by
+  funext existing additions
+  simp only [mmMergeAttrs, mmMergeAttrsFast]
+  congr 1
+  apply List.filter_congr
+  intro entry _
+  apply Bool.eq_iff_iff.mpr
+  simp only [Bool.not_eq_true', List.all_eq_true, bne_iff_ne, Prod.forall,
+    Std.HashSet.contains_ofList, List.contains_eq_mem, decide_eq_false_iff_not,
+    List.mem_map, Prod.exists]
+  constructor
+  · rintro hall ⟨k2, v2, hin, heq⟩
+    exact hall k2 v2 hin heq
+  · intro hfalse k2 v2 hin heq
+    exact hfalse ⟨k2, v2, hin, heq⟩
 
 /-- Path membership test. Paths are encoded as lists of key ids. -/
 def mmPathIn (path : List Nat) (removals : List (List Nat)) : Bool :=

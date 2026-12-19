@@ -108,6 +108,13 @@ struct ListSortExtremaLoweringRoutingTests {
             survivors == Self.expectedSourceCallees,
             "every List sorting/extrema call must stay a source call; missing: \(missing)"
         )
+
+        let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
+        let redirects = LoweringTestRuntime.operations(in: callees).intersection(Self.legacyListSortExtremaRuntimeOperations)
+        #expect(
+            redirects.isEmpty,
+            "no legacy kk_list_* sorting/extrema rewrite may reach lowered KIR; got \(redirects.sorted())"
+        )
     }
 
     /// Why the rewrite must not fire: each name resolves to a non-synthetic,
@@ -211,6 +218,13 @@ struct ListSortExtremaLoweringRoutingTests {
                 "\(call.name) must resolve into the bundled Kotlin stdlib; got \(sourcePath)"
             )
         }
+
+        let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
+        let redirects = LoweringTestRuntime.operations(in: callees).intersection(Self.legacyListSortExtremaRuntimeOperations)
+        #expect(
+            redirects.isEmpty,
+            "no spec-only kk_list_* sorting/extrema bridge may reach lowered KIR; got \(redirects.sorted())"
+        )
     }
 
     /// KUU-542: a statically `Collection<T>`-typed receiver took the same
@@ -266,6 +280,13 @@ struct ListSortExtremaLoweringRoutingTests {
                 "\(call.name) must resolve into the bundled Kotlin stdlib; got \(sourcePath)"
             )
         }
+
+        let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
+        let redirects = LoweringTestRuntime.operations(in: callees).intersection(Self.legacyListSortExtremaRuntimeOperations)
+        #expect(
+            redirects.isEmpty,
+            "no spec-only kk_list_* sorting/extrema bridge may reach lowered KIR; got \(redirects.sorted())"
+        )
     }
 
     /// KUU-553: the non-generic Float/Double Iterable overloads preserve
@@ -369,6 +390,13 @@ struct ListSortExtremaLoweringRoutingTests {
             mainCallees.contains("maxByOrNull") && mainCallees.contains("minByOrNull"),
             "the Map source calls must survive; callees: \(mainCallees)"
         )
+
+        let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
+        let redirects = LoweringTestRuntime.operations(in: callees).intersection(["map_maxByOrNull", "map_minByOrNull"])
+        #expect(
+            redirects.isEmpty,
+            "Map extrema must not reach the implementation-less kk_map_* exports; got \(redirects.sorted())"
+        )
     }
 
     /// `max` / `min` / `maxOrNull` / `minOrNull` are the names
@@ -401,6 +429,15 @@ struct ListSortExtremaLoweringRoutingTests {
             callees.isSuperset(of: ["max", "min", "maxOrNull", "minOrNull"]),
             "the Sequence source calls must survive; callees: \(callees.sorted())"
         )
+
+        let redirects = callees.filter {
+            LoweringTestRuntime.operation(of: $0)?.hasPrefix("sequence_max") == true
+                || LoweringTestRuntime.operation(of: $0)?.hasPrefix("sequence_min") == true
+        }
+        #expect(
+            redirects.isEmpty,
+            "Sequence extrema must not be diverted to kk_sequence_*; got \(redirects.sorted())"
+        )
     }
 
     /// `sorted` is the one name still listed in the virtual policy, with the
@@ -427,6 +464,13 @@ struct ListSortExtremaLoweringRoutingTests {
         #expect(
             mainCallees.contains("sorted"),
             "the range sorted() source call must survive; callees: \(mainCallees)"
+        )
+
+        let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
+        let redirects = callees.filter { $0.hasSuffix("range_sorted") }
+        #expect(
+            redirects.isEmpty,
+            "range sorted() must not be diverted to kk_*_range_sorted; got \(redirects.sorted())"
         )
     }
 }

@@ -40,21 +40,21 @@ public enum LeanDirectCallSymbolPlanner {
     public static func select(_ facts: Facts) -> Decision? {
         guard let result = LeanParser.nativeDirectCallSymbolSelection(
             NativeDirectCallSymbolSelectionInput(
-                isRuntimeName: facts.isRuntimeName ? 1 : 0,
-                hasValidSymbol: facts.hasValidSymbol ? 1 : 0,
-                symbolNameMatchesCallee: facts.symbolNameMatchesCallee ? 1 : 0,
-                functionLinkNameMatchesCallee: facts.functionLinkNameMatchesCallee ? 1 : 0,
-                internalLookupMatchesSymbol: facts.internalLookupMatchesSymbol ? 1 : 0,
-                calleeHasRealTarget: facts.calleeHasRealTarget ? 1 : 0,
-                isFunctionValueInvoke: facts.isFunctionValueInvoke ? 1 : 0,
-                isSequenceBuilderRuntimeCall: facts.isSequenceBuilderRuntimeCall ? 1 : 0
+                isRuntimeName: facts.isRuntimeName,
+                hasValidSymbol: facts.hasValidSymbol,
+                symbolNameMatchesCallee: facts.symbolNameMatchesCallee,
+                functionLinkNameMatchesCallee: facts.functionLinkNameMatchesCallee,
+                internalLookupMatchesSymbol: facts.internalLookupMatchesSymbol,
+                calleeHasRealTarget: facts.calleeHasRealTarget,
+                isFunctionValueInvoke: facts.isFunctionValueInvoke,
+                isSequenceBuilderRuntimeCall: facts.isSequenceBuilderRuntimeCall
             )
         ) else {
             return nil
         }
         return Decision(
-            calleeNamesSymbol: result.calleeNamesSymbol == 1,
-            normalizedSymbol: result.normalizedSymbol == 1
+            calleeNamesSymbol: result.calleeNamesSymbol,
+            normalizedSymbol: result.normalizedSymbol
         )
     }
 }

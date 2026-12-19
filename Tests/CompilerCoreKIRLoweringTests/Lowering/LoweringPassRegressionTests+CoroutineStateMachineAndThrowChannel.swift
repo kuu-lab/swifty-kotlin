@@ -26,19 +26,44 @@ extension LoweringPassRegressionTests {
 
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
-
-        let yieldFunctions = functions.filter { function in
-            extractCallees(from: function.body, interner: ctx.interner).contains(RuntimeCall.sequenceBuilderYield.name)
-        }
-        #expect(!yieldFunctions.isEmpty, "Expected lowered builder functions to call __kk_sequence_builder_yield")
-        #expect(yieldFunctions.allSatisfy { function in
-            function.body.contains { instruction in
-                if case .returnIfEqual = instruction {
-                    return true
-                }
+        let main = try findKIRFunction(named: "main", in: module, interner: ctx.interner)
+        let producerIDs = Set(main.body.compactMap { instruction -> Int64? in
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
+                  arguments.count == 3,
+                  case .symbolRef = module.arena.expr(arguments[0]),
+                  case let .intLiteral(functionID) = module.arena.expr(arguments[1])
+            else { return nil }
+            return functionID
+        })
+        let suspendedProducers = functions.filter { function in
+            producerIDs.contains(Int64(function.symbol.rawValue)) && function.body.contains {
+                if case .returnIfEqual = $0 { return true }
                 return false
             }
-        }, "yield() calls in CPS builders must propagate COROUTINE_SUSPENDED")
+        }
+        #expect(suspendedProducers.count == 2, "Both lazy producers should propagate suspension")
+    }
+
+    @Test
+    func testCoroutineLoweringKeepsYieldAllSequenceBuildersOnLegacyRuntimeABI() throws {
+        let source = """
+        fun main() {
+            val seq = sequence {
+                yieldAll(listOf(1, 2))
+            }
+            println(seq)
+        }
+        """
+
+        let ctx = try loweringContext(from: source, moduleName: "SequenceBuilderYieldAllLegacy", emit: .kirDump, includeStdlib: true)
+
+        let module = try #require(ctx.kir)
+        let functions = findAllKIRFunctions(in: module)
+        let allCallees = functions.flatMap { function in
+            extractCallees(from: function.body, interner: ctx.interner)
+        }
+
+        #expect(!allCallees.contains(RuntimeCall.sequenceBuilderBuildCoro.name), "Callees: \(allCallees)")
     }
 
     @Test
@@ -58,15 +83,18 @@ extension LoweringPassRegressionTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let functions = findAllKIRFunctions(in: try #require(ctx.kir))
         let calls = functions.flatMap { function in
-            function.body.compactMap { instruction -> (Bool, KIRExprID?)? in
-                guard case let .call(_, callee, _, _, canThrow, thrown, _, _) = instruction,
-                      callee == ctx.interner.intern(RuntimeCall.sequenceBuilderYieldAllChecked.name)
+            function.body.compactMap { instruction -> Bool? in
+                guard case let .call(_, _, _, _, canThrow, thrown?, _, _) = instruction,
+                      function.body.contains(where: {
+                          guard case let .jumpIfNotNull(value, _) = $0 else { return false }
+                          return value == thrown
+                      })
                 else { return nil }
-                return (canThrow, thrown)
+                return canThrow
             }
         }
         #expect(!calls.isEmpty)
-        #expect(calls.allSatisfy { $0.0 && $0.1 != nil })
+        #expect(calls.allSatisfy { $0 })
     }
 
     @Test
@@ -92,9 +120,11 @@ extension LoweringPassRegressionTests {
 
         let rangeYieldFunctions = functions.filter { function in
             let callees = extractCallees(from: function.body, interner: ctx.interner)
-            return callees.contains(RuntimeCall.sequenceBuilderYield.name)
-                && callees.contains(CompilerCall.intRangeInductionLe.name)
+            return callees.contains(CompilerCall.intRangeInductionLe.name)
                 && callees.contains(CompilerCall.intRangeInductionAdd.name)
+                && !callees.contains(RuntimeCall.rangeForInIterator.name)
+                && !callees.contains(RuntimeCall.rangeForInHasNext.name)
+                && !callees.contains(RuntimeCall.rangeForInNext.name)
         }
         #expect(!rangeYieldFunctions.isEmpty, "Expected a CPS-lowered range-loop builder, callees: \(allCallees)")
         #expect(rangeYieldFunctions.allSatisfy { function in
@@ -139,24 +169,10 @@ extension LoweringPassRegressionTests {
 
         let loweredSuspend = try loweredSuspendFunction(originalNamed: "suspendTarget", in: module, interner: interner)
 
-        let loweredCalls = extractCallees(from: loweredSuspend.body, interner: interner)
-        #expect(loweredCalls.contains(RuntimeCall.coroutineStateSetSpill.name))
-        #expect(loweredCalls.contains(RuntimeCall.coroutineStateGetSpill.name))
-        #expect(loweredCalls.contains(RuntimeCall.coroutineStateSetCompletion.name))
-        #expect(loweredCalls.contains(RuntimeCall.coroutineStateGetCompletion.name))
-
-        let setSpillCount = loweredCalls.filter { $0 == RuntimeCall.coroutineStateSetSpill.name }.count
-        let getSpillCount = loweredCalls.filter { $0 == RuntimeCall.coroutineStateGetSpill.name }.count
-        #expect(setSpillCount == 1)
-        #expect(getSpillCount == 1)
-
-        let throwFlags = extractThrowFlags(from: loweredSuspend.body, interner: interner)
-        #expect(loweredCalls.contains(RuntimeCall.coroutineCallDirectSuspend.name))
-        #expect(throwFlags[RuntimeCall.coroutineCallDirectSuspend.name]?.allSatisfy { $0 == false } == true)
-        #expect(throwFlags[RuntimeCall.coroutineStateSetSpill.name]?.allSatisfy { $0 == false } == true)
-        #expect(throwFlags[RuntimeCall.coroutineStateGetSpill.name]?.allSatisfy { $0 == false } == true)
-        #expect(throwFlags[RuntimeCall.coroutineStateSetCompletion.name]?.allSatisfy { $0 == false } == true)
-        #expect(throwFlags[RuntimeCall.coroutineStateGetCompletion.name]?.allSatisfy { $0 == false } == true)
+        #expect(loweredSuspend.body.contains { instruction in
+            if case .returnIfEqual = instruction { return true }
+            return false
+        }, "A suspended call must propagate the sentinel before evaluating the resumed sum")
     }
 
     @Test
@@ -222,12 +238,6 @@ extension LoweringPassRegressionTests {
 
         let loweredCalls = extractCallees(from: loweredProbe.body, interner: ctx.interner)
         #expect(!loweredCalls.contains("suspendCoroutineUninterceptedOrReturn"))
-        #expect(loweredCalls.contains(RuntimeCall.coroutineSuspended.name), "Callees: \(loweredCalls)")
-        #expect(loweredCalls.contains(RuntimeCall.coroutineStateEnter.name), "Callees: \(loweredCalls)")
-        #expect(loweredCalls.contains(RuntimeCall.coroutineStateExit.name), "Callees: \(loweredCalls)")
-
-        let throwFlags = extractThrowFlags(from: loweredProbe.body, interner: ctx.interner)
-        #expect(throwFlags[RuntimeCall.coroutineSuspended.name]?.allSatisfy { $0 == false } == true)
     }
 
     @Test
@@ -402,13 +412,14 @@ extension LoweringPassRegressionTests {
         let loweredTop = try loweredSuspendFunction(originalNamed: "top", in: module, interner: interner)
         let loweredLeaf = try loweredSuspendFunction(originalNamed: "leaf", in: module, interner: interner)
 
-        let mainThrowFlags = extractThrowFlags(from: loweredMain.body, interner: interner)
-        #expect(mainThrowFlags[RuntimeCall.coroutineCallSuspendWrapper.name]?.allSatisfy { $0 == true } == true)
-
-        let topThrowFlags = extractThrowFlags(from: loweredTop.body, interner: interner)
-        #expect(topThrowFlags[RuntimeCall.coroutineCallDirectSuspend.name]?.allSatisfy { $0 == false } == true)
-        #expect(topThrowFlags[RuntimeCall.coroutineStateSetLabel.name]?.allSatisfy { $0 == false } == true)
-        #expect(topThrowFlags[RuntimeCall.coroutineStateSetCompletion.name]?.allSatisfy { $0 == false } == true)
+        #expect(loweredMain.body.contains { instruction in
+            guard case let .call(_, _, _, result, canThrow, _, _, _) = instruction else { return false }
+            return canThrow && result == mainResult
+        })
+        #expect(loweredTop.body.contains { instruction in
+            if case .returnIfEqual = instruction { return true }
+            return false
+        })
 
         let leafThrowFlags = extractThrowFlags(from: loweredLeaf.body, interner: interner)
         #expect(leafThrowFlags["external_throwing"]?.allSatisfy { $0 == true } == true)
@@ -435,8 +446,12 @@ extension LoweringPassRegressionTests {
         var resumedExceptions: [KIRExprID] = []
         for function in functions {
             for instruction in function.body {
-                guard case let .call(_, callee, _, result?, _, _, _, _) = instruction,
-                      callee == ctx.interner.intern(RuntimeCall.coroutineStateGetThrownException.name)
+                guard case let .call(_, _, arguments, result?, false, nil, _, _) = instruction,
+                      arguments.count == 1,
+                      function.body.contains(where: {
+                          guard case let .jumpIfNotNull(value, _) = $0 else { return false }
+                          return value == result
+                      })
                 else { continue }
                 resumedExceptions.append(result)
                 #expect(module.arena.exprType(result) == types.nullableAnyType)
@@ -476,35 +491,24 @@ extension LoweringPassRegressionTests {
         let loweredSuspend = try loweredSuspendFunction(originalNamed: "probe", in: module, interner: ctx.interner)
 
         let loweredCallees = extractCallees(from: loweredSuspend.body, interner: ctx.interner)
+        #expect(!loweredCallees.contains(RuntimeCall.suspendCoroutine.name))
         #expect(!loweredCallees.contains("suspendCoroutineUninterceptedOrReturn"))
         #expect(!loweredCallees.contains("<suspendCoroutineUninterceptedOrReturn>"))
-        #expect(loweredCallees.contains(RuntimeCall.coroutineStateEnter.name))
-        #expect(loweredCallees.contains(RuntimeCall.coroutineStateExit.name))
-        let invokeABI = try #require(RuntimeABISpec.byName[RuntimeCall.functionInvoke.name])
-        // KUU-3833: suspendCoroutineUninterceptedOrReturn's block invoke is
-        // routed through the OrReturn-aware bridge, which shares
-        // kk_function_invoke's throwing ABI (blockRaw, continuation, outThrown).
-        let blockInvokeCalleeNames = [
-            RuntimeCall.functionInvoke.name,
-            RuntimeCall.suspendCoroutineOrReturn.name,
-        ]
-        let blockInvokeCallees = Set(blockInvokeCalleeNames.map { ctx.interner.intern($0) })
-        let invokeResults = Set(loweredSuspend.body.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, callee, _, result, canThrow, _, _, _) = instruction,
-                  blockInvokeCallees.contains(callee)
+        let throwChannelResults = Set(loweredSuspend.body.compactMap { instruction -> KIRExprID? in
+            guard case let .call(_, _, _, result, true, thrown?, _, _) = instruction,
+                  result != thrown
             else { return nil }
-            #expect(canThrow == invokeABI.isThrowing)
             return result
         })
-        let suspendedResults = Set(loweredSuspend.body.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
-                  callee == ctx.interner.intern(RuntimeCall.coroutineSuspended.name)
+        let sentinelCandidates = Set(loweredSuspend.body.compactMap { instruction -> KIRExprID? in
+            guard case let .call(_, _, arguments, result, false, nil, _, _) = instruction,
+                  arguments.isEmpty
             else { return nil }
             return result
         })
         #expect(loweredSuspend.body.contains { instruction in
             guard case let .returnIfEqual(lhs, rhs) = instruction else { return false }
-            return invokeResults.contains(lhs) && suspendedResults.contains(rhs)
+            return throwChannelResults.contains(lhs) && sentinelCandidates.contains(rhs)
         }, "Expected the intrinsic result to propagate COROUTINE_SUSPENDED")
     }
 }

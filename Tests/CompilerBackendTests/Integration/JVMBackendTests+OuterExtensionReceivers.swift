@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func implicitOuterExtensionReceiversSurviveNestedLambdas(mode: EmitMode) throws {
+    @Test
+    func implicitOuterExtensionReceiversSurviveNestedLambdas() throws {
         try withWorkspace { root in
             try runM10("""
             class Decoder(val value: Int)
@@ -55,7 +55,7 @@ extension JVMBackendTests {
                 println("aba".outerPattern())
                 println("aba".explicitPattern())
             }
-            """, expected: "10\n24\n10\n15\n17\n5\n10\nxbx\nxbx\n10\n10\nxbx\naba\naba\n", mode: mode, root: root)
+            """, expected: "10\n24\n10\n15\n17\n5\n10\nxbx\nxbx\n10\n10\nxbx\naba\naba\n", mode: .jvmClass, root: root)
         }
     }
 

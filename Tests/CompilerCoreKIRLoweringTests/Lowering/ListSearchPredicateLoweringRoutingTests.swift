@@ -16,7 +16,7 @@ import Testing
 /// what makes the deleted List `count(predicate)` rewrite unreachable.
 ///
 /// The same name allowlist is receiver-blind, so it still has to protect the
-/// non-List rewrites.  `intRangeFindStaysASourceCall` checks the `find` entry
+/// non-List rewrites.  `sourceBackedRangeAndMapPredicatesAvoidLegacyRewrites` fixes those
 /// separately, so RF-LOWER-CALL-011/012 can tell a dead entry from a
 /// load-bearing one instead of deleting by name.
 @Suite
@@ -237,10 +237,12 @@ struct ListSearchPredicateLoweringRoutingTests {
         )
 
         let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(
-            !LoweringTestRuntime.operations(in: callees).contains("set_contains"),
-            "set_contains must not replace a source-backed List search call; callees: \(Set(callees).sorted())"
-        )
+        for forbidden in ["set_contains", "map_count", "list_count"] {
+            #expect(
+                !LoweringTestRuntime.operations(in: callees).contains(forbidden),
+                "\(forbidden) must not replace a source-backed List search call; callees: \(Set(callees).sorted())"
+            )
+        }
         let brokenCountRewrites = body.filter { instruction in
             guard case let .call(symbol, callee, arguments, _, _, _, _, _) = instruction else { return false }
             return symbol == nil
@@ -274,11 +276,9 @@ struct ListSearchPredicateLoweringRoutingTests {
 
     // MARK: - the non-List rewrites the shared allowlist still protects
 
-    /// The allowlist is receiver-blind, so the entries kept for Range / Set /
-    /// Map receivers are the reason `contains` / `count` / `find` could not go
-    /// the way the five index names did.
+    /// Source-backed Range and Map operations must not fall back to legacy bridges.
     @Test
-    func intRangeFindStaysASourceCall() throws {
+    func sourceBackedRangeAndMapPredicatesAvoidLegacyRewrites() throws {
         let source = """
         fun main() {
             val xs = listOf(1, 2, 3)
@@ -314,8 +314,23 @@ struct ListSearchPredicateLoweringRoutingTests {
         // re-enable that rewrite and change the emitted call — which is
         // precisely why `findName` had to stay.
         #expect(
+            !callees.contains(LoweringTestRuntime.name("range_find")),
+            "source-backed IntRange.find must not reach __kk_range_find; callees: \(callees.sorted())"
+        )
+        #expect(
             callees.contains("find"),
             "IntRange.find must stay a source call; callees: \(callees.sorted())"
+        )
+        // Map.count(predicate) is source-backed in MapHOF.kt. A
+        // RF-LOWER-CALL-012 follow-up deleted the dead `+CallRewriteFactories`
+        // branch that used to guard this with its own
+        // `isSourceBackedBundledFunction` check (rather than the name
+        // allowlist) — the runtime bridge was never reachable, and now
+        // there is no rewrite left to reach it. `MapCountLoweringRoutingTests`
+        // pins the routing and symbol resolution directly.
+        #expect(
+            !LoweringTestRuntime.operations(in: callees).contains("map_count"),
+            "source-backed Map.count(predicate) must not reach kk_map_count; callees: \(callees.sorted())"
         )
     }
 }

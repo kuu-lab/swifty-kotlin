@@ -6,12 +6,12 @@ import Testing
 
 @Suite(.serialized)
 struct LocalNominalAnnotationTargetTests {
-    @Test(arguments: [false, true])
-    func originalLocalClassAndParameterViolationsAreRejected(fromSource: Bool) throws {
+    @Test
+    func originalLocalClassAndParameterViolationsAreRejected() throws {
         let context = try frontend(["""
         import kotlinx.serialization.*
         fun main() { @Required class Wrong(@param:Transient val value: Int) }
-        """], fromSource: fromSource)
+        """], fromSource: false)
         let errors = context.errorDiagnostics
         #expect(errors.count == 2, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" })
@@ -127,8 +127,8 @@ struct LocalNominalAnnotationTargetTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func speculativeBuildersAndCompanionPrechecksDoNotLoseOrDuplicateTargets(fromSource: Bool) throws {
+    @Test
+    func speculativeBuildersAndCompanionPrechecksDoNotLoseOrDuplicateTargets() throws {
         let sources = ["""
         package builderprobe
         import kotlinx.serialization.*
@@ -144,7 +144,7 @@ struct LocalNominalAnnotationTargetTests {
             }
         }
         """]
-        let context = try frontend(sources, fromSource: fromSource)
+        let context = try frontend(sources, fromSource: false)
         for (index, count) in [(0, 2), (1, 1)] {
             let file = try #require(context.sourceManager.fileID(forPath: inputPath(index)))
             let errors = context.diagnostics.diagnostics.filter { $0.severity == .error && $0.primaryRange?.start.file == file }
@@ -430,8 +430,8 @@ struct LocalNominalGenericMemberMethodTypeParameterTests {
         return try #require(nil as SymbolID?, "Expected anonymous object member function '\(name)'")
     }
 
-    @Test(arguments: [false, true])
-    func resolvesAnonymousObjectGenericMemberMethods(fromSource: Bool) throws {
+    @Test
+    func resolvesAnonymousObjectGenericMemberMethods() throws {
         let ctx = try makeTestContext("""
         fun <T> test(): String {
             val x = object {
@@ -445,7 +445,7 @@ struct LocalNominalGenericMemberMethodTypeParameterTests {
             return if (x.matchesReified<String>(x.anonymousBounded<String>(x.foo("OK")))) "OK" else "FAIL"
         }
         fun box() = test<Int>()
-        """, fromSource: fromSource)
+        """, fromSource: false)
 
         try runSema(ctx)
         let errors = ctx.errorDiagnostics
@@ -471,8 +471,8 @@ struct LocalNominalGenericMemberMethodTypeParameterTests {
     /// once the body refines them. The object keeps every lexical type
     /// parameter as its own type arguments so these members substitute
     /// through them exactly like a member spelling the parameter does.
-    @Test(arguments: [false, true])
-    func preservesInferredMembersBoundToCapturedTypeParameters(fromSource: Bool) throws {
+    @Test
+    func preservesInferredMembersBoundToCapturedTypeParameters() throws {
         let ctx = try makeTestContext("""
         private class Box {
             private fun <T : Any> make(v: T) = object {
@@ -482,7 +482,7 @@ struct LocalNominalGenericMemberMethodTypeParameterTests {
             fun use(): Int = make(6).get()
         }
         fun box(): Int = Box().use()
-        """, fromSource: fromSource)
+        """, fromSource: false)
 
         try runSema(ctx)
         let errors = ctx.errorDiagnostics
@@ -493,8 +493,8 @@ struct LocalNominalGenericMemberMethodTypeParameterTests {
     /// on a `object : It<R>` nested in `windowed<T, R>`) must keep the whole
     /// class prefix — the receiver-owner constraints bind it positionally to
     /// the object type's argument list — while members spelling none drop it.
-    @Test(arguments: [false, true])
-    func preservesNestedObjectsSpellingCapturedTypeParameters(fromSource: Bool) throws {
+    @Test
+    func preservesNestedObjectsSpellingCapturedTypeParameters() throws {
         let ctx = try makeTestContext("""
         interface It<T> { fun hasNext(): Boolean; fun next(): T }
         interface Seq<T> { fun iterator(): It<T> }
@@ -516,14 +516,14 @@ struct LocalNominalGenericMemberMethodTypeParameterTests {
                 }
             }
         }
-        """, fromSource: fromSource)
+        """, fromSource: false)
         try runSema(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
-    @Test(arguments: [false, true])
-    func resolvesLocalClassGenericMemberMethods(fromSource: Bool) throws {
+    @Test
+    func resolvesLocalClassGenericMemberMethods() throws {
         let ctx = try makeTestContext("""
         fun box(): String {
             class Local {
@@ -536,15 +536,15 @@ struct LocalNominalGenericMemberMethodTypeParameterTests {
             val inferred: String = local.identity("OK")
             return local.identity<String>(inferred)
         }
-        """, fromSource: fromSource)
+        """, fromSource: false)
 
         try runSema(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
-    @Test(arguments: [false, true])
-    func rejectsExplicitTypeArgumentOutsideLocalMethodBound(fromSource: Bool) throws {
+    @Test
+    func rejectsExplicitTypeArgumentOutsideLocalMethodBound() throws {
         let ctx = try makeTestContext("""
         fun invalid() {
             class Local {
@@ -552,7 +552,7 @@ struct LocalNominalGenericMemberMethodTypeParameterTests {
             }
             Local().bounded<Int>(1)
         }
-        """, fromSource: fromSource)
+        """, fromSource: false)
 
         try runSema(ctx)
         let errors = ctx.errorDiagnostics

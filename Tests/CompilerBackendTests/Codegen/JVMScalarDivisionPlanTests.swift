@@ -68,11 +68,11 @@ struct JVMScalarDivisionPlanTests {
             receiver: receiver.rawValue,
             argument: argument.rawValue,
             argumentCount: count,
-            isSpread: spread ? 1 : 0,
+            isSpread: spread,
             label: label.rawValue,
             declaration: declaration.rawValue,
             nameCount: nameCount,
-            isKotlinPackage: kotlinPackage ? 1 : 0,
+            isKotlinPackage: kotlinPackage,
             member: member?.rawValue ?? 0,
             owner: owner.rawValue
         ))

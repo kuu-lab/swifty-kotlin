@@ -482,7 +482,7 @@ final class ComparableCharEscapeAnalyzer {
 
     private func classifyUses() {
         let facts = uses.map(\.use)
-        let decisions = LeanParser.classifyComparableCharUses(facts) ?? facts.map(\.legacyDecision)
+        let decisions = requireLeanResult(LeanParser.classifyComparableCharUses(facts))
         for (site, decision) in zip(uses, decisions) {
             switch decision {
             case .ignore:

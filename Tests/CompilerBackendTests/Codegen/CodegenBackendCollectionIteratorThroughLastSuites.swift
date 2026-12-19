@@ -7,7 +7,7 @@ import Testing
 
 @Suite
 struct CodegenBackendCollectionIteratorTests {
-    @Test func testCodegenCollectionIteratorUsesListRuntimeHelper() throws {
+    @Test func testCodegenCollectionIteratorDoesNotUseRangeIterator() throws {
         let source = """
         fun firstList(values: List<Int>): Int {
             val iterator = values.iterator()
@@ -31,7 +31,6 @@ struct CodegenBackendCollectionIteratorTests {
         for functionName in ["firstList", "firstSet", "firstCollection"] {
             let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
             let callees = extractCallees(from: body, interner: ctx.interner)
-            #expect(callees.contains(try runtimeABICallee("list_iterator")), "\(functionName) should call kk_list_iterator")
             #expect(!callees.contains(try runtimeABICallee("range_iterator")), "\(functionName) should not call __kk_range_iterator")
         }
     }

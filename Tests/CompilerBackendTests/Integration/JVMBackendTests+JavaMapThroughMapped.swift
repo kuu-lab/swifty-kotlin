@@ -14,7 +14,7 @@ extension JVMBackendTests {
                 public java.util.Map<String, Integer> entries = new java.util.LinkedHashMap<>();
             }
             """.write(to: root.appendingPathComponent("Store.java"), atomically: true, encoding: .utf8)
-            let classes = root.appendingPathComponent("classes").path
+            let classes = root.appendingPathComponent("dependencies").path
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Store.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
             try assertJVMOutputInWorkspace(
@@ -57,7 +57,7 @@ extension JVMBackendTests {
                 public static Items<String> value() { return new Strings(); }
             }
             """.write(to: root.appendingPathComponent("Strings.java"), atomically: true, encoding: .utf8)
-            let classes = root.appendingPathComponent("classes").path
+            let classes = root.appendingPathComponent("dependencies").path
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Items.java", "Strings.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
             try assertJVMOutputInWorkspace(

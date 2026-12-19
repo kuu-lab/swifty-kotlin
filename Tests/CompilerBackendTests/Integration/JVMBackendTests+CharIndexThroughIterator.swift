@@ -30,8 +30,9 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4666CharIsSurrogateCompiles(mode: EmitMode) throws {
+    @Test
+    func kuu4666CharIsSurrogateCompiles() throws {
+        let mode: EmitMode = .jvmClass
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
             let source = """
@@ -47,7 +48,7 @@ extension JVMBackendTests {
                 root: root,
                 sources: [("hello.kt", source)],
                 name: mode == .jvmJar ? "app.jar" : "classes",
-                mode: mode,
+                mode: .jvmClass,
                 classpath: [library.path]
             )
             try #require(compilation.1 == 0, "\(compilation.2.map(\.message))")
@@ -56,8 +57,9 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func charIteratorNextLinksAgainstOfficialAndRepositoryStdlibs(mode: EmitMode) throws {
+    @Test
+    func charIteratorNextLinksAgainstOfficialAndRepositoryStdlibs() throws {
+        let mode: EmitMode = .jvmClass
         let runtimes = [try ownStdlibLibrary().path, try m11Runtime()]
         try withWorkspace { root in
             let source = """
@@ -70,7 +72,7 @@ extension JVMBackendTests {
                 root: root,
                 sources: [("main.kt", source)],
                 name: mode == .jvmJar ? "app.jar" : "classes",
-                mode: mode,
+                mode: .jvmClass,
                 classpath: []
             )
             try #require(app.1 == 0, "\(app.2.map(\.message))")

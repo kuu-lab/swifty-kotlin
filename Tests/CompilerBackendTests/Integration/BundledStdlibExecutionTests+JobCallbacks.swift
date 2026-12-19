@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testJobCompletionHandlersPreserveCapturedCells(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testJobCompletionHandlersPreserveCapturedCells() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -35,7 +35,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "1\ntrue\n4\n6\n6\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

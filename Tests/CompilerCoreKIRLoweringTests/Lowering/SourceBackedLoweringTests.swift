@@ -281,6 +281,7 @@ struct BuilderDSLLoweringRoutingTests {
 
         let module = try runCollectionLiteralPassOnly(ctx)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
         let builderCalls = Self.builderCalls(in: body, interner: ctx.interner)
 
         let survivors = Set(builderCalls.map { "\($0.name)/\($0.argumentCount)" })
@@ -291,6 +292,10 @@ struct BuilderDSLLoweringRoutingTests {
                 "buildMap/1", "buildMap/2",
             ],
             "every capacity/no-capacity overload must stay a source call; got: \(survivors)"
+        )
+        #expect(
+            LoweringTestRuntime.operations(in: callees).isDisjoint(with: Self.legacyBuilderRuntimeOperations),
+            "no __kk_build_* rewrite may reach production KIR; callees: \(callees)"
         )
     }
 

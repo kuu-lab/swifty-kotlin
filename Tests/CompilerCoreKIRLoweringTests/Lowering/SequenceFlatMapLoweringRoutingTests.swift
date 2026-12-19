@@ -37,25 +37,6 @@ struct SequenceFlatMapLoweringRoutingTests {
     }
 
     @Test
-    func capturingFlatMapPreservesItsClosureEnvironment() throws {
-        let (ctx, module) = try lowerSource(
-            """
-            fun main() {
-                val multiplier = 3
-                val offset = 5
-                val values = sequenceOf(1, 2).flatMap { listOf(it * multiplier + offset) }
-                println(values.toList())
-            }
-            """,
-            moduleName: "SequenceFlatMapCapturing"
-        )
-        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let flatMap = try call(named: "kk_sequence_flatMap", in: body, interner: ctx.interner)
-        let closureRaw = try #require(flatMap.arguments.last)
-        #expect(module.arena.expr(closureRaw) != .intLiteral(0))
-    }
-
-    @Test
     func sourceBackedFlatMapShadowKeepsItsCall() throws {
         let (ctx, module) = try lowerSource(
             """

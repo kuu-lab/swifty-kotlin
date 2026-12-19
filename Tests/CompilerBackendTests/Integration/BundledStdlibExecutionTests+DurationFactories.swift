@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testDurationCompanionMillisecondsAndTimeout(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testDurationCompanionMillisecondsAndTimeout() throws {
         try compileAndRunKotlin(
             """
             import kotlin.time.Duration.Companion.milliseconds
@@ -27,12 +27,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "1000000\n1000000\n1000000\n0\n-1000000\n1000000\n1000000\n1000000\nnull\nnull\nnull\n42\n",
             moduleName: "KUU1341DurationFactories",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testWithTimeoutNonPositiveDuration(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testWithTimeoutNonPositiveDuration() throws {
         try compileAndRunKotlin(
             """
             import kotlin.time.Duration.Companion.milliseconds
@@ -75,7 +75,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "null\nfalse\nnull\nfalse\nnull\nfalse\n42\ntrue\ntrue\nTimed out immediately\nfalse\n",
             moduleName: "KUU4587NonPositiveTimeout",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

@@ -210,9 +210,18 @@ struct ImplicitPrimitiveConversionTests {
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
 
-        for function in ["byteInt", "byteShort", "shortInt"] {
+        let identityConversions = ["byteInt", "byteShort", "shortInt"]
+        let otherConversions = ["byteUnsigned", "byteFloat", "shortByte", "shortDouble", "shortUByte"]
+        for function in identityConversions + otherConversions {
             let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
-            #expect(body.contains { if case .copy = $0 { return true }; return false }, "\(function) must copy its receiver")
+            let links = body.compactMap { instruction -> String? in
+                guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return nil }
+                return ctx.interner.resolve(callee)
+            }
+            #expect(!LoweringTestRuntime.operations(in: links).contains("primitive_identity"), "\(function) must never call a missing ABI symbol")
+            if identityConversions.contains(function) {
+                #expect(body.contains { if case .copy = $0 { return true }; return false }, "\(function) must copy its receiver")
+            }
         }
     }
 

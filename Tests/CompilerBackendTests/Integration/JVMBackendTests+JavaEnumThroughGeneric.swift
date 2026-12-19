@@ -11,7 +11,7 @@ extension JVMBackendTests {
             package fixture;
             enum Topic { NONE, HARDWARE }
             """.write(to: root.appendingPathComponent("Topic.java"), atomically: true, encoding: .utf8)
-            let classes = root.appendingPathComponent("classes").path
+            let classes = root.appendingPathComponent("dependencies").path
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Topic.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
             try assertJVMOutputInWorkspace(
@@ -93,7 +93,7 @@ extension JVMBackendTests {
                 public void setValue(T value) { this.value = value; }
             }
             """.write(to: root.appendingPathComponent("Box.java"), atomically: true, encoding: .utf8)
-            let classes = root.appendingPathComponent("classes").path
+            let classes = root.appendingPathComponent("dependencies").path
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Box.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
             let source = """

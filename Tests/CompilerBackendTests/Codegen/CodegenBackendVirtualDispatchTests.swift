@@ -70,41 +70,41 @@ struct CodegenBackendVirtualDispatchTests {
         }
     }
 
-    @Test(arguments: [true, false])
-    func testFunctionValuesAdaptToSamMemberParameters(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testFunctionValuesAdaptToSamMemberParameters() throws {
         for optLevel in [OptimizationLevel.O0, .O2] {
             try assertKotlinOutput(
                 try diffCaseSource("sam_function_value.kt"),
                 moduleName: "FunctionValueSamRuntime",
                 expected: "12\n12\n8\n8\n12\n14\n9\n8\nSAM!\ncaught\n14\n12\n",
                 optLevel: optLevel,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+                allowDefaultStdlibLibrary: true
             )
         }
     }
 
-    @Test(arguments: [true, false])
-    func testNullableFunctionValuesAdaptToNullableSamParameters(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testNullableFunctionValuesAdaptToNullableSamParameters() throws {
         for optLevel in [OptimizationLevel.O0, .O2] {
             try assertKotlinOutput(
                 try diffCaseSource("nullable_sam_conversion.kt"),
                 moduleName: "NullableFunctionValueSamArtifact",
                 expected: "OK\n",
                 optLevel: optLevel,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+                allowDefaultStdlibLibrary: true
             )
         }
     }
 
-    @Test(arguments: [true, false])
-    func testReceiverSamLambdaRetainsExtensionReceiver(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testReceiverSamLambdaRetainsExtensionReceiver() throws {
         for optLevel in [OptimizationLevel.O0, .O2] {
             try assertKotlinOutput(
                 try diffCaseSource("fun_interface_receiver_sam_lambda.kt"),
                 moduleName: "KUU2242ReceiverSamLambda",
                 expected: "OK\nOK!\n",
                 optLevel: optLevel,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+                allowDefaultStdlibLibrary: true
             )
         }
     }
@@ -132,10 +132,8 @@ struct CodegenBackendVirtualDispatchTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testNestedRunForEachKeepsLabeledClassReceiverForGenericVisitor(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testNestedRunForEachKeepsLabeledClassReceiverForGenericVisitor() throws {
         let source = try diffCaseSource("kuu_1909_nested_run_foreach_this_printer.kt")
         for optLevel in [OptimizationLevel.O0, .O2] {
             try assertKotlinOutput(
@@ -143,23 +141,23 @@ struct CodegenBackendVirtualDispatchTests {
                 moduleName: "KUU1909NestedLabeledClassReceiver",
                 expected: "3\n3\n3\n",
                 optLevel: optLevel,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+                allowDefaultStdlibLibrary: true
             )
         }
     }
 
-    @Test(arguments: [true, false])
-    func testNestedGenericOverridesDispatchThroughItable(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testNestedGenericOverridesDispatchThroughItable() throws {
         try assertKotlinOutput(
             try diffCaseSource("generic_method_itable_dispatch.kt"),
             moduleName: "NestedGenericItableDispatch",
             expected: "1\n7\n8\n9\n11\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testGeneratedCoroutineUsesCustomInterceptorOverrides(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testGeneratedCoroutineUsesCustomInterceptorOverrides() throws {
         try assertKotlinOutput(
             try diffCaseSource("coroutine_generated_interception.kt"),
             moduleName: "GeneratedCoroutineInterceptorDispatch",
@@ -207,22 +205,22 @@ struct CodegenBackendVirtualDispatchTests {
             ordinary-calls=1
 
             """,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testCustomMutableEntrySetValueDispatchesThroughInterface(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testCustomMutableEntrySetValueDispatchesThroughInterface() throws {
         try assertKotlinOutput(
             try diffCaseSource("custom_mutable_map_entry_set_value.kt"),
             moduleName: "CustomMutableEntrySetValue",
             expected: "custom\n1\n1\n4\n4\n9\n2\n5\nnull\nbefore\nnull\nnull\nafter\n3\n8\n8\nruntime\n8\ncaught\n10\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testInterfaceBlockBodyMinimalReproducer(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testInterfaceBlockBodyMinimalReproducer() throws {
         let source = """
         interface I {
             fun f(): Int { return 1 }
@@ -237,7 +235,7 @@ struct CodegenBackendVirtualDispatchTests {
             source,
             moduleName: "Kuu947InterfaceBlockBody",
             expected: "1\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

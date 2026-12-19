@@ -109,6 +109,8 @@ struct MapHOFLoweringRoutingTests {
             arities.append(functionType.params.count)
         }
         #expect(arities == [2, 1, 1, 1, 2, 2])
+        #expect(LoweringTestRuntime.operations(in: Self.allCallees(in: module, interner: ctx.interner))
+            .intersection(Self.legacyMapHOFRuntimeOperations).isEmpty)
     }
 
     @Test(arguments: [
@@ -163,6 +165,13 @@ struct MapHOFLoweringRoutingTests {
         #expect(
             survivors == Self.expectedSourceCallees,
             "every Map HOF call must stay a source call; missing: \(missing)"
+        )
+
+        let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
+        let redirects = LoweringTestRuntime.operations(in: callees).intersection(Self.legacyMapHOFRuntimeOperations)
+        #expect(
+            redirects.isEmpty,
+            "no legacy kk_map_* HOF rewrite may reach lowered KIR; got \(redirects.sorted())"
         )
     }
 
@@ -244,6 +253,11 @@ struct MapHOFLoweringRoutingTests {
             allCallees.isSuperset(of: ["mapValues", "filterKeys"]),
             "the Map HOF source calls must survive as direct calls; callees: \(allCallees.sorted())"
         )
+        let redirects = LoweringTestRuntime.operations(in: allCallees).intersection(Self.legacyMapHOFRuntimeOperations)
+        #expect(
+            redirects.isEmpty,
+            "no legacy kk_map_* HOF rewrite may reach lowered KIR; got \(redirects.sorted())"
+        )
     }
 }
 
@@ -308,6 +322,12 @@ struct MapCountLoweringRoutingTests {
         for call in countCalls {
             #expect(call.symbol != nil, "every Map.count(predicate) call must carry a resolved symbol")
         }
+
+        let callees = Set(extractCallees(from: body, interner: ctx.interner))
+        #expect(
+            !LoweringTestRuntime.operations(in: callees).contains("map_count"),
+            "The retired Map count bridge must never be emitted; callees: \(callees.sorted())"
+        )
 
         let brokenCountRewrites = body.filter { instruction in
             guard case let .call(symbol, callee, arguments, _, _, _, _, _) = instruction else { return false }

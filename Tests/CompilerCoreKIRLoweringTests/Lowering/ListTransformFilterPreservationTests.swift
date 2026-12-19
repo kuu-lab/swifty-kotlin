@@ -55,6 +55,14 @@ struct ListTransformFilterPreservationTests {
         "filter", "filterNot", "filterNotNull", "filterIndexed",
     ]
 
+    /// Match runtime operation families, including retired bridges without an ABI
+    /// declaration. The literal List factory is outside this member-name family.
+    private static func isListTransformRuntimeCallee(_ name: String) -> Bool {
+        guard let operation = LoweringTestRuntime.operation(of: name),
+              operation.hasPrefix("list_") else { return false }
+        let member = String(operation.dropFirst("list_".count))
+        return listTransformFilterNames.contains { member == $0 || member.hasPrefix($0) }
+    }
 
     /// Every `.call` in `body` named `name`, with its resolved symbol.
     private static func calls(
@@ -208,6 +216,11 @@ struct ListTransformFilterPreservationTests {
             !preserved.isEmpty,
             "\(shape.label): `\(shape.callee)` must stay a source call; callees: \(callees)"
         )
+        let rewritten = callees.filter(Self.isListTransformRuntimeCallee)
+        #expect(
+            rewritten.isEmpty,
+            "\(shape.label): lowering must not redirect to a List transform runtime bridge; got \(rewritten)"
+        )
 
         let sema = try #require(ctx.sema)
         for call in preserved {
@@ -267,6 +280,10 @@ struct ListTransformFilterPreservationTests {
             !Self.calls(named: shape.callee, in: body, interner: ctx.interner).isEmpty,
             "Map.\(shape.callee) must stay a source call; callees: \(callees)"
         )
+        #expect(
+            !LoweringTestRuntime.operations(in: callees).contains("map_" + shape.callee),
+            "Map.\(shape.callee) must not be handed to the runtime bridge; callees: \(callees)"
+        )
     }
 
     /// `mapIndexed` / `mapNotNull` / `filterIndexed` / `filterNot` stayed in
@@ -296,6 +313,14 @@ struct ListTransformFilterPreservationTests {
         #expect(
             !Self.calls(named: shape.callee, in: body, interner: ctx.interner).isEmpty,
             "IntRange.\(shape.callee) must stay a source call; callees: \(callees)"
+        )
+        let rangeBridged = callees.filter {
+            guard let operation = LoweringTestRuntime.operation(of: $0) else { return false }
+            return operation.hasPrefix("range_") && operation.hasSuffix(shape.callee)
+        }
+        #expect(
+            rangeBridged.isEmpty,
+            "IntRange.\(shape.callee) must not be handed to the runtime bridge; got \(rangeBridged)"
         )
     }
 }
