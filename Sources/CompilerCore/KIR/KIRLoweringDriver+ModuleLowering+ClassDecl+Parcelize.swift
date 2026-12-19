@@ -292,12 +292,12 @@ extension KIRLoweringDriver {
         return bits
     }
 
-    private func leanParcelMethodPlan(typeTag: UInt64, isRead: Bool, parcelSymbol: SymbolID, sema: SemaModule, interner: StringInterner) -> UInt64? {
-        LeanParser.parcelMethodSelection(
+    private func leanParcelMethodPlan(typeTag: UInt64, isRead: Bool, parcelSymbol: SymbolID, sema: SemaModule, interner: StringInterner) -> UInt64 {
+        requireLeanResult(LeanParser.parcelMethodSelection(
             typeTag: typeTag,
             isRead: isRead,
             availabilityBits: parcelAvailabilityBits(parcelSymbol: parcelSymbol, sema: sema, interner: interner)
-        )
+        ))
     }
 
     private func parcelMethodName(_ plan: UInt64) -> String? {
@@ -331,91 +331,23 @@ extension KIRLoweringDriver {
         instructions: inout [KIRInstruction]
     ) {
         let nonNullType = sema.types.makeNonNullable(valueType)
-        if let plan = leanParcelMethodPlan(
+        let plan = leanParcelMethodPlan(
             typeTag: parcelTypeTag(nonNullType, sema: sema), isRead: false,
             parcelSymbol: parcelSymbol, sema: sema, interner: interner
-        ) {
-            guard plan != 0,
-                  let methodName = parcelMethodName(plan),
-                  let fn = findPluginMethodSymbol(
-                      on: parcelSymbol, named: methodName, arity: plan == 6 ? 2 : 1,
-                      sema: sema, interner: interner
-                  )
-            else { return }
-            let arguments = plan == 6 ? [value, flagsRef] : [value]
-            _ = emitPluginMemberCall(
-                receiver: destRef, receiverNominalSymbol: parcelSymbol,
-                methodSymbol: fn, arguments: arguments, returnType: sema.types.unitType,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
-            )
-            return
-        }
-        if nonNullType == sema.types.stringType {
-            if let fn = findPluginMethodSymbol(on: parcelSymbol, named: "writeString", arity: 1, sema: sema, interner: interner) {
-                _ = emitPluginMemberCall(
-                    receiver: destRef, receiverNominalSymbol: parcelSymbol,
-                    methodSymbol: fn, arguments: [value], returnType: sema.types.unitType,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
-                )
-            }
-            return
-        }
-        switch sema.types.kind(of: nonNullType) {
-        case .primitive(.int, _), .primitive(.char, _), .primitive(.short, _):
-            if let fn = findPluginMethodSymbol(on: parcelSymbol, named: "writeInt", arity: 1, sema: sema, interner: interner) {
-                _ = emitPluginMemberCall(
-                    receiver: destRef, receiverNominalSymbol: parcelSymbol,
-                    methodSymbol: fn, arguments: [value], returnType: sema.types.unitType,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
-                )
-            }
-        case .primitive(.long, _):
-            if let fn = findPluginMethodSymbol(on: parcelSymbol, named: "writeLong", arity: 1, sema: sema, interner: interner) {
-                _ = emitPluginMemberCall(
-                    receiver: destRef, receiverNominalSymbol: parcelSymbol,
-                    methodSymbol: fn, arguments: [value], returnType: sema.types.unitType,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
-                )
-            }
-        case .primitive(.float, _):
-            if let fn = findPluginMethodSymbol(on: parcelSymbol, named: "writeFloat", arity: 1, sema: sema, interner: interner) {
-                _ = emitPluginMemberCall(
-                    receiver: destRef, receiverNominalSymbol: parcelSymbol,
-                    methodSymbol: fn, arguments: [value], returnType: sema.types.unitType,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
-                )
-            }
-        case .primitive(.double, _):
-            if let fn = findPluginMethodSymbol(on: parcelSymbol, named: "writeDouble", arity: 1, sema: sema, interner: interner) {
-                _ = emitPluginMemberCall(
-                    receiver: destRef, receiverNominalSymbol: parcelSymbol,
-                    methodSymbol: fn, arguments: [value], returnType: sema.types.unitType,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
-                )
-            }
-        case .primitive(.boolean, _):
-            if let fn = findPluginMethodSymbol(on: parcelSymbol, named: "writeInt", arity: 1, sema: sema, interner: interner) {
-                _ = emitPluginMemberCall(
-                    receiver: destRef, receiverNominalSymbol: parcelSymbol,
-                    methodSymbol: fn, arguments: [value], returnType: sema.types.unitType,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
-                )
-            }
-        default:
-            if let fn = findPluginMethodSymbol(on: parcelSymbol, named: "writeParcelable", arity: 2, sema: sema, interner: interner) {
-                _ = emitPluginMemberCall(
-                    receiver: destRef, receiverNominalSymbol: parcelSymbol,
-                    methodSymbol: fn, arguments: [value, flagsRef], returnType: sema.types.unitType,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
-                )
-            } else if let fn = findPluginMethodSymbol(on: parcelSymbol, named: "writeValue", arity: 1, sema: sema, interner: interner) {
-                _ = emitPluginMemberCall(
-                    receiver: destRef, receiverNominalSymbol: parcelSymbol,
-                    methodSymbol: fn, arguments: [value], returnType: sema.types.unitType,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
-                )
-            }
-        }
+        )
+        guard plan != 0,
+              let methodName = parcelMethodName(plan),
+              let fn = findPluginMethodSymbol(
+                  on: parcelSymbol, named: methodName, arity: plan == 6 ? 2 : 1,
+                  sema: sema, interner: interner
+              )
+        else { return }
+        let arguments = plan == 6 ? [value, flagsRef] : [value]
+        _ = emitPluginMemberCall(
+            receiver: destRef, receiverNominalSymbol: parcelSymbol,
+            methodSymbol: fn, arguments: arguments, returnType: sema.types.unitType,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
     }
 
     private func emitParcelReadField(
@@ -428,87 +360,27 @@ extension KIRLoweringDriver {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
         let nonNullTarget = sema.types.makeNonNullable(targetType)
-        if let plan = leanParcelMethodPlan(
+        let plan = leanParcelMethodPlan(
             typeTag: parcelTypeTag(nonNullTarget, sema: sema), isRead: true,
             parcelSymbol: parcelSymbol, sema: sema, interner: interner
-        ) {
-            guard plan != 0,
-                  let methodName = parcelMethodName(plan),
-                  let fn = findPluginMethodSymbol(
-                      on: parcelSymbol, named: methodName, arity: plan == 13 ? 1 : 0,
-                      sema: sema, interner: interner
-                  )
-            else { return nil }
-            var arguments: [KIRExprID] = []
-            if plan == 13 {
-                let nullLoader = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-                instructions.append(.constValue(result: nullLoader, value: .null))
-                arguments = [nullLoader]
-            }
-            return emitPluginMemberCall(
-                receiver: parcelRef, receiverNominalSymbol: parcelSymbol,
-                methodSymbol: fn, arguments: arguments, returnType: targetType,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
-            )
+        )
+        guard plan != 0,
+              let methodName = parcelMethodName(plan),
+              let fn = findPluginMethodSymbol(
+                  on: parcelSymbol, named: methodName, arity: plan == 13 ? 1 : 0,
+                  sema: sema, interner: interner
+              )
+        else { return nil }
+        var arguments: [KIRExprID] = []
+        if plan == 13 {
+            let nullLoader = arena.appendExpr(.null, type: sema.types.nullableAnyType)
+            instructions.append(.constValue(result: nullLoader, value: .null))
+            arguments = [nullLoader]
         }
-        if nonNullTarget == sema.types.stringType {
-            guard let fn = findPluginMethodSymbol(on: parcelSymbol, named: "readString", arity: 0, sema: sema, interner: interner) else {
-                return nil
-            }
-            return emitPluginMemberCall(
-                receiver: parcelRef, receiverNominalSymbol: parcelSymbol,
-                methodSymbol: fn, arguments: [], returnType: targetType,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
-            )
-        }
-        switch sema.types.kind(of: nonNullTarget) {
-        case .primitive(.int, _), .primitive(.char, _), .primitive(.short, _), .primitive(.boolean, _):
-            guard let fn = findPluginMethodSymbol(on: parcelSymbol, named: "readInt", arity: 0, sema: sema, interner: interner) else {
-                return nil
-            }
-            return emitPluginMemberCall(
-                receiver: parcelRef, receiverNominalSymbol: parcelSymbol,
-                methodSymbol: fn, arguments: [], returnType: targetType,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
-            )
-        case .primitive(.long, _):
-            guard let fn = findPluginMethodSymbol(on: parcelSymbol, named: "readLong", arity: 0, sema: sema, interner: interner) else {
-                return nil
-            }
-            return emitPluginMemberCall(
-                receiver: parcelRef, receiverNominalSymbol: parcelSymbol,
-                methodSymbol: fn, arguments: [], returnType: targetType,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
-            )
-        case .primitive(.float, _):
-            guard let fn = findPluginMethodSymbol(on: parcelSymbol, named: "readFloat", arity: 0, sema: sema, interner: interner) else {
-                return nil
-            }
-            return emitPluginMemberCall(
-                receiver: parcelRef, receiverNominalSymbol: parcelSymbol,
-                methodSymbol: fn, arguments: [], returnType: targetType,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
-            )
-        case .primitive(.double, _):
-            guard let fn = findPluginMethodSymbol(on: parcelSymbol, named: "readDouble", arity: 0, sema: sema, interner: interner) else {
-                return nil
-            }
-            return emitPluginMemberCall(
-                receiver: parcelRef, receiverNominalSymbol: parcelSymbol,
-                methodSymbol: fn, arguments: [], returnType: targetType,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
-            )
-        default:
-            if let fn = findPluginMethodSymbol(on: parcelSymbol, named: "readParcelable", arity: 1, sema: sema, interner: interner) {
-                let nullLoader = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-                instructions.append(.constValue(result: nullLoader, value: .null))
-                return emitPluginMemberCall(
-                    receiver: parcelRef, receiverNominalSymbol: parcelSymbol,
-                    methodSymbol: fn, arguments: [nullLoader], returnType: targetType,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
-                )
-            }
-            return nil
-        }
+        return emitPluginMemberCall(
+            receiver: parcelRef, receiverNominalSymbol: parcelSymbol,
+            methodSymbol: fn, arguments: arguments, returnType: targetType,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
     }
 }

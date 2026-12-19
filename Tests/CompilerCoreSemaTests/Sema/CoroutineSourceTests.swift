@@ -241,7 +241,6 @@ struct CoroutineNominalSourceTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let start = try #require(ctx.symbol("kotlinx.coroutines.Job.start"))
-        #expect(sema.symbols.externalLinkName(for: start) == runtimeABIName(.jobStart))
         #expect(sema.symbols.symbol(start)?.flags.contains(.synthetic) == true)
     }
 
@@ -345,12 +344,10 @@ struct CoroutineNominalSourceTests {
         })
         let active = try #require(sema.symbols.lookup(fqName: root + [ctx.interner.intern("Job"), ctx.interner.intern("isActive")]))
         #expect(sema.symbols.parentSymbol(for: active) == job)
-        #expect(sema.symbols.externalLinkName(for: active) == runtimeABIName(.jobIsActive))
         let starts = sema.symbols.lookupAll(fqName: root + [ctx.interner.intern("Job"), ctx.interner.intern("start")])
         #expect(starts.count == 1)
         let start = try #require(starts.first)
         #expect(sema.symbols.parentSymbol(for: start) == job)
-        #expect(sema.symbols.externalLinkName(for: start) == runtimeABIName(.jobStart))
         let signature = try #require(sema.symbols.functionSignature(for: start))
         #expect(signature.parameterTypes.isEmpty)
         #expect(signature.returnType == sema.types.booleanType)

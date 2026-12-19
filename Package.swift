@@ -89,13 +89,30 @@ let allTestTargets: [Target] = [
 ]
 
 let activeTestTargets: [Target] = {
-    guard let selected = ciSelectedTestTargets else { return allTestTargets }
-    let known = Set(allTestTargets.map(\.name))
-    let unknown = selected.subtracting(known).sorted()
-    if !unknown.isEmpty {
-        fatalError("Unknown KSWIFTK_CI_TEST_TARGETS entries: \(unknown.joined(separator: ", "))")
+    let targets: [Target]
+    if let selected = ciSelectedTestTargets {
+        let known = Set(allTestTargets.map(\.name))
+        let unknown = selected.subtracting(known).sorted()
+        if !unknown.isEmpty {
+            fatalError("Unknown KSWIFTK_CI_TEST_TARGETS entries: \(unknown.joined(separator: ", "))")
+        }
+        targets = allTestTargets.filter { selected.contains($0.name) }
+    } else {
+        targets = allTestTargets
     }
-    return allTestTargets.filter { selected.contains($0.name) }
+
+    if ProcessInfo.processInfo.environment["KSWIFTK_CI_REBUILD_TEST_INDEX_UNITS"] == "1" {
+        // The native Linux discovery task needs test index units, which a
+        // cached compile does not replay. Keep CAS replay for production
+        // targets. Pass this to the frontend explicitly, not the driver.
+        let setting: SwiftSetting = .unsafeFlags(
+            ["-Xfrontend", "-cache-disable-replay"], .when(platforms: [.linux])
+        )
+        for target in targets {
+            target.swiftSettings = (target.swiftSettings ?? []) + [setting]
+        }
+    }
+    return targets
 }()
 
 // Native SwiftPM's --build-tests builds even unreferenced targets. Compiler
