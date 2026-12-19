@@ -142,6 +142,26 @@ private fun caseSequenceToMapExceptionRuntime() {
     println(runtimePairEvaluations)
 }
 
+class CountingSeq : Sequence<Int> {
+    var pulls = 0
+    var marker = 41
+
+    override fun iterator(): Iterator<Int> = object : Iterator<Int> {
+        private var cur = 0
+        override fun hasNext(): Boolean { pulls++; return cur < 5 }
+        override fun next(): Int { cur++; return cur }
+    }
+}
+
+private fun caseObjectLiteralIteratorMutatesOuterReceiverProperties() {
+    val s = CountingSeq()
+    val it = s.iterator()
+    println(it.hasNext())
+    println(it.next())
+    println(it.next())
+    println("pulls=${s.pulls} marker=${s.marker}")
+}
+
 fun caseSequenceCaptureAndLaziness(): String {
     val visited = mutableListOf<Int>()
     var factor = 2
@@ -640,6 +660,8 @@ fun main() {
     caseSequenceToMapOneShotRuntime()
     println("[sequence_to_map_exception_runtime]")
     caseSequenceToMapExceptionRuntime()
+    println("[object_literal_iterator_mutates_outer_receiver_properties]")
+    caseObjectLiteralIteratorMutatesOuterReceiverProperties()
     println("[sequence_foreach_order]")
     case_codegen_sequence_foreach_order()
     println("[sequence_foreach_empty]")
