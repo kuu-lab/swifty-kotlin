@@ -28,6 +28,6 @@ jobs:
       - name: Generate Swift enum codes
         if: steps.lean-cache.outputs.cache-hit == 'true'
         run: bash Scripts/build_lean.sh --generate-enum-codes
-      - name: Build Lean proof modules
+      - name: Build Lean proof and test modules
         working-directory: Sources/LeanParser
-        run: lake build
+        run: lake build ParserProofs ParserProofsTests

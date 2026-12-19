@@ -558,40 +558,6 @@ extension CallTypeChecker {
             sema.bindings.markCollectionExpr(id)
         }
 
-        let didBindListFilterNotNullSource: Bool = {
-            guard memberName == "filterNotNull",
-                  args.isEmpty,
-                  isListReceiver
-            else {
-                return false
-            }
-            let sourceFQName = knownNames.kotlinCollectionsPackage + [calleeName]
-            guard let chosenCallee = sema.symbols.lookupAll(fqName: sourceFQName).first(where: { candidate in
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.isEmpty,
-                      let signatureReceiver = signature.receiverType
-                else {
-                    return false
-                }
-                return receiverClassifier.isConcreteListLikeType(signatureReceiver)
-            }) else {
-                return false
-            }
-            sema.bindings.bindCall(
-                id,
-                binding: CallBinding(
-                    chosenCallee: chosenCallee,
-                    substitutedTypeArguments: [sema.types.makeNonNullable(receiverElementType)],
-                    parameterMapping: [:]
-                )
-            )
-            sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
-            return true
-        }()
-
         let didBindListZipSource: Bool = {
             guard memberName == "zip",
                   !args.isEmpty,
@@ -650,8 +616,7 @@ extension CallTypeChecker {
             return true
         }()
 
-        if !didBindListFilterNotNullSource,
-           !didBindListZipSource,
+        if !didBindListZipSource,
            let fallbackCallee = resolveCollectionFallbackCallee(
             memberName: calleeName,
             receiverID: receiverID,
