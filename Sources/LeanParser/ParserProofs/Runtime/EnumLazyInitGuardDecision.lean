@@ -5,27 +5,22 @@ namespace ParserProofs.Runtime.EnumLazyInitGuardDecision
 open ParserProofs.Runtime.EnumLazyInitGuard
 
 structure Input where
-  enumEnsureInit : UInt32
-  localCompanionInit : UInt32
-  importedCompanionInit : UInt32
-  entryMarker : UInt32
+  enumEnsureInit : Option UInt32
+  localCompanionInit : Option UInt32
+  importedCompanionInit : Option UInt32
+  entryMarker : Option UInt32
 
 structure Result where
   route : UInt8
   symbol : UInt32
 
-private def absentSymbol : UInt32 := UInt32.ofNat 4294967295
-
-private def optionalSymbol (symbol : UInt32) : Option UInt32 :=
-  if symbol == absentSymbol then none else some symbol
-
 -- @describe scalar
 def run (input : Input) : Result :=
   let candidates : Candidates := {
-    enumEnsureInit := optionalSymbol input.enumEnsureInit
-    localCompanionInit := optionalSymbol input.localCompanionInit
-    importedCompanionInit := optionalSymbol input.importedCompanionInit
-    entryMarker := optionalSymbol input.entryMarker
+    enumEnsureInit := input.enumEnsureInit
+    localCompanionInit := input.localCompanionInit
+    importedCompanionInit := input.importedCompanionInit
+    entryMarker := input.entryMarker
   }
   let choice := select candidates
   ⟨choice.route, choice.symbol⟩

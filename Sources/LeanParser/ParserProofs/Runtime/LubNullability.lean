@@ -6,19 +6,15 @@ import ParserProofs.LubNullability
 namespace ParserProofs.Runtime.LubNullability
 
 structure DecisionInput where
-  anyMarked : UInt8
-  anyCapable : UInt8
-  baseCapable : UInt8
+  anyMarked : Bool
+  anyCapable : Bool
+  baseCapable : Bool
 
 structure DecisionResult where
-  tag : UInt8
-
-private def isValid (tag : UInt8) : Bool := tag != 0
+  decision : ParserProofs.LubWrap
 
 -- @describe scalar
 def run (input : DecisionInput) : DecisionResult :=
-  match ParserProofs.lubWrapDecision (isValid input.anyMarked) (isValid input.anyCapable) (isValid input.baseCapable) with
-  | .plain => ⟨0⟩
-  | .wrapped => ⟨1⟩
+  ⟨ParserProofs.lubWrapDecision input.anyMarked input.anyCapable input.baseCapable⟩
 
 end ParserProofs.Runtime.LubNullability

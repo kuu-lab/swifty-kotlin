@@ -84,7 +84,7 @@ extension JVMBackendTests {
                 public static void fire(Listener listener) { listener.accept("nested"); }
             }
             """.write(to: root.appendingPathComponent("Owner.java"), atomically: true, encoding: .utf8)
-            let classes = root.appendingPathComponent("classes")
+            let classes = root.appendingPathComponent("dependencies")
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes.path, "Owner.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
             let main = """

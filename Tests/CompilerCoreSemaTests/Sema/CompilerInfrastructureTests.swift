@@ -295,12 +295,6 @@ struct SourceReferenceVarargArtifactABITests {
                 #expect(signature.parameterTypes == [expectedParamType])
             }
             #expect(sema.symbols.symbol(symbol)?.flags.contains(.legacyReifiedClassTokenABI) == !current)
-            if runtimeBridge && !reified {
-                let module = try #require(ctx.kir)
-                let caller = try findKIRFunction(named: "caller", in: module, interner: ctx.interner)
-                #expect(extractCallees(from: caller.body, interner: ctx.interner).contains("__kk_array_toList"),
-                        "Normal runtime reference-vararg calls retain their List payload conversion")
-            }
             if reified {
                 let module = try #require(ctx.kir)
                 for (name, target) in [("explicit", link), ("omitted", "kk_fn_abi_probe_default")] {

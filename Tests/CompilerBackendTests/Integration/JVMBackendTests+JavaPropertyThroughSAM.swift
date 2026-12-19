@@ -19,7 +19,7 @@ extension JVMBackendTests {
                 }
             }
             """.write(to: root.appendingPathComponent("Widget.java"), atomically: true, encoding: .utf8)
-            let classes = root.appendingPathComponent("classes").path
+            let classes = root.appendingPathComponent("dependencies").path
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Widget.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
             let source = """
@@ -72,7 +72,7 @@ extension JVMBackendTests {
                 @Override public String toString() { return "ready"; }
             }
             """.write(to: root.appendingPathComponent("Events.java"), atomically: true, encoding: .utf8)
-            let classes = root.appendingPathComponent("classes").path
+            let classes = root.appendingPathComponent("dependencies").path
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Events.java", "Listener.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
             let source = """

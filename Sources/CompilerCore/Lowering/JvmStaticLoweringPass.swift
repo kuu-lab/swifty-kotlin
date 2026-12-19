@@ -109,7 +109,7 @@ final class JvmStaticLoweringPass: LoweringPass {
                 originalFunction: function,
                 companionSymbol: companionSymbol,
                 companionReceiverType: receiverType,
-                returnsValue: layout.returnsValue != 0,
+                returnsValue: layout.returnsValue,
                 arena: arena
             )
             let wrapperFunction = KIRFunction(
@@ -242,10 +242,10 @@ final class JvmStaticLoweringPass: LoweringPass {
                 callee: wrapper.name,
                 arguments: Array(call.arguments.dropFirst(Int(plan.argumentOffset))),
                 result: call.result,
-                canThrow: plan.canThrow != 0,
-                thrownResult: plan.hasThrownResult != 0 ? call.thrownResult : nil,
-                isSuperCall: plan.isSuperCall != 0,
-                qualifiedSuperType: plan.hasQualifiedSuperType != 0 ? call.qualifiedSuperType : nil
+                canThrow: plan.canThrow,
+                thrownResult: plan.hasThrownResult ? call.thrownResult : nil,
+                isSuperCall: plan.isSuperCall,
+                qualifiedSuperType: plan.hasQualifiedSuperType ? call.qualifiedSuperType : nil
             )
         }
     }

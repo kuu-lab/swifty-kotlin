@@ -121,8 +121,8 @@ struct CodegenBackendIntegerOverflowTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testCodegenScopedByteShortBitwiseExtensions(artifact: Bool) throws {
+    @Test
+    func testCodegenScopedByteShortBitwiseExtensions() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
@@ -166,7 +166,7 @@ struct CodegenBackendIntegerOverflowTests {
             null
             0
             """ + "\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 

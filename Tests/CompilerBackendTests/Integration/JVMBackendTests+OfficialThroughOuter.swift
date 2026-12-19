@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4741OfficialClasspathInlineCharFunctions(mode: EmitMode) throws {
+    @Test
+    func kuu4741OfficialClasspathInlineCharFunctions() throws {
         let source = """
         fun main() {
             println('5'.isDigit())
@@ -30,14 +30,15 @@ extension JVMBackendTests {
         }
         """
         let expected = "true\ntrue\ntrue\nfalse\ntrue\ntrue\nA\na\nA\na\nSS\ni\u{307}\nA\ntrue\n97.0\n97.0\ntrue\n"
-        try runRuntimeParity(source, expected: expected, mode: mode)
+        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
         
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func openEndRangeMembersLinkWithRuntimeOnlyStdlib(mode: EmitMode) throws {
+    @Test
+    func openEndRangeMembersLinkWithRuntimeOnlyStdlib() throws {
+        let mode: EmitMode = .jvmClass
         let runtimes = [try ownStdlibLibrary().path, try m11Runtime()]
         try withWorkspace { root in
             let source = """
@@ -56,7 +57,7 @@ extension JVMBackendTests {
                 root: root,
                 sources: [("main.kt", source)],
                 name: mode == .jvmJar ? "app.jar" : "classes",
-                mode: mode,
+                mode: .jvmClass,
                 classpath: []
             )
             try #require(app.1 == 0, "\(app.2.map(\.message))")

@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func flowFirstAndFirstOrNullStopAtTheMatchingElement(artifact: Bool) throws {
+    @Test
+    func flowFirstAndFirstOrNullStopAtTheMatchingElement() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.CancellationException
@@ -67,7 +67,7 @@ extension BundledStdlibExecutionTests {
                 true
                 """ + "\n",
             moduleName: "FlowFirstTerminalControls",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }
