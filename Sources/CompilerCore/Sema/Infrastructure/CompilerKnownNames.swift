@@ -1319,7 +1319,6 @@ package struct KnownCompilerNames {
             "runningReduce",
             "runningReduceIndexed",
             "sortedBy",
-            "zip",
             "unzip",
             "withIndex",
             "min",

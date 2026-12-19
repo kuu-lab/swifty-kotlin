@@ -348,79 +348,6 @@ extension CallTypeChecker {
             return nil
         }
 
-        // The bundled `zip` overloads take `other: Iterable<R>` / `Array<out R>`
-        // (plus an optional `(T, R) -> V` transform); Sequence receivers are
-        // already excluded by isSupportedCollectionFallbackMember. An argument
-        // whose type provably has a different shape — e.g. a function type —
-        // cannot match those signatures, so this synthetic member must not
-        // shadow a same-named user extension that ordinary overload resolution
-        // can still pick (KUU-4108).
-        if memberName == "zip" {
-            if let firstArgument = args.first {
-                let otherExprID = firstArgument.expr
-                let otherIsFunctionLiteral = ctx.ast.arena.expr(otherExprID)?.isLambdaOrCallableRef ?? false
-                let boundOtherType = sema.bindings.exprTypes[otherExprID]
-                    ?? (otherIsFunctionLiteral
-                        ? nil
-                        : driver.inferExpr(otherExprID, ctx: ctx, locals: &locals))
-                let otherMatchesBundledShape: Bool
-                if let boundOtherType {
-                    let nonNullOther = sema.types.makeNonNullable(boundOtherType)
-                    if driver.helpers.iterableSupertypeElementType(
-                        for: nonNullOther,
-                        sema: sema,
-                        interner: interner
-                    ) != nil {
-                        return nil
-                    }
-                    let iterableSymbol = sema.symbols.lookupNominal(
-                        fqName: knownNames.kotlinCollectionsIterableFQName
-                    )
-                    otherMatchesBundledShape = nonNullOther == sema.types.anyType
-                        || typeContainsErrorType(nonNullOther, sema: sema)
-                        || driver.helpers.allNominalSymbols(
-                            of: nonNullOther,
-                            types: sema.types,
-                            symbols: sema.symbols,
-                            interner: interner
-                        ).contains { argumentSymbol in
-                            iterableSymbol.map {
-                                sema.types.isNominalSubtypeSymbol(argumentSymbol, of: $0)
-                            } ?? false
-                        }
-                        || receiverClassifier.isArrayLikeType(nonNullOther)
-                } else {
-                    otherMatchesBundledShape = false
-                }
-                if !otherMatchesBundledShape {
-                    return nil
-                }
-            }
-            if args.count >= 2 {
-                let transformExprID = args[1].expr
-                let transformIsFunctionLiteral = ctx.ast.arena.expr(transformExprID)?.isLambdaOrCallableRef ?? false
-                let boundTransformType = sema.bindings.exprTypes[transformExprID]
-                    ?? (transformIsFunctionLiteral
-                        ? nil
-                        : driver.inferExpr(transformExprID, ctx: ctx, locals: &locals))
-                let transformMatchesBundledShape: Bool
-                if let boundTransformType {
-                    let nonNullTransform = sema.types.makeNonNullable(boundTransformType)
-                    if case .functionType = sema.types.kind(of: nonNullTransform) {
-                        transformMatchesBundledShape = true
-                    } else {
-                        transformMatchesBundledShape = nonNullTransform == sema.types.anyType
-                            || typeContainsErrorType(nonNullTransform, sema: sema)
-                    }
-                } else {
-                    transformMatchesBundledShape = transformIsFunctionLiteral
-                }
-                if !transformMatchesBundledShape {
-                    return nil
-                }
-            }
-        }
-
         if isRangeIterableReceiver,
            let expectation = rangeIterableSourceLambdaExpectation(
                memberName: memberName,
@@ -558,66 +485,7 @@ extension CallTypeChecker {
             sema.bindings.markCollectionExpr(id)
         }
 
-        let didBindListZipSource: Bool = {
-            guard memberName == "zip",
-                  !args.isEmpty,
-                  !isSequenceReceiver,
-                  isCollectionReceiver
-            else {
-                return false
-            }
-            var zipArgumentCtx = ctx
-            zipArgumentCtx.callArgumentExprBeingInferred = args[0].expr
-            let otherType = sema.bindings.exprTypes[args[0].expr]
-                ?? driver.inferExpr(args[0].expr, ctx: zipArgumentCtx, locals: &locals)
-            let otherElementType = collectionArgumentElementType(otherType, sema: sema, interner: interner)
-            let typeArguments: [TypeID]
-            if args.count >= 2,
-               let transformType = sema.bindings.exprTypes[args[1].expr],
-               case let .functionType(fnType) = sema.types.kind(of: sema.types.makeNonNullable(transformType))
-            {
-                typeArguments = [receiverElementType, otherElementType, fnType.returnType]
-            } else if args.count >= 2 {
-                typeArguments = [receiverElementType, otherElementType, sema.types.anyType]
-            } else {
-                typeArguments = [receiverElementType, otherElementType]
-            }
-
-            let sourceFQName = knownNames.kotlinCollectionsPackage + [calleeName]
-            guard let chosenCallee = sema.symbols.lookupAll(fqName: sourceFQName).first(where: { candidate in
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.count == args.count,
-                      let signatureReceiver = signature.receiverType
-                else {
-                    return false
-                }
-                if isCollectionLikeType(signatureReceiver, sema: sema, interner: interner) {
-                    return true
-                }
-                guard let (_, receiverSymbol) = resolveClassTypeSymbol(signatureReceiver, sema: sema) else {
-                    return false
-                }
-                return receiverSymbol.fqName == knownNames.kotlinCollectionsIterableFQName
-            }) else {
-                return false
-            }
-            sema.bindings.bindCall(
-                id,
-                binding: CallBinding(
-                    chosenCallee: chosenCallee,
-                    substitutedTypeArguments: typeArguments,
-                    parameterMapping: Dictionary(uniqueKeysWithValues: args.indices.map { ($0, $0) })
-                )
-            )
-            sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
-            return true
-        }()
-
-        if !didBindListZipSource,
-           let fallbackCallee = resolveCollectionFallbackCallee(
+        if let fallbackCallee = resolveCollectionFallbackCallee(
             memberName: calleeName,
             receiverID: receiverID,
             argExprs: args.map(\.expr),

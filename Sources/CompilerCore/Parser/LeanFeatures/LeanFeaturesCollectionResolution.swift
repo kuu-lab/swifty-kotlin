@@ -484,23 +484,6 @@ struct ComparableCharUse {
         self.depth = depth
         self.declarationDepth = declarationDepth
     }
-
-    var legacyDecision: ComparableCharEscapeDecision {
-        let captured = depth > declarationDepth
-        return switch kind {
-        case .assignmentValue:
-            flags.contains(.charValue) ? .ignore : .box
-        case .copySource:
-            flags.contains(.candidateTarget) && !captured ? .copy : .box
-        case .value, .otherBinaryOperand, .compoundAssignment:
-            .box
-        case .memberReceiver:
-            flags.contains([.namedCompareTo, .singleArgument]) && !captured ? .ignore : .box
-        case .statement, .equalOperand, .notEqualOperand, .lessThanOperand, .lessOrEqualOperand,
-             .greaterThanOperand, .greaterOrEqualOperand, .typeSubject, .whenSubject:
-            captured ? .box : .ignore
-        }
-    }
 }
 
 extension LeanParser {
