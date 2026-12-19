@@ -134,18 +134,18 @@ struct VisibilityChecker {
             diagnostics?.isSuppressed(code: "KSWIFTK-SEMA-0044", range: $0) == true
         } == true
         let input = PrivateInternalAccessInput(
-            privateVisibility: isPrivate ? 1 : 0,
-            localOrParameter: isLocalOrParameter(symbol.kind) ? 1 : 0,
-            importedLibrary: symbol.flags.contains(.importedLibrary) ? 1 : 0,
-            hasParent: parent == nil ? 0 : 1,
-            companionAccess: privateCompanionAccess ? 1 : 0,
-            declaringScopeAccess: privateDeclaringScopeAccess ? 1 : 0,
-            hasPrivateDeclarationSite: privateDeclarationFileID == nil ? 0 : 1,
-            samePrivateDeclarationFile: privateDeclarationFileID == accessFileID ? 1 : 0,
-            declarationIsBundledStdlib: declarationIsBundledStdlib ? 1 : 0,
-            accessIsBundledStdlib: accessIsBundledStdlib ? 1 : 0,
-            invisibleAccessFile: !isPrivate && invisibleAccessFiles.contains(accessFileID.rawValue) ? 1 : 0,
-            usageIsSuppressed: usageIsSuppressed ? 1 : 0
+            privateVisibility: isPrivate,
+            localOrParameter: isLocalOrParameter(symbol.kind),
+            importedLibrary: symbol.flags.contains(.importedLibrary),
+            hasParent: parent != nil,
+            companionAccess: privateCompanionAccess,
+            declaringScopeAccess: privateDeclaringScopeAccess,
+            hasPrivateDeclarationSite: privateDeclarationFileID != nil,
+            samePrivateDeclarationFile: privateDeclarationFileID == accessFileID,
+            declarationIsBundledStdlib: declarationIsBundledStdlib,
+            accessIsBundledStdlib: accessIsBundledStdlib,
+            invisibleAccessFile: !isPrivate && invisibleAccessFiles.contains(accessFileID.rawValue),
+            usageIsSuppressed: usageIsSuppressed
         )
         return LeanPrivateInternalAccess.isAccessible(input)
     }

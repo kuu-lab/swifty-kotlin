@@ -18,20 +18,23 @@ extension JVMBackendTests {
             println(g(last = 4))
         }
         """#
-        try assertJVMOutput(source, expected: "1:2\n1:2\n1:0\n5\n4\n", mode: .jvmJar)
+        try assertJVMOutput(source, expected: "1:2\n1:2\n1:0\n5\n4\n", mode: .jvmClass)
     }
 
     @Test
     func kuu4543VarargAccVarargsFlagMatchesPhysicalLastParameter() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let result = try compile(#"""
             fun trailing(vararg values: Int, last: Int): Int = values.size + last
             fun terminal(x: Int, vararg values: String): Int = values.size + x
             fun main() {}
-            """#, root: root, mode: .jvmJar)
+            """#, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
 
-            let artifact = root.appendingPathComponent("hello.jar").path
+            let artifact = mode == .jvmJar
+                ? root.appendingPathComponent("hello.jar").path
+                : root.appendingPathComponent("classes").path
             let consumer = root.appendingPathComponent("JavaConsumer.java")
             let consumerClasses = root.appendingPathComponent("consumer")
             try FileManager.default.createDirectory(at: consumerClasses, withIntermediateDirectories: true)
@@ -53,10 +56,13 @@ extension JVMBackendTests {
 
     @Test
     func kuu4543SuspendVarargOmitsAccVarargs() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
-            let result = try compile("suspend fun collect(vararg values: Int): Int = values.size\nfun main() {}", root: root, mode: .jvmJar)
+            let result = try compile("suspend fun collect(vararg values: Int): Int = values.size\nfun main() {}", root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent("hello.jar").path
+            let artifact = mode == .jvmJar
+                ? root.appendingPathComponent("hello.jar").path
+                : root.appendingPathComponent("classes").path
             let description = try javap(["-v", "-classpath", artifact, "HelloKt"])
             #expect(description.stdout.contains("collect"))
             #expect(description.stdout.contains("kotlin.coroutines.Continuation"))

@@ -34,7 +34,7 @@ extension JVMBackendTests {
                 val array = Box(intArrayOf(4, 5)); val raw: IntArray = array.value; println(raw[1])
                 val read = { box.value }; println(read())
             }
-            """, expected: "21\n21\nBox(value=text)\nBox(value=null)\nnull\nBox(value=21)\nnull\nNonNull(value=nonnull)\nnull\nNumeric(value=42)\nnull\nText(value=bounded)\nBox(value=21)\ntrue\n21\n21\n9\n5\n21\n", mode: .jvmJar, root: root)
+            """, expected: "21\n21\nBox(value=text)\nBox(value=null)\nnull\nBox(value=21)\nnull\nNonNull(value=nonnull)\nnull\nNumeric(value=42)\nnull\nText(value=bounded)\nBox(value=21)\ntrue\n21\n21\n9\n5\n21\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -61,7 +61,7 @@ extension JVMBackendTests {
                 println(::top.findAnnotations<PropertyTag>()[1].value)
                 println(Single::class.findAnnotations<Tag>()[0].value)
             }
-            """, expected: "2\none\ntwo\n2\n2\nfun2\np1\n4\nsingle\n", mode: .jvmJar, root: root)
+            """, expected: "2\none\ntwo\n2\n2\nfun2\np1\n4\nsingle\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -83,7 +83,7 @@ extension JVMBackendTests {
                 val javaTags = Marked::class.java.getAnnotationsByType(Tag::class.java)
                 println(javaTags.size); println(javaTags[1].value)
             }
-            """, expected: "2\n1\n2\n2\n2\n", mode: .jvmJar, root: root)
+            """, expected: "2\n1\n2\n2\n2\n", mode: .jvmClass, root: root)
         }
     }
 

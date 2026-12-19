@@ -381,6 +381,89 @@ def parsePropertiesLoop (bytes : List UInt8) (pos remaining : Nat) (acc : List P
           valid := bytes.getD (afterName + 2) 0 != 0
         }]) fuel
 
+private def readU64PropsArr (arr : Array UInt8) (pos : Nat) : Nat :=
+  (List.range 8).foldl (fun acc index =>
+    acc + (arr.getD (pos + index) 0).toNat * 256 ^ index) 0
+
+private def readU64AtPropsArr (arr : Array UInt8) (pos : Nat) : Option (Nat × Nat) :=
+  if pos + 8 > arr.size then none else some (readU64PropsArr arr pos, pos + 8)
+
+private def readFramePropsArr (arr : Array UInt8) (pos : Nat) : Option (List UInt8 × Nat) := do
+  let (length, start) ← readU64AtPropsArr arr pos
+  if length <= arr.size - start then
+    some ((arr.extract start (start + length)).toList, start + length)
+  else
+    none
+
+private def parsePropertiesLoopFastGo (arr : Array UInt8) (pos remaining : Nat)
+    (revAcc : List PropertyInput) : Nat → Option (List PropertyInput × Nat)
+  | 0 => none
+  | fuel + 1 =>
+    if remaining == 0 then
+      some (revAcc.reverse, pos)
+    else do
+      let (name, afterName) ← readFramePropsArr arr pos
+      if afterName + 3 > arr.size then
+        none
+      else
+        parsePropertiesLoopFastGo arr (afterName + 3) (remaining - 1) ({
+          name := name
+          includeAnnotated := arr.getD afterName 0 != 0
+          excludeAnnotated := arr.getD (afterName + 1) 0 != 0
+          valid := arr.getD (afterName + 2) 0 != 0
+        } :: revAcc) fuel
+
+private def parsePropertiesLoopFast (bytes : List UInt8) (pos remaining : Nat)
+    (acc : List PropertyInput) (fuel : Nat) : Option (List PropertyInput × Nat) :=
+  parsePropertiesLoopFastGo bytes.toArray pos remaining acc.reverse fuel
+
+private theorem readU64AtPropsArr_eq (arr : Array UInt8) (pos : Nat) :
+    readU64AtPropsArr arr pos = readU64At arr.toList pos := by
+  simp [readU64AtPropsArr, readU64At, readU64PropsArr, readU64]
+
+private theorem readFramePropsArr_eq (arr : Array UInt8) (pos : Nat) :
+    readFramePropsArr arr pos = readFrame arr.toList pos := by
+  unfold readFramePropsArr readFrame
+  rw [readU64AtPropsArr_eq]
+  cases readU64At arr.toList pos with
+  | none => rfl
+  | some p =>
+    rcases p with ⟨length, start⟩
+    simp [Array.toList_extract, List.take_drop]
+
+private theorem parsePropertiesLoopFastGo_eq (arr : Array UInt8) (pos remaining : Nat)
+    (revAcc : List PropertyInput) (fuel : Nat) :
+    parsePropertiesLoopFastGo arr pos remaining revAcc fuel =
+      parsePropertiesLoop arr.toList pos remaining revAcc.reverse fuel := by
+  induction fuel generalizing pos remaining revAcc with
+  | zero => rfl
+  | succ fuel ih =>
+    rw [parsePropertiesLoopFastGo, parsePropertiesLoop]
+    by_cases hrem : (remaining == 0) = true
+    · simp [hrem]
+    · simp only [hrem, Bool.false_eq_true, ↓reduceIte]
+      rw [readFramePropsArr_eq]
+      cases readFrame arr.toList pos with
+      | none => rfl
+      | some p =>
+        rcases p with ⟨name, afterName⟩
+        simp only [Bind.bind, Option.bind, gt_iff_lt, Array.length_toList]
+        split
+        · rfl
+        · simpa [List.reverse_cons] using ih (afterName + 3) (remaining - 1) ({
+            name := name
+            includeAnnotated := arr.getD afterName 0 != 0
+            excludeAnnotated := arr.getD (afterName + 1) 0 != 0
+            valid := arr.getD (afterName + 2) 0 != 0
+          } :: revAcc)
+
+@[csimp] private theorem parsePropertiesLoop_eq_fast :
+    @parsePropertiesLoop = @parsePropertiesLoopFast := by
+  funext bytes pos remaining acc fuel
+  symm
+  simpa [parsePropertiesLoopFast] using
+    parsePropertiesLoopFastGo_eq bytes.toArray pos remaining acc.reverse fuel
+
 def parseNamesLoop (bytes : List UInt8) (pos remaining : Nat) (acc : List (List UInt8)) : Nat → Option (List (List UInt8) × Nat)
   | 0 => none
   | fuel + 1 =>
@@ -393,6 +476,81 @@ def parseNamesLoop (bytes : List UInt8) (pos remaining : Nat) (acc : List (List 
 def parseNames (bytes : List UInt8) (pos : Nat) : Option (List (List UInt8) × Nat) := do
   let (count, start) ← readU64At bytes pos
   parseNamesLoop bytes start count [] (count + 1)
+
+private def readU64Arr (arr : Array UInt8) (pos : Nat) : Nat :=
+  (List.range 8).foldl (fun acc index =>
+    acc + (arr.getD (pos + index) 0).toNat * 256 ^ index) 0
+
+private def readU64AtArr (arr : Array UInt8) (pos : Nat) : Option (Nat × Nat) :=
+  if pos + 8 > arr.size then none else some (readU64Arr arr pos, pos + 8)
+
+private def readFrameArr (arr : Array UInt8) (pos : Nat) : Option (List UInt8 × Nat) := do
+  let (length, start) ← readU64AtArr arr pos
+  if length <= arr.size - start then
+    some ((arr.extract start (start + length)).toList, start + length)
+  else
+    none
+
+private def parseNamesLoopFast (arr : Array UInt8) (pos remaining : Nat)
+    (revAcc : List (List UInt8)) : Nat → Option (List (List UInt8) × Nat)
+  | 0 => none
+  | fuel + 1 =>
+    if remaining == 0 then
+      some (revAcc.reverse, pos)
+    else do
+      let (name, next) ← readFrameArr arr pos
+      parseNamesLoopFast arr next (remaining - 1) (name :: revAcc) fuel
+
+private def parseNamesFast (bytes : List UInt8) (pos : Nat) : Option (List (List UInt8) × Nat) := do
+  let arr := bytes.toArray
+  let (count, start) ← readU64AtArr arr pos
+  parseNamesLoopFast arr start count [] (count + 1)
+
+private theorem readU64AtArr_eq (arr : Array UInt8) (pos : Nat) :
+    readU64AtArr arr pos = readU64At arr.toList pos := by
+  simp [readU64AtArr, readU64At, readU64Arr, readU64]
+
+private theorem readFrameArr_eq (arr : Array UInt8) (pos : Nat) :
+    readFrameArr arr pos = readFrame arr.toList pos := by
+  unfold readFrameArr readFrame
+  rw [readU64AtArr_eq]
+  cases readU64At arr.toList pos with
+  | none => rfl
+  | some p =>
+    rcases p with ⟨length, start⟩
+    simp [Array.toList_extract, List.take_drop]
+
+private theorem parseNamesLoopFast_eq (arr : Array UInt8) (pos remaining : Nat)
+    (revAcc : List (List UInt8)) (fuel : Nat) :
+    parseNamesLoopFast arr pos remaining revAcc fuel =
+      (parseNamesLoop arr.toList pos remaining revAcc.reverse fuel) := by
+  induction fuel generalizing pos remaining revAcc with
+  | zero => rfl
+  | succ fuel ih =>
+    rw [parseNamesLoopFast, parseNamesLoop]
+    by_cases hrem : (remaining == 0) = true
+    · simp [hrem]
+    · simp only [hrem, Bool.false_eq_true, ↓reduceIte]
+      rw [readFrameArr_eq]
+      cases readFrame arr.toList pos with
+      | none => rfl
+      | some p =>
+        rcases p with ⟨name, next⟩
+        simpa [List.reverse_cons] using ih next (remaining - 1) (name :: revAcc)
+
+@[csimp] private theorem parseNames_eq_fast : @parseNames = @parseNamesFast := by
+  funext bytes pos
+  symm
+  unfold parseNamesFast parseNames
+  have h := readU64AtArr_eq bytes.toArray pos
+  rw [List.toList_toArray] at h
+  simp only [Bind.bind, Option.bind]
+  rw [h]
+  cases readU64At bytes pos with
+  | none => rfl
+  | some p =>
+    rcases p with ⟨count, start⟩
+    simpa [List.toList_toArray] using parseNamesLoopFast_eq bytes.toArray start count [] (count + 1)
 
 def parseInput (bytes : List UInt8) : Option PlanInput := do
   let (propertyCount, afterCount) ← readU64At bytes 0

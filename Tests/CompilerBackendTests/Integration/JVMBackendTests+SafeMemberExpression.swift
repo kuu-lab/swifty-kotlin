@@ -5,6 +5,7 @@ import Testing
 extension JVMBackendTests {
     @Test
     func safeMemberExpressionEvaluatesOnceAndMaterializesEachBranch() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let source = """
             var receiverEvaluations = 0
@@ -54,10 +55,12 @@ extension JVMBackendTests {
                 try { terminatedArgument(Holder(0)) } catch (e: IllegalStateException) { println(e.message) }
             }
             """
-            let result = try compile(source, root: root, mode: .jvmJar)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
-            let classpath = root.appendingPathComponent("hello.jar").path
-            let execution = try java(["-jar", classpath])
+            let classpath = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let execution = try java(mode == .jvmJar
+                ? ["-jar", classpath]
+                : ["-cp", classpath, "HelloKt"])
             #expect(execution.exitCode == 0, "\(execution.stderr)")
             #expect(execution.stdout == "27\ncounts=1,1\nnull\ncounts=2,1\n7\nnull\ntrue\nunit=9\ntrue\nunit=10\nnull\n15\n-1\nterminated\n")
             #expect(execution.stderr.isEmpty)

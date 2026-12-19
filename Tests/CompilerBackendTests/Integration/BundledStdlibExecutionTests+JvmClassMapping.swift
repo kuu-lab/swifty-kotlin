@@ -4,9 +4,9 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func jvmClassMappingRejectsWrongResults() throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: 0))
+    @Test(arguments: [false, true], [0, 2])
+    func jvmClassMappingRejectsWrongResults(fromArtifact: Bool, optimization: Int) throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try withTemporaryFile(contents: """
         import kotlin.reflect.KClass
         fun wrongKotlin(type: java.lang.Class<String>): KClass<Int> = type.kotlin
@@ -17,7 +17,7 @@ extension BundledStdlibExecutionTests {
             let options = makeTestOptions(
                 moduleName: "KUU2062InvalidMapping", inputs: [path],
                 outputPath: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path,
-                emit: .executable, allowDefaultStdlibLibrary: true, optLevel: optLevel
+                emit: .executable, allowDefaultStdlibLibrary: fromArtifact, optLevel: optLevel
             )
             let result = makeTestDriver().runForTesting(options: options)
             #expect(result.exitCode != 0)
@@ -26,9 +26,9 @@ extension BundledStdlibExecutionTests {
         }
     }
 
-    @Test
-    func jvmClassMappingIssue2062() throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: 0))
+    @Test(arguments: [0, 2])
+    func jvmClassMappingIssue2062(optimization: Int) throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try compileAndRunKotlin(
             try diffCaseSource("jvm_class_mapping.kt", file: #filePath),
             expectedOutput: String(repeating: "true\n", count: 21) + "null rejected\n",
@@ -49,9 +49,9 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func jvmClassForNameIssue2379() throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: 0))
+    @Test(arguments: [0, 2])
+    func jvmClassForNameIssue2379(optimization: Int) throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try compileAndRunKotlin(
             try diffCaseSource("kuu_2379_class_for_name.kt", file: #filePath),
             expectedOutput: String(repeating: "true\n", count: 5),
@@ -61,9 +61,9 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func jvmClassMappingIssue2391() throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: 0))
+    @Test(arguments: [0, 2])
+    func jvmClassMappingIssue2391(optimization: Int) throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try compileAndRunKotlin(
             try diffCaseSource("java_void_primitive_type.kt", file: #filePath),
             expectedOutput: "OK\n",

@@ -35,7 +35,7 @@ extension JVMBackendTests {
 
             println(emptyList<String>().groupingBy { it }.aggregate { _, acc: Int?, e, _ -> (acc ?: 0) + e.length })
         }
-        """, expected: "{a=12, b=15, c=6}\n{z=1, a=112, b=15, c=6}\ntrue\n{a=apple+avocado, b=banana+blueberry, c=cherry}\n[a, b, c]\n{}\n", mode: .jvmJar)
+        """, expected: "{a=12, b=15, c=6}\n{z=1, a=112, b=15, c=6}\ntrue\n{a=apple+avocado, b=banana+blueberry, c=cherry}\n[a, b, c]\n{}\n", mode: .jvmClass)
         
     }
 
@@ -54,7 +54,7 @@ extension JVMBackendTests {
             val hashed = hashMapOf("z" to 5)
             println(grouping.aggregateTo(hashed) { _, n: Int?, e, first -> if (first) e.length else n!! + e.length })
         }
-        """, expected: "{a=13, b=15, c=6}\ntrue\n{a=12, z=5, b=15, c=6}\n", mode: .jvmJar)
+        """, expected: "{a=13, b=15, c=6}\ntrue\n{a=12, z=5, b=15, c=6}\n", mode: .jvmClass)
         
     }
 }

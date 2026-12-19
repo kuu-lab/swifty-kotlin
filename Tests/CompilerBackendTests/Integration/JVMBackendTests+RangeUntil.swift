@@ -6,9 +6,10 @@ import Testing
 extension JVMBackendTests {
     @Test
     func intRangeUntilExpressionsMatchKotlinAndExposeJavaAbi() throws {
+        let mode: EmitMode = .jvmClass
         let runtime = try m11Runtime()
         try withWorkspace { root in
-            let artifact = root.appendingPathComponent("hello.jar").path
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             try assertJVMOutputInWorkspace(
                 """
             fun intRangeUntil(): IntRange = 1..<4
@@ -26,7 +27,7 @@ extension JVMBackendTests {
             """,
                 root: root,
                 expected: "[1, 2, 3]\ntrue\ntrue\n[-2147483648]\n[2147483646]\ntrue\ntrue\n[1, 2, 3]\n[1, 2, 3]\n",
-                mode: .jvmJar,
+                mode: .jvmClass,
                 classpath: runtime.components(separatedBy: ":"),
                 useJarLauncher: false
             )

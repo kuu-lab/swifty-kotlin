@@ -27,7 +27,7 @@ extension JVMBackendTests {
         }
         """#
         try withWorkspace { root in
-            try runM11(source, expected: "x\nempty\ny\ncaught\n", mode: .jvmJar, root: root)
+            try runM11(source, expected: "x\nempty\ny\ncaught\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -43,7 +43,7 @@ extension JVMBackendTests {
         }
         """#
         try withWorkspace { root in
-            try runM11(source, expected: "[b]\n[1, 2]\n[3]\n", mode: .jvmJar, root: root)
+            try runM11(source, expected: "[b]\n[1, 2]\n[3]\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -65,7 +65,7 @@ extension JVMBackendTests {
         }
         """#
         try withWorkspace { root in
-            try runM11(source, expected: "/tmp|false|false\n/etc/hosts|false|true\n/tmp/kswiftk-kuu4529-missing|true|false\n", mode: .jvmJar, root: root)
+            try runM11(source, expected: "/tmp|false|false\n/etc/hosts|false|true\n/tmp/kswiftk-kuu4529-missing|true|false\n", mode: .jvmClass, root: root)
         }
     }
 }

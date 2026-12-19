@@ -155,9 +155,9 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func testInheritedToStringVirtualCallUsesFlatStringABI() throws {
-        TestStdlibCache.shared.prepare()
+    @Test(arguments: [true, false])
+    func testInheritedToStringVirtualCallUsesFlatStringABI(allowDefaultStdlibLibrary: Bool) throws {
+        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
         try compileAndRunKotlin(
             """
             open class Base {
@@ -192,13 +192,13 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "OK\n42\nfalse\nROOT\nOpenChild(field=x)\nOK\n",
             moduleName: "KUU3230InheritedToString",
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
     }
 
-    @Test
-    func testInheritedToStringVtableSlotUsesFlatABI() throws {
-        TestStdlibCache.shared.prepare()
+    @Test(arguments: [true, false])
+    func testInheritedToStringVtableSlotUsesFlatABI(allowDefaultStdlibLibrary: Bool) throws {
+        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
         try compileAndRunKotlin(
             """
             object K : Code("K")
@@ -217,7 +217,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "OK\nK\nS\nC\nP\n",
             moduleName: "KUU3197ObjectSuperCtor",
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
     }
 

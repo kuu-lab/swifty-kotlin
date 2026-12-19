@@ -17,14 +17,14 @@ extension BundledStdlibExecutionTests {
 
     // Each lane checks receivers, arguments, returns, generic and nullable
     // boundaries without treating the unstable address-derived output as an oracle.
-    @Test(arguments: ["source", "stdlib", "producer"])
-    func testSmartCastFloatingRawBitsBoundaries(lane: String) throws {
+    @Test(arguments: ["source", "stdlib", "producer"], [0, 2])
+    func testSmartCastFloatingRawBitsBoundaries(lane: String, optimization: Int) throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let fixtures = root.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/SmartCastFloatingRawBits")
         let producer = fixtures.appendingPathComponent("producer.kt")
         let consumer = fixtures.appendingPathComponent("consumer.kt")
-        let level = try #require(OptimizationLevel(rawValue: 0))
+        let level = try #require(OptimizationLevel(rawValue: optimization))
         let stdlib = lane == "source" ? nil : try testStdlibArtifactPath()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

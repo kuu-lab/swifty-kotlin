@@ -5,18 +5,6 @@ import Testing
 
 @Suite
 struct FunctionValueSAMWrapperLeanTests {
-    @Test(arguments: [Nullability.nonNull, .nullable, .platformType], [Nullability.nonNull, .nullable, .platformType])
-    func selectsWrapperForEveryNullabilityPair(source: Nullability, target: Nullability) {
-        #expect(LeanParser.functionValueSAMWrapperPlan(source: source, target: target, hasInvoke: false) == .noWrapper)
-        let expected: LeanParser.FunctionValueSAMWrapperPlan = if source == .nonNull {
-            .direct
-        } else if target == .nonNull {
-            .noWrapper
-        } else {
-            .nullPreserving
-        }
-        #expect(LeanParser.functionValueSAMWrapperPlan(source: source, target: target, hasInvoke: true) == expected)
-    }
 
     @Test
     func missingSuspendInvokeLeavesNoWrapperInstructions() throws {

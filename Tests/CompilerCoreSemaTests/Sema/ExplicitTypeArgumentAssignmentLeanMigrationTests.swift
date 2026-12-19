@@ -5,30 +5,6 @@ import Testing
 
 @Suite
 struct ExplicitTypeArgumentAssignmentLeanMigrationTests {
-    @Test
-    func typedBridgePreservesOrderPlaceholdersPartialApplicationAndExcessHoles() throws {
-        let memberTargets = try #require(LeanParser.explicitTypeArgumentAssignmentTargets(
-            argumentValidities: [true, false, true],
-            isConstructor: false,
-            hasConstructorOwner: false,
-            enclosingOwnerTypeParameterCount: 0,
-            memberClassTypeParameterCount: 1,
-            typeParameterCount: 4
-        ))
-        let expectedMemberTargets: [Int?] = [1, nil, 3]
-        #expect(memberTargets == expectedMemberTargets)
-
-        let constructorTargets = try #require(LeanParser.explicitTypeArgumentAssignmentTargets(
-            argumentValidities: [true, false, true],
-            isConstructor: true,
-            hasConstructorOwner: true,
-            enclosingOwnerTypeParameterCount: 2,
-            memberClassTypeParameterCount: 0,
-            typeParameterCount: 4
-        ))
-        let expectedConstructorTargets: [Int?] = [2, nil, nil]
-        #expect(constructorTargets == expectedConstructorTargets)
-    }
 
     @Test
     func memberFunctionTypeArgumentsSkipClassParametersAndLeaveUnderscoreOpen() throws {

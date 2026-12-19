@@ -61,7 +61,7 @@ extension JVMBackendTests {
                 println(narrowByte(255.75))
                 println(narrowChar(-1L).code)
             }
-            """, expected: "4294967295\n255\n65535\n4294967296\ntrue\n4294967295\n42\n-1\n65535\n", mode: .jvmJar, root: root)
+            """, expected: "4294967295\n255\n65535\n4294967296\ntrue\n4294967295\n42\n-1\n65535\n", mode: .jvmClass, root: root)
         }
     }
 

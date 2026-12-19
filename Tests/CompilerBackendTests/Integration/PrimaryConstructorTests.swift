@@ -21,21 +21,21 @@ struct PrimaryConstructorTests {
         #expect(execution.stdout == expected)
     }
 
-    @Test
-    func originalConstructorCase() throws {
+    @Test(arguments: [0, 2])
+    func originalConstructorCase(optimization: Int) throws {
         try checkFixture(
             "kconstructor_basic.kt",
             expected: "Person constructors count: 1\nPerson has primary constructor: true\nSimple constructors count: 1\nWithSecondary constructors count: 2\n",
-            fromSource: false, optimization: 0
+            fromSource: false, optimization: optimization
         )
     }
 
-    @Test
-    func publicImportAliasAndTypedCalls() throws {
+    @Test(arguments: [false, true], [0, 2])
+    func publicImportAliasAndTypedCalls(fromSource: Bool, optimization: Int) throws {
         try checkFixture(
             "kclass_primary_constructor.kt",
             expected: "true\n0\ntrue\n2\n1\n42\n1\ntrue\ntrue\ntrue\n[name:true, age:true]\ndefault:7\nchosen:7\ndirect:9\n",
-            fromSource: false, optimization: 0
+            fromSource: fromSource, optimization: optimization
         )
     }
 
@@ -58,7 +58,7 @@ struct PrimaryConstructorTests {
             moduleName: "WrongConstructorType", inputs: [input],
             outputPath: directory.appendingPathComponent("invalid").path, emit: .executable,
             target: defaultTargetTriple(),
-            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
+            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: false
         ))
         #expect(result.exitCode != 0)
         #expect(result.diagnostics.contains { $0.severity == .error && $0.code == "KSWIFTK-TYPE-0001" })

@@ -7,6 +7,7 @@ import Testing
 extension JVMBackendTests {
     @Test
     func forLoopUsesResolvedIteratorConventionForNonIterableReceivers() throws {
+        let mode: EmitMode = .jvmClass
         let source = """
         class Values {
             var iteratorCalls = 0
@@ -91,10 +92,10 @@ extension JVMBackendTests {
         let expected = "6\n1\n9\n1\n0\n1\n9\n1\n21\n"
 
         try withWorkspace { root in
-            try runM11(source, expected: expected, mode: .jvmJar, root: root)
+            try runM11(source, expected: expected, mode: .jvmClass, root: root)
 
             let runtime = try m11Runtime()
-            let artifact = root.appendingPathComponent("hello.jar")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             let consumerSource = root.appendingPathComponent("JavaConsumer.java")
             try """
             public final class JavaConsumer {

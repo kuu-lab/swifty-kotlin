@@ -18,9 +18,9 @@ struct CodegenBackendErasedBridgeArgumentCastTests {
         )
     }
 
-    @Test
-    func uncheckedGenericArgumentThrowsClassCastException() throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: 0))
+    @Test(arguments: [0, 2])
+    func uncheckedGenericArgumentThrowsClassCastException(optimization: Int) throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
             source("unchecked_generic_argument_bridge"),
             moduleName: "UncheckedGenericArgumentBridge",
@@ -30,9 +30,11 @@ struct CodegenBackendErasedBridgeArgumentCastTests {
         )
     }
 
-    @Test
-    func uncheckedComparableArgumentThrowsClassCastException() throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: 0))
+    @Test(arguments: [0, 2])
+    func uncheckedComparableArgumentThrowsClassCastException(
+        optimization: Int
+    ) throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
             source("kuu_3598_erased_comparable_argument_bridge"),
             moduleName: "KUU3598ErasedComparableArgumentBridge",
@@ -42,9 +44,9 @@ struct CodegenBackendErasedBridgeArgumentCastTests {
         )
     }
 
-    @Test
-    func erasedReferenceArgumentChecksPreserveValidCallsAndRejectBeforeBody() throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: 0))
+    @Test(arguments: [0, 2])
+    func erasedReferenceArgumentChecksPreserveValidCallsAndRejectBeforeBody(optimization: Int) throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
             source("erased_reference_argument_bridge_controls"),
             moduleName: "ErasedReferenceArgumentBridgeControls",
@@ -54,15 +56,18 @@ struct CodegenBackendErasedBridgeArgumentCastTests {
         )
     }
 
-    @Test
-    func collectionContainsBridgeReturnsFalseForIncompatibleErasedArguments() throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: 0))
+    @Test(arguments: [0, 2], [true, false])
+    func collectionContainsBridgeReturnsFalseForIncompatibleErasedArguments(
+        optimization: Int,
+        allowDefaultStdlibLibrary: Bool
+    ) throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
             source("kuu_2918_contains_any_abstract_set"),
             moduleName: "KUU2918ContainsAnyAbstractSet",
             expected: "false\nfalse\ntrue\n",
             optLevel: optLevel,
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
     }
 }

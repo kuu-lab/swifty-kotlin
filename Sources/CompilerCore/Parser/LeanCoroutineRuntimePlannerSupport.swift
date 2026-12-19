@@ -95,10 +95,8 @@ public enum LeanCoroutineResumePlanner {
 
 public enum LeanGCFrameExitPlanner {
     public enum Event: Int {
-        case frameLeave = 0
-        case shadowPop = 1
-        case stackTraceExit = 2
-        case returnValue = 3
+        case frameExit = 0
+        case returnValue = 1
     }
 
     public struct Plan {
@@ -413,66 +411,23 @@ public enum LeanTailResultConversionPlanner {
         case forwardDerivedResult = 2
     }
 
-    public static func leanRoute(
+    public static func route(
         forCalleeName name: String,
         isVirtual: Bool,
         hasSymbol: Bool,
         isSuspendCall: Bool,
         hasDerivedArgument: Bool,
         hasResult: Bool
-    ) -> CallRoute? {
-        guard let route = LeanParser.tailResultConversionRoute(
+    ) -> CallRoute {
+        let route = requireLeanResult(LeanParser.tailResultConversionRoute(
             bytes: [UInt8](name.utf8),
             isVirtual: isVirtual,
             hasSymbol: hasSymbol,
             isSuspendCall: isSuspendCall,
             hasDerivedArgument: hasDerivedArgument,
             hasResult: hasResult
-        ) else { return nil }
-        return CallRoute(rawValue: route)
-    }
-
-    public static func fallbackRoute(
-        forCalleeName name: String,
-        isVirtual: Bool,
-        hasSymbol: Bool,
-        isSuspendCall: Bool,
-        hasDerivedArgument: Bool,
-        hasResult: Bool
-    ) -> CallRoute {
-        guard !isVirtual, !hasSymbol, !isSuspendCall else { return .reject }
-        if name == "kk_coroutine_suspended" { return .suspendedToken }
-        let isConversion = name.hasPrefix("kk_op_cast")
-            || name.hasPrefix("kk_unbox")
-            || name.hasPrefix("kk_box")
-            || name.hasPrefix("kk_int_narrow")
-            || name.hasPrefix("kk_long_narrow")
-        return isConversion && hasDerivedArgument && hasResult ? .forwardDerivedResult : .reject
-    }
-
-    public static func routeWithFallback(
-        forCalleeName name: String,
-        isVirtual: Bool,
-        hasSymbol: Bool,
-        isSuspendCall: Bool,
-        hasDerivedArgument: Bool,
-        hasResult: Bool
-    ) -> CallRoute {
-        leanRoute(
-            forCalleeName: name,
-            isVirtual: isVirtual,
-            hasSymbol: hasSymbol,
-            isSuspendCall: isSuspendCall,
-            hasDerivedArgument: hasDerivedArgument,
-            hasResult: hasResult
-        ) ?? fallbackRoute(
-            forCalleeName: name,
-            isVirtual: isVirtual,
-            hasSymbol: hasSymbol,
-            isSuspendCall: isSuspendCall,
-            hasDerivedArgument: hasDerivedArgument,
-            hasResult: hasResult
-        )
+        ))
+        return requireLeanResult(CallRoute(rawValue: route))
     }
 }
 

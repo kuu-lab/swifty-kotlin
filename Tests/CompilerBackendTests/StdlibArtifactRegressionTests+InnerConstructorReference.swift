@@ -4,8 +4,11 @@ import Testing
 import TestStdlibCache
 
 extension StdlibArtifactRegressionTests {
-    @Test
-    func testBoundInnerConstructorReferenceThroughSourceAndFreshArtifact() throws {
+    @Test(arguments: [true, false], [0, 2])
+    func testBoundInnerConstructorReferenceThroughSourceAndFreshArtifact(
+        fromSource: Bool,
+        optimization: Int
+    ) throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -47,7 +50,7 @@ extension StdlibArtifactRegressionTests {
         let input = directory.appendingPathComponent("bound_inner_constructor_reference.kt")
         try source.write(to: input, atomically: true, encoding: .utf8)
 
-        let artifactPath = try Self.buildStdlibArtifact()
+        let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
         let output = directory.appendingPathComponent("program").path
         let options = CompilerOptions(
             moduleName: "KUU2455BoundInnerConstructorReference",
@@ -55,10 +58,10 @@ extension StdlibArtifactRegressionTests {
             outputPath: output,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: .O0,
-            includeStdlib: false,
+            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            includeStdlib: fromSource,
             stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: !fromSource
         )
 
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
@@ -67,8 +70,11 @@ extension StdlibArtifactRegressionTests {
         #expect(result.stdout == "outer:one\nouter:two\n1\nOK\nOK\n")
     }
 
-    @Test(arguments: [true, false])
-    func testUnboundInnerConstructorReferenceThroughDefaultAndFreshArtifact(useDefaultStdlibLibrary: Bool) throws {
+    @Test(arguments: [true, false], [0, 2])
+    func testUnboundInnerConstructorReferenceThroughDefaultAndFreshArtifact(
+        useDefaultStdlibLibrary: Bool,
+        optimization: Int
+    ) throws {
         TestStdlibCache.shared.prepare()
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
@@ -104,7 +110,7 @@ extension StdlibArtifactRegressionTests {
             outputPath: output,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: .O0,
+            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: useDefaultStdlibLibrary
         )

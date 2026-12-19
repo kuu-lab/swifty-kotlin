@@ -15,12 +15,13 @@ extension JVMBackendTests {
         }
         """,
             expected: "1.5\n42\ntrue\n",
-            mode: .jvmJar
+            mode: .jvmClass
         )
     }
 
     @Test
     func stringToBigDecimalAliasAndCallableReferenceResolveAndExecute() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let runtime = try m11Runtime()
             let classpath = runtime.components(separatedBy: ":")
@@ -41,7 +42,7 @@ extension JVMBackendTests {
                     println(error::class.simpleName)
                 }
             }
-            """, root: root, mode: .jvmJar, classpath: classpath)
+            """, root: root, mode: .jvmClass, classpath: classpath)
             try #require(result.0 == 0, "\(result.1.map(\.message))")
 
             let referenceCompilation = try jvmTool(
@@ -49,7 +50,7 @@ extension JVMBackendTests {
             )
             try #require(referenceCompilation.exitCode == 0, "\(referenceCompilation.stderr)")
 
-            let artifact = root.appendingPathComponent("hello.jar").path
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let execution = try java(["-cp", ([artifact] + classpath).joined(separator: ":"), "HelloKt"])
             let reference = try java([
                 "-cp", ([root.appendingPathComponent("reference.jar").path] + classpath).joined(separator: ":"), "HelloKt"

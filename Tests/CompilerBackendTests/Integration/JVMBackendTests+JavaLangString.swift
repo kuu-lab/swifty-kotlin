@@ -26,7 +26,7 @@ extension JVMBackendTests {
                 val kotlinString: String = "kotlin"
                 println(kotlinString.length)
             }
-            """, expected: "5\ntrue\ntext\nab\na-b\nx-y\nitem:3\ncd\nyz\n?abc?\ntrue\ntrue\n6\n", mode: .jvmJar, root: root)
+            """, expected: "5\ntrue\ntext\nab\na-b\nx-y\nitem:3\ncd\nyz\n?abc?\ntrue\ntrue\n6\n", mode: .jvmClass, root: root)
         }
     }
 

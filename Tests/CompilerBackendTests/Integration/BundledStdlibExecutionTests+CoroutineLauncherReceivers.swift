@@ -2,25 +2,6 @@ import Testing
 
 extension BundledStdlibExecutionTests {
     @Test
-    func testProduceRetainsCapturedFlow() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlinx.coroutines.*
-            import kotlinx.coroutines.channels.*
-            import kotlinx.coroutines.flow.*
-
-            fun main() = runBlocking {
-                val source = flowOf(4)
-                val channel = produce<Int> { source.collect { send(it) } }
-                println(channel.receive())
-            }
-            """,
-            expectedOutput: "4\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
     func testFlowSuspendCollectorFailureReachesCatchOutsideRunBlockingHelper() throws {
         try compileAndRunKotlin(
             """

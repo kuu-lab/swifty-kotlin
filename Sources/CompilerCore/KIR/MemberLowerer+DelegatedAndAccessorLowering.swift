@@ -391,21 +391,14 @@ extension MemberLowerer {
             sema.symbols.nominalLayout(for: $0)?.fieldOffsets[delegateStorageSymbol]
         }
         let isObjectLiteralProperty = sema.bindings.isObjectLiteralPropertySymbol(propertySymbol)
-        let plan = LeanParser.delegateHandleStoragePlan(
+        let plan = requireLeanResult(LeanParser.delegateHandleStoragePlan(
             ownerKind: ownerKind,
             isObjectLiteralProperty: isObjectLiteralProperty,
             hasFieldOffset: fieldOffset != nil,
             hasDispatchReceiver: dispatchReceiverExprID != nil,
             hasImplicitReceiver: implicitReceiverExprID != nil,
             hasEnumStorageName: storageName != nil
-        ) ?? DelegateHandleStoragePlan.fallback(
-            ownerKind: ownerKind,
-            isObjectLiteralProperty: isObjectLiteralProperty,
-            hasFieldOffset: fieldOffset != nil,
-            hasDispatchReceiver: dispatchReceiverExprID != nil,
-            hasImplicitReceiver: implicitReceiverExprID != nil,
-            hasEnumStorageName: storageName != nil
-        )
+        ))
         if plan == .enumPropertyHelper,
            let ownerSymbol,
            let receiverExprID = implicitReceiverExprID,

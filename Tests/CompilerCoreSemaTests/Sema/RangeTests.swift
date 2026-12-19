@@ -6,17 +6,17 @@ import Testing
 
 @Suite
 struct RangeArtifactExactContainsTests {
-    @Test
-    func exactPrimitiveContainsResolvesOnBothStdlibSurfaces() throws {
-        TestStdlibCache.shared.prepare()
-        let artifactPath = try #require(CompilerOptions.defaultStdlibLibraryPath)
+    @Test(arguments: [false, true])
+    func exactPrimitiveContainsResolvesOnBothStdlibSurfaces(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        let artifactPath = useArtifact ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
         let source = """
         fun intRange(range: IntRange, value: Int): Boolean = range.contains(value)
         fun uintRange(range: UIntRange, value: UInt): Boolean = range.contains(value)
         fun ulongRange(range: ULongRange, value: ULong): Boolean = range.contains(value)
         """
 
-        let ctx = try semaContext(from: [source], includeStdlib: false, stdlibLibraryPath: artifactPath, allowDefaultStdlibLibrary: false)
+        let ctx = try semaContext(from: [source], includeStdlib: !useArtifact, stdlibLibraryPath: artifactPath, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)

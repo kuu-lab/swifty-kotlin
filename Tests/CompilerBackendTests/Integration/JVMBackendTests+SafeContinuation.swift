@@ -44,7 +44,7 @@ extension JVMBackendTests {
                 nullable.resumeWith(Result.success(null))
                 println(nullable.getOrThrow())
             }
-            """, expected: "42\nnull\ntrue\n42\nAlready resumed\ntrue\n9\ntrue\nAlready resumed\nfailed-before-suspension\nnull\n", mode: .jvmJar, root: root)
+            """, expected: "42\nnull\ntrue\n42\nAlready resumed\ntrue\n9\ntrue\nAlready resumed\nfailed-before-suspension\nnull\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -59,7 +59,7 @@ extension JVMBackendTests {
         }
         """,
             expectedDiagnostics: [.error("KSWIFTK-SEMA-0044", containing: "SafeContinuation")],
-            mode: .jvmJar
+            mode: .jvmClass
         )
     }
 }

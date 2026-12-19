@@ -9,7 +9,7 @@ import RuntimeABI
 struct AbstractListOpenMemberTests {
     @Test
     func canonicalMembersAndOverrideBindings() throws {
-        
+
         let source = """
         class OpenList : AbstractList<Int>() {
             override val size: Int get() = 1

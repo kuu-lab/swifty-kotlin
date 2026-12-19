@@ -129,25 +129,27 @@ struct KotlinxIOUtf8ContractsExecutionTests {
         Issue.record("KotlinxIOUtf8 failure inputs and outputs retained at \(directory.path); receipts at \(directory.path).receipts")
     }
 
-    @Test
-    func exactJVMContractBytesThroughSourceAndLibrary() throws {
-        let level = try #require(OptimizationLevel(rawValue: 0))
+    @Test(arguments: [false, true], [0, 2])
+    func exactJVMContractBytesThroughSourceAndLibrary(library: Bool, optimization: Int) throws {
+        let level = try #require(OptimizationLevel(rawValue: optimization))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var dependencies: [String] = []
         do {
-            let stdlib = try testStdlibArtifactPath()
-            dependencies.append(stdlib)
-            let before = try artifactHashes(stdlib)
-            try receipt(directory, "stdlib-before", ["file_sha256": before])
+            let stdlib = library ? try testStdlibArtifactPath() : nil
+            if let stdlib { dependencies.append(stdlib) }
+            let before = try stdlib.map(artifactHashes)
+            if let before { try receipt(directory, "stdlib-before", ["file_sha256": before]) }
             let pinned = try fixtureBytes()
             let source = try #require(String(data: pinned.source, encoding: .utf8))
             let executable = try compile(source, module: "KUU1733Utf8Contracts", emit: .executable,
                 directory: directory, level: level, stdlib: stdlib)
             try execute(executable, expectedFile: "kotlinx_io_utf8_contract_boundaries.expected", directory: directory)
-            let after = try artifactHashes(stdlib)
-            try receipt(directory, "stdlib-after", ["file_sha256": after])
-            try #require(after == before)
+            if let stdlib {
+                let after = try artifactHashes(stdlib)
+                try receipt(directory, "stdlib-after", ["file_sha256": after])
+                try #require(after == before)
+            }
             try receipt(directory, "success", ["status": "PASS", "owned_file_sha256": try fileHashes(directory)])
             try FileManager.default.removeItem(at: directory)
         } catch {
@@ -156,16 +158,16 @@ struct KotlinxIOUtf8ContractsExecutionTests {
         }
     }
 
-    @Test
-    func actualProducerAndSeparateConsumerKeepObservedGetterAndUtf8Contracts() throws {
-        let level = try #require(OptimizationLevel(rawValue: 0))
+    @Test(arguments: [false, true], [0, 2])
+    func actualProducerAndSeparateConsumerKeepObservedGetterAndUtf8Contracts(library: Bool, optimization: Int) throws {
+        let level = try #require(OptimizationLevel(rawValue: optimization))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var dependencies: [String] = []
         do {
             let consumerStdlib = try testStdlibArtifactPath()
             dependencies.append(consumerStdlib)
-            let stdlib = consumerStdlib
+            let stdlib = library ? consumerStdlib : nil
             let stdlibBefore = try artifactHashes(consumerStdlib)
             try receipt(directory, "stdlib-before", ["path": consumerStdlib, "file_sha256": stdlibBefore])
             let pinned = try fixtureBytes()

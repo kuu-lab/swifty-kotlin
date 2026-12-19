@@ -7,6 +7,7 @@ import Testing
 extension JVMBackendTests {
     @Test
     func mutableListReplaceAllMatchesKotlinAndJavaConsumers() throws {
+        let mode: EmitMode = .jvmClass
         let library = try ownStdlibRuntime()
         try withWorkspace { root in
             let expected = """
@@ -17,7 +18,7 @@ empty=[] visited=0
 15
 [31, 10, 20]
 """ + "\n"
-            let artifact = root.appendingPathComponent("hello.jar").path
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             try assertJVMOutputInWorkspace(
                 """
             fun newNumbers(): MutableList<Int> = mutableListOf(1, 2, 3)
@@ -56,7 +57,7 @@ empty=[] visited=0
             """,
                 root: root,
                 expected: expected,
-                mode: .jvmJar,
+                mode: .jvmClass,
                 classpath: [library.path],
                 useJarLauncher: false
             )
@@ -107,7 +108,7 @@ empty=[] visited=0
             values.replaceAll { it + 1 }
         }
         """
-        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-0024", severity: .error, forbidICE: true, mode: .jvmJar, classpath: [library.path])
+        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-0024", severity: .error, forbidICE: true, mode: .jvmClass, classpath: [library.path])
     }
 }
 #endif

@@ -7,6 +7,7 @@ import Testing
 extension JVMBackendTests {
     @Test
     func definitelyNonNullTypeParametersPreserveJvmAndJavaContracts() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let source = """
             fun <T> nonNull(value: T & Any): T & Any = value
@@ -16,10 +17,10 @@ extension JVMBackendTests {
                 println(identity<String?>(null) ?: "ordinary-null")
             }
             """
-            try runM11(source, expected: "ok\nordinary-null\n", mode: .jvmJar, root: root)
+            try runM11(source, expected: "ok\nordinary-null\n", mode: .jvmClass, root: root)
 
             let runtime = try m11Runtime()
-            let artifact = root.appendingPathComponent("hello.jar").path
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let consumerSource = """
             public final class DefinitelyNonNullConsumer {
                 public static void main(String[] args) {

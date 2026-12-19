@@ -23,8 +23,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func testKClassFullCastsSafeResultRemainsNullable() throws {
+    @Test(arguments: [true, false])
+    func testKClassFullCastsSafeResultRemainsNullable(allowDefaultStdlibLibrary: Bool) throws {
         let source = """
         import kotlin.reflect.full.safeCast as safeCastFromFull
         fun invalid(): String = String::class.safeCastFromFull("hello")
@@ -35,7 +35,7 @@ extension BundledStdlibExecutionTests {
                 inputs: [path],
                 outputPath: path + ".out",
                 emit: .executable,
-                allowDefaultStdlibLibrary: true
+                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
             )
             let result = makeTestDriver().runForTesting(options: options)
             #expect(result.exitCode != 0)

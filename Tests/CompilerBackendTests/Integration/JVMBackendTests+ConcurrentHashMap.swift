@@ -29,7 +29,7 @@ extension JVMBackendTests {
             println(m["k"])
         }
         """
-        try assertJVMOutput(source, expected: "true\n2\nnull\nv\ntrue\ntrue\ntrue\n1\n1\nnull\n", mode: .jvmJar, classpath: [library.path], useJarLauncher: false)
+        try assertJVMOutput(source, expected: "true\n2\nnull\nv\ntrue\ntrue\ntrue\n1\n1\nnull\n", mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
     }
 
     @Test
@@ -58,7 +58,7 @@ extension JVMBackendTests {
             println(readWeak(refs, "missing"))
         }
         """
-        try assertJVMOutput(source, expected: "x\nnull\n42\nnull\nweak\nnull\n", mode: .jvmJar, classpath: [library.path], useJarLauncher: false)
+        try assertJVMOutput(source, expected: "x\nnull\n42\nnull\nweak\nnull\n", mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
     }
 
     @Test
@@ -74,11 +74,12 @@ extension JVMBackendTests {
             println(xs.contains(1))
         }
         """
-        try assertJVMOutput(source, expected: "true\n1\ntrue\n", mode: .jvmJar, classpath: [library.path], useJarLauncher: false)
+        try assertJVMOutput(source, expected: "true\n1\ntrue\n", mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
     }
 
     @Test
     func concurrentMapCustomGetKeepsJavaSignature() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let library = try ownStdlibRuntime()
             try """
@@ -103,10 +104,10 @@ extension JVMBackendTests {
             }
             """
             let classpath = [library.path, dependencyJar]
-            let result = try compile(source, root: root, mode: .jvmJar, classpath: classpath)
+            let result = try compile(source, root: root, mode: .jvmClass, classpath: classpath)
             try #require(result.0 == 0, "\(result.1.map(\.message))")
 
-            let artifact = root.appendingPathComponent("hello.jar").path
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let execution = try java(["-cp", ([artifact] + classpath).joined(separator: ":"), "HelloKt"])
             #expect(execution.stdout == "42\n")
             #expect(execution.stderr.isEmpty)

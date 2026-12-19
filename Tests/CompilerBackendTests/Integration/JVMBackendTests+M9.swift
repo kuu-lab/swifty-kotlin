@@ -24,7 +24,7 @@ extension JVMBackendTests {
                 println(Box("hello").result(offset = 2))
                 println(Box().result())
             }
-            """, expected: "9\n7\n2\n799\n1\n2\n3\n133\n8\n6\n4\n14\n7\n4\n5\n17\n", mode: .jvmJar, root: root)
+            """, expected: "9\n7\n2\n799\n1\n2\n3\n133\n8\n6\n4\n14\n7\n4\n5\n17\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -50,7 +50,7 @@ extension JVMBackendTests {
                 println(calculate(block = { it * 2 }, n = 10))
                 println(early())
             }
-            """, expected: "22\n22\n40\n42\n22\n20\n42\n", mode: .jvmJar, root: root)
+            """, expected: "22\n22\n40\n42\n22\n20\n42\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -81,7 +81,7 @@ extension JVMBackendTests {
                 println(a.owner() == first)
                 println(a.Deep().sum())
             }
-            """, expected: "41\n12\n40\n32\n40\ntrue\n62\n", mode: .jvmJar, root: root)
+            """, expected: "41\n12\n40\n32\n40\ntrue\n62\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -122,7 +122,7 @@ extension JVMBackendTests {
                 val anonymous = object { val answer = 42; fun read(): Int = answer }
                 println(anonymous.read())
             }
-            """, expected: "12\n112\n13\n17\n2\n12\n21\n22\n42\n", mode: .jvmJar, root: root)
+            """, expected: "12\n112\n13\n17\n2\n12\n21\n22\n42\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -145,7 +145,7 @@ extension JVMBackendTests {
                 println(Container.Nested.hashCode())
                 println(Point()); println(Point(label = "named").copy(x = 42))
             }
-            """, expected: "Empty\nNested\ncustom\ninherited\ntrue\n1759660386\n2065108975\nPoint(x=21, label=answer)\nPoint(x=42, label=named)\n", mode: .jvmJar, root: root, mainClass: "demo.HelloKt")
+            """, expected: "Empty\nNested\ncustom\ninherited\ntrue\n1759660386\n2065108975\nPoint(x=21, label=answer)\nPoint(x=42, label=named)\n", mode: .jvmClass, root: root, mainClass: "demo.HelloKt")
         }
     }
     @Test
@@ -167,7 +167,7 @@ extension JVMBackendTests {
                 outer.Child()
                 outer.anonymous()
             }
-            """, expected: "42\n42\n20\n21\n", mode: .jvmJar, root: root)
+            """, expected: "42\n42\n20\n21\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -180,7 +180,7 @@ extension JVMBackendTests {
             enum class Entry(val value: Int = 42) { FIRST, SECOND(value = 21) { override fun read(): Int = value * 2 }; open fun read(): Int = value }
             class Box(val value: Int = 1) { constructor(): this(42) }
             fun main() { println(Child.a); println(Child.b); println(Entry.FIRST.read()); println(Entry.SECOND.read()); println(Box().value) }
-            """, expected: "20\n42\n42\n42\n42\n", mode: .jvmJar, root: root)
+            """, expected: "20\n42\n42\n42\n42\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -207,7 +207,7 @@ extension JVMBackendTests {
                 try { stop() } catch (error: IllegalStateException) { println("stop") }
                 println(direct(n = 42))
             }
-            """, expected: "100\n68\n42\n40\n3.5\nwide\n42\ncaught\nnull\nprovided\ndirect\nstop\n42\n", mode: .jvmJar, root: root)
+            """, expected: "100\n68\n42\n40\n3.5\nwide\n42\ncaught\nnull\nprovided\ndirect\nstop\n42\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -219,7 +219,7 @@ extension JVMBackendTests {
             fun <T> getter(value: T): Getter<T> = object: Getter<T> { override fun get(): T = value }
             class Outer<T>(val value: T) { inner class Inner<U>(val other: U) { fun first(): T = value; fun second(): U = other } }
             fun main() { val x = Outer(42).Inner("inner"); println(x.first()); println(x.second()); println(getter("anonymous").get()) }
-            """, expected: "42\ninner\nanonymous\n", mode: .jvmJar, root: root)
+            """, expected: "42\ninner\nanonymous\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -236,7 +236,7 @@ extension JVMBackendTests {
                 println(suspended()); println(suspended(b = 22)); println(40.add())
                 val v: Value = Impl(); println(v.result())
             }
-            """, expected: "42\n42\n42\n42\n", mode: .jvmJar, root: root)
+            """, expected: "42\n42\n42\n42\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -249,7 +249,7 @@ extension JVMBackendTests {
         "interface A; interface B; fun make() = object: A, B {}; fun main() {}",
     ])
     func m9InvalidArgumentsAndNominalsPreserveOutput(source: String) throws {
-        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true, mode: .jvmJar)
     }
 
     @Test
@@ -264,7 +264,7 @@ extension JVMBackendTests {
                 println(message = values.fold(operation = operation(), initial = mark(10)))
                 println(values.map(transform = { it * 2 })[2])
             }
-            """, expected: "init\n3\noperation\n10\n16\n6\n", mode: .jvmJar, root: root)
+            """, expected: "init\n3\noperation\n10\n16\n6\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -272,84 +272,6 @@ extension JVMBackendTests {
     func m9HiddenConstructorSlotsAreIncludedInLimits() throws {
         let parameters = (0..<254).map { "p\($0): Int" }.joined(separator: ", ")
         try assertJVMDiagnostics("class Outer { inner class Inner(\(parameters)) }; fun main() {}", messageContains: "slot limit", expectedExitCode: 1, outputShouldBeAbsent: true)
-    }
-
-    @Test
-    func m9JarDefaultArgumentsInnerAndDataObjectABI() throws {
-        try withWorkspace { root in
-            let source = """
-            package api
-            interface Getter<T> { fun get(): T }
-            fun <T> getter(value: T) = object: Getter<T> { override fun get(): T = value }
-            fun anonymous() = object { val value = 42 }
-            fun supplier() = { object: Getter<Int> { override fun get(): Int = 42 } }
-            class Holder { val value = object: Getter<Int> { override fun get(): Int = 42 } }
-            data object Done
-            class Outer(val n: Int = 20) {
-                inner class Inner(val value: Int = n) { fun sum(delta: Int = 2): Int = n + value + delta }
-            }
-            interface Value { fun value(n: Int = 21): Int }
-            class Impl: Value { override fun value(n: Int): Int = n * 2 }
-            fun sum(a: Int = 20, b: Int = 22): Int = a + b
-            fun Int.add(n: Int = 2): Int = this + n
-            inline fun calculate(n: Int = 21, block: (Int) -> Int = { it * 2 }): Int = block(n)
-            inline fun guarded(n: Int = 1, block: () -> Int): Int {
-                try { return block() + n } finally { println("finally") }
-            }
-            suspend fun suspended(n: Int = 42): Int = n
-            """
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-            try """
-            import api.*
-            fun early(): Int { calculate(block = { return 42 }); return 0 }
-            fun finalEarly(): Int { guarded(block = { return 42 }); return 0 }
-            suspend fun main() {
-                println(early())
-                println(finalEarly())
-                println(sum(b = 22))
-                println(getter(supplier()().get()).get())
-                println(40.add())
-                val outer = Outer()
-                println(outer.Inner().sum())
-                println(outer.Inner(value = 10).sum(delta = 12))
-                val v: Value = Impl()
-                println(v.value())
-                println(calculate())
-                println(calculate(block = { it + 1 }))
-                println(suspended())
-                println(Done)
-            }
-            """.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
-            _ = try jvmTool("kotlinc", ["consumer.kt", "-classpath", "hello.jar", "-include-runtime", "-d", "consumer.jar"], root: root)
-            for order in ["hello.jar:consumer.jar", "consumer.jar:hello.jar"] {
-                let cp = order.split(separator: ":").map { root.appendingPathComponent(String($0)).path }.joined(separator: ":")
-                let run = try java(["-cp", cp, "ConsumerKt"])
-                #expect(run.stdout == "42\nfinally\n42\n42\n42\n42\n42\n42\n42\n42\n22\n42\nDone\n")
-            }
-            try """
-            import api.*;
-            public class Consumer {
-                public static void main(String[] args) throws Exception {
-                    Object anonymous = api.HelloKt.anonymous();
-                    Outer outer = new Outer();
-                    System.out.println(outer.new Inner(20).sum(2));
-                    System.out.println(api.HelloKt.sum(20, 22));
-                    var ctor = Done.class.getDeclaredConstructor();
-                    ctor.setAccessible(true);
-                    Object twin = ctor.newInstance();
-                    System.out.println(twin.equals(Done.INSTANCE));
-                    System.out.println(twin.hashCode() == Done.INSTANCE.hashCode());
-                    System.out.println(!java.lang.reflect.Modifier.isStatic(Outer.Inner.class.getModifiers()));
-                    System.out.println(Outer.Inner.class.getEnclosingClass() == Outer.class);
-                }
-            }
-            """.write(to: root.appendingPathComponent("Consumer.java"), atomically: true, encoding: .utf8)
-            _ = try jvmTool("javac", ["-cp", "hello.jar", "Consumer.java"], root: root)
-            let run = try java(["-cp", root.path + ":" + root.appendingPathComponent("hello.jar").path, "Consumer"])
-            #expect(run.stdout == "42\n42\ntrue\ntrue\ntrue\ntrue\n")
-        }
     }
 
 }

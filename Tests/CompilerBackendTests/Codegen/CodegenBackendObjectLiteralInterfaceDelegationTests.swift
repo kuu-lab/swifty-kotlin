@@ -36,24 +36,24 @@ import Testing
         )
     }
 
-    @Test
-    func anonymousObjectDelegateExecutes() throws {
+    @Test(arguments: [true, false])
+    func anonymousObjectDelegateExecutes(_ allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(
             diffCaseSource("anonymous_object_interface_delegation.kt"),
             expectedOutput: "hi\n",
             moduleName: "AnonymousObjectDelegation",
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
     }
 
-    @Test
-    func propertyInitializersKeepObjectInterfaceDelegation() throws {
+    @Test(arguments: [0, 2])
+    func propertyInitializersKeepObjectInterfaceDelegation(optimization: Int) throws {
         try compileAndRunKotlin(
             diffCaseSource("object_interface_delegation_property_initializers.kt"),
             expectedOutput: "delegate\ndelegate\ndelegate\ndelegate\nproperty delegate\nordinary\n",
             moduleName: "ObjectInterfaceDelegationPropertyInitializers",
             allowDefaultStdlibLibrary: true,
-            optLevel: .O0
+            optLevel: try #require(OptimizationLevel(rawValue: optimization))
         )
     }
 

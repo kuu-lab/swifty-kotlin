@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func javaLangNumericWrappers() throws {
+    @Test(arguments: [0, 2])
+    func javaLangNumericWrappers(optimization: Int) throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -32,7 +32,7 @@ extension BundledStdlibExecutionTests {
             expectedOutput: "42\n255\nffffffff\n31\n2\n-2147483648\n99\n255\nffffffffffffffff\n63\n2\n-9223372036854775808\n1.5\n2.5\ntrue\ntrue\n-1\ntrue\n",
             moduleName: "KUU3057JavaLangNumericWrappers",
             allowDefaultStdlibLibrary: true,
-            optLevel: .O0
+            optLevel: try #require(OptimizationLevel(rawValue: optimization))
         )
     }
 

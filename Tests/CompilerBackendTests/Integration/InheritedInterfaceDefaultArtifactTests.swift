@@ -6,23 +6,23 @@ import Testing
 struct InheritedInterfaceDefaultArtifactTests {
     private let expectedOutput = "impl:ok\nimpl:ok\nimpl:ok\nimpl:named\nimpl:ok\nimpl:base\ngeneric\nexplicit\nmethod\n7\n9!\n"
 
-    @Test
-    func sourceAndStdlibArtifactPreserveInheritedDefaults() throws {
+    @Test(arguments: [false, true], [0, 2])
+    func sourceAndStdlibArtifactPreserveInheritedDefaults(fromSource: Bool, optimization: Int) throws {
         try compileAndRunKotlin(
             diffCaseSource("default_args_inherited_interface_implementation.kt"),
             expectedOutput: expectedOutput,
             moduleName: "InheritedInterfaceDefaults",
-            allowDefaultStdlibLibrary: true,
-            optLevel: .O0
+            allowDefaultStdlibLibrary: !fromSource,
+            optLevel: try #require(OptimizationLevel(rawValue: optimization))
         )
     }
 
-    @Test
-    func separateProducerAndConsumerPreserveDefaultOwner() throws {
+    @Test(arguments: [0, 2])
+    func separateProducerAndConsumerPreserveDefaultOwner(optimization: Int) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let level = try #require(OptimizationLevel(rawValue: 0))
+        let level = try #require(OptimizationLevel(rawValue: optimization))
         let stdlib = try testStdlibArtifactPath()
         let source = try diffCaseSource("default_args_inherited_interface_implementation.kt")
         let main = try #require(source.range(of: "fun main()"))

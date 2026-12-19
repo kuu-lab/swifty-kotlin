@@ -103,7 +103,7 @@ extension JVMBackendTests {
             0
             1
 
-            """, mode: .jvmJar, root: root)
+            """, mode: .jvmClass, root: root)
         }
     }
 }

@@ -38,7 +38,7 @@ extension JVMBackendTests {
                 val wide: (Long, Double) -> Double = { a, b -> a.toDouble() + b }
                 println(wide(10L, 0.5))
             }
-            """, expected: "42\n9\n10\n1\n1\n2\n2\n42\n42\n7\n10.5\n", mode: .jvmJar, root: root)
+            """, expected: "42\n9\n10\n1\n1\n2\n2\n42\n42\n7\n10.5\n", mode: .jvmClass, root: root)
         }
     }
     @Test
@@ -89,7 +89,7 @@ extension JVMBackendTests {
                 }
                 println(outer(21))
             }
-            """, expected: "42\n42\nfallback\n3\n5\n42\n14\n42\n5\n42\n42\n", mode: .jvmJar, root: root)
+            """, expected: "42\n42\nfallback\n3\n5\n42\n14\n42\n5\n42\n42\n", mode: .jvmClass, root: root)
         }
     }
     @Test
@@ -114,7 +114,7 @@ extension JVMBackendTests {
                 val squared = values.map(square)
                 println(squared[2])
             }
-            """, expected: "6\n20\n6\nfirst\nsecond\nfirst\nsecond\nunit\n9\n", mode: .jvmJar, root: root)
+            """, expected: "6\n20\n6\nfirst\nsecond\nfirst\nsecond\nunit\n9\n", mode: .jvmClass, root: root)
         }
     }
     @Test
@@ -153,7 +153,7 @@ extension JVMBackendTests {
                 val extension: Extension<Int> = IntExtension()
                 println(extension.run(21))
             }
-            """, expected: "42\n11\n12\n13\n7\n9\n42\n", mode: .jvmJar, root: root)
+            """, expected: "42\n11\n12\n13\n7\n9\n42\n", mode: .jvmClass, root: root)
         }
     }
     @Test
@@ -180,7 +180,7 @@ extension JVMBackendTests {
                 for (i in 1..3) { callbacks.add { i } }
                 while (index < callbacks.size) { println(callbacks[index]()); index++ }
             }
-            """, expected: "finally\n3\nfinally\nnegative\nfinally\n2\n42\n1\n2\n3\n", mode: .jvmJar, root: root)
+            """, expected: "finally\n3\nfinally\nnegative\nfinally\n2\n42\n1\n2\n3\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -272,7 +272,7 @@ extension JVMBackendTests {
                 val decimal = 0.5
                 println(({ wide + decimal })())
             }
-            """, expected: "107\n42\n42\n11\n12\n21\n20.5\n", mode: .jvmJar, root: root)
+            """, expected: "107\n42\n42\n11\n12\n21\n20.5\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -324,7 +324,7 @@ extension JVMBackendTests {
         "fun main() { mapOf(\"a\" to 1).forEach { key, value -> println(value) } }",
     ])
     func rejectsUnsupportedOrInvalidM6ProgramsWithoutReplacingOutput(source: String) throws {
-        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true, mode: .jvmJar)
     }
 }
 #endif

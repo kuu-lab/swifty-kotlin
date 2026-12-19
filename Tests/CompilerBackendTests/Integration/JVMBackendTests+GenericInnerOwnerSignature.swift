@@ -7,6 +7,7 @@ import Testing
 extension JVMBackendTests {
     @Test
     func genericInnerSignaturePreservesOwnerArguments() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let source = """
             class GenericOuter<T>(val value: T) {
@@ -29,9 +30,9 @@ extension JVMBackendTests {
                 fun starred(): GenericOuter<*>.Inner<*>
             }
             """
-            let result = try compile(source, root: root, mode: .jvmJar)
+            let result = try compile(source, root: root, mode: .jvmClass)
             try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent("hello.jar").path
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             try """
             public class GenericOwnerConsumer {
                 static GenericOuter<String>.Inner<Integer> inner(OwnerSignatures value) { return value.inner(); }

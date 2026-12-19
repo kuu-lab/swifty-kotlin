@@ -7,6 +7,7 @@ import Testing
 extension JVMBackendTests {
     @Test
     func scalarCompanionConstantsExecuteOnJVM() throws {
+        let mode: EmitMode = .jvmClass
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
             let result = try compile("""
@@ -65,9 +66,9 @@ extension JVMBackendTests {
                 println(Fake.MAX_VALUE)
                 println(Fake.MIN_VALUE)
             }
-            """, root: root, mode: .jvmJar, classpath: [library.path])
+            """, root: root, mode: .jvmClass, classpath: [library.path])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let output = root.appendingPathComponent("hello.jar")
+            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             let execution = try java(["-cp", output.path + ":" + library.path, "HelloKt"])
             #expect(execution.exitCode == 0)
             #expect(execution.stdout == """

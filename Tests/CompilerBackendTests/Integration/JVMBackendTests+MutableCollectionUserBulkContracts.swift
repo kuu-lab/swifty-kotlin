@@ -7,6 +7,7 @@ import Testing
 extension JVMBackendTests {
     @Test
     func mutableCollectionBulkOverloadsRespectProjectionAndParameterNames() throws {
+        let mode: EmitMode = .jvmClass
         let library = try ownStdlibRuntime()
         for source in [
             "fun bad(values: MutableList<*>) { values.addAll(arrayOf(1)) }",
@@ -23,7 +24,7 @@ extension JVMBackendTests {
             "fun bad(values: MutableList<Int>) { values.addAll(wrong = sequenceOf(1)) }",
             "fun bad(values: MutableList<Int>) { values.removeAll(wrong = arrayOf(1)) }",
         ] {
-            try assertJVMDiagnostics(source, severity: .error, forbidICE: true, mode: .jvmJar, classpath: [library.path])
+            try assertJVMDiagnostics(source, severity: .error, forbidICE: true, mode: .jvmClass, classpath: [library.path])
         }
         try withWorkspace { root in
             let result = try compile("""
@@ -61,9 +62,9 @@ extension JVMBackendTests {
                 println(input.values)
                 println(readNullable(Holder<Int?>(mutableListOf<Int?>(null))))
             }
-            """, root: root, mode: .jvmJar, classpath: [library.path])
+            """, root: root, mode: .jvmClass, classpath: [library.path])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent("hello.jar").path
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let execution = try java(["-Xverify:all", "-cp", artifact + ":" + library.path, "HelloKt"])
             #expect(execution.stdout == "[1, 2, 3, 4]\ntrue\n[1, 3, 4]\n[1, null, null]\n[2, null, null]\nnull\n")
             #expect(execution.stderr.isEmpty)
@@ -76,6 +77,7 @@ extension JVMBackendTests {
 
     @Test
     func mutableCollectionBulkCallsAcceptRangeArguments() throws {
+        let mode: EmitMode = .jvmClass
         let library = try ownStdlibRuntime()
         try withWorkspace { root in
             let result = try compile("""
@@ -103,9 +105,9 @@ extension JVMBackendTests {
                 println(collection.removeAll(2..4))
                 println(collection)
             }
-            """, root: root, mode: .jvmJar, classpath: [library.path])
+            """, root: root, mode: .jvmClass, classpath: [library.path])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent("hello.jar").path
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let execution = try java(["-Xverify:all", "-cp", artifact + ":" + library.path, "HelloKt"])
             #expect(execution.stdout == """
             true
@@ -139,7 +141,7 @@ extension JVMBackendTests {
         let expected = try String(contentsOf: fixtures.appendingPathComponent("mutableCollectionUserBulkContracts.out"), encoding: .utf8)
         try withWorkspace { root in
             let library = try ownStdlibRuntime()
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmJar, classpath: [library.path], useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
             _ = try jvmTool("kotlinc", ["hello.kt", "-d", "official.jar"], root: root)
             let foreign = try java(["-Xverify:all", "-cp", root.appendingPathComponent("official.jar").path + ":" + library.path, "HelloKt"])
             #expect(foreign.stdout == expected)

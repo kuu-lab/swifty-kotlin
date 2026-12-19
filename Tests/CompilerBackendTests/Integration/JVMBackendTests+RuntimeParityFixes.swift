@@ -22,27 +22,27 @@ extension JVMBackendTests {
 
     @Test
     func nullableScalarObjectMethodsAreNullSafe() throws {
-        try runJVMOwnStdlibFixture("nullableScalarObjectMethods", mode: .jvmJar)
+        try runJVMOwnStdlibFixture("nullableScalarObjectMethods", mode: .jvmClass)
     }
 
     @Test
     func inferredIntRangeReceiverKeepsRangeType() throws {
-        try runJVMOwnStdlibFixture("inferredIntRangeReceiver", mode: .jvmJar)
+        try runJVMOwnStdlibFixture("inferredIntRangeReceiver", mode: .jvmClass)
     }
 
     @Test
     func nullCastThrowsKotlinCompatibleMessage() throws {
-        try runJVMOwnStdlibFixture("nullCastExceptionMessage", mode: .jvmJar)
+        try runJVMOwnStdlibFixture("nullCastExceptionMessage", mode: .jvmClass)
     }
 
     @Test
     func callableReferenceToStringRendersFullSignature() throws {
-        try runJVMOwnStdlibFixture("callableReferenceToString", mode: .jvmJar)
+        try runJVMOwnStdlibFixture("callableReferenceToString", mode: .jvmClass)
     }
 
     @Test
     func stringFormattingAndCaseHelpersAreAvailable() throws {
-        try runJVMOwnStdlibFixture("stringFormattingAndCaseHelpers", mode: .jvmJar)
+        try runJVMOwnStdlibFixture("stringFormattingAndCaseHelpers", mode: .jvmClass)
     }
 }
 #endif

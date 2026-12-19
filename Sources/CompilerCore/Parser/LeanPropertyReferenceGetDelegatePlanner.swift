@@ -26,13 +26,8 @@ enum LeanPropertyReferenceGetDelegatePlanner {
         let delegateSource: DelegateSource
     }
 
-    private typealias PlanCall = @convention(c) (
-        UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8
-    ) -> UInt8
-
-    private static let planCall = LeanParser.featureSymbol(
-        "kswiftk_lean_property_reference_get_delegate_plan",
-        as: PlanCall.self
+    private static let binding = PropertyReferenceGetDelegatePlanFFIScalar(
+        resolve: LeanParser.resolveFeatureSymbol
     )
 
     static func decision(
@@ -44,21 +39,19 @@ enum LeanPropertyReferenceGetDelegatePlanner {
         hasMemberStorageOffset: Bool,
         hasStorageName: Bool
     ) -> Decision? {
-        guard let receiverArity = UInt8(exactly: receiverArity),
-              let call = planCall
-        else { return nil }
-        let result = call(
-            receiverArity,
-            hasParameterReceiver ? 1 : 0,
-            hasCapturedReceiver ? 1 : 0,
-            hasDelegateStorage ? 1 : 0,
-            ownerKind.rawValue,
-            hasMemberStorageOffset ? 1 : 0,
-            hasStorageName ? 1 : 0
+        guard let receiverArity = UInt8(exactly: receiverArity) else { return nil }
+        let input = PropertyReferenceGetDelegatePlanFFIInput(
+            receiverArity: receiverArity,
+            hasParameterReceiver: hasParameterReceiver,
+            hasCapturedReceiver: hasCapturedReceiver,
+            hasDelegateStorage: hasDelegateStorage,
+            ownerKind: ownerKind.rawValue,
+            hasMemberStorageOffset: hasMemberStorageOffset,
+            hasStorageName: hasStorageName
         )
-        guard result != .max,
-              let receiverSource = ReceiverSource(rawValue: result & 0x03),
-              let delegateSource = DelegateSource(rawValue: (result >> 2) & 0x03)
+        guard let result = binding?.call(input), result.valid,
+              let receiverSource = ReceiverSource(rawValue: result.receiverSource.rawValue),
+              let delegateSource = DelegateSource(rawValue: result.delegateSource.rawValue)
         else { return nil }
         return Decision(receiverSource: receiverSource, delegateSource: delegateSource)
     }

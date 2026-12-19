@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testNativeDispatcherGetUsesSourceDefault() throws {
+    @Test(arguments: [false, true])
+    func testNativeDispatcherGetUsesSourceDefault(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(
             """
             import kotlin.coroutines.*
@@ -42,7 +42,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "true\ntrue\ntrue\ntrue\ntrue\noverride\ntrue\ndispatcher override\ntrue\n",
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
     }
 
@@ -162,8 +162,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func testTestSchedulerLongClockABI() throws {
+    @Test(arguments: [false, true])
+    func testTestSchedulerLongClockABI(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -181,7 +181,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "0\n4294967296\n4294967296\n",
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
     }
 
@@ -244,8 +244,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func testCoroutineNominalsPreserveJobBridges() throws {
+    @Test(arguments: [false, true])
+    func testCoroutineNominalsPreserveJobBridges(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -279,7 +279,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "true\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\n42\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\n",
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
     }
 }

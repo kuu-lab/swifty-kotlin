@@ -25,7 +25,7 @@ extension JVMBackendTests {
                 println(items); println(values[1]); println(items.hashCode())
                 val read = { first.value[0] }; println(read())
             }
-            """, expected: "Numbers(value=[1, 2])\ntrue\nfalse\n994\nnull\nNumbers(value=[1, 2])\nNumbers(value=[3, 2])\n1056\nOptional(value=null)\n0\ntrue\nItems(value=[a, b])\nb\n4066\n3\n", mode: .jvmJar, root: root)
+            """, expected: "Numbers(value=[1, 2])\ntrue\nfalse\n994\nnull\nNumbers(value=[1, 2])\nNumbers(value=[3, 2])\n1056\nOptional(value=null)\n0\ntrue\nItems(value=[a, b])\nb\n4066\n3\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -54,7 +54,7 @@ extension JVMBackendTests {
                 println(NullText(N(null))); println(Boxed(null)); println(Boxed(N(null)))
                 val read = { v.value.value.value }; println(read())
             }
-            """, expected: "Deep(value=Outer(value=I(value=21)))\n21\n21\ntrue\nDeep(value=Outer(value=I(value=21)))\ntrue\nnull\nText(value=S(value=ok))\nnull\nMaybe(value=null)\nMaybe(value=S(value=yes))\nNullText(value=N(value=null))\nBoxed(value=null)\nBoxed(value=N(value=null))\n21\n", mode: .jvmJar, root: root)
+            """, expected: "Deep(value=Outer(value=I(value=21)))\n21\n21\ntrue\nDeep(value=Outer(value=I(value=21)))\ntrue\nnull\nText(value=S(value=ok))\nnull\nMaybe(value=null)\nMaybe(value=S(value=yes))\nNullText(value=N(value=null))\nBoxed(value=null)\nBoxed(value=N(value=null))\n21\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -86,7 +86,7 @@ extension JVMBackendTests {
                 println(Outer("test").value.value)
                 val ctor: (String) -> V = ::V; println(ctor("abcde"))
             }
-            """, expected: "V(value=10)\n101\nV(value=3)\n312\nV(value=20)\n2013\nV(value=30)\n7013\nV(value=2)\n2124\nV(value=8)\n15\nOuter(value=V(value=10))\n101\nV(value=7)\n1\n2\nV(value=2)\n", mode: .jvmJar, root: root)
+            """, expected: "V(value=10)\n101\nV(value=3)\n312\nV(value=20)\n2013\nV(value=30)\n7013\nV(value=2)\n2124\nV(value=8)\n15\nOuter(value=V(value=10))\n101\nV(value=7)\n1\n2\nV(value=2)\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -118,7 +118,7 @@ extension JVMBackendTests {
                 try { Checked() } catch (e: IllegalStateException) { println(e.message) }
                 println(count); val checked: Any = Checked(7); println(checked); println(count)
             }
-            """, expected: "Many(value=132)\nWide(value=9)\nWide(value=6)\nWide(value=20)\nhi\nNested(value=9)\ndefault\n0\nChecked(value=7)\n1\n", mode: .jvmJar, root: root)
+            """, expected: "Many(value=132)\nWide(value=9)\nWide(value=6)\nWide(value=20)\nhi\nNested(value=9)\ndefault\n0\nChecked(value=7)\n1\n", mode: .jvmClass, root: root)
         }
     }
 

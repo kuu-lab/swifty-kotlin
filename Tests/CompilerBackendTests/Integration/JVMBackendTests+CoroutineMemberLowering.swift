@@ -54,6 +54,7 @@ extension JVMBackendTests {
 
     @Test
     func coroutineMemberLoweringPreservesReceiverAndArgumentOrder() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let expected = "start-receiver\nstart-completion\nbody\nstart-completion\ndone\ncreate-receiver\ncreate-dispatch\ncreate-completion\ncreated\nresume-receiver\nresume-argument\nscoped-body\ncreate-completion\ncreate-dispatch!\ncontext-owner\ncontext:true\nreject-completion\nreject-receiver\nreject-argument\nreject-completion\nreject-argument\nsuccess-receiver\ntrue\nshadow-receiver\nshadow-body\nfalse\nfallback-receiver\nfallback\nfailure-receiver\ntrue\nfailure-receiver-2\nbad\nthrow-receiver\nok\n"
             let result = try compile("""
@@ -146,14 +147,14 @@ extension JVMBackendTests {
                 println(failed("failure-receiver-2").exceptionOrNull()?.message)
                 println(successful("throw-receiver").getOrThrow())
             }
-            """, root: root, mode: .jvmJar)
+            """, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
             guard result.0 == 0 else { return }
             // The reference JAR also provides the official coroutine runtime. The
             // generated classes come first so its duplicate HelloKt cannot mask them.
             _ = try jvmTool("kotlinc", ["hello.kt", "-include-runtime", "-d", "reference.jar"], root: root)
             let reference = root.appendingPathComponent("reference.jar").path
-            let artifact = root.appendingPathComponent("hello.jar").path
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let generated = try java(["-cp", artifact + ":" + reference, "HelloKt"])
             #expect(generated.stdout == expected, "generated stdout:\n\(generated.stdout)\nstderr:\n\(generated.stderr)")
             let referenceRun = try java(["-jar", reference])

@@ -6,6 +6,7 @@ import Testing
 extension JVMBackendTests {
     @Test
     func dataObjectSynthesisFollowsInheritedJVMDescriptors() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let external = """
             package dep;
@@ -56,9 +57,9 @@ extension JVMBackendTests {
                 println(foreign)
             }
             """
-            let (exitCode, diagnostics) = try compile(source, root: root, mode: .jvmJar, classpath: [dependency])
+            let (exitCode, diagnostics) = try compile(source, root: root, mode: .jvmClass, classpath: [dependency])
             try #require(exitCode == 0, "\(diagnostics.map(\.message))")
-            let output = root.appendingPathComponent("hello.jar").path
+            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let classpath = output + ":" + dependency
             let execution = try java(["-cp", classpath, "HelloKt"])
             #expect(execution.exitCode == 0, "\(execution.stderr)")

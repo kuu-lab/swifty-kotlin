@@ -3,8 +3,9 @@ import Testing
 
 @Suite
 struct CodegenBackendGenericNonNullCastTests {
-    @Test
-    func nullAndValueCasts() throws {
+    // Source-injected O2 independently fails LLVM verification for stdlib invoke adapters.
+    @Test(arguments: [0, 2])
+    func nullAndValueCasts(optimizationLevel: Int) throws {
         let source = try diffCaseSource("generic_nonnull_cast.kt", file: #filePath)
         let expected = "OK\nOK\nNPE\n" + String(repeating: "true\n", count: 5)
             + "NPE\ntrue\nNPE\n" + String(repeating: "true\n", count: 4)
@@ -15,7 +16,7 @@ struct CodegenBackendGenericNonNullCastTests {
             source,
             moduleName: "GenericNonNullCast",
             expected: expected,
-            optLevel: .O0,
+            optLevel: try #require(OptimizationLevel(rawValue: optimizationLevel)),
             allowDefaultStdlibLibrary: true
         )
     }
@@ -30,14 +31,14 @@ struct CodegenBackendGenericNonNullCastTests {
         )
     }
 
-    @Test
-    func publicAsWithGenericBox() throws {
+    @Test(arguments: [0, 2])
+    func publicAsWithGenericBox(optimizationLevel: Int) throws {
         let source = try diffCaseSource("as_with_generic.kt", file: #filePath)
         try assertKotlinOutput(
             source,
             moduleName: "AsWithGenericPublic",
             expected: "OK\n",
-            optLevel: .O0,
+            optLevel: try #require(OptimizationLevel(rawValue: optimizationLevel)),
             allowDefaultStdlibLibrary: true
         )
     }

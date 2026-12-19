@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    func runM4(_ source: String, expected: String, mode: EmitMode, root: URL, mainClass: String = "HelloKt") throws {
+    func runM4(_ source: String, expected: String, mode: EmitMode = .jvmClass, root: URL, mainClass: String = "HelloKt") throws {
         let result = try compile(source, root: root, mode: mode)
         #expect(result.0 == 0, "\(result.1.map(\.message))")
         guard result.0 == 0 else { return }
@@ -56,7 +56,7 @@ extension JVMBackendTests {
                 println(c.protectedCall())
                 println(c.privateCall())
             }
-            """, expected: "13\n22\n44\n32\ncounter\n32\n32\n3\n", mode: .jvmJar, root: root)
+            """, expected: "13\n22\n44\n32\ncounter\n32\n32\n3\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -95,7 +95,7 @@ extension JVMBackendTests {
                 store.value += 1
                 println(store.value)
             }
-            """, expected: "0\n7\n0\n1\n2\n3\n15\n3\n4\n35\n", mode: .jvmJar, root: root)
+            """, expected: "0\n7\n0\n1\n2\n3\n15\n3\n4\n35\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -138,7 +138,7 @@ extension JVMBackendTests {
                 println(inherited.create().number())
                 println(inherited.current.number())
             }
-            """, expected: "2\n2\n2\n4\n5\n2\n2\n", mode: .jvmJar, root: root)
+            """, expected: "2\n2\n2\n4\n5\n2\n2\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -275,7 +275,7 @@ extension JVMBackendTests {
         "class C { val x: Int = 0; get() { field++; return field } }",
     ])
     func rejectsUnsupportedOrInvalidM4WithoutOutput(source: String) throws {
-        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true, mode: .jvmJar)
     }
 }
 #endif

@@ -15,7 +15,7 @@ extension JVMBackendTests {
     func reifiedCapturedCollectionChecksPreserveMutability() throws {
         let fixture = try reifiedCollectionFixture()
         try withWorkspace { root in
-            try runM11(fixture.source, expected: fixture.expected, mode: .jvmJar, root: root)
+            try runM11(fixture.source, expected: fixture.expected, mode: .jvmClass, root: root)
         }
     }
 

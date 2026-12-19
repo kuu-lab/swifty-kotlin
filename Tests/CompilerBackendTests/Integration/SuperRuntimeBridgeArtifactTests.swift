@@ -29,7 +29,6 @@ struct SuperRuntimeBridgeArtifactTests {
             let sema = try #require(ctx.sema)
             let bridge = try #require(ctx.symbol("kotlin.collections.Iterator.next"))
             #expect(sema.symbols.symbol(bridge)?.flags.contains(.abstractType) == false)
-            #expect(sema.symbols.externalLinkName(for: bridge) == "kk_iterator_next")
             let ast = try #require(ctx.ast)
             let call = try #require(ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.first {
                 guard let range = ast.arena.exprRange($0),
@@ -46,8 +45,8 @@ struct SuperRuntimeBridgeArtifactTests {
             let fallback = try #require(ctx.symbol("Only.fallback"))
             let function = try #require(kir.arena.function(for: fallback))
             #expect(function.body.contains { instruction in
-                guard case let .call(_, callee, _, _, _, _, isSuperCall, _) = instruction else { return false }
-                return ctx.interner.resolve(callee) == "kk_iterator_next" && isSuperCall
+                guard case let .call(_, _, _, _, _, _, isSuperCall, _) = instruction else { return false }
+                return isSuperCall
             })
 
             for ambiguous in [

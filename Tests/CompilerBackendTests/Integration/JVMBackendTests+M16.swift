@@ -37,7 +37,7 @@ extension JVMBackendTests {
                 try { text(1) } catch (e: ClassCastException) { println("cast") }
                 println((text as kotlin.reflect.KFunction<*>).name); println((text as kotlin.reflect.KFunction<*>).isInline)
             }
-            """, expected: "yes\n21\nnull\nnull\n42\n8\nitem\nbound\n1\n7\njava.lang.String\njava.lang.String\ndefault\nfalse\nfalse\nescaped\nnull\nnull\ncast\ncast\ntrue\n", mode: .jvmJar, root: root)
+            """, expected: "yes\n21\nnull\nnull\n42\n8\nitem\nbound\n1\n7\njava.lang.String\njava.lang.String\ndefault\nfalse\nfalse\nescaped\nnull\nnull\ncast\ncast\ntrue\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -80,7 +80,7 @@ extension JVMBackendTests {
                 try { a.cast("wrong") } catch (e: ClassCastException) { println("cast") }
                 val x = box(9); val y = box("text"); println(x.get()); println(y.get()); println(x.matches("wrong")); println(y.matches("yes"))
             }
-            """, expected: "false\ntrue\ntrue\njava.lang.Integer\njava.lang.String\ntrue\nfalse\nfalse\ntrue\n7\nnull\nnull\n[Ljava.lang.Integer;\n[Ljava.lang.String;\ntrue\ntrue\nnull\ncast\n9\ntext\nfalse\ntrue\n", mode: .jvmJar, root: root)
+            """, expected: "false\ntrue\ntrue\njava.lang.Integer\njava.lang.String\ntrue\nfalse\nfalse\ntrue\n7\nnull\nnull\n[Ljava.lang.Integer;\n[Ljava.lang.String;\ntrue\ntrue\nnull\ncast\n9\ntext\nfalse\ntrue\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -113,7 +113,7 @@ extension JVMBackendTests {
                 })
                 println("paused"); gate.release(1); gate.release(2); gate.release(3)
             }
-            """, expected: "paused\ntrue\ntrue\ntrue\n", mode: .jvmJar, root: root)
+            """, expected: "paused\ntrue\ntrue\ntrue\n", mode: .jvmClass, root: root)
         }
     }
     @Test
@@ -254,7 +254,7 @@ extension JVMBackendTests {
             class Outer(val value: Int) {
                 inner class Inner { inline fun <reified T> add(n: T): Int = if (n is Int) value + n else 0 }
             }
-            """, expected: "1\ntext\n7\nafter\ntrue\nfalse\ntrue\ntrue\nfalse\n7\nfalse\ntrue\ntrue\n5\nword\n", mode: .jvmJar, root: root)
+            """, expected: "1\ntext\n7\nafter\ntrue\nfalse\ntrue\ntrue\nfalse\n7\nfalse\ntrue\ntrue\n5\nword\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -276,7 +276,7 @@ extension JVMBackendTests {
                     override fun resumeWith(result: Result<Int>) { println(result.getOrThrow()) }
                 })
             }
-            """, expected: "false\nvalue\n42\n", mode: .jvmJar, root: root)
+            """, expected: "false\nvalue\n42\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -302,12 +302,13 @@ extension JVMBackendTests {
                 val n = names<Array<Int>>(); println(n.eager)
                 println((n.ref()(arrayOf(1)) as Array<Int>)[0])
             }
-            """, expected: "sam\nString\nInt\ntrue\n[Ljava.lang.Integer;\n1\n", mode: .jvmJar, root: root)
+            """, expected: "sam\nString\nInt\ntrue\n[Ljava.lang.Integer;\n1\n", mode: .jvmClass, root: root)
         }
     }
 
     @Test
     func m16AnonymousLazyCapturesReifiedType() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             // Kotlin 2.4.20 leaves an unresolved marker in this nested lazy
             // lambda. Pin the candidate's runtime result independently.
@@ -320,9 +321,9 @@ extension JVMBackendTests {
                 val a = names<Array<Int>>(); val b = names<String?>()
                 println(a.name); println(a.name); println(b.name)
             }
-            """, root: root, mode: .jvmJar)
+            """, root: root, mode: .jvmClass)
             try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-            let runtime = try m11Runtime(), artifact = root.appendingPathComponent("hello.jar").path
+            let runtime = try m11Runtime(), artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             for cp in [artifact + ":" + runtime, runtime + ":" + artifact] {
                 #expect(try java(["-cp", cp, "HelloKt"]).stdout == "[Ljava.lang.Integer;\n[Ljava.lang.Integer;\njava.lang.String\n")
             }
@@ -343,7 +344,7 @@ extension JVMBackendTests {
         }
         inline fun <\(outerParameters)> reference(owner: Owner): () -> Packed<\(outerNames.joined(separator: ", "))> = owner::value
         """
-        try assertJVMDiagnostics(source, code: "KSWIFTK-JVM-0001", messageContains: "reference parameter slot limit", expectedExitCode: 1, preserveExistingOutput: true)
+        try assertJVMDiagnostics(source, code: "KSWIFTK-JVM-0001", messageContains: "reference parameter slot limit", expectedExitCode: 1, preserveExistingOutput: true, mode: .jvmJar)
     }
 
 }

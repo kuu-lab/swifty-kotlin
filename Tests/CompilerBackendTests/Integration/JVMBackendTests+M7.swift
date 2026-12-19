@@ -36,7 +36,7 @@ extension JVMBackendTests {
                 println(callback())
                 println(main(7))
             }
-            """, expected: "42\n42\n42\n7\n", mode: .jvmJar, root: root)
+            """, expected: "42\n42\n42\n7\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -57,7 +57,7 @@ extension JVMBackendTests {
                 println(context.fold(3) { result, _ -> result + 1 })
                 println(context.minusKey(ProbeKey) === context)
             }
-            """, expected: "true\n3\ntrue\n", mode: .jvmJar, root: root)
+            """, expected: "true\n3\ntrue\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -121,7 +121,7 @@ extension JVMBackendTests {
                 fail.startCoroutine(FailureSink())
                 gate.reject()
             }
-            """, expected: "paused\npaused again\nawaiting failure\nfailed\nfinally\n42\nfalse\ntrue\nfailed\n", mode: .jvmJar, root: root)
+            """, expected: "paused\npaused again\nawaiting failure\nfailed\nfinally\n42\nfalse\ntrue\nfailed\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -166,7 +166,7 @@ extension JVMBackendTests {
                 println("paused")
                 gate.release(20)
             }
-            """, expected: "42\n42\nsync-first\nsync-second\nsync-third\n6\nbefore-suspend\npaused\nafter-resume\n60\ncomplete\n", mode: .jvmJar, root: root)
+            """, expected: "42\n42\nsync-first\nsync-second\nsync-third\n6\nbefore-suspend\npaused\nafter-resume\n60\ncomplete\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -192,7 +192,7 @@ extension JVMBackendTests {
                 }
                 work.startCoroutine(Sink())
             }
-            """, expected: "42\n42\ncomplete\n", mode: .jvmJar, root: root)
+            """, expected: "42\n42\ncomplete\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -217,7 +217,7 @@ extension JVMBackendTests {
                 val unit = Op { 7 }
                 println(unit.apply(0))
             }
-            """, expected: "42\n9\n42\n63\nsam\n7\n", mode: .jvmJar, root: root)
+            """, expected: "42\n9\n42\n63\nsam\n7\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -244,7 +244,7 @@ extension JVMBackendTests {
                 println(save { 8 }())
                 println(wrap { 9 }())
             }
-            """, expected: "23\n2\nguard\n42\nguard\n7\n42\n8\n9\n", mode: .jvmJar, root: root)
+            """, expected: "23\n2\nguard\n42\nguard\n7\n42\n8\n9\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -376,7 +376,7 @@ extension JVMBackendTests {
         "suspend fun f(): Int = 1; fun f(c: kotlin.coroutines.Continuation<Int>): Any? = null",
     ])
     func invalidM7ProgramsPreservePreviousOutput(source: String) throws {
-        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true, mode: .jvmJar)
     }
 }
 #endif

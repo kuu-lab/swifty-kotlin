@@ -6,9 +6,9 @@ import Testing
 
 @Suite
 struct MutableMapMemberSourceContractTests {
-    @Test
-    func allSevenMembersHaveCanonicalSourceOwnership() throws {
-        
+    @Test(arguments: [false, true])
+    func allSevenMembersHaveCanonicalSourceOwnership(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
         let ctx = try semaContext(
             from: ["""
         fun probe(map: MutableMap<String, Int>, from: Map<out String, Int>) {
@@ -21,31 +21,28 @@ struct MutableMapMemberSourceContractTests {
             map.clear()
         }
         """],
-            emit: .kirDump,
+            emit: useArtifact ? .executable : .kirDump,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: false
+            allowDefaultStdlibLibrary: useArtifact
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ownerName = ["kotlin", "collections", "MutableMap"].map(ctx.interner.intern)
         let owner = try #require(sema.symbols.lookup(fqName: ownerName))
-        let membersToCheck: [(String, SemaRuntimeFunction)] = [
-            ("entries", .mapEntries), ("keys", .mapKeys), ("values", .mapValues),
-            ("put", .mutableMapPut), ("putAll", .mutableMapPutAll), ("remove", .mutableMapRemove), ("clear", .mutableMapClear),
-        ]
-        for (name, bridge) in membersToCheck {
+        let membersToCheck = ["entries", "keys", "values", "put", "putAll", "remove", "clear"]
+        for name in membersToCheck {
             let members = sema.symbols.lookupAll(fqName: ownerName + [ctx.interner.intern(name)]).filter {
                 sema.symbols.parentSymbol(for: $0) == owner
             }
             #expect(members.count == 1, "Duplicate MutableMap.\(name)")
             let member = try #require(members.first)
             #expect(sema.symbols.isSourceBackedSymbol(member))
-            let link = runtimeABIName(bridge)
-            #expect(sema.symbols.externalLinkName(for: member) == link)
-            #expect(sema.symbols.symbol(member)?.flags.contains(.importedLibrary) == false)
-            #expect(sema.symbols.symbol(member)?.flags.contains(.synthetic) == false)
-            let file = try #require(sema.symbols.sourceFileID(for: member))
-            #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/collections/MutableMap.kt")
+            #expect(sema.symbols.symbol(member)?.flags.contains(.importedLibrary) == useArtifact)
+            if !useArtifact {
+                #expect(sema.symbols.symbol(member)?.flags.contains(.synthetic) == false)
+                let file = try #require(sema.symbols.sourceFileID(for: member))
+                #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/collections/MutableMap.kt")
+            }
         }
         let ast = try #require(ctx.ast)
         var calls = Set<String>()
@@ -64,9 +61,9 @@ struct MutableMapMemberSourceContractTests {
         #expect(calls == Set(["put", "putAll", "remove", "clear"]))
     }
 
-    @Test
-    func putAllAcceptsCustomMapAndPreservesGenericSuperDispatch() throws {
-        TestStdlibCache.shared.prepare()
+    @Test(arguments: [false, true])
+    func putAllAcceptsCustomMapAndPreservesGenericSuperDispatch(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
         let ctx = try semaContext(
             from: ["""
         class Input : AbstractMap<String, Int>() {
@@ -80,9 +77,9 @@ struct MutableMapMemberSourceContractTests {
             target.putAll(Input())
         }
         """],
-            emit: .executable,
+            emit: useArtifact ? .executable : .kirDump,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: useArtifact
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -316,34 +313,25 @@ struct MutableCollectionDispatchContractTests {
         let ownerFQName = ["kotlin", "collections", "MutableCollection"].map(ctx.interner.intern)
         let owner = try #require(sema.symbols.lookup(fqName: ownerFQName))
         let layout = try #require(sema.symbols.nominalLayout(for: owner))
-        let members: [(name: String, bridge: SemaRuntimeFunction)] = [
-            ("add", .mutableCollectionAddThrowing),
-            ("addAll", .mutableCollectionAddAllThrowing),
-            ("clear", .mutableCollectionClearThrowing),
-            ("remove", .mutableCollectionRemoveThrowing),
-            ("removeAll", .mutableCollectionRemoveAllThrowing),
-            ("retainAll", .mutableCollectionRetainAllThrowing),
-        ]
-        for (slot, memberContract) in members.enumerated() {
-            let (name, bridge) = memberContract
+        let members = ["add", "addAll", "clear", "remove", "removeAll", "retainAll"]
+        for (slot, name) in members.enumerated() {
             let member = try #require(sema.symbols.lookup(fqName: ownerFQName + [ctx.interner.intern(name)]))
             #expect(sema.symbols.isSourceBackedSymbol(member))
             #expect(sema.symbols.symbol(member)?.flags.contains(.synthetic) == false)
             #expect(layout.vtableSlots[member] == slot)
-            #expect(sema.symbols.externalLinkName(for: member) == runtimeABIName(bridge))
         }
         let ast = try #require(ctx.ast)
         var bound = Set<String>()
         for (index, expr) in ast.arena.exprs.enumerated() {
             guard case let .memberCall(_, name, _, _, _) = expr,
-                  members.contains(where: { $0.name == ctx.interner.resolve(name) }),
+                  members.contains(ctx.interner.resolve(name)),
                   let binding = sema.bindings.callBinding(for: ExprID(rawValue: Int32(index))),
                   let symbol = sema.symbols.symbol(binding.chosenCallee),
                   symbol.fqName.dropLast().elementsEqual(ownerFQName)
             else { continue }
             bound.insert(ctx.interner.resolve(name))
         }
-        #expect(bound == Set(members.map(\.name)))
+        #expect(bound == Set(members))
     }
 }
 

@@ -5,6 +5,7 @@ import Foundation
 import Testing
 
 enum JVMSequenceAuditLane: CaseIterable, Equatable, Sendable {
+    case candidateClass
     case candidateJar
     case officialProducer
 }
@@ -38,8 +39,9 @@ extension JVMBackendTests {
         try withWorkspace { root in
             let artifact: URL
             switch lane {
-            case .candidateJar:
-                let app = try m22Build(root: root, sources: [("hello.kt", source)], name: "app.jar", mode: .jvmJar, classpath: [library.path])
+            case .candidateClass, .candidateJar:
+                let mode: EmitMode = lane == .candidateClass ? .jvmClass : .jvmJar
+                let app = try m22Build(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path])
                 try #require(app.1 == 0, "\(app.2.map(\.message))")
                 artifact = app.0
             case .officialProducer:

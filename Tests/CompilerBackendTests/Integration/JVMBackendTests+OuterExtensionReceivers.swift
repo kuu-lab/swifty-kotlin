@@ -55,7 +55,7 @@ extension JVMBackendTests {
                 println("aba".outerPattern())
                 println("aba".explicitPattern())
             }
-            """, expected: "10\n24\n10\n15\n17\n5\n10\nxbx\nxbx\n10\n10\nxbx\naba\naba\n", mode: .jvmJar, root: root)
+            """, expected: "10\n24\n10\n15\n17\n5\n10\nxbx\nxbx\n10\n10\nxbx\naba\naba\n", mode: .jvmClass, root: root)
         }
     }
 

@@ -33,7 +33,7 @@ extension JVMBackendTests {
             val erased: Any = 1.0
             try { println(erased as Int) } catch (e: ClassCastException) { println("cast") }
         }
-        """, "4.0\n2.0\n4.0\n2.0\n4\n2.0\n4\n2.0\n4\n4\nc\n0\ntrue\n2.0\n4.0\ncast\n", mode: .jvmJar)
+        """, "4.0\n2.0\n4.0\n2.0\n4\n2.0\n4\n2.0\n4\n4\nc\n0\ntrue\n2.0\n4.0\ncast\n", mode: .jvmClass)
     }
 
     @Test
@@ -58,7 +58,7 @@ extension JVMBackendTests {
             println(comparable.compareTo(2.toByte()))
             println(1.toByte().compareTo("abcd"))
         }
-        """, "RA-1\nRnull\n1\n-1\nnull\n-1\n-1\n-1\n4\n", mode: .jvmJar)
+        """, "RA-1\nRnull\n1\n-1\nnull\n-1\n-1\n-1\n4\n", mode: .jvmClass)
     }
 
     @Test(arguments: [

@@ -6,12 +6,13 @@ import Testing
 extension JVMBackendTests {
     @Test(arguments: ["annotated_expression_immutable_calls", "deprecatedAnnotationContracts", "deprecatedConstContracts"])
     func deprecatedAnnotationsPreserveRuntimeValues(name: String) throws {
+        let mode: EmitMode = .jvmClass
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try fixtureOrDiffCaseSource(fixtures, name)
         let expected = try String(contentsOf: fixtures.appendingPathComponent(name + ".out"), encoding: .utf8)
         try withWorkspace { root in
-            try runRuntimeParity(source, expected: expected, mode: .jvmJar, root: root)
-            let app = root.appendingPathComponent("own.jar")
+            try runRuntimeParity(source, expected: expected, mode: .jvmClass, root: root)
+            let app = root.appendingPathComponent(mode == .jvmJar ? "own.jar" : "own-classes")
             let result = try java(["-cp", app.path + ":" + m11Runtime(), "HelloKt"])
             #expect(result.stdout == expected)
             #expect(result.stderr.isEmpty)
@@ -25,7 +26,7 @@ extension JVMBackendTests {
         try withWorkspace { root in
             let own = try ownStdlibLibrary().path
             let official = try m11Runtime()
-            let app = try m22Build(root: root, sources: [("hello.kt", source)], name: "api", mode: .jvmJar, classpath: [own])
+            let app = try m22Build(root: root, sources: [("hello.kt", source)], name: "api", mode: .jvmClass, classpath: [own])
             try #require(app.1 == 0, "\(app.2.map(\.message))")
             let inspector = #"""
             import java.lang.annotation.*;
@@ -99,7 +100,7 @@ extension JVMBackendTests {
         try withWorkspace { root in
             let own = try ownStdlibLibrary().path
             let official = try m11Runtime()
-            let app = try m22Build(root: root, sources: [("hello.kt", source)], name: "api", mode: .jvmJar, classpath: [own])
+            let app = try m22Build(root: root, sources: [("hello.kt", source)], name: "api", mode: .jvmClass, classpath: [own])
             try #require(app.1 == 0, "\(app.2.map(\.message))")
             let inspector = #"""
             import java.lang.reflect.*;
@@ -154,11 +155,12 @@ extension JVMBackendTests {
         "@Deprecated(\"x\", level = DeprecationLevel.HIDDEN) fun old() = 1; fun main() { println(old()) }",
     ])
     func deprecatedAnnotationsRejectInvalidArgumentsTargetsAndUses(source: String) throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar, classpath: [try ownStdlibLibrary().path])
+            let result = try compile(source, root: root, mode: .jvmClass, classpath: [try ownStdlibLibrary().path])
             #expect(result.0 != 0)
             #expect(result.1.contains { $0.severity == .error && $0.code != "KSWIFTK-JVM-0001" }, "\(result.1.map(\.message))")
-            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hello.jar").path))
+            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path))
         }
     }
 }

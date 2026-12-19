@@ -427,7 +427,7 @@ struct UnitCoercionGenericCallInferenceTests {
 struct ContravariantContinuationConstraintTests {
     @Test
     func testBundledCancellableStartAcceptsAnyNullableCompletion() throws {
-        
+
         let calls = """
         @OptIn(InternalCoroutinesApi::class)
         internal fun <R> (suspend () -> R).ff() {

@@ -7,6 +7,7 @@ import Testing
 extension JVMBackendTests {
     @Test
     func topLevelGenericExtensionPropertiesMatchKotlinAndJava() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let source = """
             val <T> List<T>.lastValue: T get() = this[size - 1]
@@ -27,12 +28,12 @@ extension JVMBackendTests {
                 println("JVM".bracketed)
             }
             """
-            let compiled = try compile(source, root: root, mode: .jvmJar)
+            let compiled = try compile(source, root: root, mode: .jvmClass)
             let diagnostics = compiled.1.map { "\($0.code): \($0.message)" }.joined(separator: " | ")
             try #require(compiled.0 == 0, "Unexpected compiler diagnostics: \(diagnostics)")
 
             let runtime = try m11Runtime()
-            let artifact = root.appendingPathComponent("hello.jar").path
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let generated = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
             let referenceKotlinCompilation = try jvmTool("kotlinc", ["hello.kt", "-cp", runtime, "-d", "reference.jar"], root: root)
             try #require(referenceKotlinCompilation.exitCode == 0, "Kotlin reference compilation failed: \(referenceKotlinCompilation.stderr)")

@@ -61,7 +61,7 @@ extension JVMBackendTests {
             println(v)
         }
         """
-        try assertJVMOutput(source, expected: "null\nhi\nnull\ntrue\n-1\n5\n7\n3\n9\n5\n", mode: .jvmJar, useJarLauncher: false)
+        try assertJVMOutput(source, expected: "null\nhi\nnull\ntrue\n-1\n5\n7\n3\n9\n5\n", mode: .jvmClass, useJarLauncher: false)
     }
 
     @Test
@@ -81,7 +81,7 @@ extension JVMBackendTests {
             println(e)
         }
         """
-        try assertJVMOutput(source, expected: "\n11\n", mode: .jvmJar, useJarLauncher: false)
+        try assertJVMOutput(source, expected: "\n11\n", mode: .jvmClass, useJarLauncher: false)
     }
 
     @Test
@@ -101,7 +101,7 @@ extension JVMBackendTests {
         }
         """
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
         }
     }
@@ -155,7 +155,7 @@ extension JVMBackendTests {
         """
         try withWorkspace { root in
             for source in [safeCall, earlyReturn, finallyReturn, finallySafeCall] {
-                let result = try compile(source, root: root, mode: .jvmJar)
+                let result = try compile(source, root: root, mode: .jvmClass)
                 try #require(result.0 != 0, "expected definite-assignment failure")
                 #expect(result.1.contains { $0.message.contains("must be initialized") })
             }
@@ -219,7 +219,7 @@ extension JVMBackendTests {
         """
         try withWorkspace { root in
             for source in [buildListReturn, takeUnlessCatchReturn, nestedTryFinallyReturn] {
-                let result = try compile(source, root: root, mode: .jvmJar)
+                let result = try compile(source, root: root, mode: .jvmClass)
                 try #require(result.0 != 0, "expected definite-assignment failure")
                 #expect(result.1.contains { $0.message.contains("must be initialized") })
             }
@@ -247,7 +247,7 @@ extension JVMBackendTests {
         }
         """
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
         }
     }
@@ -275,7 +275,7 @@ extension JVMBackendTests {
             println(x)
         }
         """
-        try assertJVMDiagnostics(source, messageContains: "must be initialized", mode: .jvmJar)
+        try assertJVMDiagnostics(source, messageContains: "must be initialized", mode: .jvmClass)
     }
 
     @Test
@@ -296,7 +296,7 @@ extension JVMBackendTests {
         }
         """
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
         }
     }
@@ -324,7 +324,7 @@ extension JVMBackendTests {
         }
         fun main() { f("hi") }
         """
-        try assertJVMDiagnostics(source, messageContains: "must be initialized", mode: .jvmJar)
+        try assertJVMDiagnostics(source, messageContains: "must be initialized", mode: .jvmClass)
     }
 
     @Test
@@ -345,7 +345,7 @@ extension JVMBackendTests {
         }
         """
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
         }
     }

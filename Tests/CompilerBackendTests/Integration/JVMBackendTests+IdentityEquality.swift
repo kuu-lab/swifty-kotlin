@@ -56,7 +56,7 @@ extension JVMBackendTests {
                 println(compareT(7.0, 7.0))
                 println(compareT("x", 7.0))
             }
-            """, expected: "false\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\n", mode: .jvmJar, root: root)
+            """, expected: "false\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -91,7 +91,7 @@ extension JVMBackendTests {
                 val neg: Double = -0.0
                 println(neg === neg)
             }
-            """, expected: "true\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n", mode: .jvmJar, root: root)
+            """, expected: "true\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n", mode: .jvmClass, root: root)
         }
     }
 }

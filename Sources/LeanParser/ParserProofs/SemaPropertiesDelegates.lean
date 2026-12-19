@@ -1,6 +1,6 @@
 import Init.Data.List.Sort
 import ParserProofs.SemaObjectsVisibility
-import Std.Data.HashSet
+import Std.Data.HashSet.Lemmas
 
 set_option warningAsError true
 
@@ -434,6 +434,45 @@ def uniqueBySymbol (candidates : List Candidate) : List Candidate :=
     else
       candidate :: selected) []).reverse
 
+private def uniqueBySymbolFastGo (candidates : List Candidate) (seen : Std.HashSet Nat)
+    (selected : List Candidate) : List Candidate :=
+  match candidates with
+  | [] => selected.reverse
+  | candidate :: rest =>
+    if seen.contains candidate.symbol then
+      uniqueBySymbolFastGo rest seen selected
+    else
+      uniqueBySymbolFastGo rest (seen.insert candidate.symbol) (candidate :: selected)
+
+private theorem uniqueBySymbolFastGo_eq (candidates selected : List Candidate)
+    (seen : Std.HashSet Nat)
+    (hseen : ∀ k, seen.contains k = selected.any (fun existing => existing.symbol == k)) :
+    uniqueBySymbolFastGo candidates seen selected =
+      (candidates.foldl (fun acc candidate =>
+        if acc.any fun existing => existing.symbol == candidate.symbol then
+          acc
+        else
+          candidate :: acc) selected).reverse := by
+  induction candidates generalizing selected seen with
+  | nil => rfl
+  | cons candidate rest ih =>
+    rw [uniqueBySymbolFastGo, List.foldl_cons, hseen candidate.symbol]
+    cases selected.any (fun existing => existing.symbol == candidate.symbol)
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      apply ih
+      intro k
+      simp [Std.HashSet.contains_insert, hseen k]
+    · simp only [↓reduceIte]
+      exact ih selected seen hseen
+
+private def uniqueBySymbolFast (candidates : List Candidate) : List Candidate :=
+  uniqueBySymbolFastGo candidates {} []
+
+@[csimp] private theorem uniqueBySymbol_eq_fast : @uniqueBySymbol = @uniqueBySymbolFast := by
+  funext candidates
+  symm
+  exact uniqueBySymbolFastGo_eq candidates [] {} (by simp)
+
 /-- Reflexive form of `precedes` for the merge sort. Duplicate symbols are
     removed before sorting, so the equal-key symbol tie is total there. -/
 def precedesOrEqual (left right : Candidate) : Bool :=
@@ -456,6 +495,24 @@ def synthesisPlan (references : List Candidate) (existingGlobals existingNominal
       none
     else
       some ⟨candidate.symbol, !existingNominals.contains candidate.symbol⟩
+
+private def synthesisPlanFast (references : List Candidate)
+    (existingGlobals existingNominals : List Nat) : List PlanEntry :=
+  let globalSet := Std.HashSet.ofList existingGlobals
+  let nominalSet := Std.HashSet.ofList existingNominals
+  let ordered := sortByOrderingKey (uniqueBySymbol (references.filter eligible))
+  ordered.filterMap fun candidate =>
+    if globalSet.contains candidate.symbol then
+      none
+    else
+      some ⟨candidate.symbol, !nominalSet.contains candidate.symbol⟩
+
+@[csimp] private theorem synthesisPlan_eq_fast : @synthesisPlan = @synthesisPlanFast := by
+  funext references existingGlobals existingNominals
+  simp only [synthesisPlan, synthesisPlanFast]
+  congr 1
+  funext candidate
+  simp
 
 def encodePlan (entries : List PlanEntry) : List UInt64 :=
   entries.flatMap fun entry =>

@@ -4,14 +4,17 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test
-    func testUninitializedLocalValSmartCastThroughSourceAndFreshArtifact() throws {
+    @Test(arguments: [true, false], [0, 2])
+    func testUninitializedLocalValSmartCastThroughSourceAndFreshArtifact(
+        fromSource: Bool,
+        optimization: Int
+    ) throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let artifactPath = try Self.buildStdlibArtifact()
+        let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let publicInput = repoRoot.appendingPathComponent(
@@ -46,8 +49,8 @@ extension StdlibArtifactRegressionTests {
                     outputPath: output,
                     emit: .executable,
                     target: defaultTargetTriple(),
-                    optLevel: .O0,
-                    includeStdlib: false,
+                    optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+                    includeStdlib: fromSource,
                     stdlibLibraryPath: artifactPath,
                     allowDefaultStdlibLibrary: false
                 )

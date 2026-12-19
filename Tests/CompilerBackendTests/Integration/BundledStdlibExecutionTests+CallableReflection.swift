@@ -2,9 +2,9 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func companionPropertyCallableReferenceFromTypeReceiver() throws {
-        let level = try #require(OptimizationLevel(rawValue: 0))
+    @Test(arguments: [0, 2])
+    func companionPropertyCallableReferenceFromTypeReceiver(optimization: Int) throws {
+        let level = try #require(OptimizationLevel(rawValue: optimization))
         try compileAndRunKotlin(
             try diffCaseSource("companion_property_callable_reference.kt", file: #filePath),
             expectedOutput: "OK\n",
@@ -211,8 +211,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func functionReferenceAnnotations() throws {
+    @Test(arguments: [true, false])
+    func functionReferenceAnnotations(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(
             """
             import kotlin.reflect.KCallable
@@ -236,7 +236,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "2\n2\n2\n2\n0\n",
             moduleName: "KUU1309CallableAnnotations",
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
     }
 

@@ -4,8 +4,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func pinnedBytePointerUsesConcretePointeeType() throws {
+    @Test(arguments: [0, 2])
+    func pinnedBytePointerUsesConcretePointeeType(optimization: Int) throws {
         try compileAndRunKotlin(
             """
             @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
@@ -33,7 +33,7 @@ extension BundledStdlibExecutionTests {
             expectedOutput: "-1\n65\n0\n1\n-1\nbounds\n",
             moduleName: "ByteVarPointeeType",
             allowDefaultStdlibLibrary: true,
-            optLevel: .O0,
+            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )
     }

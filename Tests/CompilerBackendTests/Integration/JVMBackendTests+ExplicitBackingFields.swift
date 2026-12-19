@@ -7,6 +7,7 @@ import Testing
 extension JVMBackendTests {
     @Test
     func explicitBackingFieldKeepsStorageTypeBehindPublicProperty() throws {
+        let mode: EmitMode = .jvmClass
         let source = #"""
         class Holder {
             val values: List<Int>
@@ -27,9 +28,9 @@ extension JVMBackendTests {
         }
         """#
         try withWorkspace { root in
-            try runM11(source, expected: "1\n1\n", mode: .jvmJar, root: root)
+            try runM11(source, expected: "1\n1\n", mode: .jvmClass, root: root)
 
-            let artifact = root.appendingPathComponent("hello.jar").path
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let inspection = try javap(["-v", "-p", "-classpath", artifact, "Holder"])
             #expect(inspection.stdout.contains("private final java.util.ArrayList<java.lang.Integer> arrayValues;"))
             #expect(inspection.stdout.contains("Ljava/util/ArrayList<Ljava/lang/Integer;>;"))

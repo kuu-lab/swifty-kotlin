@@ -63,7 +63,7 @@ extension JVMBackendTests {
                 }
                 """,
                 expected: "31\n33\n36\n",
-                mode: .jvmJar,
+                mode: .jvmClass,
                 root: root
             )
         }

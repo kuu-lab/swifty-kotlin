@@ -7,6 +7,7 @@ import Testing
 extension JVMBackendTests {
     @Test
     func throwableMembersDelegateToJDK() throws {
+        let mode: EmitMode = .jvmClass
         let source = """
         fun main() {
             val exception = Exception("outer", Exception("inner"))
@@ -34,10 +35,10 @@ extension JVMBackendTests {
         }
         """
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
 
-            let application = root.appendingPathComponent("hello.jar")
+            let application = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             let execution = try java(["-cp", application.path, "HelloKt"])
             #expect(execution.exitCode == 0)
             #expect(execution.stdout == "inner\ntrue\nlocalized\nnull\n1\nsuppressed\n1\nsuppressed\ntrue\ninit\n")
@@ -75,7 +76,7 @@ extension JVMBackendTests {
             """,
                 root: root,
                 expected: "ordinary\nlocalized\nlocalized\n",
-                mode: .jvmJar,
+                mode: .jvmClass,
                 classpath: [javaClasses.path],
                 useJarLauncher: false
             )
@@ -162,7 +163,7 @@ extension JVMBackendTests {
             println((reflected.returnType.arguments[0].type?.classifier as KClass<*>).simpleName)
             println(reflected.returnType.isMarkedNullable)
         }
-        """, expected: "1\ns\n1\ns\nArray\n1\nThrowable\nfalse\n", mode: .jvmJar)
+        """, expected: "1\ns\n1\ns\nArray\n1\nThrowable\nfalse\n", mode: .jvmClass)
         
     }
 }

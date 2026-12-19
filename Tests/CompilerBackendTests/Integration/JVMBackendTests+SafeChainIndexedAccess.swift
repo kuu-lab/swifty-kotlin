@@ -29,7 +29,7 @@ extension JVMBackendTests {
             println(indexEvaluations)
         }
         """
-        try assertJVMOutput(source, expected: "true\n0\n40\n1\n", mode: .jvmJar)
+        try assertJVMOutput(source, expected: "true\n0\n40\n1\n", mode: .jvmClass)
     }
 
     @Test
@@ -64,7 +64,7 @@ extension JVMBackendTests {
             println(indexEvaluations)
         }
         """
-        try assertJVMOutput(source, expected: "unit 0\n-1\ntrue\n3\n1\n", mode: .jvmJar)
+        try assertJVMOutput(source, expected: "unit 0\n-1\ntrue\n3\n1\n", mode: .jvmClass)
     }
 }
 #endif

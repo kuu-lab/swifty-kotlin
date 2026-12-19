@@ -19,7 +19,7 @@ extension JVMBackendTests {
             fun main() {
                 println(Derived().compute(41))
             }
-            """, expected: "42\n", mode: .jvmJar, root: root)
+            """, expected: "42\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -37,7 +37,7 @@ extension JVMBackendTests {
             suspend fun main() {
                 println(Impl().upsert(41))
             }
-            """, expected: "42\n", mode: .jvmJar, root: root)
+            """, expected: "42\n", mode: .jvmClass, root: root)
         }
     }
 

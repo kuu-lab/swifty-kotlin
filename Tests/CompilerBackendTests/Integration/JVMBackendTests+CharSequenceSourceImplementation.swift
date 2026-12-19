@@ -29,7 +29,7 @@ extension JVMBackendTests {
                 inspect("xyz")
                 inspect(StringBuilder("123"))
             }
-            """, expected: "3\n3\nb\nbc\n2\nb\n3\ny\nyz\n2\ny\n3\n2\n23\n2\n2\n", mode: .jvmJar, root: root)
+            """, expected: "3\n3\nb\nbc\n2\nb\n3\ny\nyz\n2\ny\n3\n2\n23\n2\n2\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -59,7 +59,7 @@ extension JVMBackendTests {
                 println(word.get(0L))
                 println(word.length(2))
             }
-            """, expected: "3\nb\nx\n5\n", mode: .jvmJar, root: root)
+            """, expected: "3\nb\nx\n5\n", mode: .jvmClass, root: root)
         }
     }
 }

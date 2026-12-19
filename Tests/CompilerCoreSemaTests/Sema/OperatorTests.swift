@@ -385,7 +385,7 @@ struct OperatorExtensionScopeTests {
             println(scope["x"])
         }
         """) { path in
-            
+
             let ctx = makeCompilationContext(
                 inputs: [path], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: false
             )

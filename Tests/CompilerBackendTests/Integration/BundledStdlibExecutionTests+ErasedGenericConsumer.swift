@@ -2,53 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func erasedGenericValueDestinations() throws {
-        let source = try diffCaseSource("erased_generic_value_boundaries.kt", file: #filePath)
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: """
-            marker
-            direct-any:true
-            direct-arg:true
-            direct-parent:true
-            direct-parent-arg:true
-            direct-generic:true
-            wrong-string:CCE
-            nonnull-any:true
-            typed-int:CCE
-            return-any:true
-            return-block:true
-            return-parent:true
-            return-target:CCE
-            assign-local:true
-            assign-property:true
-            generic-write:ok
-            generic-read:CCE
-            branch-any:CCE
-            branch-block:CCE
-            lambda-any:true
-            lambda-branch:CCE
-            lambda-inferred:CCE
-            lambda-generic:CCE
-            named-char:n
-            trailing-char:t
-            named-value-class:v
-            trailing-value-class:w
-            lambda-typed:CCE
-            null-any:true
-            null-int:true
-            valid-int:42
-
-            """,
-            moduleName: "ErasedGenericValueDestinations",
-            allowDefaultStdlibLibrary: true,
-            optLevel: .O0
-        )
-    }
-
-    @Test
-    func erasedGenericClaimConsumers() throws {
+    @Test(arguments: [0, 2])
+    func erasedGenericClaimConsumers(optimization: Int) throws {
         let source = try diffCaseSource("unchecked_cast_claim_consumers.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -83,12 +38,12 @@ extension BundledStdlibExecutionTests {
             """,
             moduleName: "ErasedGenericClaimConsumers",
             allowDefaultStdlibLibrary: true,
-            optLevel: .O0
+            optLevel: try #require(OptimizationLevel(rawValue: optimization))
         )
     }
 
-    @Test
-    func erasedGenericMemberResultClaim() throws {
+    @Test(arguments: [0, 2])
+    func erasedGenericMemberResultClaim(optimization: Int) throws {
         let source = try diffCaseSource("kuu4594_erased_generic_member_result.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -105,12 +60,12 @@ extension BundledStdlibExecutionTests {
             """,
             moduleName: "ErasedGenericMemberResultClaim",
             allowDefaultStdlibLibrary: true,
-            optLevel: .O0
+            optLevel: try #require(OptimizationLevel(rawValue: optimization))
         )
     }
 
-    @Test
-    func erasedGenericDiscardedStatementResult() throws {
+    @Test(arguments: [0, 2])
+    func erasedGenericDiscardedStatementResult(optimization: Int) throws {
         let source = try diffCaseSource(
             "kuu_4393_concurrent_map_discarded_erased_result.kt",
             file: #filePath
@@ -126,7 +81,7 @@ extension BundledStdlibExecutionTests {
             """,
             moduleName: "ErasedGenericDiscardedStatementResult",
             allowDefaultStdlibLibrary: true,
-            optLevel: .O0
+            optLevel: try #require(OptimizationLevel(rawValue: optimization))
         )
     }
 

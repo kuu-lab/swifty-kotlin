@@ -3,9 +3,9 @@ import Testing
 
 @Suite
 struct CodegenBackendArrayListBuildTests {
-    @Test
-    func buildPreservesContentsAndRejectsMutation() throws {
-        let optLevel: OptimizationLevel = .O0
+    @Test(arguments: [0, 2])
+    func buildPreservesContentsAndRejectsMutation(optimization: Int) throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
             """
             @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
@@ -111,9 +111,9 @@ struct CodegenBackendArrayListBuildTests {
         )
     }
 
-    @Test
-    func buildFreezesEmptyArrayList() throws {
-        let optLevel: OptimizationLevel = .O0
+    @Test(arguments: [0, 2])
+    func buildFreezesEmptyArrayList(optimization: Int) throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
             """
             @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
@@ -138,9 +138,9 @@ struct CodegenBackendArrayListBuildTests {
         )
     }
 
-    @Test
-    func capacityHintsPreserveContentsAndMutability() throws {
-        let optLevel: OptimizationLevel = .O0
+    @Test(arguments: [(false, 0), (true, 0), (true, 2)])
+    func capacityHintsPreserveContentsAndMutability(allowDefaultStdlibLibrary: Bool, optimization: Int) throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
             """
             @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
@@ -178,7 +178,7 @@ struct CodegenBackendArrayListBuildTests {
             moduleName: "ArrayListCapacityMembers",
             expected: String(repeating: "2\n10\n20\n", count: 7) + "3\n30\n2\n20\n2\n20\n30\n",
             optLevel: optLevel,
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
     }
 }

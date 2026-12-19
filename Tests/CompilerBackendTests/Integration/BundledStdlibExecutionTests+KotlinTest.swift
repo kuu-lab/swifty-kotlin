@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testKotlinTestAnnotations() throws {
+    @Test(arguments: [true, false])
+    func testKotlinTestAnnotations(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(
             """
             import kotlin.test.Test
@@ -33,7 +33,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "before\ntest\nafter\nopted in\n",
             moduleName: "KUU1693KotlinTestAnnotations",
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
     }
 

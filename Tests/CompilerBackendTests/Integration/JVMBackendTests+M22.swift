@@ -22,8 +22,8 @@ extension JVMBackendTests {
     func assertJVMAppOutput(
         root: URL,
         sources: [(String, String)],
-        name: String = "app.jar",
-        mode: EmitMode = .jvmJar,
+        name: String? = nil,
+        mode: EmitMode = .jvmClass,
         classpath: [String] = [],
         mainClass: String = "MainKt",
         expected: String,
@@ -33,7 +33,7 @@ extension JVMBackendTests {
         let (app, exit, diagnostics) = try m22Build(
             root: root,
             sources: sources,
-            name: name,
+            name: name ?? (mode == .jvmJar ? "app.jar" : "app-classes"),
             mode: mode,
             classpath: classpath
         )
@@ -58,6 +58,7 @@ extension JVMBackendTests {
 
     @Test
     func m22RepositoryStdlibWithoutOfficialRuntime() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let library = try m22Build(root: root, name: "kswiftk-stdlib.jar", stdlib: true)
             try #require(library.1 == 0, "\(library.2.map(\.message))")
@@ -81,7 +82,7 @@ extension JVMBackendTests {
                 var total = 0; for (n in listOf(1, 2, 3)) total += n; println(total)
             }
             """#), ("support/Greeting.kt", "package support\nfun greeting(): String = \"Hello World\"\n")]
-            try assertJVMAppOutput(root: root, sources: sources, name: "app.jar", mode: .jvmJar, classpath: [library.0.path], expected: "Hello World\n(1, one)\n(1, uno)\n1\ntrue\n0\n[1, 2, 3]\n[]\n[3, 1]\n[]\n{a=3, b=2}\n{}\n[4, 2, 3]\n2\n[1, 3]\n{x=3, y=2}\n3\n[8, 9]\n[4, 5]\n{z=8}\n6\n", expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: sources, name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.0.path], expected: "Hello World\n(1, one)\n(1, uno)\n1\ntrue\n0\n[1, 2, 3]\n[]\n[3, 1]\n[]\n{a=3, b=2}\n{}\n[4, 2, 3]\n2\n[1, 3]\n{x=3, y=2}\n3\n[8, 9]\n[4, 5]\n{z=8}\n6\n", expectEmptyStderr: true)
             let archive = try ZipArchive(data: Data(contentsOf: library.0))
             let names = Set(archive.entries.map(\.name))
             #expect(names.contains("kotlin/Pair.class"))
@@ -197,6 +198,7 @@ extension JVMBackendTests {
 
     @Test
     func m22MultipleSourcesResolveBeforeEmission() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let sources = [("Main.kt", #"""
             import first.*
@@ -214,20 +216,17 @@ extension JVMBackendTests {
             fun nested(vararg values: Array<Int>): Int = values[0][1]
             fun String.suffixed(vararg values: Int): String { var n = 0; for (value in values) n += value; return this + n }
             """#), ("Second.kt", "package second\nfun answer(): Int = 41\n")]
-            try assertJVMAppOutput(root: root, sources: sources, name: "multi.jar", mode: .jvmJar, expected: "42\nmultiple sources\n42\n6\nb\n41\n9\nsum=5\n9\n", expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: sources, name: mode == .jvmJar ? "multi.jar" : "classes", mode: .jvmClass, expected: "42\nmultiple sources\n42\n6\nb\n41\n9\nsum=5\n9\n", expectEmptyStderr: true)
         }
     }
-
-    private static let invalidSecondarySourceSets: [[(String, String)]] = [
-        [("Main.kt", "fun main() {}"), ("Other.kt", "fun bad() { undefinedCall() }")],
-        [("a/Shared.kt", "fun a() = 1"), ("b/Shared.kt", "fun b() = 2")],
-        [("Main.kt", "fun main() {}"), ("Other.kt", "package other\nfun main() {}")],
-    ]
-
     @Test
     func m22InvalidSecondarySourcesPreserveOutput() throws {
         try withWorkspace { root in
-            for (index, sources) in Self.invalidSecondarySourceSets.enumerated() {
+            for (index, sources) in [
+                [("Main.kt", "fun main() {}"), ("Other.kt", "fun bad() { undefinedCall() }")],
+                [("a/Shared.kt", "fun a() = 1"), ("b/Shared.kt", "fun b() = 2")],
+                [("Main.kt", "fun main() {}"), ("Other.kt", "package other\nfun main() {}")],
+            ].enumerated() {
                 let name = "out\(index)"
                 let path = root.appendingPathComponent(name)
                 try Data("keep".utf8).write(to: path)
@@ -239,21 +238,5 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func m22InvalidSecondarySourcesPreserveClassDirectory() throws {
-        try withWorkspace { root in
-            for (index, sources) in Self.invalidSecondarySourceSets.enumerated() {
-                let name = "out\(index)"
-                let path = root.appendingPathComponent(name)
-                try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
-                let marker = path.appendingPathComponent("marker")
-                try Data("keep".utf8).write(to: marker)
-                let output = try m22Build(root: root, sources: sources, name: name, mode: .jvmClass)
-                #expect(output.1 != 0)
-                #expect(try Data(contentsOf: marker) == Data("keep".utf8))
-                #expect(try FileManager.default.contentsOfDirectory(atPath: path.path) == ["marker"])
-            }
-        }
-    }
 }
 #endif

@@ -123,7 +123,7 @@ struct MapMemberAvailabilityTests {
 struct MapEntrySourceContractTests {
     @Test
     func entryAndGettersAreOwnedByBundledSource() throws {
-        
+
         let ctx = try semaContext(
             from: ["fun key(entry: Map.Entry<String, Int>): String = entry.key"],
             emit: .kirDump,

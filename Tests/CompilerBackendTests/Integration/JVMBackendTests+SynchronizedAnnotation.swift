@@ -6,6 +6,7 @@ import Testing
 extension JVMBackendTests {
     @Test
     func jvmSynchronizedAnnotationResolvesAndMarksMethods() throws {
+        let mode: EmitMode = .jvmClass
         let source = """
         class Counter {
             @get:Synchronized
@@ -19,10 +20,10 @@ extension JVMBackendTests {
         }
         """
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
 
-            let app = root.appendingPathComponent("hello.jar")
+            let app = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             let inspection = try javap(["-v", "-p", "-classpath", app.path, "Counter"])
             #expect(inspection.exitCode == 0, "\(inspection.stderr)")
             #expect(inspection.stdout.contains("public final synchronized void touch();"), "\(inspection.stdout)")
@@ -33,12 +34,13 @@ extension JVMBackendTests {
 
     @Test
     func jvmSynchronizedAnnotationMarksPrimaryConstructorAccessors() throws {
+        let mode: EmitMode = .jvmClass
         let source = "class Counter(@get:Synchronized @set:Synchronized var value: Int)"
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
 
-            let app = root.appendingPathComponent("hello.jar")
+            let app = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             let inspection = try javap(["-v", "-p", "-classpath", app.path, "Counter"])
             #expect(inspection.exitCode == 0, "\(inspection.stderr)")
             #expect(inspection.stdout.contains("public final synchronized int getValue();"), "\(inspection.stdout)")
@@ -48,15 +50,16 @@ extension JVMBackendTests {
 
     @Test
     func jvmSynchronizedAnnotationKeepsPrimaryConstructorPropertiesSeparate() throws {
+        let mode: EmitMode = .jvmClass
         let source = """
         class Pair(@get:Synchronized @set:Synchronized var first: Int, @get:Synchronized var second: Int, var third: Int)
         class Reverse(var first: Int, @get:Synchronized var second: Int)
         """
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
 
-            let app = root.appendingPathComponent("hello.jar")
+            let app = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             let pair = try javap(["-v", "-p", "-classpath", app.path, "Pair"])
             #expect(pair.exitCode == 0, "\(pair.stderr)")
             #expect(pair.stdout.contains("public final synchronized int getFirst();"), "\(pair.stdout)")
@@ -84,7 +87,7 @@ extension JVMBackendTests {
                 get() = 1
         }
         """
-        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-ANNOTATION-TARGET", messageContains: "cannot be used on interface members", expectedExitCode: 1, mode: .jvmJar)
+        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-ANNOTATION-TARGET", messageContains: "cannot be used on interface members", expectedExitCode: 1, mode: .jvmClass)
     }
 }
 #endif

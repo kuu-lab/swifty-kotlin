@@ -4,7 +4,7 @@
 A domain is the first CamelCase word of the file name. Runtime modules drop a
 trailing Runtime or FFI before that word, and spellings that differ only by
 case (Jvm and JVM) share a domain. ParserProofs, ParserProofs/Runtime, and
-ParserProofs/Tests stay separate. A proof module the runtime library reaches
+TestSources/ParserProofs/Tests stay separate. A proof module the runtime library reaches
 does not merge with one it does not reach.
 
 Files already over 1000 lines stay as they are. Merged sources keep their
@@ -162,7 +162,7 @@ def scan_decls(text: str) -> set[tuple[tuple[str, ...], str]] | None:
 def layer_of(rel: str) -> str | None:
     if rel.startswith("ParserProofs/Runtime/"):
         return "runtime"
-    if rel.startswith("ParserProofs/Tests/"):
+    if rel.startswith("TestSources/ParserProofs/Tests/"):
         return "tests"
     if rel.startswith("ParserProofs/Contracts/"):
         return "contracts"
@@ -172,14 +172,14 @@ def layer_of(rel: str) -> str | None:
 
 
 def module_of(rel: str) -> str:
-    return rel[: -len(".lean")].replace("/", ".")
+    return rel.removeprefix("TestSources/")[: -len(".lean")].replace("/", ".")
 
 
 def dest_rel(layer: str, name: str) -> str:
     if layer == "runtime":
         return f"ParserProofs/Runtime/{name}.lean"
     if layer == "tests":
-        return f"ParserProofs/Tests/{name}.lean"
+        return f"TestSources/ParserProofs/Tests/{name}.lean"
     if layer == "contracts":
         return f"ParserProofs/Contracts/{name}.lean"
     return f"ParserProofs/{name}.lean"
@@ -289,18 +289,19 @@ def load_sources() -> list[Source]:
         if not pkg
     }
     sources = []
-    for dirpath, dirnames, filenames in os.walk(os.path.join(SOURCE, "ParserProofs")):
-        dirnames[:] = [name for name in dirnames if name != ".lake"]
-        for filename in filenames:
-            if not filename.endswith(".lean"):
-                continue
-            full = os.path.join(dirpath, filename)
-            rel = os.path.relpath(full, SOURCE).replace(os.sep, "/")
-            if RuntimeModules.is_generated_runtime_rel(rel):
-                continue
-            if layer_of(rel) is None:
-                continue
-            sources.append(Source(rel, read_text(full), rel in reachable))
+    for source_root in ("ParserProofs", "TestSources/ParserProofs/Tests"):
+        for dirpath, dirnames, filenames in os.walk(os.path.join(SOURCE, source_root)):
+            dirnames[:] = [name for name in dirnames if name != ".lake"]
+            for filename in filenames:
+                if not filename.endswith(".lean"):
+                    continue
+                full = os.path.join(dirpath, filename)
+                rel = os.path.relpath(full, SOURCE).replace(os.sep, "/")
+                if RuntimeModules.is_generated_runtime_rel(rel):
+                    continue
+                if layer_of(rel) is None:
+                    continue
+                sources.append(Source(rel, read_text(full), rel in reachable))
     return sources
 
 

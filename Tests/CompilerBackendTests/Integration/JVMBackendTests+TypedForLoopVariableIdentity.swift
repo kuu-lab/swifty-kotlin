@@ -31,7 +31,7 @@ extension JVMBackendTests {
         }
         """
         try withWorkspace { root in
-            try runM11(source, expected: "a1\nb2\nAny\n4\n5\ntrue\ne\ntrue\n1000\n", mode: .jvmJar, root: root)
+            try runM11(source, expected: "a1\nb2\nAny\n4\n5\ntrue\ne\ntrue\n1000\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -82,7 +82,7 @@ extension JVMBackendTests {
         """
 
         try withWorkspace { root in
-            try runM11(source, expected: expected, mode: .jvmJar, root: root)
+            try runM11(source, expected: expected, mode: .jvmClass, root: root)
         }
     }
 }

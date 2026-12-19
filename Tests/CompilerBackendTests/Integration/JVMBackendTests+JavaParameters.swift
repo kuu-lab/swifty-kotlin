@@ -6,6 +6,7 @@ import Testing
 extension JVMBackendTests {
     @Test(arguments: [false, true])
     func javaParameterReflection(javaParameters: Bool) throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let source = """
             fun measure(offset: Int, label: String) = label + offset
@@ -24,10 +25,10 @@ extension JVMBackendTests {
             data class Reading(val label: String, val weight: Long)
             """
             let extraSource = ("More.kt", "fun more(second: Long) = second")
-            let result = try compile(source, root: root, mode: .jvmJar, javaParameters: javaParameters, additionalSources: [extraSource])
+            let result = try compile(source, root: root, mode: .jvmClass, javaParameters: javaParameters, additionalSources: [extraSource])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
 
-            let classpath = root.appendingPathComponent("hello.jar").path
+            let classpath = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let inspection = try javap(["-p", "-v", "-classpath", classpath, "HelloKt", "Meter", "MoreKt"])
             try #require(inspection.exitCode == 0, "\(inspection.stderr)")
             #expect(inspection.stdout.contains("\n    MethodParameters:\n") == javaParameters)

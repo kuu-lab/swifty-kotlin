@@ -24,10 +24,10 @@ struct InheritedLiteralAndMemberScopeExecutionTests {
         return path
     }
 
-    @Test
-    func sourceAndLibraryExecutionKeepOverloadAndReceiverPriority() throws {
-        let level = try #require(OptimizationLevel(rawValue: 0))
-        let artifact = try stdlib()
+    @Test(arguments: [false, true], [0, 2])
+    func sourceAndLibraryExecutionKeepOverloadAndReceiverPriority(library: Bool, optimization: Int) throws {
+        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let artifact = library ? try stdlib() : nil
         let source = try fixture("Tests/SharedFixtures/Kotlin/inherited_literal_member_scope.kt")
         let expected = try fixture("Tests/SharedFixtures/Kotlin/inherited_literal_member_scope.expected")
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -50,7 +50,7 @@ struct InheritedLiteralAndMemberScopeExecutionTests {
             stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false
         )
         try #require(options.stdlibLibraryPath == artifact)
-        try #require(options.includeStdlib == false)
+        try #require(options.includeStdlib == !library)
         let compilation = makeTestDriver().runForTesting(options: options)
         try String(describing: compilation).write(
             to: directory.appendingPathComponent("consumer-compilation.txt"), atomically: true, encoding: .utf8
@@ -65,9 +65,9 @@ struct InheritedLiteralAndMemberScopeExecutionTests {
         completed = true
     }
 
-    @Test
-    func independentProducerAndConsumerPreserveImportedMemberContracts() throws {
-        let level = try #require(OptimizationLevel(rawValue: 0))
+    @Test(arguments: [0, 2])
+    func independentProducerAndConsumerPreserveImportedMemberContracts(optimization: Int) throws {
+        let level = try #require(OptimizationLevel(rawValue: optimization))
         let artifact = try stdlib()
         let source = try fixture("Tests/SharedFixtures/Kotlin/inherited_literal_member_scope.kt")
         let consumer = Data("""

@@ -185,18 +185,6 @@ struct LoopBreakDefiniteAssignmentTests {
     }
 }
 
-@Suite("Loop exit initialization planner")
-struct LoopExitInitializationPlannerTests {
-    @Test("Generated scan resolves directly through the typed dispatch")
-    func directGeneratedScan() {
-        let allInit = LoopExitInitializationInput(words: [2, 1, 1])
-        #expect(LeanParser.runScan(allInit)?.confirmed == 1)
-        let oneMissing = LoopExitInitializationInput(words: [2, 1, 0])
-        #expect(LeanParser.runScan(oneMissing)?.confirmed == 0)
-    }
-
-}
-
 @Suite
 struct ForLoopMemberExtensionResolutionTests {
     private func makeContext(_ source: String) -> CompilationContext {

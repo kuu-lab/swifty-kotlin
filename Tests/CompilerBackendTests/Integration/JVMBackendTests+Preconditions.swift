@@ -104,7 +104,7 @@ extension JVMBackendTests {
                 println("ok")
             }
             """
-        try assertJVMOutput(source, expected: "ok\n", includeJVMRuntime: true)
+        try assertJVMOutput(source, expected: "ok\n", mode: .jvmJar, includeJVMRuntime: true)
     }
 
     @Test
@@ -135,7 +135,7 @@ extension JVMBackendTests {
         try withWorkspace { root in
             try runRuntimeParity(source,
                                  expected: "5\n5\n0\nRequired value was null.\nlazy null check\n1\n",
-                                 mode: .jvmJar,
+                                 mode: .jvmClass,
                                  root: root)
         }
     }
@@ -184,7 +184,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "2\n0\n0\nCheck failed.\ndetail\n4\n1\n1\ncallback\nerror detail\n2\n3\n",
-            mode: .jvmJar,
+            mode: .jvmClass,
             classpath: [library.path],
             useJarLauncher: false
         )
@@ -217,7 +217,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "2\nFailed requirement.\nlazy requirement\nRequired value was null.\nlazy null requirement\ncaught\nAn operation is not implemented: later\n",
-            mode: .jvmJar,
+            mode: .jvmClass,
             runtimeClasspath: runtime.components(separatedBy: ":"),
             useJarLauncher: false
         )
@@ -257,7 +257,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "3\n4\n2\nmissing\n41\n7\nfinally\n43\nlocal\nreference\n",
-            mode: .jvmJar,
+            mode: .jvmClass,
             classpath: [library.path],
             useJarLauncher: false
         )

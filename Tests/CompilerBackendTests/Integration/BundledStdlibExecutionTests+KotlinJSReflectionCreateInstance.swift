@@ -63,8 +63,10 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func kotlinJsCreateInstanceOptInIsAvailableFromSourceAndLibraryMetadata() throws {
+    @Test(arguments: [true, false])
+    func kotlinJsCreateInstanceOptInIsAvailableFromSourceAndLibraryMetadata(
+        allowDefaultStdlibLibrary: Bool
+    ) throws {
         let source = """
         import kotlin.reflect.createInstance
 
@@ -82,7 +84,7 @@ extension BundledStdlibExecutionTests {
                 inputs: [inputPath],
                 outputPath: outputBase,
                 emit: .kirDump,
-                allowDefaultStdlibLibrary: true
+                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
             )
             let result = makeTestDriver().runForTesting(options: options)
             let optInDiagnostics = result.diagnostics.filter {

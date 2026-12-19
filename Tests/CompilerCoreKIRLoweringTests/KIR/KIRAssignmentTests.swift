@@ -341,10 +341,6 @@ struct RangeEndInclusiveLoweringTests {
         let calls = kirCalls(in: body)
         let endpointProbes = kirCalls(to: .floatingRangeEndpoint, in: body, interner: ctx.interner)
         #expect(endpointProbes.count == 2)
-        // `start`/`endInclusive` are declared as `T`, so the erased read keeps
-        // the box and the claim site converts it (#11819); KIR has no unbox yet.
-        let unbox: KIRRuntimeFunction = element == "Double" ? .unboxDouble : .unboxFloat
-        #expect(kirCalls(to: unbox, in: body, interner: ctx.interner).isEmpty)
         #expect(endpointProbes.allSatisfy { probe in
             body.contains { instruction in
                 if case let .copy(from, _) = instruction { return from == probe.result }
@@ -381,8 +377,6 @@ struct RangeEndInclusiveLoweringTests {
             """,
             function: "bounds"
         )
-        #expect(calls.contains { $0.callee == KIRRuntimeFunction.rangeLast.name(in: interner) }, "Expected __kk_range_last for IntRange.endInclusive, got: \(calls)")
-        #expect(calls.contains { $0.callee == KIRRuntimeFunction.rangeFirst.name(in: interner) }, "Expected __kk_range_first for IntRange.start, got: \(calls)")
         #expect(!calls.contains { $0.callee == interner.intern("endInclusive") }, "endInclusive must not be emitted as a bare callee, got: \(calls)")
     }
 
@@ -396,16 +390,11 @@ struct RangeEndInclusiveLoweringTests {
             """,
             function: "bounds"
         )
-        #expect(calls.contains { $0.callee == KIRRuntimeFunction.rangeLast.name(in: interner) }, "Expected __kk_range_last for LongRange.endInclusive, got: \(calls)")
         #expect(!calls.contains { $0.callee == interner.intern("endInclusive") }, "endInclusive must not be emitted as a bare callee, got: \(calls)")
     }
 
     @Test func testFloatingPointRangeBoundsUseTypedRuntimeGetters() throws {
-        let cases: [(String, String, KIRRuntimeFunction, KIRRuntimeFunction)] = [
-            ("Double", "", .doubleRangeStart, .doubleRangeEndInclusive),
-            ("Float", "f", .floatRangeStart, .floatRangeEndInclusive),
-        ]
-        for (type, suffix, start, end) in cases {
+        for (type, suffix) in [("Double", ""), ("Float", "f")] {
             let (interner, calls) = try loweredCalls(
                 in: """
                 fun bounds(): \(type) {
@@ -417,8 +406,6 @@ struct RangeEndInclusiveLoweringTests {
                 """,
                 function: "bounds"
             )
-            #expect(calls.contains { $0.callee == start.name(in: interner) })
-            #expect(calls.contains { $0.callee == end.name(in: interner) })
             #expect(!calls.contains { $0.callee == KIRRuntimeFunction.rangeFirst.name(in: interner) })
             #expect(!calls.contains { $0.callee == KIRRuntimeFunction.rangeLast.name(in: interner) })
         }

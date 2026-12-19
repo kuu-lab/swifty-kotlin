@@ -4,8 +4,8 @@ import Testing
 
 @Suite
 struct CodegenBackendMutableSetBulkDispatchTests {
-    @Test
-    func iterableAndSequenceAddAllPreserveMutationsAndThrows() throws {
+    @Test(arguments: [true, false])
+    func iterableAndSequenceAddAllPreserveMutationsAndThrows(optimized: Bool) throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let fixture = root.appendingPathComponent(
@@ -17,7 +17,7 @@ struct CodegenBackendMutableSetBulkDispatchTests {
             source,
             moduleName: "MutableSetAddAllSourceDispatch",
             expected: expected,
-            optLevel: .O0,
+            optLevel: optimized ? .O2 : .O0,
             allowDefaultStdlibLibrary: true
         )
         let priorityFixture = root.appendingPathComponent(
@@ -27,7 +27,7 @@ struct CodegenBackendMutableSetBulkDispatchTests {
             String(contentsOf: priorityFixture.appendingPathExtension("kt"), encoding: .utf8),
             moduleName: "MutableSetAddAllUserPriority",
             expected: String(contentsOf: priorityFixture.appendingPathExtension("expected.stdout"), encoding: .utf8),
-            optLevel: .O0,
+            optLevel: optimized ? .O2 : .O0,
             allowDefaultStdlibLibrary: true
         )
     }
@@ -70,8 +70,8 @@ struct CodegenBackendMutableSetBulkDispatchTests {
         allowDefaultStdlibLibrary: true)
     }
 
-    @Test
-    func nativeDefaultBulkBodiesDoNotReenterTheirBridge() throws {
+    @Test(arguments: [true, false])
+    func nativeDefaultBulkBodiesDoNotReenterTheirBridge(artifact: Bool) throws {
         // Native MutableSet has intentional bridge defaults absent on JVM MutableSet.
         try assertKotlinOutput("""
         class DefaultSet : MutableSet<Int> {
@@ -94,6 +94,6 @@ struct CodegenBackendMutableSetBulkDispatchTests {
             println(set.contains(2))
         }
         """, moduleName: "DefaultSetBulk", expected: "false\nfalse\n3\ntrue\n",
-        allowDefaultStdlibLibrary: true)
+        allowDefaultStdlibLibrary: artifact)
     }
 }

@@ -6,6 +6,7 @@ import Testing
 extension JVMBackendTests {
     @Test
     func bundledJVMComparisonHelpers() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let repositoryRoot = URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent()
@@ -64,8 +65,8 @@ extension JVMBackendTests {
                     ("ComparisonsWith.kt", comparisonsWith),
                     ("Main.kt", source),
                 ],
-                name: "app.jar",
-                mode: .jvmJar,
+                name: mode == .jvmJar ? "app.jar" : "classes",
+                mode: .jvmClass,
                 classpath: runtime.components(separatedBy: ":")
             )
             let errors = app.2.filter { $0.severity == .error }.map { diagnostic in

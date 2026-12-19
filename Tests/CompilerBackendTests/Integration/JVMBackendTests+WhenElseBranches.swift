@@ -130,7 +130,7 @@ extension JVMBackendTests {
                 mixedAssignmentOperators()
                 castAssignment()
             }
-            """, expected: "one\nother\ntrue\nfalse\none\nother\n10\n30\npositive\nfallback\n20\n30\n20\n10\n40\n0\n30\n1\n20\n10\n20\n10\n5\n3\n", mode: .jvmJar, root: root)
+            """, expected: "one\nother\ntrue\nfalse\none\nother\n10\n30\npositive\nfallback\n20\n30\n20\n10\n40\n0\n30\n1\n20\n10\n20\n10\n5\n3\n", mode: .jvmClass, root: root)
         }
     }
 }

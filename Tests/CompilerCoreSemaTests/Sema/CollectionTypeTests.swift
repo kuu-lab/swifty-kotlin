@@ -229,12 +229,10 @@ struct PersistentListRemoveAllOverloadResolutionTests {
         list.retainAll(elements)
     """
 
-    @Test(arguments: [false, true])
-    func sameNameOverloadsSelectFunctionAndCollectionParameterShapes(usingStdlibKklib: Bool) throws {
-        if usingStdlibKklib {
-            TestStdlibCache.shared.prepare()
-        }
-        let ctx = try semaContext(from: Self.source, includeStdlib: true, allowDefaultStdlibLibrary: usingStdlibKklib)
+    @Test
+    func sameNameOverloadsSelectFunctionAndCollectionParameterShapes() throws {
+        TestStdlibCache.shared.prepare()
+        let ctx = try semaContext(from: Self.source, includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics.map {
             "\($0.code): \($0.message) at \($0.primaryRange?.start.offset ?? -1)"
         }
@@ -314,9 +312,9 @@ struct PersistentListRemoveAllOverloadResolutionTests {
 
 @Suite
 struct HashSetInternalMetadataTests {
-    @Test
-    func internalMembersKeepTheirSourceAndArtifactContracts() throws {
-        let ctx = try context("fun probe(set: HashSet<String?>): Boolean = set.isEmpty()", useArtifact: false)
+    @Test(arguments: [false, true])
+    func internalMembersKeepTheirSourceAndArtifactContracts(useArtifact: Bool) throws {
+        let ctx = try context("fun probe(set: HashSet<String?>): Boolean = set.isEmpty()", useArtifact: useArtifact)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ownerFQName = ["kotlin", "collections", "HashSet"].map(ctx.interner.intern)
@@ -329,14 +327,19 @@ struct HashSetInternalMetadataTests {
             let member = try #require(members.first)
             let info = try #require(sema.symbols.symbol(member))
             #expect(info.kind == .function)
-            #expect(info.flags.contains(.importedLibrary) == false)
+            #expect(info.flags.contains(.importedLibrary) == useArtifact)
             #expect(sema.symbols.parentSymbol(for: member) == owner)
-            #expect(!info.flags.contains(.synthetic))
-            #expect(sema.symbols.externalLinkName(for: member) == nil)
-            #expect(sema.symbols.isSourceBackedSymbol(member))
-            let file = try #require(sema.symbols.sourceFileID(for: member))
-            #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/collections/HashSet.kt")
-            #expect(info.declSite != nil)
+            if useArtifact {
+                let linkName = try #require(sema.symbols.externalLinkName(for: member))
+                #expect(linkName.hasPrefix(RuntimeABISpec.compilerGeneratedLinkNamePrefix + "\(name)_"))
+            } else {
+                #expect(!info.flags.contains(.synthetic))
+                #expect(sema.symbols.externalLinkName(for: member) == nil)
+                #expect(sema.symbols.isSourceBackedSymbol(member))
+                let file = try #require(sema.symbols.sourceFileID(for: member))
+                #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/collections/HashSet.kt")
+                #expect(info.declSite != nil)
+            }
 
             let signature = try #require(sema.symbols.functionSignature(for: member))
             let annotations = sema.symbols.annotations(for: member)
@@ -364,9 +367,9 @@ struct HashSetInternalMetadataTests {
         }
     }
 
-    @Test
-    func getElementIsErrorDeprecatedForUserCode() throws {
-        let ctx = try context("fun probe(set: HashSet<String>, element: String): String? = set.getElement(element)", useArtifact: true)
+    @Test(arguments: [false, true])
+    func getElementIsErrorDeprecatedForUserCode(useArtifact: Bool) throws {
+        let ctx = try context("fun probe(set: HashSet<String>, element: String): String? = set.getElement(element)", useArtifact: useArtifact)
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(ctx.diagnostics.diagnostics)")
         let error = try #require(errors.first)
@@ -375,9 +378,9 @@ struct HashSetInternalMetadataTests {
         #expect(error.message.contains("This function is not supposed to be used directly."))
     }
 
-    @Test
-    func publishedBuildRemainsInaccessibleToUserCode() throws {
-        let ctx = try context("fun probe(set: HashSet<String>): Set<String> = set.build()", useArtifact: true)
+    @Test(arguments: [false, true])
+    func publishedBuildRemainsInaccessibleToUserCode(useArtifact: Bool) throws {
+        let ctx = try context("fun probe(set: HashSet<String>): Set<String> = set.build()", useArtifact: useArtifact)
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(ctx.diagnostics.diagnostics)")
         let error = try #require(errors.first)

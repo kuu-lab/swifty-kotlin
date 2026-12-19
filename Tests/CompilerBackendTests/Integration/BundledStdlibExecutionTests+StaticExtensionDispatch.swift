@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testStaticStdlibExtensionsPreserveAppendableInterfaceDispatch() throws {
+    @Test(arguments: [0, 2])
+    func testStaticStdlibExtensionsPreserveAppendableInterfaceDispatch(optimization: Int) throws {
         try compileAndRunKotlin(
             """
             import kotlin.text.Appendable
@@ -51,7 +51,7 @@ extension BundledStdlibExecutionTests {
             expectedOutput: "0\n2\n1\n1\ninterface\n",
             moduleName: "StaticExtensionInterfaceDispatch",
             allowDefaultStdlibLibrary: true,
-            optLevel: .O0,
+            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )
     }

@@ -30,12 +30,13 @@ extension JVMBackendTests {
                 println(leaf.mutate())
                 println(leaf.explicit())
             }
-            """, expected: "[ok1, err:bad]\n7\nleaf8\n8\n", mode: .jvmJar, root: root)
+            """, expected: "[ok1, err:bad]\n7\nleaf8\n8\n", mode: .jvmClass, root: root)
         }
     }
 
     @Test
     func smartCastImplicitForeignReceiversUseTheImportedMemberOwner() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let dependency = try javaFixture(root)
             let source = """
@@ -48,9 +49,9 @@ extension JVMBackendTests {
                 println("other".read())
             }
             """
-            let result = try compile(source, root: root, mode: .jvmJar, classpath: [dependency.path])
+            let result = try compile(source, root: root, mode: .jvmClass, classpath: [dependency.path])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent("hello.jar")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             let run = try java(["-cp", artifact.path + ":" + dependency.path, "HelloKt"])
             #expect(run.stdout == "19\n19\n-1\n")
             #expect(run.stderr.isEmpty)

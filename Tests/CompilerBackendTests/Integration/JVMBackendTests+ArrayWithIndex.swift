@@ -46,7 +46,7 @@ extension JVMBackendTests {
         exhausted
 
         """
-        try runRuntimeParity(source, expected: expected, mode: .jvmJar)
+        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
         
     }
 

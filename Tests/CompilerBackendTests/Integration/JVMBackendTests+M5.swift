@@ -35,7 +35,7 @@ extension JVMBackendTests {
                 val erased: Any? = nan
                 println(erased == nan)
             }
-            """, expected: "hello\nchanged\n42\n7\ninferred\nbound\nnull\n9\ntrue\n7\nfalse\ntrue\ntrue\n", mode: .jvmJar, root: root)
+            """, expected: "hello\nchanged\n42\n7\ninferred\nbound\nnull\n9\ntrue\n7\nfalse\ntrue\ntrue\n", mode: .jvmClass, root: root)
         }
     }
     @Test
@@ -64,7 +64,7 @@ extension JVMBackendTests {
                 println(booleanArrayOf(true, false)[1])
                 println(doubleArrayOf(1.5, 2.5)[0])
             }
-            """, expected: "3\n15\n9\none\nthree\nok\nnull\n6\nfalse\n1.5\n", mode: .jvmJar, root: root)
+            """, expected: "3\n15\n9\none\nthree\nok\nnull\n6\nfalse\n1.5\n", mode: .jvmClass, root: root)
         }
     }
     @Test
@@ -95,7 +95,7 @@ extension JVMBackendTests {
                 println(initial["b"])
                 println(emptyList<String>().isEmpty())
             }
-            """, expected: "4\n3\n15\n4\n2\na\nb\n42\nnull\ntrue\nanswer\n2\ntrue\n", mode: .jvmJar, root: root)
+            """, expected: "4\n3\n15\n4\n2\na\nb\n42\nnull\ntrue\nanswer\n2\ntrue\n", mode: .jvmClass, root: root)
         }
     }
     @Test
@@ -130,7 +130,7 @@ extension JVMBackendTests {
                 try { val n = 0; println(10 / n) }
                 catch (e: ArithmeticException) { println("divide") }
             }
-            """, expected: "failure\nfinally\n42\nreturn-finally\n7\ninner-finally\ninner\nouter-finally\n9\n1\n2\nbounds\ndivide\n", mode: .jvmJar, root: root)
+            """, expected: "failure\nfinally\n42\nreturn-finally\n7\ninner-finally\ninner\nouter-finally\n9\n1\n2\nbounds\ndivide\n", mode: .jvmClass, root: root)
         }
     }
     @Test
@@ -156,7 +156,7 @@ extension JVMBackendTests {
                 println(same(Name()).name())
                 println(number(42L))
             }
-            """, expected: "42\nbridge\n12\nbounded\n42\n", mode: .jvmJar, root: root)
+            """, expected: "42\nbridge\n12\nbounded\n42\n", mode: .jvmClass, root: root)
         }
     }
     @Test(arguments: [JVMTarget.java8, .java9, .java17])
@@ -250,7 +250,7 @@ extension JVMBackendTests {
                 println(erased as? String)
                 try { println(erased as String) } catch(e: ClassCastException) { println("cast") }
             }
-            """, expected: "1\n2\n8\ninner\nouter\n2\ninner\nouter\nreplacement\n9\n42\n11\ncatch-finally\ncatch\ntrue\nnull\ncast\n", mode: .jvmJar, root: root)
+            """, expected: "1\n2\n8\ninner\nouter\n2\ninner\nouter\nreplacement\n9\n42\n11\ncatch-finally\ncatch\ntrue\nnull\ncast\n", mode: .jvmClass, root: root)
         }
     }
     @Test
@@ -364,7 +364,7 @@ extension JVMBackendTests {
         "fun first(x: List<Int>): Int = 1; fun first(x: List<String>): Int = 2",
     ])
     func unsupportedOrInvalidM5PreservesExistingOutput(source: String) throws {
-        try assertJVMDiagnostics(source, forbidICE: true, preserveExistingOutput: true)
+        try assertJVMDiagnostics(source, forbidICE: true, preserveExistingOutput: true, mode: .jvmJar)
     }
 
 }

@@ -154,12 +154,12 @@ struct ExecutableArgumentsBackendTests {
         completed = true
     }
 
-    @Test
-    func argumentsMatchFixedJVMOracleAcrossSourceLibraryO0O2() throws {
-        let level = try #require(OptimizationLevel(rawValue: 0))
+    @Test(arguments: [false, true], [0, 2])
+    func argumentsMatchFixedJVMOracleAcrossSourceLibraryO0O2(library: Bool, optimization: Int) throws {
+        let level = try #require(OptimizationLevel(rawValue: optimization))
         let args = try JSONDecoder().decode([String].self, from: Data(fixture("args.json").utf8))
         try #require(args.count == 6)
-        try withExecutable(source: fixture("MainArgsOracle.kt"), library: true, level: level) { output in
+        try withExecutable(source: fixture("MainArgsOracle.kt"), library: library, level: level) { output in
             let empty = try run(output, [], label: "empty", expectedStdout: fixture("expected.empty.stdout"))
             try #require(empty.exitCode == 0 && empty.stderr.isEmpty)
             let multiple = try run(output, args, label: "multiple", expectedStdout: fixture("expected.multiple.stdout"))
@@ -189,9 +189,9 @@ struct ExecutableArgumentsBackendTests {
         }
     }
 
-    @Test
-    func argumentsEntryReentryDoesNotRepeatInitializers() throws {
-        try withExecutable(source: fixture("MainArgsInitializationControls.kt"), library: true, level: .O2) { output in
+    @Test(arguments: [false, true])
+    func argumentsEntryReentryDoesNotRepeatInitializers(library: Bool) throws {
+        try withExecutable(source: fixture("MainArgsInitializationControls.kt"), library: library, level: .O2) { output in
             let reentered = try run(output, ["first"], label: "reentry", expectedStdout: fixture("initialization.expected.stdout"))
             try #require(reentered.exitCode == 0 && reentered.stderr.isEmpty)
         }

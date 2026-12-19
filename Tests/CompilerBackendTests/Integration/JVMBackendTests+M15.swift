@@ -28,7 +28,7 @@ extension JVMBackendTests {
                 println(test<V>(V(7))); println(cast<V>(V(8))); println(bounded<Int>(9))
                 try { cast<String>(21) } catch (e: ClassCastException) { println("cast") }
             }
-            """, expected: "true\nfalse\ntrue\nfalse\n21\nnull\ntext\nInt\njava.lang.Integer\njava.lang.String\n2\nitem\n[Ljava.lang.String;\n[Ljava.lang.Integer;\ntrue\ntrue\nfalse\ntrue\nV(value=8)\n9\ncast\n", mode: .jvmJar, root: root)
+            """, expected: "true\nfalse\ntrue\nfalse\n21\nnull\ntext\nInt\njava.lang.Integer\njava.lang.String\n2\nitem\n[Ljava.lang.String;\n[Ljava.lang.Integer;\ntrue\ntrue\nfalse\ntrue\nV(value=8)\n9\ncast\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -56,7 +56,7 @@ extension JVMBackendTests {
                 val work: suspend () -> Int = { println(early()); check<String>("yes") { guarded { gate.await() } } }
                 work.startCoroutine(Sink()); println("paused"); gate.release(42)
             }
-            """, expected: "guard\n7\npaused\nguard\n42\n", mode: .jvmJar, root: root)
+            """, expected: "guard\n7\npaused\nguard\n42\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -179,7 +179,7 @@ extension JVMBackendTests {
                 println(bounded<Int>(1).javaClass.name)
                 println(nested<String>()()("yes")); println(arrays<Int>()(arrayOf(1))); println(arrays<Int>()(arrayOf("wrong")))
             }
-            """, expected: "true\nfalse\nfalse\ntrue\ntrue\nfalse\n7\nnull\njava.lang.Integer\n[Ljava.lang.String;\nnull cast\nbad cast\n[Ljava.lang.Integer;\ntrue\ntrue\nfalse\n", mode: .jvmJar, root: root)
+            """, expected: "true\nfalse\nfalse\ntrue\ntrue\nfalse\n7\nnull\njava.lang.Integer\n[Ljava.lang.String;\nnull cast\nbad cast\n[Ljava.lang.Integer;\ntrue\ntrue\nfalse\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -189,7 +189,7 @@ extension JVMBackendTests {
         "inline fun <reified T> f(): String = T::class.java.name; fun <U> g(): String = f<U>(); fun main() {}"
     ])
     func m15InvalidReifiedProgramsPreserveOutput(source: String) throws {
-        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true, mode: .jvmJar)
     }
 
 }

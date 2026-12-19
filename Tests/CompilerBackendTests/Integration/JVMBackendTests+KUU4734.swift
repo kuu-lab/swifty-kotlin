@@ -75,7 +75,7 @@ extension JVMBackendTests {
     @Test
     func kuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes() throws {
         // The official lane carries kotlin-reflect, which changes the reference's toString().
-        try runRuntimeParity(Self.kuu4734TextReferenceSource(printReference: false), expected: Self.kuu4734TextReferenceExpected(printReference: false), mode: .jvmJar)
+        try runRuntimeParity(Self.kuu4734TextReferenceSource(printReference: false), expected: Self.kuu4734TextReferenceExpected(printReference: false), mode: .jvmClass)
         
     }
 
@@ -83,7 +83,7 @@ extension JVMBackendTests {
     func kuu4734TextCallableReferencesCompileWithoutClasspath() throws {
         try withWorkspace { root in
             let runtime = try m11Runtime().components(separatedBy: ":").filter { !$0.hasSuffix("kotlin-reflect.jar") }.joined(separator: ":")
-            try assertJVMOutputInWorkspace(Self.kuu4734TextReferenceSource(printReference: true), root: root, expected: Self.kuu4734TextReferenceExpected(printReference: true), mode: .jvmJar, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
+            try assertJVMOutputInWorkspace(Self.kuu4734TextReferenceSource(printReference: true), root: root, expected: Self.kuu4734TextReferenceExpected(printReference: true), mode: .jvmClass, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
             _ = try jvmTool("kotlinc", ["hello.kt", "-cp", runtime, "-d", "reference.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "HelloKt"])
             #expect(reference.stdout == Self.kuu4734TextReferenceExpected(printReference: true))
@@ -111,7 +111,7 @@ extension JVMBackendTests {
         IllegalArgumentException: startIndex: 2 > endIndex: 1
         IndexOutOfBoundsException: startIndex: 0, endIndex: 4, size: 3
 
-        """, mode: .jvmJar)
+        """, mode: .jvmClass)
         
     }
 
@@ -174,7 +174,7 @@ extension JVMBackendTests {
         bbc
         [a]bc
 
-        """, mode: .jvmJar)
+        """, mode: .jvmClass)
         
     }
 
@@ -198,7 +198,7 @@ extension JVMBackendTests {
             println((withChar as KFunction<*>).name)
             println((withText as KFunction<*>).name)
         }
-        """, expected: "Tbc\nTbc\nreplaceFirstChar\nreplaceFirstChar\n", mode: .jvmJar)
+        """, expected: "Tbc\nTbc\nreplaceFirstChar\nreplaceFirstChar\n", mode: .jvmClass)
         
     }
 
@@ -211,7 +211,7 @@ extension JVMBackendTests {
             val take: suspend (String, Int) -> String = String::take
             println(take("hello", 2))
         }
-        """, expected: "a\nhe\n", mode: .jvmJar)
+        """, expected: "a\nhe\n", mode: .jvmClass)
         
     }
 

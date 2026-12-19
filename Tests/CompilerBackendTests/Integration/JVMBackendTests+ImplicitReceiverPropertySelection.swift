@@ -57,7 +57,7 @@ extension JVMBackendTests {
             17
             local
             user-length:user-code:23:user-class
-            """ + "\n", mode: .jvmJar, root: root)
+            """ + "\n", mode: .jvmClass, root: root)
         }
     }
 }

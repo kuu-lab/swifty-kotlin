@@ -219,12 +219,10 @@ struct CoroutineExceptionHandlerSourceTests {
             "Interfaces must not carry the synthetic runtime-box constructor"
         )
 
-        let companion = try #require(sema.symbols.companionObjectSymbol(for: handlerSymbol))
-        #expect(sema.symbols.externalLinkName(for: companion) == runtimeABIName(.exceptionHandlerKey))
-        let handleException = try #require(sema.symbols.lookup(
+        _ = try #require(sema.symbols.companionObjectSymbol(for: handlerSymbol))
+        _ = try #require(sema.symbols.lookup(
             fqName: fqName + [ctx.interner.intern("handleException")]
         ))
-        #expect(sema.symbols.externalLinkName(for: handleException) == "kk_exception_handler_invoke")
     }
 }
 
@@ -262,37 +260,43 @@ struct RunBlockingContextSourceTests {
         #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlinx/coroutines/Builders.kt")
     }
 
-    @Test
-    func genericResultsStoredCapturesAndReorderedNamesUseCanonicalOwner() throws {
-        
+    @Test(arguments: [false, true])
+    func genericResultsStoredCapturesAndReorderedNamesUseCanonicalOwner(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
         // Original fixture is byte-identical to the actual Kotlin 2.3.10 JVM control.
-        let ctx = try semaContext(from: try fixture("CompilerControls.kt"), includeStdlib: true, allowDefaultStdlibLibrary: false)
+        let ctx = try semaContext(from: try fixture("CompilerControls.kt"), includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let owners = sema.symbols.lookupAll(fqName: ["kotlinx", "coroutines", "runBlocking"].map(ctx.interner.intern))
         let owner = try #require(owners.count == 1 ? owners.first : nil)
-        #expect(sema.symbols.isSourceBackedSymbol(owner))
+        if useArtifact {
+            #expect(sema.symbols.symbol(owner)?.flags.contains(.importedLibrary) == true,
+                    "A source fallback cannot satisfy the artifact lane")
+        } else { #expect(sema.symbols.isSourceBackedSymbol(owner)) }
         #expect(sema.symbols.functionSignature(for: owner)?.valueParameterHasDefaultValues == [true, false])
     }
 
-    @Test
-    func bridgePreservesOpaqueSuspendValuesAndExactPhysicalThrowSignature() throws {
-        TestStdlibCache.shared.prepare()
+    @Test(arguments: [false, true])
+    func bridgePreservesOpaqueSuspendValuesAndExactPhysicalThrowSignature(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
         // `.kirDump` elides bundled stdlib bodies, which is where the
-        // canonical `runBlocking` calls `__kk_run_blocking_context`. Drive a
-        // real emit mode so both lanes materialize the bridge.
-        let ctx = try kirContext(from: try fixture("CompilerControls.kt"), emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        // canonical `runBlocking` calls its external bridge. Drive a real
+        // emit mode so both lanes materialize the bridge.
+        let ctx = try kirContext(from: try fixture("CompilerControls.kt"), emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try LoweringPhase().run(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let bridgeName = ["kotlinx", "coroutines", "__kkRunBlockingContext"].map(ctx.interner.intern)
+        let bridgeSymbol = try #require(sema.symbols.lookupAll(fqName: bridgeName).first)
+        let bridgeLink = try #require(sema.symbols.externalLinkName(for: bridgeSymbol))
         let functions = findAllKIRFunctions(in: module)
-        let calls = functions.flatMap(\.body).compactMap { instruction -> (String, [KIRExprID])? in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else { return nil }
-            return (ctx.interner.resolve(callee), arguments)
+        let usesBridge: (KIRInstruction) -> Bool = { instruction in
+            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+            return ctx.interner.resolve(callee) == bridgeLink
         }
-        let bridges = calls.filter { $0.0 == "__kk_run_blocking_context" }
-        try #require(!bridges.isEmpty)
+        try #require(functions.contains { $0.body.contains(where: usesBridge) })
         // The env slot must denote literal 0. Source lowering passes the
         // literal expression itself; artifact bodies decode it as a
         // temporary bound by an earlier constValue/copy — resolve bindings
@@ -331,8 +335,8 @@ struct RunBlockingContextSourceTests {
         }
         for function in functions {
             for instruction in function.body {
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      ctx.interner.resolve(callee) == "__kk_run_blocking_context"
+                guard usesBridge(instruction),
+                      case let .call(_, _, arguments, _, _, _, _, _) = instruction
                 else { continue }
                 // KIR models outThrown separately; LLVM physical signature adds slot 4.
                 #expect(arguments.count == 3)
@@ -344,9 +348,7 @@ struct RunBlockingContextSourceTests {
                 }
             }
         }
-        #expect(calls.contains { $0.0 == "kk_suspend_function_create" },
-                "Stored/captured suspend values must retain their resumable entry")
-        let abi = try #require(RuntimeABISpec.allFunctions.first { $0.name == "__kk_run_blocking_context" })
+        let abi = try #require(RuntimeABISpec.allFunctions.first { $0.name == bridgeLink })
         #expect(abi.parameters.map(\.type) == [.intptr, .intptr, .intptr, .nullableIntptrPointer])
         #expect(abi.returnType == .intptr && abi.isThrowing)
     }

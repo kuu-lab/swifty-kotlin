@@ -10,7 +10,7 @@ extension JVMBackendTests {
         import kotlin.text.Charsets
         fun main() { println(Charsets.UTF_32BE.name()) }
         """
-        try assertJVMOutput(source, expected: "UTF-32BE\n", mode: .jvmJar)
+        try assertJVMOutput(source, expected: "UTF-32BE\n", mode: .jvmClass)
     }
 
     @Test

@@ -5,12 +5,6 @@ private external fun <T, R> __kk_list_chunked_transform(
     size: Int,
     transform: (List<T>) -> R
 ): List<R>
-private external fun <T> __kk_list_windowed(
-    receiver: Iterable<T>,
-    size: Int,
-    step: Int,
-    partialWindows: Boolean
-): List<List<T>>
 private external fun <T, R> __kk_list_windowed_transform(
     receiver: Iterable<T>,
     size: Int,
@@ -59,7 +53,49 @@ public fun <T> Iterable<T>.windowed(
     partialWindows: Boolean = false
 ): List<List<T>> {
     require(size > 0 && step > 0) { "Both size $size and step $step must be greater than zero." }
-    return __kk_list_windowed(this, size, step, partialWindows)
+    val windows = ArrayList<List<T>>()
+    val buffer = ArrayDeque<T>()
+    var skip = 0
+    val source = iterator()
+    while (source.hasNext()) {
+        val element = source.next()
+        if (skip > 0) {
+            skip--
+        } else {
+            buffer.addLast(element)
+            if (buffer.size == size) {
+                windows.add(copyIterableWindow(buffer))
+                var remaining = step
+                while (remaining > 0 && buffer.isNotEmpty()) {
+                    buffer.removeFirst()
+                    remaining--
+                }
+                skip = remaining
+            }
+        }
+    }
+    if (partialWindows) {
+        while (buffer.isNotEmpty()) {
+            windows.add(copyIterableWindow(buffer))
+            var remaining = step
+            while (remaining > 0 && buffer.isNotEmpty()) {
+                buffer.removeFirst()
+                remaining--
+            }
+        }
+    }
+    return windows
+}
+
+private fun <T> copyIterableWindow(buffer: ArrayDeque<T>): List<T> {
+    val length = buffer.size
+    val snapshot = ArrayList<T>(length)
+    var index = 0
+    while (index < length) {
+        snapshot.add(buffer[index])
+        index++
+    }
+    return snapshot
 }
 
 public fun <T, R> Iterable<T>.windowed(

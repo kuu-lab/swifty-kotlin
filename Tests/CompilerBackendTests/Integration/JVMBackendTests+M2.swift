@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    func assertJVM(_ source: String, _ expected: String, mode: EmitMode = .jvmJar, classpath: [String] = [], includeJVMRuntime: Bool = false) throws {
+    func assertJVM(_ source: String, _ expected: String, mode: EmitMode = .jvmClass, classpath: [String] = [], includeJVMRuntime: Bool = false) throws {
         try assertJVMOutput(source, expected: expected, mode: mode, classpath: classpath, includeJVMRuntime: includeJVMRuntime)
     }
 
@@ -38,7 +38,7 @@ extension JVMBackendTests {
             if (true) { val count = 100; println(count) }
             println(count)
         }
-        """, "M2\n1\n9\n720\n7\n3\n12\n100\n1\n", mode: .jvmJar)
+        """, "M2\n1\n9\n720\n7\n3\n12\n100\n1\n", mode: .jvmClass)
     }
 
     @Test
@@ -102,7 +102,7 @@ extension JVMBackendTests {
             for (i in 9223372036854775806L..9223372036854775807L) println(i)
             for (i in -9223372036854775807L downTo -9223372036854775807L) println(i)
         }
-        """, "13\n543\n012\n13\n321\n0\n2147483646\n2147483647\n-2147483647\n-2147483648\n9223372036854775806\n9223372036854775807\n-9223372036854775807\n", mode: .jvmJar)
+        """, "13\n543\n012\n13\n321\n0\n2147483646\n2147483647\n-2147483647\n-2147483648\n9223372036854775806\n9223372036854775807\n-9223372036854775807\n", mode: .jvmClass)
     }
 
     @Test

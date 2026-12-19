@@ -13,7 +13,7 @@ extension JVMBackendTests {
             println(tc(100))
             println(tc(100000))
         }
-        """, "5050\n705082704\n", mode: .jvmJar)
+        """, "5050\n705082704\n", mode: .jvmClass)
     }
 
     @Test
@@ -42,7 +42,7 @@ extension JVMBackendTests {
             println(100000.descend())
             println(Final().count(100000))
         }
-        """, "5000050000\n21\n0\n4\n0\n0\n", mode: .jvmJar)
+        """, "5000050000\n21\n0\n4\n0\n0\n", mode: .jvmClass)
     }
     @Test
     func tailrecLoopsAndOrdinaryMemberDefaultCalls() throws {
@@ -74,7 +74,7 @@ extension JVMBackendTests {
             println(InheritedDefault().f(2))
             println(ChangingReceiver(7).f(1))
         }
-        """, "0\n0\n0\n7\n42\n", mode: .jvmJar)
+        """, "0\n0\n0\n7\n42\n", mode: .jvmClass)
     }
 
     @Test
@@ -84,7 +84,7 @@ extension JVMBackendTests {
             "interface I { tailrec fun f(n:Int):Int = if(n==0) 0 else f(n-1) }; class C:I; fun main() {}",
             "open class A { open fun f(n:Int):Int=0 }; open class B:A(){ tailrec override fun f(n:Int):Int = if(n==0) 0 else f(n-1) }; fun main() {}",
         ] {
-            try assertJVMDiagnostics(source, messageContains: "tailrec", severity: .error, mode: .jvmJar)
+            try assertJVMDiagnostics(source, messageContains: "tailrec", severity: .error, mode: .jvmClass)
         }
     }
 
@@ -143,7 +143,7 @@ extension JVMBackendTests {
             println(argument(100000))
             println(template(100000))
         }
-        """, "0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n", mode: .jvmJar)
+        """, "0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n", mode: .jvmClass)
     }
 
     @Test
@@ -162,7 +162,7 @@ extension JVMBackendTests {
             println(insideConstructor(-1))
             println(constructed)
         }
-        """, "0\n0\n1\n2\n", mode: .jvmJar)
+        """, "0\n0\n1\n2\n", mode: .jvmClass)
     }
 
     @Test
@@ -179,7 +179,7 @@ extension JVMBackendTests {
         }
         tailrec fun nonTail(n:Int):Int = if(n==0) 0 else nonTail(n-1)+1
         fun main(){println(inFinally(3));println(finalizers);println(inLambda(3));println(nonTail(3))}
-        """, "0\n3\n4\n3\n", mode: .jvmJar)
+        """, "0\n3\n4\n3\n", mode: .jvmClass)
     }
 
     @Test
@@ -213,7 +213,7 @@ extension JVMBackendTests {
     func tailrecNullableExtensionSafeCallsPreserveNull() throws {
         try assertJVM("""
         tailrec fun Int?.f(n:Int):Int?=if(n==0)this else this?.f(n-1); fun main(){println(7.f(100000));val x:Int?=null;println(x.f(1))}
-        """, "7\nnull\n", mode: .jvmJar)
+        """, "7\nnull\n", mode: .jvmClass)
     }
 }
 #endif

@@ -727,7 +727,7 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         resolutionContext: AnnotationTargetResolutionContext
     ) {
-        if let plan = jvmRecordValidationPlanWithLean(
+        let plan = requireLeanResult(jvmRecordValidationPlanWithLean(
             decl,
             ownerSymbol: ownerSymbol,
             file: file,
@@ -737,75 +737,62 @@ extension DataFlowSemaPhase {
             diagnostics: diagnostics,
             interner: interner,
             resolutionContext: resolutionContext
-        ) {
-            guard case let .classDecl(record) = decl else {
-                for event in plan where event.kind == 3 {
-                    diagnostics.error(
-                        "KSWIFTK-SEMA-JVM-RECORD",
-                        "@JvmRecord requires a data or full value class.",
-                        range: decl.range
-                    )
-                }
-                return
-            }
-            let superEntries = record.superTypeEntries
-            let propertyRanges = record.memberProperties.compactMap { propertyID -> SourceRange? in
-                guard case let .propertyDecl(property) = ast.arena.decl(propertyID),
-                      !property.isSynthesizedPrimaryConstructorProperty else { return nil }
-                return property.range
-            }
-            for event in plan {
-                let message: String
-                let range: SourceRange
-                switch event.kind {
-                case 0:
-                    message = "@JvmRecord requires JVM target 16 or later."
-                    range = record.range
-                case 1:
-                    message = "@JvmRecord cannot be used on a local class."
-                    range = record.range
-                case 2:
-                    message = "@JvmRecord requires a final, non-inner class."
-                    range = record.range
-                case 3:
-                    message = "@JvmRecord requires a data or full value class."
-                    range = record.range
-                case 4:
-                    message = "@JvmRecord requires at least one primary constructor parameter."
-                    range = record.range
-                case 5:
-                    message = "@JvmRecord constructor properties must be val."
-                    range = record.range
-                case 6:
-                    message = "Only the last @JvmRecord constructor parameter may be vararg."
-                    range = record.range
-                case 7:
-                    message = "@JvmRecord cannot delegate an interface."
-                    range = event.target < superEntries.count ? (superEntries[event.target].range ?? record.range) : record.range
-                case 8:
-                    message = "@JvmRecord cannot extend a class."
-                    range = event.target < superEntries.count ? (superEntries[event.target].range ?? record.range) : record.range
-                case 9:
-                    message = "@JvmRecord cannot declare additional instance fields."
-                    range = event.target < propertyRanges.count ? propertyRanges[event.target] : record.range
-                default:
-                    continue
-                }
-                diagnostics.error("KSWIFTK-SEMA-JVM-RECORD", message, range: range)
+        ))
+        guard case let .classDecl(record) = decl else {
+            for event in plan where event.kind == 3 {
+                diagnostics.error(
+                    "KSWIFTK-SEMA-JVM-RECORD",
+                    "@JvmRecord requires a data or full value class.",
+                    range: decl.range
+                )
             }
             return
         }
-        validateJvmRecordDeclarationLegacy(
-            decl,
-            ownerSymbol: ownerSymbol,
-            file: file,
-            ast: ast,
-            symbols: symbols,
-            bindings: bindings,
-            diagnostics: diagnostics,
-            interner: interner,
-            resolutionContext: resolutionContext
-        )
+        let superEntries = record.superTypeEntries
+        let propertyRanges = record.memberProperties.compactMap { propertyID -> SourceRange? in
+            guard case let .propertyDecl(property) = ast.arena.decl(propertyID),
+                  !property.isSynthesizedPrimaryConstructorProperty else { return nil }
+            return property.range
+        }
+        for event in plan {
+            let message: String
+            let range: SourceRange
+            switch event.kind {
+            case 0:
+                message = "@JvmRecord requires JVM target 16 or later."
+                range = record.range
+            case 1:
+                message = "@JvmRecord cannot be used on a local class."
+                range = record.range
+            case 2:
+                message = "@JvmRecord requires a final, non-inner class."
+                range = record.range
+            case 3:
+                message = "@JvmRecord requires a data or full value class."
+                range = record.range
+            case 4:
+                message = "@JvmRecord requires at least one primary constructor parameter."
+                range = record.range
+            case 5:
+                message = "@JvmRecord constructor properties must be val."
+                range = record.range
+            case 6:
+                message = "Only the last @JvmRecord constructor parameter may be vararg."
+                range = record.range
+            case 7:
+                message = "@JvmRecord cannot delegate an interface."
+                range = event.target < superEntries.count ? (superEntries[event.target].range ?? record.range) : record.range
+            case 8:
+                message = "@JvmRecord cannot extend a class."
+                range = event.target < superEntries.count ? (superEntries[event.target].range ?? record.range) : record.range
+            case 9:
+                message = "@JvmRecord cannot declare additional instance fields."
+                range = event.target < propertyRanges.count ? propertyRanges[event.target] : record.range
+            default:
+                continue
+            }
+            diagnostics.error("KSWIFTK-SEMA-JVM-RECORD", message, range: range)
+        }
     }
 
     private func jvmRecordValidationPlanWithLean(
@@ -884,85 +871,6 @@ extension DataFlowSemaPhase {
             }
         }
         return plan
-    }
-
-    private func validateJvmRecordDeclarationLegacy(
-        _ decl: Decl,
-        ownerSymbol: SemanticSymbol?,
-        file: ASTFile,
-        ast: ASTModule,
-        symbols: SymbolTable,
-        bindings: BindingTable,
-        diagnostics: DiagnosticEngine,
-        interner: StringInterner,
-        resolutionContext: AnnotationTargetResolutionContext
-    ) {
-        guard case let .classDecl(record) = decl else {
-            diagnostics.error("KSWIFTK-SEMA-JVM-RECORD", "@JvmRecord requires a data or full value class.", range: decl.range)
-            return
-        }
-        func reject(_ message: String, at range: SourceRange) {
-            diagnostics.error("KSWIFTK-SEMA-JVM-RECORD", message, range: range)
-        }
-        if let target = resolutionContext.jvmTarget, !target.supportsJvmRecords {
-            reject("@JvmRecord requires JVM target 16 or later.", at: record.range)
-            return
-        }
-        if ownerSymbol?.flags.contains(.synthetic) == true {
-            reject("@JvmRecord cannot be used on a local class.", at: record.range)
-            return
-        }
-        if record.isInner || record.modifiers.contains(.open) || record.modifiers.contains(.abstract)
-            || record.modifiers.contains(.sealed) || record.modifiers.contains(.enumModifier) {
-            reject("@JvmRecord requires a final, non-inner class.", at: record.range)
-            return
-        }
-        let isFullValue = isFullValueClassDeclaration(record, imports: file.imports, enabled: true, interner: interner)
-        guard record.modifiers.contains(.data) || isFullValue else {
-            reject("@JvmRecord requires a data or full value class.", at: record.range)
-            return
-        }
-        if record.primaryConstructorParams.isEmpty {
-            reject("@JvmRecord requires at least one primary constructor parameter.", at: record.range)
-        }
-        for (index, parameter) in record.primaryConstructorParams.enumerated() {
-            if parameter.isMutableProperty {
-                reject("@JvmRecord constructor properties must be val.", at: record.range)
-            }
-            if parameter.isVararg && index != record.primaryConstructorParams.count - 1 {
-                reject("Only the last @JvmRecord constructor parameter may be vararg.", at: record.range)
-            }
-        }
-        for entry in record.superTypeEntries {
-            if entry.delegateExpression != nil {
-                reject("@JvmRecord cannot delegate an interface.", at: entry.range ?? record.range)
-                continue
-            }
-            if entry.hasConstructorCallSyntax {
-                reject("@JvmRecord cannot extend a class.", at: entry.range ?? record.range)
-                continue
-            }
-            if let type = resolveTypeRef(
-                entry.typeRef, ast: ast, symbols: symbols, types: resolutionContext.types,
-                interner: interner, sourceManager: resolutionContext.sourceManager,
-                relativeOwnerFQName: resolutionContext.enclosingFQName,
-                currentPackageFQName: file.packageFQName, imports: file.imports
-            ), case let .classType(classType) = resolutionContext.types.kind(of: type),
-               let superSymbol = symbols.symbol(classType.classSymbol),
-               superSymbol.kind == .class || superSymbol.kind == .enumClass || superSymbol.kind == .object {
-                reject("@JvmRecord cannot extend a class.", at: entry.range ?? record.range)
-            }
-        }
-        for propertyID in record.memberProperties {
-            guard case let .propertyDecl(property) = ast.arena.decl(propertyID),
-                  !property.isSynthesizedPrimaryConstructorProperty else { continue }
-            if property.delegateExpression != nil || propertyAllowsFieldTarget(
-                property, symbol: bindings.declSymbols[propertyID], symbols: symbols,
-                validator: resolutionContext.propertyValidator, bindings: bindings, diagnostics: diagnostics
-            ) {
-                reject("@JvmRecord cannot declare additional instance fields.", at: property.range)
-            }
-        }
     }
 
     private func validateValueParamAnnotations(
@@ -1370,7 +1278,7 @@ extension DataFlowSemaPhase {
         // its projection prefix; retaining the prefix range gives its diagnostic
         // the same source location as the original Swift implementation.
 
-        let plan = LeanParser.annotationTypeArgumentPlan(
+        let plan = requireLeanResult(LeanParser.annotationTypeArgumentPlan(
             isTypeAlias: isTypeAlias,
             aliasParameterCount: aliasParameterCount,
             nominalParameterCount: nominalParameterCount,
@@ -1378,22 +1286,7 @@ extension DataFlowSemaPhase {
             arguments: parsedArguments.map {
                 (variance: $0.variance, bodyState: $0.bodyState, isSingleStar: $0.isSingleStar, range: $0.sourceRange)
             }
-        ) ?? {
-            let expectedCount = isTypeAlias ? aliasParameterCount : nominalParameterCount
-            let decisions = parsedArguments.map { argument -> LeanAnnotationTypeArgumentDecision in
-                let action: LeanAnnotationTypeArgumentDecision.Action
-                if argument.isSingleStar { action = .skip }
-                else if argument.bodyState == 2 { action = .resolve }
-                else { action = .invalid }
-                return LeanAnnotationTypeArgumentDecision(action: action, range: argument.sourceRange)
-            }
-            return LeanAnnotationTypeArgumentPlan(
-                expectedCount: expectedCount,
-                hasArityMismatch: arguments.count != expectedCount,
-                lessThanRange: lessThanRange,
-                arguments: decisions
-            )
-        }()
+        ))
 
         if plan.hasArityMismatch {
             diagnostics.error(
@@ -1801,15 +1694,15 @@ extension DataFlowSemaPhase {
         let owner = symbol.flatMap { symbols.parentSymbol(for: $0) }
         let ownerKind = owner.flatMap { symbols.symbol($0)?.kind }
         let input = PropertyFieldTargetInput(
-            isExtension: propertyDecl.receiverType != nil ? 1 : 0,
-            isDelegated: propertyDecl.delegateExpression != nil ? 1 : 0,
-            hasAbstractModifier: propertyDecl.modifiers.contains(.abstract) ? 1 : 0,
-            hasAbstractSymbol: property?.flags.contains(.abstractType) == true ? 1 : 0,
-            isInterfaceMember: ownerKind == .interface ? 1 : 0,
-            hasExplicitBackingField: propertyDecl.explicitBackingField != nil ? 1 : 0,
-            isMutable: propertyDecl.isVar ? 1 : 0,
-            getterHasBody: validator.accessorHasBody(propertyDecl.getter) ? 1 : 0,
-            setterHasBody: validator.accessorHasBody(propertyDecl.setter) ? 1 : 0
+            isExtension: propertyDecl.receiverType != nil,
+            isDelegated: propertyDecl.delegateExpression != nil,
+            hasAbstractModifier: propertyDecl.modifiers.contains(.abstract),
+            hasAbstractSymbol: property?.flags.contains(.abstractType) == true,
+            isInterfaceMember: ownerKind == .interface,
+            hasExplicitBackingField: propertyDecl.explicitBackingField != nil,
+            isMutable: propertyDecl.isVar,
+            getterHasBody: validator.accessorHasBody(propertyDecl.getter),
+            setterHasBody: validator.accessorHasBody(propertyDecl.setter)
         )
         switch LeanParser.propertyFieldTargetPlan(input, diagnostics: diagnostics, at: propertyDecl.range) {
         case .reject, nil:

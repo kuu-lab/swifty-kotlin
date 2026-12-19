@@ -82,7 +82,7 @@ extension JVMBackendTests {
             first
             inserted
             """ + "\n"
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmJar, classpath: [library.path], useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
 
             let referenceCompile = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)
             try #require(referenceCompile.exitCode == 0, "\(referenceCompile.stderr)")
@@ -107,7 +107,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "2\nnull\nfirst\n",
-            mode: .jvmJar,
+            mode: .jvmClass,
             classpath: [library.path],
             useJarLauncher: false
         )
@@ -125,7 +125,7 @@ extension JVMBackendTests {
             code: "KSWIFTK-SEMA-0024",
             severity: .error,
             forbidICE: true,
-            mode: .jvmJar
+            mode: .jvmClass
         )
     }
 }

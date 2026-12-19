@@ -10,12 +10,13 @@ extension JVMBackendTests {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("iterableElementAndSingleAccessors.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("iterableElementAndSingleAccessors.out"), encoding: .utf8)
-        try runRuntimeParity(source, expected: expected, mode: .jvmJar)
+        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
         
     }
 
     @Test
     func collectionElementAccessPreservesEmptyAndIteratorContracts() throws {
+        let mode: EmitMode = .jvmClass
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures")
         let source = try String(contentsOf: fixtures.appendingPathComponent("JVMOwnStdlib/collectionElementAccessContracts.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("JVMOwnStdlib/collectionElementAccessContracts.out"), encoding: .utf8)
@@ -23,9 +24,9 @@ extension JVMBackendTests {
         try withWorkspace { root in
             let oracle = fixtures.appendingPathComponent("JVMOwnStdlibInterop/ElementAccessOracle.java")
             _ = try jvmTool("javac", ["-d", root.path, oracle.path], root: root)
-            let compiled = try compile(source, root: root, mode: .jvmJar, classpath: [library.path, root.path])
+            let compiled = try compile(source, root: root, mode: .jvmClass, classpath: [library.path, root.path])
             try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-            let artifact = root.appendingPathComponent("hello.jar")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             _ = try jvmTool("kotlinc", ["hello.kt", "-classpath", root.path, "-d", "reference.jar"], root: root)
             let reference = root.appendingPathComponent("reference.jar")
             for classpath in [artifact.path + ":" + library.path,
@@ -44,7 +45,7 @@ extension JVMBackendTests {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try diffCaseSource("arch010_hash_collections.kt")
         let expected = try String(contentsOf: fixtures.appendingPathComponent("hashCollectionElementAccessOriginal.out"), encoding: .utf8)
-        try runRuntimeParity(source, expected: expected, mode: .jvmJar)
+        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
         
     }
 }

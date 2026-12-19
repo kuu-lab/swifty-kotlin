@@ -5,60 +5,64 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test
-    func testJavaObjectsCoreHelpersAcrossSourceAndFreshArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
+    @Test(arguments: [false, true])
+    func testJavaObjectsCoreHelpersAcrossSourceAndFreshArtifact(useArtifact: Bool) throws {
+        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = try diffCaseSource("java_util_objects_basic.kt", file: #filePath)
         let expected = "true\nfalse\ntrue\nfalse\ntrue\n994\n1\n31\n51\n1\nnull\nfallback\n1\nvalue:2\n1\nrequireNonNull:null\nmissing\ntrue\nfalse\nfalse\ntrue\n0\n1\n20\n"
         try withTemporaryFile(contents: source) { path in
-            try assertKotlinExecutableOutput(
-                inputPath: path,
-                moduleName: "JavaObjectsCoreHelpers",
-                expected: expected,
-                expectEmptyStderr: true,
-                optLevel: OptimizationLevel.O0,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false,
-                requireNoDiagnosticErrors: true
-            )
+            for level in [OptimizationLevel.O0, .O2] {
+                try assertKotlinExecutableOutput(
+                    inputPath: path,
+                    moduleName: "JavaObjectsCoreHelpers",
+                    expected: expected,
+                    expectEmptyStderr: true,
+                    optLevel: level,
+                    stdlibLibraryPath: artifactPath,
+                    allowDefaultStdlibLibrary: false,
+                    requireNoDiagnosticErrors: true
+                )
+            }
         }
     }
 
-    @Test
-    func testJavaObjectsDeepEqualsAcrossSourceAndFreshArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
+    @Test(arguments: [false, true])
+    func testJavaObjectsDeepEqualsAcrossSourceAndFreshArtifact(useArtifact: Bool) throws {
+        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = try diffCaseSource("java_util_objects_deep_equals.kt", file: #filePath)
         let expected = "true\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nequals\nnested: equals\n"
         try withTemporaryFile(contents: source) { path in
-            let output = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: output) }
-            let context = try runCodegenPipeline(
-                inputPath: path,
-                moduleName: "JavaObjectsDeepEquals",
-                outputPath: output,
-                optLevel: OptimizationLevel.O0,
-                allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try assertNoDiagnosticErrors(context)
-            let sema = try #require(context.sema)
-            let method = try #require(context.symbol("java.util.Objects.deepEquals"))
-            let signature = try #require(sema.symbols.functionSignature(for: method))
-            #expect(signature.parameterTypes == [sema.types.nullableAnyType, sema.types.nullableAnyType])
-            #expect(signature.returnType == sema.types.booleanType)
-            #expect(signature.typeParameterSymbols.isEmpty)
-            try LinkPhase().run(context)
-            let result = try CommandRunner.run(executable: output, arguments: [])
-            #expect(result.exitCode == 0, "\(true) \(OptimizationLevel.O0): \(result.stderr)")
-            #expect(result.stderr.isEmpty)
-            #expect(result.stdout == expected, "\(true) \(OptimizationLevel.O0): \(result.stdout)")
+            for level in [OptimizationLevel.O0, .O2] {
+                let output = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(UUID().uuidString).path
+                defer { try? FileManager.default.removeItem(atPath: output) }
+                let context = try runCodegenPipeline(
+                    inputPath: path,
+                    moduleName: "JavaObjectsDeepEquals",
+                    outputPath: output,
+                    optLevel: level,
+                    allowDefaultStdlibLibrary: false,
+                    stdlibLibraryPath: artifactPath
+                )
+                try assertNoDiagnosticErrors(context)
+                let sema = try #require(context.sema)
+                let method = try #require(context.symbol("java.util.Objects.deepEquals"))
+                let signature = try #require(sema.symbols.functionSignature(for: method))
+                #expect(signature.parameterTypes == [sema.types.nullableAnyType, sema.types.nullableAnyType])
+                #expect(signature.returnType == sema.types.booleanType)
+                #expect(signature.typeParameterSymbols.isEmpty)
+                try LinkPhase().run(context)
+                let result = try CommandRunner.run(executable: output, arguments: [])
+                #expect(result.exitCode == 0, "\(useArtifact) \(level): \(result.stderr)")
+                #expect(result.stderr.isEmpty)
+                #expect(result.stdout == expected, "\(useArtifact) \(level): \(result.stdout)")
+            }
         }
     }
 
-    @Test
-    func testJavaObjectsDeepEqualsRejectsInvalidCalls() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
+    @Test(arguments: [false, true])
+    func testJavaObjectsDeepEqualsRejectsInvalidCalls(useArtifact: Bool) throws {
+        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let invalidCalls = """
         import java.util.Objects
         fun typeArgs() { Objects.deepEquals<Int>(null, null) }
@@ -71,7 +75,7 @@ extension StdlibArtifactRegressionTests {
             try withTemporaryFile(contents: missingImport) { unimportedPath in
                 let context = makeCompilationContext(
                     inputs: [importedPath, unimportedPath],
-                    includeStdlib: false,
+                    includeStdlib: !useArtifact,
                     stdlibLibraryPath: artifactPath,
                     allowDefaultStdlibLibrary: false
                 )

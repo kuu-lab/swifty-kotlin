@@ -7,6 +7,7 @@ import Testing
 extension JVMBackendTests {
     @Test
     func resolvesDefaultJDKModuleClassesAndRunsJavaConsumer() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let source = """
             import java.math.BigInteger
@@ -28,8 +29,8 @@ extension JVMBackendTests {
             }
             """
             let expected = "124\nQUI=\n2024-02-29\n2024-02-29\n42\n"
-            let artifact = root.appendingPathComponent("hello.jar")
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmJar)
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass)
 
             let consumerSource = root.appendingPathComponent("JdkConsumer.java")
             let consumerClasses = root.appendingPathComponent("consumer", isDirectory: true)

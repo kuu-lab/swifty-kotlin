@@ -17,7 +17,7 @@ extension JVMBackendTests {
         let source = try String(contentsOf: fixture, encoding: .utf8)
         try assertJVM(source,
                       "chars-before=0,0,0,0,0\nchars-first=66.0\nchars-after=2,1,1,1,1\npoints-before=0\npoints-sum=128578.0\npoints-after=3\n",
-                      mode: .jvmJar)
+                      mode: .jvmClass)
     }
 
     @Test
@@ -27,7 +27,7 @@ extension JVMBackendTests {
             println("A".chars().boxed().mapToLong { it.toLong() }.findFirst().getAsLong())
             println("A".chars().boxed().mapToDouble { it.toDouble() }.findFirst().getAsDouble())
         }
-        """, "65\n65.0\n", mode: .jvmJar)
+        """, "65\n65.0\n", mode: .jvmClass)
     }
 
     @Test
@@ -44,7 +44,7 @@ extension JVMBackendTests {
             println(longValues.mapToLong { it.toLong() }.findFirst().getAsLong())
             println(doubleValues.mapToDouble { it.toDouble() }.findFirst().getAsDouble())
         }
-        """, "7\n7.0\n", mode: .jvmJar)
+        """, "7\n7.0\n", mode: .jvmClass)
     }
 
     @Test
@@ -73,7 +73,7 @@ extension JVMBackendTests {
             println(OptionalDouble.of(2.5).orElse(0.0))
             println(LongStream.range(1L, 4L).findFirst().getAsLong())
         }
-        """, "value\nvalue\nnullable\n1\n64\n32767\n16384\n-2147483648\n42\nfalse\nempty\n42\n43\n2.5\n1\n", mode: .jvmJar)
+        """, "value\nvalue\nnullable\n1\n64\n32767\n16384\n-2147483648\n42\nfalse\nempty\n42\n43\n2.5\n1\n", mode: .jvmClass)
     }
 
     @Test
@@ -84,7 +84,7 @@ extension JVMBackendTests {
         fun main() { Optional.of<String?>(null) }
         """,
             expectedDiagnostics: [.error("KSWIFTK-SEMA-0473", containing: "Argument type mismatch.")],
-            mode: .jvmJar
+            mode: .jvmClass
         )
     }
 
@@ -96,7 +96,7 @@ extension JVMBackendTests {
         fun main() { Optional.of<Byte>(128) }
         """,
             expectedDiagnostics: [.error("KSWIFTK-TYPE-0001", containing: "Int <: Byte")],
-            mode: .jvmJar
+            mode: .jvmClass
         )
     }
 
@@ -108,7 +108,7 @@ extension JVMBackendTests {
         fun main() { println(Optional.of(42).orElse("fallback")) }
         """,
             expectedDiagnostics: [.error("KSWIFTK-TYPE-0001", containing: "String <: Int")],
-            mode: .jvmJar
+            mode: .jvmClass
         )
     }
 
@@ -123,7 +123,7 @@ extension JVMBackendTests {
             code: "KSWIFTK-SEMA-VAR-OUT",
             severity: .error,
             forbidICE: true,
-            mode: .jvmJar
+            mode: .jvmClass
         )
     }
 
@@ -136,7 +136,7 @@ extension JVMBackendTests {
         fun main() {
             println("ok")
         }
-        """, "ok\n", mode: .jvmJar)
+        """, "ok\n", mode: .jvmClass)
     }
 
     @Test
@@ -157,7 +157,7 @@ extension JVMBackendTests {
         }
         """#,
             expected: "4\n3\n128643\n128512\n128512\n3\n1\n",
-            mode: .jvmJar
+            mode: .jvmClass
         )
     }
 
@@ -190,7 +190,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "12\n2\n[1, 2, 3]\n3\n6\n1\n1\n1\n1.0\n",
-            mode: .jvmJar,
+            mode: .jvmClass,
             useJarLauncher: false
         )
     }

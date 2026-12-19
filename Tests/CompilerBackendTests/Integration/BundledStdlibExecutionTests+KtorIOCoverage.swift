@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testKtorPosixIODispatcherUsesBundledIO() throws {
+    @Test(arguments: [false, true])
+    func testKtorPosixIODispatcherUsesBundledIO(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlinSources(
             [
                 """
@@ -33,7 +33,7 @@ extension BundledStdlibExecutionTests {
             ],
             expectedOutput: "true\ntrue\ntrue\n",
             moduleName: "KtorPOSIXIODispatcher",
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
     }
 
@@ -46,8 +46,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func testKtorOwnedSourceDiscard() throws {
+    @Test(arguments: [false, true])
+    func testKtorOwnedSourceDiscard(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(
             """
             import kotlinx.io.*
@@ -71,7 +71,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "0\n2\nc\n2\n0\n",
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
     }
 

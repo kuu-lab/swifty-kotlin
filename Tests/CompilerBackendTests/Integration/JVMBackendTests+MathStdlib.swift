@@ -31,7 +31,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "3\n7\n-9223372036854775807\n7\n1.25\n2.5\ntrue\ntrue\n-Infinity\nInfinity\ntrue\nInfinity\n",
-            mode: .jvmJar,
+            mode: .jvmClass,
             classpath: [library.path],
             useJarLauncher: false
         )
@@ -115,7 +115,7 @@ extension JVMBackendTests {
         true
 
         """,
-            mode: .jvmJar,
+            mode: .jvmClass,
             classpath: [library.path],
             useJarLauncher: false
         )

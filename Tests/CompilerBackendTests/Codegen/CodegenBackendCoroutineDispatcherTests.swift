@@ -51,11 +51,8 @@ struct CodegenBackendCoroutineDispatcherTests {
         """, allowDefaultStdlibLibrary: true)
     }
 
-    @Test(arguments: [(false, false), (false, true), (true, true)])
-    func nestedWithContextPreservesCapturedResults(
-        optimized: Bool,
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test(arguments: [false, true])
+    func nestedWithContextPreservesCapturedResults(optimized: Bool) throws {
         try assertKotlinOutput("""
         import kotlinx.coroutines.*
         fun main() {
@@ -79,7 +76,7 @@ struct CodegenBackendCoroutineDispatcherTests {
         captured:42
         resumed
 
-        """, optLevel: optimized ? .O2 : .O0, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, optLevel: optimized ? .O2 : .O0, allowDefaultStdlibLibrary: true)
     }
 
     @Test

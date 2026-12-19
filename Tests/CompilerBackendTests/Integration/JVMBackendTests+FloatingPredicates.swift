@@ -9,7 +9,7 @@ extension JVMBackendTests {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("floatingPredicateBoundaries.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("floatingPredicateBoundaries.out"), encoding: .utf8)
-        try runRuntimeParity(source, expected: expected, mode: .jvmJar)
+        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
         
     }
 
@@ -22,7 +22,7 @@ extension JVMBackendTests {
             println(doubleValue(Double.NEGATIVE_INFINITY))
             println(floatValue(Float.MIN_VALUE))
         }
-        """, expected: "true\ntrue\n", mode: .jvmJar)
+        """, expected: "true\ntrue\n", mode: .jvmClass)
         
     }
 
@@ -39,7 +39,7 @@ extension JVMBackendTests {
             val value: Double? = Double.POSITIVE_INFINITY
             println(value?.isInfinite())
         }
-        """, expected: "false\nfalse\ntrue\nfalse\n", mode: .jvmJar)
+        """, expected: "false\nfalse\ntrue\nfalse\n", mode: .jvmClass)
         
     }
 }

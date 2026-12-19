@@ -29,12 +29,13 @@ extension JVMBackendTests {
                 println(observed)
                 println(Counter.calls)
             }
-            """, expected: "10\nhi world\nhi sushi\n5\n1\n1\n", mode: .jvmJar, root: root)
+            """, expected: "10\nhi world\nhi sushi\n5\n1\n1\n", mode: .jvmClass, root: root)
         }
     }
 
     @Test
     func jvmStaticBridgeClassfilePolicyIsVisibleInJVMOutput() throws {
+        let mode: EmitMode = .jvmClass
         func flags(in output: String, methodToken: String) -> UInt32? {
             guard let methodRange = output.range(of: methodToken),
                   let flagsRange = output[methodRange.upperBound...].range(of: "flags: (0x"),
@@ -62,9 +63,9 @@ extension JVMBackendTests {
                 println(Holder.hidden())
                 println(InterfaceHolder.interfaceAnswer())
             }
-            """, expected: "unit\n9\n7\n", mode: .jvmJar, root: root)
+            """, expected: "unit\n9\n7\n", mode: .jvmClass, root: root)
 
-            let classpath = root.appendingPathComponent("hello.jar").path
+            let classpath = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let holderDump = try javap(["-v", "-p", "-classpath", classpath, "Holder"])
             #expect(holderDump.exitCode == 0, "\(holderDump.stderr)")
             #expect(flags(in: holderDump.stdout, methodToken: " void unitTrace();") == 0x0019)

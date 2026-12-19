@@ -5,25 +5,6 @@ import Testing
 
 @Suite
 struct LambdaClosureCapturePrefixTests {
-    @Test
-    func capturePrefixRequiresValueParametersAndMatchingCallArity() throws {
-        let expressionID: Int64 = 42
-        let threshold = Int32(-1_500_000 - expressionID * 256)
-        let capture = threshold - 1
-        let value = Int32(-1_000_000 - expressionID * 256)
-
-        let counts = try #require(LeanParser.closureLambdaCapturePrefixCounts([
-            .init(lambdaExprID: expressionID, parameterSymbols: [capture, value, capture - 1], callSiteArities: [3]),
-            .init(lambdaExprID: expressionID, parameterSymbols: [capture], callSiteArities: [1]),
-            .init(lambdaExprID: expressionID, parameterSymbols: [capture, value], callSiteArities: [1]),
-            .init(lambdaExprID: expressionID, parameterSymbols: [value, capture], callSiteArities: [2]),
-            .init(lambdaExprID: expressionID, parameterSymbols: [threshold, value], callSiteArities: [2]),
-            .init(lambdaExprID: expressionID, parameterSymbols: [capture, capture - 1, value], callSiteArities: [2, 3]),
-            .init(lambdaExprID: -1, parameterSymbols: [-1_499_745, -1_000_256], callSiteArities: [2]),
-        ]))
-
-        #expect(counts == [1, 0, 0, 0, 0, 2, 1])
-    }
 
     @Test(arguments: [true, false])
     func callSiteArityIsIndexedBySymbolOrLambdaName(symbolCall: Bool) throws {

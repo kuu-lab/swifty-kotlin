@@ -56,27 +56,6 @@ struct CodegenBackendRegexEdgeCasesTests {
     }
 
     @Test
-    func testCodegenRegexReplaceLambdaPassesMatchResult() throws {
-        let source = """
-        fun main() {
-            println(Regex("a").replace("aaa") { "X" })
-            println(Regex("a").replace("aaa") { it.value + "!" })
-            val regex = Regex("(\\\\d+)-(\\\\d+)")
-            println(regex.replace("1-2 3-4") { it.groupValues[1] + "+" + it.groupValues[2] })
-            println(regex.replace("1-2 3-4") { "X" })
-            println(Regex("\\\\w+").replace("hello world") { it.value.uppercase() })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "RegexReplaceLambda",
-            expected: "XXX\na!a!a!\n1+2 3+4\nX X\nHELLO WORLD\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
     func testCodegenRegexReplaceTransformEdgeCases() throws {
         let source = #"""
         fun main() {

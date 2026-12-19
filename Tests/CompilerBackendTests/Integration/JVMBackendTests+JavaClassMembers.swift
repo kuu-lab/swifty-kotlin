@@ -107,7 +107,7 @@ extension JVMBackendTests {
             }
             """
             let classpath = dependency.path
-            try assertJVMOutputInWorkspace(source, root: root, expected: "1\n0\nstatic-label\n1234567890123\ntrue\ntrue\nhi\n3\ntrue\ntrue\ntrue\n42\n10\n", mode: .jvmJar, classpath: [classpath], runtimeClasspath: [dependency.path], useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "1\n0\nstatic-label\n1234567890123\ntrue\ntrue\nhi\n3\ntrue\ntrue\ntrue\n42\n10\n", mode: .jvmClass, classpath: [classpath], runtimeClasspath: [dependency.path], useJarLauncher: false)
         }
     }
 
@@ -132,12 +132,13 @@ extension JVMBackendTests {
             }
             """
             let classpath = root.appendingPathComponent("deps.jar").path
-            try assertJVMOutputInWorkspace(source, root: root, expected: "typed\n", mode: .jvmJar, classpath: [classpath], useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "typed\n", mode: .jvmClass, classpath: [classpath], useJarLauncher: false)
         }
     }
 
     @Test
     func javaIndirectInterfaceDefaultGetterUsesDirectSuperinterface() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             for (name, source) in [
                 "A": """
@@ -162,10 +163,10 @@ extension JVMBackendTests {
             }
             """
             let classpath = root.appendingPathComponent("deps.jar").path
-            let result = try compile(source, root: root, mode: .jvmJar, classpath: [classpath])
+            let result = try compile(source, root: root, mode: .jvmClass, classpath: [classpath])
             #expect(result.0 == 0, "\(result.1.map(\.message))")
             guard result.0 == 0 else { return }
-            let output = root.appendingPathComponent("hello.jar").path
+            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
 
             let implementation = try jvmTool("javap", ["-p", "-c", "-classpath", output + ":" + classpath, "KotlinB"], root: root).stdout
             #expect(implementation.contains("InterfaceMethod dep/B.getTypeName"))
@@ -179,6 +180,7 @@ extension JVMBackendTests {
 
     @Test
     func javaDefaultGetterWithAbstractSetterDoesNotEmitSetterForwarder() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let javaSource = """
             package dep;
@@ -208,10 +210,10 @@ extension JVMBackendTests {
             }
             """
             let classpath = root.appendingPathComponent("deps.jar").path
-            let result = try compile(source, root: root, mode: .jvmJar, classpath: [classpath])
+            let result = try compile(source, root: root, mode: .jvmClass, classpath: [classpath])
             #expect(result.0 == 0, "\(result.1.map(\.message))")
             guard result.0 == 0 else { return }
-            let output = root.appendingPathComponent("hello.jar").path
+            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
 
             let abstractImplementation = try jvmTool("javap", ["-p", "-c", "-classpath", output + ":" + classpath, "AbsTyped"], root: root).stdout
             #expect(abstractImplementation.contains("InterfaceMethod dep/Typed.getTypeName"))

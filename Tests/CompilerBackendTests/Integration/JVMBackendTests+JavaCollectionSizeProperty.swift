@@ -32,7 +32,7 @@ extension JVMBackendTests {
             println(heap.size)
         }
         """#
-        try assertJVMOutput(source, expected: "2\n1\n1\n1\n", mode: .jvmJar)
+        try assertJVMOutput(source, expected: "2\n1\n1\n1\n", mode: .jvmClass)
     }
 
     @Test
@@ -74,7 +74,7 @@ extension JVMBackendTests {
             }
             """
             let classpath = root.appendingPathComponent("deps.jar").path
-            try assertJVMOutputInWorkspace(source, root: root, expected: "101\n", mode: .jvmJar, classpath: [classpath], useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "101\n", mode: .jvmClass, classpath: [classpath], useJarLauncher: false)
         }
     }
 }
