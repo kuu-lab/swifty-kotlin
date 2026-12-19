@@ -52,6 +52,126 @@ private fun caseIterableToHashSet() {
     println(set.size)
 }
 
+private fun caseArrayAsListSharesStorage() {
+    val empty = emptyArray<String>().asList()
+    check(empty.toString() == "[]")
+    println(empty)
+    val array = arrayOf<String?>("first", null)
+    val view = array.asList()
+    check(view.toString() == "[first, null]")
+    println(view)
+    array[0] = "second"
+    check(view.toString() == "[second, null]")
+    println(view)
+    val mutableView = view as MutableList<String?>
+    mutableView[1] = "third"
+    check(array[1] == "third")
+    println(array[1])
+    var fixedSize = false
+    try {
+        mutableView.add("extra")
+    } catch (_: UnsupportedOperationException) {
+        fixedSize = true
+        println("fixed size")
+    }
+    check(fixedSize)
+}
+
+private fun caseListOfNotNull() {
+    val missing: String? = null
+    val present: String? = "one"
+    val absent = listOfNotNull(missing)
+    check(absent.toString() == "[]")
+    println(absent)
+    val single = listOfNotNull(present)
+    check(single.toString() == "[one]")
+    println(single)
+    val mixed = listOfNotNull(missing, "two", present, missing)
+    check(mixed.toString() == "[two, one]")
+    println(mixed)
+    val values: Array<String?> = arrayOf(null, "one", "one", null)
+    val spread = listOfNotNull(*values)
+    check(spread.toString() == "[one, one]")
+    println(spread)
+    val empty = listOfNotNull<String>()
+    check(empty.toString() == "[]")
+    println(empty)
+}
+
+private fun caseMapEntryToPair() {
+    val values = linkedMapOf("a" to 1, "b" to 2)
+    val expected = arrayOf("(a, 1)", "(b, 2)")
+    var index = 0
+    for (entry in values.entries) {
+        val item = entry.toPair()
+        check(item.toString() == expected[index++])
+        println(item)
+    }
+    check(index == expected.size)
+    val pair: Pair<String, Int> = values.entries.first().toPair()
+    val rendered = pair.first + pair.second
+    check(rendered == "a1")
+    println(rendered)
+    val nullable = mapOf<String?, Int?>(Pair(null, null))
+    val nullablePair = nullable.entries.first().toPair()
+    check(nullablePair.toString() == "(null, null)")
+    println(nullablePair)
+    val mutable = mutableMapOf("x" to 10)
+    val entry = mutable.entries.first()
+    entry.setValue(11)
+    val modified = entry.toPair()
+    check(modified.toString() == "(x, 11)")
+    println(modified)
+}
+
+private fun caseMapToListPreservesOrder() {
+    val empty = emptyMap<String, Int>().toList()
+    check(empty.toString() == "[]")
+    println(empty)
+    val singleton = mapOf<String?, Int?>(Pair(null, null))
+    val singletonPairs = singleton.toList()
+    check(singletonPairs.toString() == "[(null, null)]")
+    println(singletonPairs)
+    val values = linkedMapOf(Pair("second", 2), Pair("first", 1))
+    val pairs = values.toList()
+    values.put("second", 3)
+    check(pairs.toString() == "[(second, 2), (first, 1)]")
+    println(pairs)
+    val updated = values.toList()
+    check(updated.toString() == "[(second, 3), (first, 1)]")
+    println(updated)
+}
+
+private fun caseMutableMapIteratorEntryWriteThrough() {
+    val map: MutableMap<String, Int> = mutableMapOf("key" to 1)
+    val entry = map.iterator().next()
+    val previous = entry.setValue(42)
+    check(previous == 1 && entry.value == 42 && map["key"] == 42)
+    println(previous)
+    println(entry.value)
+    println(map["key"])
+}
+
+private fun caseHashSetFactories() {
+    val empty = hashSetOf<Int>()
+    check(empty.isEmpty())
+    println(empty.isEmpty())
+    val values = hashSetOf(1, 2, 2)
+    check(values.size == 2)
+    println(values.size)
+    check(values is HashSet<*>)
+    println(values is HashSet<*>)
+    check(values is MutableSet<*>)
+    println(values is MutableSet<*>)
+    val inserted = values.add(3)
+    check(inserted && values.size == 3)
+    println(inserted)
+    println(values.size)
+    val ordered = hashSetOf(1, 8)
+    check(ordered.toString() == "[8, 1]")
+    println(ordered)
+}
+
 fun main() {
     println("[grouping_each_count_to]")
     caseGroupingEachCountTo()
@@ -59,4 +179,16 @@ fun main() {
     caseCollectionToBooleanArray()
     println("[iterable_to_hash_set]")
     caseIterableToHashSet()
+    println("[array_as_list_shares_storage]")
+    caseArrayAsListSharesStorage()
+    println("[list_of_not_null]")
+    caseListOfNotNull()
+    println("[map_entry_to_pair]")
+    caseMapEntryToPair()
+    println("[map_to_list_preserves_order]")
+    caseMapToListPreservesOrder()
+    println("[mutable_map_iterator_entry_write_through]")
+    caseMutableMapIteratorEntryWriteThrough()
+    println("[hash_set_factories]")
+    caseHashSetFactories()
 }
