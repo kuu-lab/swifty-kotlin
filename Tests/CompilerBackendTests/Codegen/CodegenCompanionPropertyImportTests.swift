@@ -5,7 +5,7 @@ import Testing
 
 @Suite
 struct CodegenCompanionPropertyImportTests {
-    @Test(arguments: [false, true])
+    @Test
     func directImportsCallSingletonExtensionGetters() throws {
         let optimized = TestOptimization.defaultLevel == .O2
         let source = """

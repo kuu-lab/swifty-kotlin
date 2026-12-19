@@ -4,7 +4,7 @@ import Testing
 
 @Suite
 struct CodegenBackendMutableSetBulkDispatchTests {
-    @Test(arguments: [true, false])
+    @Test
     func iterableAndSequenceAddAllPreserveMutationsAndThrows() throws {
         let optimized = TestOptimization.defaultLevel == .O2
         var root = URL(fileURLWithPath: #filePath)
