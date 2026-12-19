@@ -73,10 +73,10 @@ extension CallLowerer {
         let plan = LeanParser.enumStdlibExpansionPlan(EnumStdlibExpansionInput(
             stdlibKind: enumStdlibKindCode(sema.bindings.stdlibSpecialCallKind(for: exprID)),
             argumentCount: UInt64(args.count),
-            concreteEnumTypeArgument: enumTypeArgument.map { _ in UInt8(1) } ?? 0,
-            hasCompanionTarget: 0,
-            companionValueOfTarget: 0,
-            enumValueOfTarget: 0
+            concreteEnumTypeArgument: enumTypeArgument != nil,
+            hasCompanionTarget: false,
+            companionValueOfTarget: false,
+            enumValueOfTarget: false
         ))
         let runtimeCalleeName: String
         switch plan {
@@ -126,10 +126,10 @@ extension CallLowerer {
         let plan = LeanParser.enumStdlibExpansionPlan(EnumStdlibExpansionInput(
             stdlibKind: enumStdlibKindCode(sema.bindings.stdlibSpecialCallKind(for: exprID)),
             argumentCount: UInt64(args.count),
-            concreteEnumTypeArgument: enumTypeArgument.map { _ in UInt8(1) } ?? 0,
-            hasCompanionTarget: companionTargetSymbol == nil ? 0 : 1,
-            companionValueOfTarget: companionValueOfSymbol == nil ? 0 : 1,
-            enumValueOfTarget: enumValueOfSymbol == nil ? 0 : 1
+            concreteEnumTypeArgument: enumTypeArgument != nil,
+            hasCompanionTarget: companionTargetSymbol != nil,
+            companionValueOfTarget: companionValueOfSymbol != nil,
+            enumValueOfTarget: enumValueOfSymbol != nil
         ))
 
         guard case let .enumValueOf(target) = plan,

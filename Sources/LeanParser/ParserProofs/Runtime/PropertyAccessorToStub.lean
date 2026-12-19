@@ -2,7 +2,7 @@ import ParserProofs.PropertyAccessorToStub
 
 set_option warningAsError true
 
--- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+-- Sections preserve the source modules' local opens.
 
 section
 /-
@@ -57,35 +57,32 @@ namespace ParserProofs.Runtime.PropertyFieldTarget
 open ParserProofs.PropertyFieldTarget
 
 structure Input where
-  isExtension : UInt8
-  isDelegated : UInt8
-  hasAbstractModifier : UInt8
-  hasAbstractSymbol : UInt8
-  isInterfaceMember : UInt8
-  hasExplicitBackingField : UInt8
-  isMutable : UInt8
-  getterHasBody : UInt8
-  setterHasBody : UInt8
+  isExtension : Bool
+  isDelegated : Bool
+  hasAbstractModifier : Bool
+  hasAbstractSymbol : Bool
+  isInterfaceMember : Bool
+  hasExplicitBackingField : Bool
+  isMutable : Bool
+  getterHasBody : Bool
+  setterHasBody : Bool
 
 structure Result where
-  plan : UInt8
+  plan : Plan
 
 -- @describe scalar ParserProofs.Runtime.PropertyFieldTarget.run
 def run (input : Input) : Result :=
-  match plan {
-    isExtension := input.isExtension != 0
-    isDelegated := input.isDelegated != 0
-    hasAbstractModifier := input.hasAbstractModifier != 0
-    hasAbstractSymbol := input.hasAbstractSymbol != 0
-    isInterfaceMember := input.isInterfaceMember != 0
-    hasExplicitBackingField := input.hasExplicitBackingField != 0
-    isMutable := input.isMutable != 0
-    getterHasBody := input.getterHasBody != 0
-    setterHasBody := input.setterHasBody != 0
-  } with
-  | .reject => ⟨0⟩
-  | .allow => ⟨1⟩
-  | .inspectAccessors => ⟨2⟩
+  ⟨plan {
+    isExtension := input.isExtension
+    isDelegated := input.isDelegated
+    hasAbstractModifier := input.hasAbstractModifier
+    hasAbstractSymbol := input.hasAbstractSymbol
+    isInterfaceMember := input.isInterfaceMember
+    hasExplicitBackingField := input.hasExplicitBackingField
+    isMutable := input.isMutable
+    getterHasBody := input.getterHasBody
+    setterHasBody := input.setterHasBody
+  }⟩
 
 end ParserProofs.Runtime.PropertyFieldTarget
 end
@@ -144,22 +141,21 @@ namespace ParserProofs.Runtime.PropertyReferenceInterfaceRegistration
 
 structure Input where
   methodKind : UInt8
-  setterAvailable : UInt8
-  implementationReturnsString : UInt8
-  interfaceSignatureAvailable : UInt8
+  setterAvailable : Bool
+  implementationReturnsString : Bool
+  interfaceSignatureAvailable : Bool
 
 structure Result where
-  tag : UInt8
+  route : ParserProofs.PropertyReferenceInterfaceRegistration.Route
 
 -- @describe scalar ParserProofs.Runtime.PropertyReferenceInterfaceRegistration.run
 def run (input : Input) : Result :=
-  { tag := ParserProofs.PropertyReferenceInterfaceRegistration.routeTag
-      (ParserProofs.PropertyReferenceInterfaceRegistration.select {
-        methodKind := input.methodKind
-        setterAvailable := input.setterAvailable
-        implementationReturnsString := input.implementationReturnsString
-        interfaceSignatureAvailable := input.interfaceSignatureAvailable
-      }) }
+  ⟨ParserProofs.PropertyReferenceInterfaceRegistration.select {
+    methodKind := input.methodKind
+    setterAvailable := if input.setterAvailable then 1 else 0
+    implementationReturnsString := if input.implementationReturnsString then 1 else 0
+    interfaceSignatureAvailable := if input.interfaceSignatureAvailable then 1 else 0
+  }⟩
 
 end ParserProofs.Runtime.PropertyReferenceInterfaceRegistration
 end

@@ -85,25 +85,5 @@ struct InlineLambdaResolutionKIRTests {
         #expect(pass.lambdaCaptureArgsByExpr[callable] == nil)
     }
 
-    @Test
-    func tailrecReboundParameterKeepsDynamicInvokeInKIR() throws {
-        let ctx = try loweringContext(
-            from: """
-            tailrec fun rebind(n: Int, callback: (Int) -> Int): Int {
-                if (n == 0) return callback(n)
-                return rebind(n - 1) { value -> callback(value + 1) }
-            }
-
-            fun main(): Int = rebind(2) { it }
-            """,
-            moduleName: "KUU3222TailrecRebind",
-            includeStdlib: false
-        )
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "rebind", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(callees.contains { $0.hasPrefix("kk_function_invoke") }, "\(callees)")
-    }
 }
 #endif

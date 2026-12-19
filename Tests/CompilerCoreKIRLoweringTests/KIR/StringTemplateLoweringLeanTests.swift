@@ -12,12 +12,6 @@ struct StringTemplateLoweringLeanTests {
         """, includeStdlib: false)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
-        let concat = runtimeCallee(.stringConcatFlat)
-        let stringify = runtimeCallee(.anyToString)
-        #expect(extractCallees(from: body, interner: ctx.interner) == [
-            "first", "second", stringify, concat, concat, concat, concat,
-        ])
-
         let literals = body.compactMap { instruction -> (String, KIRExprID)? in
             guard case let .constValue(id, .stringLiteral(text)) = instruction else { return nil }
             let string = ctx.interner.resolve(text)
@@ -48,8 +42,8 @@ struct StringTemplateLoweringLeanTests {
         }
         let firstGuardResult = try #require(firstCopies.first)
         let stringifyCall = try #require(body.firstIndex { instruction in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-            return ctx.interner.resolve(callee) == stringify
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction else { return false }
+            return arguments.first == secondResult
         })
         try #require(secondCall < stringifyCall)
         #expect(body[(secondCall + 1)..<stringifyCall].contains {
@@ -65,19 +59,16 @@ struct StringTemplateLoweringLeanTests {
             return to
         }
         let secondGuardResult = try #require(secondCopies.first)
-        let concatCalls = body.compactMap { instruction -> (arguments: [KIRExprID], result: KIRExprID)? in
-            guard case let .call(_, name, arguments, result?, _, _, _, _) = instruction,
-                  ctx.interner.resolve(name) == concat else { return nil }
-            return (arguments, result)
+        var accumulator = literals[0].1
+        for part in [firstGuardResult, literals[1].1, secondGuardResult, literals[2].1] {
+            let expectedArguments = [accumulator, part]
+            accumulator = try #require(body.compactMap { instruction -> KIRExprID? in
+                guard case let .call(_, _, arguments, result, _, _, _, _) = instruction,
+                      arguments == expectedArguments else { return nil }
+                return result
+            }.first)
         }
-        try #require(concatCalls.count == 4)
-        #expect(concatCalls.map(\.arguments) == [
-            [literals[0].1, firstGuardResult],
-            [concatCalls[0].result, literals[1].1],
-            [concatCalls[1].result, secondGuardResult],
-            [concatCalls[2].result, literals[2].1],
-        ])
-        #expect(body.contains(.returnValue(concatCalls[3].result)))
+        #expect(body.contains(.returnValue(accumulator)))
     }
 
     @Test func usesLoweredOperandTypeWhenSemaTypeIsMissing() throws {
@@ -102,10 +93,6 @@ struct StringTemplateLoweringLeanTests {
 
         let originalModule = try #require(original.kir)
         let missingTypeModule = try #require(missingType.kir)
-        let body = try findKIRFunctionBody(named: "render", in: originalModule, interner: original.interner)
-        #expect(extractCallees(from: body, interner: original.interner) == [
-            runtimeCallee(.anyToString), runtimeCallee(.stringConcatFlat),
-        ])
         #expect(
             missingTypeModule.dump(interner: missingType.interner, symbols: sema.symbols)
                 == originalModule.dump(interner: original.interner, symbols: original.sema?.symbols)

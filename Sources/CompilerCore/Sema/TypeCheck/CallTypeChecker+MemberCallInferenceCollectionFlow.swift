@@ -123,9 +123,6 @@ extension CallTypeChecker {
             request.sema.types.makeNonNullable(receiverType),
             sema: request.sema
         )
-        let isIterableIndexReceiver = !isSequenceReceiver
-            && !receiverClassifier.isCollectionLikeType(receiverType)
-            && receiverClassifier.isNominalIterableType(receiverType)
         let isRangeReceiver = MemberRuntimeDispatch.rangeReceiverKind(
             receiverExpr: request.receiverID,
             receiverType: receiverType,
@@ -165,9 +162,6 @@ extension CallTypeChecker {
             return true
         }()
         let calleeStr = request.interner.resolve(request.calleeName)
-        if calleeStr == "flatten", !isSequenceReceiver {
-            return nil
-        }
         let isPrimitiveOperatorReducerReference: Bool = {
             guard calleeStr == "reduce",
                   request.explicitTypeArgs.isEmpty,
@@ -240,23 +234,6 @@ extension CallTypeChecker {
                 return nil
             }
         }
-        // KUU-4476: the fast path below only models the bundled
-        // `partition(predicate)` shape — `case "partition"` binds anyType for
-        // any other arity. A user-declared `partition` extension (e.g.
-        // kotlin-result's zero-argument `Iterable<Result<V, E>>.partition()`)
-        // must reach regular overload resolution instead.
-        if calleeStr == "partition",
-           hasUserDefinedCollectionExtensionCandidate(
-               named: request.calleeName,
-               receiverType: receiverType,
-               args: request.args,
-               range: request.range,
-               ctx: request.ctx,
-               locals: locals
-           )
-        {
-            return nil
-        }
         if isSequenceReceiver,
            calleeStr == "flatMapTo" || calleeStr == "flatMapIndexedTo",
            hasUserDefinedCollectionExtensionCandidate(
@@ -288,7 +265,6 @@ extension CallTypeChecker {
         {
             return nil
         }
-        let isIterableIndexFamilyHOF = ["indexOfFirst", "indexOfLast"].contains(calleeStr)
         if request.knownNames.iterableMaxFamilyNames.contains(request.calleeName),
            (isCollectionReceiver || isIterableReceiver),
            !isSequenceReceiver,
@@ -300,17 +276,15 @@ extension CallTypeChecker {
             return nil
         }
         let isIterableFilterFamilyHOF = [
-            "filter", "filterIndexed", "filterIndexedTo", "filterIsInstance", "filterIsInstanceTo",
-            "filterNot", "filterNotNull", "filterNotNullTo", "filterNotTo", "filterTo",
+            "filter", "filterIndexedTo", "filterIsInstance", "filterIsInstanceTo",
+            "filterNot", "filterNotNullTo", "filterNotTo", "filterTo",
         ].contains(calleeStr)
             && (!isMapReceiver || request.knownNames.mapFilterFamilyHOFNames.contains(request.calleeName))
         let isCollectionHOF = (isActiveCollectionHOFName || isIterableFilterFamilyHOF)
             && (isCollectionReceiver
                 || isSequenceReceiver
-                || (isIterableIndexFamilyHOF && isIterableIndexReceiver)
                 || (isIterableFilterFamilyHOF && isIterableReceiver)
                 || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference)
-                || (calleeStr == "none" && isIterableReceiver)
                 || (calleeStr == "asSequence" && isIterableReceiver)
                 || ((calleeStr == "runningReduce" || calleeStr == "runningReduceIndexed") && isIterableReceiver))
             && !(isArrayReceiver && calleeStr == "map")
@@ -354,10 +328,8 @@ extension CallTypeChecker {
             isSequenceReceiver: isSequenceReceiver,
             isSetReceiver: isSetReceiver,
             isEnumEntriesReceiver: isEnumEntriesReceiver,
-            isIterableIndexReceiver: isIterableIndexReceiver,
             isRangeReceiver: isRangeReceiver,
             calleeStr: calleeStr,
-            isIterableIndexFamilyHOF: isIterableIndexFamilyHOF,
             isIterableFilterFamilyHOF: isIterableFilterFamilyHOF,
             isCollectionHOF: isCollectionHOF,
             isSourceBackedGenericOnEach: isSourceBackedGenericOnEach,
@@ -385,8 +357,6 @@ extension CallTypeChecker {
         if let inferredType = flow.inferToCollectionSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferFilterIsInstanceToSpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
-        if let inferredType = flow.inferFilterNotNullSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferFilterNotNullToSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }

@@ -256,12 +256,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
               ((allowCollectionReceiver && isCollectionReceiver)
                 || (allowNominalIterableReceiver
                     ? (isIterableReceiver || !isCollectionReceiver)
-                    : (isCollectionReceiver || (isIterableReceiver && (calleeStr == "none"
-                    || calleeStr == "drop"
+                    : (isCollectionReceiver || (isIterableReceiver && (calleeStr == "drop"
                     || calleeStr == "dropWhile"
                     || calleeStr == "runningReduce"
                     || calleeStr == "runningReduceIndexed"
-                    || calleeStr == "groupBy"
                     || calleeStr == "groupByTo"
                     || calleeStr == "associate"
                     || calleeStr == "associateBy"
@@ -270,8 +268,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     || calleeStr == "associateByTo"
                     || calleeStr == "associateWithTo"
                     || calleeStr == "find"
-                    || isIterableFilterFamilyHOF))
-                    || (isIterableIndexReceiver && isIterableIndexFamilyHOF)))
+                    || isIterableFilterFamilyHOF))))
                 || (allowConcreteForEachReceiver
                     && ((isListReceiver && !isEnumEntriesReceiver) || isSetReceiver)))
         else {
@@ -1304,39 +1301,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     )
             }
 
-            var bestCandidate: SymbolID?
-            var bestScore = Int.min
-            for candidate in candidates {
-                var score = 0
-                if calleeName == interner.intern("flatten"),
-                   let actualElementClassType = resolveClassTypeSymbol(
-                       collectionElementType,
-                       sema: sema
-                   )?.0,
-                   let signatureReceiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
-                   let candidateElementClassType = resolveClassTypeSymbol(
-                       getCollectionElementType(signatureReceiver, sema: sema, interner: interner),
-                       sema: sema
-                   )?.0
-                {
-                    let actualElementSymbol = actualElementClassType.classSymbol
-                    let candidateElementSymbol = candidateElementClassType.classSymbol
-                    if candidateElementSymbol == actualElementSymbol {
-                        score = 2
-                    } else if sema.types.isNominalSubtypeSymbol(
-                        actualElementSymbol,
-                        of: candidateElementSymbol
-                    ) {
-                        score = 1
-                    }
-                }
-                if score > bestScore {
-                    bestCandidate = candidate
-                    bestScore = score
-                }
-            }
-            if let bestCandidate {
-                chosenCallee = bestCandidate
+            if let candidate = candidates.first {
+                chosenCallee = candidate
                 break
             }
         }

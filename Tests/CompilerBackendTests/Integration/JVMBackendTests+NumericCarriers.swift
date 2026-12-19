@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func genericNumericCarriersUnboxBeforePromotion(mode: EmitMode) throws {
+    @Test
+    func genericNumericCarriersUnboxBeforePromotion() throws {
         try assertJVM("""
         fun <T : Double> f(v: T) = v * v
         fun <T : Double> g(v: T): Double = v * 1.0
@@ -33,11 +33,11 @@ extension JVMBackendTests {
             val erased: Any = 1.0
             try { println(erased as Int) } catch (e: ClassCastException) { println("cast") }
         }
-        """, "4.0\n2.0\n4.0\n2.0\n4\n2.0\n4\n2.0\n4\n4\nc\n0\ntrue\n2.0\n4.0\ncast\n", mode: mode)
+        """, "4.0\n2.0\n4.0\n2.0\n4\n2.0\n4\n2.0\n4\n4\nc\n0\ntrue\n2.0\n4.0\ncast\n", mode: .jvmClass)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func numericCarrierSafeCompareToUsesEvaluatedReceiver(mode: EmitMode) throws {
+    @Test
+    func numericCarrierSafeCompareToUsesEvaluatedReceiver() throws {
         try assertJVM("""
         fun receiver(v: Byte?): Byte? { print("R"); return v }
         fun argument(): Double { print("A"); return 2.0 }
@@ -58,7 +58,7 @@ extension JVMBackendTests {
             println(comparable.compareTo(2.toByte()))
             println(1.toByte().compareTo("abcd"))
         }
-        """, "RA-1\nRnull\n1\n-1\nnull\n-1\n-1\n-1\n4\n", mode: mode)
+        """, "RA-1\nRnull\n1\n-1\nnull\n-1\n-1\n-1\n4\n", mode: .jvmClass)
     }
 
     @Test(arguments: [

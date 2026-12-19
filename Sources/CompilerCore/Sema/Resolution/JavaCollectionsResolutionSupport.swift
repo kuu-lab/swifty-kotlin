@@ -200,11 +200,11 @@ extension OverloadResolver {
         }
         guard let result = Self.javaCollectionsFlex?.call(JavaCollectionsFlexInput(
             nullability: javaCollectionsNullabilityTag(types.nullability(of: type)),
-            captured: captured ? 1 : 0
+            captured: captured
         )) else {
             preconditionFailure("Lean Java Collections argument policy is unavailable")
         }
-        return result.shouldFlex == 1 ? types.withNullability(.platformType, for: type) : type
+        return result.shouldFlex ? types.withNullability(.platformType, for: type) : type
     }
 
     private func isJavaCollectionsPlatformSignature(

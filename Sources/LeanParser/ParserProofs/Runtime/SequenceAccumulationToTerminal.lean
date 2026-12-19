@@ -2,7 +2,7 @@ import ParserProofs.SequenceAccumulationToTerminal
 
 set_option warningAsError true
 
--- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+-- Sections preserve the source modules' local opens.
 
 section
 namespace ParserProofs.Runtime.SequenceAccumulationRewritePlan
@@ -32,43 +32,38 @@ namespace ParserProofs.Runtime.SequencePipelineRewritePlan
 structure Input where
   symbolOperationCode : UInt8
   calleeOperationCode : UInt8
-  hasSymbol : UInt8
-  sourceBacked : UInt8
-  runtimeBox : UInt8
-  receiverIsArray : UInt8
+  hasSymbol : Bool
+  sourceBacked : Bool
+  runtimeBox : Bool
+  receiverIsArray : Bool
   argumentCount : UInt8
-  lambdaHasCapture : UInt8
-  hasThrownResult : UInt8
+  lambdaHasCapture : Bool
+  hasThrownResult : Bool
 
 structure Result where
-  operationCode : UInt8
-  useRuntimeBridge : UInt8
-  lambdaContext : UInt8
-  forwardThrownResult : UInt8
-
-private def boolOf (tag : UInt8) : Bool := tag != 0
+  operation : Option ParserProofs.SequencePipelineRewrite.Operation
+  useRuntimeBridge : Bool
+  lambdaContext : ParserProofs.SequencePipelineRewrite.LambdaContext
+  forwardThrownResult : Bool
 
 -- @describe scalar ParserProofs.Runtime.SequencePipelineRewritePlan.run
 def run (input : Input) : Result :=
   let decision := ParserProofs.SequencePipelineRewrite.plan {
     symbolOperation := input.symbolOperationCode
     calleeOperation := input.calleeOperationCode
-    hasSymbol := boolOf input.hasSymbol
-    sourceBacked := boolOf input.sourceBacked
-    runtimeBox := boolOf input.runtimeBox
-    receiverIsArray := boolOf input.receiverIsArray
+    hasSymbol := input.hasSymbol
+    sourceBacked := input.sourceBacked
+    runtimeBox := input.runtimeBox
+    receiverIsArray := input.receiverIsArray
     argumentCount := input.argumentCount
-    lambdaHasCapture := boolOf input.lambdaHasCapture
-    hasThrownResult := boolOf input.hasThrownResult
+    lambdaHasCapture := input.lambdaHasCapture
+    hasThrownResult := input.hasThrownResult
   }
   {
-    operationCode := ParserProofs.SequencePipelineRewrite.operationCode decision.operation
-    useRuntimeBridge := if decision.useRuntimeBridge then 1 else 0
-    lambdaContext := match decision.lambdaContext with
-      | .unused => 0
-      | .empty => 1
-      | .captured => 2
-    forwardThrownResult := if decision.forwardThrownResult then 1 else 0
+    operation := decision.operation
+    useRuntimeBridge := decision.useRuntimeBridge
+    lambdaContext := decision.lambdaContext
+    forwardThrownResult := decision.forwardThrownResult
   }
 
 end ParserProofs.Runtime.SequencePipelineRewritePlan
@@ -81,15 +76,18 @@ open ParserProofs.SequenceTerminalRewrite
 
 structure Input where
   operation : UInt8
-  sequenceReceiver : UInt8
-  arrayReceiver : UInt8
-  rangeReceiver : UInt8
-  ulongRangeReceiver : UInt8
-  charRangeReceiver : UInt8
+  sequenceReceiver : Bool
+  arrayReceiver : Bool
+  rangeReceiver : Bool
+  ulongRangeReceiver : Bool
+  charRangeReceiver : Bool
   deriving DecidableEq
 
 structure Result where
-  plan : UInt8
+  action : ParserProofs.SequenceTerminalRewrite.Action
+  trackList : Bool
+  trackRange : Bool
+  trackCharRange : Bool
   deriving DecidableEq
 
 def operationOfCode (code : UInt8) : Operation :=
@@ -99,28 +97,20 @@ def operationOfCode (code : UInt8) : Operation :=
   | 3 => .asReversed
   | _ => .unknown
 
-def actionCode : ParserProofs.SequenceTerminalRewrite.Action → UInt8
-  | .none => 0
-  | .sequenceToList => 1
-  | .arrayToList => 2
-  | .rangeToList => 3
-  | .charRangeToList => 4
-  | .rangeReversed => 5
-
 -- @describe scalar ParserProofs.Runtime.SequenceTerminalRewrite.run
 def run (input : Input) : Result :=
   let result := ParserProofs.SequenceTerminalRewrite.plan (operationOfCode input.operation) {
-    sequenceReceiver := input.sequenceReceiver == 1
-    arrayReceiver := input.arrayReceiver == 1
-    rangeReceiver := input.rangeReceiver == 1
-    ulongRangeReceiver := input.ulongRangeReceiver == 1
-    charRangeReceiver := input.charRangeReceiver == 1
+    sequenceReceiver := input.sequenceReceiver
+    arrayReceiver := input.arrayReceiver
+    rangeReceiver := input.rangeReceiver
+    ulongRangeReceiver := input.ulongRangeReceiver
+    charRangeReceiver := input.charRangeReceiver
   }
   {
-    plan := actionCode result.action |||
-      ((if result.trackList then 8 else 0) : UInt8) |||
-      ((if result.trackRange then 16 else 0) : UInt8) |||
-      ((if result.trackCharRange then 32 else 0) : UInt8)
+    action := result.action
+    trackList := result.trackList
+    trackRange := result.trackRange
+    trackCharRange := result.trackCharRange
   }
 
 end ParserProofs.Runtime.SequenceTerminalRewrite

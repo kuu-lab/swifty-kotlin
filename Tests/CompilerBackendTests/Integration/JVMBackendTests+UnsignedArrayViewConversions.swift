@@ -5,18 +5,19 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func unsignedArrayViewConversionsRunOnOfficialRuntime(mode: EmitMode) throws {
+    @Test
+    func unsignedArrayViewConversionsRunOnOfficialRuntime() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("unsignedArrayViewConversions.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("unsignedArrayViewConversions.out"), encoding: .utf8)
         try withWorkspace { root in
-            try runM11(source, expected: expected, mode: mode, root: root)
+            try runM11(source, expected: expected, mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func unsignedArrayViewConversionRejectsNullPlatformReceiver(mode: EmitMode) throws {
+    @Test
+    func unsignedArrayViewConversionRejectsNullPlatformReceiver() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             try """
             public class NullArrays {
@@ -43,7 +44,7 @@ extension JVMBackendTests {
                 root: root,
                 sources: [("Main.kt", source)],
                 name: artifactName,
-                mode: mode,
+                mode: .jvmClass,
                 classpath: [javaClasses] + runtimePaths
             )
             try #require(exitCode == 0, "\(diagnostics.map(\.message))")

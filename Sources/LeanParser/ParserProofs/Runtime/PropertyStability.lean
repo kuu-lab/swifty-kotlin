@@ -1,11 +1,17 @@
 namespace ParserProofs.Runtime.PropertyStability
 
+inductive Query where
+  | memberSymbol
+  | topLevel
+  | memberDeclaration
+  deriving DecidableEq
+
 structure Input where
-  query : UInt8
+  query : Query
   facts : UInt16
 
 structure Result where
-  stable : UInt8
+  stable : Bool
 
 inductive Fact where
   | mutable | openProperty | abstractProperty | imported | extensionProperty
@@ -58,11 +64,9 @@ theorem stableDeclarationRequiresSource {facts : UInt16}
 
 -- @describe scalar
 def run (input : Input) : Result :=
-  let stable :=
-    if input.query == 0 then memberSymbolEligible input.facts
-    else if input.query == 1 then topLevelEligible input.facts
-    else if input.query == 2 then memberDeclarationStable input.facts
-    else false
-  ⟨stable.toUInt8⟩
+  ⟨match input.query with
+    | .memberSymbol => memberSymbolEligible input.facts
+    | .topLevel => topLevelEligible input.facts
+    | .memberDeclaration => memberDeclarationStable input.facts⟩
 
 end ParserProofs.Runtime.PropertyStability

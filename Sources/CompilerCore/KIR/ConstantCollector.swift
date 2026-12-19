@@ -420,7 +420,13 @@ struct ConstantCollector {
         default: nil
         }
         guard let operation else { return nil }
-        return try? LeanParser.evaluateFixedWidthInteger(width: width, operation: operation, lhs: lhs, rhs: rhs)
+        do {
+            return try LeanParser.evaluateFixedWidthInteger(width: width, operation: operation, lhs: lhs, rhs: rhs)
+        } catch .divisionByZero {
+            return nil
+        } catch {
+            preconditionFailure("The bundled Lean library did not return a valid result. Rebuild it with Scripts/build_lean.sh.")
+        }
     }
 
     private func literalConstantMemberCall(

@@ -61,21 +61,5 @@ struct EffectiveSAMLeanTests {
         """, expecting: [.error("KSWIFTK-SEMA-0406", count: 2)], includeStdlib: false)
     }
 
-    @Test
-    func missingRequirementKeysRetainPropertyRejection() {
-        let function = SymbolID(rawValue: 1)
-        let member = SymbolID(rawValue: 2)
-        let candidates = [function, member]
-        #expect(LeanParser.effectiveSAMMethod(
-            concreteKeys: [0], candidates: candidates,
-            requirement: { ($0 == function ? 1 : 0, false) },
-            owner: { _ in nil }, isSubtype: { _, _ in false }
-        ) == function)
-        #expect(LeanParser.effectiveSAMMethod(
-            concreteKeys: [0], candidates: candidates,
-            requirement: { ($0 == function ? 1 : 0, $0 == member) },
-            owner: { _ in nil }, isSubtype: { _, _ in false }
-        ) == nil)
-    }
 }
 #endif

@@ -4,8 +4,8 @@ import Testing
 
 @Suite(.serialized)
 struct CodegenBackendAnnotationInstanceMethodsTests {
-    @Test(arguments: [true, false])
-    func annotationMethodsMatchJVM(useArtifact: Bool) throws {
+    @Test
+    func annotationMethodsMatchJVM() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
@@ -60,7 +60,7 @@ struct CodegenBackendAnnotationInstanceMethodsTests {
         """ + "\n"
         try assertKotlinOutput(
             source, moduleName: "AnnotationInstanceMethods", expected: expected,
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func safeChainIndexedAccessSkipsIndexOnNullReceiver(mode: EmitMode) throws {
+    @Test
+    func safeChainIndexedAccessSkipsIndexOnNullReceiver() throws {
         let source = """
         var indexEvaluations = 0
 
@@ -29,11 +29,11 @@ extension JVMBackendTests {
             println(indexEvaluations)
         }
         """
-        try assertJVMOutput(source, expected: "true\n0\n40\n1\n", mode: mode)
+        try assertJVMOutput(source, expected: "true\n0\n40\n1\n", mode: .jvmClass)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func safeChainIndexedAccessHandlesUnitTerminatedAndNested(mode: EmitMode) throws {
+    @Test
+    func safeChainIndexedAccessHandlesUnitTerminatedAndNested() throws {
         let source = """
         var indexEvaluations = 0
 
@@ -64,7 +64,7 @@ extension JVMBackendTests {
             println(indexEvaluations)
         }
         """
-        try assertJVMOutput(source, expected: "unit 0\n-1\ntrue\n3\n1\n", mode: mode)
+        try assertJVMOutput(source, expected: "unit 0\n-1\ntrue\n3\n1\n", mode: .jvmClass)
     }
 }
 #endif

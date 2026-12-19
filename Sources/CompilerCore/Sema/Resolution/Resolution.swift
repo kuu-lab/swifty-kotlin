@@ -38,6 +38,7 @@ extension OverloadResolver {
         implicitReceiverType: TypeID? = nil,
         candidateArgumentTypes: [SymbolID: [Int: TypeID]] = [:],
         ignoringLambdaReturnTypeArgumentIndices: Set<Int> = [],
+        compareSpecificityBeforeLambdaRefinement: Bool = false,
         resultIsDiscarded: Bool = false,
         ctx: SemaModule
     ) -> ProbedCallResult {
@@ -54,9 +55,40 @@ extension OverloadResolver {
                 ctx: ctx
             )
         }
+        // A selector result that mentions a candidate type parameter must
+        // not rank that candidate using the inferred call-site substitution.
+        // The fixed-result case can use ordinary specificity directly; an
+        // unresolved generic result instead stays open for refinement.
+        let mostSpecificCandidate: SymbolID?
+        if compareSpecificityBeforeLambdaRefinement,
+           viable.count > 1,
+           ignoringLambdaReturnTypeArgumentIndices.count == 1,
+           let lambdaIndex = ignoringLambdaReturnTypeArgumentIndices.first,
+           viable.allSatisfy({ candidate in
+               guard let parameterIndex = candidate.parameterMapping[lambdaIndex],
+                     candidate.signature.parameterTypes.indices.contains(parameterIndex),
+                     case let .functionType(parameterType) = ctx.types.kind(
+                         of: candidate.signature.parameterTypes[parameterIndex]
+                     )
+               else { return false }
+               return !ctx.types.typeContainsAnyTypeParam(parameterType.returnType)
+           })
+        {
+            mostSpecificCandidate = selectResult(
+                from: viable,
+                call: call,
+                typeSystem: ctx.types,
+                candidateFailures: failures,
+                preserveMemberExtensionAmbiguity: false,
+                preferInferredArguments: false
+            ).chosenCallee
+        } else {
+            mostSpecificCandidate = nil
+        }
         return ProbedCallResult(
             viableCandidates: viable.map { $0.toProbedCallCandidate() },
-            failureDiagnostics: failures
+            failureDiagnostics: failures,
+            mostSpecificCandidate: mostSpecificCandidate
         )
     }
 
@@ -1222,7 +1254,10 @@ extension OverloadResolver {
                 + signature.contextParameterTypes
                 + (signature.receiverType.map { [$0] } ?? [])
             for (index, typeParamSymbol) in signature.typeParameterSymbols.enumerated() {
-                guard let typeVariable = typeVarBySymbol[typeParamSymbol],
+                // Discarding the value is not type evidence. A reified parameter
+                // still affects generated code, so it cannot default to a bound.
+                guard !signature.reifiedTypeParameterIndices.contains(index),
+                      let typeVariable = typeVarBySymbol[typeParamSymbol],
                       explicitTypeSubstitution[typeVariable] == nil,
                       containsTypeVariable(
                           signature.returnType,
@@ -1712,12 +1747,28 @@ extension OverloadResolver {
             return .rejected
         }
 
+        // The input-only overload probe erased the selector's return. A
+        // variable exclusively inferred there is pending, not uninferable.
+        // The full applicability solve must still infer it and check bounds.
+        let deferredLambdaReturnVariables: Set<TypeVarID> = if ignoredLambdaReturnTypeArgumentIndices.isEmpty {
+            []
+        } else {
+            pendingLambdaReturnVariables(
+                for: signature,
+                call: call,
+                parameterMapping: parameterMapping,
+                ignoredArgumentIndices: ignoredLambdaReturnTypeArgumentIndices,
+                typeVarBySymbol: typeVarBySymbol,
+                typeSystem: ctx.types
+            )
+        }
         if let inferDiag = checkForUninferredTypeVariables(
             signature: signature,
             substitution: substitution,
             typeVarBySymbol: typeVarBySymbol,
             range: call.range,
-            typeSystem: ctx.types
+            typeSystem: ctx.types,
+            deferredVariables: deferredLambdaReturnVariables
         ) {
             return .constraintFailure(inferDiag)
         }
@@ -2359,6 +2410,45 @@ extension OverloadResolver {
         }
     }
 
+    private func pendingLambdaReturnVariables(
+        for signature: FunctionSignature,
+        call: CallExpr,
+        parameterMapping: [Int: Int],
+        ignoredArgumentIndices: Set<Int>,
+        typeVarBySymbol: [SymbolID: TypeVarID],
+        typeSystem: TypeSystem
+    ) -> Set<TypeVarID> {
+        var inputTypes = signature.contextReceiverTypes + signature.contextParameterTypes
+            + (signature.receiverType.map { [$0] } ?? [])
+        var ignoredReturnTypes: [TypeID] = []
+        for (argumentIndex, parameterIndex) in parameterMapping {
+            let parameter = signature.parameterTypes[parameterIndex]
+            if ignoredArgumentIndices.contains(argumentIndex),
+               case let .functionType(argument) = typeSystem.kind(of: call.args[argumentIndex].type),
+               case let .functionType(function) = typeSystem.kind(of: parameter),
+               function.isSuspend || !argument.isSuspend
+            {
+                let inputs = function.contextReceivers + (function.receiver.map { [$0] } ?? []) + function.params
+                let argumentCount = argument.contextReceivers.count + argument.params.count + (argument.receiver == nil ? 0 : 1)
+                if inputs.count == argumentCount {
+                    inputTypes.append(contentsOf: inputs)
+                    ignoredReturnTypes.append(function.returnType)
+                    continue
+                }
+            }
+            inputTypes.append(parameter)
+        }
+        guard !ignoredReturnTypes.isEmpty else { return [] }
+        return Set(typeVarBySymbol.compactMap { symbol, variable in
+            let relevantParameter = [symbol: variable]
+            func mentionsParameter(_ type: TypeID) -> Bool {
+                containsTypeVariable(type, typeVarBySymbol: relevantParameter, typeSystem: typeSystem)
+            }
+            return ignoredReturnTypes.contains(where: mentionsParameter)
+                && !inputTypes.contains(where: mentionsParameter) ? variable : nil
+        })
+    }
+
     private func appendLambdaInputConstraintsIgnoringReturn(
         to constraints: inout [VariableConstraint],
         argType: TypeID,
@@ -2827,32 +2917,28 @@ extension OverloadResolver {
         call: CallExpr,
         typeSystem: TypeSystem
     ) -> Bool {
-        let lhsTypes = lhs.instantiatedParameterTypes
-        let rhsTypes = rhs.instantiatedParameterTypes
-        if lhsTypes != rhsTypes, isMoreSpecific(lhsTypes, than: rhsTypes, call: call, typeSystem: typeSystem) {
-            return true
-        }
-
-        // If parameter counts differ because one candidate supplied additional
-        // default arguments, the candidate with fewer parameters is more specific
-        // when every bound argument type is at least as specific.
-        let rhsCount = rhs.signature.parameterTypes.count
-        guard lhs.signature.parameterTypes.count < rhsCount,
-              lhsTypes.count <= rhsTypes.count,
-              zip(lhsTypes, rhsTypes).allSatisfy({ $0 == $1 || typeSystem.isSubtype($0, $1) })
-        else {
+        // Extension receivers are non-default parameters of both declarations.
+        // A candidate with narrower value parameters cannot forward those
+        // arguments if its receiver cannot also be forwarded. Dispatch receivers
+        // of ordinary members are not part of this comparison.
+        if let lhsReceiver = lhs.instantiatedReceiverType,
+           let rhsReceiver = rhs.instantiatedReceiverType,
+           lhsReceiver != rhsReceiver,
+           isExtension(lhs, typeSystem: typeSystem),
+           isExtension(rhs, typeSystem: typeSystem),
+           !typeSystem.isSubtype(lhsReceiver, rhsReceiver)
+        {
             return false
         }
+        let lhsTypes = lhs.instantiatedParameterTypes
+        let rhsTypes = rhs.instantiatedParameterTypes
+        return lhsTypes != rhsTypes && isMoreSpecific(lhsTypes, than: rhsTypes, call: call, typeSystem: typeSystem)
+    }
 
-        let rhsBound = Set(rhs.parameterMapping.values)
-        let rhsDefaults = Self.normalizeFlags(rhs.effectiveDefaultValues, count: rhsCount)
-        let rhsVarargs = Self.normalizeFlags(rhs.signature.valueParameterIsVararg, count: rhsCount)
-        var unboundFound = false
-        for index in 0..<rhsCount where !rhsBound.contains(index) {
-            guard rhsVarargs[index] || rhsDefaults[index] else { return false }
-            unboundFound = true
-        }
-        return unboundFound
+    private func isExtension(_ candidate: ViableCandidate, typeSystem: TypeSystem) -> Bool {
+        candidate.instantiatedReceiverType != nil
+            && (!isNominalMemberFunction(candidate.symbol, typeSystem: typeSystem)
+                || typeSystem.symbolTable?.memberExtensionOwnerSymbol(for: candidate.symbol) != nil)
     }
 
     private func breaksEquivalentParameterTie(
@@ -2869,17 +2955,20 @@ extension OverloadResolver {
         if hasEquivalentContextParameterAndReceiver(rhs, lhs, typeSystem: typeSystem) {
             return false
         }
-        if lhs.instantiatedParameterTypes == rhs.instantiatedParameterTypes,
-           let lhsReceiver = lhs.instantiatedReceiverType,
-           let rhsReceiver = rhs.instantiatedReceiverType
+        var unrelatedExtensionReceivers = false
+        if let lhsReceiver = lhs.instantiatedReceiverType,
+           let rhsReceiver = rhs.instantiatedReceiverType,
+           lhsReceiver != rhsReceiver
         {
-            let lhsReceiverSubRhs = typeSystem.isSubtype(lhsReceiver, rhsReceiver)
-            let rhsReceiverSubLhs = typeSystem.isSubtype(rhsReceiver, lhsReceiver)
-            if lhsReceiverSubRhs && !rhsReceiverSubLhs {
-                return true
-            }
-            if rhsReceiverSubLhs && !lhsReceiverSubRhs {
-                return false
+            let comparesExtensionReceivers = isExtension(lhs, typeSystem: typeSystem)
+                && isExtension(rhs, typeSystem: typeSystem)
+            if comparesExtensionReceivers || lhs.instantiatedParameterTypes == rhs.instantiatedParameterTypes {
+                let lhsReceiverSubRhs = typeSystem.isSubtype(lhsReceiver, rhsReceiver)
+                let rhsReceiverSubLhs = typeSystem.isSubtype(rhsReceiver, lhsReceiver)
+                if lhsReceiverSubRhs != rhsReceiverSubLhs {
+                    return lhsReceiverSubRhs
+                }
+                unrelatedExtensionReceivers = comparesExtensionReceivers && !lhsReceiverSubRhs
             }
         }
         let lhsHasTypeParameter = signatureContainsTypeParameter(lhs.signature, typeSystem: typeSystem)
@@ -2887,6 +2976,9 @@ extension OverloadResolver {
         if lhsHasTypeParameter != rhsHasTypeParameter {
             return !lhsHasTypeParameter
         }
+        // Defaults and varargs only break a tie between mutually forwardable
+        // candidates, not between overloads on unrelated extension receivers.
+        if unrelatedExtensionReceivers { return false }
         let lhsOwnTypeParamCount = lhs.signature.typeParameterSymbols.count - lhs.signature.classTypeParameterCount
         let rhsOwnTypeParamCount = rhs.signature.typeParameterSymbols.count - rhs.signature.classTypeParameterCount
         if lhsOwnTypeParamCount != rhsOwnTypeParamCount {
@@ -2896,9 +2988,20 @@ extension OverloadResolver {
             return true
         }
         if lhs.usesVararg != rhs.usesVararg {
-            return !lhs.usesVararg && rhs.usesVararg
+            return !lhs.usesVararg
         }
-        return false
+        return omittedDefaultCount(lhs) < omittedDefaultCount(rhs)
+    }
+
+    private func omittedDefaultCount(_ candidate: ViableCandidate) -> Int {
+        let defaults = candidate.effectiveDefaultValues
+        guard defaults.contains(true) else { return 0 }
+        let bound = Set(candidate.parameterMapping.values)
+        return defaults.enumerated().reduce(into: 0) { count, parameter in
+            if parameter.element && !bound.contains(parameter.offset) {
+                count += 1
+            }
+        }
     }
 
     private func hasEquivalentContextParameterAndReceiver(

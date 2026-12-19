@@ -139,44 +139,6 @@ extension CallTypeChecker {
             return customBuilderType
         }
 
-        if let inferred = inferBuilderDSLSpecialCall(
-            id,
-            args: args,
-            range: range,
-            ctx: ctx,
-            locals: &locals,
-            expectedType: expectedType,
-            calleeName: calleeName
-        ) {
-            return inferred
-        }
-
-        if let inferred = inferSequenceBuilderCall(
-            id,
-            args: args,
-            range: range,
-            ctx: ctx,
-            locals: &locals,
-            expectedType: expectedType,
-            explicitTypeArgs: explicitTypeArgs,
-            calleeName: calleeName
-        ) {
-            return inferred
-        }
-
-        if let inferred = inferIteratorBuilderCall(
-            id,
-            args: args,
-            range: range,
-            ctx: ctx,
-            locals: &locals,
-            expectedType: expectedType,
-            explicitTypeArgs: explicitTypeArgs,
-            calleeName: calleeName
-        ) {
-            return inferred
-        }
-
         if let inferred = inferContextHelperCall(
             id,
             args: args,

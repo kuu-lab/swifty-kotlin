@@ -277,26 +277,17 @@ extension RuntimeSequenceTests {
         #expect(__kk_iterator_builder_hasNext(iterHandle) == 0)
     }
 
-    @Test
-    func testSequenceBuilderBuildEmptyBlock() {
-        // sequence { }.toList()
-        let thunk: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, _, _ in
+    @Test(arguments: [[Int](), [42]])
+    func testSequenceBuilderBuildEmptyOrSingleElement(expected: [Int]) {
+        let thunk: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { count, builderRaw, _ in
+            if count == 1 {
+                _ = __kk_sequence_builder_yield(builderRaw, 42)
+            }
             return 0
         }
         let fnPtr = unsafeBitCast(thunk, to: Int.self)
-        let seqHandle = __kk_sequence_builder_build(fnPtr)
-        #expect(sequenceElements(seqHandle) == [])
-    }
-
-    @Test
-    func testSequenceBuilderBuildSingleElement() {
-        let thunk: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, builderRaw, _ in
-            _ = __kk_sequence_builder_yield(builderRaw, 42)
-            return 0
-        }
-        let fnPtr = unsafeBitCast(thunk, to: Int.self)
-        let seqHandle = __kk_sequence_builder_build(fnPtr)
-        #expect(sequenceElements(seqHandle) == [42])
+        let seqHandle = __kk_sequence_builder_build(fnPtr, expected.count)
+        #expect(sequenceElements(seqHandle) == expected)
     }
 
     @Test
@@ -1026,6 +1017,46 @@ extension RuntimeSequenceTests {
         let second2 = kk_array_get(result[1], 3, &thrown)
         #expect(first2 == 1)
         #expect(second2 == 20)
+    }
+
+    @Test
+    func testSequenceFlatMapIteratorPullsOnlyAsNeeded() {
+        let observed = kk_array_new(5)
+        let expectedException = runtimeAllocateIllegalStateException(message: "flatMap marker")
+        var thrown = 0
+        _ = kk_array_set(observed, 4, expectedException, &thrown)
+        let transform: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { state, value, thrown in
+            var ignored = 0
+            let calls = kk_array_get(state, value, &ignored)
+            _ = kk_array_set(state, value, calls + 1, &ignored)
+            if value == 3 {
+                thrown?.pointee = kk_array_get(state, 4, &ignored)
+                return 0
+            }
+            let result = kk_array_new(value == 0 ? 0 : 2)
+            if value != 0 {
+                _ = kk_array_set(result, 0, runtimeNullSentinelInt, &ignored)
+                _ = kk_array_set(result, 1, value, &ignored)
+            }
+            return kk_list_of(result, value == 0 ? 0 : 2)
+        }
+        let flattened = kk_sequence_flatMap(makeSequence([0, 1, 2, 3]), unsafeBitCast(transform, to: Int.self), observed)
+        let iterator = kk_sequence_box_iterator(flattened, &thrown)
+
+        #expect(kk_array_get(observed, 0, &thrown) == 0)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(kk_array_get(observed, 0, &thrown) == 1)
+        #expect(kk_array_get(observed, 1, &thrown) == 1)
+        #expect(kk_array_get(observed, 2, &thrown) == 0)
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == runtimeNullSentinelInt)
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == 1)
+        #expect(kk_array_get(observed, 2, &thrown) == 0)
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == runtimeNullSentinelInt)
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == 2)
+        #expect(kk_array_get(observed, 3, &thrown) == 0)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(thrown == expectedException)
     }
 
     @Test
