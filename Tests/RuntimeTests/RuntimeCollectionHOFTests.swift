@@ -350,7 +350,7 @@ struct RuntimeCollectionHOFTests {
 
 
     @Test
-    func testMapEntriesMaterializesKeyValuePairs() {
+    func testMapViewsMaterializeDuplicateKeyUpdatesInOrder() {
         let keys = runtimeTestMakeArray([1, 2, 1])
         let values = runtimeTestMakeArray([10, 21, 32])
         let map = kk_map_of(keys, values, 3)
@@ -359,14 +359,6 @@ struct RuntimeCollectionHOFTests {
         #expect(entries.count == 2)
         #expect(entries.map { kk_pair_first($0) } == mapKeys(map))
         #expect(entries.map { kk_pair_second($0) } == mapValues(map))
-    }
-
-    @Test
-    func testMapKeysAndValuesMaterializeCollections() {
-        let keys = runtimeTestMakeArray([1, 2, 1])
-        let values = runtimeTestMakeArray([10, 21, 32])
-        let map = kk_map_of(keys, values, 3)
-
         #expect(setElements(kk_map_keys(map)) == [1, 2])
         #expect(runtimeTestListElements(kk_map_values(map)) == [32, 21])
     }

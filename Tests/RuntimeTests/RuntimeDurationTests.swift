@@ -20,77 +20,40 @@ struct RuntimeDurationTests {
     // KSP-471: Duration construction/inWhole* helpers (durationFrom*, durationInWhole*)
     // live in RuntimeTestIsolationSupport.swift, shared across Runtime test files.
 
-    // MARK: - Factory: durationFromNanoseconds
+    // MARK: - Factories: nanoseconds through seconds
 
-    @Test func testFromNanosecondsStoresExactValue() {
-        let handle = durationFromNanoseconds(500)
-        #expect(kk_duration_inWholeNanoseconds(handle) == 500)
+    @Test(arguments: [500, 0, -1000])
+    func testFromNanosecondsStoresExactValue(value: Int) {
+        let handle = durationFromNanoseconds(value)
+        #expect(kk_duration_inWholeNanoseconds(handle) == value)
     }
 
-    @Test func testFromNanosecondsZero() {
-        let handle = durationFromNanoseconds(0)
-        #expect(kk_duration_inWholeNanoseconds(handle) == 0)
+    @Test(arguments: [(3, 3000), (0, 0)])
+    func testFromMicrosecondsConvertsToNanoseconds(input: Int, expected: Int) {
+        let handle = durationFromMicroseconds(input)
+        #expect(kk_duration_inWholeNanoseconds(handle) == expected)
     }
-
-    @Test func testFromNanosecondsNegative() {
-        let handle = durationFromNanoseconds(-1000)
-        #expect(kk_duration_inWholeNanoseconds(handle) == -1000)
-    }
-
-    // MARK: - Factory: durationFromMicroseconds
-
-    @Test func testFromMicrosecondsConvertsToNanoseconds() {
-        let handle = durationFromMicroseconds(3)
-        #expect(kk_duration_inWholeNanoseconds(handle) == 3000)
-    }
-
-    @Test func testFromMicrosecondsZero() {
-        let handle = durationFromMicroseconds(0)
-        #expect(kk_duration_inWholeNanoseconds(handle) == 0)
-    }
-
-    // MARK: - Factory: durationFromMilliseconds
 
     @Test func testFromMillisecondsConvertsToNanoseconds() {
         let handle = durationFromMilliseconds(5)
         #expect(kk_duration_inWholeNanoseconds(handle) == 5_000_000)
     }
 
-    @Test func testFromMillisecondsRoundTrip() {
-        let handle = durationFromMilliseconds(42)
-        #expect(durationInWholeMilliseconds(handle) == 42)
+    @Test(arguments: [42, 0, -100])
+    func testFromMillisecondsRoundTrip(value: Int) {
+        let handle = durationFromMilliseconds(value)
+        #expect(durationInWholeMilliseconds(handle) == value)
     }
-
-    @Test func testFromMillisecondsZero() {
-        let handle = durationFromMilliseconds(0)
-        #expect(durationInWholeMilliseconds(handle) == 0)
-    }
-
-    @Test func testFromMillisecondsNegative() {
-        let handle = durationFromMilliseconds(-100)
-        #expect(durationInWholeMilliseconds(handle) == -100)
-    }
-
-    // MARK: - Factory: durationFromSeconds
 
     @Test func testFromSecondsConvertsToNanoseconds() {
         let handle = durationFromSeconds(2)
         #expect(kk_duration_inWholeNanoseconds(handle) == 2_000_000_000)
     }
 
-    @Test func testFromSecondsRoundTrip() {
-        let handle = durationFromSeconds(7)
-        #expect(durationInWholeSeconds(handle) == 7)
-    }
-
-    @Test func testFromSecondsZero() {
-        let handle = durationFromSeconds(0)
-        #expect(durationInWholeSeconds(handle) == 0)
-    }
-
-    @Test func testFromSecondsNegative() {
-        let handle = durationFromSeconds(-3)
-        #expect(durationInWholeSeconds(handle) == -3)
+    @Test(arguments: [7, 0, -3])
+    func testFromSecondsRoundTrip(value: Int) {
+        let handle = durationFromSeconds(value)
+        #expect(durationInWholeSeconds(handle) == value)
     }
 
     // MARK: - Factory: durationFromMinutes

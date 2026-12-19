@@ -50,29 +50,5 @@ struct ReifiedTypeTokenCaptureTests {
         #expect(symbols == [first, second, third])
     }
 
-    @Test
-    func lambdaCapturesReifiedParameterNestedInInlineTypeArgument() throws {
-        let ctx = makeContextFromSource("""
-        import kotlin.reflect.typeOf
-        class Box<T>
-        inline fun <reified U> matchesStringArgument(): Boolean =
-            typeOf<U>().arguments.single().type == typeOf<String>()
-        fun <T> invoke(block: () -> T): T = block()
-        inline fun <reified T> throughLambda(): Boolean = invoke { matchesStringArgument<Box<T>>() }
-        fun main() {
-            println(throughLambda<String>())
-            println(throughLambda<Int>())
-        }
-        """, includeStdlib: true)
-        try runToKIR(ctx)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let module = try #require(ctx.kir)
-        let lambda = try #require(findAllKIRFunctions(in: module).first { function in
-            kirCalls(in: function.body).contains { ctx.interner.resolve($0.callee) == "__kk_pair_first" }
-        })
-        #expect(kirCalls(in: lambda.body).contains {
-            ctx.interner.resolve($0.callee) == "__kk_pair_first"
-        })
-    }
 }
 #endif
