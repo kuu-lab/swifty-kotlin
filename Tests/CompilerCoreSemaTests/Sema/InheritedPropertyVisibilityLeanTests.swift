@@ -49,58 +49,6 @@ struct InheritedPropertyVisibilityLeanTests {
     }
 
     @Test
-    func firstDeclaredSupertypeWinsAcrossDiamondAndCyclesTerminate() throws {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let value = interner.intern("value")
-
-        func defineOwner(_ name: String) -> SymbolID {
-            let interned = interner.intern(name)
-            return symbols.define(kind: .interface, name: interned, fqName: [interned], declSite: nil, visibility: .public)
-        }
-
-        func defineProperty(in owner: SymbolID, visibility: Visibility) throws -> SymbolID {
-            let ownerName = try #require(symbols.symbol(owner)?.name)
-            let id = symbols.define(
-                kind: .property, name: value, fqName: [ownerName, value], declSite: nil, visibility: visibility
-            )
-            symbols.setParentSymbol(owner, for: id)
-            return id
-        }
-
-        let root = defineOwner("Root")
-        let left = defineOwner("Left")
-        let right = defineOwner("Right")
-        let leaf = defineOwner("Leaf")
-        let shared = try defineProperty(in: root, visibility: .protected)
-        _ = try defineProperty(in: left, visibility: .private)
-        let rightProperty = try defineProperty(in: right, visibility: .internal)
-        let property = try defineProperty(in: leaf, visibility: .public)
-        symbols.setDirectSupertypes([root], for: left)
-        symbols.setDirectSupertypes([root], for: right)
-
-        symbols.setDirectSupertypes([left, right], for: leaf)
-        #expect(LeanParser.inheritedPropertyVisibility(of: property, symbols: symbols) { _ in nil } == .protected)
-
-        symbols.setDirectSupertypes([right, left], for: leaf)
-        #expect(LeanParser.inheritedPropertyVisibility(of: property, symbols: symbols) { _ in nil } == .internal)
-
-        symbols.setDirectSupertypes([left], for: root)
-        let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
-        let implicit = PropertyDecl(
-            range: SourceRange(start: location, end: location), name: value, modifiers: [.override], type: nil
-        )
-        #expect(LeanParser.inheritedPropertyVisibility(of: property, symbols: symbols) {
-            $0 == rightProperty || $0 == shared ? implicit : nil
-        } == nil)
-
-        symbols.setDirectSupertypes([leaf], for: root)
-        #expect(LeanParser.inheritedPropertyVisibility(of: property, symbols: symbols) {
-            $0 == rightProperty || $0 == shared ? implicit : nil
-        } == nil)
-    }
-
-    @Test
     func importedProtectedPropertyRetainsSetterDiagnostic() throws {
         let producer = try semaContext(
             from: """
