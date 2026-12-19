@@ -162,14 +162,6 @@ extension CallTypeChecker {
            ) {
             return resultType
         }
-        if memberName == knownNames.filter {
-            return makeSyntheticListType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: receiverElementType
-            )
-        }
         let intReturningMembers = knownNames.intReturningMembers
         if intReturningMembers.contains(memberName) {
             return sema.types.make(.primitive(.int, .nonNull))
