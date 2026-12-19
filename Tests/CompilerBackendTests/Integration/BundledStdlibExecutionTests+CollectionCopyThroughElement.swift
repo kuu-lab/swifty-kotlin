@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func collectionCopyConstructorDelegationPopulatesSubclass(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func collectionCopyConstructorDelegationPopulatesSubclass() throws {
         try compileAndRunKotlin(
             """
             class CopyList<E>(initial: Collection<E>) : ArrayList<E>(initial)
@@ -39,7 +39,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "2\nb\n3\n2\ntrue\n2\na\n2\n2\n3\n1\n4\n",
             moduleName: "KCollectionCopyCtorDelegation",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

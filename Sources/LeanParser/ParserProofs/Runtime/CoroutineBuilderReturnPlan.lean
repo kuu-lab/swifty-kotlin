@@ -5,22 +5,20 @@ namespace ParserProofs.Runtime.CoroutineBuilderReturnPlan
 open ParserProofs.CoroutineBuilderReturnPlan
 
 structure Input where
-  isAsync : UInt8
-  isNullableTimeout : UInt8
-  isLambdaLiteral : UInt8
-  hasLambdaBodyType : UInt8
-  hasFunctionValueReturnType : UInt8
+  isAsync : Bool
+  isNullableTimeout : Bool
+  isLambdaLiteral : Bool
+  hasLambdaBodyType : Bool
+  hasFunctionValueReturnType : Bool
 
 structure Result where
-  bodySource : UInt8
-  returnAction : UInt8
+  bodySource : BodySource
+  returnAction : ReturnAction
 
 -- @describe scalar
 def run (input : Input) : Result :=
-  let body := selectBody (input.isLambdaLiteral == 1) (input.hasLambdaBodyType == 1)
-    (input.hasFunctionValueReturnType == 1)
-  ⟨(match body with | .missing => 0 | .lambdaBody => 1 | .functionValue => 2),
-    (match returnAction (input.isAsync == 1) (input.isNullableTimeout == 1) body with
-      | .fallback => 0 | .body => 1 | .nullableBody => 2 | .deferred => 3)⟩
+  let body := selectBody input.isLambdaLiteral input.hasLambdaBodyType
+    input.hasFunctionValueReturnType
+  ⟨body, returnAction input.isAsync input.isNullableTimeout body⟩
 
 end ParserProofs.Runtime.CoroutineBuilderReturnPlan

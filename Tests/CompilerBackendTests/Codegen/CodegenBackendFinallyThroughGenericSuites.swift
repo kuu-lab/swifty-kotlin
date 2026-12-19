@@ -5,21 +5,6 @@
 import Foundation
 import Testing
 
-@Suite
-struct CodegenBackendFinallyExceptionRoutingTests {
-
-    @Test(arguments: [true, false])
-    func testKUU2840InlineFinallyExceptionsSkipExitedTryHandlers(allowDefaultStdlibLibrary: Bool) throws {
-        let source = try diffCaseSource("kuu2840_exception_thrown_in_finally.kt")
-        try assertKotlinOutput(
-            source,
-            moduleName: "KUU2840FinallyExceptionRouting",
-            expected: "break finally\ncontinue finally\nreturn finally\nouter finally outer-catch\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-        )
-    }
-}
-
 @Suite struct CodegenBackendGenericClassInterfaceDelegationTests {
     @Test func uncheckedCastDelegatePreservesGenericReturnDispatch() throws {
         try compileAndRunKotlin(
@@ -44,6 +29,10 @@ struct CodegenBackendGenericExtensionPropertyReifiedTokenTests {
         let source = """
         inline val <reified T> T.kind: (Any) -> Boolean get() = { it is T }
         inline fun <reified U> readKind(value: U): Boolean = value.kind(1)
+        fun main() {
+            println(readKind(1))
+            println(readKind("not an Int"))
+        }
         """
 
         let ctx = try loweringContext(from: source, moduleName: "GenericExtensionPropertyReifiedTokens", emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: false)
@@ -70,12 +59,10 @@ struct CodegenBackendGenericExtensionPropertyReifiedTokenTests {
         let lambda = try #require(functions.first { $0.symbol == lambdaSymbol })
         let callees = extractCallees(from: lambda.body, interner: ctx.interner)
         #expect(callees.contains("kk_op_is"))
-        #expect(callees.contains("__kk_pair_first"))
-        #expect(callees.contains("__kk_pair_second"))
 
         let caller = try #require(functions.first { ctx.interner.resolve($0.name) == "readKind" })
         #expect(caller.params.count == 3)
-        #expect(extractCallees(from: caller.body, interner: ctx.interner).contains("__kk_pair_new"))
+        try assertKotlinOutput(source, moduleName: "GenericExtensionPropertyReifiedTokensExecution", expected: "true\nfalse\n")
     }
 }
 

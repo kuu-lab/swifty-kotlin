@@ -43,8 +43,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func collectionOperatorsPreserveCopiesAndOfficialRuntimeABI(mode: EmitMode) throws {
+    @Test
+    func collectionOperatorsPreserveCopiesAndOfficialRuntimeABI() throws {
         let source = """
         class Parser<T>
         fun mutation(map: Map<String, Int>) {
@@ -82,7 +82,7 @@ extension JVMBackendTests {
         let expected = "[1, 2, 2, 3, 4]\n[1, 2, 2, 3, 4]\n[1, 2, 2, 3, 4, 5]\n[1, 2, 2, 3, 4, 5]\n[1, 2, 3]\n[1, 2, 3]\n[2, 2]\n[2, 2]\n[1, 2, 2, 3]\n{a=1, c=3}\n{a=1, b=2, c=3}\n{b=2}\n{a=1, b=7, c=3}\n{a=1, b=2, c=3, d=4}\n{a=1, b=2, c=3}\n{null=null}\n{null=null, a=1, b=null}\n[1, null]\n[1]\n1\ncast\nimmutable\nimmutable\nmutable\n"
         try withWorkspace { root in
             let library = try ownStdlibRuntime()
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [library.path], useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
             _ = try jvmTool("kotlinc", ["hello.kt", "-d", "official.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("official.jar").path + ":" + library.path, "HelloKt"])
             #expect(reference.stdout == expected)

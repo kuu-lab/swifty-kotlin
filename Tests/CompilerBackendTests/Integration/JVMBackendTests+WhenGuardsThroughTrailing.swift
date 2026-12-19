@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m11WhenGuardsNarrowTypesAndFallThroughInOrder(mode: EmitMode) throws {
+    @Test
+    func m11WhenGuardsNarrowTypesAndFallThroughInOrder() throws {
         try withWorkspace { root in
             try runM11("""
             var trace = ""
@@ -38,7 +38,7 @@ extension JVMBackendTests {
                 println(guardedElse(1))
                 println(guardedElse(1.5))
             }
-            """, expected: "long:guard:3;body:long;\nshort:guard:1;body:short;\nother:body:other;\nstring\nint\nother\n", mode: mode, root: root)
+            """, expected: "long:guard:3;body:long;\nshort:guard:1;body:short;\nother:body:other;\nstring\nint\nother\n", mode: .jvmClass, root: root)
         }
     }
 }

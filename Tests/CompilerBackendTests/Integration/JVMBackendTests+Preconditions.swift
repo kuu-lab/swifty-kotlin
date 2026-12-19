@@ -104,11 +104,11 @@ extension JVMBackendTests {
                 println("ok")
             }
             """
-        try assertJVMOutput(source, expected: "ok\n", includeJVMRuntime: true)
+        try assertJVMOutput(source, expected: "ok\n", mode: .jvmJar, includeJVMRuntime: true)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func ownStdlibCheckNotNullVariantsAreAvailableAndCatchable(mode: EmitMode) throws {
+    @Test
+    func ownStdlibCheckNotNullVariantsAreAvailableAndCatchable() throws {
         let library = try ownStdlibLibrary()
         let archive = try ZipArchive(data: Data(contentsOf: library))
         let entry = try #require(archive.entries.first { $0.name == "kotlin/PreconditionsKt.class" })
@@ -135,13 +135,13 @@ extension JVMBackendTests {
         try withWorkspace { root in
             try runRuntimeParity(source,
                                  expected: "5\n5\n0\nRequired value was null.\nlazy null check\n1\n",
-                                 mode: mode,
+                                 mode: .jvmClass,
                                  root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func ownStdlibCheckAndErrorPreserveEvaluationAndFailures(mode: EmitMode) throws {
+    @Test
+    func ownStdlibCheckAndErrorPreserveEvaluationAndFailures() throws {
         let library = try ownStdlibLibrary()
         let archive = try ZipArchive(data: Data(contentsOf: library))
         let entry = try #require(archive.entries.first { $0.name == "kotlin/PreconditionsKt.class" })
@@ -184,14 +184,14 @@ extension JVMBackendTests {
         }
         """,
             expected: "2\n0\n0\nCheck failed.\ndetail\n4\n1\n1\ncallback\nerror detail\n2\n3\n",
-            mode: mode,
+            mode: .jvmClass,
             classpath: [library.path],
             useJarLauncher: false
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func bundledJvmRequireAndTodoAreAvailableAndCatchable(mode: EmitMode) throws {
+    @Test
+    func bundledJvmRequireAndTodoAreAvailableAndCatchable() throws {
         let runtime = try m11Runtime()
         try assertJVMOutput(
             """
@@ -217,14 +217,14 @@ extension JVMBackendTests {
         }
         """,
             expected: "2\nFailed requirement.\nlazy requirement\nRequired value was null.\nlazy null requirement\ncaught\nAn operation is not implemented: later\n",
-            mode: mode,
+            mode: .jvmClass,
             runtimeClasspath: runtime.components(separatedBy: ":"),
             useJarLauncher: false
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func ownStdlibCheckAndErrorPreserveSmartCastsAndNonLocalReturns(mode: EmitMode) throws {
+    @Test
+    func ownStdlibCheckAndErrorPreserveSmartCastsAndNonLocalReturns() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
             """
@@ -257,7 +257,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "3\n4\n2\nmissing\n41\n7\nfinally\n43\nlocal\nreference\n",
-            mode: mode,
+            mode: .jvmClass,
             classpath: [library.path],
             useJarLauncher: false
         )

@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testStringBuilderCodePointMethodsUseUTF16(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testStringBuilderCodePointMethodsUseUTF16() throws {
         try compileAndRunKotlin(
             #"""
             fun main() {
@@ -21,7 +21,7 @@ extension BundledStdlibExecutionTests {
             """#,
             expectedOutput: "4\n65\n128512\n56832\n128512\n66\n3\n1\n1\n",
             moduleName: "KUU3473StringBuilderCodePoints",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

@@ -5,39 +5,40 @@ import Testing
 @Suite
 struct KClassMemberCallLeanMigrationTests {
     @Test
-    func leanPlanMatchesPreviousDispatchAcrossCallShapes() throws {
-        let receivers: [KClassMemberCallPolicy.Receiver] = [.classLiteral, .value]
-        let members: [KClassMemberCallPolicy.Member] = [
-            .other, .java, .js, .javaClass, .properties, .objectInstance,
-            .sealedSubclasses, .constructors, .isInstance,
+    func bridgeDecodesActionsAndArgumentTypes() throws {
+        // Lean proves the decision policy; exercise every action tag and both
+        // argument-type tags at the Swift bridge.
+        typealias Probe = (
+            receiver: KClassMemberCallPolicy.Receiver,
+            member: KClassMemberCallPolicy.Member,
+            argumentCount: Int,
+            projection: KClassMemberCallPolicy.Projection,
+            receiverNonNull: Bool,
+            action: KClassMemberCallPolicy.Action,
+            argumentType: KClassMemberCallPolicy.ArgumentType
+        )
+        let probes: [Probe] = [
+            (.classLiteral, .isInstance, 1, .invariant, true, .ordinary, .receiverArgument),
+            (.classLiteral, .java, 0, .invariant, true, .java, .receiverArgument),
+            (.classLiteral, .js, 0, .invariant, true, .js, .receiverArgument),
+            (.value, .javaClass, 0, .invariant, true, .javaClass, .receiverArgument),
+            (.value, .properties, 0, .invariant, true, .properties, .receiverArgument),
+            (.value, .objectInstance, 0, .contravariant, true, .objectInstance, .any),
+            (.value, .sealedSubclasses, 0, .covariant, true, .sealedSubclasses, .receiverArgument),
+            (.value, .constructors, 0, .invariant, true, .constructors, .receiverArgument),
+            (.value, .isInstance, 1, .invariant, true, .isInstance, .receiverArgument),
+            (.value, .isInstance, 1, .invariant, false, .ordinary, .receiverArgument),
         ]
-        let projections: [KClassMemberCallPolicy.Projection] = [
-            .invariant, .covariant, .contravariant, .star, .unknown,
-        ]
-
-        for receiver in receivers {
-            for member in members {
-                for argumentCount in 0...3 {
-                    for projection in projections {
-                        for receiverNonNull in [false, true] {
-                            let actual = try #require(KClassMemberCallPolicy.plan(
-                                receiver: receiver,
-                                member: member,
-                                argumentCount: argumentCount,
-                                projection: projection,
-                                receiverNonNull: receiverNonNull
-                            ))
-                            #expect(actual == previousPlan(
-                                receiver: receiver,
-                                member: member,
-                                argumentCount: argumentCount,
-                                projection: projection,
-                                receiverNonNull: receiverNonNull
-                            ), "\(receiver) \(member) args=\(argumentCount) \(projection) nonnull=\(receiverNonNull)")
-                        }
-                    }
-                }
-            }
+        for probe in probes {
+            let plan = try #require(KClassMemberCallPolicy.plan(
+                receiver: probe.receiver,
+                member: probe.member,
+                argumentCount: probe.argumentCount,
+                projection: probe.projection,
+                receiverNonNull: probe.receiverNonNull
+            ))
+            #expect(plan.action == probe.action)
+            #expect(plan.argumentType == probe.argumentType)
         }
     }
 
@@ -54,36 +55,5 @@ struct KClassMemberCallLeanMigrationTests {
         try runSema(ctx)
         #expect(ctx.errorDiagnostics.count >= 2, "\(ctx.diagnostics.diagnostics)")
         #expect(!ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" }, "\(ctx.errorDiagnostics)")
-    }
-
-    private func previousPlan(
-        receiver: KClassMemberCallPolicy.Receiver,
-        member: KClassMemberCallPolicy.Member,
-        argumentCount: Int,
-        projection: KClassMemberCallPolicy.Projection,
-        receiverNonNull: Bool
-    ) -> KClassMemberCallPolicy.Plan {
-        let action: KClassMemberCallPolicy.Action
-        if member == .isInstance {
-            action = receiver == .value && argumentCount == 1 && receiverNonNull && projection == .invariant
-                ? .isInstance : .ordinary
-        } else if argumentCount != 0 {
-            action = .ordinary
-        } else {
-            switch member {
-            case .java: action = .java
-            case .js: action = .js
-            case .javaClass: action = .javaClass
-            case .properties: action = .properties
-            case .objectInstance: action = .objectInstance
-            case .sealedSubclasses: action = .sealedSubclasses
-            case .constructors: action = .constructors
-            case .other, .isInstance: action = .ordinary
-            }
-        }
-        let nativeProperty = action == .objectInstance || action == .sealedSubclasses || action == .constructors
-        let argumentType: KClassMemberCallPolicy.ArgumentType =
-            receiver == .value && nativeProperty && projection == .contravariant ? .any : .receiverArgument
-        return KClassMemberCallPolicy.Plan(action: action, argumentType: argumentType)
     }
 }

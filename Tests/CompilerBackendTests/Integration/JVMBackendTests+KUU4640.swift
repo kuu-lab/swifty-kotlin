@@ -41,7 +41,7 @@ extension JVMBackendTests {
             """
             let expected = "true\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\ntrue\ntrue\n"
             let app = root.appendingPathComponent("hello.jar").path
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, runtimeClasspath: m11Runtime().components(separatedBy: ":"), useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmJar, runtimeClasspath: m11Runtime().components(separatedBy: ":"), useJarLauncher: false)
 
             let ownStdlib = try ownStdlibLibrary()
             let own = try java(["-cp", app + ":" + ownStdlib.path, "HelloKt"])
@@ -71,7 +71,7 @@ extension JVMBackendTests {
             """
             let expected = "true\ntrue\n"
             let app = root.appendingPathComponent("hello.jar").path
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, runtimeClasspath: m11Runtime().components(separatedBy: ":"), useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmJar, runtimeClasspath: m11Runtime().components(separatedBy: ":"), useJarLauncher: false)
 
             let ownStdlib = try ownStdlibLibrary()
             let own = try java(["-cp", app + ":" + ownStdlib.path, "HelloKt"])

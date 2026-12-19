@@ -10,20 +10,16 @@ namespace ParserProofs.Runtime.AbstractMemberDelegationResult
 open ParserProofs.AbstractMemberDelegation
 
 structure Input where
-  resultsEqual : UInt8
-  requiredMutable : UInt8
-  hasTypeParameters : UInt8
+  resultsEqual : Bool
+  requiredMutable : Bool
+  hasTypeParameters : Bool
 
 structure Result where
-  matchPlan : UInt8
+  matchPlan : ResultMatch
 
 -- @describe scalar ParserProofs.Runtime.AbstractMemberDelegationResult.run
 def run (input : Input) : Result :=
-  match resultMatch (input.resultsEqual != 0) (input.requiredMutable != 0)
-      (input.hasTypeParameters != 0) with
-  | .reject => ⟨0⟩
-  | .accept => ⟨1⟩
-  | .checkSubtype => ⟨2⟩
+  ⟨resultMatch input.resultsEqual input.requiredMutable input.hasTypeParameters⟩
 
 end ParserProofs.Runtime.AbstractMemberDelegationResult
 end
@@ -40,25 +36,25 @@ structure Input where
   requiredKind : UInt8
   providedParameterCount : UInt64
   requiredParameterCount : UInt64
-  providedHasExtensionReceiver : UInt8
-  requiredHasExtensionReceiver : UInt8
-  providedSuspend : UInt8
-  requiredSuspend : UInt8
-  providedMutable : UInt8
-  requiredMutable : UInt8
+  providedHasExtensionReceiver : Bool
+  requiredHasExtensionReceiver : Bool
+  providedSuspend : Bool
+  requiredSuspend : Bool
+  providedMutable : Bool
+  requiredMutable : Bool
 
 structure Result where
-  eligible : UInt8
+  eligible : Bool
 
 -- @describe scalar ParserProofs.Runtime.AbstractMemberDelegationShape.run
 def run (input : Input) : Result :=
   let provided : MemberShape :=
     ⟨input.providedName, input.providedKind, input.providedParameterCount,
-      input.providedHasExtensionReceiver != 0, input.providedSuspend != 0, input.providedMutable != 0⟩
+      input.providedHasExtensionReceiver, input.providedSuspend, input.providedMutable⟩
   let required : MemberShape :=
     ⟨input.requiredName, input.requiredKind, input.requiredParameterCount,
-      input.requiredHasExtensionReceiver != 0, input.requiredSuspend != 0, input.requiredMutable != 0⟩
-  ⟨if shapeMatches provided required then 1 else 0⟩
+      input.requiredHasExtensionReceiver, input.requiredSuspend, input.requiredMutable⟩
+  ⟨shapeMatches provided required⟩
 
 end ParserProofs.Runtime.AbstractMemberDelegationShape
 end

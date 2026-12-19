@@ -20,6 +20,41 @@ struct RangeMemberFallbackEligibilityTests {
         """, includeStdlib: true)
     }
 
+    @Test func windowedArgumentsUseDeclaredParameterSlots() throws {
+        let ctx = try semaContext(from: """
+        fun windows(r: IntRange) {
+            r.windowed(4, partialWindows = false)
+            r.windowed(4, step = 2, true)
+            r.windowed(step = 2, size = 4)
+        }
+        """, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let windowed = ctx.interner.intern("windowed")
+        let calls = ast.arena.exprs.enumerated().compactMap { index, expr in
+            guard case let .memberCall(_, name, _, args, range) = expr,
+                  name == windowed,
+                  ctx.sourceManager.origin(of: range.start.file) == .user
+            else {
+                return nil as (ExprID, [CallArgument])?
+            }
+            return (ExprID(rawValue: Int32(index)), args)
+        }
+
+        let expectedMappings = [[0: 0, 1: 2], [0: 0, 1: 1, 2: 2], [0: 1, 1: 0]]
+        try #require(calls.count == expectedMappings.count)
+        for ((id, args), mapping) in zip(calls, expectedMappings) {
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(signature.parameterTypes == [sema.types.intType, sema.types.intType, sema.types.booleanType])
+            #expect(binding.parameterMapping == mapping)
+            for (index, arg) in args.enumerated() {
+                let slot = try #require(mapping[index])
+                #expect(sema.bindings.exprType(for: arg.expr) == signature.parameterTypes[slot])
+            }
+        }
+    }
+
     @Test func sameNameUserExtensionStillResolves() throws {
         let ctx = try semaContext(from: """
         fun LongRange.map(marker: String): String = marker

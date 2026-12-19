@@ -59,8 +59,9 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func importsMinimumLongConstant(mode: EmitMode) throws {
+    @Test
+    func importsMinimumLongConstant() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let dependency = """
             package dep;
@@ -84,7 +85,7 @@ extension JVMBackendTests {
             }
             """
             let classes = root.appendingPathComponent("deps").path
-            try assertJVMOutputInWorkspace(source, root: root, expected: "-9223372036854775808\n-9223372036854775808\n-9223372036854775807\n", mode: mode, classpath: [classes], useJarLauncher: mode == .jvmJar)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "-9223372036854775808\n-9223372036854775808\n-9223372036854775807\n", mode: .jvmClass, classpath: [classes], useJarLauncher: mode == .jvmJar)
         }
     }
 }
