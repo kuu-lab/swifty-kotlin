@@ -352,23 +352,23 @@ extension LeanParser {
             preconditionFailure("Lean closed range interface dispatch is unavailable")
         }
         switch result.dispatch {
-        case 0: return nil
-        case 1: return "__kk_float_range_start"
-        case 2: return "__kk_float_range_endInclusive"
-        case 3: return "__kk_float_range_contains"
-        case 4: return "__kk_float_range_isEmpty"
-        case 5: return "__kk_float_range_lessThanOrEquals"
-        case 6: return "__kk_double_range_start"
-        case 7: return "__kk_double_range_endInclusive"
-        case 8: return "__kk_double_range_contains"
-        case 9: return "__kk_double_range_isEmpty"
-        case 10: return "__kk_double_range_lessThanOrEquals"
-        case 11: return "__kk_range_contains"
-        case 12: return "__kk_range_isEmpty"
-        default: preconditionFailure("Invalid Lean closed range interface dispatch: \(result.dispatch)")
+        case nil: return nil
+        case .floatStart: return "__kk_float_range_start"
+        case .floatEnd: return "__kk_float_range_endInclusive"
+        case .floatContains: return "__kk_float_range_contains"
+        case .floatIsEmpty: return "__kk_float_range_isEmpty"
+        case .floatLessThanOrEquals: return "__kk_float_range_lessThanOrEquals"
+        case .doubleStart: return "__kk_double_range_start"
+        case .doubleEnd: return "__kk_double_range_endInclusive"
+        case .doubleContains: return "__kk_double_range_contains"
+        case .doubleIsEmpty: return "__kk_double_range_isEmpty"
+        case .doubleLessThanOrEquals: return "__kk_double_range_lessThanOrEquals"
+        case .rangeContains: return "__kk_range_contains"
+        case .rangeIsEmpty: return "__kk_range_isEmpty"
         }
     }
 }
+
 
 // MARK: - ComparableCharSupport
 
@@ -511,12 +511,7 @@ extension LeanParser {
 // MARK: - CustomIteratorSelection
 
 extension LeanParser {
-    enum IteratorCandidateSearch: UInt8 {
-        case iteratorMember = 0
-        case hasNextMember = 1
-        case nextMember = 2
-        case bundledExtension = 3
-    }
+    typealias IteratorCandidateSearch = LeanBindings.CustomIteratorSelection.Search
 
     struct IteratorCandidateFacts: OptionSet {
         let rawValue: UInt8
@@ -540,7 +535,7 @@ extension LeanParser {
         _ search: IteratorCandidateSearch,
         facts: some Collection<IteratorCandidateFacts>
     ) -> IteratorCandidateDecision {
-        let input = CustomIteratorSelectionInput(bytes: facts.map(\.rawValue), search: search.rawValue)
+        let input = CustomIteratorSelectionInput(bytes: facts.map(\.rawValue), search: search)
         guard let result = runScan(input) else {
             preconditionFailure("Lean custom iterator selection is unavailable")
         }
@@ -552,6 +547,7 @@ extension LeanParser {
         }
     }
 }
+
 
 // MARK: - IteratorBridgePlan
 
@@ -654,26 +650,27 @@ extension LeanParser {
         member: String,
         arity: Int
     ) -> RangeMemberFallbackResult? {
-        let receiverTag: UInt8 = switch receiver {
-        case .intRange: 1
-        case .longRange: 2
-        case .charRange: 3
-        case .uintRange: 4
-        case .ulongRange: 5
-        case .intProgression: 6
-        case .longProgression: 7
-        case .charProgression: 8
-        case .uintProgression: 9
-        case .ulongProgression: 10
-        default: 0
+        let mappedReceiver: LeanBindings.RangeMemberFallback.Receiver = switch receiver {
+        case .intRange: .intRange
+        case .longRange: .longRange
+        case .charRange: .charRange
+        case .uintRange: .uintRange
+        case .ulongRange: .ulongRange
+        case .intProgression: .intProgression
+        case .longProgression: .longProgression
+        case .charProgression: .charProgression
+        case .uintProgression: .uintProgression
+        case .ulongProgression: .ulongProgression
+        default: .other
         }
         return runScan(RangeMemberFallbackInput(
             member: Array(member.utf8),
-            receiver: receiverTag,
+            receiver: mappedReceiver,
             arity: UInt64(arity)
         ))
     }
 }
+
 
 // MARK: - RangeRuntimeDispatch
 

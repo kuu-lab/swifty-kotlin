@@ -1391,27 +1391,9 @@ extension LeanParser {
 // MARK: - JsFileNameAnnotationArguments
 
 extension LeanParser {
-    enum JsFileNameAnnotationKind: UInt8 {
-        case fileName = 0
-        case experimentalMarker = 1
-    }
-
-    enum JsFileNameArgumentEvidence: UInt8 {
-        case uninspected = 0
-        case string = 1
-        case nonStringConstant = 2
-        case nonStringLiteral = 3
-        case unresolved = 4
-    }
-
-    enum JsFileNameArgumentDecision: UInt8 {
-        case accepted = 0
-        case inspectArgument = 1
-        case fileNameArity = 2
-        case markerArity = 3
-        case typeMismatch = 4
-        case notConstant = 5
-    }
+    typealias JsFileNameAnnotationKind = LeanBindings.JsFileNameAnnotationArguments.AnnotationKind
+    typealias JsFileNameArgumentEvidence = LeanBindings.JsFileNameAnnotationArguments.ArgumentEvidence
+    typealias JsFileNameArgumentDecision = LeanBindings.JsFileNameAnnotationArguments.Decision
 
     static func jsFileNameArgumentDecision(
         kind: JsFileNameAnnotationKind,
@@ -1419,13 +1401,14 @@ extension LeanParser {
         evidence: JsFileNameArgumentEvidence
     ) -> JsFileNameArgumentDecision {
         let result = runWordBatch([JsFileNameAnnotationArgumentsInput(
-            kind: kind.rawValue,
+            kind: kind,
             argumentCount: UInt64(argumentCount),
-            evidence: evidence.rawValue
+            evidence: evidence
         )])?.first
-        return requireLeanResult(result.flatMap { JsFileNameArgumentDecision(rawValue: $0.decision) })
+        return requireLeanResult(result?.decision)
     }
 }
+
 
 // MARK: - JsStaticValidation
 
