@@ -29,7 +29,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let jar = root.appendingPathComponent("hello.jar").path
-            try assertJVMOutputInWorkspace(source, root: root, expected: expectedOutput, includeJVMRuntime: true)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expectedOutput, mode: .jvmJar, includeJVMRuntime: true)
 
             let externalResult = try compile(source, root: root, mode: .jvmJar, classpath: runtimeJars)
             try #require(externalResult.0 == 0, "\(externalResult.1.map(\.message))")

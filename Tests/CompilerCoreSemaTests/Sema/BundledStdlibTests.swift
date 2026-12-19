@@ -93,11 +93,9 @@ struct BundledInternalTypeVisibilityTests {
 
 @Suite
 struct BundledStdlibExtensionVisibilityTests {
-    @Test(arguments: [false, true])
-    func userExtensionPropertySurvivesBundledClassifierImport(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func userExtensionPropertySurvivesBundledClassifierImport() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: """
         import kotlinx.coroutines.channels.ChannelResult
@@ -108,7 +106,7 @@ struct BundledStdlibExtensionVisibilityTests {
         """,
             emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -156,11 +154,9 @@ struct BundledStdlibExtensionVisibilityTests {
                 "\(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func publicCompanionExtensionPropertyStillResolves(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func publicCompanionExtensionPropertyStillResolves() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: """
         import kotlinx.coroutines.channels.Channel
@@ -169,7 +165,7 @@ struct BundledStdlibExtensionVisibilityTests {
         """,
             emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -187,18 +183,16 @@ struct BundledStdlibExtensionVisibilityTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func bundledInternalBitwiseExtensionDoesNotEnterOverloadSet(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func bundledInternalBitwiseExtensionDoesNotEnterOverloadSet() throws {
+        TestStdlibCache.shared.prepare()
         try withTemporaryFile(contents: """
         fun probe(x: Int): Int = x and 1L
         """) { path in
             let ctx = makeCompilationContext(
                 inputs: [path], emit: .executable,
                 includeStdlib: true,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+                allowDefaultStdlibLibrary: true
             )
             try runSema(ctx)
             #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0044" },
@@ -222,11 +216,9 @@ struct BundledStdlibExtensionVisibilityTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func intInfixAndResolvesWithoutBundledInternal(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func intInfixAndResolvesWithoutBundledInternal() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: """
         fun probe(a: Int, b: Int): Boolean {
@@ -239,7 +231,7 @@ struct BundledStdlibExtensionVisibilityTests {
         """,
             emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }

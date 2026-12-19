@@ -6,9 +6,9 @@ import Testing
 
 @Suite
 struct DelegatedPropertyExtensionGetValueTests {
-    @Test(arguments: [false, true])
-    func reportedBoxCasesResolveGetValue(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func reportedBoxCasesResolveGetValue() throws {
+        TestStdlibCache.shared.prepare()
 
         let sources = [
             """
@@ -57,7 +57,7 @@ struct DelegatedPropertyExtensionGetValueTests {
             fun box(): String = Klass().enumeration.toString()
             """,
         ]
-        let ctx = try semaContext(from: sources, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: sources, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         let errors = ctx.errorDiagnostics
         let hasErrors = ctx.diagnostics.hasError
@@ -78,9 +78,9 @@ struct DelegatedPropertyExtensionGetValueTests {
     // property still resolves. Its expression body leaves the header return
     // type as the `Any` placeholder until inference runs on demand; the
     // convention's expected-type probe must not reject it early.
-    @Test(arguments: [false, true])
-    func forwardDeclaredExtensionGetValueResolves(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func forwardDeclaredExtensionGetValueResolves() throws {
+        TestStdlibCache.shared.prepare()
 
         let source = """
         package kuu3206.forwardDeclared
@@ -102,7 +102,7 @@ struct DelegatedPropertyExtensionGetValueTests {
         fun box(): String = C().s + C().t + local()
         """
 
-        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")

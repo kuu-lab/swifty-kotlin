@@ -498,30 +498,30 @@ section
 namespace ParserProofs.Runtime.JvmStaticCallPlan
 
 structure Input where
-  isVirtual : UInt8
-  dropsReceiver : UInt8
-  hasArguments : UInt8
-  canThrow : UInt8
-  hasThrownResult : UInt8
-  isSuperCall : UInt8
-  hasQualifiedSuperType : UInt8
+  isVirtual : Bool
+  dropsReceiver : Bool
+  hasArguments : Bool
+  canThrow : Bool
+  hasThrownResult : Bool
+  isSuperCall : Bool
+  hasQualifiedSuperType : Bool
 
 structure Result where
   argumentOffset : UInt8
-  canThrow : UInt8
-  hasThrownResult : UInt8
-  isSuperCall : UInt8
-  hasQualifiedSuperType : UInt8
+  canThrow : Bool
+  hasThrownResult : Bool
+  isSuperCall : Bool
+  hasQualifiedSuperType : Bool
 
 -- @describe scalar ParserProofs.Runtime.JvmStaticCallPlan.run
 def run (input : Input) : Result :=
   let plan := ParserProofs.JvmStaticLowering.callPlan
-    (input.isVirtual != 0) (input.dropsReceiver != 0) (input.hasArguments != 0)
-    ⟨input.canThrow != 0, input.hasThrownResult != 0, input.isSuperCall != 0,
-     input.hasQualifiedSuperType != 0⟩
-  ⟨plan.argumentOffset, if plan.metadata.canThrow then 1 else 0,
-   if plan.metadata.hasThrownResult then 1 else 0, if plan.metadata.isSuperCall then 1 else 0,
-   if plan.metadata.hasQualifiedSuperType then 1 else 0⟩
+    input.isVirtual input.dropsReceiver input.hasArguments
+    ⟨input.canThrow, input.hasThrownResult, input.isSuperCall,
+     input.hasQualifiedSuperType⟩
+  ⟨plan.argumentOffset, plan.metadata.canThrow,
+   plan.metadata.hasThrownResult, plan.metadata.isSuperCall,
+   plan.metadata.hasQualifiedSuperType⟩
 
 end ParserProofs.Runtime.JvmStaticCallPlan
 end
@@ -532,17 +532,17 @@ namespace ParserProofs.Runtime.JvmStaticWrapperLayout
 structure Input where
   parameterCount : UInt64
   valueParameterCount : UInt64
-  returnsUnit : UInt8
+  returnsUnit : Bool
 
 structure Result where
   parameterOffset : UInt8
-  returnsValue : UInt8
+  returnsValue : Bool
 
 -- @describe scalar ParserProofs.Runtime.JvmStaticWrapperLayout.run
 def run (input : Input) : Result :=
   let layout := ParserProofs.JvmStaticLowering.wrapperLayout
-    input.parameterCount.toNat input.valueParameterCount.toNat (input.returnsUnit != 0)
-  ⟨layout.parameterOffset, if layout.returnsValue then 1 else 0⟩
+    input.parameterCount.toNat input.valueParameterCount.toNat input.returnsUnit
+  ⟨layout.parameterOffset, layout.returnsValue⟩
 
 end ParserProofs.Runtime.JvmStaticWrapperLayout
 end

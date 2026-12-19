@@ -8,20 +8,20 @@ section
 namespace ParserProofs.Runtime.MemberPropertyRecheck
 
 structure Input where
-  hasGetter : UInt8
-  hasInitializer : UInt8
-  hasDelegate : UInt8
-  hasBackingField : UInt8
-  hasNestedClasses : UInt8
+  hasGetter : Bool
+  hasInitializer : Bool
+  hasDelegate : Bool
+  hasBackingField : Bool
+  hasNestedClasses : Bool
 
 structure Result where
-  recheck : UInt8
+  recheck : Bool
 
 -- @describe scalar ParserProofs.Runtime.MemberPropertyRecheck.run
 def run (input : Input) : Result :=
-  ⟨if ParserProofs.MemberPropertyRecheck.needsRecheck
-      (input.hasGetter != 0) (input.hasInitializer != 0) (input.hasDelegate != 0)
-      (input.hasBackingField != 0) (input.hasNestedClasses != 0) then 1 else 0⟩
+  ⟨ParserProofs.MemberPropertyRecheck.needsRecheck
+      input.hasGetter input.hasInitializer input.hasDelegate
+      input.hasBackingField input.hasNestedClasses⟩
 
 end ParserProofs.Runtime.MemberPropertyRecheck
 end

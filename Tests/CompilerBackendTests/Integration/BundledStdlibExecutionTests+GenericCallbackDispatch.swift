@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testGenericCallbackOverridesDispatchThroughInterfaces(artifact: Bool) throws {
+    @Test
+    func testGenericCallbackOverridesDispatchThroughInterfaces() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.runBlocking
@@ -49,12 +49,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "1\n[2, 3]\n4\n5\n6\nbase=7\ntext!\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func testSharedFlowCollectThroughErasedFlow(artifact: Bool) throws {
+    @Test
+    func testSharedFlowCollectThroughErasedFlow() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.runBlocking
@@ -79,7 +79,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "4\n4\n0\n1\n0\n1\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

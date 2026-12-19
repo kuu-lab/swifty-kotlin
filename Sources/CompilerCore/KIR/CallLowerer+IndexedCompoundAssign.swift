@@ -401,9 +401,9 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        guard let plan = LeanParser.indexedCompoundOperation(
+        let plan = requireLeanResult(LeanParser.indexedCompoundOperation(
             op, elementType: elementType, valueType: valueType, resultType: resultType, sema: sema
-        ) else { return getResult }
+        ))
         let element = emitIndexedCompoundConversion(
             plan.elementConversion, value: getResult, type: elementType ?? resultType,
             sema: sema, arena: arena, interner: interner, instructions: &instructions

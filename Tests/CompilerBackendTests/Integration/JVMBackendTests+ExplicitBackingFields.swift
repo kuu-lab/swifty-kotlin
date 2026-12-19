@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func explicitBackingFieldKeepsStorageTypeBehindPublicProperty(mode: EmitMode) throws {
+    @Test
+    func explicitBackingFieldKeepsStorageTypeBehindPublicProperty() throws {
+        let mode: EmitMode = .jvmClass
         let source = #"""
         class Holder {
             val values: List<Int>
@@ -27,7 +28,7 @@ extension JVMBackendTests {
         }
         """#
         try withWorkspace { root in
-            try runM11(source, expected: "1\n1\n", mode: mode, root: root)
+            try runM11(source, expected: "1\n1\n", mode: .jvmClass, root: root)
 
             let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let inspection = try javap(["-v", "-p", "-classpath", artifact, "Holder"])

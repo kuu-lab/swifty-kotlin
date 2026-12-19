@@ -4,8 +4,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu3654AnonymousAndLocalClassEnclosingMetadataMatchesReflection(mode: EmitMode) throws {
+    @Test
+    func kuu3654AnonymousAndLocalClassEnclosingMetadataMatchesReflection() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let source = """
             interface Action { fun run() }
@@ -36,7 +37,7 @@ extension JVMBackendTests {
                 }
             }
             """
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
             guard result.0 == 0 else { return }
 

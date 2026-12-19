@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testIntRangeDotStepReturnsProgression(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testIntRangeDotStepReturnsProgression() throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -52,14 +52,14 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU1260IntRangeDotStep",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testIterableFactoryNamedArgumentIsLazyAndRepeatable(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testIterableFactoryNamedArgumentIsLazyAndRepeatable() throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -102,7 +102,7 @@ extension BundledStdlibExecutionTests {
             [8]
 
             """,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

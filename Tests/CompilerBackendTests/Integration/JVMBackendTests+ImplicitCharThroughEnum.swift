@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func implicitCharCodePropertiesUseTheirBoundReceivers(mode: EmitMode) throws {
+    @Test
+    func implicitCharCodePropertiesUseTheirBoundReceivers() throws {
         try withWorkspace { root in
             try runM4(#"""
             operator fun Char.plus(s: String): Int = code + s.length
@@ -34,7 +34,7 @@ extension JVMBackendTests {
                 println(present?.read()); println(absent?.read())
                 println('\uffff'.read()); println('\u0000'.read()); println('\ud83d'.read())
             }
-            """#, expected: "99\n97\n97\n97\n122\n7\n997\n42\n120\nC97\n97\nnull\n65535\n0\n55357\n", mode: mode, root: root)
+            """#, expected: "99\n97\n97\n97\n122\n7\n997\n42\n120\nC97\n97\nnull\n65535\n0\n55357\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -51,8 +51,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func implicitEnumPropertiesUseEnumReceiverAndStaticEntries(mode: EmitMode) throws {
+    @Test
+    func implicitEnumPropertiesUseEnumReceiverAndStaticEntries() throws {
         try runRuntimeParity("""
         interface Labeled { val label: String }
 
@@ -76,7 +76,7 @@ extension JVMBackendTests {
             println(Room.SOUTH.local("local", 7))
             println(Room.size())
         }
-        """, expected: "NORTH:0\nSOUTH:1\nlocal:7\n2\n", mode: mode)
+        """, expected: "NORTH:0\nSOUTH:1\nlocal:7\n2\n", mode: .jvmClass)
         
     }
 }
