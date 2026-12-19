@@ -1,3 +1,4 @@
+import Std.Data.HashMap.Lemmas
 import ParserProofs.GeneratedEnumCodes
 
 set_option warningAsError true
@@ -131,6 +132,103 @@ def validNode (bytes : List UInt8) (nodes : List TypeNode) (index : Nat) : Nat �
         && fqBytes bytes ⟨annotationMemberTypeNodeKindInterface, node.nullability, 0, noParent,
           node.fqOffset, node.fqLength⟩ == utf8 "kotlin.reflect.KClass"
     else false
+
+private def insertChild (m : Std.HashMap Nat (List (Nat × TypeNode)))
+    (pair : TypeNode × Nat) : Std.HashMap Nat (List (Nat × TypeNode)) :=
+  m.insert pair.1.parent ((pair.2, pair.1) :: m.getD pair.1.parent [])
+
+private theorem buildChildrenMap_getD (pairs : List (TypeNode × Nat))
+    (m : Std.HashMap Nat (List (Nat × TypeNode))) (p : Nat) :
+    (pairs.foldl insertChild m).getD p [] =
+      (pairs.reverse.filterMap fun (node, index) =>
+        if node.parent == p then some (index, node) else none) ++ m.getD p [] := by
+  induction pairs generalizing m with
+  | nil => simp
+  | cons pair rest ih =>
+    rcases pair with ⟨node, idx⟩
+    rw [List.foldl_cons, ih, List.reverse_cons, List.filterMap_append]
+    simp only [insertChild, Std.HashMap.getD_insert, List.filterMap_cons, List.filterMap_nil]
+    by_cases hp : node.parent = p
+    · subst hp
+      simp [List.append_assoc]
+    · simp [hp]
+
+private def validNodeFastGo (bytes : Array UInt8) (nodes : Array TypeNode)
+    (childrenMap : Std.HashMap Nat (List (Nat × TypeNode))) (index : Nat) : Nat → Bool
+  | 0 => false
+  | fuel + 1 =>
+    let node := nodes.getD index ⟨annotationMemberTypeNodeKindOther, 1, 0, noParent, 0, 0⟩
+    if node.kind == annotationMemberTypeNodeKindPrimitive || node.kind == annotationMemberTypeNodeKindString then
+      node.nullability == nullabilityNonNull
+    else if node.kind == annotationMemberTypeNodeKindKClass then
+      true
+    else if node.kind == annotationMemberTypeNodeKindEnumClass
+        || node.kind == annotationMemberTypeNodeKindAnnotationClass then
+      node.nullability == nullabilityNonNull
+    else if node.kind == annotationMemberTypeNodeKindClass then
+      if node.nullability != nullabilityNonNull then false
+      else
+        let fq := (bytes.extract node.fqOffset (node.fqOffset + node.fqLength)).toList
+        if isPrimitiveArrayName fq then true
+        else if fq == utf8 "kotlin.Array" then
+          match childrenMap.getD index [] with
+          | [(childIndex, child)] =>
+            child.projection == 1 && validNodeFastGo bytes nodes childrenMap childIndex fuel
+          | _ => false
+        else false
+    else if node.kind == annotationMemberTypeNodeKindInterface then
+      node.nullability == nullabilityNonNull
+        && (bytes.extract node.fqOffset (node.fqOffset + node.fqLength)).toList == utf8 "kotlin.reflect.KClass"
+    else false
+
+private def validNodeFast (bytes : List UInt8) (nodes : List TypeNode) (index fuel : Nat) : Bool :=
+  let bytesArr := bytes.toArray
+  let nodesArr := nodes.toArray
+  let childrenMap := nodes.zipIdx.reverse.foldl insertChild {}
+  validNodeFastGo bytesArr nodesArr childrenMap index fuel
+
+private theorem validNodeFastGo_eq (bytes : Array UInt8) (nodes : Array TypeNode)
+    (childrenMap : Std.HashMap Nat (List (Nat × TypeNode)))
+    (hmap : ∀ p, childrenMap.getD p [] = directChildren nodes.toList p)
+    (index fuel : Nat) :
+    validNodeFastGo bytes nodes childrenMap index fuel =
+      validNode bytes.toList nodes.toList index fuel := by
+  induction fuel generalizing index with
+  | zero => rfl
+  | succ fuel ih =>
+    unfold validNodeFastGo validNode
+    have hfq : ∀ o l, (bytes.extract o (o + l)).toList = (bytes.toList.drop o).take l := by
+      intro o l
+      simp [Array.toList_extract]
+    have hchild :
+        (match directChildren nodes.toList index with
+          | [(childIndex, child)] =>
+            child.projection == 1 && validNodeFastGo bytes nodes childrenMap childIndex fuel
+          | _ => false) =
+        (match directChildren nodes.toList index with
+          | [(childIndex, child)] =>
+            child.projection == 1 && validNode bytes.toList nodes.toList childIndex fuel
+          | _ => false) := by
+      cases directChildren nodes.toList index with
+      | nil => rfl
+      | cons c cs =>
+        cases cs with
+        | nil => simp [ih]
+        | cons _ _ => rfl
+    simp only [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD,
+      Array.getElem?_toList, hfq, fqBytes, hmap, hchild]
+
+@[csimp] private theorem validNode_eq_fast : @validNode = @validNodeFast := by
+  funext bytes nodes index fuel
+  symm
+  unfold validNodeFast
+  have hmap : ∀ p, (nodes.zipIdx.reverse.foldl insertChild {}).getD p [] = directChildren nodes p := by
+    intro p
+    rw [buildChildrenMap_getD]
+    simp [directChildren]
+  have h := validNodeFastGo_eq bytes.toArray nodes.toArray (nodes.zipIdx.reverse.foldl insertChild {})
+    (by simpa using hmap) index fuel
+  simpa using h
 
 def isLegal (bytes : List UInt8) (nodeCount : Nat) : Bool :=
   let nodes := (parseNodes bytes nodeCount).reverse
