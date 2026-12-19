@@ -1,0 +1,182 @@
+namespace ParserProofs.JVMJavaToKotlinClassMap
+
+def mappedTypes : List (String × String) := [
+  ("java/lang/CharSequence", "kotlin.CharSequence"),
+  ("java/lang/Comparable", "kotlin.Comparable<*>"),
+  ("java/lang/Cloneable", "kotlin.Cloneable"),
+  ("java/lang/Throwable", "kotlin.Throwable"),
+  ("java/lang/Exception", "kotlin.Exception"),
+  ("java/lang/RuntimeException", "kotlin.RuntimeException"),
+  ("java/lang/Error", "kotlin.Error"),
+  ("java/lang/AssertionError", "kotlin.AssertionError"),
+  ("java/lang/Integer", "kotlin.Int"),
+  ("java/lang/Long", "kotlin.Long"),
+  ("java/lang/Double", "kotlin.Double"),
+  ("java/lang/Float", "kotlin.Float"),
+  ("java/lang/Boolean", "kotlin.Boolean"),
+  ("java/lang/Byte", "kotlin.Byte"),
+  ("java/lang/Short", "kotlin.Short"),
+  ("java/lang/Character", "kotlin.Char"),
+  ("java/lang/Number", "kotlin.Number"),
+  ("java/lang/StringBuilder", "kotlin.text.StringBuilder"),
+  ("java/lang/Appendable", "kotlin.text.Appendable"),
+  ("java/lang/Deprecated", "kotlin.Deprecated"),
+  ("java/lang/Enum", "kotlin.Enum<*>"),
+  ("java/lang/Iterable", "kotlin.collections.Iterable<*>"),
+  ("java/util/Iterator", "kotlin.collections.Iterator<*>"),
+  ("java/util/Collection", "kotlin.collections.Collection<*>"),
+  ("java/util/List", "kotlin.collections.List<*>"),
+  ("java/util/Set", "kotlin.collections.Set<*>"),
+  ("java/util/Map", "kotlin.collections.Map<*, *>"),
+  ("java/util/ListIterator", "kotlin.collections.ListIterator<*>"),
+  ("java/util/Map$Entry", "kotlin.collections.Map.Entry<*, *>"),
+  -- SequencedCollection.reversed() covariantly returns List while its own signature
+  -- erases to SequencedCollection; Collection keeps the stub override return-compatible.
+  ("java/util/SequencedCollection", "kotlin.collections.Collection<*>"),
+  ("java/util/SequencedSet", "kotlin.collections.Set<*>")
+]
+
+def javaLangExceptions : List String := [
+  "NoSuchElementException", "UnsupportedOperationException", "Throwable", "Error",
+  "AssertionError", "Exception", "RuntimeException", "IllegalArgumentException",
+  "IllegalStateException", "IndexOutOfBoundsException", "ArrayIndexOutOfBoundsException",
+  "ArithmeticException", "NumberFormatException", "NullPointerException",
+  "ClassCastException", "NegativeArraySizeException", "OutOfMemoryError"
+]
+
+-- Erased Class references render as Class<*> so generic Class<T> extensions apply (KUU-4524).
+def referenceOverrides : List (String × String) := [
+  ("java/lang/String", "kotlin.String"),
+  ("java/lang/Object", "kotlin.Any"),
+  ("kotlin/coroutines/Continuation", "kotlin.coroutines.Continuation<*>"),
+  ("java/lang/Class", "java.lang.Class<*>")
+]
+
+inductive SupertypeRule where
+  | blocked
+  | fixed (kotlin : String)
+  | whenCovered (kotlin : String)
+  | erased
+  deriving DecidableEq, Repr
+
+def supertypeOverrides : List (String × SupertypeRule) := [
+  ("java/lang/Object", .fixed "kotlin.Any"),
+  ("java/lang/String", .fixed "kotlin.String"),
+  ("java/lang/Enum", .blocked),
+  ("java/lang/Record", .blocked)
+]
+
+def signatureOverrides : List (String × String) := [
+  ("java/lang/Object", "kotlin.Any"),
+  ("java/lang/String", "kotlin.String"),
+  ("java/lang/Comparable", "kotlin.Comparable")
+]
+
+def annotationTypes : List (String × String) := [
+  ("java/lang/Class", "kotlin.reflect.KClass<*>")
+]
+
+structure PrimitiveDescriptor where
+  descriptor : String
+  kotlin : String
+  array : Option String
+  deriving DecidableEq, Repr
+
+def primitiveDescriptors : List PrimitiveDescriptor := [
+  ⟨"B", "kotlin.Byte", some "kotlin.ByteArray"⟩,
+  ⟨"C", "kotlin.Char", some "kotlin.CharArray"⟩,
+  ⟨"D", "kotlin.Double", some "kotlin.DoubleArray"⟩,
+  ⟨"F", "kotlin.Float", some "kotlin.FloatArray"⟩,
+  ⟨"I", "kotlin.Int", some "kotlin.IntArray"⟩,
+  ⟨"J", "kotlin.Long", some "kotlin.LongArray"⟩,
+  ⟨"S", "kotlin.Short", some "kotlin.ShortArray"⟩,
+  ⟨"Z", "kotlin.Boolean", some "kotlin.BooleanArray"⟩,
+  ⟨"V", "kotlin.Unit", none⟩
+]
+
+def lookup (table : List (String × α)) (name : String) : Option α :=
+  (table.find? (·.1 == name)).map (·.2)
+
+def typeBase (kotlin : String) : String :=
+  (kotlin.takeWhile (· ≠ '<')).toString
+
+def javaLangPrefix : String := "java/lang/"
+
+def mappedType (name : String) : Option String := lookup mappedTypes name
+
+def isJavaLangException (name : String) : Bool :=
+  name.startsWith javaLangPrefix && javaLangExceptions.contains (name.drop javaLangPrefix.length).toString
+
+def mappedException (name : String) : Option String :=
+  if isJavaLangException name then mappedType name else none
+
+def referenceType (name : String) : Option String :=
+  (lookup referenceOverrides name).or (mappedType name)
+
+-- Supertypes keep the erased JDK name because Java method stubs cannot satisfy the
+-- property-style members of Kotlin mapped types; covered classes get no stub, so they
+-- fall back to the provided Kotlin counterpart.
+def supertypeRule (name : String) : SupertypeRule :=
+  match lookup supertypeOverrides name, mappedException name, mappedType name with
+  | some rule, _, _ => rule
+  | none, some kotlin, _ => .fixed kotlin
+  | none, none, some kotlin => .whenCovered (typeBase kotlin)
+  | none, none, none => .erased
+
+def supertypeName (covered : Bool) (name : String) : Option (Option String) :=
+  match supertypeRule name with
+  | .blocked => some none
+  | .fixed kotlin => some (some kotlin)
+  | .whenCovered kotlin => if covered then some (some kotlin) else none
+  | .erased => none
+
+def signatureBase (name : String) : Option String :=
+  (lookup signatureOverrides name).or ((mappedType name).map typeBase)
+
+def annotationType (name : String) : Option String := lookup annotationTypes name
+
+def resolvesToKotlinDecl (covered : Bool) (name : String) : Bool :=
+  covered && (mappedType name).isSome
+
+def primitiveArrayOf (kotlin : String) : Option String :=
+  (primitiveDescriptors.find? (·.kotlin == kotlin)).bind (·.array)
+
+def classNames : List String :=
+  (mappedTypes.map (·.1) ++ javaLangExceptions.map (javaLangPrefix ++ ·) ++ referenceOverrides.map (·.1) ++
+    supertypeOverrides.map (·.1) ++ signatureOverrides.map (·.1) ++ annotationTypes.map (·.1)).eraseDups
+
+theorem mappedTypesUnique : (mappedTypes.map (·.1)).Nodup := by native_decide
+
+theorem descriptorsUnique : (primitiveDescriptors.map (·.descriptor)).Nodup := by native_decide
+
+theorem mappedTypesTargetKotlin :
+    mappedTypes.all (fun row => row.2.startsWith "kotlin.") = true := by native_decide
+
+theorem primitiveArraysAppendArray :
+    primitiveDescriptors.all (fun row => row.array.all (· == row.kotlin ++ "Array")) = true := by native_decide
+
+theorem mappedExceptionsAreThrowables :
+    classNames.all (fun name => (mappedException name).all fun kotlin =>
+      ["kotlin.Throwable", "kotlin.Exception", "kotlin.RuntimeException", "kotlin.Error",
+       "kotlin.AssertionError"].contains kotlin) = true := by native_decide
+
+theorem signatureComparableDropsStarProjection :
+    signatureBase "java/lang/Comparable" = some "kotlin.Comparable" ∧
+      mappedType "java/lang/Comparable" = some "kotlin.Comparable<*>" := by native_decide
+
+theorem signatureBaseIsMappedBase :
+    classNames.all (fun name => (lookup signatureOverrides name).isSome ||
+      signatureBase name == (mappedType name).map typeBase) = true := by native_decide
+
+theorem coveredSupertypeIsMappedBase :
+    classNames.all (fun name => (lookup supertypeOverrides name).isSome || (mappedException name).isSome ||
+      supertypeName true name == (mappedType name).map (some ∘ typeBase)) = true := by native_decide
+
+theorem uncoveredSupertypeKeepsErasedName :
+    classNames.all (fun name => (lookup supertypeOverrides name).isSome || (mappedException name).isSome ||
+      supertypeName false name == none) = true := by native_decide
+
+theorem resolvesToKotlinDeclNeedsCoverage :
+    classNames.all (fun name => !resolvesToKotlinDecl false name) = true := by native_decide
+
+end ParserProofs.JVMJavaToKotlinClassMap

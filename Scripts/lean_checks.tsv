@@ -97,6 +97,7 @@ ffi	^CompilerCoreFrontendTests\.JVMInlineBodyDeferralTests/
 ffi	^CompilerCoreFrontendTests\.JVMJDKImportSelectionTests/
 ffi	^CompilerCoreFrontendTests\.JVMJavaAncestryTests/
 ffi	^CompilerCoreFrontendTests\.JVMJDKPackageBoundaryTests/
+ffi	^CompilerCoreFrontendTests\.JVMJavaToKotlinClassMapTests/
 ffi	^CompilerCoreFrontendTests\.KotlinStringEscapeDecodingTests
 ffi	^CompilerCoreFrontendTests\.LambdaBodyPlanLeanTests/
 ffi	^CompilerCoreFrontendTests\.LambdaParameterLeanMigrationTests/
