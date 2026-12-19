@@ -274,6 +274,55 @@ def ldEntryRangesGo (tokens : List LDToken) (entryStart idx : Nat) (depth : LDDe
 def ldEntryRanges (tokens : List LDToken) : List (Nat × Nat) :=
   ldEntryRangesGo tokens 0 0 LDDepth.zero [] (tokens.length + 1)
 
+private def ldEntryRangesFastGo :
+    List LDToken → Nat → Nat → LDDepth → List (Nat × Nat) → List (Nat × Nat)
+  | [], entryStart, idx, _, revAcc =>
+    (if entryStart < idx then (entryStart, idx) :: revAcc else revAcc).reverse
+  | tok :: rest, entryStart, idx, depth, revAcc =>
+    let isSplit := tok.cls == .comma && depth.atTop
+    let depth' := depth.track tok.cls
+    if isSplit then
+      ldEntryRangesFastGo rest (idx + 1) (idx + 1) depth' ((entryStart, idx) :: revAcc)
+    else
+      ldEntryRangesFastGo rest entryStart (idx + 1) depth' revAcc
+
+private def ldEntryRangesFast (tokens : List LDToken) : List (Nat × Nat) :=
+  ldEntryRangesFastGo tokens 0 0 LDDepth.zero []
+
+private theorem ldEntryRangesFastGo_eq (tokens : List LDToken) (entryStart idx : Nat)
+    (depth : LDDepth) (revAcc : List (Nat × Nat)) (fuel : Nat)
+    (hidx : idx ≤ tokens.length) (hfuel : tokens.length - idx < fuel) :
+    ldEntryRangesFastGo (tokens.drop idx) entryStart idx depth revAcc =
+      ldEntryRangesGo tokens entryStart idx depth revAcc.reverse fuel := by
+  induction fuel generalizing entryStart idx depth revAcc with
+  | zero => omega
+  | succ fuel ih =>
+    rw [ldEntryRangesGo]
+    by_cases hlt : idx < tokens.length
+    · have hdrop : tokens.drop idx = tokens[idx] :: tokens.drop (idx + 1) :=
+        List.drop_eq_getElem_cons hlt
+      have htok : ldTok tokens idx = tokens[idx] := by
+        simp [ldTok, List.getD_eq_getElem?_getD, hlt]
+      rw [hdrop, ldEntryRangesFastGo, htok]
+      simp only [hlt, ↓reduceIte]
+      by_cases hsplit : (tokens[idx].cls == .comma && depth.atTop) = true
+      · simp only [hsplit, ↓reduceIte]
+        have h := ih (idx + 1) (idx + 1) (depth.track tokens[idx].cls)
+          ((entryStart, idx) :: revAcc) (by omega) (by omega)
+        simpa [List.reverse_cons] using h
+      · simp only [hsplit, Bool.false_eq_true, ↓reduceIte]
+        exact ih entryStart (idx + 1) (depth.track tokens[idx].cls) revAcc (by omega) (by omega)
+    · have heq : idx = tokens.length := by omega
+      subst heq
+      simp [ldEntryRangesFastGo]
+      by_cases hstart : entryStart < tokens.length <;> simp [hstart]
+
+@[csimp] private theorem ldEntryRanges_eq_fast : @ldEntryRanges = @ldEntryRangesFast := by
+  funext tokens
+  symm
+  simpa [ldEntryRangesFast, ldEntryRanges] using
+    ldEntryRangesFastGo_eq tokens 0 0 LDDepth.zero [] (tokens.length + 1) (Nat.zero_le _) (by omega)
+
 def ldIsValVar (cls : LDCls) : Bool := cls == .valKw || cls == .varKw
 
 def ldFullFormCount (tokens : List LDToken) (ranges : List (Nat × Nat)) : Nat :=
