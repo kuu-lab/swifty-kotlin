@@ -6,12 +6,13 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
     @Test
-    func testJavaCollectionsSortAcceptsReadOnlyListThroughSourceAndFreshArtifactAtO0AndO2() throws {
+    func testJavaCollectionsSortAcceptsReadOnlyListThroughSourceAndFreshArtifact() throws {
         let source = try diffCaseSource("java_util_collections_sort_list_parameter.kt", file: #filePath)
         let expected = try diffCaseSource("java_util_collections_sort_list_parameter.expected", file: #filePath)
         let artifactPath = try Self.buildStdlibArtifact()
         for libraryPath in [nil, artifactPath] {
-            for optLevel in [OptimizationLevel.O0, .O2] {
+            do {
+                let optLevel = TestOptimization.defaultLevel
                 try withTemporaryFile(contents: source) { input in
                     let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
                     defer { try? FileManager.default.removeItem(atPath: output) }
@@ -31,12 +32,13 @@ extension StdlibArtifactRegressionTests {
     }
 
     @Test
-    func testJavaCollectionsFactoriesAndAlgorithmsThroughSourceAndFreshArtifactAtO0AndO2() throws {
+    func testJavaCollectionsFactoriesAndAlgorithmsThroughSourceAndFreshArtifact() throws {
         let source = try diffCaseSource("java_util_collections_factories_algorithms.kt", file: #filePath)
         let expected = try diffCaseSource("java_util_collections_factories_algorithms.expected", file: #filePath)
         let artifactPath = try Self.buildStdlibArtifact()
         for libraryPath in [nil, artifactPath] {
-            for optLevel in [OptimizationLevel.O0, .O2] {
+            do {
+                let optLevel = TestOptimization.defaultLevel
                 try withTemporaryFile(contents: source) { input in
                     let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
                     defer { try? FileManager.default.removeItem(atPath: output) }
@@ -56,12 +58,13 @@ extension StdlibArtifactRegressionTests {
     }
 
     @Test
-    func testJavaCollectionsViewsThroughSourceAndFreshArtifactAtO0AndO2() throws {
+    func testJavaCollectionsViewsThroughSourceAndFreshArtifact() throws {
         let source = try diffCaseSource("java_util_collections_views.kt", file: #filePath)
         let expected = try diffCaseSource("java_util_collections_views.expected", file: #filePath)
         let artifactPath = try Self.buildStdlibArtifact()
         for libraryPath in [nil, artifactPath] {
-            for optLevel in [OptimizationLevel.O0, .O2] {
+            do {
+                let optLevel = TestOptimization.defaultLevel
                 try withTemporaryFile(contents: source) { input in
                     let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
                     defer { try? FileManager.default.removeItem(atPath: output) }
@@ -101,39 +104,38 @@ extension StdlibArtifactRegressionTests {
             "fun keys(values: MutableMap<out Int, Boolean>) = Collections.newSetFromMap<Int>(values)",
             "fun keys(values: MutableMap<out Boolean, Boolean>) = Collections.newSetFromMap<Boolean>(values)",
         ]
+        // Diagnostics only: keep both stdlib surfaces without a native optimization matrix.
         for libraryPath in [nil, artifactPath] {
-            for optLevel in [OptimizationLevel.O0, .O2] {
-                let declarations = negatives.enumerated().map { index, declaration in
-                    declaration.replacingOccurrences(of: "fun frozen", with: "fun rejected\(index)")
-                        .replacingOccurrences(of: "fun keys", with: "fun rejected\(index)")
+            let declarations = negatives.enumerated().map { index, declaration in
+                declaration.replacingOccurrences(of: "fun frozen", with: "fun rejected\(index)")
+                    .replacingOccurrences(of: "fun keys", with: "fun rejected\(index)")
+            }
+            let source = "import java.util.Collections\n" + declarations.joined(separator: "\n") + "\nfun main() {}"
+            try withTemporaryFile(contents: source) { input in
+                let context = javaCollectionsContext(input: input, output: input + ".out", libraryPath: libraryPath)
+                do { try runSema(context) } catch {
                 }
-                let source = "import java.util.Collections\n" + declarations.joined(separator: "\n") + "\nfun main() {}"
-                try withTemporaryFile(contents: source) { input in
-                    let context = javaCollectionsContext(input: input, output: input + ".out", libraryPath: libraryPath, optLevel: optLevel)
-                    do { try runSema(context) } catch {
-                    }
-                    let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-                    let lines = Set(errors.compactMap { diagnostic -> Int? in
-                        guard let location = diagnostic.primaryRange?.start,
-                              context.sourceManager.path(of: location.file) == input else { return nil }
-                        return context.sourceManager.lineColumn(of: location).line
-                    })
-                    for index in negatives.indices {
-                        #expect(lines.contains(index + 2), "negative \(index) was accepted, source: \(libraryPath == nil): \(errors)")
-                    }
-                    #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0024" || $0.code == "KSWIFTK-SEMA-0022" },
-                            "Types must be rejected after resolving the facade: \(errors)")
+                let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+                let lines = Set(errors.compactMap { diagnostic -> Int? in
+                    guard let location = diagnostic.primaryRange?.start,
+                          context.sourceManager.path(of: location.file) == input else { return nil }
+                    return context.sourceManager.lineColumn(of: location).line
+                })
+                for index in negatives.indices {
+                    #expect(lines.contains(index + 2), "negative \(index) was accepted, source: \(libraryPath == nil): \(errors)")
                 }
-                let helpers = ["CollectionsUnmodifiableList", "collectionsRejectMutation"]
-                let imports = helpers.map { "import java.util.\($0)" }.joined(separator: "\n")
-                try withTemporaryFile(contents: imports + "\nfun main() {}") { input in
-                    let context = javaCollectionsContext(input: input, output: input + ".out", libraryPath: libraryPath, optLevel: optLevel)
-                    do { try runSema(context) } catch {}
-                    let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-                    for helper in helpers {
-                        #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0040" && $0.message.contains(helper) },
-                                "private helper \(helper) was imported")
-                    }
+                #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0024" || $0.code == "KSWIFTK-SEMA-0022" },
+                        "Types must be rejected after resolving the facade: \(errors)")
+            }
+            let helpers = ["CollectionsUnmodifiableList", "collectionsRejectMutation"]
+            let imports = helpers.map { "import java.util.\($0)" }.joined(separator: "\n")
+            try withTemporaryFile(contents: imports + "\nfun main() {}") { input in
+                let context = javaCollectionsContext(input: input, output: input + ".out", libraryPath: libraryPath)
+                do { try runSema(context) } catch {}
+                let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+                for helper in helpers {
+                    #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0040" && $0.message.contains(helper) },
+                            "private helper \(helper) was imported")
                 }
             }
         }

@@ -34,8 +34,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func linkedListStringUsesPublicCollectionIdentity(optimization: Int) throws {
+    @Test
+    func linkedListStringUsesPublicCollectionIdentity() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("java_linkedlist_self_string.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -49,8 +50,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func listBuilderKeepsMutableTypeAndFreezes(optimization: Int) throws {
+    @Test
+    func listBuilderKeepsMutableTypeAndFreezes() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("list_builder_erased_receiver.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -64,8 +66,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func listOfNotNullFiltersValuesWithBundledStdlib(optimization: Int) throws {
+    @Test
+    func listOfNotNullFiltersValuesWithBundledStdlib() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             try diffCaseSource("list_of_not_null.kt", file: #filePath),
             expectedOutput: "[1, 2, 3]\n[]\n[a, b]\n[]\n[9]\n[]\n",
@@ -78,8 +81,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func listOfNotNullSpreadSelectsVararg(optimization: Int) throws {
+    @Test
+    func listOfNotNullSpreadSelectsVararg() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             try diffCaseSource("list_of_not_null_spread.kt", file: #filePath),
             expectedOutput: "[4, 5]\n[1, 4, 5, 8]\n[]\n[9]\n1\n3\n",

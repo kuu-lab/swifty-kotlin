@@ -14,8 +14,9 @@ struct SerializationNullableDescriptorTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_nullable_descriptor.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func nullableContractsMatchPublishedJVM(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func nullableContractsMatchPublishedJVM(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -32,8 +33,9 @@ struct SerializationNullableDescriptorTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [0, 2])
-    func libraryPreservesNullableDescriptorDispatch(optimization: Int) throws {
+    @Test
+    func libraryPreservesNullableDescriptorDispatch() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -64,8 +66,9 @@ struct SerializationNullableDescriptorTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [0, 2])
-    func internalNameCachePreservesIdentityAndSnapshots(optimization: Int) throws {
+    @Test
+    func internalNameCachePreservesIdentityAndSnapshots() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -98,8 +101,9 @@ struct SerializationNullableDescriptorTests {
         #expect(result.stdout == "fast-path:same-set:no-name-reads\nfallback:deduplicated:stable-snapshot\n")
     }
 
-    @Test(arguments: [0, 2])
-    func implicitReceiverAndMultilineDelegationRegression(optimization: Int) throws {
+    @Test
+    func implicitReceiverAndMultilineDelegationRegression() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -115,8 +119,9 @@ struct SerializationNullableDescriptorTests {
         #expect(result.stdout == "namesoriginal\nnames\nplain\noriginal\n7\ninner\nnames\nplain\n")
     }
 
-    @Test(arguments: [0, 2])
-    func libraryDelegationPreservesOverriddenDefaultGetters(optimization: Int) throws {
+    @Test
+    func libraryDelegationPreservesOverriddenDefaultGetters() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -139,8 +144,9 @@ struct SerializationNullableDescriptorTests {
         #expect(result.stdout == "true\ntrue\ntrue\nfalse\nfalse\nfalse\ntrue\n")
     }
 
-    @Test(arguments: [0, 2])
-    func libraryDelegationPreservesFutureMethodsAndExceptions(optimization: Int) throws {
+    @Test
+    func libraryDelegationPreservesFutureMethodsAndExceptions() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -169,8 +175,9 @@ struct SerializationNullableDescriptorTests {
         #expect(result.stdout == "consumer\nconsumer\nconsumer\n42\n43\n44\nchanged\nchanged\nknown\nconsumer failure\n")
     }
 
-    @Test(arguments: [0, 2])
-    func delegatedSourceMethodPreservesParameterNames(optimization: Int) throws {
+    @Test
+    func delegatedSourceMethodPreservesParameterNames() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

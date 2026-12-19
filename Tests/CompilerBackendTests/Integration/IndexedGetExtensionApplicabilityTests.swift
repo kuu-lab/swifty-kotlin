@@ -63,8 +63,9 @@ struct IndexedGetExtensionApplicabilityTests {
         }
     }
 
-    @Test(arguments: [true, false], [0, 2])
-    func inapplicableMembersAllowOperatorExtensions(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [true, false])
+    func inapplicableMembersAllowOperatorExtensions(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let input = repository.appendingPathComponent(

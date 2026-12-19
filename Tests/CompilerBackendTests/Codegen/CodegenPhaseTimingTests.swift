@@ -83,8 +83,9 @@ struct CodegenPhaseTimingTests {
         }
     }
 
-    @Test(arguments: ["object", "llvmIR", "library"], [0, 2])
-    func recordsEmissionStagesWithoutChangingIR(modeName: String, optimizationValue: Int) throws {
+    @Test(arguments: ["object", "llvmIR", "library"])
+    func recordsEmissionStagesWithoutChangingIR(modeName: String) throws {
+        let optimizationValue = TestOptimization.defaultLevel.rawValue
         let mode = try #require(EmitMode(rawValue: modeName))
         let optimization = try #require(OptimizationLevel(rawValue: optimizationValue))
         try withTemporaryFile(contents: "fun answer(): Int = 42") { sourcePath in

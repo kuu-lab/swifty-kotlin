@@ -4,8 +4,9 @@ import Testing
 
 @Suite(.serialized)
 struct FunInterfaceConstructorReferenceExecutionTests {
-    @Test(arguments: [true, false], [0, 2])
-    func constructsAndInvokesFunInterface(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [true, false])
+    func constructsAndInvokesFunInterface(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

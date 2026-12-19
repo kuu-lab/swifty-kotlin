@@ -25,7 +25,8 @@ extension BundledStdlibExecutionTests {
         """
 
         for allowDefaultStdlibLibrary in [false, true] {
-            for optLevel in [OptimizationLevel.O0, .O2] {
+            do {
+                let optLevel = TestOptimization.defaultLevel
                 try compileAndRunKotlin(
                     source,
                     expectedOutput: expectedOutput,

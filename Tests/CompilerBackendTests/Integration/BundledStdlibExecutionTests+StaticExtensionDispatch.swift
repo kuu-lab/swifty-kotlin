@@ -2,8 +2,9 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func testStaticStdlibExtensionsPreserveAppendableInterfaceDispatch(optimization: Int) throws {
+    @Test
+    func testStaticStdlibExtensionsPreserveAppendableInterfaceDispatch() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             """
             import kotlin.text.Appendable

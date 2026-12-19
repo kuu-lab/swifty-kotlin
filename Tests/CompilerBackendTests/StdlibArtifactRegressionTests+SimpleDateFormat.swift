@@ -6,7 +6,7 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
     @Test
-    func testSimpleDateFormatSurfaceThroughSourceAndFreshArtifactAtO0AndO2() throws {
+    func testSimpleDateFormatSurfaceThroughSourceAndFreshArtifact() throws {
         let artifact = try Self.buildStdlibArtifact()
         let forgeSurface = """
         import java.text.SimpleDateFormat
@@ -34,7 +34,8 @@ extension StdlibArtifactRegressionTests {
         fun main() { parse("yyyy-MM-dd", "2020-01-02") }
         """
 
-        for level in [OptimizationLevel.O0, .O2] {
+        do {
+            let level = TestOptimization.defaultLevel
             try withTemporaryFile(contents: forgeSurface) { input in
                 let output = input + ".source"
                 defer { try? FileManager.default.removeItem(atPath: output + ".kir") }

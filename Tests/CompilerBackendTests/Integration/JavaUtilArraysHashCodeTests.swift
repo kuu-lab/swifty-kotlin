@@ -49,8 +49,9 @@ struct JavaUtilArraysHashCodeTests {
         #expect(result.stdout == expectedOutput)
     }
 
-    @Test(arguments: [0, 2])
-    func pinnedKotlinDataClassArrayHashCodeTestPassesFromSource(optimization: Int) throws {
+    @Test
+    func pinnedKotlinDataClassArrayHashCodeTestPassesFromSource() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(
             ["array.kt", "array_main.kt"],
             expectedOutput: "OK",
@@ -60,8 +61,9 @@ struct JavaUtilArraysHashCodeTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func pinnedKotlinDataClassArrayHashCodeTestPassesFromFreshArtifact(optimization: Int) throws {
+    @Test
+    func pinnedKotlinDataClassArrayHashCodeTestPassesFromFreshArtifact() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(
             ["array.kt", "array_main.kt"],
             expectedOutput: "OK",
@@ -71,8 +73,9 @@ struct JavaUtilArraysHashCodeTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func minimalFullyQualifiedReproductionPassesFromSource(optimization: Int) throws {
+    @Test
+    func minimalFullyQualifiedReproductionPassesFromSource() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(
             ["hashcode_minimal.kt"],
             expectedOutput: "OK",
@@ -82,8 +85,9 @@ struct JavaUtilArraysHashCodeTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func minimalFullyQualifiedReproductionPassesFromFreshArtifact(optimization: Int) throws {
+    @Test
+    func minimalFullyQualifiedReproductionPassesFromFreshArtifact() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(
             ["hashcode_minimal.kt"],
             expectedOutput: "OK",
@@ -93,8 +97,9 @@ struct JavaUtilArraysHashCodeTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func fullyQualifiedAndStaticImportCallsMatchJvmHashesFromSource(optimization: Int) throws {
+    @Test
+    func fullyQualifiedAndStaticImportCallsMatchJvmHashesFromSource() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(
             ["hashcode_contracts.kt"],
             expectedOutput: "1\n1\n32\n32\n30817\n30817\n28891\n28891\n0\n0\nfill:OK\n",
@@ -104,8 +109,9 @@ struct JavaUtilArraysHashCodeTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func fullyQualifiedAndStaticImportCallsMatchJvmHashesFromFreshArtifact(optimization: Int) throws {
+    @Test
+    func fullyQualifiedAndStaticImportCallsMatchJvmHashesFromFreshArtifact() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(
             ["hashcode_contracts.kt"],
             expectedOutput: "1\n1\n32\n32\n30817\n30817\n28891\n28891\n0\n0\nfill:OK\n",

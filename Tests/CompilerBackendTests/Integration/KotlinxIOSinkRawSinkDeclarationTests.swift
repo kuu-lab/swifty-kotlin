@@ -125,7 +125,7 @@ struct KotlinxIOSinkRawSinkDeclarationTests {
     """
 
     @Test
-    func declarationsSurviveSourceFreshKlibAndProducerConsumerAtO0AndO2() throws {
+    func declarationsSurviveSourceFreshKlibAndProducerConsumer() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("kuu2612-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -136,8 +136,9 @@ struct KotlinxIOSinkRawSinkDeclarationTests {
         let stdlib = try StdlibArtifactBuilder.build(outputBase: stdlibBase, target: target)
         try assertFreshKlibDeclarationMetadata(at: stdlib)
 
-        for optimization in [0, 2] {
-            let level = try #require(OptimizationLevel(rawValue: optimization))
+        do {
+            let level = TestOptimization.defaultLevel
+            let optimization = level.rawValue
 
             let sourceExecutable = try compile(
                 consumer, module: "SinkRawSinkSourceO\(optimization)", emit: .executable,

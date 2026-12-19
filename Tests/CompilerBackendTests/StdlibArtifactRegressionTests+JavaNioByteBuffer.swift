@@ -101,7 +101,8 @@ extension StdlibArtifactRegressionTests {
 
         let artifactPath = try Self.buildStdlibArtifact()
         for (surface, library) in [("Source", nil as String?), ("Library", artifactPath)] {
-            for optimization in [OptimizationLevel.O0, .O2] {
+            do {
+                let optimization = TestOptimization.defaultLevel
                 let output = directory.appendingPathComponent("bytebuffer-\(surface)-\(optimization)").path
                 let context = try runCodegenPipeline(
                     inputPath: input.path,

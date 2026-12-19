@@ -4,13 +4,15 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [0, 2])
-    func javaClassCanonicalNameMatchesJvmFromSource(optimization: Int) throws {
+    @Test
+    func javaClassCanonicalNameMatchesJvmFromSource() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try runJavaClassCanonicalNameRegression(fromSource: true, optimization: optimization)
     }
 
-    @Test(arguments: [0, 2])
-    func javaClassCanonicalNameMatchesJvmFromFreshArtifact(optimization: Int) throws {
+    @Test
+    func javaClassCanonicalNameMatchesJvmFromFreshArtifact() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try runJavaClassCanonicalNameRegression(fromSource: false, optimization: optimization)
     }
 

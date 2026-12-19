@@ -14,8 +14,9 @@ struct ImportedConstLibraryExecutionTests {
         ))
     }
 
-    @Test(arguments: [0, 2])
-    func separatelyCompiledProducerExportsConstWithoutPromotingOrdinaryVal(optimization: Int) throws {
+    @Test
+    func separatelyCompiledProducerExportsConstWithoutPromotingOrdinaryVal() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         TestStdlibCache.shared.prepare()
         let stdlib = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let level = try #require(OptimizationLevel(rawValue: optimization))

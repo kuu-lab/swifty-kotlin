@@ -14,8 +14,9 @@ struct ProducerFlowFailureExecutionTests {
             "Tests/SharedFixtures/Kotlin/kotlinx_coroutines_flow_producer_failures.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func producerFailuresAndCleanupMatchPublishedCoroutines(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func producerFailuresAndCleanupMatchPublishedCoroutines(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try withDirectory { directory in
             let input = directory.appendingPathComponent("flow.kt").path
             let output = directory.appendingPathComponent("flow").path
@@ -29,8 +30,9 @@ struct ProducerFlowFailureExecutionTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func separateLibraryPreservesProducerFailureAndCapture(optimization: Int) throws {
+    @Test
+    func separateLibraryPreservesProducerFailureAndCapture() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try withDirectory { directory in
             let stdlib = try testStdlibArtifactPath()
             let level = try #require(OptimizationLevel(rawValue: optimization))

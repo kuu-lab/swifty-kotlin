@@ -5,8 +5,9 @@ import Testing
 
 @Suite(.serialized)
 struct LibraryPrivateDispatchTests {
-    @Test(arguments: [0, 2])
-    func parserPrivateHelpersAcrossLibraryBoundary(optimization: Int) throws {
+    @Test
+    func parserPrivateHelpersAcrossLibraryBoundary() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

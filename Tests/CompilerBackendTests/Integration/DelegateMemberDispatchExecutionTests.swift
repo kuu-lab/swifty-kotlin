@@ -3,8 +3,9 @@ import Testing
 
 @Suite
 struct DelegateMemberDispatchExecutionTests {
-    @Test(arguments: [0, 2])
-    func getterAndSetterUseTheSelectedImplementation(optimization: Int) throws {
+    @Test
+    func getterAndSetterUseTheSelectedImplementation() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = """
         class Cell(var number: Int)
 

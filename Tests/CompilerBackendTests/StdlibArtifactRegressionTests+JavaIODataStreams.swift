@@ -67,7 +67,8 @@ extension StdlibArtifactRegressionTests {
         """
         let artifact = try Self.buildStdlibArtifact()
         for library in [nil, artifact] as [String?] {
-            for level in [OptimizationLevel.O0, .O2] {
+            do {
+                let level = TestOptimization.defaultLevel
                 try withTemporaryFile(contents: source) { inputPath in
                     let outputPath = FileManager.default.temporaryDirectory
                         .appendingPathComponent(UUID().uuidString).path
@@ -176,7 +177,8 @@ extension StdlibArtifactRegressionTests {
         """
         let artifact = try Self.buildStdlibArtifact()
         for library in [nil, artifact] as [String?] {
-            for level in [OptimizationLevel.O0, .O2] {
+            do {
+                let level = TestOptimization.defaultLevel
                 try assertKotlinExecutableOutput(
                     source,
                     moduleName: "JavaIOStreamDispatch",

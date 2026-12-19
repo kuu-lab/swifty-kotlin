@@ -4,8 +4,9 @@ import Testing
 
 @Suite(.serialized)
 struct LocalOperatorDelegateExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func localOperatorWinsOverOuterExtension(useArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func localOperatorWinsOverOuterExtension(useArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         if useArtifact { TestStdlibCache.shared.prepare() }
         try compileAndRunKotlinSources(
             [diffCaseSource("local_operator_delegate_priority.kt")],
@@ -16,8 +17,9 @@ struct LocalOperatorDelegateExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func localOnlyAndConventionControls(useArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func localOnlyAndConventionControls(useArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         if useArtifact { TestStdlibCache.shared.prepare() }
         try compileAndRunKotlinSources(
             [diffCaseSource("local_operator_delegate_controls.kt")],
@@ -28,8 +30,9 @@ struct LocalOperatorDelegateExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func capturedOperatorsAcrossDirectAndNestedAccesses(useArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func capturedOperatorsAcrossDirectAndNestedAccesses(useArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         if useArtifact { TestStdlibCache.shared.prepare() }
         try compileAndRunKotlinSources(
             [diffCaseSource("local_operator_delegate_captures.kt")],

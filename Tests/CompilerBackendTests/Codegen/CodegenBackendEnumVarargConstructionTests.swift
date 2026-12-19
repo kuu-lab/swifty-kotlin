@@ -77,8 +77,9 @@ struct CodegenBackendEnumVarargConstructionTests {
         )
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func matchesJVMStorageAndEvaluation(useArtifact: Bool, optimized: Bool) throws {
+    @Test(arguments: [false, true])
+    func matchesJVMStorageAndEvaluation(useArtifact: Bool) throws {
+        let optimized = TestOptimization.defaultLevel == .O2
         if useArtifact { _ = try testStdlibArtifactPath() }
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }

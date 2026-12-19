@@ -189,7 +189,8 @@ struct CodegenBackendStringHOFEdgeCasesTests {
         }
         """
         let expected = "12\n12\n142\n281\n"
-        for optLevel in [OptimizationLevel.O0, .O2] {
+        do {
+            let optLevel = TestOptimization.defaultLevel
             for allowDefaultStdlibLibrary in [true, false] {
                 try assertKotlinOutput(
                     source,

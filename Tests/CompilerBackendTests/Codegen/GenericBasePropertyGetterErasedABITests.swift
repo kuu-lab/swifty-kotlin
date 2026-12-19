@@ -19,11 +19,11 @@ struct GenericBasePropertyGetterErasedABITests {
         )
     }
 
-    @Test(arguments: [0, 2], [true, false])
+    @Test(arguments: [true, false])
     func publicFixtureMinimalReproAndControlsPreserveGetterABI(
-        optimization: Int,
         allowDefaultStdlibLibrary: Bool
     ) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
             source("kuu_2311_generic_base_property_getter"),
@@ -34,8 +34,9 @@ struct GenericBasePropertyGetterErasedABITests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func publicFixtureEmitsTheErasedGenericGetterCallInLLVMIR(optimization: Int) throws {
+    @Test
+    func publicFixtureEmitsTheErasedGenericGetterCallInLLVMIR() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let source = """
         open class GenericBase<T>(open val value: T)

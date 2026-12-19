@@ -7,8 +7,9 @@ import Testing
 
 @Suite
 struct CodegenBackendULongCollectionBoxingTests {
-    @Test(arguments: [0, 2])
-    func testParsedULongAnyCallbackReturns(optimizationLevel: Int) throws {
+    @Test
+    func testParsedULongAnyCallbackReturns() throws {
+        let optimizationLevel = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimizationLevel))
         let source = try diffCaseSource("string_ulong_any_callback.kt", file: #filePath)
         let high = "9223372036854775808:true\n"

@@ -6,8 +6,9 @@ import Testing
 
 @Suite(.serialized)
 struct ExpectActualObjectPropertyExecutionTests {
-    @Test(arguments: [0, 2])
-    func actualObjectMemberPropertiesUseActualDeclarations(optimization: Int) throws {
+    @Test
+    func actualObjectMemberPropertiesUseActualDeclarations() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlinSources(
             [
                 """

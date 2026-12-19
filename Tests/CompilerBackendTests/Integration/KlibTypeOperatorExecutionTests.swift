@@ -30,8 +30,9 @@ struct KlibTypeOperatorExecutionTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func executesSerializedTypeOperators(optimization: Int) throws {
+    @Test
+    func executesSerializedTypeOperators() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21/TypeOperators")

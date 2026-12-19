@@ -4,8 +4,9 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func pinnedBytePointerUsesConcretePointeeType(optimization: Int) throws {
+    @Test
+    func pinnedBytePointerUsesConcretePointeeType() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             """
             @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)

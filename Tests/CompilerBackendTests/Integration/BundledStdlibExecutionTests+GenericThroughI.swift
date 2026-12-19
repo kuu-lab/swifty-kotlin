@@ -2,8 +2,9 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func genericUnitCallbackReturnsUnit(optimization: Int) throws {
+    @Test
+    func genericUnitCallbackReturnsUnit() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("generic_callback_unit_coercion.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -17,8 +18,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func genericUnitResultIsCoercedWithoutCasting(optimization: Int) throws {
+    @Test
+    func genericUnitResultIsCoercedWithoutCasting() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("generic_unit_result_coercion.kt", file: #filePath)
         try compileAndRunKotlin(
             source,

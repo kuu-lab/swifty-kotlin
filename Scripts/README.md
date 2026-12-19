@@ -215,3 +215,23 @@ bash Scripts/shard_swift_tests.sh --mode dynamic --list-filter '^CompilerCore(Fr
 bash Scripts/shard_swift_tests.sh --mode static --tests-dir Tests/RuntimeTests \
   --target-prefix RuntimeTests
 ```
+
+### Native feature-test optimization
+
+The Backend feature tests normally compile each case once at O0, leaving any
+source-vs-artifact and JVM packaging parameters independent. Set
+`KSWIFTK_TEST_OPT_LEVEL=O2` to compile the same native feature tests at O2
+instead. An explicitly requested optimization level always wins; JVM/Android
+defaults remain O0 because those backends do not run LLVM optimization.
+
+```bash
+bash Scripts/swift_test.sh --filter CompilerBackendTests
+KSWIFTK_TEST_OPT_LEVEL=O2 bash Scripts/swift_test.sh --filter CompilerBackendTests.LLVMOptimizationRegressionTests
+KSWIFTK_TEST_OPT_LEVEL=O2 bash Scripts/swift_test.sh --filter CompilerBackendTests
+```
+
+The dedicated LLVM suites still explicitly exercise optimizer-specific
+failures: native exception handling, root liveness and callback ABI,
+initialization ordering, optimized aliasing, startup partitioning, and debug
+metadata. The nightly `verify-diff` matrix continues to run its native corpus
+at both O0 and O2 without relying on this environment variable.

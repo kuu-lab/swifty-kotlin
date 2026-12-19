@@ -9,6 +9,14 @@ import Testing
 struct TailrecVarargSpreadLambdaTests {
     @Test
     func tailrecVarargSpreadRebindsFunctionParameter() throws {
+        try checkTailrecVarargSpreadRebindsFunctionParameter(
+            allowDefaultStdlibLibrary: true, optLevel: TestOptimization.defaultLevel
+        )
+    }
+
+    func checkTailrecVarargSpreadRebindsFunctionParameter(
+        allowDefaultStdlibLibrary: Bool, optLevel: OptimizationLevel
+    ) throws {
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             """
@@ -37,7 +45,8 @@ struct TailrecVarargSpreadLambdaTests {
             """,
             expectedOutput: "abcde\nseed:a\nbase:xxx\n",
             moduleName: "KUU3222TailrecVarargSpread",
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+            optLevel: optLevel
         )
     }
 }

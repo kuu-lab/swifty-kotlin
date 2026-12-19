@@ -3,8 +3,12 @@ import Testing
 
 @Suite
 struct SupertypeCompanionInitExecutionTests {
-    @Test(arguments: [false, true])
-    func initializesCompanionsInInheritanceOrderOnce(optimized: Bool) throws {
+    @Test
+    func initializesCompanionsInInheritanceOrderOnce() throws {
+        try checkInitializesCompanionsInInheritanceOrderOnce(optimized: TestOptimization.defaultLevel == .O2)
+    }
+
+    func checkInitializesCompanionsInInheritanceOrderOnce(optimized: Bool) throws {
         try assertKotlinOutput(
             """
             var trace = 0

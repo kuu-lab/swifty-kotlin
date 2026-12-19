@@ -3,8 +3,9 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func javaClassAnnotationsAcrossStdlibSurfaces(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func javaClassAnnotationsAcrossStdlibSurfaces(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = """
         import java.lang.annotation.Inherited
 

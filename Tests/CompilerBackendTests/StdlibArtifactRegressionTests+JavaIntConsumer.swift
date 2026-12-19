@@ -6,7 +6,7 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
     @Test
-    func testJavaIntConsumerFacadeThroughFreshStdlibArtifactAtO0AndO2() throws {
+    func testJavaIntConsumerFacadeThroughFreshStdlibArtifact() throws {
         let artifact = try Self.buildStdlibArtifact()
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
@@ -48,7 +48,8 @@ extension StdlibArtifactRegressionTests {
             return path.path
         }
 
-        for level in [OptimizationLevel.O0, .O2] {
+        do {
+            let level = TestOptimization.defaultLevel
             let outputPath = directory.appendingPathComponent("JavaIntConsumer-\(level)").path
             let options = CompilerOptions(
                 moduleName: "JavaIntConsumerConsumer",

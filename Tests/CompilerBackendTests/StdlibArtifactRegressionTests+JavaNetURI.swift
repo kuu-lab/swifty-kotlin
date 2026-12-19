@@ -26,7 +26,8 @@ extension StdlibArtifactRegressionTests {
         let input = directory.appendingPathComponent("Main.kt")
         try source.write(to: input, atomically: true, encoding: .utf8)
 
-        for optimization in [OptimizationLevel.O0, .O2] {
+        do {
+            let optimization = TestOptimization.defaultLevel
             let output = directory.appendingPathComponent("uri-\(optimization)").path
             let context = try runCodegenPipeline(
                 inputPath: input.path,

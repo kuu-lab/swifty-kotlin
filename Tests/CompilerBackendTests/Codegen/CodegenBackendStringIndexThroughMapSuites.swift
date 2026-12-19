@@ -58,8 +58,9 @@ struct CodegenBackendStringMapIndexedNotNullMixedResultTests {
             .deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    @Test(arguments: [0, 2])
-    func preservesMixedResultValuesAndRuntimeTypes(optimization: Int) throws {
+    @Test
+    func preservesMixedResultValuesAndRuntimeTypes() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/string_map_indexed_not_null_mixed_char_int.kt"
@@ -73,8 +74,9 @@ struct CodegenBackendStringMapIndexedNotNullMixedResultTests {
         )
     }
 
-    @Test(arguments: [0, 2], [false, true])
-    func unchangedUpstreamDay01MatchesSamples(optimization: Int, allowDefaultStdlibLibrary: Bool) throws {
+    @Test(arguments: [false, true])
+    func unchangedUpstreamDay01MatchesSamples(allowDefaultStdlibLibrary: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let fixture = repoRoot.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/aoc-day01")
         let inputs = ["Day01.kt", "Main.kt"].map { fixture.appendingPathComponent($0).path }

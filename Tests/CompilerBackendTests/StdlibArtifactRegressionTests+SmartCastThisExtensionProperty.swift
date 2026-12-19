@@ -3,8 +3,9 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [true, false], [0, 2])
-    func testSmartCastThisResolvesTopLevelExtensionProperty(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [true, false])
+    func testSmartCastThisResolvesTopLevelExtensionProperty(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

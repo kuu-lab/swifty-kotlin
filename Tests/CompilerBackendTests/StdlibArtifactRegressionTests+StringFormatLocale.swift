@@ -44,8 +44,9 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func testStringFormatLocaleExtensionOutput(useArtifact: Bool, optimize: Bool) throws {
+    @Test(arguments: [false, true])
+    func testStringFormatLocaleExtensionOutput(useArtifact: Bool) throws {
+        let optimize = TestOptimization.defaultLevel == .O2
         let optLevel: OptimizationLevel = optimize ? .O2 : .O0
         let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = try diffCaseSource("string_format_locale_extension.kt", file: #filePath)

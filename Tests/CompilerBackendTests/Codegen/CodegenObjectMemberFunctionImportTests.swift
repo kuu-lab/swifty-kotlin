@@ -5,8 +5,9 @@ import Testing
 
 @Suite
 struct CodegenObjectMemberFunctionImportTests {
-    @Test(arguments: [0, 2])
-    func directAndAliasedImportsAcrossFiles(optimization: Int) throws {
+    @Test
+    func directAndAliasedImportsAcrossFiles() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try withTemporaryFiles(contents: [
             """
             package views

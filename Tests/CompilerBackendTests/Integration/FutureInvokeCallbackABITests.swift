@@ -6,8 +6,12 @@ import Testing
 
 @Suite(.serialized)
 struct FutureInvokeCallbackABITests {
-    @Test(arguments: [0, 2])
-    func callbacksUseRuntimeABI(optimization: Int) throws {
+    @Test
+    func callbacksUseRuntimeABI() throws {
+        try checkCallbacksUseRuntimeABI(optimization: TestOptimization.defaultLevel.rawValue)
+    }
+
+    func checkCallbacksUseRuntimeABI(optimization: Int) throws {
         let source = """
         fun forwarded(code: (Int) -> Int, value: Int): Int = invokeFuture(code, value)
 

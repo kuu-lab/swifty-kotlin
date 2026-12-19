@@ -73,8 +73,9 @@ struct CodegenBackendDefaultParameterValuesTests {
         try assertKotlinOutput(source, moduleName: "SecondaryCtorDefaultValueConstructorCall", expected: "9\n")
     }
 
-    @Test(arguments: [0, 2])
-    func testSecondaryConstructorDefaultWithThisDelegationInObjectSuperCall(optimization: Int) throws {
+    @Test
+    func testSecondaryConstructorDefaultWithThisDelegationInObjectSuperCall() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let source = """
         open class Foo(val args: String) {

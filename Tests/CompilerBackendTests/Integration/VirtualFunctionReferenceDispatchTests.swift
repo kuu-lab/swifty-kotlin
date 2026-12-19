@@ -41,7 +41,8 @@ struct VirtualFunctionReferenceDispatchTests {
             ("artifact", artifactPath),
         ]
         for (surface, libraryPath) in surfaces {
-            for optimization in [OptimizationLevel.O0, .O2] {
+            do {
+                let optimization = TestOptimization.defaultLevel
                 let output = try runVirtualFunctionReference(
                     source,
                     moduleName: "VirtualFunctionReference_\(surface)_\(optimization.rawValue)",

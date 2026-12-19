@@ -14,8 +14,9 @@ struct ExtensionCallablePropertyTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/extension_property_callback_invocation.kt"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func directInvocationMatchesJVM(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func directInvocationMatchesJVM(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -34,8 +35,9 @@ struct ExtensionCallablePropertyTests {
         #expect(result.stdout == expected)
     }
 
-    @Test(arguments: [0, 2])
-    func importedGettersAndGenericFunctionTypesSurviveLibraryRoundTrip(optimization: Int) throws {
+    @Test
+    func importedGettersAndGenericFunctionTypesSurviveLibraryRoundTrip() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -62,8 +64,9 @@ struct ExtensionCallablePropertyTests {
         #expect(result.stdout == expected)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func lexicalPriorityAndConcreteGenericOwner(fromLibrary: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func lexicalPriorityAndConcreteGenericOwner(fromLibrary: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

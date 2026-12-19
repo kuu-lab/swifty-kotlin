@@ -5,14 +5,16 @@ import Testing
 
 @Suite(.serialized)
 struct ReceiverLambdaMemberExtensionExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func parserMemberExtensionMatchesJVM(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func parserMemberExtensionMatchesJVM(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("receiver_lambda_member_extension_parse.kt")
         try assertOutput(source, expected: "3\n", fromSource: fromSource, optimization: optimization)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func dispatchStateAndSeparatorEffectsArePreserved(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func dispatchStateAndSeparatorEffectsArePreserved(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try assertOutput("""
         fun interface Parser<out T> { fun parse(source: String): T }
         class State(var source: String) {

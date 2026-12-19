@@ -5,8 +5,9 @@ import Testing
 
 @Suite
 struct CodegenBackendReifiedNullableTypeChecksTests {
-    @Test(arguments: [true, false], [0, 2])
-    func nullableReifiedChecksPreserveNominalIdentity(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [true, false])
+    func nullableReifiedChecksPreserveNominalIdentity(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("reified_nullable_type_checks.kt", file: #filePath)
         let stdlib = fromSource ? nil : try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: optimization))

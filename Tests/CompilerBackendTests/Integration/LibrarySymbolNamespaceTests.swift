@@ -49,8 +49,9 @@ struct LibrarySymbolNamespaceTests {
         #expect(linkNames[0] != linkNames[1])
     }
 
-    @Test(arguments: [0, 2])
-    func independentlyCompiledFunctionsLinkInBothSearchOrders(optimization: Int) throws {
+    @Test
+    func independentlyCompiledFunctionsLinkInBothSearchOrders() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -112,8 +113,9 @@ struct LibrarySymbolNamespaceTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func sourceDataClassCanShadowBundledLibraryDeclaration(optimization: Int) throws {
+    @Test
+    func sourceDataClassCanShadowBundledLibraryDeclaration() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

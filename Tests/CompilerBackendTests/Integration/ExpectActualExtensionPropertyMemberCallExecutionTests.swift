@@ -7,8 +7,9 @@ import Testing
 
 @Suite(.serialized)
 struct ExpectActualExtensionPropertyMemberCallExecutionTests {
-    @Test(arguments: [0, 2])
-    func pairedExtensionPropertyMemberCallsUseTheActualGetter(optLevel: Int) throws {
+    @Test
+    func pairedExtensionPropertyMemberCallsUseTheActualGetter() throws {
+        let optLevel = TestOptimization.defaultLevel.rawValue
         let optimization = try #require(OptimizationLevel(rawValue: optLevel))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

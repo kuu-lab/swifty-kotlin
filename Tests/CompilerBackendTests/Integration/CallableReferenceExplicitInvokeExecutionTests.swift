@@ -14,8 +14,9 @@ struct CallableReferenceExplicitInvokeExecutionTests {
             "Tests/SharedFixtures/Kotlin/callable_reference_explicit_invoke.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func explicitReferenceInvocationMatchesJVM(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func explicitReferenceInvocationMatchesJVM(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -32,8 +33,9 @@ struct CallableReferenceExplicitInvokeExecutionTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [0, 2])
-    func chainedExtensionPropertyReferenceInvokesCapturedFunction(optimization: Int) throws {
+    @Test
+    func chainedExtensionPropertyReferenceInvokesCapturedFunction() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = """
         val (Int.() -> String).foo: String get() = this(1)
         fun Int.test1(): String = "O"
@@ -67,8 +69,9 @@ struct CallableReferenceExplicitInvokeExecutionTests {
         #expect(result.stderr.isEmpty, "O\(optimization)")
     }
 
-    @Test(arguments: [0, 2])
-    func libraryExportsInferredReferenceSignature(optimization: Int) throws {
+    @Test
+    func libraryExportsInferredReferenceSignature() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

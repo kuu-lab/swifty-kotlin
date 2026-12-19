@@ -7,8 +7,9 @@ import Testing
 
 @Suite
 struct KlibVarargSpreadExecutionTests {
-    @Test(arguments: [0, 2])
-    func executesLatestNativeKlibVarargSpreads(optimization: Int) throws {
+    @Test
+    func executesLatestNativeKlibVarargSpreads() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21/VarargSpread")

@@ -13,8 +13,9 @@ struct ClassAnnotationRetentionTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/ClassAnnotationRetention/class_annotation_retention.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func runtimeAnnotationsMatchJVM(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func runtimeAnnotationsMatchJVM(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -31,8 +32,9 @@ struct ClassAnnotationRetentionTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [0, 2])
-    func libraryMetadataPreservesRetentionWithoutProducerImports(optimization: Int) throws {
+    @Test
+    func libraryMetadataPreservesRetentionWithoutProducerImports() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

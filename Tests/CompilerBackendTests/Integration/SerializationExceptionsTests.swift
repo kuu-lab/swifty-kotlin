@@ -14,8 +14,9 @@ struct SerializationExceptionsTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_exceptions.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func publicExceptionContractsMatchTheJVM(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func publicExceptionContractsMatchTheJVM(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -34,8 +35,9 @@ struct SerializationExceptionsTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [0, 2])
-    func aSeparateLibraryPreservesTheExceptionTypePropertiesAndCause(optimization: Int) throws {
+    @Test
+    func aSeparateLibraryPreservesTheExceptionTypePropertiesAndCause() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

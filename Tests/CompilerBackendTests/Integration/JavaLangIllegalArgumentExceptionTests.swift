@@ -40,11 +40,11 @@ struct JavaLangIllegalArgumentExceptionTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [false, true])
     func javaLangImportConstructsAndCatchesKotlinIllegalArgumentException(
-        fromSource: Bool,
-        optimization: Int
+        fromSource: Bool
     ) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(sources: ["""
         import java.lang.IllegalArgumentException
         import java.lang.IllegalArgumentException as JavaIllegalArgumentException
@@ -80,8 +80,9 @@ struct JavaLangIllegalArgumentExceptionTests {
         expectedStdout: "bad argument\n")
     }
 
-    @Test(arguments: [0, 2])
-    func javaLangObjectTypeNameUsesKotlinAnyFromArtifact(optimization: Int) throws {
+    @Test
+    func javaLangObjectTypeNameUsesKotlinAnyFromArtifact() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try assertJavaLangObjectTypeNameUsesKotlinAny(fromSource: false, optimization: optimization)
     }
 

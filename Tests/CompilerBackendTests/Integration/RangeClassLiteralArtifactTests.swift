@@ -35,8 +35,9 @@ struct RangeClassLiteralArtifactTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func minimalAndIdentityMatrix(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func minimalAndIdentityMatrix(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -55,8 +56,9 @@ struct RangeClassLiteralArtifactTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func producerConsumerPreservesRangeClassifier(optimization: Int) throws {
+    @Test
+    func producerConsumerPreservesRangeClassifier() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

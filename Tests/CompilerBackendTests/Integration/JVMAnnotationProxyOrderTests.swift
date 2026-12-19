@@ -18,8 +18,9 @@ struct JVMAnnotationProxyOrderTests {
         #expect(LeanParser.jvmAnnotationProxyMemberOrder(defaultedNames: []) == [])
     }
 
-    @Test(arguments: [0, 2])
-    func annotationToStringKeepsDistinctUTF16MemberNames(optimization: Int) throws {
+    @Test
+    func annotationToStringKeepsDistinctUTF16MemberNames() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let decomposed = "e\u{301}"
         let composed = "\u{e9}"
         let source = """

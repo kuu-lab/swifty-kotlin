@@ -2,8 +2,9 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func produceBuilderSurvivesInapplicableSameName(optimization: Int) throws {
+    @Test
+    func produceBuilderSurvivesInapplicableSameName() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("produce_inapplicable_scope_extension.kt", file: #filePath)
         try compileAndRunKotlin(
             source, expectedOutput: "1\n", moduleName: "ProduceInapplicableScopeExtension",
@@ -21,8 +22,9 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func produceBuilderSurvivesSameArityNonCallableArgument(optimization: Int) throws {
+    @Test
+    func produceBuilderSurvivesSameArityNonCallableArgument() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("produce_same_arity_wrong_type.kt", file: #filePath)
         try compileAndRunKotlin(
             source, expectedOutput: "7\n", moduleName: "ProduceSameArityWrongType",

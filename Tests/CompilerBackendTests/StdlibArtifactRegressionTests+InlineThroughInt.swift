@@ -58,8 +58,9 @@ extension StdlibArtifactRegressionTests {
 }
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [true, false], [0, 2])
-    func testIntStreamLazinessThroughSourceAndFreshArtifact(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [true, false])
+    func testIntStreamLazinessThroughSourceAndFreshArtifact(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

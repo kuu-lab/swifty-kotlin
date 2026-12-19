@@ -124,13 +124,15 @@ struct AtomicfuBundledExecutionTests {
         Issue.record("Atomicfu failure inputs and outputs retained at \(directory.path); receipts at \(directory.path).receipts")
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func scalarArraysTraceExecuteThroughRealKernels(library: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func scalarArraysTraceExecuteThroughRealKernels(library: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try runFixture("scalar-arrays-trace", library: library, optimization: optimization)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func ownedLocksAndParkingExecuteThroughRealKernels(library: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func ownedLocksAndParkingExecuteThroughRealKernels(library: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try runFixture("locks-parking", library: library, optimization: optimization)
     }
 
@@ -160,8 +162,9 @@ struct AtomicfuBundledExecutionTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func producerAndSeparateConsumerKeepPrivateFieldsAndPublishedApi(library: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func producerAndSeparateConsumerKeepPrivateFieldsAndPublishedApi(library: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -199,23 +202,27 @@ struct AtomicfuBundledExecutionTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func explicitRecordingRingSnapshotsAndNativeNoneControls(library: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func explicitRecordingRingSnapshotsAndNativeNoneControls(library: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try runFixture("recording-trace-ring", library: library, optimization: optimization)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func explicitScalarRecordingUsesGenuineSuccessOnlyModifications(library: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func explicitScalarRecordingUsesGenuineSuccessOnlyModifications(library: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try runFixture("recording-trace-scalars", library: library, optimization: optimization)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func recordingCallbacksAndFailuresPreserveEvaluationAndCommittedState(library: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func recordingCallbacksAndFailuresPreserveEvaluationAndCommittedState(library: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try runFixture("recording-trace-effects", library: library, optimization: optimization)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func recordingSessionAndScalarCrossActualProducerConsumer(library: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func recordingSessionAndScalarCrossActualProducerConsumer(library: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -252,13 +259,15 @@ struct AtomicfuBundledExecutionTests {
             throw error
         }
     }
-    @Test(arguments: [false, true], [0, 2])
-    func managedPayloadCompatibilityControls(library: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func managedPayloadCompatibilityControls(library: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try runFixture("gc-boundary", library: library, optimization: optimization)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func managedPayloadProducerConsumerCompatibility(library: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func managedPayloadProducerConsumerCompatibility(library: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

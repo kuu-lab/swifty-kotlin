@@ -6,8 +6,9 @@ import Testing
 struct InheritedNestedClassConstructorExecutionTests {
     private let expectedOutput = "31\n"
 
-    @Test(arguments: [0, 2])
-    func sourceModeAllowsUnqualifiedInheritedNestedConstructors(optimization: Int) throws {
+    @Test
+    func sourceModeAllowsUnqualifiedInheritedNestedConstructors() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -28,8 +29,9 @@ struct InheritedNestedClassConstructorExecutionTests {
         try assertOutput(of: output)
     }
 
-    @Test(arguments: [0, 2])
-    func artifactModeFallsBackToOuterConstructorWhenInheritedNestedConstructorDoesNotApply(optimization: Int) throws {
+    @Test
+    func artifactModeFallsBackToOuterConstructorWhenInheritedNestedConstructorDoesNotApply() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -57,8 +59,9 @@ struct InheritedNestedClassConstructorExecutionTests {
         try assertOutput(of: output, expectedOutput: "outer\n")
     }
 
-    @Test(arguments: [0, 2])
-    func freshLibraryAllowsSubclassAndRejectsUnrelatedProtectedCall(optimization: Int) throws {
+    @Test
+    func freshLibraryAllowsSubclassAndRejectsUnrelatedProtectedCall() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

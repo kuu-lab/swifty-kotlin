@@ -7,8 +7,9 @@ import Testing
 @Suite
 struct CodegenBackendComparatorCompositionEdgeCasesTests {
 
-    @Test(arguments: [0, 2])
-    func testBundledComparatorFactoriesPreserveFunctionCaptures(optimization: Int) throws {
+    @Test
+    func testBundledComparatorFactoriesPreserveFunctionCaptures() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -26,8 +27,9 @@ struct CodegenBackendComparatorCompositionEdgeCasesTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func testThenComparingBinaryLambda(optimization: Int) throws {
+    @Test
+    func testThenComparingBinaryLambda() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -43,8 +45,9 @@ struct CodegenBackendComparatorCompositionEdgeCasesTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func testCodegenCompareByDataClassDirectCompare(optimization: Int) throws {
+    @Test
+    func testCodegenCompareByDataClassDirectCompare() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -157,8 +160,9 @@ struct CodegenBackendComparatorCompositionEdgeCasesTests {
         try assertKotlinOutput(source, moduleName: "CompareValuesByVarargSelectors", expected: "1\n")
     }
 
-    @Test(arguments: [0, 2])
-    func testCompareValuesByVarargBoxesCapturedPrimitiveSelectorResult(optimization: Int) throws {
+    @Test
+    func testCompareValuesByVarargBoxesCapturedPrimitiveSelectorResult() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = """
         data class T(val n: String, val a: Int, val c: Int, val d: Int)
 

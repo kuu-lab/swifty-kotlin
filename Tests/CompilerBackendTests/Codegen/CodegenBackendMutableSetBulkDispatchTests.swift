@@ -5,7 +5,8 @@ import Testing
 @Suite
 struct CodegenBackendMutableSetBulkDispatchTests {
     @Test(arguments: [true, false])
-    func iterableAndSequenceAddAllPreserveMutationsAndThrows(optimized: Bool) throws {
+    func iterableAndSequenceAddAllPreserveMutationsAndThrows() throws {
+        let optimized = TestOptimization.defaultLevel == .O2
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let fixture = root.appendingPathComponent(

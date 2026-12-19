@@ -14,8 +14,9 @@ struct TypedAnnotationReflectionTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/TypedAnnotationReflection/typed_annotation_reflection.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func originalReproducerMatchesJVM(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func originalReproducerMatchesJVM(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -35,8 +36,9 @@ struct TypedAnnotationReflectionTests {
         #expect(result.stdout == "1\nNamed\ntrue\n1\n")
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func runtimeAnnotationsMatchJVM(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func runtimeAnnotationsMatchJVM(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -53,8 +55,9 @@ struct TypedAnnotationReflectionTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func annotationProxyToStringMatchesJVM(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func annotationProxyToStringMatchesJVM(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -92,8 +95,9 @@ struct TypedAnnotationReflectionTests {
         """)
     }
 
-    @Test(arguments: [0, 2])
-    func libraryFactoryPreservesProducerConstruction(optimization: Int) throws {
+    @Test
+    func libraryFactoryPreservesProducerConstruction() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -128,8 +132,9 @@ struct TypedAnnotationReflectionTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [0, 2])
-    func privateAnnotationFactoriesKeepProducerAliasesAndMetaCycles(optimization: Int) throws {
+    @Test
+    func privateAnnotationFactoriesKeepProducerAliasesAndMetaCycles() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

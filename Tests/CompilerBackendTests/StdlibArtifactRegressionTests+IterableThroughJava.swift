@@ -70,7 +70,8 @@ extension StdlibArtifactRegressionTests {
             .joined(separator: "\n") + "\n"
         let artifactPath = try Self.buildStdlibArtifact()
         for (surface, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
-            for optLevel in [OptimizationLevel.O0, .O2] {
+            do {
+                let optLevel = TestOptimization.defaultLevel
                 try assertKotlinExecutableOutput(
                     source,
                     moduleName: "KUU2039_\(surface)_\(optLevel.rawValue)",

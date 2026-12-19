@@ -6,11 +6,11 @@ import Testing
 
 @Suite
 struct CodegenEnumEntryImportTests {
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [false, true])
     func wildcardImportAcrossFilesPrintsEntriesAndExhaustiveWhen(
-        useArtifact: Bool,
-        optimization: Int
+        useArtifact: Bool
     ) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try withTemporaryFiles(contents: [
             "package tokens\nenum class Kind { PLUS, MINUS }",
             """

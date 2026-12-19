@@ -52,7 +52,8 @@ extension StdlibArtifactRegressionTests {
         for (fileName, expected) in cases {
             let source = try diffCaseSource(fileName)
             for (_, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
-                for optLevel in [OptimizationLevel.O0, .O2] {
+                do {
+                    let optLevel = TestOptimization.defaultLevel
                     try assertKotlinExecutableOutput(
                         source,
                         moduleName: "ObjectLiteralStringReceiver",

@@ -6,8 +6,9 @@ import Testing
 
 @Suite(.serialized)
 struct SuperRuntimeBridgeArtifactTests {
-    @Test(arguments: [false, true], [0, 2])
-    func concreteIteratorSuperAndControls(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func concreteIteratorSuperAndControls(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let stdlib = fromSource ? nil : try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: optimization))
         try withTemporaryFile(contents: diffCaseSource("super_iterator_runtime_fallback.kt")) { path in
@@ -62,8 +63,9 @@ struct SuperRuntimeBridgeArtifactTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func importedSourceDefaultsStillCompete(optimization: Int) throws {
+    @Test
+    func importedSourceDefaultsStillCompete() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

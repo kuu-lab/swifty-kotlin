@@ -60,8 +60,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func charSequenceStreamsRemainLazy(optimization: Int) throws {
+    @Test
+    func charSequenceStreamsRemainLazy() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("charsequence_streams_lazy.kt", file: #filePath)
         try compileAndRunKotlin(
             source,

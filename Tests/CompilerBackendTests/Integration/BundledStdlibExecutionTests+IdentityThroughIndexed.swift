@@ -4,8 +4,9 @@ import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func nonNullIdentityNullFoldPreservesOperands(optimization: Int) throws {
+    @Test
+    func nonNullIdentityNullFoldPreservesOperands() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("non_null_identity_null_fold.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -67,11 +68,11 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [false, true])
     func indexedIntegerArraysWrapAtTheirDeclaredWidth(
-        allowDefaultStdlibLibrary: Bool,
-        optimizationLevel: Int
+        allowDefaultStdlibLibrary: Bool
     ) throws {
+        let optimizationLevel = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("kuu_3096_indexed_integer_array_overflow.kt", file: #filePath)
         if allowDefaultStdlibLibrary {
             TestStdlibCache.shared.prepare()

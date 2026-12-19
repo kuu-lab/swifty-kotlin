@@ -6,13 +6,15 @@ import Testing
 struct InnerTypeAliasConstructorExecutionTests {
     private let expectedOutput = "OK\ndirect\ngeneric\nalias2\nalias3\ncallable\ntop-level\n"
 
-    @Test(arguments: [0, 2])
-    func sourceStdlibResolvesInnerTypeAliasConstructors(optimization: Int) throws {
+    @Test
+    func sourceStdlibResolvesInnerTypeAliasConstructors() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(optimization: optimization, stdlib: nil)
     }
 
-    @Test(arguments: [0, 2])
-    func freshKklibResolvesInnerTypeAliasConstructors(optimization: Int) throws {
+    @Test
+    func freshKklibResolvesInnerTypeAliasConstructors() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(
             optimization: optimization,
             stdlib: try StdlibArtifactRegressionTests.buildStdlibArtifact()

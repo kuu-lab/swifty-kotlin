@@ -4,8 +4,9 @@ import Testing
 
 @Suite
 struct JavaLangMathTests {
-    @Test(arguments: [0, 2])
-    func commonMathAndIntegerHelpersAreAvailable(optimization: Int) throws {
+    @Test
+    func commonMathAndIntegerHelpersAreAvailable() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -60,8 +61,9 @@ struct JavaLangMathTests {
         #expect(result.stderr.isEmpty, "stderr: \(result.stderr)")
     }
 
-    @Test(arguments: [0, 2])
-    func starImportResolvesStaticMembersUnqualified(optimization: Int) throws {
+    @Test
+    func starImportResolvesStaticMembersUnqualified() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

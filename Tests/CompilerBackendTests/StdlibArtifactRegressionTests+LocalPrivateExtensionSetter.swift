@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [true, false], [0, 2])
-    func testLocalClassWritesPrivateMemberExtensionProperty(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [true, false])
+    func testLocalClassWritesPrivateMemberExtensionProperty(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
         let source = """

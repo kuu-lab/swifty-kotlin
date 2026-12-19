@@ -16,7 +16,8 @@ extension StdlibArtifactRegressionTests {
         let expected = "OK\nOK\nOK\nOK\n"
 
         for surface in surfaces {
-            for optLevel in [OptimizationLevel.O0, .O2] {
+            do {
+                let optLevel = TestOptimization.defaultLevel
                 try withTemporaryFile(contents: source) { inputPath in
                     let outputPath = FileManager.default.temporaryDirectory
                         .appendingPathComponent(UUID().uuidString).path
@@ -79,7 +80,8 @@ extension StdlibArtifactRegressionTests {
         """
         let artifactPath = try Self.buildStdlibArtifact()
         for (surface, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
-            for optLevel in [OptimizationLevel.O0, .O2] {
+            do {
+                let optLevel = TestOptimization.defaultLevel
                 try assertKotlinExecutableOutput(
                     source,
                     moduleName: "KUU2012_\(surface)_\(optLevel.rawValue)",

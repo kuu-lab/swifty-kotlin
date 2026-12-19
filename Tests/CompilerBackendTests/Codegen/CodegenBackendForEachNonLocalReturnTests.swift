@@ -82,7 +82,8 @@ struct CodegenBackendForEachNonLocalReturnTests {
         let source = try diffCaseSource("long_range_foreach_non_local_return.kt", file: #filePath)
         let stdlibLibraryPath = try testStdlibArtifactPath()
         try withTemporaryFile(contents: source) { path in
-            for optLevel in [OptimizationLevel.O0, .O2] {
+            do {
+                let optLevel = TestOptimization.defaultLevel
                 try assertKotlinExecutableOutput(
                     inputPath: path,
                     moduleName: "LongRangeForEachNonLocalReturn",

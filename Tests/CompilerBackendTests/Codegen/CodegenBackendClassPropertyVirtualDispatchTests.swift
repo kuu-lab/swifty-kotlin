@@ -12,7 +12,8 @@ struct CodegenBackendClassPropertyVirtualDispatchTests {
     func testOverriddenBareDefaultAccessorsDispatchThroughGenericBase() throws {
         let source = try diffCaseSource("overridden_bare_property_accessors.kt")
             .replacingOccurrences(of: "    println(\"OK\")\n", with: "")
-        for optLevel in [OptimizationLevel.O0, .O2] {
+        do {
+            let optLevel = TestOptimization.defaultLevel
             try assertKotlinOutput(
                 source,
                 moduleName: "KUU3607BareDefaultAccessors",

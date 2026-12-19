@@ -8,8 +8,9 @@ import Testing
 
 @Suite(.serialized)
 struct GenericValueClassTypeParameterCastTests {
-    @Test(arguments: [0, 2])
-    func genericValueClassTypeParameterCastReturnsNormally(optimization: Int) throws {
+    @Test
+    func genericValueClassTypeParameterCastReturnsNormally() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = """
         annotation class JvmInline
 

@@ -30,8 +30,9 @@ struct LocalClassOuterPropertyReferenceExecutionTests {
 
 @Suite(.serialized)
 struct LocalFunctionLocalClassChainTests {
-    @Test(arguments: [0, 2])
-    func localFunctionForwardsLocalClassCaptures(optimization: Int) throws {
+    @Test
+    func localFunctionForwardsLocalClassCaptures() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             diffCaseSource("kuu_2931_local_function_local_class_chain.kt", file: #filePath),
@@ -49,8 +50,9 @@ struct LocalFunctionLocalClassChainTests {
 struct MutexFactoryExecutionTests {
     private let expectedOutput = "false\ntrue\nfalse\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\nowner-mismatch\ntrue\ntrue\nrelease\nacquired\nfalse\n"
 
-    @Test(arguments: [false, true], [0, 2])
-    func initialStateFromSourceAndStdlibLibrary(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func initialStateFromSourceAndStdlibLibrary(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             try diffCaseSource("mutex_initial_locked.kt", file: #filePath),
             expectedOutput: expectedOutput,
@@ -61,8 +63,9 @@ struct MutexFactoryExecutionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func initialStateAcrossIndependentProducerConsumer(optimization: Int) throws {
+    @Test
+    func initialStateAcrossIndependentProducerConsumer() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

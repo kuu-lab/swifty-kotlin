@@ -6,8 +6,9 @@ import Testing
 
 @Suite(.serialized)
 struct NativeElvisLoweringTests {
-    @Test(arguments: [0, 2])
-    func selectsAndBridgesNullableStringsAndErasedValues(optimization: Int) throws {
+    @Test
+    func selectsAndBridgesNullableStringsAndErasedValues() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let workDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("native-elvis-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)

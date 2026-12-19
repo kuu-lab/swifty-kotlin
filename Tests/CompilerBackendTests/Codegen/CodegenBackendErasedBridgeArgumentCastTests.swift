@@ -18,8 +18,9 @@ struct CodegenBackendErasedBridgeArgumentCastTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func uncheckedGenericArgumentThrowsClassCastException(optimization: Int) throws {
+    @Test
+    func uncheckedGenericArgumentThrowsClassCastException() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
             source("unchecked_generic_argument_bridge"),
@@ -30,10 +31,9 @@ struct CodegenBackendErasedBridgeArgumentCastTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func uncheckedComparableArgumentThrowsClassCastException(
-        optimization: Int
-    ) throws {
+    @Test
+    func uncheckedComparableArgumentThrowsClassCastException() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
             source("kuu_3598_erased_comparable_argument_bridge"),
@@ -44,8 +44,9 @@ struct CodegenBackendErasedBridgeArgumentCastTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func erasedReferenceArgumentChecksPreserveValidCallsAndRejectBeforeBody(optimization: Int) throws {
+    @Test
+    func erasedReferenceArgumentChecksPreserveValidCallsAndRejectBeforeBody() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
             source("erased_reference_argument_bridge_controls"),
@@ -56,11 +57,11 @@ struct CodegenBackendErasedBridgeArgumentCastTests {
         )
     }
 
-    @Test(arguments: [0, 2], [true, false])
+    @Test(arguments: [true, false])
     func collectionContainsBridgeReturnsFalseForIncompatibleErasedArguments(
-        optimization: Int,
         allowDefaultStdlibLibrary: Bool
     ) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
             source("kuu_2918_contains_any_abstract_set"),

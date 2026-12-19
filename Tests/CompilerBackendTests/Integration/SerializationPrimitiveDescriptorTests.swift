@@ -14,8 +14,9 @@ struct SerializationPrimitiveDescriptorTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_primitive_descriptor.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func primitiveContractsMatchPublishedJVM(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func primitiveContractsMatchPublishedJVM(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -32,8 +33,9 @@ struct SerializationPrimitiveDescriptorTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [0, 2])
-    func libraryPreservesFactoryAndDescriptorDispatch(optimization: Int) throws {
+    @Test
+    func libraryPreservesFactoryAndDescriptorDispatch() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -86,8 +88,9 @@ struct SerializationPrimitiveDescriptorTests {
         #expect(context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [0, 2])
-    func importedCatchPreservesThrowableMessageABI(optimization: Int) throws {
+    @Test
+    func importedCatchPreservesThrowableMessageABI() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

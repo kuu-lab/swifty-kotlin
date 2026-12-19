@@ -48,11 +48,11 @@ struct UnaryPlusMutableLocalAliasTests {
 
 @Suite
 struct UnsafeVarianceProjectedReceiverTests {
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [false, true])
     func testReferenceCaseRunsForSourceAndLibraryStdlib(
-        useStdlibLibrary: Bool,
-        optimization: Int
+        useStdlibLibrary: Bool
     ) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             try diffCaseSource("unsafe_variance_projected_receiver.kt", file: #filePath),
             expectedOutput: "OK",

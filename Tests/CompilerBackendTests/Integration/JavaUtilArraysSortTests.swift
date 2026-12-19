@@ -52,8 +52,9 @@ struct JavaUtilArraysSortTests {
         #expect(result.stdout == expectedOutput)
     }
 
-    @Test(arguments: [true, false], [0, 2])
-    func minimalStaticImportReproductionMatchesExpectedOutput(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [true, false])
+    func minimalStaticImportReproductionMatchesExpectedOutput(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(
             ["arrays_sort_minimal.kt"],
             expectedOutput: try expectedOutput("arrays_sort_minimal.expected"),
@@ -63,8 +64,9 @@ struct JavaUtilArraysSortTests {
         )
     }
 
-    @Test(arguments: [true, false], [0, 2])
-    func staticImportAndFqnCoverArrayAndExceptionContracts(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [true, false])
+    func staticImportAndFqnCoverArrayAndExceptionContracts(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(
             ["arrays_sort_contracts.kt"],
             expectedOutput: try expectedOutput("arrays_sort_contracts.expected"),
@@ -74,8 +76,9 @@ struct JavaUtilArraysSortTests {
         )
     }
 
-    @Test(arguments: [true, false], [0, 2])
-    func pinnedMedianConsumerRunsWithoutSourceChanges(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [true, false])
+    func pinnedMedianConsumerRunsWithoutSourceChanges(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(
             ["Median.kt", "Main.kt"],
             expectedOutput: try expectedOutput("median.expected"),

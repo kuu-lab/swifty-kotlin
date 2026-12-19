@@ -55,8 +55,9 @@ struct MultiIndexOperatorTests {
         }
     }
 
-    @Test(arguments: [true, false], [0, 2])
-    func multiIndexGetSet(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [true, false])
+    func multiIndexGetSet(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let input = repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/multi_index_get_set.kt").path

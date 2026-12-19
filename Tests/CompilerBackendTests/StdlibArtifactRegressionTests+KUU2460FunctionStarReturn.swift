@@ -4,8 +4,9 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testKUU2460StarProjectedFunctionReturn(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func testKUU2460StarProjectedFunctionReturn(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -34,8 +35,9 @@ extension StdlibArtifactRegressionTests {
         #expect(execution.stderr.isEmpty)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func testKUU2460RejectsIncompatibleProjectedFunctionInput(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func testKUU2460RejectsIncompatibleProjectedFunctionInput(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

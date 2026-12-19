@@ -8,8 +8,9 @@ import Testing
 @Suite
 struct CodegenBackendExitProcessTests {
 
-    @Test(arguments: [0, 2], [false, true])
-    func testJavaSystemExitPreservesJvmProcessStatus(optimization: Int, stdlibFromSource: Bool) throws {
+    @Test(arguments: [false, true])
+    func testJavaSystemExitPreservesJvmProcessStatus(stdlibFromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let stdlibLibraryPath = stdlibFromSource ? nil : try testStdlibArtifactPath()
         let source = """

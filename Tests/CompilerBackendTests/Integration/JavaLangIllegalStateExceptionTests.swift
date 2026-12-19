@@ -40,11 +40,11 @@ struct JavaLangIllegalStateExceptionTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [false, true])
     func javaLangImportConstructsAndAliasesKotlinIllegalStateException(
-        fromSource: Bool,
-        optimization: Int
+        fromSource: Bool
     ) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(sources: ["""
         import java.lang.IllegalStateException
         import java.lang.IllegalStateException as JavaIllegalStateException

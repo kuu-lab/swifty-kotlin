@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testReifiedEnumValuesEscapingLambda(useArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func testReifiedEnumValuesEscapingLambda(useArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

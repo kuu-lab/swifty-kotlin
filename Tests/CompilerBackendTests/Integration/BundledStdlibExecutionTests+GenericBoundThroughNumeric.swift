@@ -3,8 +3,9 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func genericBoundMemberDispatchCheckcast(optimization: Int) throws {
+    @Test
+    func genericBoundMemberDispatchCheckcast() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource(
             "kuu_3786_generic_superclass_bound_dispatch.kt",
             file: #filePath

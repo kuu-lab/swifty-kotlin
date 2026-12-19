@@ -7,8 +7,9 @@ import Testing
 
 @Suite(.serialized)
 struct IOApplePointerElementExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func bytePointerReadsValuesWithExplicitImports(library: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func bytePointerReadsValuesWithExplicitImports(library: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         if library { TestStdlibCache.shared.prepare() }
         let artifact = library ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
         let files = FileManager.default

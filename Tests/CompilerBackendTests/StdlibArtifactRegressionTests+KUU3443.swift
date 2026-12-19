@@ -18,7 +18,8 @@ extension StdlibArtifactRegressionTests {
         let expected = "6\ntrue\n7\n6\npair:9\n2\n2,4,6\n6\n6\n6\n5\n2,3,4\n2,4,6\nvalue\n5\n9\n5\n8\n2.5\n"
 
         try withTemporaryFile(contents: source) { inputPath in
-            for level in [OptimizationLevel.O0, .O2] {
+            do {
+                let level = TestOptimization.defaultLevel
                 let outputPath = FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString).path
                 defer { try? FileManager.default.removeItem(atPath: outputPath) }

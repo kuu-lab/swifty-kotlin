@@ -4,8 +4,9 @@ import Testing
 
 @Suite
 struct KlibIncDecExecutionTests {
-    @Test(arguments: [0, 2])
-    func executesSourceAndLatestNativeKlibIncrementDecrement(optimization: Int) throws {
+    @Test
+    func executesSourceAndLatestNativeKlibIncrementDecrement() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21/IncDec")

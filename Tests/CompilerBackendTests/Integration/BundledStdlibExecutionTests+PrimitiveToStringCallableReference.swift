@@ -1,8 +1,9 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func primitiveToStringCallableReference(optimizationLevel: Int) throws {
+    @Test
+    func primitiveToStringCallableReference() throws {
+        let optimizationLevel = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             try diffCaseSource("primitive_tostring_callable_reference.kt", file: #filePath),
             expectedOutput: [

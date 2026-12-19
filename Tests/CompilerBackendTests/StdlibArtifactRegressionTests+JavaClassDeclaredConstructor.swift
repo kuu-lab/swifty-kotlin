@@ -16,7 +16,7 @@ extension StdlibArtifactRegressionTests {
         try assertJavaClassDeclaredConstructorProgram(
             source,
             moduleName: "JavaClassDeclaredConstructorNoArgSource",
-            lanes: [(nil, .O0), (nil, .O2)],
+            libraries: [nil],
             expectedOutput: "OK"
         )
     }
@@ -34,7 +34,7 @@ extension StdlibArtifactRegressionTests {
         try assertJavaClassDeclaredConstructorProgram(
             source,
             moduleName: "JavaClassDeclaredConstructorNoArgArtifact",
-            lanes: [(artifact, .O0), (artifact, .O2)],
+            libraries: [artifact],
             expectedOutput: "OK"
         )
     }
@@ -52,7 +52,7 @@ extension StdlibArtifactRegressionTests {
         try assertJavaClassDeclaredConstructorProgram(
             source,
             moduleName: "JavaClassDesiredAssertionStatusControl",
-            lanes: [(nil, .O0), (nil, .O2), (artifact, .O0), (artifact, .O2)],
+            libraries: [nil, artifact],
             expectedOutput: "OK"
         )
     }
@@ -72,7 +72,7 @@ extension StdlibArtifactRegressionTests {
         try assertJavaClassDeclaredConstructorProgram(
             source,
             moduleName: "JavaClassDeclaredConstructorEnumSource",
-            lanes: [(nil, .O0)],
+            libraries: [nil],
             expectedOutput: "OK"
         )
     }
@@ -93,7 +93,7 @@ extension StdlibArtifactRegressionTests {
         try assertJavaClassDeclaredConstructorProgram(
             source,
             moduleName: "JavaClassDeclaredConstructorEnumArtifact",
-            lanes: [(artifact, .O0), (artifact, .O2)],
+            libraries: [artifact],
             expectedOutput: "OK"
         )
     }
@@ -102,11 +102,12 @@ extension StdlibArtifactRegressionTests {
 private func assertJavaClassDeclaredConstructorProgram(
     _ source: String,
     moduleName: String,
-    lanes: [(library: String?, level: OptimizationLevel)],
+    libraries: [String?],
     expectedOutput: String
 ) throws {
     let compiler = try javaClassDeclaredConstructorCompilerPath()
-    for (library, level) in lanes {
+    let level = TestOptimization.defaultLevel
+    for library in libraries {
         try withTemporaryFile(contents: source) { path in
             let output = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path

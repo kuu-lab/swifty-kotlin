@@ -139,8 +139,9 @@ struct CodegenBackendFunctionTypedPropertyInvocationTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func memberReceiverFunctionPropertyAcceptsExplicitReceiverArgument(optimization: Int) throws {
+    @Test
+    func memberReceiverFunctionPropertyAcceptsExplicitReceiverArgument() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = """
         class Holder(val f: Int.() -> String)
         fun box(): String = Holder({ if (this == 3) "OK" else "FAIL" }).f(3)

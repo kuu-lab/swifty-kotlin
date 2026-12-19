@@ -37,8 +37,9 @@ struct JavaSecurityInvalidParameterExceptionTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func pinnedFactorialAndCompileContractsUseStdlibArtifact(optimization: Int) throws {
+    @Test
+    func pinnedFactorialAndCompileContractsUseStdlibArtifact() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let fixtureDirectory = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()

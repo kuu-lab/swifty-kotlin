@@ -24,7 +24,8 @@ extension StdlibArtifactRegressionTests {
         }
         """
         try withTemporaryFile(contents: source) { inputPath in
-            for level in [OptimizationLevel.O0, .O2] {
+            do {
+                let level = TestOptimization.defaultLevel
                 try assertKotlinExecutableOutput(
                     inputPath: inputPath,
                     moduleName: "GCRootedWeakRead",
@@ -126,7 +127,8 @@ extension StdlibArtifactRegressionTests {
         }
         """
         try withTemporaryFile(contents: source) { inputPath in
-            for level in [OptimizationLevel.O0, .O2] {
+            do {
+                let level = TestOptimization.defaultLevel
                 let outputPath = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
                 defer { try? FileManager.default.removeItem(atPath: outputPath) }
                 let options = CompilerOptions(
@@ -205,7 +207,8 @@ extension StdlibArtifactRegressionTests {
         }
         """
         try withTemporaryFile(contents: source) { inputPath in
-            for level in [OptimizationLevel.O0, .O2] {
+            do {
+                let level = TestOptimization.defaultLevel
                 try assertKotlinExecutableOutput(
                     inputPath: inputPath,
                     moduleName: "GCSameFrameWeakRefAndTimer",

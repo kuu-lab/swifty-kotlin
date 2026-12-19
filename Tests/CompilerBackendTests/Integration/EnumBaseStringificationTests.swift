@@ -4,8 +4,9 @@ import Testing
 
 @Suite(.serialized)
 struct EnumBaseStringificationTests {
-    @Test(arguments: [false, true], [0, 2])
-    func implicitConversions(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func implicitConversions(fromSource: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -17,8 +18,9 @@ struct EnumBaseStringificationTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func libraryProducerOwnsDispatch(optimization: Int) throws {
+    @Test
+    func libraryProducerOwnsDispatch() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         for visibility in ["private ", ""] {
             try compileAndRun(
                 source: """
@@ -55,8 +57,9 @@ struct EnumBaseStringificationTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func privateEnumWithoutTopLevelProperties(optimization: Int) throws {
+    @Test
+    func privateEnumWithoutTopLevelProperties() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(
             source: "import enumapi.*\nfun main() { println(exposed()) }",
             expected: "second\n",

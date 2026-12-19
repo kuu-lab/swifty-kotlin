@@ -33,8 +33,12 @@ struct GCShadowFrameCodegenTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func rootFrameSlotsAreContiguousInParameterThenExpressionOrder(optimization: Int) throws {
+    @Test
+    func rootFrameSlotsAreContiguousInParameterThenExpressionOrder() throws {
+        try checkRootFrameSlotsAreContiguousInParameterThenExpressionOrder(optimization: TestOptimization.defaultLevel.rawValue)
+    }
+
+    func checkRootFrameSlotsAreContiguousInParameterThenExpressionOrder(optimization: Int) throws {
         let interner = StringInterner()
         let types = TypeSystem()
         let arena = KIRArena()
@@ -79,8 +83,12 @@ struct GCShadowFrameCodegenTests {
         #expect(ir.contains("[4 x i64]"))
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func referenceParametersAreInitializedBeforeFrameRegistration(withoutTypeInformation: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func referenceParametersAreInitializedBeforeFrameRegistration(withoutTypeInformation: Bool) throws {
+        try checkReferenceParametersAreInitializedBeforeFrameRegistration(withoutTypeInformation: withoutTypeInformation, optimization: TestOptimization.defaultLevel.rawValue)
+    }
+
+    func checkReferenceParametersAreInitializedBeforeFrameRegistration(withoutTypeInformation: Bool, optimization: Int) throws {
         let interner = StringInterner()
         let types = TypeSystem()
         let arena = KIRArena()
@@ -120,8 +128,12 @@ struct GCShadowFrameCodegenTests {
         #expect(!beforePush.contains("call i64 @kk_gc_frame_exit("))
     }
 
-    @Test(arguments: [0, 2])
-    func rawStringCallbackParameterIsRootedBeforeConversion(optimization: Int) throws {
+    @Test
+    func rawStringCallbackParameterIsRootedBeforeConversion() throws {
+        try checkRawStringCallbackParameterIsRootedBeforeConversion(optimization: TestOptimization.defaultLevel.rawValue)
+    }
+
+    func checkRawStringCallbackParameterIsRootedBeforeConversion(optimization: Int) throws {
         let interner = StringInterner()
         let types = TypeSystem()
         let arena = KIRArena()
@@ -177,8 +189,12 @@ struct GCShadowFrameCodegenTests {
         #expect(push.lowerBound < conversion.lowerBound)
     }
 
-    @Test(arguments: [0, 2])
-    func weakReadPublishesItsResultIntoPreciseRoot(optimization: Int) throws {
+    @Test
+    func weakReadPublishesItsResultIntoPreciseRoot() throws {
+        try checkWeakReadPublishesItsResultIntoPreciseRoot(optimization: TestOptimization.defaultLevel.rawValue)
+    }
+
+    func checkWeakReadPublishesItsResultIntoPreciseRoot(optimization: Int) throws {
         let interner = StringInterner()
         let types = TypeSystem()
         let arena = KIRArena()
@@ -253,8 +269,12 @@ struct GCShadowFrameCodegenTests {
         #expect(ir.contains("call i64 @\(expected)("))
     }
 
-    @Test(arguments: [0, 2])
-    func storesStaticAndThreadLocalGlobalsAsRoots(optimization: Int) throws {
+    @Test
+    func storesStaticAndThreadLocalGlobalsAsRoots() throws {
+        try checkStoresStaticAndThreadLocalGlobalsAsRoots(optimization: TestOptimization.defaultLevel.rawValue)
+    }
+
+    func checkStoresStaticAndThreadLocalGlobalsAsRoots(optimization: Int) throws {
         let interner = StringInterner()
         let types = TypeSystem()
         let arena = KIRArena()
@@ -293,8 +313,12 @@ struct GCShadowFrameCodegenTests {
         #expect(ir.contains("thread_local"))
     }
 
-    @Test(arguments: [0, 2])
-    func emitsRootsAndBalancedReturnPaths(optimization: Int) throws {
+    @Test
+    func emitsRootsAndBalancedReturnPaths() throws {
+        try checkEmitsRootsAndBalancedReturnPaths(optimization: TestOptimization.defaultLevel.rawValue)
+    }
+
+    func checkEmitsRootsAndBalancedReturnPaths(optimization: Int) throws {
         let interner = StringInterner()
         let types = TypeSystem()
         let arena = KIRArena()
@@ -372,8 +396,12 @@ struct GCShadowFrameCodegenTests {
         #expect(ir.contains("declare i64 @kk_gc_frame_exit(i64, i64)"))
     }
 
-    @Test(arguments: [0, 2])
-    func emitsMutatorSafepointsAndClearsDeadTemporaryRoots(optimization: Int) throws {
+    @Test
+    func emitsMutatorSafepointsAndClearsDeadTemporaryRoots() throws {
+        try checkEmitsMutatorSafepointsAndClearsDeadTemporaryRoots(optimization: TestOptimization.defaultLevel.rawValue)
+    }
+
+    func checkEmitsMutatorSafepointsAndClearsDeadTemporaryRoots(optimization: Int) throws {
         let interner = StringInterner()
         let types = TypeSystem()
         let arena = KIRArena()

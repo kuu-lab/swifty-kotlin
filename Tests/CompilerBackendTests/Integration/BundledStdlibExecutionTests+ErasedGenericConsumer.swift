@@ -2,8 +2,9 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func erasedGenericClaimConsumers(optimization: Int) throws {
+    @Test
+    func erasedGenericClaimConsumers() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("unchecked_cast_claim_consumers.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -42,8 +43,9 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func erasedGenericMemberResultClaim(optimization: Int) throws {
+    @Test
+    func erasedGenericMemberResultClaim() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("kuu4594_erased_generic_member_result.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -64,8 +66,9 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func erasedGenericDiscardedStatementResult(optimization: Int) throws {
+    @Test
+    func erasedGenericDiscardedStatementResult() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource(
             "kuu_4393_concurrent_map_discarded_erased_result.kt",
             file: #filePath

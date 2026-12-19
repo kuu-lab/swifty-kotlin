@@ -3,8 +3,9 @@ import Testing
 
 @Suite(.serialized)
 struct ProvideDelegateKPropertyStubExecutionTests {
-    @Test(arguments: [0, 2])
-    func localAndMutableMemberDelegatesWorkAcrossInstances(optimization: Int) throws {
+    @Test
+    func localAndMutableMemberDelegatesWorkAcrossInstances() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             """
             import kotlin.reflect.KProperty

@@ -86,8 +86,9 @@ struct GCRootClassificationTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func llvmRegistersOnlyEligibleGlobalSlots(optimization: Int) throws {
+    @Test
+    func llvmRegistersOnlyEligibleGlobalSlots() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let interner = StringInterner()
         let types = TypeSystem()
         let symbols = SymbolTable()

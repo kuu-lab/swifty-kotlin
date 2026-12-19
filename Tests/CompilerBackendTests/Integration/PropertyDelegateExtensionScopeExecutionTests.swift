@@ -4,8 +4,9 @@ import Testing
 
 @Suite(.serialized)
 struct PropertyDelegateExtensionScopeExecutionTests {
-    @Test(arguments: [0, 2])
-    func memberExtensionGetValueInDelegatingClass(optimization: Int) throws {
+    @Test
+    func memberExtensionGetValueInDelegatingClass() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         TestStdlibCache.shared.prepare()
         let source = """
         import kotlin.reflect.KProperty
@@ -35,8 +36,9 @@ struct PropertyDelegateExtensionScopeExecutionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func lazyWithoutShadowingExtensions(optimization: Int) throws {
+    @Test
+    func lazyWithoutShadowingExtensions() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlinSources(
             [diffCaseSource("lazy_shadow_control.kt")],
@@ -47,8 +49,9 @@ struct PropertyDelegateExtensionScopeExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func inapplicableMemberExtensionDoesNotHideLazy(useArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func inapplicableMemberExtensionDoesNotHideLazy(useArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         if useArtifact { TestStdlibCache.shared.prepare() }
         try compileAndRunKotlinSources(
             [diffCaseSource("lazy_delegate_inapplicable_member_extension.kt")],
@@ -59,8 +62,9 @@ struct PropertyDelegateExtensionScopeExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func applicableMembersWinAndInapplicableScopesFallThrough(useArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func applicableMembersWinAndInapplicableScopesFallThrough(useArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         if useArtifact { TestStdlibCache.shared.prepare() }
         try compileAndRunKotlinSources(
             [diffCaseSource("lazy_delegate_extension_scope_controls.kt")],

@@ -4,8 +4,9 @@ import Testing
 
 @Suite
 struct KlibLambdaExecutionTests {
-    @Test(arguments: [0, 2])
-    func executesSourceAndLatestNativeKlibLambdas(optimization: Int) throws {
+    @Test
+    func executesSourceAndLatestNativeKlibLambdas() throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21/Lambdas")

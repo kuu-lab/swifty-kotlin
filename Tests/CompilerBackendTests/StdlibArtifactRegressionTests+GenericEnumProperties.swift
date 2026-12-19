@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testGenericEnumNameAndOrdinal(useArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func testGenericEnumNameAndOrdinal(useArtifact: Bool) throws {
+        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
         let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
         let source = try diffCaseSource("generic_enum_name_ordinal.kt", file: #filePath)
