@@ -1500,4 +1500,14 @@ fun main() {
     case_kuu_range_until_empty_step()
     println("[kuu_range_until_min_bound]")
     case_kuu_range_until_min_bound()
+    println("[tailrec_rebound_callback]")
+    case_tailrec_rebound_callback()
+}
+
+private fun case_tailrec_rebound_callback() {
+    tailrec fun rebind(n: Int, callback: (Int) -> Int): Int {
+        if (n == 0) return callback(n)
+        return rebind(n - 1) { value -> callback(value + 1) }
+    }
+    println(rebind(2) { it })
 }

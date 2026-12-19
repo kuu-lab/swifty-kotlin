@@ -1674,7 +1674,16 @@ struct CollectionLiteralLoweringTests {
         try runPass(module: module, kirCtx: ctx)
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(callees.contains("take"), "bundled take call should survive, got: \(callees)")
-        #expect(callees.contains("kk_fn_first_25356__13x4B53776966744B5374646c6962_6x6b6f746c696e_9x73657175656e636573_5x6669727374"))
+        guard case let .function(function) = module.arena.decl(declID) else {
+            Issue.record("Expected a function after collection lowering")
+            return
+        }
+        #expect(function.body.contains { instruction in
+            guard case let .call(symbol, _, arguments, result, _, _, _, _) = instruction else {
+                return false
+            }
+            return symbol == firstSymbol && arguments == [seq] && result == first
+        }, "source-backed first call must keep its declaration, receiver, and result")
     }
 }
 #endif
