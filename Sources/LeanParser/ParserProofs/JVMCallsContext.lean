@@ -1,4 +1,4 @@
-import Std.Data.HashSet
+import Std.Data.HashSet.Lemmas
 import ParserProofs.NativeLinker
 
 set_option warningAsError true
@@ -422,6 +422,50 @@ def explicitMappingErrorFrom (parameterCount : Nat) (arguments : List ArgumentFa
       some .duplicateArgumentMapping
     else
       explicitMappingErrorFrom parameterCount rest (sourceIndex + 1) (index :: supplied)
+
+private def explicitMappingErrorFromFastGo (parameterCount : Nat) (arguments : List ArgumentFacts)
+    (sourceIndex : Nat) (supplied : Std.HashSet Nat) : Option PlanError :=
+  match arguments with
+  | [] => none
+  | argument :: rest =>
+    let index := parameterIndex argument sourceIndex
+    if parameterCount ≤ index then
+      some .invalidArgumentMapping
+    else if supplied.contains index then
+      some .duplicateArgumentMapping
+    else
+      explicitMappingErrorFromFastGo parameterCount rest (sourceIndex + 1) (supplied.insert index)
+
+private def explicitMappingErrorFromFast (parameterCount : Nat) (arguments : List ArgumentFacts)
+    (sourceIndex : Nat) (supplied : List Nat) : Option PlanError :=
+  explicitMappingErrorFromFastGo parameterCount arguments sourceIndex (Std.HashSet.ofList supplied)
+
+private theorem explicitMappingErrorFromFastGo_eq (parameterCount : Nat)
+    (arguments : List ArgumentFacts) (sourceIndex : Nat)
+    (supplied : List Nat) (set : Std.HashSet Nat)
+    (hset : ∀ k, set.contains k = supplied.contains k) :
+    explicitMappingErrorFromFastGo parameterCount arguments sourceIndex set =
+      explicitMappingErrorFrom parameterCount arguments sourceIndex supplied := by
+  induction arguments generalizing sourceIndex supplied set with
+  | nil => rfl
+  | cons argument rest ih =>
+    rw [explicitMappingErrorFromFastGo, explicitMappingErrorFrom]
+    by_cases hbound : parameterCount ≤ parameterIndex argument sourceIndex
+    · simp [hbound]
+    · simp only [hbound, ↓reduceIte, hset (parameterIndex argument sourceIndex)]
+      by_cases hdup : supplied.contains (parameterIndex argument sourceIndex) = true
+      · simp [List.contains_iff_mem.mp hdup]
+      · simp only [hdup, Bool.false_eq_true, ↓reduceIte]
+        apply ih
+        intro k
+        by_cases hk : k = parameterIndex argument sourceIndex <;> simp [hk, Ne.symm, hset k]
+
+@[csimp] private theorem explicitMappingErrorFrom_eq_fast :
+    @explicitMappingErrorFrom = @explicitMappingErrorFromFast := by
+  funext parameterCount arguments sourceIndex supplied
+  symm
+  exact explicitMappingErrorFromFastGo_eq parameterCount arguments sourceIndex supplied
+    (Std.HashSet.ofList supplied) (by simp)
 
 def explicitStepsFrom (parameters : List ParameterFacts) (arguments : List ArgumentFacts)
     (sourceIndex : Nat) : List ExplicitStep :=
