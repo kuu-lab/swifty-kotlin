@@ -314,7 +314,7 @@ extension CallLowerer {
         )
     }
 
-    private func usesLegacyRangeStepBridge(
+    private func usesRangeStepOperatorBridge(
         chosenCallee: SymbolID?,
         sema: SemaModule,
         knownNames: KnownCompilerNames
@@ -379,8 +379,8 @@ extension CallLowerer {
 
         if let rangeDispatchKey,
            fallbackName == "step",
-           callArgumentCount <= 1,
-           callArgumentCount == 0 || usesLegacyRangeStepBridge(chosenCallee: chosenCallee, sema: sema, knownNames: knownNames),
+           callArgumentCount == 1,
+           usesRangeStepOperatorBridge(chosenCallee: chosenCallee, sema: sema, knownNames: knownNames),
            let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey)
         {
             return interner.intern(runtimeLinkName)

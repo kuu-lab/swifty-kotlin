@@ -533,7 +533,10 @@ extension CallLowerer {
         guard args.isEmpty,
               let propertySymbol = sema.bindings.identifierSymbol(for: exprID)
                   ?? sema.bindings.callBindings[exprID]?.chosenCallee,
-              sema.symbols.symbol(propertySymbol)?.kind == .property
+              sema.symbols.symbol(propertySymbol)?.kind == .property,
+              !isExplicitRangeExtremumBoundAsProperty(
+                  exprID, property: propertySymbol, ast: ast, sema: sema, interner: interner
+              )
         else {
             return nil
         }
@@ -1655,18 +1658,122 @@ extension CallLowerer {
         }
     }
 
+    // Sema can bind an explicit first()/last() to an inherited Range
+    // property; parentheses must take the throwing call route, not its getter.
+    private func isExplicitRangeExtremumBoundAsProperty(
+        _ exprID: ExprID,
+        property: SymbolID,
+        ast: ASTModule,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> Bool {
+        guard ast.arena.isExplicitCall(exprID),
+              let symbol = sema.symbols.symbol(property)
+        else { return false }
+        let names = KnownCompilerNames(interner: interner)
+        return (symbol.name == names.first || symbol.name == names.last)
+            && symbol.fqName.starts(with: names.kotlinRangesPackageFQName)
+    }
+
+    private func rangePropertyBridge(
+        _ name: InternedString,
+        exprID: ExprID,
+        receiverExpr: ExprID,
+        property: SymbolID?,
+        ast: ASTModule,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> (callee: InternedString, canThrow: Bool)? {
+        let member = interner.resolve(name)
+        switch member {
+        case "start", "end", "endInclusive", "endExclusive", "first", "last", "step": break
+        default: return nil
+        }
+        guard !ast.arena.isExplicitCall(exprID) else { return nil }
+        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
+        if member == "start" || member == "endInclusive" || member == "endExclusive",
+           let endpoint = closedRangeInterfaceRuntimeName(
+               memberName: member, receiverExpr: receiverExpr,
+               receiverType: receiverType, chosenCallee: property, sema: sema, interner: interner
+           )
+        {
+            return (endpoint, false)
+        }
+        guard let kind = MemberRuntimeDispatch.rangeReceiverKind(
+            receiverExpr: receiverExpr, receiverType: receiverType, sema: sema, interner: interner
+        ) else { return nil }
+        if let property {
+            let names = KnownCompilerNames(interner: interner)
+            guard let owner = sema.symbols.parentSymbol(for: property).flatMap(sema.symbols.symbol),
+                  owner.fqName.starts(with: names.kotlinRangesPackageFQName)
+            else { return nil }
+            // Preserve the ULongRange Kotlin getter and its overflow check.
+            if (member == "endInclusive" || member == "endExclusive"),
+               owner.fqName == names.kotlinRangesULongRangeFQName,
+               sema.symbols.isSourceBackedSymbol(property)
+            {
+                return nil
+            }
+        }
+
+        let link: String
+        switch member {
+        case "start", "first":
+            link = MemberRuntimeDispatch.rangeFirstLastPropertyLinkName(kind: kind, wantLast: false)
+        case "end", "endInclusive", "last":
+            link = MemberRuntimeDispatch.rangeFirstLastPropertyLinkName(kind: kind, wantLast: true)
+        case "endExclusive":
+            return (interner.intern("__kk_range_endExclusive"), true)
+        case "step":
+            // Char progression stores an Int step; its two-argument step
+            // operator is not a getter.
+            switch kind {
+            case .longRange, .longProgression: link = "__kk_long_range_step"
+            case .uintRange, .uintProgression: link = "__kk_uint_range_step"
+            case .ulongRange, .ulongProgression: link = "__kk_ulong_range_step"
+            default: link = "__kk_range_step"
+            }
+        default:
+            return nil
+        }
+        return (interner.intern(link), false)
+    }
+
     func tryLowerExternalMemberPropertyRead(
         _ exprID: ExprID,
         loweredReceiverID: KIRExprID,
         receiverExpr: ExprID,
+        calleeName: InternedString,
         args: [CallArgument],
+        ast: ASTModule,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
+        let property = sema.bindings.identifierSymbol(for: exprID)
+        let chosen = sema.bindings.callBindings[exprID]?.chosenCallee
+        let endpointProperty = property ?? chosen.flatMap { callee in
+            sema.symbols.accessorOwnerProperty(for: callee) ?? (callee == .invalid ? nil : callee)
+        }
+        if args.isEmpty,
+           endpointProperty.map({ sema.symbols.symbol($0)?.kind == .property }) ?? true,
+           let bridge = rangePropertyBridge(
+               calleeName, exprID: exprID, receiverExpr: receiverExpr, property: endpointProperty,
+               ast: ast, sema: sema, interner: interner
+           )
+        {
+            let result = arena.appendTemporary(type: sema.bindings.exprTypes[exprID] ?? sema.types.anyType)
+            instructions.append(.call(
+                callee: bridge.callee, arguments: [loweredReceiverID], result: result, canThrow: bridge.canThrow
+            ))
+            return result
+        }
         guard args.isEmpty,
-              let propertySymbol = sema.bindings.identifierSymbol(for: exprID),
+              let propertySymbol = property,
+              !isExplicitRangeExtremumBoundAsProperty(
+                  exprID, property: propertySymbol, ast: ast, sema: sema, interner: interner
+              ),
               let externalLinkName = sema.symbols.externalLinkName(for: propertySymbol),
               !externalLinkName.isEmpty
         else {
