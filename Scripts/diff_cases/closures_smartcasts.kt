@@ -227,6 +227,48 @@ fun caseKuu3183ObjectInitExtensionSet() {
     println(kuu3183CapturedSetBox())
 }
 
+private fun caseAnyTypedLocalVarReassignment() {
+    var i: Any = 42
+    i = 99L
+    println(i is Long)
+    println(i is Int)
+    println(i)
+}
+
+private fun caseAnyTypedLocalValWithoutReassignment() {
+    val i: Any = 42
+    println(i is Int)
+    println(i is Long)
+}
+
+private fun caseAnyTypedLocalVarMultipleReassignments() {
+    var a: Any = "hello"
+    println(a is String)
+    a = 42
+    println(a is Int)
+    println(a is String)
+    a = 3.14
+    println(a is Double)
+    println(a is Int)
+}
+
+private fun caseAnyTypedLocalVarWithoutInitializer() {
+    var i: Any
+    i = 42
+    println(i is Int)
+    println(i is Long)
+}
+
+private fun caseNumberTypedLocalVarReassignment() {
+    var n: Number = 42
+    println(n is Int)
+    println(n is Long)
+    n = 99L
+    println(n is Long)
+    println(n is Int)
+    println(n)
+}
+
 fun main() {
     println("[unbraced_if_assignments]")
     case_codegen_unbraced_if_assignments()
@@ -244,4 +286,14 @@ fun main() {
     caseKuu3183CapturedVarFinally()
     println("[kuu_3183_object_init_extension_set]")
     caseKuu3183ObjectInitExtensionSet()
+    println("[any_typed_local_var_reassignment]")
+    caseAnyTypedLocalVarReassignment()
+    println("[any_typed_local_val_without_reassignment]")
+    caseAnyTypedLocalValWithoutReassignment()
+    println("[any_typed_local_var_multiple_reassignments]")
+    caseAnyTypedLocalVarMultipleReassignments()
+    println("[any_typed_local_var_without_initializer]")
+    caseAnyTypedLocalVarWithoutInitializer()
+    println("[number_typed_local_var_reassignment]")
+    caseNumberTypedLocalVarReassignment()
 }

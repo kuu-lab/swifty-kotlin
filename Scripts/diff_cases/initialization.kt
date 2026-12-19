@@ -1,3 +1,4 @@
+import java.nio.charset.Charset
 import kotlin.enums.EnumEntries
 import kotlin.enums.enumEntries
 
@@ -233,6 +234,22 @@ private fun caseEnumValuesForInConstructorProperty() {
         println("${value.name} -> ${value.id}")
 }
 
+private enum class Choice { FIRST, SECOND }
+private fun number(x: Int?): Int = x ?: 42
+private fun ordinal(x: Choice?): Int = (x ?: Choice.SECOND).ordinal
+private fun encoding(x: Charset?): String = (x ?: Charsets.UTF_16).name()
+private fun text(x: String?): String = x ?: "fallback"
+
+private fun caseNativeNullableZero() {
+    println(number(0))
+    println(number(null))
+    println(ordinal(Choice.FIRST))
+    println(ordinal(null))
+    println(encoding(Charsets.UTF_8))
+    println(encoding(null))
+    println(text(null))
+}
+
 fun main() {
     println("[top_level_initialization] ${caseTopLevelInitialization()}")
     println("[initialization_order] ${initializationEvents.joinToString(",")}")
@@ -271,4 +288,6 @@ fun main() {
     caseFullyQualifiedEnumValuesAndEntries()
     println("[enum_values_for_in_constructor_property]")
     caseEnumValuesForInConstructorProperty()
+    println("[native_nullable_zero]")
+    caseNativeNullableZero()
 }

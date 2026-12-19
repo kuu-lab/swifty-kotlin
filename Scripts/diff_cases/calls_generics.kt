@@ -257,6 +257,46 @@ private fun caseBraceLambdaBranchLiteral() {
     println(braceLambdaBranchLiteralPick(false)(10))
 }
 
+private class TopLevelDefaultPayload(val n: Int = 9)
+private fun readTopLevelDefault(x: TopLevelDefaultPayload = TopLevelDefaultPayload()): Int = x.n
+
+private fun caseDefaultValueConstructorCall() = readTopLevelDefault()
+
+private class CompanionDefaultPayload(val tag: String) {
+    companion object {
+        val Def: CompanionDefaultPayload = CompanionDefaultPayload("default")
+    }
+}
+private fun readCompanionDefault(b: CompanionDefaultPayload = CompanionDefaultPayload.Def): String = b.tag
+
+private fun caseDefaultValueCompanionPropertyRead() = readCompanionDefault()
+
+private class MemberDefaultPayload(val n: Int = 9)
+private class MemberDefaultHolder {
+    fun foo(x: MemberDefaultPayload = MemberDefaultPayload()): Int = x.n
+}
+
+private fun caseMemberDefaultValueConstructorCall() = MemberDefaultHolder().foo()
+
+private class PrimaryDefaultPayload(val n: Int = 9)
+private class PrimaryDefaultHolder(val payload: PrimaryDefaultPayload = PrimaryDefaultPayload())
+
+private fun casePrimaryCtorDefaultValueConstructorCall() = PrimaryDefaultHolder().payload.n
+
+private class SecondaryDefaultPayload(val n: Int = 9)
+private class SecondaryDefaultHolder {
+    val payload: SecondaryDefaultPayload
+    constructor(x: SecondaryDefaultPayload = SecondaryDefaultPayload()) {
+        payload = x
+    }
+}
+
+private fun caseSecondaryCtorDefaultValueConstructorCall() = SecondaryDefaultHolder().payload.n
+
+private fun readEarlierDefault(a: Int, b: Int = a + 1): Int = a + b
+
+private fun caseDefaultValueReferencesEarlierParameter() = readEarlierDefault(10)
+
 fun main() {
     println("[definitely_nonnull_type_parameter_cast]")
     case_codegen_definitely_nonnull_type_parameter_cast()
@@ -278,4 +318,10 @@ fun main() {
     caseLambdaReturnedFromIfExprBody()
     println("[brace_lambda_branch_literal]")
     caseBraceLambdaBranchLiteral()
+    println("[default_value_constructor_call] ${caseDefaultValueConstructorCall()}")
+    println("[default_value_companion_property_read] ${caseDefaultValueCompanionPropertyRead()}")
+    println("[member_default_value_constructor_call] ${caseMemberDefaultValueConstructorCall()}")
+    println("[primary_ctor_default_value_constructor_call] ${casePrimaryCtorDefaultValueConstructorCall()}")
+    println("[secondary_ctor_default_value_constructor_call] ${caseSecondaryCtorDefaultValueConstructorCall()}")
+    println("[default_value_references_earlier_parameter] ${caseDefaultValueReferencesEarlierParameter()}")
 }
