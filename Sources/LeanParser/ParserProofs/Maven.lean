@@ -556,4 +556,320 @@ theorem mrSelect_mem_pool {requests : Array MRRequest} {position : Nat}
   rw [poolShape]
   exact List.mem_append.2 (Or.inr List.mem_cons_self)
 
+private theorem compare_nat_self (a : Nat) : compare a a = .eq := by
+  exact Std.ReflOrd.compare_self
+
+private theorem compare_nat_swap (a b : Nat) : compare a b = (compare b a).swap := by
+  exact Std.OrientedOrd.eq_swap
+
+private theorem compare_nat_eq_iff (a b : Nat) : compare a b = .eq ↔ a = b := by
+  exact Std.LawfulEqOrd.compare_eq_iff_eq
+
+private theorem compare_nat_lt_iff (a b : Nat) : compare a b = .lt ↔ a < b := by
+  simp only [compare, compareOfLessAndEq]
+  by_cases hlt : a < b
+  · simp [hlt]
+  · by_cases heq : a = b <;> simp [hlt, heq]
+
+private theorem compare_bytes_self (a : List UInt8) : compare a a = .eq := by
+  exact Std.ReflOrd.compare_self
+
+private theorem compare_bytes_swap (a b : List UInt8) : compare a b = (compare b a).swap := by
+  exact Std.OrientedOrd.eq_swap
+
+private theorem compare_bytes_eq_iff (a b : List UInt8) : compare a b = .eq ↔ a = b := by
+  exact Std.LawfulEqOrd.compare_eq_iff_eq
+
+private theorem compare_bytes_trans_lt (a b c : List UInt8)
+    (hab : compare a b = .lt) (hbc : compare b c = .lt) : compare a c = .lt := by
+  exact Std.TransCmp.lt_trans hab hbc
+
+private theorem comparePart_self (a : Part) : comparePart a a = .eq := by
+  cases a <;> simp [comparePart]
+
+private theorem comparePart_swap (a b : Part) : comparePart a b = (comparePart b a).swap := by
+  cases a <;> cases b <;> simp only [comparePart]
+  · exact compare_nat_swap _ _
+  · rfl
+  · rfl
+  · rw [compare_nat_swap (qualifierRank _) (qualifierRank _), compare_bytes_swap]
+    cases compare (qualifierRank _) (qualifierRank _) <;> rfl
+
+private theorem comparePart_eq_iff (a b : Part) : comparePart a b = .eq ↔ a = b := by
+  cases a <;> cases b <;> simp only [comparePart]
+  · simp
+  · simp
+  · simp
+  · cases h : compare (qualifierRank _) (qualifierRank _) with
+    | lt =>
+      simp only [Ordering.then, reduceCtorEq, false_iff, Part.word.injEq]
+      intro heq; subst heq; simp at h
+    | gt =>
+      simp only [Ordering.then, reduceCtorEq, false_iff, Part.word.injEq]
+      intro heq; subst heq; simp at h
+    | eq =>
+      simp [Ordering.then]
+
+private theorem comparePart_trans_lt (a b c : Part)
+    (hab : comparePart a b = .lt) (hbc : comparePart b c = .lt) : comparePart a c = .lt := by
+  cases a with
+  | number na =>
+    cases b with
+    | number nb =>
+      cases c with
+      | number nc =>
+        simp only [comparePart] at hab hbc ⊢
+        exact (compare_nat_lt_iff _ _).mpr
+          (Nat.lt_trans ((compare_nat_lt_iff _ _).mp hab) ((compare_nat_lt_iff _ _).mp hbc))
+      | word _ => exact absurd hbc (by simp [comparePart])
+    | word _ => exact absurd hab (by simp [comparePart])
+  | word ka =>
+    cases b with
+    | number _ =>
+      cases c with
+      | number _ => rfl
+      | word _ => exact absurd hbc (by simp [comparePart])
+    | word kb =>
+      cases c with
+      | number _ => rfl
+      | word kc =>
+        simp only [comparePart, Ordering.then] at hab hbc ⊢
+        cases h1 : compare (qualifierRank ka) (qualifierRank kb) with
+        | gt => simp [h1] at hab
+        | lt =>
+          cases h2 : compare (qualifierRank kb) (qualifierRank kc) with
+          | gt => simp [h2] at hbc
+          | eq =>
+            have heq := (compare_nat_eq_iff _ _).mp h2
+            have h13 : compare (qualifierRank ka) (qualifierRank kc) = .lt := by rw [← heq]; exact h1
+            simp [h13]
+          | lt =>
+            have hlt := Nat.lt_trans ((compare_nat_lt_iff _ _).mp h1) ((compare_nat_lt_iff _ _).mp h2)
+            rw [(compare_nat_lt_iff _ _).mpr hlt]
+        | eq =>
+          have heq1 := (compare_nat_eq_iff _ _).mp h1
+          simp [h1] at hab
+          cases h2 : compare (qualifierRank kb) (qualifierRank kc) with
+          | gt => simp [h2] at hbc
+          | lt =>
+            have h13 : compare (qualifierRank ka) (qualifierRank kc) = .lt := by rw [heq1]; exact h2
+            simp [h13]
+          | eq =>
+            have heq2 := (compare_nat_eq_iff _ _).mp h2
+            simp [h2] at hbc
+            have h13 : compare (qualifierRank ka) (qualifierRank kc) = .eq := by
+              rw [heq1, heq2, compare_nat_self]
+            simp only [h13]
+            exact compare_bytes_trans_lt ka kb kc hab hbc
+
+private theorem compareVersion_self (a : List Part) : compareVersion a a = .eq := by
+  induction a with
+  | nil => rfl
+  | cons x xs ih => simp [compareVersion, comparePart_self, ih]
+
+private theorem compareVersion_swap (a b : List Part) :
+    compareVersion a b = (compareVersion b a).swap := by
+  induction a generalizing b with
+  | nil =>
+    cases b with
+    | nil => rfl
+    | cons y ys => simp [compareVersion]
+  | cons x xs ih =>
+    cases b with
+    | nil => simp [compareVersion]
+    | cons y ys =>
+      simp only [compareVersion, comparePart_swap x y]
+      cases comparePart y x <;> simp [Ordering.swap, ih ys]
+
+private theorem compareVersion_eq_iff (a b : List Part) : compareVersion a b = .eq ↔ a = b := by
+  induction a generalizing b with
+  | nil =>
+    cases b with
+    | nil => simp [compareVersion]
+    | cons y ys => cases y <;> simp [compareVersion, compareExtra, Ordering.swap]
+  | cons x xs ih =>
+    cases b with
+    | nil => cases x <;> simp [compareVersion, compareExtra]
+    | cons y ys =>
+      simp only [compareVersion]
+      cases hxy : comparePart x y with
+      | lt =>
+        have hne : x ≠ y := fun h => by subst h; simp [comparePart_self] at hxy
+        simp [hne]
+      | gt =>
+        have hne : x ≠ y := fun h => by subst h; simp [comparePart_self] at hxy
+        simp [hne]
+      | eq =>
+        have heq := (comparePart_eq_iff x y).mp hxy
+        subst heq
+        simp [ih ys]
+
+private theorem compareVersion_trans_lt (a b c : List Part)
+    (hab : compareVersion a b = .lt) (hbc : compareVersion b c = .lt) :
+    compareVersion a c = .lt := by
+  induction a generalizing b c with
+  | nil =>
+    cases b with
+    | nil => simp [compareVersion] at hab
+    | cons y ys =>
+      cases c with
+      | nil =>
+        cases y <;> simp [compareVersion, compareExtra, Ordering.swap] at hab hbc
+      | cons z zs =>
+        cases y <;> cases z <;> simp [compareVersion, compareExtra, Ordering.swap, comparePart] at hab hbc ⊢
+  | cons x xs ih =>
+    cases b with
+    | nil =>
+      cases c with
+      | nil => simp [compareVersion] at hbc
+      | cons z zs =>
+        cases x <;> cases z <;> simp [compareVersion, compareExtra, Ordering.swap, comparePart] at hab hbc ⊢
+    | cons y ys =>
+      cases c with
+      | nil =>
+        cases x <;> cases y <;> simp [compareVersion, compareExtra, comparePart] at hab hbc ⊢
+      | cons z zs =>
+        simp only [compareVersion] at hab hbc ⊢
+        cases h1 : comparePart x y <;> simp [h1] at hab
+        · cases h2 : comparePart y z <;> simp [h2] at hbc
+          · rw [comparePart_trans_lt x y z h1 h2]
+          · have heq := (comparePart_eq_iff y z).mp h2; subst heq; rw [h1]
+        · have heq := (comparePart_eq_iff x y).mp h1; subst heq
+          cases h2 : comparePart x z <;> simp [h2] at hbc ⊢
+          exact ih ys zs hab hbc
+
+private def mrSelectFastGo (requests : Array MRRequest) (best : Nat) : List Nat → Nat
+  | [] => best
+  | pos :: rest =>
+    if mrCompare requests pos best == .gt then
+      mrSelectFastGo requests pos rest
+    else
+      mrSelectFastGo requests best rest
+
+private def mrSelectFast (requests : Array MRRequest) : Option Nat :=
+  match mrPoolPositions requests with
+  | [] => none
+  | first :: rest => some (mrSelectFastGo requests first rest)
+
+private theorem mrSelectFastGo_spec (requests : Array MRRequest)
+    (seen rest : List Nat) (best : Nat)
+    (hbest_mem : best ∈ seen)
+    (hbest_dom : ∀ x ∈ seen, mrCompare requests x best ≠ .gt ∧
+      (x < best → mrCompare requests x best ≠ .eq))
+    (hinc : (seen ++ rest).Pairwise (· < ·)) :
+    let winner := mrSelectFastGo requests best rest
+    winner ∈ seen ++ rest ∧
+      ∀ x ∈ seen ++ rest, mrCompare requests x winner ≠ .gt ∧
+        (x < winner → mrCompare requests x winner ≠ .eq) := by
+  induction rest generalizing seen best with
+  | nil =>
+    exact ⟨by simpa [mrSelectFastGo] using hbest_mem, by simpa [mrSelectFastGo] using hbest_dom⟩
+  | cons pos tail ih =>
+    simp only [mrSelectFastGo]
+    have hsplit : seen ++ pos :: tail = (seen ++ [pos]) ++ tail := by simp [List.append_assoc]
+    have hpos_gt : ∀ x ∈ seen, x < pos := by
+      have hp := hinc
+      rw [List.pairwise_append] at hp
+      intro x hx
+      exact hp.2.2 x hx pos (by simp)
+    have hpos_gt_best : best < pos := hpos_gt best hbest_mem
+    by_cases hgt : (mrCompare requests pos best == .gt) = true
+    · simp only [hgt, ↓reduceIte]
+      have hpos_gt' : mrCompare requests pos best = .gt := eq_of_beq hgt
+      have hbest_lt_pos : mrCompare requests best pos = .lt := by
+        have := compareVersion_swap (mrAt requests pos).parts (mrAt requests best).parts
+        change compareVersion (mrAt requests pos).parts (mrAt requests best).parts = .gt at hpos_gt'
+        rw [hpos_gt'] at this
+        change compareVersion (mrAt requests best).parts (mrAt requests pos).parts = .lt
+        cases hbp : compareVersion (mrAt requests best).parts (mrAt requests pos).parts <;>
+          simp [hbp, Ordering.swap] at this ⊢
+      have hres := ih (seen ++ [pos]) pos (by simp) (by
+        intro x hx
+        rcases List.mem_append.mp hx with hxs | hxp
+        · have hlt_best := hbest_dom x hxs
+          have hxb : mrCompare requests x best ≠ .gt := hlt_best.1
+          have hx_lt_pos : mrCompare requests x pos = .lt := by
+            cases hc : mrCompare requests x best with
+            | lt => exact compareVersion_trans_lt _ _ _ hc hbest_lt_pos
+            | eq =>
+              have heq := (compareVersion_eq_iff _ _).mp hc
+              change compareVersion (mrAt requests x).parts (mrAt requests pos).parts = .lt
+              rw [heq]; exact hbest_lt_pos
+            | gt => exact absurd hc hxb
+          simp [hx_lt_pos]
+        · have heq : x = pos := by simpa using hxp
+          subst heq
+          simp [mrCompare, compareVersion_self]) (by rw [← hsplit]; exact hinc)
+      rw [hsplit]
+      exact hres
+    · simp only [hgt, Bool.false_eq_true, ↓reduceIte]
+      have hpos_ngt : mrCompare requests pos best ≠ .gt := fun h => hgt (beq_of_eq h)
+      have hres := ih (seen ++ [pos]) best (by simp [hbest_mem]) (by
+        intro x hx
+        rcases List.mem_append.mp hx with hxs | hxp
+        · exact hbest_dom x hxs
+        · have heq : x = pos := by simpa using hxp
+          subst heq
+          exact ⟨hpos_ngt, fun hlt => absurd hlt (by omega)⟩) (by rw [← hsplit]; exact hinc)
+      rw [hsplit]
+      exact hres
+
+@[csimp] private theorem mrSelect_eq_fast : @mrSelect = @mrSelectFast := by
+  funext requests
+  symm
+  unfold mrSelectFast
+  cases hpool : mrPoolPositions requests with
+  | nil => simp [mrSelect, hpool]
+  | cons first rest =>
+    have hpw : (mrPoolPositions requests).Pairwise (· < ·) := by
+      unfold mrPoolPositions
+      dsimp only
+      split
+      · exact (List.pairwise_lt_range (n := requests.size)).filter _
+      · exact List.pairwise_lt_range (n := requests.size)
+    rw [hpool] at hpw
+    have hspec := mrSelectFastGo_spec requests [first] rest first (by simp)
+      (by intro x hx; have := List.mem_singleton.mp hx; subst this; simp [mrCompare, compareVersion_self])
+      hpw
+    dsimp only at hspec
+    let winner := mrSelectFastGo requests first rest
+    have hwin_mem : winner ∈ first :: rest := by simpa [winner] using hspec.1
+    have hwin_dom : ∀ x ∈ first :: rest, mrCompare requests x winner ≠ .gt ∧
+        (x < winner → mrCompare requests x winner ≠ .eq) := by
+      simpa [winner] using hspec.2
+    obtain ⟨before, after, hsplit⟩ := List.append_of_mem hwin_mem
+    have hfirstmax : mrFirstMax requests (first :: rest) winner = true := by
+      simp only [mrFirstMax, Bool.and_eq_true, List.contains_iff_mem, List.all_eq_true, bne_iff_ne]
+      refine ⟨hwin_mem, fun other ho => ?_⟩
+      have hd := hwin_dom other ho
+      refine ⟨hd.1, ?_⟩
+      by_cases hlt : other < winner
+      · simp [hlt, hd.2 hlt]
+      · simp [hlt]
+    have hbefore_false : ∀ other ∈ before, mrFirstMax requests (first :: rest) other = false := by
+      intro other ho
+      have hpw' := hpw
+      rw [hsplit, List.pairwise_append] at hpw'
+      have hlt : other < winner := hpw'.2.2 other ho winner (by simp)
+      have ho_mem : other ∈ first :: rest := by rw [hsplit]; simp [ho]
+      have hd := hwin_dom other ho_mem
+      have hlt_cmp : mrCompare requests other winner = .lt := by
+        cases hc : mrCompare requests other winner with
+        | lt => rfl
+        | eq => exact absurd hc (hd.2 hlt)
+        | gt => exact absurd hc hd.1
+      have hgt_cmp : mrCompare requests winner other = .gt := by
+        have := compareVersion_swap (mrAt requests other).parts (mrAt requests winner).parts
+        change compareVersion (mrAt requests other).parts (mrAt requests winner).parts = .lt at hlt_cmp
+        rw [hlt_cmp] at this
+        change compareVersion (mrAt requests winner).parts (mrAt requests other).parts = .gt
+        cases hwo : compareVersion (mrAt requests winner).parts (mrAt requests other).parts <;>
+          simp [hwo, Ordering.swap] at this ⊢
+      simp only [mrFirstMax, Bool.and_eq_false_iff, List.all_eq_false]
+      right
+      refine ⟨winner, hwin_mem, ?_⟩
+      simp [hgt_cmp]
+    exact ((mrSelect_iff requests winner).mpr ⟨by rw [hpool]; exact hfirstmax,
+      before, after, by rw [hpool]; exact hsplit, by rw [hpool]; exact hbefore_false⟩).symm
+
 end ParserProofs.MavenRequests
