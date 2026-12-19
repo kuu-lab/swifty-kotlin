@@ -58,13 +58,6 @@ extension JVMProgramBuilder {
     }
 
     func metroGraphMethods(_ graph: String, range: SourceRange?) throws -> [JVMForeignMethod] {
-        if let selected = try metroGraphMethodsUsingLean(graph, range: range) {
-            return selected
-        }
-        return try legacyMetroGraphMethods(graph, range: range)
-    }
-
-    private func metroGraphMethodsUsingLean(_ graph: String, range: SourceRange?) throws -> [JVMForeignMethod]? {
         var ownerOrder = [graph]
         var ownerIndexes = [graph: 0]
         var ownerInputs: [(interfaces: [UInt64], methods: [(id: UInt64, key: String, isAbstract: Bool, isSuspend: Bool, parameterCount: UInt64, isUnit: Bool)])] = []
@@ -121,63 +114,16 @@ extension JVMProgramBuilder {
             ownerInputs.append((interfaces: interfaces, methods: methods))
         }
 
-        guard ownerInputs.count == ownerOrder.count,
-              let outcome = LeanParser.metroEntrySelection(owners: ownerInputs)
-        else { return nil }
-
-        switch outcome {
+        switch requireLeanResult(LeanParser.metroEntrySelection(owners: ownerInputs)) {
         case .invalid(let id):
-            guard id >= 0 && id < flatMethods.count else { return nil }
             let method = flatMethods[id]
             throw JVMFrontendError(
                 message: "Unsupported Metro graph entry \(graph).\(method.name)\(method.descriptor).",
                 range: range
             )
         case .success(let ids):
-            guard ids.allSatisfy({ $0 >= 0 && $0 < flatMethods.count }) else { return nil }
             return ids.map { flatMethods[$0] }
         }
-    }
-
-    private func legacyMetroGraphMethods(_ graph: String, range: SourceRange?) throws -> [JVMForeignMethod] {
-        var entries: [String: JVMForeignMethod] = [:]
-        var pending = [graph]
-        var visited: Set<String> = []
-        while let owner = pending.popLast() {
-            guard visited.insert(owner).inserted else { continue }
-            let declared: [JVMForeignMethod]
-            if let source = classes.values.first(where: { $0.name == owner && $0.isInterface }) {
-                pending += source.interfaces.reversed()
-                declared = try declaredInterfaceMethods(source).map { method in
-                    if let symbol = source.methodSymbols[jvmMemberKey(method)] {
-                        return try metroSourceMethod(method, symbol: symbol)
-                    }
-                    var method = method
-                    if let property = source.properties.first(where: { jvmMemberKey($0.2.getter) == jvmMemberKey(method) }),
-                       let symbol = sema.bindings.declSymbol(for: property.0) {
-                        method.annotations = try annotations(for: symbol, target: "get")
-                        method.genericSignature = "()" + (property.2.genericSignature ?? method.result.descriptor)
-                    }
-                    return method
-                }
-            } else if let info = context.jvmImports?.metroClassInfo(owner) {
-                pending += info.interfaces.reversed()
-                declared = info.methods.filter { !$0.isStatic && !$0.isConstructor }
-            } else {
-                continue
-            }
-            for method in declared where entries[jvmMemberKey(method)] == nil {
-                entries[jvmMemberKey(method)] = method
-            }
-        }
-        let methods = entries.values.filter(\.isAbstract).sorted { jvmMemberKey($0) < jvmMemberKey($1) }
-        for method in methods where method.isSuspend || !method.parameters.isEmpty || method.result == .unit {
-            throw JVMFrontendError(
-                message: "Unsupported Metro graph entry \(graph).\(method.name)\(method.descriptor).",
-                range: range
-            )
-        }
-        return methods
     }
 
     func metroConstructor(_ owner: String, fields: [JVMField], access: UInt16 = 0) -> JVMFunction {
