@@ -1,3 +1,4 @@
+import kotlin.reflect.KProperty
 private interface TextSource {
     val text: String
     fun render(): String = "[$text]"
@@ -380,6 +381,41 @@ fun case_codegen_kuu_2090_generic_interface_property_setter() {
     println(b.v)
 }
 
+private fun caseLocalClassDelegatedMapCapture() {
+    val m = mapOf("k" to "v")
+    class D { val k by m }
+    class E { val x = m }
+    class F { val k by m; fun direct() = m }
+
+    println(D().k)
+    println(E().x)
+    println(F().k)
+    println(F().direct())
+}
+
+private class LocalClassCustomDelegateCaptureValueDelegate<T>(private val stored: T) {
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): T = stored
+}
+
+private fun localClassCustomDelegateCaptureMakeReader(): () -> String {
+    val label = "captured"
+    var initialized = 0
+    class Box {
+        val value by LocalClassCustomDelegateCaptureValueDelegate(label)
+        val instance by LocalClassCustomDelegateCaptureValueDelegate(++initialized)
+        fun read(): String = "$value:$instance"
+    }
+
+    val first = Box()
+    val second = Box()
+    return { first.read() + "|" + second.read() }
+}
+
+private fun caseLocalClassCustomDelegateCapture(): String {
+    val read = localClassCustomDelegateCaptureMakeReader()
+    return read()
+}
+
 fun main() {
     println("[kuu_2914_virtual_call_during_super_init]")
     case_codegen_kuu_2914_virtual_call_during_super_init()
@@ -402,4 +438,7 @@ fun main() {
     caseKuu2960InlineInnerOuter()
     println("[kuu_2960_generic_inner_outer]")
     caseKuu2960GenericInnerOuter()
+    println("[local_class_delegated_map_capture]")
+    caseLocalClassDelegatedMapCapture()
+    println("[local_class_custom_delegate_capture] ${caseLocalClassCustomDelegateCapture()}")
 }

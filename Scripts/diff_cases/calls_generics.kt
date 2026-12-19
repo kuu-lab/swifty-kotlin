@@ -209,6 +209,54 @@ fun case_codegen_null_as_generic_type_parameter() {
     }
 }
 
+abstract class Acc<T> { abstract fun add(a: T, b: T): T; fun sumAll(xs: List<T>, zero: T): T { var acc = zero; for (x in xs) acc = add(acc, x); return acc } }
+private class VtableBridgeUnboxParamsDblAcc : Acc<Double>() { override fun add(a: Double, b: Double) = a + b }
+private class VtableBridgeUnboxParamsFltAcc : Acc<Float>() { override fun add(a: Float, b: Float) = a + b }
+private class VtableBridgeUnboxParamsChrAcc : Acc<Char>() { override fun add(a: Char, b: Char) = if (a > b) a else b }
+private class VtableBridgeUnboxParamsBoolAcc : Acc<Boolean>() { override fun add(a: Boolean, b: Boolean) = a || b }
+private fun caseVtableBridgeUnboxParams() {
+    println(VtableBridgeUnboxParamsDblAcc().sumAll(listOf(0.5, 0.25), 0.0))
+    println(VtableBridgeUnboxParamsFltAcc().sumAll(listOf(0.5f, 0.25f), 0.0f))
+    println(VtableBridgeUnboxParamsChrAcc().sumAll(listOf('a', 'z', 'c'), 'a'))
+    println(VtableBridgeUnboxParamsBoolAcc().sumAll(listOf(false, true), false))
+}
+
+private interface ItableBridgeUnboxParamsOp<T> { fun combine(a: T, b: T): T }
+private object ItableBridgeUnboxParamsDblOp : ItableBridgeUnboxParamsOp<Double> { override fun combine(a: Double, b: Double) = a * b }
+private interface ItableBridgeUnboxParamsSink<T> { fun accept(x: T) }
+private class ItableBridgeUnboxParamsDblSink : ItableBridgeUnboxParamsSink<Double> { var total = 0.0; override fun accept(x: Double) { total += x } }
+private class ItableBridgeUnboxParamsBoolSink : ItableBridgeUnboxParamsSink<Boolean> { var v = false; override fun accept(x: Boolean) { v = x } }
+private fun <T> itableBridgeUnboxParamsFold(xs: List<T>, z: T, op: ItableBridgeUnboxParamsOp<T>): T { var acc = z; for (x in xs) acc = op.combine(acc, x); return acc }
+private fun caseItableBridgeUnboxParams() {
+    val op: ItableBridgeUnboxParamsOp<Double> = ItableBridgeUnboxParamsDblOp
+    println(op.combine(1.5, 2.0))
+    println(itableBridgeUnboxParamsFold(listOf(2.0, 3.0), 1.0, ItableBridgeUnboxParamsDblOp))
+    val s: ItableBridgeUnboxParamsSink<Double> = ItableBridgeUnboxParamsDblSink(); s.accept(1.5); s.accept(2.0)
+    println((s as ItableBridgeUnboxParamsDblSink).total)
+    val b: ItableBridgeUnboxParamsSink<Boolean> = ItableBridgeUnboxParamsBoolSink(); b.accept(true)
+    println((b as ItableBridgeUnboxParamsBoolSink).v)
+}
+
+private fun lambdaReturnedFromIfExprBodyRetLambda(flag: Boolean): (String) -> String =
+    if (flag) ({ s -> s.uppercase() }) else ({ s -> s.lowercase() })
+private fun lambdaReturnedFromIfExprBodyPlain(): (String) -> String = { s -> s + "!" }
+
+private fun caseLambdaReturnedFromIfExprBody() {
+    println(lambdaReturnedFromIfExprBodyRetLambda(true)("Ab"))
+    println(lambdaReturnedFromIfExprBodyRetLambda(false)("Ab"))
+    println(lambdaReturnedFromIfExprBodyPlain()("x"))
+}
+
+private fun braceLambdaBranchLiteralRetLambda(flag: Boolean): (String) -> String = if (flag) { s -> s.uppercase() } else { s -> s.lowercase() }
+private fun braceLambdaBranchLiteralPick(flag: Boolean): (Int) -> Int = when (flag) { true -> { x -> x + 1 }; false -> { x -> x - 1 } }
+
+private fun caseBraceLambdaBranchLiteral() {
+    println(braceLambdaBranchLiteralRetLambda(true)("Ab"))
+    println(braceLambdaBranchLiteralRetLambda(false)("Ab"))
+    println(braceLambdaBranchLiteralPick(true)(10))
+    println(braceLambdaBranchLiteralPick(false)(10))
+}
+
 fun main() {
     println("[definitely_nonnull_type_parameter_cast]")
     case_codegen_definitely_nonnull_type_parameter_cast()
@@ -222,4 +270,12 @@ fun main() {
     caseReifiedComponentForwarding()
     caseAdaptedDefaultArgumentReferenceEquality()
     caseGenericCallableReferenceMetadata()
+    println("[vtable_bridge_unbox_params]")
+    caseVtableBridgeUnboxParams()
+    println("[itable_bridge_unbox_params]")
+    caseItableBridgeUnboxParams()
+    println("[lambda_returned_from_if_expr_body]")
+    caseLambdaReturnedFromIfExprBody()
+    println("[brace_lambda_branch_literal]")
+    caseBraceLambdaBranchLiteral()
 }
