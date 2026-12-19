@@ -25,3 +25,11 @@ header `// XFAIL: reason` allows only a successful-run stdout mismatch; matching
 output reports XPASS and fails the run. Use it only for a tracked difference
 and remove it when the case matches `kotlinc`. The same backend markers apply
 to single-file runs. Nightly CI uses Kotlin 2.4.20 with JDK 21.
+
+Suites migrated from Swift's `runRuntimeParity` can opt in with
+`// DIFF_JVM_RUNTIME_PARITY: class` (or `jar` for former jar-mode tests),
+alongside the usual JVM and native-skip markers. Use one default-package
+source with one `main`. Both compilers' artifacts run against both official
+and self-hosted stdlib, with zero exit status, empty stderr and exact stdout
+parity required. Keep fixed case contracts as Kotlin assertions and do not use
+`XFAIL` for this mode. Ordinary JVM suites keep their existing runner path.
