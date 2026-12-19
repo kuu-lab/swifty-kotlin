@@ -53,7 +53,7 @@ extension JVMBackendTests {
             #expect(precompiled.exitCode == 0, "\(precompiled.stderr)")
             #expect(precompiled.stdout == reference.stdout)
 
-            try assertJVMAppOutput(root: root, sources: [(file, source)], name: "candidate.jar", classpath: [own.path], mainClass: "PlatformRandomProbeKt", expected: reference.stdout)
+            try assertJVMAppOutput(root: root, sources: [(file, source)], name: "candidate.jar", mode: .jvmJar, classpath: [own.path], mainClass: "PlatformRandomProbeKt", expected: reference.stdout)
         }
     }
 }

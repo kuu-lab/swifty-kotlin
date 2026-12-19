@@ -5,6 +5,26 @@ import Testing
 
 extension BuildKIRRegressionTests {
 
+    private static let _sharedNativePlatformMemoryModelKIRCtx = Result<CompilationContext, any Error> {
+        // Keep this synthetic object-property fixture isolated; combining it with the other native bridge fixtures drops the runtime call from KIR.
+        let source = """
+        @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
+
+        import kotlin.native.Platform
+
+        fun main(): kotlin.native.MemoryModel = Platform.memoryModel
+        """
+
+        let ctx = makeContextFromSource(source, includeStdlib: true)
+        try runToKIR(ctx)
+
+        return ctx
+    }
+
+    private func sharedNativePlatformMemoryModelKIRCtx() throws -> CompilationContext {
+        try Self._sharedNativePlatformMemoryModelKIRCtx.get()
+    }
+
     private static let _sharedNativePlatformAllAPIsKIRCtx = Result<CompilationContext, any Error> {
         let source = """
         @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
@@ -39,6 +59,14 @@ extension BuildKIRRegressionTests {
         try Self._sharedNativePlatformAllAPIsKIRCtx.get()
     }
 
+    @Test func testNativePlatformMemoryModelUsesTheCurrentConstant() throws {
+        let ctx = try sharedNativePlatformMemoryModelKIRCtx()
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
+
+        #expect(!callees.contains(runtimeCallee(.platformMemoryModel)))
+    }
     @Test func testABILoweringMarksNativePlatformMemoryModelAsNonThrowing() {
         let pass = ABILoweringPass()
         let interner = StringInterner()
@@ -58,6 +86,7 @@ extension BuildKIRRegressionTests {
 
         #expect(callees.contains("getAvailableProcessors"))
         #expect(callees.contains("set"), "Expected the source-backed Platform var setter call")
+        #expect(Set(callees).isDisjoint(with: runtimeCallees(in: .platform)))
         try expectResolvedKIRCallTargets(in: body, context: ctx)
     }
 
@@ -173,5 +202,6 @@ extension BuildKIRRegressionTests {
         #expect(callees.contains(interner.intern(runtimeCallee(.nativeByteArraySetFloatAt))))
         #expect(callees.contains(interner.intern(runtimeCallee(.nativeByteArraySetDoubleAt))))
     }
+
 }
 #endif

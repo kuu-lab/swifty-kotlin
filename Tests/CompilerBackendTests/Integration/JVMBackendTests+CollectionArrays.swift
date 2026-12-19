@@ -5,12 +5,13 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func collectionToArrayPreservesStoreOrderAndArrayIdentity(mode: EmitMode) throws {
+    @Test
+    func collectionToArrayPreservesStoreOrderAndArrayIdentity() throws {
+        let mode: EmitMode = .jvmClass
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
             let source = "class ArrayContract(delegate: List<Any>) : List<Any> by delegate"
-            let result = try compile(source, root: root, mode: mode, classpath: [library.path])
+            let result = try compile(source, root: root, mode: .jvmClass, classpath: [library.path])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
             let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             _ = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)

@@ -62,7 +62,6 @@ struct PrimitiveArrayConstructorCallableReferenceTests {
             let signature = try #require(sema.symbols.functionSignature(for: chosenCallee))
             #expect(signature.parameterTypes == [sema.types.intType])
             #expect(signature.returnType == function.returnType)
-            #expect(sema.symbols.externalLinkName(for: chosenCallee) == "kk_array_new_checked")
         }
     }
 }

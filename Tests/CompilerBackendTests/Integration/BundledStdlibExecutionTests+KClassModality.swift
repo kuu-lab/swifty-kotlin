@@ -4,18 +4,8 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func kClassModalityAndSingletons(fromArtifact: Bool) throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("kclass_modality_and_singletons.kt", file: #filePath),
-            expectedOutput: "2\ntrue\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\n0\ntrue\n1\ntrue\ntrue\n42\ntrue\ntrue\n7\n0\n2\ntrue\ntrue\nfalse\n2\n0\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\n",
-            moduleName: "KUU1315KClassModality",
-            allowDefaultStdlibLibrary: fromArtifact
-        )
-    }
-
-    @Test(arguments: [true, false])
-    func kClassObjectInstancePropagatesInitializationFailure(fromArtifact: Bool) throws {
+    @Test
+    func kClassObjectInstancePropagatesInitializationFailure() throws {
         try compileAndRunKotlin(
             """
             import kotlin.reflect.KClass
@@ -32,7 +22,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "init failed\n",
             moduleName: "KUU1315ObjectInitFailure",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 

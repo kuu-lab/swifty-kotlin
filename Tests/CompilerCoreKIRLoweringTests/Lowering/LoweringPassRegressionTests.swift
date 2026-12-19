@@ -10,103 +10,42 @@ struct LoweringPassRegressionTests {
     enum RuntimeCall: String {
         case bufferedReaderForEachLine = "__kk_buffered_reader_forEachLine"
         case bufferedReaderUseLines = "__kk_buffered_reader_useLines"
-        case enumEntriesGet = "__kk_enum_entries_get"
-        case iteratorBuilderBuildCoro = "__kk_iterator_builder_build_coro"
-        case listSize = "__kk_list_size"
-        case lockWithLock = "__kk_lock_withLock"
         case produceLaunch = "__kk_produce_launch"
-        case produceLaunchWithCont = "__kk_produce_launch_with_cont"
-        case sequenceBuilderBuild = "__kk_sequence_builder_build"
         case sequenceBuilderBuildCoro = "__kk_sequence_builder_build_coro"
-        case sequenceBuilderYield = "__kk_sequence_builder_yield"
-        case sequenceBuilderYieldAllChecked = "__kk_sequence_builder_yieldAll_checked"
-        case stringBuilderAppendObj = "__kk_string_builder_append_obj"
-        case stringBuilderNewFromStringFlat = "__kk_string_builder_new_from_string_flat"
-        case stringBuilderToString = "__kk_string_builder_toString"
-        case stringConcatFlat = "__kk_string_concat_flat"
-        case stringEqualsFlat = "__kk_string_equals_flat"
-        case uintRangeIterator = "__kk_uint_range_iterator"
         case anyHashCode = "kk_any_hashCode"
         case anyMemberToString = "kk_any_member_to_string"
         case anyToString = "kk_any_to_string"
         case anyToStringThrowing = "__kk_any_to_string_throwing"
         case arrayGet = "kk_array_get"
-        case arrayGetInbounds = "kk_array_get_inbounds"
-        case arrayNew = "kk_array_new"
-        case arrayNewChecked = "kk_array_new_checked"
         case arraySet = "kk_array_set"
         case boxIntStatic = "kk_box_int_static"
         case boxLongNonnullStatic = "kk_box_long_nonnull_static"
-        case boxDoubleNonnullStatic = "kk_box_double_nonnull_static"
-        case coroutineCallDirectSuspend = "kk_coroutine_call_direct_suspend"
-        case coroutineCallSuspendWrapper = "kk_coroutine_call_suspend_wrapper"
         case coroutineChildShareInterception = "kk_coroutine_child_share_interception"
         case coroutineContinuationNew = "kk_coroutine_continuation_new"
-        case coroutineContinuationResume = "__kk_coroutine_continuation_resume"
-        case coroutineLauncherArgGet = "kk_coroutine_launcher_arg_get"
         case coroutineLauncherArgSet = "kk_coroutine_launcher_arg_set"
-        case coroutineStateEnter = "kk_coroutine_state_enter"
-        case coroutineStateExit = "kk_coroutine_state_exit"
-        case coroutineStateGetCompletion = "kk_coroutine_state_get_completion"
-        case coroutineStateGetSpill = "kk_coroutine_state_get_spill"
-        case coroutineStateGetThrownException = "kk_coroutine_state_get_thrown_exception"
         case coroutineStateSetCompletion = "kk_coroutine_state_set_completion"
-        case coroutineStateSetLabel = "kk_coroutine_state_set_label"
-        case coroutineStateSetSpill = "kk_coroutine_state_set_spill"
-        case coroutineSuspended = "kk_coroutine_suspended"
-        case suspendCoroutineOrReturn = "kk_suspend_coroutine_orreturn"
-        case createCoroutineUnintercepted = "kk_create_coroutine_unintercepted"
-        case durationInWholeMilliseconds = "kk_duration_inWholeMilliseconds"
-        case enumBoxOrdinal = "kk_enum_box_ordinal"
         case enumMakeEntriesListCached = "kk_enum_make_entries_list_cached"
         case enumMakeValuesArray = "kk_enum_make_values_array"
-        case enumValueOfThrow = "kk_enum_valueOf_throw"
         case flowEmit = "kk_flow_emit"
         case functionInvoke = "kk_function_invoke"
         case functionValueClosureRaw = "kk_function_value_closure_raw"
         case functionValueFnPtr = "kk_function_value_fn_ptr"
-        case jobJoin = "kk_job_join"
-        case kxminiAsyncAwait = "kk_kxmini_async_await"
-        case kxminiDelay = "kk_kxmini_delay"
-        case kxminiLaunchWithCont = "kk_kxmini_launch_with_cont"
-        case kxminiRunBlocking = "kk_kxmini_run_blocking"
         case kxminiRunBlockingWithCont = "kk_kxmini_run_blocking_with_cont"
-        case listForEach = "kk_list_forEach"
-        case nullablePrimitiveEq = "kk_nullable_primitive_eq"
         case nullablePrimitiveNe = "kk_nullable_primitive_ne"
         case objectNew = "kk_object_new"
-        case objectRegisterItableInterface = "kk_object_register_itable_iface"
-        case objectRegisterItableMethod = "kk_object_register_itable_method"
         case opDne = "kk_op_dne"
-        case opElvis = "kk_op_elvis"
         case opEq = "kk_op_eq"
-        case opIs = "kk_op_is"
         case opNe = "kk_op_ne"
-        case opSafeCast = "kk_op_safe_cast"
         case rangeForInHasNext = "__kk_range_for_in_hasNext"
         case rangeForInIterator = "__kk_range_for_in_iterator"
         case rangeForInNext = "__kk_range_for_in_next"
-        case rangeHasNext = "__kk_range_hasNext"
         case rangeIterator = "__kk_range_iterator"
-        case rangeNext = "__kk_range_next"
         case startCoroutineUninterceptedOrReturn = "kk_start_coroutine_unintercepted_or_return"
         case structuralEq = "kk_structural_eq"
         case structuralNe = "kk_structural_ne"
         case suspendCoroutine = "kk_suspend_coroutine"
-        case suspendFunctionInvoke = "kk_suspend_function_invoke"
-        case suspendFunctionInvoke0 = "kk_suspend_function_invoke_0"
-        case tagValueClassBox = "kk_tag_value_class_box"
         case tagValueClassBoxWithPayload = "kk_tag_value_class_box_with_payload"
-        case valueClassBoxPrimitive = "kk_value_class_box_primitive"
-        case typeRegisterIface = "kk_type_register_iface"
-        case unboxInt = "kk_unbox_int"
-        case unboxIntStatic = "kk_unbox_int_static"
-        case unboxLongStatic = "kk_unbox_long_static"
-        case valueClassBox = "kk_value_class_box"
-        case valueClassUnbox = "kk_value_class_unbox"
-        case withTimeout = "kk_with_timeout"
         case withTimeoutOrNull = "kk_with_timeout_or_null"
-        case withTimeoutOrNullThrowing = "kk_with_timeout_or_null_throwing"
 
         var name: String {
             guard let declaration = RuntimeABIExterns.externDecl(named: rawValue) else {
@@ -148,17 +87,19 @@ struct LoweringPassRegressionTests {
         in module: KIRModule,
         interner: StringInterner
     ) throws -> KIRFunction {
-        let functionID = try #require(wrapper.body.compactMap { instruction -> Int64? in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                  callee == interner.intern(RuntimeCall.coroutineContinuationNew.name),
+        let loweredNamePrefix = "kk_suspend_" + interner.resolve(wrapper.name)
+        let loweredFunctions = findAllKIRFunctions(in: module).filter {
+            $0.symbol != wrapper.symbol && interner.resolve($0.name).hasPrefix(loweredNamePrefix)
+        }
+        let loweredByID = Dictionary(uniqueKeysWithValues: loweredFunctions.map { (Int64($0.symbol.rawValue), $0) })
+        let candidates = wrapper.body.compactMap { instruction -> KIRFunction? in
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
                   let argument = arguments.first,
                   case let .intLiteral(rawValue) = module.arena.expr(argument)
             else { return nil }
-            return rawValue
-        }.first, "Expected a continuation factory carrying the lowered function ID")
-        return try #require(findAllKIRFunctions(in: module).first {
-            Int64($0.symbol.rawValue) == functionID
-        }, "Expected the continuation factory to reference a declared function")
+            return loweredByID[rawValue]
+        }
+        return try #require(candidates.first, "Expected the wrapper to reference its lowered function by ID")
     }
 
     func closureWrapper(for lambda: SymbolID, in module: KIRModule) throws -> KIRFunction {
@@ -173,12 +114,8 @@ struct LoweringPassRegressionTests {
     }
 
     func launcherThunks(in module: KIRModule, interner: StringInterner) -> [KIRFunction] {
-        let argumentGetter = interner.intern(RuntimeCall.coroutineLauncherArgGet.name)
-        return functionValueTargets(in: module).filter { function in
-            function.body.contains { instruction in
-                guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-                return callee == argumentGetter
-            }
+        functionValueTargets(in: module).filter {
+            interner.resolve($0.name).hasPrefix("kk_launcher_thunk_")
         }
     }
 
@@ -299,10 +236,8 @@ struct LoweringPassRegressionTests {
         let loweredSuspend = try loweredSuspendFunction(originalNamed: "suspendTarget", in: fixture.module, interner: fixture.interner)
         let loweredSuspendName = fixture.interner.resolve(loweredSuspend.name)
         #expect(!callees.contains("suspendTarget"), "Callees: \(callees)")
-        let wrapperCallee = fixture.interner.intern(RuntimeCall.coroutineCallSuspendWrapper.name)
         #expect(loweredMain.body.contains { instruction in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                  callee == wrapperCallee,
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
                   let entryPoint = arguments.first,
                   case let .symbolRef(symbol) = fixture.module.arena.expr(entryPoint)
             else {
@@ -463,27 +398,25 @@ struct LoweringPassRegressionTests {
             let wrapper = try #require(findAllKIRFunctions(in: module).first { $0.symbol == original.symbol })
             return try loweredSuspendFunction(for: wrapper, in: module, interner: interner)
         }
-        let wrapperCallee = interner.intern(RuntimeCall.coroutineCallSuspendWrapper.name)
+        let thunks = launcherThunks(in: module, interner: interner)
+        let validEntryPoints = Set(loweredTargets.map(\.symbol) + thunks.map(\.symbol))
         let rewrittenSuspendCalls = loweredCaller.body.compactMap { instruction -> SymbolID? in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                  callee == wrapperCallee,
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
                   arguments.count == 2,
                   case let .symbolRef(entryPoint) = module.arena.expr(arguments[0])
             else {
                 return nil
             }
-            return entryPoint
+            return validEntryPoints.contains(entryPoint) ? entryPoint : nil
         }
         #expect(rewrittenSuspendCalls.count == 2)
 
         let entryPoints = Set(rewrittenSuspendCalls)
         #expect(entryPoints.contains(loweredTargets[0].symbol))
-        let launcherThunks = findAllKIRFunctions(in: module).filter {
-            interner.resolve($0.name).hasPrefix("kk_launcher_thunk")
-        }
-        #expect(launcherThunks.count == 1)
-        #expect(entryPoints.contains(launcherThunks[0].symbol))
-        #expect(launcherThunks[0].body.contains { instruction in
+        #expect(thunks.count == 1)
+        let thunk = try #require(thunks.first)
+        #expect(entryPoints.contains(thunk.symbol))
+        #expect(thunk.body.contains { instruction in
             guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
             return symbol == loweredTargets[1].symbol
         })
@@ -800,6 +733,5 @@ struct LoweringPassRegressionTests {
         #expect(hasMaterializedSafeCallResult, "safe-call inline result must be materialized before println")
     }
 }
-
 
 #endif

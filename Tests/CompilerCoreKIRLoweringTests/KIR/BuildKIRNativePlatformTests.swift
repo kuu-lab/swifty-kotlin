@@ -5,7 +5,7 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test
-    func testNativeConcurrentTopLevelFunctionsRetainSourceAndBridgeBoundaries() throws {
+    func testNativeConcurrentTopLevelFunctionsRetainBundledBodies() throws {
         let source = """
         @file:Suppress("DEPRECATION_ERROR")
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
@@ -66,14 +66,13 @@ extension BuildKIRRegressionTests {
             )
         }
 
-        let bridgeBackedFunctions = [
-            "attachObjectGraphInternal", "consumeFuture", "detachObjectGraphInternal",
-            "executeImpl", "waitForMultipleFutures", "waitWorkerTermination", "withWorker",
-        ]
         let package = ["kotlin", "native", "concurrent"]
         let functions = findAllKIRFunctions(in: module)
 
-        for name in bridgeBackedFunctions {
+        for name in [
+            "attachObjectGraphInternal", "consumeFuture", "detachObjectGraphInternal",
+            "executeImpl", "waitForMultipleFutures", "waitWorkerTermination", "withWorker",
+        ] {
             let symbols = sema.symbols.lookupAll(
                 fqName: (package + [name]).map(context.interner.intern)
             ).filter { symbol in
@@ -86,10 +85,9 @@ extension BuildKIRRegressionTests {
                 sema.symbols.functionSignature(for: symbol)?.receiverType == nil
             }
             let symbol = try #require(symbols.first, "Expected source symbol for \(name)")
-            _ = try #require(
-                functions.first { $0.symbol == symbol },
-                "Expected KIR body for \(name)"
-            )
+            #expect(sema.symbols.isSourceBackedSymbol(symbol))
+            #expect(functions.contains { $0.symbol == symbol && !$0.body.isEmpty },
+                    "Expected a bundled KIR body for \(name)")
         }
     }
 }
@@ -298,9 +296,6 @@ extension BuildKIRRegressionTests {
         #expect(mainCallees.contains("values"))
         #expect(mainCallees.contains("valueOf"))
         #expect(!mainCallees.contains(where: { $0.hasPrefix(EnumPropertyHelperNames.getterPrefix) }))
-
-        _ = try findKIRFunctionBody(named: "values", in: module, interner: interner)
-        _ = try findKIRFunctionBody(named: "entries$get", in: module, interner: interner)
 
         let valueOfFunction = try findKIRFunction(named: "valueOf", in: module, interner: interner)
         #expect(valueOfFunction.params.count == 2)

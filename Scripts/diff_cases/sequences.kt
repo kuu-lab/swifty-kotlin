@@ -458,7 +458,29 @@ private fun case_sequence_yieldall_range() {
     println(sequence { yieldAll(setOf(1, 2, 3)) }.toList())
 }
 
+private fun case_codegen_sequence_foreach_order() {
+    sequenceOf(1, 2, 3).forEach { value -> println(value) }
+}
+
+private fun case_codegen_sequence_foreach_empty() {
+    emptySequence<Int>().forEach { value -> println(value) }
+    println("done")
+}
+
+private fun case_codegen_sequence_foreach_after_filter() {
+    sequenceOf(1, 2, 3, 4, 5)
+        .filter { value -> value % 2 == 0 }
+        .forEach { value -> println(value) }
+}
+
 fun main() {
+    println("[sequence_foreach_order]")
+    case_codegen_sequence_foreach_order()
+    println("[sequence_foreach_empty]")
+    case_codegen_sequence_foreach_empty()
+    println("[sequence_foreach_after_filter]")
+    case_codegen_sequence_foreach_after_filter()
+
     println("[sequence_capture_laziness] ${caseSequenceCaptureAndLaziness()}")
     println("[sequence_short_circuit] ${caseSequenceShortCircuit()}")
     println("[yield_all_laziness] ${caseYieldAllLaziness()}")
@@ -511,4 +533,17 @@ fun main() {
     case_sequence_withindex()
     println("[sequence_yieldall_range]")
     case_sequence_yieldall_range()
+    println("[sequence_flatmap_callbacks]")
+    case_sequence_flatmap_callbacks()
+}
+
+private fun case_sequence_flatmap_callbacks() {
+    println(sequenceOf(1, 2).flatMap { listOf(it, it + 1) }.toList())
+    val multiplier = 3
+    val offset = 5
+    println(sequenceOf(1, 2).flatMap { listOf(it * multiplier + offset) }.toList())
+    println(sequenceOf(2, 4).flatMapIndexed { index, value -> listOf(index + value) }.toList())
+    fun collect(transform: (Int) -> Iterable<Int>): List<Int> =
+        sequenceOf(1, 2).flatMap(transform).toList()
+    println(collect { listOf(it * 2) })
 }

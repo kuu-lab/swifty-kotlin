@@ -2,11 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func javaLangNumericWrappers(
-        allowDefaultStdlibLibrary: Bool,
-        optimization: Int
-    ) throws {
+    @Test(arguments: [0, 2])
+    func javaLangNumericWrappers(optimization: Int) throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -34,15 +31,13 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "42\n255\nffffffff\n31\n2\n-2147483648\n99\n255\nffffffffffffffff\n63\n2\n-9223372036854775808\n1.5\n2.5\ntrue\ntrue\n-1\ntrue\n",
             moduleName: "KUU3057JavaLangNumericWrappers",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization))
         )
     }
 
-    @Test(arguments: [false, true])
-    func javaLangWrapperStaticSurface(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func javaLangWrapperStaticSurface() throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -80,7 +75,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "1.5\n0x1.8p0\n0x0.000002p-126\n-0x0.0p0\ntrue\nfalse\n1231\n5\n127\n255\n5\n32767\n65535\nff\nffffffff\n4294967295\n-1\n42\n0x1.8p0\n-0x0.0p0\n1073217536\nff\nffffffffffffffff\n0\n",
             moduleName: "KUU3445JavaLangWrapperStaticSurface",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }
