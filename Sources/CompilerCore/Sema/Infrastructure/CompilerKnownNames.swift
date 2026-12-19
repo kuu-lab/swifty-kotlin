@@ -1320,7 +1320,6 @@ package struct KnownCompilerNames {
             "runningReduceIndexed",
             "sortedBy",
             "find",
-            "zip",
             "unzip",
             "withIndex",
             "min",

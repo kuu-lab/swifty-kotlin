@@ -83,9 +83,8 @@ extension CallTypeChecker {
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
-        // Sequence.zip is source-backed and must validate its argument through
-        // overload resolution; reversed is not available on Sequence at all.
-        if isSequenceReceiver, memberName == knownNames.reversed || memberName == knownNames.zip {
+        // reversed is not available on Sequence at all.
+        if isSequenceReceiver, memberName == knownNames.reversed {
             return false
         }
         // KUU-1413: kotlin.sequences has no reduceRight family (a one-pass
@@ -265,7 +264,7 @@ extension CallTypeChecker {
             return argCount == 0
         case knownNames.get, knownNames.getOrNull, knownNames.elementAtOrNull,
              knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast, knownNames.binarySearch,
-             knownNames.sortedBy, knownNames.find, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed, knownNames.take, knownNames.drop, knownNames.zip,
+             knownNames.sortedBy, knownNames.find, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed, knownNames.take, knownNames.drop,
              knownNames.sortedByDescending, knownNames.sortedWith,
              knownNames.sortBy, knownNames.sortByDescending, knownNames.distinctBy,
              knownNames.maxBy, knownNames.minBy, knownNames.maxByOrNull, knownNames.minByOrNull,
