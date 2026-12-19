@@ -56,9 +56,53 @@ private fun caseGroupingAggregateToConcreteMaps() {
     println(hashedResult)
 }
 
+private fun reduceUntilStop(values: List<String>): String {
+    values.groupingBy { it.length }.reduceTo(mutableMapOf<Int, String>()) { _, accumulator, element ->
+        if (element == "no") return "stopped"
+        "$accumulator/$element"
+    }
+    return "completed"
+}
+
+private fun caseGroupingReduceTo() {
+    val grouping = listOf("apple", "apricot", "banana").groupingBy { it.substring(0, 1) }
+    val destination = mutableMapOf("a" to "seed", "z" to "stay")
+    val result = grouping.reduceTo(destination) { _, accumulator, element -> "$accumulator/$element" }
+    check(result.toString() == "{a=seed/apple/apricot, z=stay, b=banana}")
+    check(result === destination)
+    println(result)
+    println(result === destination)
+
+    val untouched = emptyList<String>().groupingBy { it }.reduceTo(destination) { _, accumulator, element ->
+        "$accumulator/$element"
+    }
+    check(untouched.toString() == "{a=seed/apple/apricot, z=stay, b=banana}")
+    println(untouched)
+
+    val nullableDestination: MutableMap<String, String?> = mutableMapOf("a" to null)
+    var sawRegisteredNull = false
+    val nullableResult = grouping.reduceTo(nullableDestination) { _, accumulator, element ->
+        if (accumulator == null) sawRegisteredNull = true
+        "${accumulator ?: "null"}/$element"
+    }
+    check(sawRegisteredNull)
+    check(nullableResult.toString() == "{a=null/apple/apricot, b=banana}")
+    println(sawRegisteredNull)
+    println(nullableResult)
+
+    val stopped = reduceUntilStop(listOf("go", "no"))
+    val completed = reduceUntilStop(listOf("go", "yo"))
+    check(stopped == "stopped")
+    check(completed == "completed")
+    println(stopped)
+    println(completed)
+}
+
 fun main() {
     println("[grouping_aggregate]")
     caseGroupingAggregate()
     println("[grouping_aggregate_to_concrete_maps]")
     caseGroupingAggregateToConcreteMaps()
+    println("[grouping_reduce_to]")
+    caseGroupingReduceTo()
 }
