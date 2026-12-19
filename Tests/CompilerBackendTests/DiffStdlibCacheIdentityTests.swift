@@ -5,6 +5,20 @@ import Testing
 
 @Suite
 struct DiffStdlibCacheIdentityTests {
+    @Test
+    func compilerFingerprintIncludesLeanBeforeFirstCompilation() throws {
+        let initial = try #require(DiffStdlibCache.currentFingerprint())
+        let executable = try #require(Bundle.main.executableURL?.path)
+        let libraries = try #require(DiffLoadedLibraries.current(excluding: executable))
+        let hasLeanParser = libraries.contains { path, _ in
+            path.hasSuffix("/liblean_parser.dylib") || path.hasSuffix("/liblean_parser.so")
+        }
+        let libraryNames = libraries.map { URL(fileURLWithPath: $0.0).lastPathComponent }
+        #expect(hasLeanParser, "Loaded library names: \(libraryNames.joined(separator: ", "))")
+        let plan = try #require(LeanGCRootFramePlanner.slots(parameterIndices: [], expressionIDs: [0]))
+        #expect(plan.expressionSlots == [0])
+        #expect(DiffStdlibCache.currentFingerprint() == initial)
+    }
 
     @Test
     func linuxMappingsIncludeOnlyFileBackedExecutableCode() {

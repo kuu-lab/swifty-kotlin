@@ -277,26 +277,17 @@ extension RuntimeSequenceTests {
         #expect(__kk_iterator_builder_hasNext(iterHandle) == 0)
     }
 
-    @Test
-    func testSequenceBuilderBuildEmptyBlock() {
-        // sequence { }.toList()
-        let thunk: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, _, _ in
+    @Test(arguments: [[Int](), [42]])
+    func testSequenceBuilderBuildEmptyOrSingleElement(expected: [Int]) {
+        let thunk: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { count, builderRaw, _ in
+            if count == 1 {
+                _ = __kk_sequence_builder_yield(builderRaw, 42)
+            }
             return 0
         }
         let fnPtr = unsafeBitCast(thunk, to: Int.self)
-        let seqHandle = __kk_sequence_builder_build(fnPtr)
-        #expect(sequenceElements(seqHandle) == [])
-    }
-
-    @Test
-    func testSequenceBuilderBuildSingleElement() {
-        let thunk: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, builderRaw, _ in
-            _ = __kk_sequence_builder_yield(builderRaw, 42)
-            return 0
-        }
-        let fnPtr = unsafeBitCast(thunk, to: Int.self)
-        let seqHandle = __kk_sequence_builder_build(fnPtr)
-        #expect(sequenceElements(seqHandle) == [42])
+        let seqHandle = __kk_sequence_builder_build(fnPtr, expected.count)
+        #expect(sequenceElements(seqHandle) == expected)
     }
 
     @Test

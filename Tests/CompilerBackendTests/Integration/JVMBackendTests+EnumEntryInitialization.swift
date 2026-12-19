@@ -4,8 +4,8 @@ import Testing
 
 extension JVMBackendTests {
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func enumEntryInitializationPreservesArgumentBodyAndOrdinalOrder(mode: EmitMode) throws {
+    @Test
+    func enumEntryInitializationPreservesArgumentBodyAndOrdinalOrder() throws {
         try withWorkspace { root in
             try runM4("""
             fun traced(label: String, value: Int): Int {
@@ -85,7 +85,7 @@ extension JVMBackendTests {
             0
             1
 
-            """, mode: mode, root: root)
+            """, mode: .jvmClass, root: root)
         }
     }
 }

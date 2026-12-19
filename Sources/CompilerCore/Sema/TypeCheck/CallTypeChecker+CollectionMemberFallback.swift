@@ -63,14 +63,11 @@ extension CallTypeChecker {
             if memberName == knownNames.flatMapIndexed {
                 return nil
             }
-            let elementType = memberName == knownNames.filterNotNull
-                ? sema.types.makeNonNullable(receiverElementType)
-                : receiverElementType
             return makeSyntheticListType(
                 symbols: sema.symbols,
                 types: sema.types,
                 interner: interner,
-                elementType: elementType
+                elementType: receiverElementType
             )
         case .set:
             return makeSyntheticSetType(
@@ -147,14 +144,6 @@ extension CallTypeChecker {
                     nullability: .nonNull
                 )))
             }
-        }
-        if memberName == knownNames.filterNotNull, isListReceiver, args.isEmpty {
-            return makeSyntheticListType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: sema.types.makeNonNullable(receiverElementType)
-            )
         }
         if let surfaceSpec = stdlibSurfaceSpecForCollectionFallback(
             memberName: memberName,
@@ -761,28 +750,6 @@ extension CallTypeChecker {
             return sema.types.make(.classType(ClassType(
                 classSymbol: listSymbol,
                 args: [.invariant(receiverElementType)],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.flatten,
-           !isSequenceReceiver,
-           let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first
-        {
-            let innerElementType: TypeID
-            if case let .classType(innerListType) = sema.types.kind(of: receiverElementType),
-               let firstArg = innerListType.args.first
-            {
-                innerElementType = switch firstArg {
-                case let .invariant(t), let .out(t), let .in(t): t
-                case .star: sema.types.anyType
-                }
-            } else {
-                innerElementType = sema.types.anyType
-            }
-            return sema.types.make(.classType(ClassType(
-                classSymbol: listSymbol,
-                args: [.invariant(innerElementType)],
                 nullability: .nonNull
             )))
         }

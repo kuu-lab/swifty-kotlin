@@ -26,12 +26,12 @@ package enum LeanWasmVirtualCallPlanner {
             argumentCount: UInt64(argumentCount)
         )
         switch binding?.call(input)?.route {
-        case 0: return .vtable(slot: Int(location))
-        case 1: return .fixedItable(interfaceSlot: Int(location), methodSlot: methodSlot)
-        case 2: return .dynamicItable(interfaceTypeID: location, methodSlot: methodSlot)
-        case 3: return .lazyHelper("kk_lazy_is_initialized")
-        case 4: return .lazyHelper("kk_lazy_get_value")
-        default: return nil
+        case .vtable: return .vtable(slot: Int(location))
+        case .fixedItable: return .fixedItable(interfaceSlot: Int(location), methodSlot: methodSlot)
+        case .dynamicItable: return .dynamicItable(interfaceTypeID: location, methodSlot: methodSlot)
+        case .lazyIsInitialized: return .lazyHelper("kk_lazy_is_initialized")
+        case .lazyGetValue: return .lazyHelper("kk_lazy_get_value")
+        case .invalid, nil: return nil
         }
     }
 }

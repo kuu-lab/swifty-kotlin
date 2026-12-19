@@ -40,8 +40,8 @@ struct OrdinaryLambdaReturnTypeLeanTests {
     }
 
     @Test
-    func multipleCompatibleOrdinaryFunctionsRemainAmbiguous() throws {
-        _ = try semaContext(from: [inferenceMarker, """
+    func ordinarilyMoreSpecificReturnWinsBeforeLeanRefinement() throws {
+        let ctx = try semaContext(from: [inferenceMarker, """
         package kotlin
 
         import kotlin.experimental.ExperimentalTypeInference
@@ -57,6 +57,39 @@ struct OrdinaryLambdaReturnTypeLeanTests {
         fun select(block: () -> Int): String = ""
 
         fun exercise() { select { "matches both" } }
+        """], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let selected = sema.bindings.callBindings.values.filter { binding in
+            sema.symbols.symbol(binding.chosenCallee).map { ctx.interner.resolve($0.name) } == "select"
+        }
+        #expect(selected.count == 1)
+        let binding = try #require(selected.first)
+        let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+        #expect(signature.returnType == sema.types.intType)
+    }
+
+    @Test
+    func equallySpecificAnnotatedReturnsRemainAmbiguous() throws {
+        _ = try semaContext(from: [inferenceMarker, """
+        package kotlin
+
+        import kotlin.experimental.ExperimentalTypeInference
+
+        annotation class OverloadResolutionByLambdaReturnType
+
+        interface Left
+        interface Right
+        class Both : Left, Right
+
+        @ExperimentalTypeInference
+        @OverloadResolutionByLambdaReturnType
+        fun select(block: () -> Left): Int = 0
+
+        @ExperimentalTypeInference
+        @OverloadResolutionByLambdaReturnType
+        fun select(block: () -> Right): String = ""
+
+        fun exercise() { select { Both() } }
         """], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
     }
 }

@@ -9,15 +9,14 @@ namespace ParserProofs.Runtime.JavaCollectionsFlex
 
 structure DecisionInput where
   nullability : UInt8
-  captured : UInt8
+  captured : Bool
 
 structure DecisionResult where
-  shouldFlex : UInt8
+  shouldFlex : Bool
 
 -- @describe scalar ParserProofs.Runtime.JavaCollectionsFlex.run
 def run (input : DecisionInput) : DecisionResult :=
-  if ParserProofs.JavaCollectionsPlatform.shouldFlex input.nullability (input.captured == 1)
-  then ⟨1⟩ else ⟨0⟩
+  ⟨ParserProofs.JavaCollectionsPlatform.shouldFlex input.nullability input.captured⟩
 
 end ParserProofs.Runtime.JavaCollectionsFlex
 end

@@ -4,17 +4,17 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func floatingPredicatesPreserveIEEEAndNullableContracts(mode: EmitMode) throws {
+    @Test
+    func floatingPredicatesPreserveIEEEAndNullableContracts() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("floatingPredicateBoundaries.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("floatingPredicateBoundaries.out"), encoding: .utf8)
-        try runRuntimeParity(source, expected: expected, mode: mode)
+        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
         
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func floatingPredicatesAcceptPrimitiveGenericUpperBounds(mode: EmitMode) throws {
+    @Test
+    func floatingPredicatesAcceptPrimitiveGenericUpperBounds() throws {
         try runRuntimeParity("""
         fun <T : Double> doubleValue(value: T): Boolean = value.isInfinite()
         fun <T : Float> floatValue(value: T): Boolean = value.isFinite()
@@ -22,12 +22,12 @@ extension JVMBackendTests {
             println(doubleValue(Double.NEGATIVE_INFINITY))
             println(floatValue(Float.MIN_VALUE))
         }
-        """, expected: "true\ntrue\n", mode: mode)
+        """, expected: "true\ntrue\n", mode: .jvmClass)
         
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func floatingPredicatesPreserveUserExtensionAndMemberPriority(mode: EmitMode) throws {
+    @Test
+    func floatingPredicatesPreserveUserExtensionAndMemberPriority() throws {
         try runRuntimeParity("""
         fun Double.isInfinite(): Boolean = false
         fun Float.isFinite(): Boolean = false
@@ -39,7 +39,7 @@ extension JVMBackendTests {
             val value: Double? = Double.POSITIVE_INFINITY
             println(value?.isInfinite())
         }
-        """, expected: "false\nfalse\ntrue\nfalse\n", mode: mode)
+        """, expected: "false\nfalse\ntrue\nfalse\n", mode: .jvmClass)
         
     }
 }

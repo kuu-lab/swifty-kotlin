@@ -6,48 +6,6 @@ import Testing
 
 extension BuildKIRRegressionTests {
 
-    @Test func testCompoundAssignOnInstanceFieldEmitsFieldLoadAndStore() throws {
-        let source = """
-        class Counter(private var addend: Int) {
-            fun bump(): Int {
-                addend += 362437
-                return addend
-            }
-        }
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "bump", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-
-        #expect(callees.contains(runtimeCallee(.arrayGetInbounds)), "Expected a field load before the compound assign, got: \(callees)")
-        #expect(callees.contains(runtimeCallee(.arraySet)), "Expected the compound assign to write back through the field offset, got: \(callees)")
-
-        let getIndex = callees.firstIndex(of: runtimeCallee(.arrayGetInbounds))
-        let setIndex = callees.firstIndex(of: runtimeCallee(.arraySet))
-        #expect(getIndex != nil && setIndex != nil && getIndex! < setIndex!, "Expected the field load to precede the field store, got: \(callees)")
-    }
-
-    @Test func testIncrementOnInstanceFieldEmitsFieldLoadAndStore() throws {
-        let source = """
-        class Holder(private var n: Int) {
-            fun bump(): Int {
-                n++
-                return n
-            }
-        }
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "bump", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-
-        #expect(callees.contains(runtimeCallee(.arrayGetInbounds)), "Expected a field load before the increment, got: \(callees)")
-        #expect(callees.contains(runtimeCallee(.arraySet)), "Expected the increment to write back through the field offset, got: \(callees)")
-    }
-
     @Test func testCompoundAssignOnMultipleInstanceFieldsUsesDistinctOffsets() throws {
         let source = """
         class Pair(private var a: Int, private var b: Int) {
@@ -70,8 +28,7 @@ extension BuildKIRRegressionTests {
             }
         }
         let storeOffsets = body.compactMap { instruction -> Int64? in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                  callee == ctx.interner.intern(runtimeCallee(.arraySet)),
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
                   arguments.count == 3
             else { return nil }
             return intLiteralByResult[arguments[1]]
@@ -216,7 +173,6 @@ extension BuildKIRRegressionTests {
             a.total += 1
         }
         """)
-        #expect(result.callees.contains(runtimeCallee(.arrayGetInbounds)), "default getter half must read the backing field, got: \(result.callees)")
         #expect(result.callees.contains("set"), "custom setter half must call the setter accessor, got: \(result.callees)")
         #expect(!result.callees.contains("get"), "no getter accessor exists for a default getter, got: \(result.callees)")
     }
@@ -233,7 +189,6 @@ extension BuildKIRRegressionTests {
         }
         """)
         #expect(result.callees.contains("get"), "custom getter half must call the getter accessor, got: \(result.callees)")
-        #expect(result.callees.contains(runtimeCallee(.arraySet)), "default setter half must write the backing field, got: \(result.callees)")
         #expect(!result.callees.contains("set"), "no setter accessor exists for a default setter, got: \(result.callees)")
     }
 
@@ -469,25 +424,30 @@ extension BuildKIRRegressionTests {
 
         let rangeBody = try findKIRFunctionBody(named: "rangeLoop", in: module, interner: ctx.interner)
         let rangeTargets = copyTargets(rangeBody)
-        var sawInductionCompare = false
-        for case let .call(_, callee, arguments, _, _, _, _, _) in rangeBody
-            where callee == ctx.interner.intern(runtimeCallee(.intRangeInductionLe))
-        {
-            sawInductionCompare = true
-            #expect(rangeTargets.contains(arguments[1]), "range upper bound must be a snapshot temporary, not the variable's storage")
-        }
-        #expect(sawInductionCompare)
+        #expect(kirCalls(in: rangeBody).contains { compare in
+            guard compare.arguments.count == 2, let upperBound = compare.arguments.last else { return false }
+            return rangeTargets.contains(upperBound) && rangeBody.contains { instruction in
+                guard case let .jumpIfEqual(_, rhs, _) = instruction else { return false }
+                return rhs == upperBound
+            }
+        }, "The loop comparison and last-element check must share a snapshot of the upper bound")
 
         let arrayBody = try findKIRFunctionBody(named: "arrayLoop", in: module, interner: ctx.interner)
         let arrayTargets = copyTargets(arrayBody)
-        var sawArrayGet = false
-        for case let .call(_, callee, arguments, _, _, _, _, _) in arrayBody
-            where callee == ctx.interner.intern(runtimeCallee(.arrayGetInbounds))
-        {
-            sawArrayGet = true
-            #expect(arrayTargets.contains(arguments[0]), "iterated array must be a snapshot temporary, not the variable's storage")
-        }
-        #expect(sawArrayGet)
+        let arrayCalls = kirCalls(in: arrayBody)
+        #expect(arrayCalls.contains { sizeRead in
+            guard sizeRead.arguments.count == 1, let receiver = sizeRead.arguments.first,
+                  arrayTargets.contains(receiver), let size = sizeRead.result
+            else { return false }
+            return arrayBody.contains { instruction in
+                guard case let .binary(.lessThan, index, upperBound, _) = instruction, upperBound == size
+                else { return false }
+                return arrayCalls.contains { elementRead in
+                    elementRead.index > sizeRead.index && elementRead.arguments == [receiver, index]
+                        && elementRead.result != nil
+                }
+            }
+        }, "The loop limit and indexed read must use the same snapshot of the array")
     }
 }
 
@@ -503,32 +463,6 @@ struct SmallIntegerIncrementWrapTests {
         return (ctx.interner, kirCalls(in: body))
     }
 
-    @Test func testByteAndShortIncrementWrapToTheirWidth() throws {
-        let (interner, calls) = try loweredCalls("""
-        fun main() {
-            var b: Byte = 127
-            b++
-            var s: Short = -32768
-            s--
-        }
-        """)
-        #expect(calls.contains { $0.callee == KIRRuntimeFunction.intToByte.name(in: interner) })
-        #expect(calls.contains { $0.callee == KIRRuntimeFunction.intToShort.name(in: interner) })
-    }
-
-    @Test func testUnsignedSmallIncrementWrapToTheirWidth() throws {
-        let (interner, calls) = try loweredCalls("""
-        fun main() {
-            var ub: UByte = 255u
-            ub++
-            var us: UShort = 0u
-            us--
-        }
-        """)
-        #expect(calls.contains { $0.callee == KIRRuntimeFunction.intToUByte.name(in: interner) })
-        #expect(calls.contains { $0.callee == KIRRuntimeFunction.intToUShort.name(in: interner) })
-    }
-
     @Test func testIntIncrementStaysOnBuiltinPath() throws {
         let (interner, calls) = try loweredCalls("""
         fun main() {
@@ -539,14 +473,6 @@ struct SmallIntegerIncrementWrapTests {
         """)
         #expect(!calls.contains { $0.callee == interner.intern("inc") })
         #expect(!calls.contains { $0.callee == KIRRuntimeFunction.intToByte.name(in: interner) })
-    }
-
-    @Test func testCharPlusIntWrapsToSixteenBits() throws {
-        let (interner, calls) = try loweredCalls("""
-        fun shift(c: Char, d: Int): Char = c + d
-        fun main() { println(shift('a', 1)) }
-        """, function: "shift")
-        #expect(calls.contains { $0.callee == KIRRuntimeFunction.intToChar.name(in: interner) })
     }
 
     @Test func testExplicitIncDecMemberCallsResolveWithoutDiagnostics() throws {

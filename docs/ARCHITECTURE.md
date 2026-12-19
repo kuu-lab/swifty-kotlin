@@ -26,6 +26,7 @@ Package.swift
  +-- RuntimeCAtomics      (target)      Runtime が使う C11 atomic shim
  +-- CSHA256              (target)      CompilerCore の debug ビルド用 SHA-256 C 実装（content fingerprint）
  +-- CSQLite              (systemLibrary) Runtime/JDBC が使う SQLite C API
+ +-- CompilerSyntaxModel  (target)      ソース位置・ID・トークンの値型（依存なし）
  +-- CompilerCore         (library)     フロントエンド (Lex〜Lowering / JVM frontend)、LLVM 非依存
  +-- CompilerBackend      (library)     バックエンド (Native/Wasm Codegen + Link、JVM classfile/JAR/DEX/APK)、LLVM 依存は Native のみ
  +-- KSwiftKCLI           (executable)  CLI エントリポイント -> kswiftc
@@ -42,7 +43,7 @@ Package.swift
 ```text
 KSwiftKCLI           --> CompilerCore, CompilerBackend
                          CompilerBackend --> CompilerCore, RuntimeABI
-                         CompilerCore    --> RuntimeABI, CSHA256
+                         CompilerCore    --> CompilerSyntaxModel, RuntimeABI, SHA256Support
 KSwiftLSPCLI         --> LSPServer, CompilerCore, CompilerBackend
                          LSPServer       --> CompilerCore
 GoldenHarnessSupport --> CompilerCore
@@ -59,6 +60,8 @@ RuntimeTestsParallel --> Runtime, RuntimeABI
 KSwiftKCLITests      --> KSwiftKCLI, CompilerCore, CompilerBackend
 LSPServerTests       --> LSPServer, CompilerCore
 ```
+
+`CompilerSyntaxModel` は Lexer / Parser の実行や Lean を含まない。既存の `import CompilerCore` と `CompilerCore.Token` 等は型エイリアスで引き続き使える。型の Swift バイナリシンボルとリフレクション時のモジュール名は移動先へ変わるため、ソース互換であってバイナリ互換ではない。Codable の保存形式は維持する。既存テストはまだ `CompilerCore` を参照するため、この分割だけではテストの CAS 再利用は保証しない。
 
 `Runtime` はリンク時に生成物へ結合されるが、モジュール依存として `RuntimeABI` / `RuntimeCAtomics` / `CSQLite` を持つ。JVM emit (`class|jar|dex|apk`) は LLVM を通らず、`CompilerCore/Driver/JVM*.swift` が classpath / JVM stdlib 宣言と typed JVM IR (`ctx.jvmProgram`) を構築し、`CompilerBackend/JVM/` が classfile / JAR / DEX / APK を出力する。wasm は `CompilerBackend/Wasm/` の LLVM 非依存 emitter が `.wasm` を直接出力する。
 
@@ -367,7 +370,7 @@ ASTModule                    -- ASTArena (DeclID/ExprID/TypeRefID)
 | `CompilationContext` | `Driver/CompilationContext.swift` | 全フェーズの共有状態コンテナ (tokens, AST, Sema, KIR, options) |
 | `DiagnosticEngine` | `Driver/Diagnostics.swift` | エラー/警告の収集・ソート・表示 (`KSWIFTK-*` コード体系) |
 | `SourceManager` | `Driver/SourceManager.swift` | ファイル管理、行列番号計算 (O(log N)) |
-| `StringInterner` | `Lexer/TokenModel.swift`（`CompilationContext.interner` として保持） | 文字列 -> InternedString (Int32) の双方向変換 |
+| `StringInterner` | `Lexer/StringInterner.swift`（`CompilationContext.interner` として保持） | 文字列 -> InternedString (Int32) の双方向変換 |
 | `SymbolTable` | `Sema/Models/SemanticsModels.swift` | シンボル定義・FQName/ShortName 索引・関数シグネチャ・レイアウト |
 | `TypeSystem` | `Sema/TypeSystem/TypeSystem.swift` | 型の登録・部分型判定・変性・置換 |
 | `NameMangler` | `Sema/NameMangler.swift` | ABI 安定なマングル名生成 |
@@ -533,7 +536,7 @@ CI では `swift-checks`（`ci.yml`）と `build-debug-tests` / `verify-core` / 
 | ID 型 | 定義場所 | 用途 |
 |---|---|---|
 | `FileID` | `Driver/SourceLocation.swift` | ソースファイル識別 |
-| `InternedString` | `Lexer/TokenModel.swift` | インターン済み文字列 |
+| `InternedString` | `Sources/CompilerSyntaxModel/TokenModel.swift` | インターン済み文字列 |
 | `NodeID` | `Driver/SourceLocation.swift` | CST ノード |
 | `TokenID` | `Driver/SourceLocation.swift` | CST トークン |
 | `DeclID` | `Driver/SourceLocation.swift` | AST 宣言 |

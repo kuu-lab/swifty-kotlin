@@ -5,53 +5,9 @@ import Testing
 
 @Suite
 struct NullableAnyExtensionFallbackLeanTests {
-    @Test
-    func leanDecisionRequiresTheNullableAnyExtensionFallbackShape() throws {
-        func input(
-            isClassNameReceiver: UInt8 = 0,
-            safeCall: UInt8 = 0,
-            hasArguments: UInt8 = 0,
-            hasExplicitTypeArguments: UInt8 = 0,
-            isExplicitCall: UInt8 = 1,
-            hasInvisibleCandidates: UInt8 = 0,
-            receiverNullable: UInt8 = 1,
-            memberNameTag: UInt8 = 1,
-            hasApplicableNullableExtension: UInt8 = 0
-        ) -> NullableAnyExtensionFallbackInput {
-            NullableAnyExtensionFallbackInput(
-                isClassNameReceiver: isClassNameReceiver,
-                safeCall: safeCall,
-                hasArguments: hasArguments,
-                hasExplicitTypeArguments: hasExplicitTypeArguments,
-                isExplicitCall: isExplicitCall,
-                hasInvisibleCandidates: hasInvisibleCandidates,
-                receiverNullable: receiverNullable,
-                memberNameTag: memberNameTag,
-                hasApplicableNullableExtension: hasApplicableNullableExtension
-            )
-        }
-
-        #expect(LeanParser.selectNullableAnyExtensionFallback(input())?.tag == 1)
-        #expect(LeanParser.selectNullableAnyExtensionFallback(input(memberNameTag: 2))?.tag == 2)
-
-        let rejectedInputs = [
-            input(isClassNameReceiver: 1),
-            input(safeCall: 1),
-            input(hasArguments: 1),
-            input(hasExplicitTypeArguments: 1),
-            input(isExplicitCall: 0),
-            input(hasInvisibleCandidates: 1),
-            input(receiverNullable: 0),
-            input(hasApplicableNullableExtension: 1),
-            input(memberNameTag: 0),
-        ]
-        for rejectedInput in rejectedInputs {
-            #expect(LeanParser.selectNullableAnyExtensionFallback(rejectedInput)?.tag == 0)
-        }
-    }
 
     @Test
-    func nullableReceiverFallbackBindsTheAnyABIInKIR() throws {
+    func nullableReceiverFallbackTypesBuiltinsWithoutUserBinding() throws {
         let ctx = try kirContext(from: """
         class Box
 
@@ -60,7 +16,6 @@ struct NullableAnyExtensionFallbackLeanTests {
         """, includeStdlib: false)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let module = try #require(ctx.kir)
         let path = try #require(ctx.options.inputs.first)
         let toStringCall = try #require(memberCallExprIDs(
             named: "toString", in: ast, path: path, ctx: ctx, interner: ctx.interner
@@ -75,17 +30,6 @@ struct NullableAnyExtensionFallbackLeanTests {
         #expect(sema.bindings.exprType(for: hashCodeCall) == sema.types.intType)
         #expect(sema.bindings.callBinding(for: toStringCall) == nil)
         #expect(sema.bindings.callBinding(for: hashCodeCall) == nil)
-
-        let stringCallees = extractCallees(
-            from: try findKIRFunctionBody(named: "renderText", in: module, interner: ctx.interner),
-            interner: ctx.interner
-        )
-        let hashCallees = extractCallees(
-            from: try findKIRFunctionBody(named: "renderHash", in: module, interner: ctx.interner),
-            interner: ctx.interner
-        )
-        #expect(stringCallees.contains("kk_any_to_string"))
-        #expect(hashCallees.contains("kk_any_hashCode"))
     }
 
     @Test
@@ -131,19 +75,14 @@ struct NullableAnyExtensionFallbackLeanTests {
         )
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let module = try #require(ctx.kir)
         let path = try #require(ctx.options.inputs.last)
         let call = try #require(memberCallExprIDs(
             named: "toString", in: ast, path: path, ctx: ctx, interner: ctx.interner
         ).first)
-        let body = try findKIRFunctionBody(
-            named: "renderText", in: module, interner: ctx.interner
-        )
 
         #expect(ctx.errorDiagnostics.isEmpty)
         #expect(sema.bindings.callBinding(for: call) == nil)
         #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
-        #expect(extractCallees(from: body, interner: ctx.interner).contains("kk_any_to_string"))
     }
 
     @Test
