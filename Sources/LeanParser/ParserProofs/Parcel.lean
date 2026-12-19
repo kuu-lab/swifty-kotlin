@@ -1,4 +1,4 @@
-import Std.Data.HashSet
+import Std.Data.HashSet.Lemmas
 
 set_option warningAsError true
 
@@ -142,6 +142,52 @@ def nodeAt : List GraphNode → Nat → Option GraphNode
 def enqueueNew (edges queue visited : List Nat) : List Nat :=
   edges.foldl (fun acc edge =>
     if acc.contains edge || visited.contains edge then acc else acc ++ [edge]) queue
+
+private def enqueueNewFastGo (edges : List Nat) (seen : Std.HashSet Nat)
+    (addedRev : List Nat) : List Nat :=
+  match edges with
+  | [] => addedRev.reverse
+  | edge :: rest =>
+    if seen.contains edge then
+      enqueueNewFastGo rest seen addedRev
+    else
+      enqueueNewFastGo rest (seen.insert edge) (edge :: addedRev)
+
+private def enqueueNewFast (edges queue visited : List Nat) : List Nat :=
+  let seen := Std.HashSet.ofList (queue ++ visited)
+  queue ++ enqueueNewFastGo edges seen []
+
+private theorem enqueueNewFastGo_eq (edges base visited : List Nat)
+    (seen : Std.HashSet Nat) (addedRev : List Nat)
+    (hseen : ∀ k, seen.contains k = ((base ++ addedRev.reverse).contains k || visited.contains k)) :
+    base ++ enqueueNewFastGo edges seen addedRev =
+      edges.foldl (fun cur edge =>
+        if cur.contains edge || visited.contains edge then cur else cur ++ [edge])
+        (base ++ addedRev.reverse) := by
+  induction edges generalizing seen addedRev with
+  | nil => simp [enqueueNewFastGo]
+  | cons edge rest ih =>
+    rw [enqueueNewFastGo, List.foldl_cons, hseen edge]
+    cases h : ((base ++ addedRev.reverse).contains edge || visited.contains edge)
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      have h' := ih (seen.insert edge) (edge :: addedRev) (by
+        intro k
+        simp only [Std.HashSet.contains_insert, hseen k, List.reverse_cons, ← List.append_assoc]
+        by_cases hk : edge = k
+        · subst hk; simp
+        · simp [hk, Ne.symm hk])
+      simpa [List.reverse_cons, List.append_assoc] using h'
+    · simp only [↓reduceIte]
+      exact ih seen addedRev hseen
+
+@[csimp] private theorem enqueueNew_eq_fast : @enqueueNew = @enqueueNewFast := by
+  funext edges queue visited
+  symm
+  simp only [enqueueNewFast, enqueueNew]
+  have h := enqueueNewFastGo_eq edges queue visited (Std.HashSet.ofList (queue ++ visited)) [] (by
+    intro k
+    simp)
+  simpa using h
 
 private def searchLoop (nodes : Array GraphNode) (root : Nat) (queue : Array Nat)
     (cursor : Nat) (visited queued : Std.HashSet Nat) : Nat → Bool

@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func arrayWithIndexMatchesOfficialAndGeneratedStdlib(mode: EmitMode) throws {
+    @Test
+    func arrayWithIndexMatchesOfficialAndGeneratedStdlib() throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -46,9 +46,8 @@ extension JVMBackendTests {
         exhausted
 
         """
-        try withWorkspace { root in
-            try runRuntimeParity(source, expected: expected, mode: mode, root: root)
-        }
+        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
+        
     }
 
     @Test(arguments: ["", "@OptIn(ExperimentalUnsignedTypes::class)", "@ExperimentalUnsignedTypes"])

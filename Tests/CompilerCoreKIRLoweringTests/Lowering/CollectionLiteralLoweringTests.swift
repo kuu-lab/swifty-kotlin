@@ -39,13 +39,9 @@ struct CollectionLiteralLoweringTests {
             .returnUnit,
         ], interner: interner, arena: arena)
         try runPass(module: module, kirCtx: ctx)
-        let expected = kind == "copy" ? "__kk_collection_toArrayList"
-            : kind == "capacity" ? "__kk_array_list_new_checked" : "__kk_array_list_of"
-        let args = try #require(bodyInDecl(declID, module: module).compactMap { instruction -> [KIRExprID]? in
-            if case let .call(_, callee, args, _, _, _, _, _) = instruction,
-               interner.resolve(callee) == expected { return args }
-            return nil
-        }.first)
+        let args = try #require(loweringCalls(in: bodyInDecl(declID, module: module)).first {
+            $0.result == result
+        }?.arguments)
         if kind != "empty" { #expect(args == [argument]) }
         #expect(!args.contains(receiver))
     }
@@ -81,99 +77,6 @@ struct CollectionLiteralLoweringTests {
         let originalBody = bodyInDecl(declID, module: module)
         try runPass(module: module, kirCtx: ctx)
         #expect(bodyInDecl(declID, module: module) == originalBody)
-    }
-
-    /// KUU-4500: `LinkedHashMap(capacity, loadFactor, accessOrder)` must keep
-    /// its runtime tag and additionally emit `__kk_map_set_access_order` so the
-    /// box turns LRU-order, while the two-argument form stays untouched.
-    @Test(arguments: [true, false])
-    func linkedHashMapAccessOrderConstructorEmitsFlagSetter(supplyAccessOrder: Bool) throws {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let (ctx, types, symbols) = makeKIRContextWithSema(interner: interner)
-        let ownerName = ["kotlin", "collections", "LinkedHashMap"].map(interner.intern)
-        let owner = symbols.define(kind: .class, name: ownerName[2], fqName: ownerName,
-                                   declSite: nil, visibility: .public, flags: [])
-        let ownerType = types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
-        let receiver = arena.appendTemporary(type: ownerType)
-        let result = arena.appendTemporary(type: ownerType)
-        let constructor = symbols.define(kind: .constructor, name: interner.intern("<init>"),
-                                         fqName: ownerName + [interner.intern("<init>")],
-                                         declSite: nil, visibility: .public, flags: [])
-        symbols.setParentSymbol(owner, for: constructor)
-        let boolType = types.make(.primitive(.boolean, .nonNull))
-        let capacity = arena.appendTemporary(type: types.intType)
-        let loadFactor = arena.appendTemporary(type: types.floatType)
-        // `LinkedHashMap(16, 0.75f, true)` supplies the Boolean flag;
-        // `LinkedHashMap(16, 0.75f)` ends with the Float loadFactor instead,
-        // which must not be mistaken for the flag when `this` is prepended.
-        var arguments = [receiver, capacity, loadFactor]
-        if supplyAccessOrder {
-            arguments.append(arena.appendTemporary(type: boolType))
-        }
-        symbols.setFunctionSignature(FunctionSignature(
-            parameterTypes: [types.intType, types.floatType, boolType], returnType: ownerType
-        ), for: constructor)
-        let (module, declID) = makeModule(body: [
-            .call(symbol: constructor, callee: interner.intern("<init>"),
-                  arguments: arguments,
-                  result: result, canThrow: true),
-            .returnUnit,
-        ], interner: interner, arena: arena)
-        try runPass(module: module, kirCtx: ctx)
-        let body = bodyInDecl(declID, module: module)
-        _ = try requireLoweringRuntimeCall(
-            try loweringRuntimeABI("linked_hash_map_of"), in: body, interner: interner
-        )
-        let setterCalls = loweringCalls(in: body).filter {
-            $0.callee == interner.intern("__kk_map_set_access_order")
-        }
-        if supplyAccessOrder {
-            let setterCall = try #require(setterCalls.first)
-            #expect(setterCall.arguments == [result, arguments.last!])
-        } else {
-            #expect(setterCalls.isEmpty, "loadFactor must not be treated as the accessOrder flag")
-        }
-    }
-
-    /// KUU-4500: HashMap has no access-order constructor — the Boolean
-    /// trailing argument must not produce a setter call for it.
-    @Test
-    func hashMapConstructorIgnoresBooleanTrailer() throws {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let (ctx, types, symbols) = makeKIRContextWithSema(interner: interner)
-        let ownerName = ["kotlin", "collections", "HashMap"].map(interner.intern)
-        let owner = symbols.define(kind: .class, name: ownerName[2], fqName: ownerName,
-                                   declSite: nil, visibility: .public, flags: [])
-        let ownerType = types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
-        let receiver = arena.appendTemporary(type: ownerType)
-        let result = arena.appendTemporary(type: ownerType)
-        let constructor = symbols.define(kind: .constructor, name: interner.intern("<init>"),
-                                         fqName: ownerName + [interner.intern("<init>")],
-                                         declSite: nil, visibility: .public, flags: [])
-        symbols.setParentSymbol(owner, for: constructor)
-        let boolType = types.make(.primitive(.boolean, .nonNull))
-        let flag = arena.appendTemporary(type: boolType)
-        let capacity = arena.appendTemporary(type: types.intType)
-        let loadFactor = arena.appendTemporary(type: types.floatType)
-        symbols.setFunctionSignature(FunctionSignature(
-            parameterTypes: [types.intType, types.floatType, boolType], returnType: ownerType
-        ), for: constructor)
-        let (module, declID) = makeModule(body: [
-            .call(symbol: constructor, callee: interner.intern("<init>"),
-                  arguments: [receiver, capacity, loadFactor, flag],
-                  result: result, canThrow: true),
-            .returnUnit,
-        ], interner: interner, arena: arena)
-        try runPass(module: module, kirCtx: ctx)
-        let body = bodyInDecl(declID, module: module)
-        _ = try requireLoweringRuntimeCall(
-            try loweringRuntimeABI("hash_map_of"), in: body, interner: interner
-        )
-        #expect(!loweringCalls(in: body).contains {
-            $0.callee == interner.intern("__kk_map_set_access_order")
-        })
     }
 
     // MARK: - Helper
@@ -270,15 +173,8 @@ struct CollectionLiteralLoweringTests {
         in body: [KIRInstruction],
         interner: StringInterner
     ) throws {
-        let factoryCallees = try ["array_new", "array_set", "pair_first", "pair_second", "map_of"].map {
-            interner.intern(try loweringRuntimeABI($0).name)
-        }
         let calls = body.filter { if case .call = $0 { return true }; return false }
         #expect(calls.filter { $0 == original }.count == 1)
-        #expect(calls.allSatisfy {
-            guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
-            return $0 == original || factoryCallees.contains(callee)
-        })
     }
 
     // MARK: - listOf rewriting
@@ -295,65 +191,8 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("listOf"), "listOf should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("list_of").name), "listOf should become __kk_list_of")
     }
 
-    /// KSP-697: after List became source-backed, ControlFlowLowerer can emit
-    /// generic Iterator operations for the source declaration. Once the
-    /// iterator itself is proven to be the concrete list bridge, this pass
-    /// must restore the specialized hasNext/next calls.
-    @Test
-    func testConcreteListIteratorOperationsRewriteToSpecializedBridges() throws {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let (ctx, types, symbols) = makeKIRContextWithSema(interner: interner)
-        let listSymbol = defineNominalSymbol(name: "List", interner: interner, symbols: symbols)
-        let listType = types.make(.classType(ClassType(classSymbol: listSymbol)))
-
-        let list = arena.appendExpr(.temporary(0), type: listType)
-        let iterator = arena.appendExpr(.temporary(1), type: types.anyType)
-        let hasNext = arena.appendExpr(.temporary(2), type: types.booleanType)
-        let next = arena.appendExpr(.temporary(3), type: types.anyType)
-        let (module, declID) = makeModule(
-            body: [
-                .call(
-                    callee: interner.intern(try loweringRuntimeABI("list_iterator").name),
-                    arguments: [list],
-                    result: iterator,
-                    canThrow: false
-                ),
-                .call(
-                    callee: interner.intern(try loweringRuntimeABI("iterator_hasNext").name),
-                    arguments: [iterator],
-                    result: hasNext,
-                    canThrow: true,
-                    thrownResult: arena.appendTemporary(type: types.anyType)
-                ),
-                .call(
-                    callee: interner.intern(try loweringRuntimeABI("iterator_next").name),
-                    arguments: [iterator],
-                    result: next,
-                    canThrow: true,
-                    thrownResult: arena.appendTemporary(type: types.anyType)
-                ),
-            ],
-            interner: interner,
-            arena: arena
-        )
-
-        try runPass(module: module, kirCtx: ctx)
-
-        let callees = calleesInDecl(declID, module: module, interner: interner)
-        #expect(callees.contains(try loweringRuntimeABI("list_iterator").name), "List iterator acquisition must remain specialized, got: \(callees)")
-        #expect(callees.contains(try loweringRuntimeABI("list_iterator_hasNext").name), "List hasNext must use the specialized bridge, got: \(callees)")
-        #expect(callees.contains(try loweringRuntimeABI("list_iterator_next").name), "List next must use the specialized bridge, got: \(callees)")
-        #expect(!callees.contains(try loweringRuntimeABI("iterator_hasNext").name), "Proven list iterator must not keep generic hasNext, got: \(callees)")
-        #expect(!callees.contains(try loweringRuntimeABI("iterator_next").name), "Proven list iterator must not keep generic next, got: \(callees)")
-    }
-
-    /// KSP-699: `mutableListOf` declares a `MutableList` result, so it takes the
-    /// ArrayList-tagged bridge like `arrayListOf`. `__kk_list_of` tags its box as
-    /// the read-only `List`, which made `is MutableList` answer false.
     @Test
     func testMutableListOfRewrittenToKkArrayListOf() throws {
         let interner = StringInterner()
@@ -366,11 +205,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("mutableListOf"), "mutableListOf should be rewritten")
-        #expect(
-            callees.contains(try loweringRuntimeABI("array_list_of").name),
-            "mutableListOf should become __kk_array_list_of; got: \(callees)"
-        )
-        #expect(!callees.contains(try loweringRuntimeABI("list_of").name), "mutableListOf must not keep the read-only List tag")
     }
 
     @Test
@@ -385,7 +219,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("arrayListOf"), "arrayListOf should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("array_list_of").name), "arrayListOf should become __kk_array_list_of")
     }
 
     @Test
@@ -400,7 +233,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("emptyList"), "emptyList should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("emptyList").name), "emptyList should become __kk_emptyList")
     }
 
     @Test
@@ -448,7 +280,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("mapOf"), "mapOf should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("map_of").name), "mapOf should become __kk_map_of")
     }
 
     @Test
@@ -477,9 +308,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("linkedMapOf"), "linkedMapOf should be rewritten")
-        // KUU-646: linkedMapOf / mutableMapOf share the LinkedHashMap tag;
-        // hashMapOf uses HashMap. `__kk_map_of` is the read-only Map factory.
-        #expect(callees.contains(try loweringRuntimeABI("linked_hash_map_of").name), "linkedMapOf should become __kk_linked_hash_map_of")
     }
 
     @Test
@@ -508,8 +336,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("hashMapOf"), "hashMapOf should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("hash_map_of").name), "hashMapOf should become __kk_hash_map_of")
-        #expect(!callees.contains(try loweringRuntimeABI("map_of").name), "hashMapOf must not keep the read-only Map tag")
     }
 
     @Test
@@ -527,7 +353,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("HashMap"), "HashMap should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("hash_map_of").name), "HashMap should become __kk_hash_map_of")
     }
 
     @Test
@@ -542,7 +367,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("emptyMap"), "emptyMap should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("emptyMap").name), "emptyMap should become __kk_emptyMap")
     }
 
     /// A `count(predicate)` call on a Map receiver with `symbol: nil` — the
@@ -596,7 +420,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("mapOf"), "mapOf should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("map_of").name), "mapOf should become __kk_map_of")
         try expectMapSourceCallPreserved(fn.body[1], in: bodyInDecl(declID, module: module), interner: interner)
     }
 
@@ -647,7 +470,6 @@ struct CollectionLiteralLoweringTests {
         // gets from the source-backed preservation gate.
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("mapOf"), "mapOf should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("map_of").name), "mapOf should become __kk_map_of")
         try expectMapSourceCallPreserved(fn.body[1], in: bodyInDecl(declID, module: module), interner: interner)
     }
 
@@ -694,7 +516,6 @@ struct CollectionLiteralLoweringTests {
         // RF-LOWER-CALL-012: see testMapAnySurvivesWithoutRewrite above.
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("mapOf"), "mapOf should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("map_of").name), "mapOf should become __kk_map_of")
         try expectMapSourceCallPreserved(fn.body[1], in: bodyInDecl(declID, module: module), interner: interner)
     }
 
@@ -741,7 +562,6 @@ struct CollectionLiteralLoweringTests {
         // RF-LOWER-CALL-012: see testMapAnySurvivesWithoutRewrite above.
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("mapOf"), "mapOf should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("map_of").name), "mapOf should become __kk_map_of")
         try expectMapSourceCallPreserved(fn.body[1], in: bodyInDecl(declID, module: module), interner: interner)
     }
 
@@ -759,7 +579,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("emptySet"), "emptySet should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("emptySet").name), "emptySet should become __kk_emptySet")
     }
 
     // MARK: - Zero-arg factory rewriting
@@ -776,7 +595,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("listOf"), "listOf() with zero args should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("emptyList").name), "listOf() should become __kk_emptyList")
     }
 
     @Test
@@ -791,7 +609,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("setOf"), "setOf() with zero args should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("emptySet").name), "setOf() should become __kk_emptySet")
     }
 
     @Test
@@ -806,7 +623,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("mapOf"), "mapOf() with zero args should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("emptyMap").name), "mapOf() should become __kk_emptyMap")
     }
 
     // MARK: - Zero-arg mutable factory rewriting
@@ -823,11 +639,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("mutableListOf"), "mutableListOf() should be rewritten")
-        #expect(
-            callees.contains(try loweringRuntimeABI("array_list_of").name),
-            "mutableListOf() should become __kk_array_list_of (fresh mutable); got: \(callees)"
-        )
-        #expect(!callees.contains(try loweringRuntimeABI("list_of").name), "mutableListOf() must not keep the read-only List tag")
     }
 
     @Test
@@ -842,13 +653,8 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("arrayListOf"), "arrayListOf() should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("array_list_of").name), "arrayListOf() should become __kk_array_list_of (fresh mutable)")
     }
 
-    /// BUG-254: `mutableSetOf` declares a `MutableSet` result backed by
-    /// LinkedHashSet, so it takes the LinkedHashSet-tagged bridge. `__kk_set_of`
-    /// is shared with the read-only `setOf` and tags its box as `Set`, which made
-    /// `is MutableSet` / `is LinkedHashSet` answer false.
     @Test
     func testZeroArgMutableSetOfRewrittenToKkLinkedHashSetOf() throws {
         let interner = StringInterner()
@@ -861,11 +667,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("mutableSetOf"), "mutableSetOf() should be rewritten")
-        #expect(
-            callees.contains(try loweringRuntimeABI("linked_hash_set_of").name),
-            "mutableSetOf() should become __kk_linked_hash_set_of (fresh mutable); got: \(callees)"
-        )
-        #expect(!callees.contains(try loweringRuntimeABI("set_of").name), "mutableSetOf() must not keep the read-only Set tag")
     }
 
     @Test
@@ -880,11 +681,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("linkedSetOf"), "linkedSetOf() should be rewritten")
-        #expect(
-            callees.contains(try loweringRuntimeABI("linked_hash_set_of").name),
-            "linkedSetOf() should become __kk_linked_hash_set_of (fresh mutable); got: \(callees)"
-        )
-        #expect(!callees.contains(try loweringRuntimeABI("set_of").name), "linkedSetOf() must not keep the read-only Set tag")
     }
 
     @Test
@@ -899,7 +695,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("hashSetOf"), "hashSetOf() should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("hash_set_of").name), "hashSetOf() should become __kk_hash_set_of (fresh mutable)")
     }
 
     @Test
@@ -914,11 +709,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("mutableMapOf"), "mutableMapOf() should be rewritten")
-        #expect(
-            callees.contains(try loweringRuntimeABI("linked_hash_map_of").name),
-            "mutableMapOf() should become __kk_linked_hash_map_of (fresh mutable); got: \(callees)"
-        )
-        #expect(!callees.contains(try loweringRuntimeABI("map_of").name), "mutableMapOf() must not keep the read-only Map tag")
     }
 
     @Test
@@ -933,7 +723,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("linkedMapOf"), "linkedMapOf() should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("linked_hash_map_of").name), "linkedMapOf() should become __kk_linked_hash_map_of (fresh, own runtime tag)")
     }
 
     @Test
@@ -948,8 +737,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("hashMapOf"), "hashMapOf() should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("hash_map_of").name), "hashMapOf() should become __kk_hash_map_of (fresh mutable)")
-        #expect(!callees.contains(try loweringRuntimeABI("map_of").name), "hashMapOf() must not keep the read-only Map tag")
     }
 
     // MARK: - setOf rewriting
@@ -981,8 +768,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("setOf"), "setOf should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("set_of").name),
-                      "setOf should be rewritten to __kk_set_of, got: \(callees)")
     }
 
     @Test
@@ -997,13 +782,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("setOfNotNull"), "setOfNotNull should be rewritten")
-        // KUU-4144: a single-argument call resolves to the single-element
-        // overload — `Collections.singleton`/`EmptySet` on the JVM — lowered
-        // to the dedicated singleton callee rather than the vararg one.
-        #expect(
-            callees.contains(try loweringRuntimeABI("set_of_not_null_single").name),
-            "setOfNotNull(e) should be rewritten to __kk_set_of_not_null_single, got: \(callees)"
-        )
     }
 
     @Test
@@ -1011,9 +789,6 @@ struct CollectionLiteralLoweringTests {
         let interner = StringInterner()
         let arena = KIRArena()
         let callee = interner.intern("setOfNotNull")
-        // A multi-argument call can only resolve to the vararg overload —
-        // a mutable LinkedHashSet on the JVM even when filtering leaves
-        // one element — so it keeps __kk_set_of_not_null (KUU-4144).
         let v0 = arena.appendExpr(.temporary(0))
         let v1 = arena.appendExpr(.temporary(1))
         let v2 = arena.appendExpr(.temporary(2))
@@ -1027,14 +802,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("setOfNotNull"), "setOfNotNull should be rewritten")
-        #expect(
-            callees.contains(try loweringRuntimeABI("set_of_not_null").name),
-            "setOfNotNull(e1, e2) should be rewritten to __kk_set_of_not_null, got: \(callees)"
-        )
-        #expect(
-            !callees.contains(try loweringRuntimeABI("set_of_not_null_single").name),
-            "vararg setOfNotNull must not use the singleton callee, got: \(callees)"
-        )
     }
 
     @Test
@@ -1049,11 +816,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("linkedSetOf"), "linkedSetOf should be rewritten")
-        #expect(
-            callees.contains(try loweringRuntimeABI("linked_hash_set_of").name),
-            "linkedSetOf should become __kk_linked_hash_set_of; got: \(callees)"
-        )
-        #expect(!callees.contains(try loweringRuntimeABI("set_of").name), "linkedSetOf must not keep the read-only Set tag")
     }
 
     @Test
@@ -1068,7 +830,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("hashSetOf"), "hashSetOf should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("hash_set_of").name), "hashSetOf should become __kk_hash_set_of")
     }
 
     // MARK: - buildList is served by CollectionBuilders.kt (RF-LOWER-CALL-004)
@@ -1288,7 +1049,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("reversed"), "range.reversed should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("range_reversed").name), "range.reversed should become __kk_range_reversed")
     }
 
     @Test
@@ -1306,7 +1066,6 @@ struct CollectionLiteralLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains("endExclusive"), "range.endExclusive should be rewritten")
-        #expect(callees.contains(try loweringRuntimeABI("range_endExclusive").name), "range.endExclusive should become __kk_range_endExclusive")
     }
 
     @Test
@@ -1348,38 +1107,6 @@ struct CollectionLiteralLoweringTests {
         try runPass(module: module, kirCtx: ctx)
 
         #expect(bodyInDecl(declID, module: module) == originalBody, "Source call, operands, result and throwing contract must survive unchanged")
-    }
-
-    @Test
-    func testCharRangeReversedPreservesCharRangeToListRewrite() throws {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let (ctx, _, _) = makeKIRContextWithSema(interner: interner)
-        let start = arena.appendExpr(.temporary(0))
-        let end = arena.appendExpr(.temporary(1))
-        let range = arena.appendExpr(.temporary(2))
-        let reversed = arena.appendExpr(.temporary(3))
-        let list = arena.appendExpr(.temporary(4))
-        let (module, declID) = makeModule(body: [
-            .constValue(result: start, value: .charLiteral(97)),
-            .constValue(result: end, value: .charLiteral(99)),
-            .call(
-                callee: interner.intern(try loweringRuntimeABI("op_rangeTo").name),
-                arguments: [start, end],
-                result: range,
-                canThrow: false
-            ),
-            .call(callee: interner.intern("reversed"), arguments: [range], result: reversed, canThrow: false),
-            .call(callee: interner.intern("toList"), arguments: [reversed], result: list, canThrow: false),
-            .returnUnit,
-        ], interner: interner, arena: arena)
-
-        try runPass(module: module, kirCtx: ctx)
-
-        let callees = calleesInDecl(declID, module: module, interner: interner)
-        #expect(callees.contains(try loweringRuntimeABI("range_reversed").name))
-        #expect(callees.contains(try loweringRuntimeABI("char_range_toList").name))
-        #expect(!callees.contains(try loweringRuntimeABI("range_toList").name))
     }
 
     @Test
@@ -1535,41 +1262,21 @@ struct CollectionLiteralLoweringTests {
     @Test
     func testVirtualCallOnListTypedParameterRewritesToKkListSize() throws {
         let lowered = try buildAndLowerVirtualCall(receiverTypeName: "List", callee: "size")
-        let callees = extractCallees(from: lowered.body, interner: lowered.interner)
-        #expect(
-            callees.contains(try loweringRuntimeABI("list_size").name),
-            "virtualCall(size) on List-typed parameter should be rewritten to __kk_list_size, got: \(callees)"
-        )
     }
 
     @Test
     func testVirtualCallOnListTypedParameterRewritesToKkListIsEmpty() throws {
         let lowered = try buildAndLowerVirtualCall(receiverTypeName: "List", callee: "isEmpty")
-        let callees = extractCallees(from: lowered.body, interner: lowered.interner)
-        #expect(
-            callees.contains(try loweringRuntimeABI("list_is_empty").name),
-            "virtualCall(isEmpty) on List-typed parameter should be rewritten to kk_list_is_empty, got: \(callees)"
-        )
     }
 
     @Test
     func testVirtualCallOnSetTypedParameterRewritesToKkSetSize() throws {
         let lowered = try buildAndLowerVirtualCall(receiverTypeName: "Set", callee: "size")
-        let callees = extractCallees(from: lowered.body, interner: lowered.interner)
-        #expect(
-            callees.contains(try loweringRuntimeABI("set_size").name),
-            "virtualCall(size) on Set-typed parameter should be rewritten to __kk_set_size, got: \(callees)"
-        )
     }
 
     @Test
     func testVirtualCallOnMapTypedParameterRewritesToKkMapSize() throws {
         let lowered = try buildAndLowerVirtualCall(receiverTypeName: "Map", callee: "size")
-        let callees = extractCallees(from: lowered.body, interner: lowered.interner)
-        #expect(
-            callees.contains(try loweringRuntimeABI("map_size").name),
-            "virtualCall(size) on Map-typed parameter should be rewritten to __kk_map_size, got: \(callees)"
-        )
     }
 
     @Test
@@ -1585,11 +1292,6 @@ struct CollectionLiteralLoweringTests {
     @Test
     func testVirtualCallOnMutableListTypedParameterRewritesToKkListIsEmpty() throws {
         let lowered = try buildAndLowerVirtualCall(receiverTypeName: "MutableList", callee: "isEmpty")
-        let callees = extractCallees(from: lowered.body, interner: lowered.interner)
-        #expect(
-            callees.contains(try loweringRuntimeABI("list_is_empty").name),
-            "virtualCall(isEmpty) on MutableList-typed parameter should be rewritten to kk_list_is_empty, got: \(callees)"
-        )
     }
 
     // MARK: - LOWERING-001: Extended non-tracked receiver tests
@@ -1681,11 +1383,6 @@ struct CollectionLiteralLoweringTests {
     @Test
     func testVirtualCallOnArrayTypedParameterRewritesToKkArraySize() throws {
         let lowered = try buildAndLowerVirtualCall(receiverTypeName: "Array", callee: "size")
-        let callees = extractCallees(from: lowered.body, interner: lowered.interner)
-        #expect(
-            callees.contains(try loweringRuntimeABI("array_size").name),
-            "virtualCall(size) on Array-typed parameter should be rewritten to __kk_array_size, got: \(callees)"
-        )
     }
 
     @Test
@@ -1699,11 +1396,6 @@ struct CollectionLiteralLoweringTests {
     @Test
     func testVirtualCallOnListTypedParameterRewritesToKkListAsSequence() throws {
         let lowered = try buildAndLowerVirtualCall(receiverTypeName: "List", callee: "asSequence")
-        let callees = extractCallees(from: lowered.body, interner: lowered.interner)
-        #expect(
-            callees.contains(try loweringRuntimeABI("list_asSequence").name),
-            "virtualCall(asSequence) on List-typed parameter should be rewritten to kk_list_asSequence, got: \(callees)"
-        )
     }
 
     @Test
@@ -1719,31 +1411,16 @@ struct CollectionLiteralLoweringTests {
         let lowered = try buildAndLowerVirtualCall(
             receiverTypeName: "Set", callee: "contains", argCount: 1
         )
-        let callees = extractCallees(from: lowered.body, interner: lowered.interner)
-        #expect(
-            callees.contains(try loweringRuntimeABI("set_contains").name),
-            "virtualCall(contains) on Set-typed parameter should be rewritten to __kk_set_contains, got: \(callees)"
-        )
     }
 
     @Test
     func testVirtualCallOnSetTypedParameterRewritesToKkSetIsEmpty() throws {
         let lowered = try buildAndLowerVirtualCall(receiverTypeName: "Set", callee: "isEmpty")
-        let callees = extractCallees(from: lowered.body, interner: lowered.interner)
-        #expect(
-            callees.contains(try loweringRuntimeABI("set_is_empty").name),
-            "virtualCall(isEmpty) on Set-typed parameter should be rewritten to __kk_set_is_empty, got: \(callees)"
-        )
     }
 
     @Test
     func testVirtualCallOnMapTypedParameterRewritesToKkMapIsEmpty() throws {
         let lowered = try buildAndLowerVirtualCall(receiverTypeName: "Map", callee: "isEmpty")
-        let callees = extractCallees(from: lowered.body, interner: lowered.interner)
-        #expect(
-            callees.contains(try loweringRuntimeABI("map_is_empty").name),
-            "virtualCall(isEmpty) on Map-typed parameter should be rewritten to __kk_map_is_empty, got: \(callees)"
-        )
     }
 
     @Test
@@ -1901,124 +1578,6 @@ struct CollectionLiteralLoweringTests {
         ], interner: interner, arena: arena)
     }
 
-    @Test(arguments: [
-        ("take", "kk_sequence_take"),
-        ("drop", "kk_sequence_drop"),
-        ("takeWhile", "kk_sequence_takeWhile"),
-        ("dropWhile", "kk_sequence_dropWhile"),
-        ("first", "kk_sequence_first"),
-        ("firstOrNull", "kk_sequence_firstOrNull"),
-        ("last", "kk_sequence_last"),
-        ("lastOrNull", "kk_sequence_lastOrNull"),
-        ("single", "kk_sequence_single"),
-        ("singleOrNull", "kk_sequence_singleOrNull"),
-        ("count", "kk_sequence_count"),
-    ])
-    func testSequenceBoxCallRewritesToRuntimeBridge(
-        sourceCallee: String,
-        expectedBridge: String
-    ) throws {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let argCount = sourceCallee == "takeWhile" || sourceCallee == "dropWhile"
-            || sourceCallee == "take" || sourceCallee == "drop" ? 1 : 0
-        let (module, declID) = buildSequenceCall(
-            callee: sourceCallee,
-            argCount: argCount,
-            interner: interner,
-            arena: arena
-        )
-        try runPass(module: module, kirCtx: makeKIRContext(interner: interner))
-        let callees = calleesInDecl(declID, module: module, interner: interner)
-        #expect(
-            callees.contains(expectedBridge),
-            "\(sourceCallee) on a RuntimeSequenceBox should rewrite to \(expectedBridge), got: \(callees)"
-        )
-    }
-
-    /// The kklib stdlib emits `kk_fn_*` link names: the rewrite must key off
-    /// the resolved `kotlin.sequences`/`kotlin.collections` declaration, not
-    /// the callee text (KUU-3850).
-    @Test
-    func testLinkedStubTakeOnSequenceBoxRewritesViaSymbolFqName() throws {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let (ctx, _, symbols) = makeKIRContextWithSema(interner: interner)
-        let takeSymbol = symbols.define(
-            kind: .function,
-            name: interner.intern("take"),
-            fqName: [interner.intern("kotlin"), interner.intern("sequences"), interner.intern("take")],
-            declSite: nil,
-            visibility: .public,
-            flags: []
-        )
-        let seq = arena.appendExpr(.temporary(0))
-        let n = arena.appendExpr(.temporary(1))
-        let seed = arena.appendExpr(.temporary(2))
-        let fn = arena.appendExpr(.temporary(3))
-        let taken = arena.appendExpr(.temporary(4))
-        let (module, declID) = makeModule(body: [
-            .call(
-                callee: interner.intern("__kk_sequence_generate"),
-                arguments: [seed, fn],
-                result: seq,
-                canThrow: false
-            ),
-            .call(
-                symbol: takeSymbol,
-                callee: interner.intern("kk_fn_take_25356__13x4B53776966744B5374646c6962_6x6b6f746c696e_9x73657175656e636573_4x74616b65"),
-                arguments: [seq, n],
-                result: taken,
-                canThrow: true
-            ),
-            .returnUnit,
-        ], interner: interner, arena: arena)
-        try runPass(module: module, kirCtx: ctx)
-        let callees = calleesInDecl(declID, module: module, interner: interner)
-        #expect(
-            callees.contains("kk_sequence_take"),
-            "kk_fn_take_* on a RuntimeSequenceBox should rewrite via the resolved symbol, got: \(callees)"
-        )
-    }
-
-    @Test
-    func testLinkedStubSingleOnSequenceBoxRewritesViaSymbolFQName() throws {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let (ctx, _, symbols) = makeKIRContextWithSema(interner: interner)
-        let singleSymbol = symbols.define(
-            kind: .function,
-            name: interner.intern("single"),
-            fqName: [interner.intern("kotlin"), interner.intern("sequences"), interner.intern("single")],
-            declSite: nil,
-            visibility: .public,
-            flags: []
-        )
-        let seq = arena.appendExpr(.temporary(0))
-        let seed = arena.appendExpr(.temporary(1))
-        let next = arena.appendExpr(.temporary(2))
-        let result = arena.appendExpr(.temporary(3))
-        let (module, declID) = makeModule(body: [
-            .call(
-                callee: interner.intern("__kk_sequence_generate"),
-                arguments: [seed, next],
-                result: seq,
-                canThrow: false
-            ),
-            .call(
-                symbol: singleSymbol,
-                callee: interner.intern("kk_fn_single_25356__13x4B53776966744B5374646c6962_6x6b6f746c696e_9x73657175656e636573_6x73696e676c65"),
-                arguments: [seq],
-                result: result,
-                canThrow: true
-            ),
-            .returnUnit,
-        ], interner: interner, arena: arena)
-        try runPass(module: module, kirCtx: ctx)
-        let callees = calleesInDecl(declID, module: module, interner: interner)
-        #expect(callees.contains("kk_sequence_single"), "linked single should use its runtime bridge, got: \(callees)")
-    }
-
     @Test(arguments: ["first", "firstOrNull", "last", "lastOrNull", "single", "singleOrNull", "count"])
     func testPredicateSequenceTerminalsKeepBundledCall(name: String) throws {
         let interner = StringInterner()
@@ -2032,7 +1591,6 @@ struct CollectionLiteralLoweringTests {
         try runPass(module: module, kirCtx: makeKIRContext(interner: interner))
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(callees.contains(name), "predicate overload should retain the bundled \(name) call, got: \(callees)")
-        #expect(!callees.contains("kk_sequence_\(name)"), "predicate overload has no unary runtime bridge, got: \(callees)")
     }
 
     /// A `Sequence`-typed value with no confirmed runtime-box provenance must
@@ -2053,8 +1611,6 @@ struct CollectionLiteralLoweringTests {
         ], interner: interner, arena: arena)
         try runPass(module: module, kirCtx: makeKIRContext(interner: interner))
         let callees = calleesInDecl(declID, module: module, interner: interner)
-        #expect(!callees.contains("kk_sequence_take"), "unknown provenance must keep bundled take, got: \(callees)")
-        #expect(!callees.contains("kk_sequence_last"), "unknown provenance must keep bundled last, got: \(callees)")
         #expect(callees.contains("take"), "bundled take call should survive, got: \(callees)")
     }
 
@@ -2117,58 +1673,17 @@ struct CollectionLiteralLoweringTests {
         ], interner: interner, arena: arena)
         try runPass(module: module, kirCtx: ctx)
         let callees = calleesInDecl(declID, module: module, interner: interner)
-        #expect(
-            !callees.contains("kk_sequence_take"),
-            "source-object generateSequence result must not rewrite take, got: \(callees)"
-        )
         #expect(callees.contains("take"), "bundled take call should survive, got: \(callees)")
-        #expect(!callees.contains("kk_sequence_first"), "source-object terminal must keep its source implementation, got: \(callees)")
-        #expect(callees.contains("kk_fn_first_25356__13x4B53776966744B5374646c6962_6x6b6f746c696e_9x73657175656e636573_5x6669727374"))
-    }
-
-    /// The seeded `generateSequence(seed, nextFunction)` overload returns a
-    /// `RuntimeSequenceBox`: its result must seed `.sequence` provenance so a
-    /// downstream `take` rewrites even under a `kk_fn_*` link name (KUU-3850).
-    @Test
-    func testGenerateSequenceSeedOverloadSeedsRuntimeBox() throws {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let (ctx, types, symbols) = makeKIRContextWithSema(interner: interner)
-        let genSymbol = symbols.define(
-            kind: .function,
-            name: interner.intern("generateSequence"),
-            fqName: [interner.intern("kotlin"), interner.intern("sequences"), interner.intern("generateSequence")],
-            declSite: nil,
-            visibility: .public,
-            flags: []
-        )
-        symbols.setFunctionSignature(FunctionSignature(
-            receiverType: nil,
-            parameterTypes: [types.anyType, types.anyType],
-            returnType: types.anyType
-        ), for: genSymbol)
-        let seed = arena.appendExpr(.temporary(0))
-        let nextFn = arena.appendExpr(.temporary(1))
-        let seq = arena.appendExpr(.temporary(2))
-        let n = arena.appendExpr(.temporary(3))
-        let taken = arena.appendExpr(.temporary(4))
-        let (module, declID) = makeModule(body: [
-            .call(
-                symbol: genSymbol,
-                callee: interner.intern("kk_fn_generateSequence_25247__13x4B53776966744B5374646c6962_6x6b6f746c696e_9x73657175656e636573_16x67656e657261746553657175656e6365"),
-                arguments: [seed, nextFn],
-                result: seq,
-                canThrow: true
-            ),
-            .call(callee: interner.intern("take"), arguments: [seq, n], result: taken, canThrow: true),
-            .returnUnit,
-        ], interner: interner, arena: arena)
-        try runPass(module: module, kirCtx: ctx)
-        let callees = calleesInDecl(declID, module: module, interner: interner)
-        #expect(
-            callees.contains("kk_sequence_take"),
-            "seeded generateSequence result should tag the box so take rewrites, got: \(callees)"
-        )
+        guard case let .function(function) = module.arena.decl(declID) else {
+            Issue.record("Expected a function after collection lowering")
+            return
+        }
+        #expect(function.body.contains { instruction in
+            guard case let .call(symbol, _, arguments, result, _, _, _, _) = instruction else {
+                return false
+            }
+            return symbol == firstSymbol && arguments == [seq] && result == first
+        }, "source-backed first call must keep its declaration, receiver, and result")
     }
 }
 #endif

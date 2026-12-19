@@ -688,14 +688,17 @@ def compareAt (left right : List VToken) (index : Nat) : Int :=
   | none, some r => -compareToken r (implicitDefault r)
   | none, none => 0
 
+private def compareTrailingRight : List VToken → Int
+  | [] => 0
+  | token :: rest =>
+    let result := -compareToken token (implicitDefault token)
+    if result != 0 then result else compareTrailingRight rest
+
 def compareTokens : List VToken → List VToken → Int
-  | [], [] => 0
+  | [], right => compareTrailingRight right
   | token :: rest, [] =>
     let result := compareToken token (implicitDefault token)
     if result != 0 then result else compareTokens rest []
-  | [], token :: rest =>
-    let result := -compareToken token (implicitDefault token)
-    if result != 0 then result else compareTokens [] rest
   | leftToken :: leftRest, rightToken :: rightRest =>
     let result := compareToken leftToken rightToken
     if result != 0 then result else compareTokens leftRest rightRest
@@ -716,7 +719,7 @@ theorem compareToken_refl (token : VToken) : compareToken token token = 0 := by
 
 theorem compareTokens_refl (tokens : List VToken) : compareTokens tokens tokens = 0 := by
   induction tokens with
-  | nil => simp [compareTokens]
+  | nil => simp [compareTokens, compareTrailingRight]
   | cons t rest ih =>
     simp [compareTokens, compareToken_refl, ih]
 

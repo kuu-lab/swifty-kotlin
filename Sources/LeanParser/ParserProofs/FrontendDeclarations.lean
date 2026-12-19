@@ -362,6 +362,76 @@ def scanPrefix (site : ParameterSite) (entries : List Occurrence) : PrefixScan :
     else
       { state with seen := modifier :: state.seen, uniqueReversed := entry :: state.uniqueReversed }) {}
 
+private def scanPrefixStep (site : ParameterSite) (state : PrefixScan) (entry : Occurrence) :
+    PrefixScan :=
+  let (modifier, index) := entry
+  if isPropertyMarker modifier then
+    if acceptsPropertyMarker site then state
+    else { state with diagnosticsReversed := ⟨index, .valVar⟩ :: state.diagnosticsReversed }
+  else if state.seen.contains modifier then
+    { state with diagnosticsReversed := ⟨index, .repeated⟩ :: state.diagnosticsReversed }
+  else
+    { state with seen := modifier :: state.seen, uniqueReversed := entry :: state.uniqueReversed }
+
+private def scanPrefixFastGo (site : ParameterSite) :
+    List Occurrence → PrefixScan → Nat → PrefixScan
+  | [], state, _ => state
+  | (modifier, index) :: rest, state, mask =>
+    if isPropertyMarker modifier then
+      if acceptsPropertyMarker site then
+        scanPrefixFastGo site rest state mask
+      else
+        scanPrefixFastGo site rest
+          { state with diagnosticsReversed := ⟨index, .valVar⟩ :: state.diagnosticsReversed } mask
+    else if mask.testBit (Fin.val modifier) then
+      scanPrefixFastGo site rest
+        { state with diagnosticsReversed := ⟨index, .repeated⟩ :: state.diagnosticsReversed } mask
+    else
+      scanPrefixFastGo site rest
+        { state with seen := modifier :: state.seen, uniqueReversed := (modifier, index) :: state.uniqueReversed }
+        (mask ||| (1 <<< Fin.val modifier))
+
+private def scanPrefixFast (site : ParameterSite) (entries : List Occurrence) : PrefixScan :=
+  scanPrefixFastGo site entries {} 0
+
+private theorem scanPrefixFastGo_eq (site : ParameterSite) (entries : List Occurrence)
+    (state : PrefixScan) (mask : Nat)
+    (hmask : ∀ m : Modifier, mask.testBit (Fin.val m) = state.seen.contains m) :
+    scanPrefixFastGo site entries state mask = entries.foldl (scanPrefixStep site) state := by
+  induction entries generalizing state mask with
+  | nil => rfl
+  | cons entry rest ih =>
+    rcases entry with ⟨modifier, index⟩
+    simp only [scanPrefixFastGo, List.foldl_cons, scanPrefixStep]
+    by_cases hprop : isPropertyMarker modifier = true
+    · simp only [hprop, ↓reduceIte]
+      by_cases hacc : acceptsPropertyMarker site = true
+      · simp only [hacc, ↓reduceIte]
+        exact ih state mask hmask
+      · simp only [hacc, Bool.false_eq_true, ↓reduceIte]
+        exact ih { state with diagnosticsReversed := ⟨index, .valVar⟩ :: state.diagnosticsReversed } mask hmask
+    · simp only [hprop, Bool.false_eq_true, ↓reduceIte, hmask modifier]
+      by_cases hrep : state.seen.contains modifier = true
+      · simp only [hrep, ↓reduceIte]
+        exact ih { state with diagnosticsReversed := ⟨index, .repeated⟩ :: state.diagnosticsReversed } mask hmask
+      · simp only [hrep, Bool.false_eq_true, ↓reduceIte]
+        apply ih
+        intro m
+        rw [Nat.testBit_or, Nat.shiftLeft_eq, Nat.one_mul, Nat.testBit_two_pow, hmask m]
+        by_cases hm : modifier = m
+        · subst hm
+          simp
+        · have hne : Fin.val modifier ≠ Fin.val m := fun hv => hm (Fin.ext hv)
+          simp [hne, Ne.symm hm]
+
+@[csimp] private theorem scanPrefix_eq_fast : @scanPrefix = @scanPrefixFast := by
+  funext site entries
+  symm
+  have h0 : ∀ m : Modifier, (0 : Nat).testBit (Fin.val m) = ([] : List Modifier).contains m := by
+    intro m
+    simp
+  exact scanPrefixFastGo_eq site entries {} 0 h0
+
 def isPartner (earlierOnly : Bool) (entry other : Occurrence) : Bool :=
   conflicts entry.1 other.1 && (!earlierOnly || other.2 < entry.2)
 

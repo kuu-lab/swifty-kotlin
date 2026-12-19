@@ -75,20 +75,28 @@ extension ExprTypeChecker {
         // classifier lookup for qualified types and companion members.
         // Interface-inherited classifiers are rejected and collected so the
         // callable fallback below cannot bind them either.
-        let valueLookup = ctx.valueScopeLookup(name) { symbolID in
+        let classLiteralValueLookup = ctx.classLiteralValueRoot == id ? ctx.valueScopeLookup(name) { symbolID in
             guard let symbol = ctx.cachedSymbol(symbolID) else { return false }
-            if isQualifier {
-                return symbol.kind != .function && symbol.kind != .constructor
-            }
-            switch symbol.kind {
-            case .function, .constructor, .package, .typeParameter, .label:
-                return false
-            case .class, .interface, .enumClass, .annotationClass:
-                return sema.symbols.companionObjectSymbol(for: symbolID) != nil
-            case .typeAlias:
-                return expandTypeAliasValueTarget(symbol, sema: sema) != nil
-            case .object, .property, .field, .backingField, .valueParameter, .local:
-                return true
+            return QualifiedClassReferenceCandidate(symbol.kind) == .value
+        } : nil
+        let valueLookup = if let classLiteralValueLookup, !classLiteralValueLookup.matches.isEmpty {
+            classLiteralValueLookup
+        } else {
+            ctx.valueScopeLookup(name) { symbolID in
+                guard let symbol = ctx.cachedSymbol(symbolID) else { return false }
+                if isQualifier {
+                    return symbol.kind != .function && symbol.kind != .constructor
+                }
+                switch symbol.kind {
+                case .function, .constructor, .package, .typeParameter, .label:
+                    return false
+                case .class, .interface, .enumClass, .annotationClass:
+                    return sema.symbols.companionObjectSymbol(for: symbolID) != nil
+                case .typeAlias:
+                    return expandTypeAliasValueTarget(symbol, sema: sema) != nil
+                case .object, .property, .field, .backingField, .valueParameter, .local:
+                    return true
+                }
             }
         }
         let valueCandidateIDs = valueLookup.matches
@@ -588,7 +596,6 @@ extension ExprTypeChecker {
         emitDiagnosticOnFailure: Bool = true,
         sawUnsafeMember: inout Bool
     ) -> TypeID? {
-        let knownNames = KnownCompilerNames(interner: interner)
         let resolvedName = interner.resolve(name)
         let receiverIsNullable = sema.types.nullability(of: receiverType) == .nullable
         let nonNullReceiver = sema.types.makeNonNullable(receiverType)
@@ -598,14 +605,6 @@ extension ExprTypeChecker {
         }
         if nonNullReceiver == sema.types.charType, resolvedName == "code" {
             implicitMemberType = sema.types.intType
-        }
-        if implicitMemberType == nil, name == knownNames.size || name == knownNames.isEmpty,
-           let (_, symbol) = resolveClassTypeSymbol(nonNullReceiver, sema: sema),
-           knownNames.collectionKind(of: symbol) != nil
-        {
-            implicitMemberType = name == knownNames.size
-                ? sema.types.intType
-                : sema.types.make(.primitive(.boolean, .nonNull))
         }
         if implicitMemberType == nil,
            var result = driver.helpers.lookupMemberProperty(named: name, receiverType: nonNullReceiver, sema: sema),

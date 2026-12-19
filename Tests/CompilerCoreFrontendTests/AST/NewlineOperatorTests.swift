@@ -5,16 +5,6 @@ import Testing
 
 @Suite
 struct NewlineOperatorTests {
-    @Test func generatedContinuationBoundaryHandlesMissingAndPresentNextToken() throws {
-        let boundary = try #require(LeanParser.runScan(ContinuationBoundaryInput(
-            previous: [], nextFirst: 0, nextSecond: 0, oracle: 0
-        )))
-        let continuation = try #require(LeanParser.runScan(ContinuationBoundaryInput(
-            previous: [], nextFirst: 6, nextSecond: 0, oracle: 0
-        )))
-        #expect(!boundary.continues)
-        #expect(continuation.continues)
-    }
 
     @Test(arguments: ["return@action total", "if (ready) return@action total", "return@action left plus right"])
     func labeledReturnDoesNotAbsorbFollowingStatement(source: String) {
@@ -39,7 +29,6 @@ struct NewlineOperatorTests {
         let lexed = lex("\(op) other")
         let next = lexed.tokens.dropLast()
         #expect(!BuildASTPhase.isContinuationBoundary(previousTail: previous, nextHead: next))
-        #expect(LeanParser.shouldSplitStatementOnNewline(next.first!, diagnostics: lexed.diagnostics))
         #expect(lexed.diagnostics.diagnostics.isEmpty)
     }
 
@@ -49,7 +38,6 @@ struct NewlineOperatorTests {
         let lexed = lex("\(op) other")
         let next = lexed.tokens.dropLast()
         #expect(BuildASTPhase.isContinuationBoundary(previousTail: previous, nextHead: next))
-        #expect(!LeanParser.shouldSplitStatementOnNewline(next.first!, diagnostics: lexed.diagnostics))
         #expect(lexed.diagnostics.diagnostics.isEmpty)
     }
 

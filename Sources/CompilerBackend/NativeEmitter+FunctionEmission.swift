@@ -48,26 +48,15 @@ extension NativeEmitter {
 
 extension NativeEmitter.FunctionEmissionContext {
 
-    func emitRuntimeStackTraceEnter() {
-        guard let enterFunction = declareExternalFunction(
-            named: "kk_runtime_stack_trace_enter",
-            argumentCount: 4,
-            appendThrownChannel: false
-        ),
-              let className = stackTraceStringPointer(stackTraceMetadata.className, suffix: "class"),
+    func prepareRuntimeStackTraceEntry() {
+        guard let className = stackTraceStringPointer(stackTraceMetadata.className, suffix: "class"),
               let methodName = stackTraceStringPointer(stackTraceMetadata.methodName, suffix: "method"),
               let fileName = stackTraceStringPointer(stackTraceMetadata.initialFileName, suffix: "file"),
               let line = bindings.constInt(int64Type, value: UInt64(max(0, stackTraceMetadata.initialLine)))
         else {
             return
         }
-        _ = bindings.buildCall(
-            builder,
-            functionType: enterFunction.type,
-            callee: enterFunction.value,
-            arguments: [className, methodName, fileName, line],
-            name: nameCounter.nextName("stack_trace_enter_")
-        )
+        gcFrameStackTraceArguments = [className, methodName, fileName, line]
         stackTraceFrameEntered = true
     }
 
@@ -94,25 +83,6 @@ extension NativeEmitter.FunctionEmissionContext {
         )
         stackTraceLastFileName = fileName
         stackTraceLastLine = line
-    }
-
-    func emitRuntimeStackTraceExit() {
-        guard stackTraceFrameEntered,
-              let exitFunction = declareExternalFunction(
-                  named: "kk_runtime_stack_trace_exit",
-                  argumentCount: 0,
-                  appendThrownChannel: false
-              )
-        else {
-            return
-        }
-        _ = bindings.buildCall(
-            builder,
-            functionType: exitFunction.type,
-            callee: exitFunction.value,
-            arguments: [],
-            name: nameCounter.nextName("stack_trace_exit_")
-        )
     }
 
     private func stackTraceStringPointer(
@@ -350,14 +320,16 @@ extension NativeEmitter.FunctionEmissionContext {
         )
 
         storeOutThrownIfNonNull(zeroValue, suffix: "entry")
-        emitRuntimeStackTraceEnter()
-        emitStackOverflowGuard()
+        prepareRuntimeStackTraceEntry()
         try prepareGCSafepoints()
-        // Enroll before publishing any frame roots: the collector may ignore a
-        // thread until registration, so root writes must not precede it.
-        emitGCMutatorEnter()
+        // Root slots are only stack memory until kk_gc_frame_enter enrols the
+        // mutator and publishes them together. The frame (and its stack-trace
+        // entry) is entered before the overflow check so a StackOverflowError
+        // still records the overflowing frame.
         try prepareGCRootFrame(allocaBuilder: allocaBuilder)
-        emitGCShadowPush()
+        try emitGCFrameEnter()
+        emitStackOverflowGuard()
+        emitGCShadowParameterRoots()
 
         if usesRuntimeCallbackRawABI {
             for (index, parameter) in function.params.enumerated() where stringAggregateBridge.isStringAggregateType(parameter.type) {
@@ -384,6 +356,20 @@ extension NativeEmitter.FunctionEmissionContext {
         let liveness = withSubPhaseTiming("gcRootLiveness", timer: emitter.phaseTimer, accumulating: true) {
             computeFunctionLivenessAnalysis()
         }
+
+        let iteratorNext = interner.intern("kk_iterator_next")
+        let iteratorNextDiscard = interner.intern("__kk_iterator_next_discard")
+        let hasIteratorNext = function.body.contains {
+            if case let .call(_, callee, _, _, true, _, false, _) = $0 {
+                return callee == iteratorNext
+            }
+            return false
+        }
+        // Only application-level uses count. The emitter's own root bookkeeping
+        // is not an observable use of the element.
+        let readExpressions: Set<KIRExprID> = hasIteratorNext
+            ? Set(function.body.flatMap { useExpressions(for: $0) })
+            : []
 
         for (instructionIndex, instruction) in function.body.enumerated() {
             // Lowering may leave dead expression tails after an unconditional
@@ -701,11 +687,14 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
 
             case let .call(symbol, callee, arguments, result, usesThrownChannel, thrownResult, isSuperCall, qualifiedSuperType):
+                let discardIteratorValue = callee == iteratorNext && usesThrownChannel
+                    && !isSuperCall && arguments.count == 1
+                    && (result.map { !readExpressions.contains($0) } ?? true)
                 emitDirectCall(
-                    symbol: symbol,
-                    callee: callee,
+                    symbol: discardIteratorValue ? nil : symbol,
+                    callee: discardIteratorValue ? iteratorNextDiscard : callee,
                     arguments: arguments,
-                    result: result,
+                    result: discardIteratorValue ? nil : result,
                     usesThrownChannel: usesThrownChannel,
                     thrownResult: thrownResult,
                     isSuperCall: isSuperCall,

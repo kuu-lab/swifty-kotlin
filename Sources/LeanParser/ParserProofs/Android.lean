@@ -144,6 +144,53 @@ def aoExtraPackageIndices (libraries : List (Option AOBytes)) (appPackage : AOBy
   let withoutApp := deduplicated.filter fun entry => entry.key != appPackage
   (aoSortedPackageEntries withoutApp).map AOIndexedPackage.index
 
+private def aoDedupFastGo (entries : List AOIndexedPackage) (seen : Std.HashSet AOBytes)
+    (acc : List AOIndexedPackage) : List AOIndexedPackage :=
+  match entries with
+  | [] => acc.reverse
+  | entry :: rest =>
+    if seen.contains entry.key then aoDedupFastGo rest seen acc
+    else aoDedupFastGo rest (seen.insert entry.key) (entry :: acc)
+
+private theorem aoDedupFastGo_eq (entries acc : List AOIndexedPackage)
+    (seen : Std.HashSet AOBytes)
+    (hseen : ∀ k, seen.contains k = acc.any (fun e => e.key == k)) :
+    aoDedupFastGo entries seen acc =
+      List.eraseDupsBy.loop (fun lhs rhs : AOIndexedPackage => lhs == rhs) entries acc := by
+  induction entries generalizing acc seen with
+  | nil => simp [aoDedupFastGo, List.eraseDupsBy.loop]
+  | cons entry rest ih =>
+    rw [aoDedupFastGo, List.eraseDupsBy.loop, hseen entry.key]
+    have hbeq : acc.any (fun rhs => entry == rhs) = acc.any (fun e => e.key == entry.key) := by
+      apply List.any_congr rfl
+      intro e
+      change (entry.key == e.key) = (e.key == entry.key)
+      exact Bool.eq_iff_iff.mpr ⟨fun h => eq_of_beq h |>.symm |> beq_of_eq, fun h => eq_of_beq h |>.symm |> beq_of_eq⟩
+    rw [hbeq]
+    cases hdup : acc.any (fun e => e.key == entry.key)
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      apply ih
+      intro k
+      simp [Std.HashSet.contains_insert, hseen k]
+    · simp only [↓reduceIte]
+      exact ih acc seen hseen
+
+private def aoExtraPackageIndicesFast (libraries : List (Option AOBytes))
+    (appPackage : AOBytes) : List Nat :=
+  let deduplicated := aoDedupFastGo (aoPackagesWithPositions libraries) {} []
+  let withoutApp := deduplicated.filter fun entry => entry.key != appPackage
+  (aoSortedPackageEntries withoutApp).map AOIndexedPackage.index
+
+@[csimp] private theorem aoExtraPackageIndices_eq_fast :
+    @aoExtraPackageIndices = @aoExtraPackageIndicesFast := by
+  funext libraries appPackage
+  simp only [aoExtraPackageIndices, aoExtraPackageIndicesFast]
+  have hdedup : aoDedupFastGo (aoPackagesWithPositions libraries) {} [] =
+      (aoPackagesWithPositions libraries).eraseDups := by
+    have h := aoDedupFastGo_eq (aoPackagesWithPositions libraries) [] {} (by simp)
+    simpa [List.eraseDups, List.eraseDupsBy] using h
+  rw [hdedup]
+
 def aoPlan (libraries : List (Option AOBytes)) (appPackage : AOBytes) (hasAppResources : Bool) : AOPlan :=
   let count := libraries.length
   ⟨aoResourceInputOrder count hasAppResources,
@@ -365,29 +412,29 @@ theorem avNormalizeComponents_appending_zero_is_noop (components : List Int) :
 theorem avPlatform_match_normalizes_trailing_zero :
     avPlatformVersionMatches (avBytes "35") (avBytes "35.0") = true ∧
     avPlatformVersionMatches (avBytes "35.0") (avBytes "35") = true := by
-  native_decide
+  decide +kernel
 
 theorem avPlatform_match_preserves_significant_digits :
     avPlatformVersionMatches (avBytes "35.1") (avBytes "35") = false ∧
     avPlatformVersionMatches (avBytes "35.0.1") (avBytes "35") = false := by
-  native_decide
+  decide +kernel
 
 theorem avOrdering_compares_numeric_components_not_width :
     avVersionAscending (avBytes "9.0.0") (avBytes "10.0.0") = true ∧
     avVersionAscending (avBytes "10.0.0") (avBytes "9.0.0") = false := by
-  native_decide
+  decide +kernel
 
 theorem avOrdering_missing_and_nonnumeric_use_sentinel :
     avVersionAscending (avBytes "35") (avBytes "35.0") = true ∧
     avVersionAscending (avBytes "35.x") (avBytes "35.0") = true ∧
     avVersionAscending (avBytes "35.0") (avBytes "35.x") = false := by
-  native_decide
+  decide +kernel
 
 theorem avOrdering_numeric_tie_uses_original_spelling :
     avVersionAscending (avBytes "35.0") (avBytes "35.00") = true ∧
     avVersionAscending (avBytes "35.00") (avBytes "35.0") = false ∧
     avVersionAscending (avBytes "35.0") (avBytes "35.0") = false := by
-  native_decide
+  decide +kernel
 
 theorem avBuildToolsPlan_uses_requested_when_matched
     (candidates : List BuildToolsCandidate) (c : BuildToolsCandidate)
@@ -472,16 +519,27 @@ def select (versions : List AVBytes) (requested : Option AVBytes) : Selection :=
 theorem explicit_selection_uses_first_normalized_match :
     select (["34", "35.0", "35"].map avBytes) (some (avBytes "35")) = .selected 1 ∧
     select (["34", "35", "35.0"].map avBytes) (some (avBytes "35.0")) = .selected 1 := by
-  native_decide
+  decide +kernel
 
 theorem automatic_selection_keeps_first_maximum :
     select (["9", "10.00", "10", "10.0", "10.00"].map avBytes) none = .selected 1 := by
-  native_decide
+  decide +kernel
 
 theorem missing_platform_lists_installed_in_descending_order :
     select (["9", "10.0", "10.x", "10.00", "10"].map avBytes) (some (avBytes "99")) =
       .requestedMissing [3, 1, 2, 4, 0] := by
-  native_decide
+  have h1 : List.find? (fun candidate : AVBytes × Nat => avPlatformVersionMatches candidate.1 (avBytes "99"))
+      [(avBytes "9", 0), (avBytes "10.0", 1), (avBytes "10.x", 2), (avBytes "10.00", 3), (avBytes "10", 4)] = none := by
+    decide +kernel
+  have h2 : avVersionAscending (avBytes "9") (avBytes "10.0") = true := by decide +kernel
+  have h3 : avVersionAscending (avBytes "10.00") (avBytes "10") = false := by decide +kernel
+  have h4 : avVersionAscending (avBytes "10.0") (avBytes "10.x") = false := by decide +kernel
+  have h5 : avVersionAscending (avBytes "9") (avBytes "10.x") = true := by decide +kernel
+  have h6 : avVersionAscending (avBytes "10.0") (avBytes "10.00") = true := by decide +kernel
+  have h7 : avVersionAscending (avBytes "10.0") (avBytes "10") = false := by decide +kernel
+  have h8 : avVersionAscending (avBytes "10.x") (avBytes "10") = false := by decide +kernel
+  have h9 : avVersionAscending (avBytes "9") (avBytes "10") = true := by decide +kernel
+  simp [select, h1, List.mergeSort, h2, h3, h4, h5, h6, h7, h8, h9]
 
 theorem empty_selection (requested : AVBytes) :
     select [] none = .empty ∧ select [] (some requested) = .requestedMissing [] := by

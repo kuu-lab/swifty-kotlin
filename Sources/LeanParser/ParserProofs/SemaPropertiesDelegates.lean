@@ -1,6 +1,6 @@
 import Init.Data.List.Sort
 import ParserProofs.SemaObjectsVisibility
-import Std.Data.HashSet
+import Std.Data.HashSet.Lemmas
 
 set_option warningAsError true
 
@@ -434,6 +434,45 @@ def uniqueBySymbol (candidates : List Candidate) : List Candidate :=
     else
       candidate :: selected) []).reverse
 
+private def uniqueBySymbolFastGo (candidates : List Candidate) (seen : Std.HashSet Nat)
+    (selected : List Candidate) : List Candidate :=
+  match candidates with
+  | [] => selected.reverse
+  | candidate :: rest =>
+    if seen.contains candidate.symbol then
+      uniqueBySymbolFastGo rest seen selected
+    else
+      uniqueBySymbolFastGo rest (seen.insert candidate.symbol) (candidate :: selected)
+
+private theorem uniqueBySymbolFastGo_eq (candidates selected : List Candidate)
+    (seen : Std.HashSet Nat)
+    (hseen : ∀ k, seen.contains k = selected.any (fun existing => existing.symbol == k)) :
+    uniqueBySymbolFastGo candidates seen selected =
+      (candidates.foldl (fun acc candidate =>
+        if acc.any fun existing => existing.symbol == candidate.symbol then
+          acc
+        else
+          candidate :: acc) selected).reverse := by
+  induction candidates generalizing selected seen with
+  | nil => rfl
+  | cons candidate rest ih =>
+    rw [uniqueBySymbolFastGo, List.foldl_cons, hseen candidate.symbol]
+    cases selected.any (fun existing => existing.symbol == candidate.symbol)
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      apply ih
+      intro k
+      simp [Std.HashSet.contains_insert, hseen k]
+    · simp only [↓reduceIte]
+      exact ih selected seen hseen
+
+private def uniqueBySymbolFast (candidates : List Candidate) : List Candidate :=
+  uniqueBySymbolFastGo candidates {} []
+
+@[csimp] private theorem uniqueBySymbol_eq_fast : @uniqueBySymbol = @uniqueBySymbolFast := by
+  funext candidates
+  symm
+  exact uniqueBySymbolFastGo_eq candidates [] {} (by simp)
+
 /-- Reflexive form of `precedes` for the merge sort. Duplicate symbols are
     removed before sorting, so the equal-key symbol tie is total there. -/
 def precedesOrEqual (left right : Candidate) : Bool :=
@@ -457,6 +496,24 @@ def synthesisPlan (references : List Candidate) (existingGlobals existingNominal
     else
       some ⟨candidate.symbol, !existingNominals.contains candidate.symbol⟩
 
+private def synthesisPlanFast (references : List Candidate)
+    (existingGlobals existingNominals : List Nat) : List PlanEntry :=
+  let globalSet := Std.HashSet.ofList existingGlobals
+  let nominalSet := Std.HashSet.ofList existingNominals
+  let ordered := sortByOrderingKey (uniqueBySymbol (references.filter eligible))
+  ordered.filterMap fun candidate =>
+    if globalSet.contains candidate.symbol then
+      none
+    else
+      some ⟨candidate.symbol, !nominalSet.contains candidate.symbol⟩
+
+@[csimp] private theorem synthesisPlan_eq_fast : @synthesisPlan = @synthesisPlanFast := by
+  funext references existingGlobals existingNominals
+  simp only [synthesisPlan, synthesisPlanFast]
+  congr 1
+  funext candidate
+  simp
+
 def encodePlan (entries : List PlanEntry) : List UInt64 :=
   entries.flatMap fun entry =>
     [UInt64.ofNat entry.symbol, if entry.emitNominal then 1 else 0]
@@ -469,57 +526,57 @@ private def keyOf (text : String) : List Nat :=
 
 theorem unreferenced_companion_is_not_synthesized :
     synthesisPlan [] [] [] = [] := by
-  native_decide
+  decide +kernel
 
 theorem duplicate_references_are_synthesized_once :
     synthesisPlan [candidateOf 7 (keyOf "pkg.Owner.Companion"), candidateOf 7 (keyOf "pkg.Owner.Companion")] [] [] =
       [⟨7, true⟩] := by
-  native_decide
+  decide +kernel
 
 theorem fq_name_order_controls_generation_order :
     synthesisPlan [candidateOf 9 (keyOf "z.Owner.Companion"), candidateOf 4 (keyOf "a.Owner.Companion")] [] [] =
       [⟨4, true⟩, ⟨9, true⟩] := by
-  native_decide
+  simp +decide [synthesisPlan, sortByOrderingKey, uniqueBySymbol, eligible, candidateOf, keyOf]
 
 theorem equal_fq_names_use_symbol_order_as_deterministic_tie_break :
     synthesisPlan [candidateOf 9 (keyOf "a.Owner.Companion"), candidateOf 4 (keyOf "a.Owner.Companion")] [] [] =
       [⟨4, true⟩, ⟨9, true⟩] := by
-  native_decide
+  simp +decide [synthesisPlan, sortByOrderingKey, uniqueBySymbol, eligible, candidateOf, keyOf]
 
 theorem expect_companion_is_not_synthesized :
     synthesisPlan [⟨7, true, true, true, false, .classNominal, true, keyOf "a.Owner.Companion"⟩] [] [] = [] := by
-  native_decide
+  decide +kernel
 
 theorem external_companion_is_not_synthesized :
     synthesisPlan [⟨7, true, true, false, true, .classNominal, true, keyOf "a.Owner.Companion"⟩] [] [] = [] := by
-  native_decide
+  decide +kernel
 
 theorem non_object_is_not_synthesized :
     synthesisPlan [⟨7, false, true, false, false, .classNominal, true, keyOf "a.Owner.Companion"⟩] [] [] = [] := by
-  native_decide
+  decide +kernel
 
 theorem mismatched_owner_companion_is_not_synthesized :
     synthesisPlan [⟨7, true, true, false, false, .classNominal, false, keyOf "a.Owner.Companion"⟩] [] [] = [] := by
-  native_decide
+  decide +kernel
 
 theorem package_owned_object_is_not_synthesized :
     synthesisPlan [⟨7, true, true, false, false, .ineligible, true, keyOf "a.Owner.Companion"⟩] [] [] = [] := by
-  native_decide
+  decide +kernel
 
 theorem interface_and_enum_owners_are_eligible :
     synthesisPlan
       [⟨7, true, true, false, false, .interface, true, keyOf "a.Interface.Companion"⟩,
        ⟨8, true, true, false, false, .enumClass, true, keyOf "z.Enum.Companion"⟩] [] [] =
       [⟨7, true⟩, ⟨8, true⟩] := by
-  native_decide
+  simp +decide [synthesisPlan, sortByOrderingKey, uniqueBySymbol, eligible, keyOf]
 
 theorem existing_global_suppresses_all_declarations_for_that_companion :
     synthesisPlan [candidateOf 7 (keyOf "a.Owner.Companion")] [7] [] = [] := by
-  native_decide
+  decide +kernel
 
 theorem existing_nominal_is_reused_while_global_and_initializer_are_emitted :
     synthesisPlan [candidateOf 7 (keyOf "a.Owner.Companion")] [] [7] = [⟨7, false⟩] := by
-  native_decide
+  decide +kernel
 
 theorem eligibility_gate_matches_reference_shape (candidate : Candidate)
     (h : eligible candidate = true) :

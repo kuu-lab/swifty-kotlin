@@ -377,8 +377,7 @@ extension CallTypeChecker {
     private func applyInferredArgumentTypeArgs(
         to parameterType: TypeID,
         signature: FunctionSignature,
-        receiverType: TypeID? = nil,
-        fixesReceiverBoundInputs: Bool = false,
+        contextualCallResultType: TypeID? = nil,
         inferredNonLambdaArgTypes: [Int: TypeID],
         inferredLambdaInputAnnotations: [Int: [TypeID?]] = [:],
         nonLambdaArgumentTypes: [Int: TypeID] = [:],
@@ -391,11 +390,6 @@ extension CallTypeChecker {
             return parameterType
         }
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-        let receiverInfersTypeParameters = signature.receiverType.map { declaredReceiver in
-            signature.typeParameterSymbols.contains { symbol in
-                sema.types.typeContainsTypeParam(declaredReceiver, symbol: symbol)
-            }
-        } ?? false
         var result = parameterType
         if !inferredNonLambdaArgTypes.isEmpty || !inferredLambdaInputAnnotations.isEmpty {
             var substitution = resolver.probeArgumentTypeSubstitution(
@@ -444,6 +438,42 @@ extension CallTypeChecker {
                 substitution = substitution.filter {
                     inputVariables.contains($0.key) || returnOnlySafeVariables.contains($0.key)
                 }
+                // A direct null seed supplies only a nullability lower bound.
+                // Use the contextual result to type an otherwise bottom-typed
+                // lambda input, without widening an invariant argument or an
+                // explicitly annotated lambda parameter.
+                if let contextualCallResultType,
+                   contextualCallResultType != sema.types.errorType,
+                   case let .typeParam(resultParameter) = sema.types.kind(of: signature.returnType),
+                   resultParameter.nullability == .nonNull,
+                   let variable = typeVarBySymbol[resultParameter.symbol],
+                   inputVariables.contains(variable),
+                   substitution[variable] == sema.types.nullableNothingType,
+                   inferredLambdaInputAnnotations.isEmpty,
+                   !nonLambdaArgumentTypes.isEmpty,
+                   nonLambdaArgumentTypes.contains(where: { index, type in
+                       signature.parameterTypes.indices.contains(index)
+                           && signature.parameterTypes[index] == signature.returnType
+                           && type == sema.types.nullableNothingType
+                   }),
+                   inferredNonLambdaArgTypes.allSatisfy({ index, type in
+                       guard signature.parameterTypes.indices.contains(index) else { return true }
+                       let parameter = signature.parameterTypes[index]
+                       return !sema.types.typeContainsTypeParam(parameter, symbol: resultParameter.symbol)
+                           || (parameter == signature.returnType && type == sema.types.nullableNothingType)
+                   }),
+                   sema.types.isSubtype(sema.types.nullableNothingType, contextualCallResultType)
+                {
+                    let bounds = (signature.typeParameterSymbols.firstIndex(of: resultParameter.symbol)
+                        .flatMap { index in
+                            signature.typeParameterUpperBoundsList.indices.contains(index)
+                                ? signature.typeParameterUpperBoundsList[index] : nil
+                        } ?? [])
+                        + sema.symbols.typeParameterUpperBounds(for: resultParameter.symbol)
+                    if bounds.allSatisfy({ sema.types.isSubtype(contextualCallResultType, $0) }) {
+                        substitution[variable] = contextualCallResultType
+                    }
+                }
             }
             if !substitution.isEmpty {
                 result = sema.types.substituteTypeParameters(
@@ -453,40 +483,90 @@ extension CallTypeChecker {
                 )
             }
         }
-        if fixesReceiverBoundInputs,
-           let receiverType,
-           receiverInfersTypeParameters,
-           case let .functionType(functionType) = sema.types.kind(of: result)
-        {
-            let receiverSubstitution = resolver.probeArgumentTypeSubstitution(
-                signature: signature,
-                typeVarBySymbol: typeVarBySymbol,
-                knownArgumentTypes: inferredNonLambdaArgTypes,
-                knownLambdaInputAnnotations: inferredLambdaInputAnnotations,
-                typeSystem: sema.types,
-                implicitReceiverType: receiverType
-            )
-            if !receiverSubstitution.isEmpty {
-                func substituted(_ type: TypeID) -> TypeID {
-                    sema.types.substituteTypeParameters(
-                        in: type,
-                        substitution: receiverSubstitution,
-                        typeVarBySymbol: typeVarBySymbol
-                    )
+        return result
+    }
+
+    /// Solve the receiver together with already-known arguments before any
+    /// positional receiver hints bind the lambda inputs. A covariant position
+    /// supplies a lower bound, not an equality: e.g. both Child types in
+    /// Product<ChildA, ChildB> must constrain T in Product<T, T>.
+    private func applyReceiverConstraintsToLambdaInputs(
+        _ parameterType: TypeID,
+        signature: FunctionSignature,
+        receiverType: TypeID?,
+        inferredNonLambdaArgTypes: [Int: TypeID],
+        inferredLambdaInputAnnotations: [Int: [TypeID?]],
+        resolver: OverloadResolver?,
+        sema: SemaModule
+    ) -> TypeID {
+        guard let resolver,
+              let receiverType,
+              let declaredReceiver = signature.receiverType,
+              case let .functionType(functionType) = sema.types.kind(of: parameterType)
+        else { return parameterType }
+        let lambdaInputs = functionType.contextReceivers + functionType.params
+            + (functionType.receiver.map { [$0] } ?? [])
+        let typeParameters = signature.typeParameterSymbols
+        let parameterIndices = Dictionary(uniqueKeysWithValues: typeParameters.enumerated().map { ($1, $0) })
+        var receiverSymbols = Set(typeParameters.filter {
+            sema.types.typeContainsTypeParam(declaredReceiver, symbol: $0)
+        })
+        var pending = Array(receiverSymbols)
+        // A receiver can bind a lambda input indirectly through a dependent
+        // bound; unrelated argument-only bindings belong to the later pass.
+        while let symbol = pending.popLast(), let index = parameterIndices[symbol] {
+            let bounds = (signature.typeParameterUpperBoundsList.indices.contains(index)
+                ? signature.typeParameterUpperBoundsList[index] : [])
+                + sema.symbols.typeParameterUpperBounds(for: symbol)
+            for related in typeParameters where bounds.contains(where: {
+                sema.types.typeContainsTypeParam($0, symbol: related)
+            }) {
+                if receiverSymbols.insert(related).inserted {
+                    pending.append(related)
                 }
-                result = sema.types.make(.functionType(FunctionType(
-                    contextReceivers: functionType.contextReceivers,
-                    receiver: functionType.receiver.map(substituted),
-                    params: functionType.params.map(substituted),
-                    returnType: functionType.returnType,
-                    isSuspend: functionType.isSuspend,
-                    isCallableReference: functionType.isCallableReference,
-                    nullability: functionType.nullability,
-                    throws: functionType.throws
-                )))
             }
         }
-        return result
+
+        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(typeParameters)
+        let inputVariables = Set(receiverSymbols.compactMap { symbol -> TypeVarID? in
+            guard lambdaInputs.contains(where: { sema.types.typeContainsTypeParam($0, symbol: symbol) }) else {
+                return nil
+            }
+            return typeVarBySymbol[symbol]
+        })
+        guard !inputVariables.isEmpty else { return parameterType }
+        let substitution = resolver.probeArgumentTypeSubstitution(
+            signature: signature,
+            typeVarBySymbol: typeVarBySymbol,
+            knownArgumentTypes: inferredNonLambdaArgTypes,
+            knownLambdaInputAnnotations: inferredLambdaInputAnnotations,
+            typeSystem: sema.types,
+            implicitReceiverType: receiverType
+        ).filter { inputVariables.contains($0.key) }
+        guard !substitution.isEmpty else { return parameterType }
+        func substituted(_ type: TypeID) -> TypeID {
+            sema.types.substituteTypeParameters(
+                in: type, substitution: substitution, typeVarBySymbol: typeVarBySymbol
+            )
+        }
+        // If an inferred variable occurs on both sides of the function type,
+        // it must have the same binding on each side. Leave return-only
+        // variables (e.g. R in (T) -> R) open for the lambda body to infer.
+        let returnType = sema.types.substituteTypeParameters(
+            in: functionType.returnType,
+            substitution: substitution,
+            typeVarBySymbol: typeVarBySymbol
+        )
+        return sema.types.make(.functionType(FunctionType(
+            contextReceivers: functionType.contextReceivers.map(substituted),
+            receiver: functionType.receiver.map(substituted),
+            params: functionType.params.map(substituted),
+            returnType: returnType,
+            isSuspend: functionType.isSuspend,
+            isCallableReference: functionType.isCallableReference,
+            nullability: functionType.nullability,
+            throws: functionType.throws
+        )))
     }
 
     private func contextualCallableParameterType(
@@ -496,6 +576,7 @@ extension CallTypeChecker {
         explicitTypeArgs: [TypeID],
         receiverType: TypeID?,
         fixesReceiverBoundInputs: Bool = false,
+        contextualCallResultType: TypeID? = nil,
         inferredNonLambdaArgTypes: [Int: TypeID] = [:],
         inferredLambdaInputAnnotations: [Int: [TypeID?]] = [:],
         nonLambdaArgumentTypes: [Int: TypeID] = [:],
@@ -509,8 +590,36 @@ extension CallTypeChecker {
             explicitTypeArgs: explicitTypeArgs,
             sema: sema
         )
+        // The dispatch receiver fixes its class arguments; unlike an
+        // extension's own inferred variables, they cannot widen to fit a
+        // sibling value argument.
+        let classSubstituted = if fixesReceiverBoundInputs, signature.classTypeParameterCount > 0 {
+            applyReceiverClassTypeArgs(
+                to: explicitSubstituted,
+                signature: signature,
+                candidate: candidate,
+                receiverType: receiverType,
+                classTypeParametersOnly: true,
+                sema: sema
+            )
+        } else {
+            explicitSubstituted
+        }
+        let constraintSubstituted = if fixesReceiverBoundInputs {
+            applyReceiverConstraintsToLambdaInputs(
+                classSubstituted,
+                signature: signature,
+                receiverType: receiverType,
+                inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
+                inferredLambdaInputAnnotations: inferredLambdaInputAnnotations,
+                resolver: resolver,
+                sema: sema
+            )
+        } else {
+            classSubstituted
+        }
         let receiverSubstituted = applyReceiverClassTypeArgs(
-            to: explicitSubstituted,
+            to: constraintSubstituted,
             signature: signature,
             candidate: candidate,
             receiverType: receiverType,
@@ -525,8 +634,7 @@ extension CallTypeChecker {
         return applyInferredArgumentTypeArgs(
             to: functionReceiverSubstituted,
             signature: signature,
-            receiverType: receiverType,
-            fixesReceiverBoundInputs: fixesReceiverBoundInputs,
+            contextualCallResultType: contextualCallResultType,
             inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
             inferredLambdaInputAnnotations: inferredLambdaInputAnnotations,
             nonLambdaArgumentTypes: nonLambdaArgumentTypes,
@@ -741,6 +849,7 @@ extension CallTypeChecker {
         candidates: [SymbolID],
         explicitTypeArgs: [TypeID] = [],
         receiverType: TypeID? = nil,
+        contextualCallResultType: TypeID? = nil,
         inferredNonLambdaArgTypes: [Int: TypeID] = [:],
         resolver: OverloadResolver? = nil,
         sema: SemaModule,
@@ -806,6 +915,7 @@ extension CallTypeChecker {
                 fixesReceiverBoundInputs: fixesReceiverBoundLambdaInputs(
                     at: index, args: args, explicitTypeArgs: explicitTypeArgs, ctx: ctx
                 ),
+                contextualCallResultType: contextualCallResultType,
                 inferredNonLambdaArgTypes: inferenceInputs.argumentTypes,
                 inferredLambdaInputAnnotations: inferenceInputs.lambdaInputAnnotations,
                 nonLambdaArgumentTypes: inferenceInputs.nonLambdaArgumentTypes,

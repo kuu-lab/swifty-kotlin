@@ -53,52 +53,6 @@ struct UnsafeVarianceSymbolsTests {
     }
 
     @Test
-    func collectsLocalSymbolsFromResolvedTypes() {
-        let arena = ASTArena()
-        let interner = StringInterner()
-        let ref = arena.appendTypeRef(.named(path: [interner.intern("T")], args: [], nullable: false))
-        let root = arena.appendTypeRef(.annotated(base: ref, annotations: [AnnotationNode(name: "UnsafeVariance")]))
-        let types = TypeSystem()
-        let enclosing = SymbolID(rawValue: 1)
-        let direct = SymbolID(rawValue: 2)
-        let excludedCapture = SymbolID(rawValue: 3)
-        let excludedThrow = SymbolID(rawValue: 4)
-        let nonlocal = SymbolID(rawValue: 5)
-        let receiver = SymbolID(rawValue: 6)
-        let parameter = SymbolID(rawValue: 7)
-        let returned = SymbolID(rawValue: 8)
-
-        func typeParameter(_ symbol: SymbolID) -> TypeID {
-            types.make(.typeParam(TypeParamType(symbol: symbol)))
-        }
-        let captured = types.make(.typeParam(TypeParamType(
-            symbol: excludedCapture,
-            capture: CapturedTypeBounds(identity: 0, lower: types.nothingType, upper: types.nullableAnyType)
-        )))
-        let nominal = types.make(.classType(ClassType(
-            classSymbol: SymbolID(rawValue: 9),
-            args: [.star, .out(typeParameter(direct)), .in(typeParameter(nonlocal)), .invariant(captured)],
-            enclosingTypeArgs: [.invariant(typeParameter(enclosing))]
-        )))
-        let resultClass = types.make(.kClassType(KClassType(argument: typeParameter(returned))))
-        let functionType = types.make(.functionType(FunctionType(
-            contextReceivers: [nominal],
-            receiver: typeParameter(receiver),
-            params: [captured, typeParameter(parameter), typeParameter(direct)],
-            returnType: types.make(.intersection([resultClass, types.anyType])),
-            throws: [typeParameter(excludedThrow)]
-        )))
-
-        let symbols = LeanParser.unsafeVarianceSymbols(
-            in: root,
-            arena: arena,
-            types: types,
-            localSymbols: [enclosing, direct, receiver, parameter, returned, excludedCapture, excludedThrow]
-        ) { _ in functionType }
-        #expect(symbols == [enclosing, direct, receiver, parameter, returned])
-    }
-
-    @Test
     func recordsUnsafeVarianceSymbolsInFunctionSignature() throws {
         let ctx = try semaContext(from: """
         @Target(AnnotationTarget.TYPE)

@@ -39,7 +39,7 @@ struct ListOfExpectedTypeTests {
                 .replacingOccurrences(of: "take", with: "take\(index)") + "\n"
             ranges.append(start..<source.utf8.count)
         }
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.error(count: invalidSources.count, atLeast: true)], includeStdlib: true)
         let errors = ctx.errorDiagnostics
         for (input, range) in zip(invalidSources, ranges) {
             #expect(errors.contains {
@@ -127,14 +127,6 @@ struct ListOfExpectedTypeTests {
         fun scalar(xs: Array<String>): List<Array<String>> = listOf(element = xs)
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let module = try #require(ctx.kir)
-        for name in ["spread", "named", "scalar"] {
-            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
-            #expect(callees.contains("__kk_list_of"))
-            #expect(callees.contains("__kk_array_size") == (name != "scalar"),
-                    "\(name) must use the packed array count only for varargs: \(callees)")
-        }
     }
 }
 

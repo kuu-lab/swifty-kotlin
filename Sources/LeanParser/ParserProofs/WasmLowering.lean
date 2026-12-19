@@ -588,18 +588,19 @@ private def wlIntervals (input : WLInput) (defs : WLSpanMap) (uses : WLSpanMap) 
 
 private def wlStartsAt (bodyCount : Nat) (intervals : List WLInterval) : Array (List WLInterval) :=
   let empty := Array.replicate (bodyCount + 1) []
-  intervals.foldl (fun rows interval => rows.modify interval.start fun row => row ++ [interval]) empty
+  let reversed := intervals.foldl (fun rows interval => rows.modify interval.start (interval :: ·)) empty
+  reversed.map List.reverse
 
 private structure WLAllocState where
   assignments : List (Nat × Nat)
-  expireAt : Array (List Nat)
+  expireAt : Array (Array Nat)
   free : List Nat
   nextLocal : Nat
 
 private def wlAllocateReuse (bodyCount paramCount : Nat) (startsAt : Array (List WLInterval)) : WLAllocState := Id.run do
   let mut state : WLAllocState := {
     assignments := []
-    expireAt := Array.replicate (bodyCount + 1) []
+    expireAt := Array.replicate (bodyCount + 1) #[]
     free := []
     nextLocal := paramCount
   }
@@ -612,7 +613,7 @@ private def wlAllocateReuse (bodyCount paramCount : Nat) (startsAt : Array (List
         assignments := (interval.id, slot) :: state.assignments
         free := free
         nextLocal := nextLocal
-        expireAt := state.expireAt.modify interval.finish fun row => row ++ [slot]
+        expireAt := state.expireAt.modify interval.finish (·.push slot)
       }
     for expired in state.expireAt[pos]! do
       state := { state with free := expired :: state.free }
@@ -621,7 +622,7 @@ private def wlAllocateReuse (bodyCount paramCount : Nat) (startsAt : Array (List
 private def wlAllocateUnique (bodyCount paramCount : Nat) (startsAt : Array (List WLInterval)) : WLAllocState := Id.run do
   let mut state : WLAllocState := {
     assignments := []
-    expireAt := Array.replicate (bodyCount + 1) []
+    expireAt := Array.replicate (bodyCount + 1) #[]
     free := []
     nextLocal := paramCount
   }
@@ -666,7 +667,9 @@ private def wlLinearInput (reuse : Bool) : WLInput := {
 
 theorem wlStraight_line_disjoint_values_reuse_slots_but_reserve_parameters :
     wlPlan (wlLinearInput true) = ⟨[(10, 2), (11, 2), (12, 2)], 3, 11⟩ := by
-  native_decide
+  simp [wlPlan, wlLinearInput, wlScanDefs, wlScanUses, wlRecordSpan, wlIntervals,
+    wlExtendInterval, wlBoundaryInRange, Std.HashMap.getD_insert, Std.HashMap.getElem_insert]
+  decide +kernel
 
 theorem wlOverlapping_loop_carried_values_do_not_share_slots :
     let input : WLInput := {
@@ -680,11 +683,15 @@ theorem wlOverlapping_loop_carried_values_do_not_share_slots :
     }
     let result := wlPlan input
     (wlLookup 10 result.assignments, wlLookup 11 result.assignments, result.scratchLocal) = (1, 2, 3) := by
-  native_decide
+  simp [wlPlan, wlScanDefs, wlScanUses, wlRecordSpan, wlIntervals,
+    wlExtendInterval, wlBoundaryInRange, Std.HashMap.getD_insert, Std.HashMap.getElem_insert]
+  decide +kernel
 
 theorem wlDisabled_reuse_gives_every_expression_a_unique_slot :
     wlPlan (wlLinearInput false) = ⟨[(10, 2), (11, 3), (12, 4)], 5, 13⟩ := by
-  native_decide
+  simp [wlPlan, wlLinearInput, wlScanDefs, wlScanUses, wlRecordSpan, wlIntervals,
+    wlExtendInterval, wlBoundaryInRange, Std.HashMap.getD_insert, Std.HashMap.getElem_insert]
+  decide +kernel
 
 end ParserProofs.WasmLocalSlots
 

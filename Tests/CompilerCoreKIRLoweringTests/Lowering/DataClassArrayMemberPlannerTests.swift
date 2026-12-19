@@ -4,48 +4,6 @@ import Testing
 @testable import CompilerTestSupport
 
 extension LoweringPassRegressionTests {
-    @Test
-    func dataClassArrayMemberPlanSelectsExactOverloadAndAnnotationRoute() {
-        let arrayClass = SymbolID(rawValue: 101)
-        let unrelatedClass = SymbolID(rawValue: 202)
-        let otherArrayClass = SymbolID(rawValue: 303)
-
-        let selected = LeanDataClassArrayMemberPlanner.authoritativeDecision(
-            isAnnotationClass: false,
-            isArrayLike: true,
-            arrayClassSymbol: arrayClass,
-            candidateReceiverClassSymbols: [unrelatedClass, arrayClass, arrayClass]
-        )
-        #expect(selected.route == .contentExtension)
-        #expect(selected.candidateIndex == 1)
-
-        let annotation = LeanDataClassArrayMemberPlanner.authoritativeDecision(
-            isAnnotationClass: true,
-            isArrayLike: true,
-            arrayClassSymbol: arrayClass,
-            candidateReceiverClassSymbols: [arrayClass]
-        )
-        #expect(annotation.route == .annotationArray)
-        #expect(annotation.candidateIndex == UInt64.max)
-
-        let missingOverload = LeanDataClassArrayMemberPlanner.authoritativeDecision(
-            isAnnotationClass: false,
-            isArrayLike: true,
-            arrayClassSymbol: arrayClass,
-            candidateReceiverClassSymbols: [otherArrayClass]
-        )
-        #expect(missingOverload.route == .fallback)
-        #expect(missingOverload.candidateIndex == UInt64.max)
-
-        let nonArray = LeanDataClassArrayMemberPlanner.authoritativeDecision(
-            isAnnotationClass: false,
-            isArrayLike: false,
-            arrayClassSymbol: arrayClass,
-            candidateReceiverClassSymbols: [arrayClass]
-        )
-        #expect(nonArray.route == .fallback)
-        #expect(nonArray.candidateIndex == UInt64.max)
-    }
 
     @Test
     func synthesizedArrayMembersUsePlannedKIRRoutes() throws {

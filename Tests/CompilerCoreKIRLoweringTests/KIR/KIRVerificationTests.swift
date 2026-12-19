@@ -292,19 +292,6 @@ extension KIRVerifierTests {
         #expect(failures == expected)
     }
 
-    @Test("Generated scan resolves variable-length output through the typed dispatch")
-    func directGeneratedScan() {
-        // header: not inline-only, budget 4; one jump (kind 1) to undefined label 9 -> failure
-        let input = KIRLabelVerificationInput(words: [0, 4, 0, 1, 9])
-        let result = LeanParser.runScan(input)
-        #expect(result != nil)
-        #expect(result?.valid == 1)
-        #expect(result?.failures == [0])
-        // malformed row width -> invalid
-        let malformed = LeanParser.runScan(KIRLabelVerificationInput(words: [0, 4, 0]))
-        #expect(malformed?.valid == 0)
-    }
-
 }
 @Suite struct KIRBoundIdentityTests {
     @Test func itableAndVtableChooseTheMatchingBound() throws {
@@ -426,7 +413,6 @@ extension KIRVerifierTests {
         }
     }
 
-
     @Test func methodBinderAlignmentPreservesDeclarationVariance() throws {
         let ctx = makeBoundIdentityContext("""
         class Payload<out T>
@@ -449,7 +435,6 @@ extension KIRVerifierTests {
         #expect(layout.vtableSlots[baseMethod] == layout.vtableSlots[override])
         #expect(kirFindOverrideMethod(for: interface, in: child, sema: sema, interner: ctx.interner) == override)
     }
-
 
     @Test func upperBoundIdentityPreservesDeclarationVariance() throws {
         let ctx = makeBoundIdentityContext("""

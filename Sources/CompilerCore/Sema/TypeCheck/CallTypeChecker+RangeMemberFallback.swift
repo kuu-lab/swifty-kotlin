@@ -77,11 +77,12 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: resultType)
             return resultType
         }
-        if sema.bindings.isFloatingPointRangeExpr(receiverID),
+        if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: receiverID),
            let floatingPointResult = tryRangeMembershipFallback(
             calleeName: calleeName,
             knownNames: knownNames,
             args: args,
+            containsParameterType: elementType,
             safeCall: safeCall,
             ctx: ctx,
             locals: &locals
@@ -313,14 +314,21 @@ extension CallTypeChecker {
         calleeName: InternedString,
         knownNames: KnownCompilerNames,
         args: [CallArgument],
+        containsParameterType: TypeID? = nil,
         safeCall: Bool,
         ctx: TypeInferenceContext,
         locals: inout LocalBindings
     ) -> TypeID? {
         switch calleeName {
         case knownNames.contains:
-            guard args.count == 1 else { return nil }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
+            guard let argument = args.first, args.count == 1 else { return nil }
+            let argumentType = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
+            if let containsParameterType {
+                guard !argument.isSpread,
+                      argument.label == nil || argument.label == knownNames.value,
+                      ctx.sema.types.isSubtype(argumentType, containsParameterType)
+                else { return nil }
+            }
         case knownNames.isEmpty:
             guard args.isEmpty else { return nil }
         default:
@@ -763,6 +771,25 @@ extension CallTypeChecker {
             isULongRange: rangeKind.isULongRangeLike
         )
 
+        // Use the same declared parameter slots for expected types and call
+        // binding, including reordered named arguments and omitted defaults.
+        var parameterMapping: [Int: Int] = [:]
+        var nextPositionalParameter = 0
+        for (index, arg) in args.enumerated() {
+            if let label = arg.label,
+               let namedIndex = signature.valueParameterSymbols.firstIndex(where: {
+                   sema.symbols.symbol($0)?.name == label
+               })
+            {
+                parameterMapping[index] = namedIndex
+                // Resume positional arguments after the named parameter.
+                nextPositionalParameter = namedIndex + 1
+            } else {
+                parameterMapping[index] = nextPositionalParameter
+                nextPositionalParameter += 1
+            }
+        }
+
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
         var rConcrete: TypeID?
 
@@ -815,18 +842,11 @@ extension CallTypeChecker {
                 let expectedType: TypeID?
                 if calleeName == knownNames.fold || calleeName == knownNames.foldIndexed {
                     expectedType = nil
-                } else if calleeName == knownNames.windowed {
-                    let windowedParameterIndex: Int = {
-                        guard let label = arg.label else { return index }
-                        if interner.resolve(label) == "step" { return 1 }
-                        if interner.resolve(label) == "partialWindows" { return 2 }
-                        return index
-                    }()
-                    expectedType = (windowedParameterIndex == 1 ? sema.types.intType : (windowedParameterIndex == 2 ? sema.types.booleanType : nil))
-                } else if calleeName == knownNames.chunked || calleeName == knownNames.take || calleeName == knownNames.drop {
-                    expectedType = sema.types.intType
                 } else {
-                    expectedType = nil
+                    let parameterIndex = parameterMapping[index] ?? index
+                    expectedType = parameterIndex < signature.parameterTypes.count
+                        ? signature.parameterTypes[parameterIndex]
+                        : nil
                 }
 
                 _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: expectedType)
@@ -840,28 +860,6 @@ extension CallTypeChecker {
         var substitutions: [TypeVarID: TypeID] = [:]
         for (_, typeVar) in typeVarBySymbol {
             substitutions[typeVar] = concreteR
-        }
-
-        // Named arguments (e.g. `windowed(4, partialWindows = false)`) must map
-        // to their declared parameter, not to their source position; otherwise
-        // the omitted defaults (`step`) are mis-detected and the value lands in
-        // the wrong parameter.
-        var parameterMapping: [Int: Int] = [:]
-        var nextPositionalParameter = 0
-        for (index, arg) in args.enumerated() {
-            if let label = arg.label,
-               let namedIndex = signature.valueParameterSymbols.firstIndex(where: {
-                   sema.symbols.symbol($0)?.name == label
-               })
-            {
-                parameterMapping[index] = namedIndex
-                // A positional argument following a named one continues from
-                // the parameter after it (`windowed(4, step = 2, true)`).
-                nextPositionalParameter = namedIndex + 1
-            } else {
-                parameterMapping[index] = nextPositionalParameter
-                nextPositionalParameter += 1
-            }
         }
 
         let resolved = ResolvedCall(

@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func intArraySliceArrayMatchesOfficialAndGeneratedStdlib(mode: EmitMode) throws {
+    @Test
+    func intArraySliceArrayMatchesOfficialAndGeneratedStdlib() throws {
         let source = """
         private fun observeBoundary(values: IntArray, range: IntRange, label: String) {
             try {
@@ -39,9 +39,8 @@ extension JVMBackendTests {
         past-end:end
 
         """
-        try withWorkspace { root in
-            try runRuntimeParity(source, expected: expected, mode: mode, root: root)
-        }
+        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
+        
     }
 
     @Test

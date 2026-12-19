@@ -314,6 +314,23 @@ extension CallLowerer {
         )
     }
 
+    private func usesLegacyRangeStepBridge(
+        chosenCallee: SymbolID?,
+        sema: SemaModule,
+        knownNames: KnownCompilerNames
+    ) -> Bool {
+        guard let chosenCallee,
+              sema.symbols.isSourceBackedSymbol(chosenCallee),
+              !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+        else { return true }
+
+        guard sema.symbols.symbol(chosenCallee)?.fqName == knownNames.kotlinRangesPackageFQName + [knownNames.step],
+              let signature = sema.symbols.functionSignature(for: chosenCallee),
+              signature.parameterTypes.count == 1
+        else { return false }
+        return signature.parameterTypes[0] == sema.types.intType || signature.parameterTypes[0] == sema.types.longType
+    }
+
     func loweredMemberCalleeName(
         chosenCallee: SymbolID?,
         fallback: InternedString,
@@ -363,15 +380,24 @@ extension CallLowerer {
         if let rangeDispatchKey,
            fallbackName == "step",
            callArgumentCount <= 1,
+           callArgumentCount == 0 || usesLegacyRangeStepBridge(chosenCallee: chosenCallee, sema: sema, knownNames: knownNames),
            let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey)
         {
             return interner.intern(runtimeLinkName)
         }
 
+        let hasSelectedSourceRangeExtremum: Bool
+        if let chosenCallee, fallbackName == "firstOrNull" || fallbackName == "lastOrNull" {
+            hasSelectedSourceRangeExtremum = sema.symbols.isSourceBackedSymbol(chosenCallee)
+                && !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+        } else {
+            hasSelectedSourceRangeExtremum = false
+        }
         if let rangeDispatchKey,
            !hasHOFLambdaArg,
-           let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey),
-           ["random", "firstOrNull", "lastOrNull", "randomOrNull"].contains(fallbackName)
+           !hasSelectedSourceRangeExtremum,
+           ["random", "firstOrNull", "lastOrNull", "randomOrNull"].contains(fallbackName),
+           let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey)
         {
             return interner.intern(runtimeLinkName)
         }
@@ -490,6 +516,15 @@ extension CallLowerer {
                    )
                 {
                     return collectionSize
+                }
+                if fallbackName == "firstNotNullOfOrNull",
+                   sema.symbols.isSourceBackedSymbol(chosenCallee),
+                   !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+                   let declaredReceiver = sema.symbols.functionSignature(for: chosenCallee)?.receiverType,
+                   isGenericKotlinArrayType(
+                       sema.types.makeNonNullable(declaredReceiver), sema: sema, interner: interner
+                   ) {
+                    return interner.intern(externalLinkName)
                 }
                 if let collectionProperty = unresolvedCollectionMemberCallee(
                     memberName: fallback,

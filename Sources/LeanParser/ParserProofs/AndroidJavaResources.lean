@@ -105,12 +105,12 @@ theorem nested_metadata_location_iff (upper second third : List UInt8) (rest : L
   simp [allowedLocation]
 
 example : components (bytes "資料//é/🙂/") = [bytes "資料", bytes "é", bytes "🙂"] := by
-  native_decide
+  decide +kernel
 
 example : isPackaged (bytes "資料/文..字/🙂.json") (bytes "資料/文..字/🙂.JSON") = true := by
-  native_decide
+  decide +kernel
 
 example : isPackaged (bytes "資料/../🙂.json") (bytes "資料/../🙂.JSON") = false := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.AndroidJavaResources

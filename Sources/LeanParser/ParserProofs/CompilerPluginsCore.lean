@@ -351,6 +351,92 @@ def collect (text : CaptureText) (baseOffset : Nat) (expr : CaptureExpr) : List 
           []
       collect text baseOffset receiver ++ memberCaptures
 
+private def collectInto (text : CaptureText) (baseOffset : Nat) (expr : CaptureExpr)
+    (suffix : List Capture) : List Capture :=
+  if !expr.core.hasRange then
+    suffix
+  else if !validStartColumn text baseOffset expr.core.start then
+    suffix
+  else
+    match expr with
+    | .other _ => suffix
+    | .binary core op lhs rhs =>
+      let startColumn := core.start - baseOffset
+      let operatorColumn := (binaryOperatorColumn text baseOffset lhs.rangeFinish? rhs.rangeStart?).getD startColumn
+      if op == .logicalAnd || op == .logicalOr then
+        { exprID := core.exprID, columnOffset := operatorColumn } :: suffix
+      else
+        collectInto text baseOffset lhs
+          ({ exprID := core.exprID, columnOffset := operatorColumn } ::
+            collectInto text baseOffset rhs suffix)
+    | .unary core operand =>
+      { exprID := core.exprID, columnOffset := core.start - baseOffset } ::
+        collectInto text baseOffset operand suffix
+    | .nameRef core =>
+      { exprID := core.exprID, columnOffset := core.start - baseOffset } :: suffix
+    | .call core =>
+      { exprID := core.exprID, columnOffset := core.start - baseOffset } :: suffix
+    | .memberCall core receiver =>
+      let column := memberCaptureColumn text baseOffset core.start receiver.rangeFinish?
+      let nextSuffix :=
+        if column < characterCount text then
+          { exprID := core.exprID, columnOffset := column } :: suffix
+        else
+          suffix
+      collectInto text baseOffset receiver nextSuffix
+
+private def collectFast (text : CaptureText) (baseOffset : Nat) (expr : CaptureExpr) :
+    List Capture :=
+  collectInto text baseOffset expr []
+
+private theorem collectInto_eq (text : CaptureText) (baseOffset : Nat) (expr : CaptureExpr)
+    (suffix : List Capture) :
+    collectInto text baseOffset expr suffix = collect text baseOffset expr ++ suffix := by
+  induction expr generalizing suffix with
+  | other core =>
+    simp [collectInto, collect]
+  | binary core op lhs rhs ihl ihr =>
+    simp only [collectInto, collect, CaptureExpr.core]
+    by_cases hrange : core.hasRange = true
+    · simp only [hrange, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      by_cases hvalid : validStartColumn text baseOffset core.start = true
+      · simp only [hvalid, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        by_cases hop : (op == .logicalAnd || op == .logicalOr) = true
+        · simp [hop]
+        · simp only [hop, Bool.false_eq_true, ↓reduceIte, ihl, ihr, List.append_assoc, List.cons_append, List.nil_append]
+      · simp [hvalid]
+    · simp [hrange]
+  | unary core operand ih =>
+    simp only [collectInto, collect, CaptureExpr.core]
+    by_cases hrange : core.hasRange = true
+    · by_cases hvalid : validStartColumn text baseOffset core.start = true
+      · simp [hrange, hvalid, ih]
+      · simp [hrange, hvalid]
+    · simp [hrange]
+  | nameRef core =>
+    simp only [collectInto, collect, CaptureExpr.core]
+    by_cases hrange : core.hasRange = true
+    · by_cases hvalid : validStartColumn text baseOffset core.start = true <;> simp [hrange, hvalid]
+    · simp [hrange]
+  | call core =>
+    simp only [collectInto, collect, CaptureExpr.core]
+    by_cases hrange : core.hasRange = true
+    · by_cases hvalid : validStartColumn text baseOffset core.start = true <;> simp [hrange, hvalid]
+    · simp [hrange]
+  | memberCall core receiver ih =>
+    simp only [collectInto, collect, CaptureExpr.core]
+    by_cases hrange : core.hasRange = true
+    · by_cases hvalid : validStartColumn text baseOffset core.start = true
+      · simp only [hrange, hvalid, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ih]
+        split <;> simp
+      · simp [hrange, hvalid]
+    · simp [hrange]
+
+@[csimp] private theorem collect_eq_fast : @collect = @collectFast := by
+  funext text baseOffset expr
+  symm
+  simpa [collectFast] using collectInto_eq text baseOffset expr []
+
 theorem short_circuit_and_captures_only_overall_result
     (text : CaptureText) (baseOffset : Nat) (core : CaptureCore) (lhs rhs : CaptureExpr)
     (valid : validStartColumn text baseOffset core.start = true)

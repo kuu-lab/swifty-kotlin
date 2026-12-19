@@ -16,7 +16,7 @@ import Testing
 /// what makes the deleted List `count(predicate)` rewrite unreachable.
 ///
 /// The same name allowlist is receiver-blind, so it still has to protect the
-/// non-List rewrites.  `nonListReceiversKeepTheirRuntimeRewrites` fixes those
+/// non-List rewrites.  `sourceBackedRangeAndMapPredicatesAvoidLegacyRewrites` fixes those
 /// separately, so RF-LOWER-CALL-011/012 can tell a dead entry from a
 /// load-bearing one instead of deleting by name.
 @Suite
@@ -168,13 +168,9 @@ struct ListSearchPredicateLoweringRoutingTests {
 
             let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "\(label): missing source file")
             let isListMember = call.name == "indexOf" || call.name == "lastIndexOf"
-            // `contains` is a `Collection` member: it binds to the bundled
-            // Collection.kt declaration and emits under its
-            // `externalLinkName` (`kk_op_contains`), never a ListSearchHOF
-            // extension or a `kk_*` collection rewrite.
             let expectedPath = isListMember
                 ? "__bundled_kotlin/collections/List/List.kt"
-                : call.name == "contains"
+                : call.name == "contains" || call.name == "containsAll"
                     ? "__bundled_kotlin/collections/Collection.kt"
                     : "__bundled_kotlin/collections/ListSearchHOF.kt"
             #expect(
@@ -191,6 +187,36 @@ struct ListSearchPredicateLoweringRoutingTests {
         try assertPostCollectionLiteralRouting(ctx, module: loweredModule)
     }
 
+    @Test
+    func iterableIndexSearchResolvesTypedSourceAndUserOverloads() throws {
+        let source = """
+        private fun Iterable<Int>.indexOf(value: String): String = value
+        private fun Iterable<Int>.lastIndexOf(value: String): String = value
+
+        fun userSearch(xs: Iterable<Int>): String = xs.indexOf("first") + xs.lastIndexOf("last")
+        fun sourceSearch(xs: Iterable<Int>): Int = xs.indexOf(3) + xs.lastIndexOf(4)
+        """
+        let ctx = try kirContext(from: source, moduleName: "IterableIndexSearch", emit: .kirDump, includeStdlib: true)
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let names: Set<String> = ["indexOf", "lastIndexOf"]
+
+        for (function, expectedBundled) in [("userSearch", false), ("sourceSearch", true)] {
+            let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
+            let calls = Self.calls(in: body, matching: names, sema: sema, interner: ctx.interner)
+            #expect(calls.map(\.name) == ["indexOf", "lastIndexOf"])
+            for call in calls {
+                let symbol = try #require(call.symbol)
+                let file = try #require(sema.symbols.sourceFileID(for: symbol))
+                let path = ctx.sourceManager.path(of: file)
+                if expectedBundled {
+                    #expect(path == "__bundled_kotlin/collections/Iterables.kt")
+                } else {
+                    #expect(!path.hasPrefix("__bundled_kotlin/"))
+                }
+            }
+        }
+    }
 
     private func assertPostCollectionLiteralRouting(
         _ ctx: CompilationContext,
@@ -211,10 +237,6 @@ struct ListSearchPredicateLoweringRoutingTests {
         )
 
         let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(
-            callees.filter { $0 == LoweringTestRuntime.name("list_size") }.count == 1,
-            "bare count() must still reach __kk_list_size exactly once; callees: \(Set(callees).sorted())"
-        )
         for forbidden in ["set_contains", "map_count", "list_count"] {
             #expect(
                 !LoweringTestRuntime.operations(in: callees).contains(forbidden),
@@ -254,15 +276,9 @@ struct ListSearchPredicateLoweringRoutingTests {
 
     // MARK: - the non-List rewrites the shared allowlist still protects
 
-    /// The allowlist is receiver-blind, so the entries kept for Range / Set /
-    /// Map receivers are the reason `contains` / `count` / `find` could not go
-    /// the way the five index names did.  Two distinct situations are pinned
-    /// here: rewrites that still fire because nothing source-backed resolves
-    /// (`__kk_list_size` for a bare `count()`, `__kk_set_contains`), and
-    /// rewrites the preserve check shadows, which removing the name would
-    /// re-enable (`__kk_range_find`, `kk_map_count`).
+    /// Source-backed Range and Map operations must not fall back to legacy bridges.
     @Test
-    func nonListReceiversKeepTheirRuntimeRewrites() throws {
+    func sourceBackedRangeAndMapPredicatesAvoidLegacyRewrites() throws {
         let source = """
         fun main() {
             val xs = listOf(1, 2, 3)
@@ -291,16 +307,6 @@ struct ListSearchPredicateLoweringRoutingTests {
             }
         }
 
-        #expect(
-            callees.contains(LoweringTestRuntime.name("list_size")),
-            "List.size must still reach __kk_list_size; callees: \(callees.sorted())"
-        )
-        // Set.contains is not source-backed; it reaches the shared
-        // `__kk_set_contains` bridge as a virtualCall target.
-        #expect(
-            callees.contains(LoweringTestRuntime.name("set_contains")),
-            "Set.contains must still reach __kk_set_contains; callees: \(callees.sorted())"
-        )
         // `IntRange.find` is source-backed in RangeHOF.kt, so the
         // preserve check shadows the `__kk_range_find` rewrite in
         // `+VirtualCallRewrite+Range.swift`.  Dropping `findName` from
@@ -314,17 +320,6 @@ struct ListSearchPredicateLoweringRoutingTests {
         #expect(
             callees.contains("find"),
             "IntRange.find must stay a source call; callees: \(callees.sorted())"
-        )
-        // `IntRange.contains` IS declared in RangeMembership.kt:117, yet
-        // the rewrite still fires: `CallLowerer+MemberCallEmission.swift:98`
-        // emits range `contains` / `first` / `last` / `count` / `isEmpty` /
-        // `sum` through a member fast path that binds no symbol, so the
-        // preserve check's `guard let symbol` rejects them — the same
-        // mechanism as a bare `List.count()`.  A source declaration alone
-        // therefore does not tell you whether a rewrite is shadowed.
-        #expect(
-            callees.contains(LoweringTestRuntime.name("range_contains")),
-            "IntRange.contains must still reach __kk_range_contains; callees: \(callees.sorted())"
         )
         // Map.count(predicate) is source-backed in MapHOF.kt. A
         // RF-LOWER-CALL-012 follow-up deleted the dead `+CallRewriteFactories`

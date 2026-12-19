@@ -652,7 +652,7 @@ theorem current_package_wins_before_imports :
         { path := aliasInB, receiverMatches := true }
       ]
     } = .sourcePackage := by
-  native_decide
+  simp [choose, validPackages, candidatePackage, pkgA, pkgB]
 
 theorem direct_import_wins_before_receiver_parent_for_same_import :
     choose {
@@ -663,7 +663,7 @@ theorem direct_import_wins_before_receiver_parent_for_same_import :
       ]
       imports := [{ path := aliasInA, receiverMatches := true }]
     } = .directImport 0 := by
-  native_decide
+  simp [choose, validPackages, candidatePackage, selectImportWithSet, pkgA, aliasInA]
 
 theorem imports_are_inspected_in_source_order :
     choose {
@@ -677,7 +677,7 @@ theorem imports_are_inspected_in_source_order :
         { path := pkgB, receiverMatches := false }
       ]
     } = .parentImport 0 := by
-  native_decide
+  simp [choose, validPackages, candidatePackage, selectImportWithSet, pkgA, pkgB, aliasInA]
 
 theorem direct_import_in_source_order_wins :
     choose {
@@ -691,7 +691,7 @@ theorem direct_import_in_source_order_wins :
         { path := aliasInA, receiverMatches := true }
       ]
     } = .directImport 0 := by
-  native_decide
+  simp [choose, validPackages, candidatePackage, selectImportWithSet, pkgA, pkgB]
 
 theorem receiver_alias_match_selects_parent_package :
     choose {
@@ -699,7 +699,7 @@ theorem receiver_alias_match_selects_parent_package :
       candidates := [{ hasSymbol := true, package := pkgA }]
       imports := [{ path := aliasInA, receiverMatches := true }]
     } = .parentImport 0 := by
-  native_decide
+  simp [choose, validPackages, candidatePackage, selectImportWithSet, pkgA, aliasInA]
 
 theorem receiver_alias_mismatch_continues_to_later_imports :
     choose {
@@ -713,7 +713,7 @@ theorem receiver_alias_mismatch_continues_to_later_imports :
         { path := aliasInB, receiverMatches := true }
       ]
     } = .parentImport 1 := by
-  native_decide
+  simp [choose, validPackages, candidatePackage, selectImportWithSet, pkgA, pkgB, aliasInA, aliasInB]
 
 theorem receiver_alias_mismatch_alone_has_no_selection :
     choose {
@@ -721,7 +721,7 @@ theorem receiver_alias_mismatch_alone_has_no_selection :
       candidates := [{ hasSymbol := true, package := pkgA }]
       imports := [{ path := aliasInA, receiverMatches := false }]
     } = .none := by
-  native_decide
+  simp [choose, validPackages, candidatePackage, selectImportWithSet, pkgA, aliasInA]
 
 theorem unrelated_imports_have_no_selection :
     choose {
@@ -732,7 +732,7 @@ theorem unrelated_imports_have_no_selection :
         { path := [7, 8], receiverMatches := true }
       ]
     } = .none := by
-  native_decide
+  simp [choose, validPackages, candidatePackage, selectImportWithSet, pkgA]
 
 end ParserProofs.BundledStdlibPackageSelection
 
@@ -784,6 +784,111 @@ def walk [Monad m] (lookup : Lookup m) (anyType : UInt32) (useReified : Bool)
       | some projection =>
         walk lookup anyType useReified (elementType anyType projection)
           activeTypes activeParameters classifiers fuel
+
+private def walkFastGo [Monad m] (lookup : Lookup m) (anyType : UInt32) (useReified : Bool)
+    (input : UInt32) (activeTypes activeParameters : Std.HashSet UInt32)
+    (classifiers : List UInt32) (fuel : Nat) : m Plan := do
+  let type ← lookup.normalize input
+  match fuel with
+  | 0 => return .unknown
+  | fuel + 1 =>
+    if activeTypes.contains type then return .unknown
+    let activeTypes := activeTypes.insert type
+    if let some parameter ← lookup.parameter type then
+      if useReified then
+        if ← lookup.isReified parameter then
+          return .descriptors (some parameter) classifiers
+      if activeParameters.contains parameter then return .unknown
+      let bound ← lookup.firstBound parameter
+      walkFastGo lookup anyType useReified (bound.getD anyType)
+        activeTypes (activeParameters.insert parameter) classifiers fuel
+    else
+      let classifiers := type :: classifiers
+      match ← lookup.projection type with
+      | none => return .descriptors none classifiers
+      | some projection =>
+        walkFastGo lookup anyType useReified (elementType anyType projection)
+          activeTypes activeParameters classifiers fuel
+
+private def walkFast [Monad m] (lookup : Lookup m) (anyType : UInt32) (useReified : Bool)
+    (input : UInt32) (activeTypes activeParameters classifiers : List UInt32) (fuel : Nat) : m Plan :=
+  walkFastGo lookup anyType useReified input
+    (Std.HashSet.ofList activeTypes) (Std.HashSet.ofList activeParameters) classifiers fuel
+
+private theorem walkFastGo_eq {m : Type → Type} [Monad m] (lookup : Lookup m)
+    (anyType : UInt32) (useReified : Bool)
+    (input : UInt32) (activeTypes activeParameters classifiers : List UInt32)
+    (typesSet paramsSet : Std.HashSet UInt32) (fuel : Nat)
+    (htypes : ∀ k, typesSet.contains k = activeTypes.contains k)
+    (hparams : ∀ k, paramsSet.contains k = activeParameters.contains k) :
+    walkFastGo lookup anyType useReified input typesSet paramsSet classifiers fuel =
+      walk lookup anyType useReified input activeTypes activeParameters classifiers fuel := by
+  induction fuel generalizing input activeTypes activeParameters classifiers typesSet paramsSet with
+  | zero => simp [walkFastGo, walk]
+  | succ fuel ih =>
+    rw [walkFastGo, walk]
+    congr 1
+    funext type
+    simp only [htypes type]
+    by_cases ht : activeTypes.contains type = true
+    · simp [List.contains_iff_mem.mp ht]
+    · simp only [ht, Bool.false_eq_true, ↓reduceIte]
+      have htypes' : ∀ k, (typesSet.insert type).contains k = (type :: activeTypes).contains k := by
+        intro k
+        by_cases hk : k = type <;> simp [hk, Ne.symm, htypes k]
+      congr 1
+      funext mp
+      cases mp with
+      | some parameter =>
+        dsimp only
+        cases useReified with
+        | true =>
+          simp only [↓reduceIte]
+          congr 1
+          funext isReif
+          cases isReif with
+          | true => rfl
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte, hparams parameter]
+            by_cases hp : activeParameters.contains parameter = true
+            · simp [List.contains_iff_mem.mp hp]
+            · simp only [hp, Bool.false_eq_true, ↓reduceIte]
+              have hparams' : ∀ k, (paramsSet.insert parameter).contains k =
+                  (parameter :: activeParameters).contains k := by
+                intro k
+                by_cases hk : k = parameter <;> simp [hk, Ne.symm, hparams k]
+              congr 1
+              funext bound
+              exact ih (bound.getD anyType) (type :: activeTypes) (parameter :: activeParameters)
+                classifiers (typesSet.insert type) (paramsSet.insert parameter) htypes' hparams'
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte, hparams parameter]
+          by_cases hp : activeParameters.contains parameter = true
+          · simp [List.contains_iff_mem.mp hp]
+          · simp only [hp, Bool.false_eq_true, ↓reduceIte]
+            have hparams' : ∀ k, (paramsSet.insert parameter).contains k =
+                (parameter :: activeParameters).contains k := by
+              intro k
+              by_cases hk : k = parameter <;> simp [hk, Ne.symm, hparams k]
+            congr 1
+            funext bound
+            exact ih (bound.getD anyType) (type :: activeTypes) (parameter :: activeParameters)
+              classifiers (typesSet.insert type) (paramsSet.insert parameter) htypes' hparams'
+      | none =>
+        dsimp only
+        congr 1
+        funext proj
+        cases proj with
+        | none => rfl
+        | some projection =>
+          exact ih (elementType anyType projection) (type :: activeTypes) activeParameters
+            (type :: classifiers) (typesSet.insert type) paramsSet htypes' hparams
+
+@[csimp] private theorem walk_eq_fast : @walk = @walkFast := by
+  funext m _ lookup anyType useReified input activeTypes activeParameters classifiers fuel
+  symm
+  exact walkFastGo_eq lookup anyType useReified input activeTypes activeParameters classifiers
+    (Std.HashSet.ofList activeTypes) (Std.HashSet.ofList activeParameters) fuel (by simp) (by simp)
 
 def plan [Monad m] (lookup : Lookup m) (anyType : UInt32) (useReified : Bool)
     (input : UInt32) : m Plan :=
@@ -894,7 +999,7 @@ def rdNoABI : RDABIEvidence := ⟨[], [], []⟩
 theorem rdDirectObjects_precede_product_directories :
     rdRootPaths ⟨[rdPath "RuntimeArray.swift.o"], rdNoABI,
       [⟨rdPath "Runtime.build", [rdPath "Runtime.o"], rdNoABI⟩]⟩ = [rdPath "RuntimeArray.swift.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdFirst_nonempty_product_directory_is_selected :
     rdRootPaths ⟨[], rdNoABI,
@@ -902,54 +1007,54 @@ theorem rdFirst_nonempty_product_directory_is_selected :
        ⟨rdPath "Runtime-t.build", [rdPath "XCBuild/Runtime.o"], rdNoABI⟩,
        ⟨rdPath "Runtime.build", [rdPath "Later/Runtime.o"], rdNoABI⟩]⟩ =
       [rdPath "XCBuild/Runtime.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdFirst_search_root_precedes_later_roots :
     rdFirstRootPaths
       [⟨[rdPath "llbuild/Runtime.swift.o"], rdNoABI, []⟩,
        ⟨[rdPath "scratch/Runtime.swift.o"], rdNoABI, []⟩] =
       [rdPath "llbuild/Runtime.swift.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdPrimary_abi_build_precedes_secondary_and_flat_objects :
     rdABIPaths ⟨[rdPath "RuntimeABI.build/Primary.o"],
       [rdPath "RuntimeABI-t.build/Secondary.o"],
       [rdNamed "RuntimeABI.o" "RuntimeABI.o"]⟩ =
       [rdPath "RuntimeABI.build/Primary.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdSecondary_abi_build_precedes_flat_objects :
     rdABIPaths ⟨[], [rdPath "RuntimeABI-t.build/Secondary.o"],
       [rdNamed "RuntimeABI.o" "RuntimeABI.o"]⟩ =
       [rdPath "RuntimeABI-t.build/Secondary.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdFlat_abi_objects_use_exact_names_and_order :
     rdABIPaths ⟨[], [],
       [rdNamed "Other.o" "Other.o", rdNamed "RuntimeABI.swift.o" "RuntimeABI.swift.o",
        rdNamed "RuntimeABI.o" "RuntimeABI.o"]⟩ =
       [rdPath "RuntimeABI.o", rdPath "RuntimeABI.swift.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdRuntime_objects_merge_with_selected_abi_objects :
     rdRootPaths ⟨[], rdNoABI,
       [⟨rdPath "Runtime-t.build", [rdPath "Runtime-t.build/Runtime.o"],
         ⟨[rdPath "RuntimeABI.build/RuntimeABI.o"], [], []⟩⟩]⟩ =
       [rdPath "Runtime-t.build/Runtime.o", rdPath "RuntimeABI.build/RuntimeABI.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdWhole_module_fallback_uses_exact_names_and_is_gated :
     rdPlan ⟨[], true,
       [rdNamed "Modules/Runtime.o" "Modules/Runtime.o", rdNamed "CompilerCore.o" "CompilerCore.o",
        rdNamed "Runtime.swift.o" "Runtime.swift.o"], rdNoABI⟩ =
       [rdPath "Runtime.swift.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdWhole_module_fallback_is_skipped_when_standard_objects_exist :
     rdPlan ⟨[⟨[rdPath "Runtime.build/Runtime.swift.o"], rdNoABI, []⟩], true,
       [rdNamed "Runtime.o" "Runtime.o"], rdNoABI⟩ =
       [rdPath "Runtime.build/Runtime.swift.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdWhole_module_fallback_is_disabled_without_permission :
     rdPlan ⟨[], false, [rdNamed "Runtime.o" "Runtime.o"], rdNoABI⟩ = [] := by
@@ -1549,13 +1654,13 @@ theorem spDeclaredPackage_first_match_concrete :
     spDeclaredPackage
       (("\n package ignored\npackage \u00a0kotlin.test;;\t\npackage kotlin.io\n".toUTF8.toList).map
         fun byte => UInt64.ofNat byte.toNat) = utf8 "kotlin.test" := by
-  native_decide
+  decide +kernel
 
 theorem spDeclaredPackage_crlf_is_one_character_concrete :
     spDeclaredPackage
       (("header\r\npackage kotlin.test\r\n".toUTF8.toList).map
         fun byte => UInt64.ofNat byte.toNat) = [] := by
-  native_decide
+  decide +kernel
 
 theorem spFull_accepts_all (exactExcluded prefixExcluded : List SPBytes) (packages : List SPBytes) :
     spDecisions ⟨0, exactExcluded, prefixExcluded, packages⟩ =
@@ -1573,7 +1678,7 @@ theorem spPrefix_boundary_concrete :
       prefixExcluded := [utf8 "kotlin.test"],
       packages := [utf8 "kotlin.test", utf8 "kotlin.test.assertions", utf8 "kotlin.testing"]
     } = [false, false, true] := by
-  native_decide
+  decide +kernel
 
 theorem spExact_does_not_propagate_concrete :
     spDecisions {
@@ -1582,7 +1687,7 @@ theorem spExact_does_not_propagate_concrete :
       prefixExcluded := [],
       packages := [utf8 "kotlinx.atomicfu", utf8 "kotlinx.atomicfu.locks"]
     } = [false, true] := by
-  native_decide
+  decide +kernel
 
 theorem spOutput_order_is_input_order_concrete :
     spDecisions {
@@ -1591,7 +1696,7 @@ theorem spOutput_order_is_input_order_concrete :
       prefixExcluded := [utf8 "kotlin.test"],
       packages := [utf8 "kotlin.testing", utf8 "kotlin.test.assertions", utf8 "kotlin.collections"]
     } = [true, false, true] := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.StdlibPackageInclusion
 

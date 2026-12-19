@@ -56,27 +56,11 @@ struct RuntimeBuiltinCalleePlannerTests {
         )))
         #expect(loweredCallee("Regex", argumentCount: 2, argumentTypes: [fixture.types.stringType, setType], fixture: fixture) == "__kk_regex_create_with_options_flat")
 
-        let charSequenceSymbol = fixture.symbols.define(
-            kind: .class,
-            name: fixture.interner.intern("CharSequence"),
-            fqName: ["kotlin", "CharSequence"].map(fixture.interner.intern),
-            declSite: nil,
-            visibility: .public,
-            flags: []
-        )
-        fixture.types.charSequenceInterfaceSymbol = charSequenceSymbol
-        let charSequenceType = fixture.types.make(.classType(ClassType(
-            classSymbol: charSequenceSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        #expect(loweredCallee("StringBuilder", argumentCount: 0, argumentTypes: [], fixture: fixture) == "__kk_string_builder_new")
-        #expect(loweredCallee("StringBuilder", argumentCount: 1, argumentTypes: [fixture.types.stringType], fixture: fixture) == "__kk_string_builder_new_from_string_flat")
-        #expect(loweredCallee("StringBuilder", argumentCount: 1, argumentTypes: [charSequenceType], fixture: fixture) == "__kk_string_builder_new_from_char_sequence")
-        #expect(loweredCallee("StringBuilder", argumentCount: 1, argumentTypes: [setType], fixture: fixture) == "__kk_string_builder_new_capacity_checked")
-        #expect(loweredCallee("StringBuilder", argumentCount: 1, argumentTypes: [fixture.types.intType], fixture: fixture) == "__kk_string_builder_new_capacity_checked")
-        #expect(loweredCallee("StringBuilder", argumentCount: 1, argumentTypes: [], fixture: fixture) == "__kk_string_builder_new_from_string_flat")
-        #expect(loweredCallee("StringBuilder", argumentCount: 2, argumentTypes: [fixture.types.stringType, fixture.types.intType], fixture: fixture) == nil)
+        // StringBuilder is a pure-Kotlin stdlib class: its constructors go
+        // through regular object construction, never a runtime factory.
+        #expect(loweredCallee("StringBuilder", argumentCount: 0, argumentTypes: [], fixture: fixture) == nil)
+        #expect(loweredCallee("StringBuilder", argumentCount: 1, argumentTypes: [fixture.types.stringType], fixture: fixture) == nil)
+        #expect(loweredCallee("StringBuilder", argumentCount: 1, argumentTypes: [fixture.types.intType], fixture: fixture) == nil)
     }
 
     @Test
@@ -105,13 +89,7 @@ struct RuntimeBuiltinCalleePlannerTests {
             functions.first { context.interner.resolve($0.name) == "Regex" && $0.params.count == 1 }
         )
         let callees = extractCallees(from: mainFunction.body, interner: context.interner)
-        #expect(callees.contains("kk_array_new"))
-        #expect(callees.contains("__kk_regex_create_flat"))
-        #expect(callees.contains("__kk_regex_create_with_option_flat"))
-        #expect(callees.contains("__kk_regex_create_with_options_flat"))
-        #expect(callees.contains("__kk_string_builder_new_from_string_flat"))
-        #expect(callees.contains("__kk_string_builder_new_from_char_sequence"))
-        #expect(callees.contains("__kk_string_builder_new_capacity_checked"))
+        #expect(!callees.contains { $0.hasPrefix("__kk_string_builder_") })
 
         let callsResolvedRegex = mainFunction.body.contains { instruction in
             guard case let .call(symbol, callee, arguments, _, _, _, _, _) = instruction,

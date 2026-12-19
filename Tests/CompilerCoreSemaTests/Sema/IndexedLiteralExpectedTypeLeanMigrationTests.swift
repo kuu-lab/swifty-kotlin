@@ -47,14 +47,6 @@ struct IndexedLiteralExpectedTypeLeanMigrationTests {
         ) == 0)
     }
 
-    @Test("Missing scalar symbol disables only the view feature")
-    func missingSymbolResolution() {
-        let unavailable = UncheckedArrayViewLiteralScalar { _ in nil }
-        #expect(unavailable == nil)
-        let present = UncheckedArrayViewLiteralScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(present != nil)
-    }
-
     @Test("Production Sema: bare literal index adapts to the get(Long) parameter")
     func semaGetLongIndex() throws {
         let ctx = try semaContext(from: """

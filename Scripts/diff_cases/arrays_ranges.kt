@@ -12,7 +12,23 @@ fun caseUnsignedProgressionAndGenericRead(): String {
     return values[(progression.last().toInt() % values.size)].toString()
 }
 
+// Preserves source regression ulong_progression_for_each.kt.
+fun case_codegen_ulong_progression_for_each(): Int {
+    var s = 0
+    (5UL downTo 1UL).forEach { s = s * 10 + it.toInt() }
+    return s
+}
+
+private fun case_codegen_bytearray_initializer_indices() {
+    val a = ByteArray(3) { it.toByte() }
+    println(a.joinToString())
+}
+
 fun main() {
+    println("[ulong_progression_for_each] ${case_codegen_ulong_progression_for_each()}")
+    println("[bytearray_initializer_indices]")
+    case_codegen_bytearray_initializer_indices()
+
     println("[array_mutation_range] ${caseArrayMutationAndRange()}")
     println("[unsigned_progression_generic_read] ${caseUnsignedProgressionAndGenericRead()}")
 }

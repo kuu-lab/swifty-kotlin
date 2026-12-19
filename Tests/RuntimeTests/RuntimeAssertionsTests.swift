@@ -14,390 +14,133 @@ private func runtimeBox<T: AnyObject>(from raw: Int, as type: T.Type) -> T? {
     return tryCast(pointer, to: type)
 }
 
+enum ThrowableBoxKind: CaseIterable, Sendable {
+    case assertionError
+    case illegalState
+    case illegalArgument
+    case invalidParameter
+    case noWhenBranchMatched
+    case concurrentModification
+    case malformedInput
+    case invalidMutability
+    case arrayIndexOutOfBounds
+    case negativeArraySize
+
+    var renderedName: String {
+        switch self {
+        case .assertionError: "AssertionError"
+        case .illegalState: "IllegalStateException"
+        case .illegalArgument: "IllegalArgumentException"
+        case .invalidParameter: "InvalidParameterException"
+        case .noWhenBranchMatched: "NoWhenBranchMatchedException"
+        case .concurrentModification: "ConcurrentModificationException"
+        case .malformedInput: "MalformedInputException"
+        case .invalidMutability: "InvalidMutabilityException"
+        case .arrayIndexOutOfBounds: "ArrayIndexOutOfBoundsException"
+        case .negativeArraySize: "NegativeArraySizeException"
+        }
+    }
+
+    var fqName: String {
+        switch self {
+        case .assertionError: "kotlin.AssertionError"
+        case .illegalState: "kotlin.IllegalStateException"
+        case .illegalArgument: "kotlin.IllegalArgumentException"
+        case .invalidParameter: "java.security.InvalidParameterException"
+        case .noWhenBranchMatched: "kotlin.NoWhenBranchMatchedException"
+        case .concurrentModification: "kotlin.ConcurrentModificationException"
+        case .malformedInput: "java.nio.charset.MalformedInputException"
+        case .invalidMutability: "kotlin.native.concurrent.InvalidMutabilityException"
+        case .arrayIndexOutOfBounds: "kotlin.ArrayIndexOutOfBoundsException"
+        case .negativeArraySize: "kotlin.NegativeArraySizeException"
+        }
+    }
+
+    var hierarchy: [String] {
+        switch self {
+        case .assertionError:
+            ["kotlin.AssertionError", "kotlin.Error", "kotlin.Throwable"]
+        case .illegalState:
+            ["kotlin.IllegalStateException", "kotlin.RuntimeException", "kotlin.Exception", "kotlin.Throwable"]
+        case .illegalArgument:
+            ["kotlin.IllegalArgumentException", "kotlin.RuntimeException", "kotlin.Exception", "kotlin.Throwable"]
+        case .invalidParameter:
+            [
+                "java.security.InvalidParameterException",
+                "java.lang.IllegalArgumentException",
+                "kotlin.IllegalArgumentException",
+                "kotlin.RuntimeException",
+                "kotlin.Exception",
+                "kotlin.Throwable",
+            ]
+        case .noWhenBranchMatched:
+            ["kotlin.NoWhenBranchMatchedException", "kotlin.RuntimeException", "kotlin.Exception", "kotlin.Throwable"]
+        case .concurrentModification:
+            ["kotlin.ConcurrentModificationException", "kotlin.RuntimeException", "kotlin.Exception", "kotlin.Throwable"]
+        case .malformedInput:
+            [
+                "java.nio.charset.MalformedInputException",
+                "java.nio.charset.CharacterCodingException",
+                "kotlin.text.CharacterCodingException",
+                "kotlin.Exception",
+                "kotlin.Throwable",
+            ]
+        case .invalidMutability:
+            [
+                "kotlin.native.concurrent.InvalidMutabilityException",
+                "kotlin.RuntimeException",
+                "kotlin.Exception",
+                "kotlin.Throwable",
+            ]
+        case .arrayIndexOutOfBounds:
+            [
+                "kotlin.ArrayIndexOutOfBoundsException",
+                "kotlin.IndexOutOfBoundsException",
+                "kotlin.RuntimeException",
+                "kotlin.Exception",
+                "kotlin.Throwable",
+            ]
+        case .negativeArraySize:
+            ["kotlin.NegativeArraySizeException", "kotlin.RuntimeException", "kotlin.Exception", "kotlin.Throwable"]
+        }
+    }
+
+    func make(message: String, cause: Int) -> RuntimeThrowableBox {
+        switch self {
+        case .assertionError: return RuntimeAssertionErrorBox(message: message, cause: cause)
+        case .illegalState: return RuntimeIllegalStateExceptionBox(message: message, cause: cause)
+        case .illegalArgument: return RuntimeIllegalArgumentExceptionBox(message: message, cause: cause)
+        case .invalidParameter: return RuntimeInvalidParameterExceptionBox(message: message, cause: cause)
+        case .noWhenBranchMatched: return RuntimeNoWhenBranchMatchedExceptionBox(message: message, cause: cause)
+        case .concurrentModification: return RuntimeConcurrentModificationExceptionBox(message: message, cause: cause)
+        case .malformedInput: return RuntimeMalformedInputExceptionBox(message: message, cause: cause)
+        case .invalidMutability: return RuntimeInvalidMutabilityExceptionBox(message: message, cause: cause)
+        case .arrayIndexOutOfBounds: return RuntimeArrayIndexOutOfBoundsExceptionBox(message: message, cause: cause)
+        case .negativeArraySize: return RuntimeNegativeArraySizeExceptionBox(message: message, cause: cause)
+        }
+    }
+}
+
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeAssertionsTests {
-
-    @Test
-    func testAssertionErrorBoxExceptionFQName() {
-        let box = RuntimeAssertionErrorBox(message: "assertion failed")
-        #expect(box.exceptionFQName == "kotlin.AssertionError")
-    }
-
-    @Test
-    func testAssertionErrorBoxRenderedMessage() {
-        let box = RuntimeAssertionErrorBox(message: "something went wrong")
-        #expect(box.renderedMessage == "AssertionError: something went wrong")
-    }
-
-    @Test
-    func testAssertionErrorBoxHierarchyContainsExpectedTypes() {
-        let box = RuntimeAssertionErrorBox(message: "test")
-        let hierarchy = box.exceptionHierarchyFQNames
-        #expect(hierarchy.contains("kotlin.AssertionError"))
-        #expect(hierarchy.contains("kotlin.Error"))
-        #expect(hierarchy.contains("kotlin.Throwable"))
-    }
-
-    @Test
-    func testAssertionErrorBoxHierarchyOrder() {
-        let box = RuntimeAssertionErrorBox(message: "test")
-        let hierarchy = box.exceptionHierarchyFQNames
-        #expect(hierarchy.first == "kotlin.AssertionError",
-                "AssertionError should be first in hierarchy")
-        #expect(hierarchy.last == "kotlin.Throwable",
-                "Throwable should be last in hierarchy")
-    }
-
-    @Test
-    func testAssertionErrorBoxMessageIsStored() {
-        let msg = "custom assertion message"
-        let box = RuntimeAssertionErrorBox(message: msg)
-        #expect(box.message == msg)
-    }
-
-    @Test
-    func testAssertionErrorBoxDefaultCauseIsZero() {
-        let box = RuntimeAssertionErrorBox(message: "test")
-        #expect(box.cause == 0)
-    }
-
-    @Test
-    func testAssertionErrorBoxIsRuntimeThrowableBox() {
-        let box = RuntimeAssertionErrorBox(message: "test")
-        #expect(runtimeValueIsThrowableBox(box))
-    }
-
-    @Test
-    func testIllegalStateExceptionBoxExceptionFQName() {
-        let box = RuntimeIllegalStateExceptionBox(message: "illegal state")
-        #expect(box.exceptionFQName == "kotlin.IllegalStateException")
-    }
-
-    @Test
-    func testIllegalStateExceptionBoxRenderedMessage() {
-        let box = RuntimeIllegalStateExceptionBox(message: "bad state")
-        #expect(box.renderedMessage == "IllegalStateException: bad state")
-    }
-
-    @Test
-    func testIllegalStateExceptionBoxHierarchyContainsExpectedTypes() {
-        let box = RuntimeIllegalStateExceptionBox(message: "test")
-        let hierarchy = box.exceptionHierarchyFQNames
-        #expect(hierarchy.contains("kotlin.IllegalStateException"))
-        #expect(hierarchy.contains("kotlin.RuntimeException"))
-        #expect(hierarchy.contains("kotlin.Exception"))
-        #expect(hierarchy.contains("kotlin.Throwable"))
-    }
-
-    @Test
-    func testIllegalStateExceptionBoxHierarchyOrder() {
-        let box = RuntimeIllegalStateExceptionBox(message: "test")
-        let hierarchy = box.exceptionHierarchyFQNames
-        #expect(hierarchy.first == "kotlin.IllegalStateException",
-                "IllegalStateException should be first in hierarchy")
-        #expect(hierarchy.last == "kotlin.Throwable",
-                "Throwable should be last in hierarchy")
-    }
-
-    @Test
-    func testIllegalStateExceptionBoxMessageIsStored() {
-        let msg = "state is invalid"
-        let box = RuntimeIllegalStateExceptionBox(message: msg)
-        #expect(box.message == msg)
-    }
-
-    @Test
-    func testIllegalStateExceptionBoxDefaultCauseIsZero() {
-        let box = RuntimeIllegalStateExceptionBox(message: "test")
-        #expect(box.cause == 0)
-    }
-
-    @Test
-    func testIllegalStateExceptionBoxIsRuntimeThrowableBox() {
-        let box = RuntimeIllegalStateExceptionBox(message: "test")
-        #expect(runtimeValueIsThrowableBox(box))
-    }
-
-    @Test
-    func testIllegalArgumentExceptionBoxExceptionFQName() {
-        let box = RuntimeIllegalArgumentExceptionBox(message: "bad argument")
-        #expect(box.exceptionFQName == "kotlin.IllegalArgumentException")
-    }
-
-    @Test
-    func testIllegalArgumentExceptionBoxRenderedMessage() {
-        let box = RuntimeIllegalArgumentExceptionBox(message: "invalid arg")
-        #expect(box.renderedMessage == "IllegalArgumentException: invalid arg")
-    }
-
-    @Test
-    func testIllegalArgumentExceptionBoxHierarchyContainsExpectedTypes() {
-        let box = RuntimeIllegalArgumentExceptionBox(message: "test")
-        let hierarchy = box.exceptionHierarchyFQNames
-        #expect(hierarchy.contains("kotlin.IllegalArgumentException"))
-        #expect(hierarchy.contains("kotlin.RuntimeException"))
-        #expect(hierarchy.contains("kotlin.Exception"))
-        #expect(hierarchy.contains("kotlin.Throwable"))
-    }
-
-    @Test
-    func testIllegalArgumentExceptionBoxHierarchyOrder() {
-        let box = RuntimeIllegalArgumentExceptionBox(message: "test")
-        let hierarchy = box.exceptionHierarchyFQNames
-        #expect(hierarchy.first == "kotlin.IllegalArgumentException",
-                "IllegalArgumentException should be first in hierarchy")
-        #expect(hierarchy.last == "kotlin.Throwable",
-                "Throwable should be last in hierarchy")
-    }
-
-    @Test
-    func testIllegalArgumentExceptionBoxMessageIsStored() {
-        let msg = "argument must be positive"
-        let box = RuntimeIllegalArgumentExceptionBox(message: msg)
-        #expect(box.message == msg)
-    }
-
-    @Test
-    func testIllegalArgumentExceptionBoxDefaultCauseIsZero() {
-        let box = RuntimeIllegalArgumentExceptionBox(message: "test")
-        #expect(box.cause == 0)
-    }
-
-    @Test
-    func testIllegalArgumentExceptionBoxIsRuntimeThrowableBox() {
-        let box = RuntimeIllegalArgumentExceptionBox(message: "test")
-        #expect(runtimeValueIsThrowableBox(box))
-    }
-
-    @Test
-    func testInvalidParameterExceptionBoxHasJavaIdentityAndIllegalArgumentHierarchy() {
-        let box = RuntimeInvalidParameterExceptionBox(message: "bad parameter")
-        #expect(box.exceptionFQName == "java.security.InvalidParameterException")
-        #expect(box.exceptionHierarchyFQNames == [
-            "java.security.InvalidParameterException",
-            "java.lang.IllegalArgumentException",
-            "kotlin.IllegalArgumentException",
-            "kotlin.RuntimeException",
-            "kotlin.Exception",
-            "kotlin.Throwable",
-        ])
-        #expect(box.renderedMessage == "InvalidParameterException: bad parameter")
-        #expect(box.cause == 0)
-        #expect(runtimeValueIsThrowableBox(box))
-    }
-
-    @Test
-    func testNoWhenBranchMatchedExceptionBoxExceptionFQName() {
-        let box = RuntimeNoWhenBranchMatchedExceptionBox(message: "missing branch")
-        #expect(box.exceptionFQName == "kotlin.NoWhenBranchMatchedException")
-    }
-
-    @Test
-    func testNoWhenBranchMatchedExceptionBoxRenderedMessage() {
-        let box = RuntimeNoWhenBranchMatchedExceptionBox(message: "missing branch")
-        #expect(box.renderedMessage == "NoWhenBranchMatchedException: missing branch")
-    }
-
-    @Test
-    func testNoWhenBranchMatchedExceptionBoxHierarchyContainsExpectedTypes() {
-        let box = RuntimeNoWhenBranchMatchedExceptionBox(message: "test")
-        let hierarchy = box.exceptionHierarchyFQNames
-        #expect(hierarchy.contains("kotlin.NoWhenBranchMatchedException"))
-        #expect(hierarchy.contains("kotlin.RuntimeException"))
-        #expect(hierarchy.contains("kotlin.Exception"))
-        #expect(hierarchy.contains("kotlin.Throwable"))
-    }
-
-    @Test
-    func testNoWhenBranchMatchedExceptionBoxHierarchyOrder() {
-        let box = RuntimeNoWhenBranchMatchedExceptionBox(message: "test")
-        let hierarchy = box.exceptionHierarchyFQNames
-        #expect(hierarchy.first == "kotlin.NoWhenBranchMatchedException",
-                "NoWhenBranchMatchedException should be first in hierarchy")
-        #expect(hierarchy.last == "kotlin.Throwable",
-                "Throwable should be last in hierarchy")
-    }
-
-    @Test
-    func testConcurrentModificationExceptionBoxExceptionFQName() {
-        let box = RuntimeConcurrentModificationExceptionBox(message: "modified")
-        #expect(box.exceptionFQName == "kotlin.ConcurrentModificationException")
-    }
-
-    @Test
-    func testConcurrentModificationExceptionBoxRenderedMessage() {
-        let box = RuntimeConcurrentModificationExceptionBox(message: "modified")
-        #expect(box.renderedMessage == "ConcurrentModificationException: modified")
-    }
-
-    @Test
-    func testConcurrentModificationExceptionBoxHierarchyContainsExpectedTypes() {
-        let box = RuntimeConcurrentModificationExceptionBox(message: "test")
-        let hierarchy = box.exceptionHierarchyFQNames
-        #expect(hierarchy.contains("kotlin.ConcurrentModificationException"))
-        #expect(hierarchy.contains("kotlin.RuntimeException"))
-        #expect(hierarchy.contains("kotlin.Exception"))
-        #expect(hierarchy.contains("kotlin.Throwable"))
-    }
-
-    @Test
-    func testConcurrentModificationExceptionBoxHierarchyOrder() {
-        let box = RuntimeConcurrentModificationExceptionBox(message: "test")
-        let hierarchy = box.exceptionHierarchyFQNames
-        #expect(hierarchy.first == "kotlin.ConcurrentModificationException",
-                "ConcurrentModificationException should be first in hierarchy")
-        #expect(hierarchy.last == "kotlin.Throwable",
-                "Throwable should be last in hierarchy")
-    }
-
-    @Test
-    func testMalformedInputExceptionBoxRuntimeIdentity() {
-        let message = runtimeMalformedInputExceptionDefaultMessage
-        let box = RuntimeMalformedInputExceptionBox(message: message)
-        #expect(box.exceptionFQName == "java.nio.charset.MalformedInputException")
+    @Test(arguments: ThrowableBoxKind.allCases)
+    func testThrowableBoxReportsIdentityHierarchyAndCause(_ kind: ThrowableBoxKind) {
+        let message = kind == .malformedInput ? runtimeMalformedInputExceptionDefaultMessage : "sample"
+        let box = kind.make(message: message, cause: 0)
+        #expect(box.exceptionFQName == kind.fqName)
         #expect(box.message == message)
         #expect(box.cause == 0)
-        #expect(box.renderedMessage == "MalformedInputException: \(message)")
-        #expect(box.exceptionHierarchyFQNames == [
-            "java.nio.charset.MalformedInputException",
-            "java.nio.charset.CharacterCodingException",
-            "kotlin.text.CharacterCodingException",
-            "kotlin.Exception",
-            "kotlin.Throwable",
-        ])
+        #expect(box.renderedMessage == "\(kind.renderedName): \(message)")
+        #expect(box.exceptionHierarchyFQNames == kind.hierarchy)
         #expect(runtimeValueIsThrowableBox(box))
-    }
 
-    @Test
-    func testInvalidMutabilityExceptionBoxRuntimeIdentity() {
-        let box = RuntimeInvalidMutabilityExceptionBox(message: "mutation blocked")
-        #expect(box.exceptionFQName == "kotlin.native.concurrent.InvalidMutabilityException")
-        #expect(box.message == "mutation blocked")
-        #expect(box.cause == 0)
-        #expect(box.renderedMessage == "InvalidMutabilityException: mutation blocked")
-        #expect(box.exceptionHierarchyFQNames == [
-            "kotlin.native.concurrent.InvalidMutabilityException",
-            "kotlin.RuntimeException",
-            "kotlin.Exception",
-            "kotlin.Throwable",
-        ])
-        #expect(runtimeValueIsThrowableBox(box))
-    }
+        let caused = kind.make(message: message, cause: 42)
+        #expect(caused.cause == 42)
+        #expect(caused.message == message)
 
-    @Test
-    func testArrayIndexOutOfBoundsExceptionBoxExceptionFQName() {
-        let box = RuntimeArrayIndexOutOfBoundsExceptionBox(message: "bad index")
-        #expect(box.exceptionFQName == "kotlin.ArrayIndexOutOfBoundsException")
-    }
-
-    @Test
-    func testArrayIndexOutOfBoundsExceptionBoxRenderedMessage() {
-        let box = RuntimeArrayIndexOutOfBoundsExceptionBox(message: "bad index")
-        #expect(box.renderedMessage == "ArrayIndexOutOfBoundsException: bad index")
-    }
-
-    @Test
-    func testArrayIndexOutOfBoundsExceptionBoxHierarchyContainsExpectedTypes() {
-        let box = RuntimeArrayIndexOutOfBoundsExceptionBox(message: "test")
-        let hierarchy = box.exceptionHierarchyFQNames
-        #expect(hierarchy.contains("kotlin.ArrayIndexOutOfBoundsException"))
-        #expect(hierarchy.contains("kotlin.IndexOutOfBoundsException"))
-        #expect(hierarchy.contains("kotlin.RuntimeException"))
-        #expect(hierarchy.contains("kotlin.Exception"))
-        #expect(hierarchy.contains("kotlin.Throwable"))
-    }
-
-    @Test
-    func testArrayIndexOutOfBoundsExceptionBoxHierarchyOrder() throws {
-        let box = RuntimeArrayIndexOutOfBoundsExceptionBox(message: "test")
-        let hierarchy = box.exceptionHierarchyFQNames
-        #expect(hierarchy.first == "kotlin.ArrayIndexOutOfBoundsException",
-                "ArrayIndexOutOfBoundsException should be first in hierarchy")
-        #expect(hierarchy.last == "kotlin.Throwable",
-                "Throwable should be last in hierarchy")
-        let arrayIndex = try #require(hierarchy.firstIndex(of: "kotlin.ArrayIndexOutOfBoundsException"))
-        let indexOutOfBounds = try #require(hierarchy.firstIndex(of: "kotlin.IndexOutOfBoundsException"))
-        #expect(arrayIndex < indexOutOfBounds)
-    }
-
-    @Test
-    func testNegativeArraySizeExceptionBoxExceptionFQName() {
-        let box = RuntimeNegativeArraySizeExceptionBox(message: "-1")
-        #expect(box.exceptionFQName == "kotlin.NegativeArraySizeException")
-    }
-
-    @Test
-    func testNegativeArraySizeExceptionBoxRenderedMessage() {
-        let box = RuntimeNegativeArraySizeExceptionBox(message: "-1")
-        #expect(box.renderedMessage == "NegativeArraySizeException: -1")
-    }
-
-    @Test
-    func testNegativeArraySizeExceptionBoxHierarchyContainsExpectedTypes() {
-        let box = RuntimeNegativeArraySizeExceptionBox(message: "test")
-        let hierarchy = box.exceptionHierarchyFQNames
-        #expect(hierarchy.contains("kotlin.NegativeArraySizeException"))
-        #expect(hierarchy.contains("kotlin.RuntimeException"))
-        #expect(hierarchy.contains("kotlin.Exception"))
-        #expect(hierarchy.contains("kotlin.Throwable"))
-    }
-
-    @Test
-    func testNegativeArraySizeExceptionBoxHierarchyOrder() {
-        let box = RuntimeNegativeArraySizeExceptionBox(message: "test")
-        let hierarchy = box.exceptionHierarchyFQNames
-        #expect(hierarchy.first == "kotlin.NegativeArraySizeException",
-                "NegativeArraySizeException should be first in hierarchy")
-        #expect(hierarchy.last == "kotlin.Throwable",
-                "Throwable should be last in hierarchy")
-    }
-
-    @Test
-    func testAssertionErrorBoxWithCause() {
-        let box = RuntimeAssertionErrorBox(message: "caused error", cause: 42)
-        #expect(box.cause == 42)
-    }
-
-    @Test
-    func testIllegalStateExceptionBoxWithCause() {
-        let box = RuntimeIllegalStateExceptionBox(message: "caused state", cause: 99)
-        #expect(box.cause == 99)
-    }
-
-    @Test
-    func testIllegalArgumentExceptionBoxWithCause() {
-        let box = RuntimeIllegalArgumentExceptionBox(message: "caused arg", cause: 7)
-        #expect(box.cause == 7)
-    }
-
-    @Test
-    func testNoWhenBranchMatchedExceptionBoxWithCause() {
-        let box = RuntimeNoWhenBranchMatchedExceptionBox(message: "caused no when", cause: 11)
-        #expect(box.cause == 11)
-    }
-
-    @Test
-    func testConcurrentModificationExceptionBoxWithCause() {
-        let box = RuntimeConcurrentModificationExceptionBox(message: "caused concurrent modification", cause: 13)
-        #expect(box.cause == 13)
-    }
-
-    @Test
-    func testAssertionErrorBoxWithEmptyMessage() {
-        let box = RuntimeAssertionErrorBox(message: "")
-        #expect(box.renderedMessage == "AssertionError: ")
-    }
-
-    @Test
-    func testIllegalStateExceptionBoxWithEmptyMessage() {
-        let box = RuntimeIllegalStateExceptionBox(message: "")
-        #expect(box.renderedMessage == "IllegalStateException: ")
-    }
-
-    @Test
-    func testIllegalArgumentExceptionBoxWithEmptyMessage() {
-        let box = RuntimeIllegalArgumentExceptionBox(message: "")
-        #expect(box.renderedMessage == "IllegalArgumentException: ")
+        let empty = kind.make(message: "", cause: 0)
+        #expect(empty.renderedMessage == "\(kind.renderedName): ")
+        #expect(empty.cause == 0)
     }
 
     @Test

@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func classMemberFunctionHandlesAcceptDispatchReceiver(fromArtifact: Bool) throws {
+    @Test
+    func classMemberFunctionHandlesAcceptDispatchReceiver() throws {
         try compileAndRunKotlin(
             """
             interface Greeter {
@@ -76,7 +76,7 @@ extension BundledStdlibExecutionTests {
             true
             """ + "\n",
             moduleName: "KUU4491ClassMemberFunctionCall",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

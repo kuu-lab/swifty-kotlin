@@ -410,6 +410,37 @@ enum LeanParser {
         }
     }
 
+    static func resourceDirectories(from bundles: [Bundle]) -> [URL] {
+        var seen = Set<String>()
+        var candidates: [(directory: URL, modified: Date, priority: Int)] = []
+        for (index, bundle) in bundles.enumerated() {
+            guard let directory = bundle.resourceURL?.appendingPathComponent("LeanParserResources") else {
+                continue
+            }
+            let key = directory.standardizedFileURL.path
+            guard seen.insert(key).inserted else {
+                continue
+            }
+            let buildIDURL = directory.appendingPathComponent(".build-id")
+            guard let stamp = try? String(contentsOf: buildIDURL, encoding: .utf8),
+                  !stamp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else {
+                continue
+            }
+            let modified = (try? buildIDURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? .distantPast
+            candidates.append((directory: directory, modified: modified, priority: index))
+        }
+        return candidates
+            .sorted { lhs, rhs in
+                if lhs.modified != rhs.modified {
+                    return lhs.modified > rhs.modified
+                }
+                return lhs.priority < rhs.priority
+            }
+            .map(\.directory)
+    }
+
     static let bindings: Bindings? = {
         #if os(macOS)
         let library = "liblean_parser.dylib"
@@ -420,11 +451,8 @@ enum LeanParser {
         // SwiftPM can retain an older copy of the resource bundle inside an incremental XCTest build.
         let sibling = Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent()
             .appendingPathComponent(embedded.bundleURL.lastPathComponent))
-        for bundle in [embedded, sibling].compactMap({ $0 }) {
-            guard let directory = bundle.resourceURL?.appendingPathComponent("LeanParserResources"),
-                  let stamp = try? String(contentsOf: directory.appendingPathComponent(".build-id"), encoding: .utf8),
-                  stamp == LeanParserBuildIdentity.fingerprint + "\n",
-                  let handle = dlopen(directory.appendingPathComponent(library).path, RTLD_NOW | RTLD_LOCAL)
+        for directory in resourceDirectories(from: [sibling, embedded].compactMap { $0 }) {
+            guard let handle = dlopen(directory.appendingPathComponent(library).path, RTLD_NOW | RTLD_LOCAL)
             else {
                 continue
             }
@@ -463,7 +491,8 @@ enum LeanParser {
                   let lambdaParameterRanges = dlsym(handle, "kswiftk_lean_parser_lambda_parameter_ranges"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
-                return nil
+                dlclose(handle)
+                continue
             }
             return Bindings(
                 library: LibraryHandle(raw: handle),
@@ -517,6 +546,12 @@ enum LeanParser {
             preconditionFailure("Lean declaration visibility is unavailable")
         }
         return output
+    }
+
+    static func classifyGCRoot(_ input: GCRootClassificationInput) -> Bool? {
+        guard let decision = bindings?.scalars.gCRootClassification.call(input)?.decision,
+              decision <= 1 else { return nil }
+        return decision == 1
     }
 
     static func accessorVisibilityViolations(_ property: UInt8, _ getter: UInt8, _ setter: UInt8) -> UInt8 {
@@ -939,11 +974,11 @@ enum LeanParser {
     private static let jvmTailrecDefaultsScalarBinding = JVMTailrecDefaultsScalar(resolve: resolveFeatureSymbol)
 
     static func isJVMTailrecCandidate(_ input: JVMTailrecCandidateInput) -> Bool {
-        requireLeanResult(jvmTailrecCandidateScalarBinding?.call(input)).eligible != 0
+        requireLeanResult(jvmTailrecCandidateScalarBinding?.call(input)).eligible
     }
 
     static func allowsJVMTailrecDefaults(_ input: JVMTailrecDefaultsInput) -> Bool {
-        requireLeanResult(jvmTailrecDefaultsScalarBinding?.call(input)).eligible != 0
+        requireLeanResult(jvmTailrecDefaultsScalarBinding?.call(input)).eligible
     }
 
     private static let jvmNumericConversionScalarBinding: JVMNumericConversionScalar? = {
@@ -980,13 +1015,13 @@ enum LeanParser {
         thisReceiverAvailable: Bool
     ) -> UInt8? {
         jvmImplicitReceiverSelectionScalarBinding?.call(JVMImplicitReceiverSelectionInput(
-            localShadow: localShadow ? 1 : 0,
-            specialJavaClass: specialJavaClass ? 1 : 0,
-            specialReceiverAvailable: specialReceiverAvailable ? 1 : 0,
-            memberNameMatches: memberNameMatches ? 1 : 0,
-            contextualReceiverAvailable: contextualReceiverAvailable ? 1 : 0,
-            extensionReceiverAvailable: extensionReceiverAvailable ? 1 : 0,
-            thisReceiverAvailable: thisReceiverAvailable ? 1 : 0
+            localShadow: localShadow,
+            specialJavaClass: specialJavaClass,
+            specialReceiverAvailable: specialReceiverAvailable,
+            memberNameMatches: memberNameMatches,
+            contextualReceiverAvailable: contextualReceiverAvailable,
+            extensionReceiverAvailable: extensionReceiverAvailable,
+            thisReceiverAvailable: thisReceiverAvailable
         ))?.decision
     }
 
@@ -1002,16 +1037,20 @@ enum LeanParser {
         jvmImplicitPropertyActionScalarBinding?.call(JVMImplicitPropertyActionInput(
             propertyTag: propertyTag,
             javaClassDeclaration: javaClassDeclaration,
-            receiverIsText: receiverIsText ? 1 : 0,
-            receiverIsChar: receiverIsChar ? 1 : 0,
-            receiverIsArray: receiverIsArray ? 1 : 0,
-            receiverIsMap: receiverIsMap ? 1 : 0,
-            receiverIsCollection: receiverIsCollection ? 1 : 0
+            receiverIsText: receiverIsText,
+            receiverIsChar: receiverIsChar,
+            receiverIsArray: receiverIsArray,
+            receiverIsMap: receiverIsMap,
+            receiverIsCollection: receiverIsCollection
         ))?.decision
     }
 
     static func jvmNarrowingOpcode(kind: UInt8) -> UInt8? {
         jvmNarrowingOpcodeScalarBinding?.call(JVMNarrowingOpcodeInput(tag: kind))?.opcode
+    }
+
+    static func kClassMemberCall(_ input: KClassMemberCallInput) -> KClassMemberCallResult? {
+        bindings?.scalars.kClassMemberCall.call(input)
     }
 
     static func annotationUseSiteTargetCode(_ target: String) -> UInt8 {
@@ -1086,7 +1125,7 @@ enum LeanParser {
     private static let composeMemberABIScalarBinding = ComposeMemberABIScalar(resolve: resolveFeatureSymbol)
 
     static func isComposeMemberABI(_ input: ComposeMemberABIInput) -> Bool {
-        requireLeanResult(composeMemberABIScalarBinding?.call(input)).valid == 1
+        requireLeanResult(composeMemberABIScalarBinding?.call(input)).valid
     }
 
     static func propagateConstraintBounds(
@@ -1372,7 +1411,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     static var integerNarrowingPlan: ((UInt8, UInt8) -> UInt16)? {
         guard let binding = integerNarrowingScalarBinding else { return nil }
         return { operation, resultKind in
-            binding.call(IntegerNarrowingInput(operation: operation, resultKind: resultKind))?.plan ?? 0
+            requireLeanResult(binding.call(IntegerNarrowingInput(operation: operation, resultKind: resultKind))).plan
         }
     }
 
@@ -1856,6 +1895,20 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             return token.kind == .eof || token.kind == .symbol(.rBrace)
         }
         return result == 1
+    }
+
+    private static let doBodyTokenFactsScalarBinding = DoBodyTokenFactsScalar(resolve: resolveFeatureSymbol)
+
+    static func doBodyTokenFacts(
+        _ token: Token, next: Token, hasLeadingNewline: Bool
+    ) -> DoBodyTokenFactsResult? {
+        doBodyTokenFactsScalarBinding?.call(DoBodyTokenFactsInput(
+            boundaryKind: UInt8(statementBoundaryTokenCode(token.kind).rawValue),
+            splitKind: UInt8(tokenCode(token.kind).rawValue),
+            leadingNewline: hasLeadingNewline,
+            identifierLike: token.kind.isLabelName,
+            nextAt: next.kind == .symbol(.at)
+        ))
     }
 
     enum ControlFlowBodyDispatch: Int32 {
