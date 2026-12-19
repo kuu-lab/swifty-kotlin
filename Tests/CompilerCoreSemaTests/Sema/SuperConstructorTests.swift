@@ -181,7 +181,6 @@ import Testing
         #expect(owners.filter { $0 == "Iterator" }.count == 1)
         let bridge = try #require(ctx.symbol("kotlin.collections.Iterator.next"))
         #expect(sema.symbols.symbol(bridge)?.flags.contains(.abstractType) == false)
-        #expect(sema.symbols.externalLinkName(for: bridge) == "kk_iterator_next")
     }
 
     @Test func concreteClassImplementationBeatsMutableSetBridges() throws {

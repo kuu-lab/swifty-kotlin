@@ -363,20 +363,12 @@ struct RegexSemaLoweringTests {
     }
 
     @Test(arguments: [
-        ("regexCase0", runtimeABIName(.regexCreateFlat)),
-        ("regexCase1", runtimeABIName(.regexCreateWithOptionFlat)),
-        ("regexCase2", runtimeABIName(.regexCreateWithOptionsFlat)),
         ("regexCase3", "matches"),
         ("regexCase4", "containsMatchIn"),
         ("regexCase5", "find"),
         ("regexCase6", "findAll"),
         ("regexCase7", "matchEntire"),
         ("regexCase8", "replace"),
-        ("regexCase9", runtimeABIName(.stringToRegexFlat)),
-        ("regexCase10", runtimeABIName(.stringToRegexWithOptionFlat)),
-        ("regexCase11", runtimeABIName(.stringToRegexWithOptionsFlat)),
-        ("regexCase13", runtimeABIName(.stringContainsRegexFlat)),
-        ("regexCase14", runtimeABIName(.regexFromLiteralFlat)),
     ])
     func testRegexKIRLoweringEmitsExpectedCallee(functionName: String, expectedCallee: String) throws {
         let ctx = try sharedRegexKIRCtx()

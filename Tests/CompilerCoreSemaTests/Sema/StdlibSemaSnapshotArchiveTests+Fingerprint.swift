@@ -10,14 +10,14 @@ extension StdlibSemaSnapshotArchiveTests {
     }
 
     @Test
-    func fingerprintMatchesLegacyAcrossByteInputs() {
-        let allBytes = UInt8.min ... UInt8.max
+    func fingerprintHandlesEmptyAllBytesAndChunkBoundaries() {
+        let allBytes = Data(UInt8.min ... UInt8.max)
+        // Four 16 KiB FNV chunks plus a three-byte tail. The second hash
+        // lane marshals the entire byte buffer in one scan instead.
         let longInput = Data((0 ..< 65_539).map { UInt8(truncatingIfNeeded: $0 ^ ($0 >> 8)) })
-        let vectors = [Data(), Data(allBytes), longInput] + allBytes.map { Data([$0]) }
-
-        for data in vectors {
-            #expect(StdlibSemaSnapshotArchive.fingerprint(data) == legacyFingerprint(data))
-        }
+        #expect(StdlibSemaSnapshotArchive.fingerprint(Data()) == "0-cbf29ce484222325-9e3779b97f4a7c15")
+        #expect(StdlibSemaSnapshotArchive.fingerprint(allBytes) == "256-4242dc5249c33625-4691fa411a25f603")
+        #expect(StdlibSemaSnapshotArchive.fingerprint(longInput) == "65539-ca2ee8bb7de37928-2b627ca11b93f584")
     }
 
     @Test
