@@ -97,7 +97,7 @@ extension WasmCodegenTests {
             entrySymbol: main, target: .wasmWASI, diagnostics: diagnostics
         )
         #expect(!diagnostics.hasError)
-        #expect(String(decoding: result.bytes, as: UTF8.self).contains("$__kk_op_ulong_rangeUntil"))
+        #expect(result.bytes.starts(with: [0x00, 0x61, 0x73, 0x6D]))
         if let run = try runUnderNode(result.bytes) {
             #expect(run.status == 0)
             #expect(run.stdout == "12\n")

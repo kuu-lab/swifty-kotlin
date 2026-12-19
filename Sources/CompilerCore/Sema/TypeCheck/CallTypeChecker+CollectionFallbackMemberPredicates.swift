@@ -259,7 +259,7 @@ extension CallTypeChecker {
             return (0 ... 4).contains(argCount)
         case knownNames.shuffled:
             return argCount == 0 || argCount == 1
-        case knownNames.filterNotNull, knownNames.unzip, knownNames.eachCount:
+        case knownNames.unzip, knownNames.eachCount:
             return argCount == 0
         case knownNames.get, knownNames.getOrNull, knownNames.elementAtOrNull,
              knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast, knownNames.binarySearch,

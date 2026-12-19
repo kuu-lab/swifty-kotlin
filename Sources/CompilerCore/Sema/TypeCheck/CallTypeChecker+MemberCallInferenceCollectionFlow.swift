@@ -277,7 +277,7 @@ extension CallTypeChecker {
         }
         let isIterableFilterFamilyHOF = [
             "filterIndexedTo", "filterIsInstance", "filterIsInstanceTo",
-            "filterNot", "filterNotNull", "filterNotNullTo", "filterNotTo", "filterTo",
+            "filterNot", "filterNotNullTo", "filterNotTo", "filterTo",
         ].contains(calleeStr)
             && (!isMapReceiver || request.knownNames.mapFilterFamilyHOFNames.contains(request.calleeName))
         let isCollectionHOF = (isActiveCollectionHOFName || isIterableFilterFamilyHOF)
@@ -285,7 +285,6 @@ extension CallTypeChecker {
                 || isSequenceReceiver
                 || (isIterableFilterFamilyHOF && isIterableReceiver)
                 || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference)
-                || (calleeStr == "none" && isIterableReceiver)
                 || (calleeStr == "asSequence" && isIterableReceiver)
                 || ((calleeStr == "runningReduce" || calleeStr == "runningReduceIndexed") && isIterableReceiver))
             && !(isArrayReceiver && calleeStr == "map")
@@ -358,8 +357,6 @@ extension CallTypeChecker {
         if let inferredType = flow.inferToCollectionSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferFilterIsInstanceToSpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
-        if let inferredType = flow.inferFilterNotNullSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferFilterNotNullToSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
