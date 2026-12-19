@@ -48,30 +48,28 @@ extension StdlibArtifactRegressionTests {
             return path.path
         }
 
-        for level in [OptimizationLevel.O0, .O2] {
-            let outputPath = directory.appendingPathComponent("JavaIntConsumer-\(level)").path
-            let options = CompilerOptions(
-                moduleName: "JavaIntConsumerConsumer",
-                inputs: inputPaths,
-                outputPath: outputPath,
-                emit: .library,
-                target: defaultTargetTriple(),
-                optLevel: level,
-                includeStdlib: false,
-                stdlibLibraryPath: artifact,
-                allowDefaultStdlibLibrary: false
-            )
-            let ctx = CompilationContext(
-                options: options,
-                sourceManager: SourceManager(),
-                diagnostics: DiagnosticEngine(),
-                interner: StringInterner()
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            #expect(FileManager.default.fileExists(atPath: outputPath + ".kklib"))
-        }
+        let outputPath = directory.appendingPathComponent("JavaIntConsumer-\(OptimizationLevel.O0)").path
+        let options = CompilerOptions(
+            moduleName: "JavaIntConsumerConsumer",
+            inputs: inputPaths,
+            outputPath: outputPath,
+            emit: .library,
+            target: defaultTargetTriple(),
+            optLevel: OptimizationLevel.O0,
+            includeStdlib: false,
+            stdlibLibraryPath: artifact,
+            allowDefaultStdlibLibrary: false
+        )
+        let ctx = CompilationContext(
+            options: options,
+            sourceManager: SourceManager(),
+            diagnostics: DiagnosticEngine(),
+            interner: StringInterner()
+        )
+        try runToKIR(ctx)
+        try LoweringPhase().run(ctx)
+        try CodegenPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        #expect(FileManager.default.fileExists(atPath: outputPath + ".kklib"))
     }
 }

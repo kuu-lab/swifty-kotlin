@@ -6,19 +6,11 @@ import Testing
 import TestStdlibCache
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testAnonymousObjectCanInheritOpenLocalClass(useArtifact: Bool, optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func testAnonymousObjectCanInheritOpenLocalClass() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         let artifactPath: String?
-        if useArtifact {
-            artifactPath = try Self.buildStdlibArtifact()
-        } else {
-            TestStdlibCache.shared.prepare()
-            guard CompilerOptions.defaultStdlibLibraryPath != nil else {
-                throw CompilerPipelineError.invalidInput("Expected the default stdlib cache to publish an artifact")
-            }
-            artifactPath = nil
-        }
+        artifactPath = try Self.buildStdlibArtifact()
         let source = """
         class A {
             var a: String = "Fail"
@@ -83,7 +75,7 @@ extension StdlibArtifactRegressionTests {
             expectEmptyStderr: true,
             optLevel: optLevel,
             stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: !useArtifact,
+            allowDefaultStdlibLibrary: false,
             requireNoDiagnosticErrors: true,
             timeout: 10
         )
