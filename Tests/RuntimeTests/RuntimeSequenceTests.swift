@@ -389,20 +389,12 @@ struct RuntimeSequenceTests {
         #expect(result == runtimeNullSentinelInt)
     }
 
-    @Test func sortedOrdersSequenceElementsWithRuntimeComparison() {
+    @Test(arguments: [(false, [1, 1, 2, 3]), (true, [3, 2, 1, 1])])
+    func sortedOrdersSequenceElementsWithRuntimeComparison(descending: Bool, expected: [Int]) {
         let source = makeSequence([3, 1, 2, 1])
-        let sorted = kk_sequence_sorted(source)
-
-        #expect(sequenceElements(sorted) == [1, 1, 2, 3])
+        let sorted = descending ? kk_sequence_sortedDescending(source) : kk_sequence_sorted(source)
+        #expect(sequenceElements(sorted) == expected)
     }
-
-    @Test func sortedDescendingOrdersSequenceElementsWithRuntimeComparison() {
-        let source = makeSequence([3, 1, 2, 1])
-        let sorted = kk_sequence_sortedDescending(source)
-
-        #expect(sequenceElements(sorted) == [3, 2, 1, 1])
-    }
-
 
     @Test func lastIndexOfReturnsFinalMatchingIndexOrMinusOne() {
         let seq = makeSequence([1, 2, 3, 2])
@@ -1511,21 +1503,13 @@ struct RuntimeSequenceTests {
 
     // MARK: - Plus with kk_sequence_of_single as RHS
 
-    @Test func plusWithSingleElementWrappedViaOfSingle() {
-        // Verifies the ABI pattern the compiler emits for `seq + element`:
-        // the element is wrapped via kk_sequence_of_single before being
-        // passed to kk_sequence_plus.
-        let seq = makeSequence([1, 2, 3])
-        let wrappedElement = kk_sequence_of_single(42)
+    @Test(arguments: [([1, 2, 3], 42, [1, 2, 3, 42]), ([Int](), 99, [99])])
+    func plusWithSingleElementWrappedViaOfSingle(lhs: [Int], element: Int, expected: [Int]) {
+        // The compiler wraps an element with kk_sequence_of_single before kk_sequence_plus.
+        let seq = makeSequence(lhs)
+        let wrappedElement = kk_sequence_of_single(element)
         let combined = kk_sequence_plus(seq, wrappedElement)
-        #expect(sequenceElements(combined) == [1, 2, 3, 42])
-    }
-
-    @Test func plusWithSingleElementWrappedViaOfSingleEmptyLHS() {
-        let seq = makeSequence([])
-        let wrappedElement = kk_sequence_of_single(99)
-        let combined = kk_sequence_plus(seq, wrappedElement)
-        #expect(sequenceElements(combined) == [99])
+        #expect(sequenceElements(combined) == expected)
     }
 
     @Test func plusElementAppendsSingleElement() {
