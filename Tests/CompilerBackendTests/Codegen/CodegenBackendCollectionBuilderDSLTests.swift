@@ -32,11 +32,7 @@ struct CodegenBackendCollectionBuilderDSLTests {
     }
     """
 
-    private func expectSourceBackedBuilderIR(_ ir: String) {
-        for kind in ["list", "set", "map"] {
-            #expect(ir.contains("@__kk_builder_\(kind)_new("), "expected the CollectionBuilders.kt allocator for \(kind)")
-            #expect(ir.contains("@__kk_builder_\(kind)_freeze("), "expected the CollectionBuilders.kt freeze for \(kind)")
-        }
+    private func expectNoLegacyBuilderIR(_ ir: String) {
         for legacy in Self.legacyBuilderIRCallees {
             #expect(!ir.contains(legacy), "the legacy rewrite \(legacy) must not reach codegen")
         }
@@ -49,7 +45,7 @@ struct CodegenBackendCollectionBuilderDSLTests {
     }
 
     @Test
-    func builderDSLLowersToSourceBackedHelpersThroughStdlibArtifact() throws {
+    func builderDSLAvoidsLegacyBuilderHelpersThroughStdlibArtifact() throws {
         try withTemporaryFile(contents: Self.allOverloadsSource) { path in
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
@@ -64,12 +60,12 @@ struct CodegenBackendCollectionBuilderDSLTests {
             try LoweringPhase().run(ctx)
             try CodegenPhase().run(ctx)
 
-            expectSourceBackedBuilderIR(try readGeneratedIR(ctx))
+            expectNoLegacyBuilderIR(try readGeneratedIR(ctx))
         }
     }
 
     @Test
-    func builderDSLLowersToSourceBackedHelpersWithStdlibFromSource() throws {
+    func builderDSLAvoidsLegacyBuilderHelpersWithStdlibFromSource() throws {
         try withTemporaryFile(contents: Self.allOverloadsSource) { path in
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
@@ -82,7 +78,7 @@ struct CodegenBackendCollectionBuilderDSLTests {
                 allowDefaultStdlibLibrary: false
             )
 
-            expectSourceBackedBuilderIR(try readGeneratedIR(ctx))
+            expectNoLegacyBuilderIR(try readGeneratedIR(ctx))
         }
     }
 

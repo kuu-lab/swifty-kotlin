@@ -533,4 +533,17 @@ fun main() {
     case_sequence_withindex()
     println("[sequence_yieldall_range]")
     case_sequence_yieldall_range()
+    println("[sequence_flatmap_callbacks]")
+    case_sequence_flatmap_callbacks()
+}
+
+private fun case_sequence_flatmap_callbacks() {
+    println(sequenceOf(1, 2).flatMap { listOf(it, it + 1) }.toList())
+    val multiplier = 3
+    val offset = 5
+    println(sequenceOf(1, 2).flatMap { listOf(it * multiplier + offset) }.toList())
+    println(sequenceOf(2, 4).flatMapIndexed { index, value -> listOf(index + value) }.toList())
+    fun collect(transform: (Int) -> Iterable<Int>): List<Int> =
+        sequenceOf(1, 2).flatMap(transform).toList()
+    println(collect { listOf(it * 2) })
 }

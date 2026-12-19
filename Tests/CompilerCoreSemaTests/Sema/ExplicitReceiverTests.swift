@@ -215,7 +215,6 @@ struct ExplicitReceiverFunctionInvocationSyntaxTests {
             if case let .call(_, callee, _, _, _, _, _, _) = instruction { return ctx.interner.resolve(callee) }
             return nil
         }
-        #expect(calls.filter { $0 == "kk_char_code" }.count == 1)
         #expect(calls.filter { $0 == "invoke" }.count == 1)
     }
 

@@ -1747,12 +1747,28 @@ extension OverloadResolver {
             return .rejected
         }
 
+        // The input-only overload probe erased the selector's return. A
+        // variable exclusively inferred there is pending, not uninferable.
+        // The full applicability solve must still infer it and check bounds.
+        let deferredLambdaReturnVariables: Set<TypeVarID> = if ignoredLambdaReturnTypeArgumentIndices.isEmpty {
+            []
+        } else {
+            pendingLambdaReturnVariables(
+                for: signature,
+                call: call,
+                parameterMapping: parameterMapping,
+                ignoredArgumentIndices: ignoredLambdaReturnTypeArgumentIndices,
+                typeVarBySymbol: typeVarBySymbol,
+                typeSystem: ctx.types
+            )
+        }
         if let inferDiag = checkForUninferredTypeVariables(
             signature: signature,
             substitution: substitution,
             typeVarBySymbol: typeVarBySymbol,
             range: call.range,
-            typeSystem: ctx.types
+            typeSystem: ctx.types,
+            deferredVariables: deferredLambdaReturnVariables
         ) {
             return .constraintFailure(inferDiag)
         }
@@ -2392,6 +2408,45 @@ extension OverloadResolver {
         default:
             return nil
         }
+    }
+
+    private func pendingLambdaReturnVariables(
+        for signature: FunctionSignature,
+        call: CallExpr,
+        parameterMapping: [Int: Int],
+        ignoredArgumentIndices: Set<Int>,
+        typeVarBySymbol: [SymbolID: TypeVarID],
+        typeSystem: TypeSystem
+    ) -> Set<TypeVarID> {
+        var inputTypes = signature.contextReceiverTypes + signature.contextParameterTypes
+            + (signature.receiverType.map { [$0] } ?? [])
+        var ignoredReturnTypes: [TypeID] = []
+        for (argumentIndex, parameterIndex) in parameterMapping {
+            let parameter = signature.parameterTypes[parameterIndex]
+            if ignoredArgumentIndices.contains(argumentIndex),
+               case let .functionType(argument) = typeSystem.kind(of: call.args[argumentIndex].type),
+               case let .functionType(function) = typeSystem.kind(of: parameter),
+               function.isSuspend || !argument.isSuspend
+            {
+                let inputs = function.contextReceivers + (function.receiver.map { [$0] } ?? []) + function.params
+                let argumentCount = argument.contextReceivers.count + argument.params.count + (argument.receiver == nil ? 0 : 1)
+                if inputs.count == argumentCount {
+                    inputTypes.append(contentsOf: inputs)
+                    ignoredReturnTypes.append(function.returnType)
+                    continue
+                }
+            }
+            inputTypes.append(parameter)
+        }
+        guard !ignoredReturnTypes.isEmpty else { return [] }
+        return Set(typeVarBySymbol.compactMap { symbol, variable in
+            let relevantParameter = [symbol: variable]
+            func mentionsParameter(_ type: TypeID) -> Bool {
+                containsTypeVariable(type, typeVarBySymbol: relevantParameter, typeSystem: typeSystem)
+            }
+            return ignoredReturnTypes.contains(where: mentionsParameter)
+                && !inputTypes.contains(where: mentionsParameter) ? variable : nil
+        })
     }
 
     private func appendLambdaInputConstraintsIgnoringReturn(
