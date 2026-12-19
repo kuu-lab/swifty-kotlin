@@ -24,6 +24,16 @@ private fun case_codegen_bytearray_initializer_indices() {
     println(a.joinToString())
 }
 
+fun caseArrayFirstNotNullOf(): String {
+    val found = arrayOf("x", "3").firstNotNullOf { it.toIntOrNull() }
+    val missing = try {
+        arrayOf<String?>("x", null).firstNotNullOf { it?.toIntOrNull() }.toString()
+    } catch (e: NoSuchElementException) {
+        e.message ?: "no message"
+    }
+    return "$found|$missing"
+}
+
 fun main() {
     println("[ulong_progression_for_each] ${case_codegen_ulong_progression_for_each()}")
     println("[bytearray_initializer_indices]")
@@ -31,4 +41,5 @@ fun main() {
 
     println("[array_mutation_range] ${caseArrayMutationAndRange()}")
     println("[unsigned_progression_generic_read] ${caseUnsignedProgressionAndGenericRead()}")
+    println("[array_first_not_null_of] ${caseArrayFirstNotNullOf()}")
 }

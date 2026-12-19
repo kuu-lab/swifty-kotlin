@@ -517,7 +517,7 @@ extension CallLowerer {
                 {
                     return collectionSize
                 }
-                if fallbackName == "firstNotNullOfOrNull",
+                if fallbackName == "firstNotNullOf" || fallbackName == "firstNotNullOfOrNull",
                    sema.symbols.isSourceBackedSymbol(chosenCallee),
                    !sema.symbols.isSyntheticStubSymbol(chosenCallee),
                    let declaredReceiver = sema.symbols.functionSignature(for: chosenCallee)?.receiverType,
