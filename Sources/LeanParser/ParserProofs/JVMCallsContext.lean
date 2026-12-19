@@ -1,4 +1,4 @@
-import Std.Data.HashSet
+import Std.Data.HashSet.Lemmas
 import ParserProofs.NativeLinker
 
 set_option warningAsError true
@@ -454,6 +454,41 @@ def defaultStepsFrom (parameters : List ParameterFacts) (index : Nat) (supplied 
       defaultStepsFrom rest (index + 1) supplied
     else
       ⟨index, defaultAction parameter⟩ :: defaultStepsFrom rest (index + 1) supplied
+
+private def defaultStepsFromFastGo (parameters : List ParameterFacts) (index : Nat)
+    (supplied : Std.HashSet Nat) (revAcc : List DefaultStep) : List DefaultStep :=
+  match parameters with
+  | [] => revAcc.reverse
+  | parameter :: rest =>
+    if supplied.contains index then
+      defaultStepsFromFastGo rest (index + 1) supplied revAcc
+    else
+      defaultStepsFromFastGo rest (index + 1) supplied (⟨index, defaultAction parameter⟩ :: revAcc)
+
+private theorem defaultStepsFromFastGo_eq (parameters : List ParameterFacts) (index : Nat)
+    (supplied : List Nat) (set : Std.HashSet Nat) (revAcc : List DefaultStep)
+    (hset : ∀ k, set.contains k = supplied.contains k) :
+    defaultStepsFromFastGo parameters index set revAcc =
+      revAcc.reverse ++ defaultStepsFrom parameters index supplied := by
+  induction parameters generalizing index revAcc with
+  | nil => simp [defaultStepsFromFastGo, defaultStepsFrom]
+  | cons parameter rest ih =>
+    simp only [defaultStepsFromFastGo, defaultStepsFrom, hset index]
+    cases supplied.contains index
+    · simp only [Bool.false_eq_true, ↓reduceIte, ih, List.reverse_cons, List.append_assoc,
+        List.singleton_append]
+    · simp only [↓reduceIte, ih]
+
+private def defaultStepsFromFast (parameters : List ParameterFacts) (index : Nat)
+    (supplied : List Nat) : List DefaultStep :=
+  defaultStepsFromFastGo parameters index (Std.HashSet.ofList supplied) []
+
+@[csimp] private theorem defaultStepsFrom_eq_fast :
+    @defaultStepsFrom = @defaultStepsFromFast := by
+  funext parameters index supplied
+  symm
+  simpa [defaultStepsFromFast] using
+    defaultStepsFromFastGo_eq parameters index supplied (Std.HashSet.ofList supplied) [] (by simp)
 
 def planInlineArguments (parameters : List ParameterFacts) (arguments : List ArgumentFacts) : PlanResult :=
   match explicitMappingErrorFrom parameters.length arguments 0 [] with
