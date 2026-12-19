@@ -780,7 +780,11 @@ extension LeanParser {
     /// Input: `[count, tokenWords...]`; returns (start, endExclusive) pairs.
     static func lambdaBodyRangesScan(_ input: [UInt64]) -> [(Int, Int)]? {
         guard input.count >= 1, Int(input[0]) == input.count - 1 else { return nil }
-        guard let result = runScan(LambdaBodyRangesInput(words: Array(input.dropFirst()))) else {
+        let tokenCount = input.count - 1
+        guard let result = runScan(
+            LambdaBodyRangesInput(words: Array(input.dropFirst())),
+            capacityBoost: tokenCount
+        ) else {
             return nil
         }
         let words = result.output
