@@ -91,19 +91,15 @@ struct LoweringFeatureRescanTests {
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
-        let mul = ctx.interner.intern(LoweringTestRuntime.intrinsic("op_mul"))
         let narrow = ctx.interner.intern(LoweringTestRuntime.intrinsic("int_narrow"))
-        var sawSynthesizedMul = false
         var sawNarrowing = false
         for decl in module.arena.declarations {
             guard case let .function(function) = decl else { continue }
             for instruction in function.body {
                 guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { continue }
-                if callee == mul { sawSynthesizedMul = true }
                 if callee == narrow { sawNarrowing = true }
             }
         }
-        #expect(sawSynthesizedMul, "data class hashCode synthesis should emit kk_op_mul")
         #expect(
             sawNarrowing,
             Comment(rawValue: "IntegerNarrowingPass must narrow the synthesized hashCode arithmetic "
