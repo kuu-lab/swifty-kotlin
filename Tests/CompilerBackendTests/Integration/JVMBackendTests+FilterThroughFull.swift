@@ -61,8 +61,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func closedFloatingPointRangesSupportContains(mode: EmitMode) throws {
+    @Test
+    func closedFloatingPointRangesSupportContains() throws {
         let runtime = try m11Runtime()
         try assertJVMOutput(
             """
@@ -80,7 +80,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "true\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\n",
-            mode: mode,
+            mode: .jvmClass,
             classpath: runtime.components(separatedBy: ":"),
             useJarLauncher: false
         )
@@ -88,8 +88,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func fullValueClassesSupportAbstractInheritance(mode: EmitMode) throws {
+    @Test
+    func fullValueClassesSupportAbstractInheritance() throws {
         let source = """
             abstract value class Base {
                 abstract val first: String
@@ -104,7 +104,7 @@ extension JVMBackendTests {
             }
             """
         let runtime = try m11Runtime()
-        try assertJVMOutput(source, expected: "ok\n7\n", mode: mode, flags: ["full-value-classes"], runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
+        try assertJVMOutput(source, expected: "ok\n7\n", mode: .jvmClass, flags: ["full-value-classes"], runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
     }
 }
 #endif

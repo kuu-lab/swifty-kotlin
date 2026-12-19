@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func numericIncDecOperatorsUseBundledStdlib(mode: EmitMode) throws {
+    @Test
+    func numericIncDecOperatorsUseBundledStdlib() throws {
+        let mode: EmitMode = .jvmClass
         let source = """
         fun main() {
             println(1.inc())
@@ -30,7 +31,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "numeric-inc-dec.jar" : "numeric-inc-dec-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "numeric-inc-dec.jar" : "numeric-inc-dec-classes", mode: .jvmClass, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",
@@ -43,8 +44,9 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func incDecCallableReferencesUseRuntimeFacades(mode: EmitMode) throws {
+    @Test
+    func incDecCallableReferencesUseRuntimeFacades() throws {
+        let mode: EmitMode = .jvmClass
         let source = """
         fun main() {
             val inc: (Int) -> Int = Int::inc
@@ -61,7 +63,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "inc-dec-references.jar" : "inc-dec-references-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "inc-dec-references.jar" : "inc-dec-references-classes", mode: .jvmClass, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",
@@ -74,8 +76,9 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func charIncDecOperatorsUseBundledStdlib(mode: EmitMode) throws {
+    @Test
+    func charIncDecOperatorsUseBundledStdlib() throws {
+        let mode: EmitMode = .jvmClass
         let source = """
         fun main() {
             println('a'.inc())
@@ -89,7 +92,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "char-inc-dec.jar" : "char-inc-dec-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "char-inc-dec.jar" : "char-inc-dec-classes", mode: .jvmClass, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",

@@ -14,14 +14,19 @@ public enum LeanPropertyReferenceGetterRoutePlanner {
         sourceGetterAvailable: Bool,
         externalGetterAvailable: Bool
     ) -> Route {
-        guard let raw = LeanParser.propertyReferenceGetterRoute(
-            cachedVirtualThunk: cachedVirtualThunk ? 1 : 0,
-            virtualGetterAvailable: virtualGetterAvailable ? 1 : 0,
-            sourceGetterAvailable: sourceGetterAvailable ? 1 : 0,
-            externalGetterAvailable: externalGetterAvailable ? 1 : 0
-        ), let route = Route(rawValue: raw) else {
+        guard let route = LeanParser.propertyReferenceGetterRoute(
+            cachedVirtualThunk: cachedVirtualThunk,
+            virtualGetterAvailable: virtualGetterAvailable,
+            sourceGetterAvailable: sourceGetterAvailable,
+            externalGetterAvailable: externalGetterAvailable
+        ) else {
             preconditionFailure("LeanPropertyReferenceGetterRoutePlanner did not return a valid route")
         }
-        return route
+        return switch route {
+        case .virtualThunk: .virtualThunk
+        case .sourceGetter: .sourceGetter
+        case .externalGetter: .externalGetter
+        case .missing: .missing
+        }
     }
 }

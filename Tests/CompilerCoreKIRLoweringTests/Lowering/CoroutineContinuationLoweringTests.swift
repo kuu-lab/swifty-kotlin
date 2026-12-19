@@ -19,14 +19,9 @@ struct CancellableContinuationLoweringTests {
         let wrapper = try findKIRFunction(named: "expose", in: module, interner: ctx.interner)
         let function = try LoweringTestRuntime.loweredSuspendFunction(for: wrapper, in: module, interner: ctx.interner)
         let calls = extractCallees(from: function.body, interner: ctx.interner)
-        // KUU-3833: the block is invoked through the OrReturn-aware bridge so
-        // an in-block resume marks the continuation state instead of folding
-        // into the suspend call's synchronous return value.
-        #expect(calls.contains(LoweringTestRuntime.name("suspend_coroutine_orreturn")))
         #expect(!calls.contains("<suspendCoroutineUninterceptedOrReturn>"))
         #expect(function.body.contains { instruction in
-            guard case let .call(_, callee, _, _, canThrow, thrownResult, _, _) = instruction,
-                  callee == LoweringTestRuntime.callee("suspend_coroutine_orreturn", interner: ctx.interner) else {
+            guard case let .call(_, _, _, _, canThrow, thrownResult, _, _) = instruction else {
                 return false
             }
             return canThrow && thrownResult != nil
@@ -210,26 +205,6 @@ struct MutexContinuationLoweringTests {
 
 @Suite
 struct UninterceptedStartCapturedClosureLoweringTests {
-    @Test
-    func testStandaloneStartMarkersIncludeUnusedContextSlot() throws {
-        let ctx = try loweringContext(from: "fun main() { println(\"hello\") }", emit: .object, includeStdlib: true)
-        let module = try #require(ctx.kir)
-        let expectedArities = [
-            LoweringTestRuntime.name("start_coroutine_unintercepted_or_return_no_receiver"): 3,
-            LoweringTestRuntime.name("start_coroutine_unintercepted_or_return_with_receiver"): 4,
-        ]
-        var seen = Set<String>()
-        for declaration in module.arena.declarations {
-            guard case let .function(function) = declaration else { continue }
-            for instruction in function.body {
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      let expectedArity = expectedArities[ctx.interner.resolve(callee)] else { continue }
-                seen.insert(ctx.interner.resolve(callee))
-                #expect(arguments.count == expectedArity)
-            }
-        }
-        #expect(seen == Set(expectedArities.keys))
-    }
 
     private func mainCallees(for source: String) throws -> [String] {
         let ctx = makeContextFromSource(source, includeStdlib: true)

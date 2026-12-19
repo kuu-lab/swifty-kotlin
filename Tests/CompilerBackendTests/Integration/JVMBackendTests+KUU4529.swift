@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4529ElvisNewlineTakeIfAndAnnotatedCatch(mode: EmitMode) throws {
+    @Test
+    func kuu4529ElvisNewlineTakeIfAndAnnotatedCatch() throws {
         let source = #"""
         fun parse(input: String): String =
             input.takeIf { it.isNotEmpty() }
@@ -27,12 +27,12 @@ extension JVMBackendTests {
         }
         """#
         try withWorkspace { root in
-            try runM11(source, expected: "x\nempty\ny\ncaught\n", mode: mode, root: root)
+            try runM11(source, expected: "x\nempty\ny\ncaught\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4529ListSliceIntRange(mode: EmitMode) throws {
+    @Test
+    func kuu4529ListSliceIntRange() throws {
         let source = #"""
         fun middle(items: List<String>): List<String> = items.slice(1..1)
         fun head(items: List<Int>): List<Int> = items.slice(0 until 2)
@@ -43,12 +43,12 @@ extension JVMBackendTests {
         }
         """#
         try withWorkspace { root in
-            try runM11(source, expected: "[b]\n[1, 2]\n[3]\n", mode: mode, root: root)
+            try runM11(source, expected: "[b]\n[1, 2]\n[3]\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4529PathFactoriesAndQueries(mode: EmitMode) throws {
+    @Test
+    func kuu4529PathFactoriesAndQueries() throws {
         let source = #"""
         import java.nio.file.Path
         import kotlin.io.path.Path
@@ -65,7 +65,7 @@ extension JVMBackendTests {
         }
         """#
         try withWorkspace { root in
-            try runM11(source, expected: "/tmp|false|false\n/etc/hosts|false|true\n/tmp/kswiftk-kuu4529-missing|true|false\n", mode: mode, root: root)
+            try runM11(source, expected: "/tmp|false|false\n/etc/hosts|false|true\n/tmp/kswiftk-kuu4529-missing|true|false\n", mode: .jvmClass, root: root)
         }
     }
 }

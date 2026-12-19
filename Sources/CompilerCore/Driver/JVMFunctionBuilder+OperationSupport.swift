@@ -618,13 +618,13 @@ extension JVMFunctionBuilder {
                     contextualReceivers[$0]?.slot == thisValue?.slot
                 } ?? true
                 let input = JVMTailrecCandidateInput(
-                    isSelfCall: program.sema.bindings.callBinding(for: candidate)?.chosenCallee == functionSymbol ? 1 : 0,
-                    isExtension: isExtension ? 1 : 0,
-                    isSafeCall: isSafeCall ? 1 : 0,
-                    isMemberCall: memberReceiver != nil ? 1 : 0,
-                    hasMethod: hasMethod ? 1 : 0,
-                    receiverIsThis: receiverIsThis ? 1 : 0,
-                    receiverBindingMatches: receiverBindingMatches ? 1 : 0
+                    isSelfCall: program.sema.bindings.callBinding(for: candidate)?.chosenCallee == functionSymbol,
+                    isExtension: isExtension,
+                    isSafeCall: isSafeCall,
+                    isMemberCall: memberReceiver != nil,
+                    hasMethod: hasMethod,
+                    receiverIsThis: receiverIsThis,
+                    receiverBindingMatches: receiverBindingMatches
                 )
                 if LeanParser.isJVMTailrecCandidate(input) { tailrecCalls.insert(candidate) }
             }
@@ -650,9 +650,9 @@ extension JVMFunctionBuilder {
         let binding = hasOmittedArguments ? program.sema.bindings.callBinding(for: id) : nil
         let defaultOwner = binding.map { program.defaultOwner($0.defaultArgumentOwner ?? symbol) }
         let defaults = JVMTailrecDefaultsInput(
-            hasOmittedArguments: hasOmittedArguments ? 1 : 0,
-            hasBinding: binding != nil ? 1 : 0,
-            ownerMatches: defaultOwner == symbol ? 1 : 0
+            hasOmittedArguments: hasOmittedArguments,
+            hasBinding: binding != nil,
+            ownerMatches: defaultOwner == symbol
         )
         guard LeanParser.allowsJVMTailrecDefaults(defaults) else { return false }
         func snapshot(_ source: JVMValue) throws -> JVMValue {

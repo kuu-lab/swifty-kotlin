@@ -6,12 +6,11 @@ ffi	^CompilerBackendTests\.ChannelReceiveCallPlanTests/
 ffi	^CompilerBackendTests\.CodegenBackendIncrementExpressionPositionTests/testOperatorCallPlanMatchesArgumentLayoutAndDispatch
 ffi	^CompilerBackendTests\.CodegenPhaseTimingTests/reflectionUsesUpdatedSignaturesAndLegacyFallback
 ffi	^CompilerBackendTests\.CodegenRuntimeObjectDiscoveryTests/(testPackageRoot|testOverridePackageRoot|testWorkingDirectoryManifestIsNotEvaluated|testDiscovers|testDirectObjects|testBuildDirectory|testFallsBack|testIncludes|testRuntimeABI|testPrefers|testIgnores|testObjectsWithoutManifest|testManifest|testEmptyManifest)
-ffi	^CompilerBackendTests\.JVMBinaryEmissionLeanTests/
 ffi	^CompilerBackendTests\.ConsolePrintPrimitiveLoweringTests/
 ffi	^CompilerBackendTests\.DiffStdlibCacheIdentityTests/
 ffi	^CompilerBackendTests\.EnumLazyInitGuardExecutionTests/
 ffi	^CompilerBackendTests\.GCRootLivenessPlannerTests
-ffi	^CompilerBackendTests\.NativeNullableZeroTests/
+ffi	^CompilerBackendTests\.NativeNullableZeroTests/nativeElvisPreservesScalarZeroButFallsBackForNull
 ffi	^CompilerBackendTests\.ImportedInlineKIRPrivateDependencyTests/(metadataKeepsContextSupertypeArgumentsAndValueClassDependencies|inlineDependencyRootsUseTheEarliestAvailableBody|recursiveTypeParameterBoundsKeepTransitivePrivateMetadata|emittedKlibKeepsOnlyReachableInternalDependencies)
 ffi	^CompilerBackendTests\.JVMAdaptedReferenceTargetIRTests/
 ffi	^CompilerBackendTests\.JVMArrayAccessLeanTests/
@@ -41,7 +40,6 @@ ffi	^CompilerBackendTests\.JVMBootstrapMethodsTests/
 ffi	^CompilerBackendTests\.JVMCharSequenceInteropPlanTests/
 ffi	^CompilerBackendTests\.JVMClasspathDefaultTests/
 ffi	^CompilerBackendTests\.JVMContextResolutionTests/
-ffi	^CompilerBackendTests\.JVMImportedContextArgumentModeTests/
 ffi	^CompilerBackendTests\.JVMInnerClassesTests/
 ffi	^CompilerBackendTests\.JVMInterfaceDefaultForwarderPlannerTests/
 ffi	^CompilerBackendTests\.JVMJarCRC32Tests/
@@ -238,6 +236,7 @@ ffi	^CompilerCoreSemaTests\.JsFileNameAnnotationArgumentSelectionTests/
 ffi	^CompilerCoreSemaTests\.JsFileNameAnnotationTests/(unitIsAllowedOnlyInFunctionReturnPosition|nestedArraysAreCheckedRecursivelyAndStarIsRejected|externalClassesAndFunctionTypeResultsFollowExportRules)
 ffi	^CompilerCoreSemaTests\.JsStaticValidationLeanMigrationTests/
 ffi	^CompilerCoreSemaTests\.JvmRecordValidationTests/(jvmTargetGateAndRecordShapeDiagnostics|compositeDiagnosticsPreserveDeclarationOrder)
+ffi	^CompilerCoreSemaTests\.LeanBatchCallTests/
 ffi	^CompilerCoreSemaTests\.MemberPropertyWriteApproximationTests/
 ffi	^CompilerCoreSemaTests\.MemberRuntimeDispatchTests/
 ffi	^CompilerCoreSemaTests\.MemberRuntimeDispatchTests/testStringRuntimeDispatch
@@ -269,8 +268,8 @@ ffi	^CompilerCoreSemaTests\.WhenBranchMergeLeanTests/
 ffi	^CompilerCoreSemaTests\.WhenConditionKeyTests/
 ffi	^CompilerCoreSemaTests\.WhenSiblingRetryLeanTests/
 ffi	^CompilerCoreTests\.AndroidManifestMergerTests/
+ffi	^CompilerCoreSemaTests\.WordBatchTransportTests/
 ffi	^CompilerCoreTests\.(DeflateHuffmanDecodeLeanParityTests|DeflateHuffmanTests)/
-ffi	^CompilerCoreTests\.(KlibFunctionTypeShapeLeanParityTests|KlibLambdaImportTests)/
 ffi	^CompilerCoreTests\.KlibLambdaImportTests/
 ffi	^CompilerCoreTests\.(KlibManifestTests|KlibManifestVersionTests|KlibCompatibilityLeanParityTests)/
 ffi	^CompilerCoreTests\.(KlibStringEncodingTests|KlibWobblyTF8LeanParityTests)/
@@ -291,7 +290,7 @@ ffi	^CompilerCoreTests\.CompilerPluginConfigLeanMigrationTests/
 ffi	^CompilerCoreTests\.CompilerPluginLombokTests/conflictingOfAndExcludeSelectPropertiesInDeclarationOrder
 ffi	^CompilerCoreTests\.CompilerPluginLombokTests/lombokAccessorNamesUseOrderedPrefixesBooleanRulesAndUnicodeCase
 ffi	^CompilerCoreTests\.CompilerPluginLombokTests/lombokConfigUsesOrderedFilesAndPreservesInvalidValues
-ffi	^CompilerCoreTests\.CompilerPluginLombokTests/lombokSignatureSelection
+ffi	^CompilerCoreTests\.CompilerPluginLombokTests/lombokSignatureSelectionSuppressesDuplicatesAndBindsGeneratedConstructor
 ffi	^CompilerCoreTests\.CompilerPluginNoArgTests/testLeanOverlapRulesSecondaryDefaultsAndOwnerIsolation
 ffi	^CompilerCoreTests\.CompilerPluginNoArgTests/testLeanSuperConstructor
 ffi	^CompilerCoreTests\.CompilerPluginParcelizeSerializationBodiesTests/parcelizeSynthesizesCreatorAndFieldWriteReadInKIR

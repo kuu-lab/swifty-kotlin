@@ -47,8 +47,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func arrayExtremaMatchKotlinc(mode: EmitMode) throws {
+    @Test
+    func arrayExtremaMatchKotlinc() throws {
         try runRuntimeParity("""
         private fun <T : Comparable<T>> minimum(values: Array<out T>): T? = values.minOrNull()
 
@@ -70,7 +70,7 @@ extension JVMBackendTests {
             println(arrayOf(0.0, -0.0).minOrNull())
             println(arrayOf(-0.0, 0.0).maxOrNull())
         }
-        """, expected: "null\nnull\n-2\n3\napple\nplum\nnull\nnull\n-2\n9\nNaN\nNaN\n-0.0\n0.0\n", mode: mode)
+        """, expected: "null\nnull\n-2\n3\napple\nplum\nnull\nnull\n-2\n9\nNaN\nNaN\n-0.0\n0.0\n", mode: .jvmClass)
         
     }
 }

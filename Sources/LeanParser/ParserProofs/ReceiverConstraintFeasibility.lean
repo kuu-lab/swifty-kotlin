@@ -1,7 +1,24 @@
+import Std.Data.HashSet.Lemmas
+
 namespace ParserProofs.ReceiverConstraintFeasibility
 
 def mergeBounds (signatureBounds symbolBounds : List UInt64) : List UInt64 :=
   signatureBounds ++ symbolBounds.filter (fun bound => !signatureBounds.contains bound)
+
+private def mergeBoundsFast (signatureBounds symbolBounds : List UInt64) : List UInt64 :=
+  let seen := Std.HashSet.ofList signatureBounds
+  signatureBounds ++ symbolBounds.filter (fun bound => !seen.contains bound)
+
+@[csimp] private theorem mergeBounds_eq_fast : @mergeBounds = @mergeBoundsFast := by
+  funext signatureBounds symbolBounds
+  simp only [mergeBounds, mergeBoundsFast]
+  have hfilter :
+      symbolBounds.filter (fun bound => !(Std.HashSet.ofList signatureBounds).contains bound) =
+        symbolBounds.filter (fun bound => !signatureBounds.contains bound) := by
+    apply List.filter_congr
+    intro bound _
+    simp
+  rw [hfilter]
 
 theorem signatureBoundsArePrefix (signatureBounds symbolBounds : List UInt64) :
     (mergeBounds signatureBounds symbolBounds).take signatureBounds.length = signatureBounds := by

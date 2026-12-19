@@ -748,6 +748,127 @@ def normalizeExprEvents : List Nat → List Nat → List NormalizedExpr
     else
       ⟨false, seen.length, true⟩ :: normalizeExprEvents rest (seen ++ [raw])
 
+private def SeenMapInv (seen : List Nat) (m : Std.HashMap Nat Nat) : Prop :=
+  ∀ x, m[x]? = if seen.contains x then some (seen.idxOf x) else none
+
+private def buildSeenMap : List Nat → Nat → Std.HashMap Nat Nat → Std.HashMap Nat Nat
+  | [], _, m => m
+  | x :: rest, i, m =>
+    let m' := if m.contains x then m else m.insert x i
+    buildSeenMap rest (i + 1) m'
+
+private def normalizeExprEventsFastGo :
+    List Nat → Std.HashMap Nat Nat → Nat → List NormalizedExpr → List NormalizedExpr
+  | [], _, _, acc => acc.reverse
+  | raw :: rest, seen, nextId, acc =>
+    if raw == 4294967295 then
+      normalizeExprEventsFastGo rest seen nextId (⟨true, 0, false⟩ :: acc)
+    else
+      match seen[raw]? with
+      | some idx => normalizeExprEventsFastGo rest seen nextId (⟨false, idx, false⟩ :: acc)
+      | none =>
+        normalizeExprEventsFastGo rest (seen.insert raw nextId) (nextId + 1) (⟨false, nextId, true⟩ :: acc)
+
+private def normalizeExprEventsFast (events seen : List Nat) : List NormalizedExpr :=
+  normalizeExprEventsFastGo events (buildSeenMap seen 0 {}) seen.length []
+
+private theorem idxOf_append_not_mem (xs ys : List Nat) (a : Nat) (h : a ∉ xs) :
+    (xs ++ ys).idxOf a = xs.length + ys.idxOf a := by
+  induction xs with
+  | nil => simp
+  | cons x rest ih =>
+    have hne : x ≠ a := fun heq => h (by simp [heq])
+    have hrest : a ∉ rest := fun hm => h (by simp [hm])
+    simp [List.idxOf_cons, hne, ih hrest, Nat.add_right_comm, Nat.add_assoc]
+
+private theorem idxOf_append_mem (xs ys : List Nat) (a : Nat) (h : a ∈ xs) :
+    (xs ++ ys).idxOf a = xs.idxOf a := by
+  induction xs with
+  | nil => cases h
+  | cons x rest ih =>
+    by_cases hxa : x = a
+    · subst hxa
+      simp
+    · have hrest : a ∈ rest := by simpa [Ne.symm hxa] using h
+      simp [List.idxOf_cons, hxa, ih hrest]
+
+private theorem seenMapInv_append {seen : List Nat} {m : Std.HashMap Nat Nat} {raw : Nat}
+    (hinv : SeenMapInv seen m) (hnot : seen.contains raw = false) :
+    SeenMapInv (seen ++ [raw]) (m.insert raw seen.length) := by
+  intro x
+  rw [Std.HashMap.getElem?_insert]
+  by_cases heq : raw == x
+  · have hrx : raw = x := eq_of_beq heq
+    subst hrx
+    have hnotmem : raw ∉ seen := by simpa using hnot
+    simp [idxOf_append_not_mem seen [raw] raw hnotmem]
+  · have hne : x ≠ raw := fun h => heq (by simp [h])
+    simp only [heq, Bool.false_eq_true, ↓reduceIte, hinv x]
+    by_cases hmem : x ∈ seen
+    · simp [hmem, idxOf_append_mem seen [raw] x hmem]
+    · simp [hmem, hne]
+
+private theorem seenMapInv_append_mem {seen : List Nat} {m : Std.HashMap Nat Nat} {raw : Nat}
+    (hinv : SeenMapInv seen m) (hmem : seen.contains raw = true) :
+    SeenMapInv (seen ++ [raw]) m := by
+  intro x
+  rw [hinv x]
+  by_cases hxin : x ∈ seen
+  · simp [hxin, idxOf_append_mem seen [raw] x hxin]
+  · have hne : x ≠ raw := fun h => hxin (by simpa [h] using hmem)
+    simp [hxin, hne]
+
+private theorem buildSeenMap_inv (xs seen : List Nat) (m : Std.HashMap Nat Nat)
+    (hinv : SeenMapInv seen m) :
+    SeenMapInv (seen ++ xs) (buildSeenMap xs seen.length m) := by
+  induction xs generalizing seen m with
+  | nil => simpa [buildSeenMap] using hinv
+  | cons x rest ih =>
+    have hstep : SeenMapInv (seen ++ [x]) (if m.contains x then m else m.insert x seen.length) := by
+      have hm : m.contains x = seen.contains x := by
+        have hx := hinv x
+        rw [Std.HashMap.contains_eq_isSome_getElem?, hx]
+        cases seen.contains x <;> rfl
+      rw [hm]
+      cases hc : seen.contains x
+      · exact seenMapInv_append hinv hc
+      · exact seenMapInv_append_mem hinv hc
+    have hlen : (seen ++ [x]).length = seen.length + 1 := by simp
+    have h := ih (seen ++ [x]) (if m.contains x then m else m.insert x seen.length) hstep
+    simpa [buildSeenMap, hlen, List.append_assoc] using h
+
+private theorem normalizeExprEventsFastGo_eq (events seen : List Nat)
+    (m : Std.HashMap Nat Nat) (acc : List NormalizedExpr) (hinv : SeenMapInv seen m) :
+    normalizeExprEventsFastGo events m seen.length acc =
+      acc.reverse ++ normalizeExprEvents events seen := by
+  induction events generalizing seen m acc with
+  | nil => simp [normalizeExprEventsFastGo, normalizeExprEvents]
+  | cons raw rest ih =>
+    rw [normalizeExprEventsFastGo, normalizeExprEvents]
+    by_cases hinv_raw : raw == 4294967295
+    · simp only [hinv_raw, ↓reduceIte]
+      simpa [List.append_assoc] using ih seen m (⟨true, 0, false⟩ :: acc) hinv
+    · simp only [hinv_raw, Bool.false_eq_true, ↓reduceIte, hinv raw]
+      cases hc : seen.contains raw
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        have hstep := seenMapInv_append hinv hc
+        have hlen : (seen ++ [raw]).length = seen.length + 1 := by simp
+        have h := ih (seen ++ [raw]) (m.insert raw seen.length) (⟨false, seen.length, true⟩ :: acc) hstep
+        simpa [hlen, List.append_assoc] using h
+      · simp only [↓reduceIte]
+        simpa [List.append_assoc] using ih seen m (⟨false, seen.idxOf raw, false⟩ :: acc) hinv
+
+@[csimp] private theorem normalizeExprEvents_eq_fast :
+    @normalizeExprEvents = @normalizeExprEventsFast := by
+  funext events seen
+  have hinv : SeenMapInv seen (buildSeenMap seen 0 {}) := by
+    have hempty : SeenMapInv [] ({} : Std.HashMap Nat Nat) := by
+      intro x
+      simp
+    simpa using buildSeenMap_inv seen [] {} hempty
+  symm
+  simpa [normalizeExprEventsFast] using normalizeExprEventsFastGo_eq events seen _ [] hinv
+
 def normalizeLabelEvents : List Nat → List Nat → List NormalizedLabel
   | [], _ => []
   | raw :: rest, seen =>

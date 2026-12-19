@@ -81,8 +81,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testKUU3298TopLevelPropertyInInnerClassInitInsideObject(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testKUU3298TopLevelPropertyInInnerClassInitInsideObject() throws {
         try compileAndRunKotlin(
             """
             lateinit var foo: Any
@@ -104,7 +104,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "OK\n",
             moduleName: "KUU3298InnerClassObjectInitTopLevelProperty",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

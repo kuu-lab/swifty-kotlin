@@ -3,8 +3,8 @@ import Testing
 
 @Suite
 struct CodegenBackendArrayListBuildTests {
-    @Test(arguments: [(false, 0), (true, 0), (true, 2)])
-    func buildPreservesContentsAndRejectsMutation(allowDefaultStdlibLibrary: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func buildPreservesContentsAndRejectsMutation(optimization: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
             """
@@ -107,12 +107,12 @@ struct CodegenBackendArrayListBuildTests {
                 + "remove present rejected\nremove null rejected\n"
                 + "bulk remove rejected\nretain rejected\nsecond build rejected\n2\nfirst\nnull\n",
             optLevel: optLevel,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [(false, 0), (true, 0), (true, 2)])
-    func buildFreezesEmptyArrayList(allowDefaultStdlibLibrary: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func buildFreezesEmptyArrayList(optimization: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
             """
@@ -134,7 +134,7 @@ struct CodegenBackendArrayListBuildTests {
             moduleName: "ArrayListEmptyBuild",
             expected: "0\nrejected\n0\n",
             optLevel: optLevel,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

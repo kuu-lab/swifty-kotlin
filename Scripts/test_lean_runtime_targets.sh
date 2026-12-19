@@ -46,7 +46,7 @@ mkdir -p \
   "$fake_repo/Sources/CompilerCore/Parser" \
   "$fake_repo/Sources/CompilerCore/Driver" \
   "$fake_repo/Sources/LeanParser/ParserProofs/Runtime" \
-  "$fake_repo/Sources/LeanParser/ParserProofs/Tests" \
+  "$fake_repo/Sources/LeanParser/TestSources/ParserProofs/Tests" \
   "$fake_repo/Sources/LeanParser/Bridge"
 
 cp "$REPO_ROOT/Scripts/build_lean.sh" "$fake_repo/Scripts/build_lean.sh"
@@ -101,7 +101,7 @@ cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanEnumModels.swift" \
 printf 'import ParserProofs.Shared\ntheorem t2 : sharedVal = 1 := rfl\n' \
   > "$fake_repo/Sources/LeanParser/ParserProofs/NewProof.lean"
 printf 'import ParserProofs.Shared\ntheorem t3 : sharedVal = 1 := rfl\n' \
-  > "$fake_repo/Sources/LeanParser/ParserProofs/Tests/NewTest.lean"
+  > "$fake_repo/Sources/LeanParser/TestSources/ParserProofs/Tests/NewTest.lean"
 printf '\ntheorem extra : sharedVal = 1 := rfl\n' >> "$fake_repo/Sources/LeanParser/ParserProofs/ProofOnly.lean"
 
 fp_after_proofs="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
@@ -184,11 +184,22 @@ if command -v lake >/dev/null 2>&1; then
     > "$fake_repo/Sources/LeanParser/ParserProofs/NewProof.lean"
   (cd "$fake_repo/Sources/LeanParser" && lake build ParserProofs >/dev/null)
 
-  if [[ ! -f "$fake_repo/Sources/LeanParser/.lake/build/ir/ParserProofs/ProofOnly.c" || \
-        ! -f "$fake_repo/Sources/LeanParser/.lake/build/ir/ParserProofs/Tests/NewTest.c" ]]; then
-    echo "FAIL: lake build ParserProofs must build proof and test modules" >&2
+  test_ir="$fake_repo/Sources/LeanParser/.lake/build/ir/ParserProofs/Tests/NewTest.c"
+  if [[ ! -f "$fake_repo/Sources/LeanParser/.lake/build/ir/ParserProofs/ProofOnly.c" || -f "$test_ir" ]]; then
+    echo "FAIL: lake build ParserProofs must compile proofs without compiling test modules" >&2
+    exit 1
+  fi
+  (cd "$fake_repo/Sources/LeanParser" && lake build ParserProofsTests >/dev/null)
+  if [[ ! -f "$test_ir" ]]; then
+    echo "FAIL: lake build ParserProofsTests must compile test modules" >&2
+    exit 1
+  fi
+  rm "$test_ir"
+  (cd "$fake_repo/Sources/LeanParser" && lake build >/dev/null)
+  if [[ ! -f "$test_ir" ]]; then
+    echo "FAIL: default lake build must include test modules" >&2
     exit 1
   fi
 fi
 
-echo "PASS: Lake ParserRuntime/ParserProofs separation verified"
+echo "PASS: Lake ParserRuntime/ParserProofs/ParserProofsTests separation verified"

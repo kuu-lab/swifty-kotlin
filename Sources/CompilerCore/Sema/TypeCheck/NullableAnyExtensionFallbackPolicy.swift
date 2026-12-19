@@ -11,27 +11,27 @@ enum NullableAnyExtensionFallbackPolicy {
         hasApplicableNullableExtension: Bool,
         types: TypeSystem
     ) -> TypeID? {
-        let memberNameTag: UInt8 = switch memberName {
-        case "toString": 1
-        case "hashCode": 2
-        default: 0
+        let member: LeanBindings.NullableAnyExtensionFallback.MemberName = switch memberName {
+        case "toString": .toString
+        case "hashCode": .hashCode
+        default: .other
         }
         let input = NullableAnyExtensionFallbackInput(
-            isClassNameReceiver: isClassNameReceiver ? 1 : 0,
-            safeCall: safeCall ? 1 : 0,
-            hasArguments: hasArguments ? 1 : 0,
-            hasExplicitTypeArguments: hasExplicitTypeArguments ? 1 : 0,
-            isExplicitCall: isExplicitCall ? 1 : 0,
-            hasInvisibleCandidates: hasInvisibleCandidates ? 1 : 0,
-            receiverNullable: receiverNullable ? 1 : 0,
-            memberNameTag: memberNameTag,
-            hasApplicableNullableExtension: hasApplicableNullableExtension ? 1 : 0
+            isClassNameReceiver: isClassNameReceiver,
+            safeCall: safeCall,
+            hasArguments: hasArguments,
+            hasExplicitTypeArguments: hasExplicitTypeArguments,
+            isExplicitCall: isExplicitCall,
+            hasInvisibleCandidates: hasInvisibleCandidates,
+            receiverNullable: receiverNullable,
+            memberName: member,
+            hasApplicableNullableExtension: hasApplicableNullableExtension
         )
         guard let result = LeanParser.selectNullableAnyExtensionFallback(input) else { return nil }
-        return switch result.tag {
-        case 1: types.stringType
-        case 2: types.intType
-        default: nil
+        return switch result.result {
+        case .stringResult: types.stringType
+        case .intResult: types.intType
+        case .noFallback: nil
         }
     }
 }

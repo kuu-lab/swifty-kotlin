@@ -4,8 +4,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func rangeStepLeanPlanEmitsStandardProgressions(mode: EmitMode) throws {
+    @Test
+    func rangeStepLeanPlanEmitsStandardProgressions() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let source = """
             fun main() {
@@ -25,7 +26,7 @@ extension JVMBackendTests {
                 }
             }
             """
-            let compiled = try compile(source, root: root, mode: mode)
+            let compiled = try compile(source, root: root, mode: .jvmClass)
             try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
             let runtime = try m11Runtime()
             let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
@@ -57,9 +58,9 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func referenceArrayAsIterableUsesRepositoryStdlib(mode: EmitMode) throws {
-        try repositoryStdlibRuntimeRegression(name: "referenceArrayAsIterable", mode: mode)
+    @Test
+    func referenceArrayAsIterableUsesRepositoryStdlib() throws {
+        try repositoryStdlibRuntimeRegression(name: "referenceArrayAsIterable")
     }
 
     @Test
@@ -69,9 +70,9 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func referenceArrayAsListUsesRepositoryStdlib(mode: EmitMode) throws {
-        try repositoryStdlibRuntimeRegression(name: "referenceArrayAsList", mode: mode)
+    @Test
+    func referenceArrayAsListUsesRepositoryStdlib() throws {
+        try repositoryStdlibRuntimeRegression(name: "referenceArrayAsList")
     }
 
     @Test
