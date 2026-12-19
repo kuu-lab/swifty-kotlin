@@ -172,6 +172,60 @@ private fun caseHashSetFactories() {
     println(ordered)
 }
 
+private fun caseCharProgressionIterator() {
+    val nextCharIterator = CharProgression.fromClosedRange('a', 'c', 1).iterator()
+    val direct = nextCharIterator.nextChar()
+    check(direct == 'a')
+    println(direct)
+    val nextIterator = CharProgression.fromClosedRange('a', 'c', 1).iterator()
+    val boxed = nextIterator.next()
+    check(boxed == 'a')
+    println(boxed)
+}
+
+private fun caseDescendingRangeMembership() {
+    val inside = 3 in (5 downTo 1)
+    val outside = 0 in (5 downTo 1)
+    check(inside && !outside)
+    println(inside)
+    println(outside)
+}
+
+private fun caseCharRangeDynamicStep() {
+    val end = 'e'
+    val stepped = ('a'..end step 2).toList()
+    check(stepped.toString() == "[a, c, e]")
+    println(stepped)
+}
+
+private fun caseSetBuilderFreezesResult() {
+    val empty = buildSet<String> {}
+    check(empty.toString() == "[]")
+    println(empty)
+    val values = buildSet<String?>(4) {
+        add("second")
+        addAll(listOf(null, "first", "second"))
+    }
+    check(values.toString() == "[second, null, first]")
+    println(values)
+    var frozen = false
+    try {
+        (values as MutableSet<String?>).add("third")
+    } catch (_: UnsupportedOperationException) {
+        frozen = true
+        println("frozen")
+    }
+    check(frozen)
+    var rejected = false
+    try {
+        buildSet<String>(-1) {}
+    } catch (_: IllegalArgumentException) {
+        rejected = true
+        println("negative capacity")
+    }
+    check(rejected)
+}
+
 fun main() {
     println("[grouping_each_count_to]")
     caseGroupingEachCountTo()
@@ -191,4 +245,12 @@ fun main() {
     caseMutableMapIteratorEntryWriteThrough()
     println("[hash_set_factories]")
     caseHashSetFactories()
+    println("[char_progression_iterator]")
+    caseCharProgressionIterator()
+    println("[descending_range_membership]")
+    caseDescendingRangeMembership()
+    println("[char_range_dynamic_step]")
+    caseCharRangeDynamicStep()
+    println("[set_builder_freezes_result]")
+    caseSetBuilderFreezesResult()
 }
