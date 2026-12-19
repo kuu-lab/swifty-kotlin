@@ -4,6 +4,8 @@ import java.util.Calendar
 import java.util.GregorianCalendar
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.*
+
 
 fun caseUtf8StringRoundTrip(): String {
     val text = "A€"
@@ -1640,7 +1642,166 @@ fun case_codegen_unsigned_tostring_radix() {
     }
 }
 
+private fun caseEdgeCompilesMathEdgeCases() {
+    println(sqrt(16.0))
+    println(sqrt(-1.0).isNaN())
+
+    println(abs(-42))
+    println(abs(Double.NEGATIVE_INFINITY).isInfinite())
+
+    println(round(2.4))
+    println(round(-2.4))
+
+    println(ceil(2.1))
+    println(floor(-2.1))
+
+    println(ceil(Double.NaN).isNaN())
+    println(floor(Double.POSITIVE_INFINITY).isInfinite())
+
+    // DEBT-DIFF-006 regression: keep List<Double> iteration in the
+    // same test method so SwiftPM does not grow the generated
+    // Swift Testing discovery expression with another entry.
+    val values = listOf(3.2, 3.7, -2.3)
+    for (value in values) {
+        println(round(value))
+        println(value.roundToInt())
+    }
+}
+
+private fun caseEdgeMathFloatPureKotlinOverloads() {
+    println(sqrt(4.0f))
+    println(ceil(2.3f))
+    println(floor(2.7f))
+    println(round(2.7f))
+    println(truncate(2.7f))
+    println(sin(0.0f))
+    println(cos(0.0f))
+    println(tan(0.0f))
+    println(exp(0.0f))
+    println(ln(1.0f))
+    println(log10(100.0f))
+    println(log2(8.0f))
+    println(hypot(3.0f, 4.0f))
+    println(2.0f.pow(3.0f))
+    println(2.0f.pow(3))
+    println(7.0f.IEEErem(3.0f))
+    println(sinh(0.0f))
+    println(cosh(0.0f))
+    println(tanh(0.0f))
+    println(cbrt(27.0f))
+}
+
+private fun caseEdgeCompilesMathPowIntSpecialCases() {
+    println((0.0).pow(-1) == Double.POSITIVE_INFINITY)
+    println((0.0f).pow(-1) == Float.POSITIVE_INFINITY)
+
+    println((-0.0).pow(-1) == Double.NEGATIVE_INFINITY)
+    println((-0.0f).pow(-1) == Float.NEGATIVE_INFINITY)
+
+    val positiveZero = Double.POSITIVE_INFINITY.pow(-1)
+    println(positiveZero == 0.0)
+    println(1.0 / positiveZero == Double.POSITIVE_INFINITY)
+
+    val positiveZeroF = Float.POSITIVE_INFINITY.pow(-1)
+    println(positiveZeroF == 0.0f)
+    println(1.0f / positiveZeroF == Float.POSITIVE_INFINITY)
+}
+
+private fun caseEdgeCompilesNaNRelationalOperators() {
+    val doubleNaN = Double.NaN
+    println(doubleNaN < 1.0)
+    println(1.0 < doubleNaN)
+    println(doubleNaN > 1.0)
+    println(1.0 > doubleNaN)
+    println(doubleNaN <= 1.0)
+    println(doubleNaN >= 1.0)
+    println(doubleNaN == doubleNaN)
+    println(doubleNaN != doubleNaN)
+
+    val floatNaN = Float.NaN
+    println(floatNaN < 1.0f)
+    println(1.0f < floatNaN)
+    println(floatNaN > 1.0f)
+    println(1.0f > floatNaN)
+    println(floatNaN <= 1.0f)
+    println(floatNaN >= 1.0f)
+    println(floatNaN == floatNaN)
+    println(floatNaN != floatNaN)
+}
+
+private fun caseEdgeCompilesMinOfFloatEdgeCases() {
+    println(minOf(3.5f, 1.2f))
+    println(minOf(-0.5f, 0.5f))
+    println(minOf(2.0f, 2.0f))
+}
+
+private fun caseEdgeCompilesMinOfFloat3Args() {
+    println(minOf(3.5f, 1.2f, 2.8f))
+    println(minOf(-0.5f, 0.5f, -1.0f))
+    println(minOf(2.0f, 2.0f, 2.0f))
+}
+
+private fun caseEdgeCompilesMinOfFloatNaNAndSignedZero() {
+    println(minOf(1.0f, Float.NaN))
+    println(minOf(Float.NaN, 1.0f))
+    println(minOf(0.0f, -0.0f))
+    println(minOf(-0.0f, 0.0f))
+}
+
+private fun caseEdgeCompilesMinOfDoubleNaNAndSignedZero() {
+    println(minOf(1.0, Double.NaN))
+    println(minOf(Double.NaN, 1.0))
+    println(minOf(0.0, -0.0))
+    println(minOf(-0.0, 0.0))
+}
+
+private fun caseEdgeCompilesMaxOfFloatEdgeCases() {
+    println(maxOf(3.5f, 1.2f))
+    println(maxOf(-0.5f, 0.5f))
+    println(maxOf(2.0f, 2.0f))
+}
+
+private fun caseEdgeCompilesMaxOfFloat3Args() {
+    println(maxOf(1.5f, 3.5f, 2.0f))
+    println(maxOf(-1.0f, -2.0f, -0.5f))
+    println(maxOf(4.0f, 4.0f, 4.0f))
+}
+
+private fun caseEdgeCompilesMaxOfFloatingPointNaNAndSignedZero() {
+    println(maxOf(1.0f, Float.NaN))
+    println(maxOf(Float.NaN, 1.0f))
+    println(maxOf(0.0f, -0.0f))
+    println(maxOf(-0.0f, 0.0f))
+    println(maxOf(1.0, Double.NaN))
+    println(maxOf(Double.NaN, 1.0))
+    println(maxOf(0.0, -0.0))
+    println(maxOf(-0.0, 0.0))
+}
+
 fun main() {
+    println("[edge_compiles_math_edge_cases]")
+    caseEdgeCompilesMathEdgeCases()
+    println("[edge_math_float_pure_kotlin_overloads]")
+    caseEdgeMathFloatPureKotlinOverloads()
+    println("[edge_compiles_math_pow_int_special_cases]")
+    caseEdgeCompilesMathPowIntSpecialCases()
+    println("[edge_compiles_na_nrelational_operators]")
+    caseEdgeCompilesNaNRelationalOperators()
+    println("[edge_compiles_min_of_float_edge_cases]")
+    caseEdgeCompilesMinOfFloatEdgeCases()
+    println("[edge_compiles_min_of_float3_args]")
+    caseEdgeCompilesMinOfFloat3Args()
+    println("[edge_compiles_min_of_float_na_nand_signed_zero]")
+    caseEdgeCompilesMinOfFloatNaNAndSignedZero()
+    println("[edge_compiles_min_of_double_na_nand_signed_zero]")
+    caseEdgeCompilesMinOfDoubleNaNAndSignedZero()
+    println("[edge_compiles_max_of_float_edge_cases]")
+    caseEdgeCompilesMaxOfFloatEdgeCases()
+    println("[edge_compiles_max_of_float3_args]")
+    caseEdgeCompilesMaxOfFloat3Args()
+    println("[edge_compiles_max_of_floating_point_na_nand_signed_zero]")
+    caseEdgeCompilesMaxOfFloatingPointNaNAndSignedZero()
+
     println("[java_util_locale_calendar_timezone]")
     case_java_util_locale_calendar_timezone()
     println("[java_util_calendar_timezone_property]")

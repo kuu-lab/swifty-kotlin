@@ -1,3 +1,5 @@
+import kotlin.random.Random
+
 fun caseSequenceCaptureAndLaziness(): String {
     val visited = mutableListOf<Int>()
     var factor = 2
@@ -41,6 +43,438 @@ fun caseYieldAllLaziness(): String {
     val first = iterator.next()
     val second = iterator.next()
     return "$first,$second|${events.joinToString(",")}"
+}
+
+private fun caseEdgeSequencePartition() {
+    val (evens, odds) = sequenceOf(1, 2, 3, 4, 5).partition { value -> value % 2 == 0 }
+    val (emptyYes, emptyNo) = emptySequence<Int>().partition { value -> value > 0 }
+
+    println(evens)
+    println(odds)
+    println(emptyYes.size)
+    println(emptyNo.size)
+}
+
+private fun caseEdgeSequenceNoneOverloads() {
+    println(emptySequence<Int>().none())
+    println(sequenceOf(1, 2, 3).none())
+    println(sequenceOf(1, 3, 5).none { value -> value % 2 == 0 })
+    println(sequenceOf(1, 2, 3).none { value -> value % 2 == 0 })
+}
+
+private fun caseEdgeSequencePlus() {
+    val memberResult = sequenceOf(1, 2).plus(sequenceOf(3, 4)).toList()
+    val operatorResult = (sequenceOf(5, 6) + sequenceOf(7, 8)).toList()
+
+    println(memberResult)
+    println(operatorResult)
+}
+
+private fun caseEdgeSequenceContains() {
+    val values = sequenceOf(1, 2, 3)
+    println(values.contains(2))
+    println(values.contains(9))
+}
+
+private fun caseEdgeSequenceReduceOrNull() {
+    val reduced = sequenceOf(1, 2, 3, 4).reduceOrNull { acc, value -> acc + value }
+    val empty = emptySequence<Int>().reduceOrNull { acc, value -> acc + value }
+    val single = sequenceOf(42).reduceOrNull { acc, value -> acc + value }
+
+    println(reduced)
+    println(empty)
+    println(single)
+}
+
+private fun caseEdgeSequenceSumOfSelectorException() {
+    var seenBeforeException = 0
+    try {
+        sequenceOf(1, 2, 3).sumOf {
+            if (it == 3) throw IllegalStateException("selector stop")
+            seenBeforeException = seenBeforeException * 10 + it
+            it
+        }
+    } catch (_: IllegalStateException) {
+        println("IllegalStateException")
+        println(seenBeforeException)
+    }
+}
+
+private fun caseEdgeSequenceMinus() {
+    println((sequenceOf(1, 2, 3, 2) - 2).toList())
+    println(sequenceOf(1, 2, 3).minus(99).toList())
+}
+
+private fun caseEdgeSourceSeqTerminalHof() {
+    println(sequenceOf(1, 2, 3).map { it * 2 }.sumBy { it })
+    println(emptySequence<Int>().sumBy { 5 })
+}
+
+private fun caseEdgeSequenceRunningReduceIndexed() {
+    val reduced = sequenceOf(1, 2, 3, 4)
+        .runningReduceIndexed { index, acc, value -> acc + index * value }
+        .toList()
+    val empty = emptySequence<Int>()
+        .runningReduceIndexed { index, acc, value -> acc + index * value }
+        .toList()
+
+    println(reduced)
+    println(empty)
+}
+
+private fun caseEdgeSequenceToCollectionEdgeCases() {
+    val seq = sequenceOf(1, 2, 2, 3)
+
+    val listDest = mutableListOf(0)
+    val listResult = seq.toCollection(listDest)
+    listResult.add(4)
+    println(listDest)
+
+    val setDest = mutableSetOf(10, 2)
+    val setResult = sequenceOf(1, 2, 2, 3).toCollection(setDest)
+    setResult.add(4)
+    println(setDest)
+}
+
+private fun caseEdgeSequenceFlatMapIndexedEdgeCases() {
+    val iterableResult = sequenceOf("a", "bc")
+        .flatMapIndexed { index, value -> listOf(index.toString() + ":" + value, value + value) }
+        .toList()
+
+    val sequenceResult = sequenceOf("x", "yz")
+        .flatMapIndexed { index, value -> sequenceOf(index.toString(), value) }
+        .toList()
+
+    println(iterableResult)
+    println(sequenceResult)
+}
+
+private fun caseEdgeSequenceZipWithNextTransform() {
+    val transformed = sequenceOf(1, 2, 4, 8)
+        .zipWithNext { left, right -> right - left }
+        .toList()
+    val empty = emptySequence<Int>()
+        .zipWithNext { left, right -> right - left }
+        .toList()
+    val single = sequenceOf(42)
+        .zipWithNext { left, right -> right - left }
+        .toList()
+
+    println(transformed.toList())
+    println(empty.toList())
+    println(single.toList())
+}
+
+private fun caseEdgeSequenceOnEachIndexed() {
+    var trace = ""
+    val result = sequenceOf(10, 20, 30)
+        .onEachIndexed { index, value -> trace += "$index:$value;" }
+        .take(2)
+        .toList()
+
+    println(result)
+    println(trace)
+}
+
+private fun caseEdgeSequenceOnEach() {
+    var trace = ""
+    val result = sequenceOf(10, 20, 30)
+        .onEach { value -> trace += "$value;" }
+        .take(2)
+        .toList()
+
+    println(result)
+    println(trace)
+}
+
+private fun caseEdgeSequencePlusElement() {
+    val withPlus = sequenceOf(1, 2) + 3
+    val result = withPlus
+        .plusElement(4)
+        .toList()
+
+    println(result)
+}
+
+private fun caseEdgeSequenceMinOfOrNull() {
+    println(sequenceOf(5, 2, 3).minOfOrNull { it * 10 })
+    println(emptySequence<Int>().minOfOrNull { it * 10 } == null)
+}
+
+private fun caseEdgeSequenceMaxRuntime() {
+    println(sequenceOf(3, 1, 4, 2).max())
+    try {
+        emptySequence<Int>().max()
+        println("unexpected")
+    } catch (e: NoSuchElementException) {
+        println("NoSuchElementException")
+        println("empty")
+    }
+}
+
+private fun caseEdgeSequenceMaxOfOrNull() {
+    println(sequenceOf(3, 1, 4, 2).maxOfOrNull { -it })
+    println(emptySequence<Int>().maxOfOrNull { it } == null)
+}
+
+private fun caseEdgeSequenceMinOrNull() {
+    println(sequenceOf(5, 2, 3).minOrNull())
+    println(emptySequence<Int>().minOrNull() == null)
+}
+
+private fun caseEdgeSequenceMaxByOrNullRuntime() {
+    println(sequenceOf(3, 1, 4, 2).maxByOrNull { -it })
+    println(emptySequence<Int>().maxByOrNull { it } == null)
+}
+
+private fun caseEdgeSequenceMinWithOrNull() {
+    println(sequenceOf(5, 2, 3).minWithOrNull(reverseOrder<Int>()))
+    println(emptySequence<Int>().minWithOrNull(reverseOrder<Int>()) == null)
+}
+
+private fun caseEdgeSequenceMinWith() {
+    println(sequenceOf(5, 2, 3).minWith(reverseOrder<Int>()))
+    try {
+        emptySequence<Int>().minWith(reverseOrder<Int>())
+    } catch (e: NoSuchElementException) {
+        println("NoSuchElementException")
+        println("empty")
+    }
+}
+
+private fun caseEdgeSequenceMaxOrNull() {
+    println(sequenceOf(3, 1, 4, 2).maxOrNull())
+    println(emptySequence<Int>().maxOrNull() == null)
+}
+
+private fun caseEdgeSequenceMinByOrNull() {
+    println(sequenceOf(5, 2, 3).minByOrNull { it % 3 })
+    println(emptySequence<Int>().minByOrNull { it } == null)
+}
+
+private fun caseEdgeSequenceFlatMapRegression() {
+    println(sequenceOf(1, 2).flatMap { listOf(it, it * 10) }.toList())
+    println(sequenceOf(1, 2).flatMapIndexed { index, value -> listOf(index, value * 10) }.toList())
+    println(emptySequence<Int>().flatMapIndexed { index, value -> listOf(index, value) }.toList())
+}
+
+private fun caseEdgeSequenceReduce() {
+    val reduced = sequenceOf(1, 2, 3, 4).reduce { acc, value -> acc + value }
+    println(reduced)
+
+    try {
+        emptySequence<Int>().reduce { acc, value -> acc + value }
+        println("missing")
+    } catch (e: Throwable) {
+        println("${e::class.simpleName}")
+        println("empty")
+    }
+}
+
+private fun caseEdgeSequenceReduceIndexed() {
+    val reduced = sequenceOf(1, 2, 3, 4)
+        .reduceIndexed { index, acc, value -> acc + index * value }
+    val single = sequenceOf(42)
+        .reduceIndexed { index, acc, value -> acc + index * value }
+
+    println(reduced)
+    println(single)
+
+    try {
+        emptySequence<Int>().reduceIndexed { index, acc, value -> acc + index * value }
+        println("missing")
+    } catch (e: Throwable) {
+        println("${e::class.simpleName}")
+        println("empty")
+    }
+}
+
+private fun caseEdgeSequenceRequireNoNullsThrows() {
+    try {
+        println(sequenceOf(1, null, 3).requireNoNulls().toList())
+        println("unexpected")
+    } catch (t: Throwable) {
+        println("${t::class.simpleName}")
+        println("null")
+    }
+}
+
+private fun caseEdgeSequenceMinOf() {
+    println(sequenceOf(5, 2, 3).minOf { it * 10 })
+    try {
+        emptySequence<Int>().minOf { it * 10 }
+        println("missing")
+    } catch (t: Throwable) {
+        println("${t::class.simpleName}")
+        println("caught")
+    }
+}
+
+private fun caseEdgeSequenceMin() {
+    println(sequenceOf(3, 1, 4, 2).min())
+    try {
+        emptySequence<Int>().min()
+        println("missing")
+    } catch (t: Throwable) {
+        println("${t::class.simpleName}")
+        println("caught")
+    }
+}
+
+private fun caseEdgeSequenceMaxOfRuntime() {
+    println(sequenceOf(3, 1, 4, 2).maxOf { -it })
+    try {
+        emptySequence<Int>().maxOf { it }
+        println("unexpected")
+    } catch (e: Throwable) {
+        println("${e::class.simpleName}")
+        println("empty")
+    }
+}
+
+private fun caseEdgeSequenceMinBy() {
+    println(sequenceOf(5, 2, 3).minBy { it % 3 })
+    try {
+        emptySequence<Int>().minBy { it }
+        println("missing")
+    } catch (t: Throwable) {
+        println("${t::class.simpleName}")
+        println("caught")
+    }
+}
+
+private fun caseEdgeSequenceMaxWith() {
+    println(sequenceOf(3, 1, 4, 2).maxWith { left, right -> left - right })
+    try {
+        emptySequence<Int>().maxWith { left, right -> left - right }
+        println("missing")
+    } catch (t: Throwable) {
+        println("${t::class.simpleName}")
+        println("caught")
+    }
+}
+
+private fun caseEdgeSequenceMaxByRuntime() {
+    println(sequenceOf(3, 1, 4, 2).maxBy { -it })
+    try {
+        emptySequence<Int>().maxBy { it }
+        println("unexpected")
+    } catch (e: Throwable) {
+        println("${e::class.simpleName}")
+        println("empty")
+    }
+}
+
+interface EdgeSequenceObjectExpressionForInMySeq<out T> {
+    operator fun iterator(): Iterator<T>
+}
+
+private fun caseEdgeSequenceObjectExpressionForIn() {
+    val it = object : Iterator<Int> {
+        var i = 1
+        override fun hasNext(): Boolean = i <= 3
+        override fun next(): Int {
+            val current = i
+            i = i + 1
+            return current
+        }
+    }
+    val seq = object : EdgeSequenceObjectExpressionForInMySeq<Int> {
+        override fun iterator(): Iterator<Int> = it
+    }
+    for (x in seq) println(x)
+}
+
+private fun caseEdgeSequenceWindowedTransformEdgeCases() {
+    val sums = sequenceOf(1, 2, 3, 4, 5).windowed(3, 2, true) { window ->
+        window[0] + window.size
+    }
+    println(sums.toList())
+
+    val labels = sequenceOf("ab", "cd", "ef", "gh").windowed(2, 3, true) { window ->
+        window.joinToString("|")
+    }
+    println(labels.toList())
+}
+
+private fun caseEdgeSequenceChunkedEdgeCases() {
+    println(sequenceOf(1, 2, 3, 4, 5).chunked(2).toList())
+    println(emptySequence<Int>().chunked(3).toList())
+}
+
+private fun caseEdgeSequenceChunkedTransformEdgeCases() {
+    val sums = sequenceOf(1, 2, 3, 4, 5).chunked(2) { chunk ->
+        chunk[0] + chunk.size
+    }
+    println(sums.toList())
+
+    val labels = sequenceOf("ab", "cd", "ef").chunked(2) { chunk ->
+        chunk.joinToString("|")
+    }
+    println(labels.toList())
+}
+
+private fun caseEdgeSequenceOrEmptyEdgeCases() {
+    val missing: Sequence<Int>? = null
+    val present: Sequence<Int>? = sequenceOf(1, 2, 3)
+
+    println(missing.orEmpty().toList())
+    println(present.orEmpty().toList())
+}
+
+private fun caseEdgeSequenceShuffledEdgeCases() {
+    println(sequenceOf(3, 1, 2).shuffled().toList().sorted())
+    println(sequenceOf(6, 4, 5).shuffled(Random(42)).toList().sorted())
+}
+
+private fun caseEdgeSequenceRequireNoNullsEdgeCases() {
+    val values = sequenceOf(1, 2, 3)
+        .requireNoNulls()
+        .toList()
+
+    println(values)
+}
+
+private fun caseEdgeSequenceReversedEdgeCases() {
+    println(sequenceOf(1, 2, 3, 4).toList().reversed())
+    println(emptySequence<Int>().toList().reversed())
+}
+
+private fun caseEdgeSequenceRunningFoldEdgeCases() {
+    val values = sequenceOf(1, 2, 3)
+        .runningFold(10) { acc, value -> acc + value }
+        .toList()
+    val empty = emptySequence<Int>()
+        .runningFold(7) { acc, value -> acc + value }
+        .toList()
+
+    println(values)
+    println(empty)
+}
+
+private fun caseEdgeSequenceFirstNotNullOfOrNullEdgeCases() {
+    val result: String? = sequenceOf(1, 2, 3)
+        .firstNotNullOfOrNull { if (it > 1) "hit" else null }
+    println(result)
+
+    val missing: String? = sequenceOf(1, 3, 5)
+        .firstNotNullOfOrNull { if (it % 2 == 0) "even" else null }
+    println(missing)
+}
+
+private fun caseEdgeSequenceFirstNotNullOf() {
+    val result: String = sequenceOf(1, 2, 3)
+        .firstNotNullOf { if (it > 1) "hit" else null }
+    println(result)
+
+    try {
+        sequenceOf(1, 3, 5)
+            .firstNotNullOf { if (it % 2 == 0) "even" else null }
+        println("unexpected")
+    } catch (e: NoSuchElementException) {
+        println("NoSuchElementException")
+        println("missing")
+    }
 }
 
 private fun caseEdgeSequenceAssociateUniqueKeys() {
@@ -622,6 +1056,97 @@ fun main() {
 
     println("[sequence_destination_to]")
     case_sequence_destination_to()
+    println("[edge_sequence_partition]")
+    caseEdgeSequencePartition()
+    println("[edge_sequence_none_overloads]")
+    caseEdgeSequenceNoneOverloads()
+    println("[edge_sequence_plus]")
+    caseEdgeSequencePlus()
+    println("[edge_sequence_contains]")
+    caseEdgeSequenceContains()
+    println("[edge_sequence_reduce_or_null]")
+    caseEdgeSequenceReduceOrNull()
+    println("[edge_sequence_sum_of_selector_exception]")
+    caseEdgeSequenceSumOfSelectorException()
+    println("[edge_sequence_minus]")
+    caseEdgeSequenceMinus()
+    println("[edge_source_seq_terminal_hof]")
+    caseEdgeSourceSeqTerminalHof()
+    println("[edge_sequence_running_reduce_indexed]")
+    caseEdgeSequenceRunningReduceIndexed()
+    println("[edge_sequence_to_collection_edge_cases]")
+    caseEdgeSequenceToCollectionEdgeCases()
+    println("[edge_sequence_flat_map_indexed_edge_cases]")
+    caseEdgeSequenceFlatMapIndexedEdgeCases()
+    println("[edge_sequence_zip_with_next_transform]")
+    caseEdgeSequenceZipWithNextTransform()
+    println("[edge_sequence_on_each_indexed]")
+    caseEdgeSequenceOnEachIndexed()
+    println("[edge_sequence_on_each]")
+    caseEdgeSequenceOnEach()
+    println("[edge_sequence_plus_element]")
+    caseEdgeSequencePlusElement()
+    println("[edge_sequence_min_of_or_null]")
+    caseEdgeSequenceMinOfOrNull()
+    println("[edge_sequence_max_runtime]")
+    caseEdgeSequenceMaxRuntime()
+    println("[edge_sequence_max_of_or_null]")
+    caseEdgeSequenceMaxOfOrNull()
+    println("[edge_sequence_min_or_null]")
+    caseEdgeSequenceMinOrNull()
+    println("[edge_sequence_max_by_or_null_runtime]")
+    caseEdgeSequenceMaxByOrNullRuntime()
+    println("[edge_sequence_min_with_or_null]")
+    caseEdgeSequenceMinWithOrNull()
+    println("[edge_sequence_min_with]")
+    caseEdgeSequenceMinWith()
+    println("[edge_sequence_max_or_null]")
+    caseEdgeSequenceMaxOrNull()
+    println("[edge_sequence_min_by_or_null]")
+    caseEdgeSequenceMinByOrNull()
+    println("[edge_sequence_flat_map_regression]")
+    caseEdgeSequenceFlatMapRegression()
+    println("[edge_sequence_reduce]")
+    caseEdgeSequenceReduce()
+    println("[edge_sequence_reduce_indexed]")
+    caseEdgeSequenceReduceIndexed()
+    println("[edge_sequence_require_no_nulls_throws]")
+    caseEdgeSequenceRequireNoNullsThrows()
+    println("[edge_sequence_min_of]")
+    caseEdgeSequenceMinOf()
+    println("[edge_sequence_min]")
+    caseEdgeSequenceMin()
+    println("[edge_sequence_max_of_runtime]")
+    caseEdgeSequenceMaxOfRuntime()
+    println("[edge_sequence_min_by]")
+    caseEdgeSequenceMinBy()
+    println("[edge_sequence_max_with]")
+    caseEdgeSequenceMaxWith()
+    println("[edge_sequence_max_by_runtime]")
+    caseEdgeSequenceMaxByRuntime()
+    println("[edge_sequence_object_expression_for_in]")
+    caseEdgeSequenceObjectExpressionForIn()
+    println("[edge_sequence_windowed_transform_edge_cases]")
+    caseEdgeSequenceWindowedTransformEdgeCases()
+    println("[edge_sequence_chunked_edge_cases]")
+    caseEdgeSequenceChunkedEdgeCases()
+    println("[edge_sequence_chunked_transform_edge_cases]")
+    caseEdgeSequenceChunkedTransformEdgeCases()
+    println("[edge_sequence_or_empty_edge_cases]")
+    caseEdgeSequenceOrEmptyEdgeCases()
+    println("[edge_sequence_shuffled_edge_cases]")
+    caseEdgeSequenceShuffledEdgeCases()
+    println("[edge_sequence_require_no_nulls_edge_cases]")
+    caseEdgeSequenceRequireNoNullsEdgeCases()
+    println("[edge_sequence_reversed_edge_cases]")
+    caseEdgeSequenceReversedEdgeCases()
+    println("[edge_sequence_running_fold_edge_cases]")
+    caseEdgeSequenceRunningFoldEdgeCases()
+    println("[edge_sequence_first_not_null_of_or_null_edge_cases]")
+    caseEdgeSequenceFirstNotNullOfOrNullEdgeCases()
+    println("[edge_sequence_first_not_null_of]")
+    caseEdgeSequenceFirstNotNullOf()
+
     println("[edge_sequence_associate_unique_keys]")
     caseEdgeSequenceAssociateUniqueKeys()
     println("[edge_sequence_associate_empty_seq]")
