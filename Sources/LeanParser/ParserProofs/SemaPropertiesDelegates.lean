@@ -1,6 +1,6 @@
 import Init.Data.List.Sort
 import ParserProofs.SemaObjectsVisibility
-import Std.Data.HashSet
+import Std.Data.HashSet.Lemmas
 
 set_option warningAsError true
 
@@ -456,6 +456,24 @@ def synthesisPlan (references : List Candidate) (existingGlobals existingNominal
       none
     else
       some ⟨candidate.symbol, !existingNominals.contains candidate.symbol⟩
+
+private def synthesisPlanFast (references : List Candidate)
+    (existingGlobals existingNominals : List Nat) : List PlanEntry :=
+  let globalSet := Std.HashSet.ofList existingGlobals
+  let nominalSet := Std.HashSet.ofList existingNominals
+  let ordered := sortByOrderingKey (uniqueBySymbol (references.filter eligible))
+  ordered.filterMap fun candidate =>
+    if globalSet.contains candidate.symbol then
+      none
+    else
+      some ⟨candidate.symbol, !nominalSet.contains candidate.symbol⟩
+
+@[csimp] private theorem synthesisPlan_eq_fast : @synthesisPlan = @synthesisPlanFast := by
+  funext references existingGlobals existingNominals
+  simp only [synthesisPlan, synthesisPlanFast]
+  congr 1
+  funext candidate
+  simp
 
 def encodePlan (entries : List PlanEntry) : List UInt64 :=
   entries.flatMap fun entry =>
