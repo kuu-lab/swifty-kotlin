@@ -209,7 +209,44 @@ fun case_codegen_null_as_generic_type_parameter() {
     }
 }
 
+// KUU-3345: pass a non-reified unchecked cast through a generic function value.
+private fun <T : Any> invokeIt(any: Any, extract: (T) -> String): String {
+    @Suppress("UNCHECKED_CAST")
+    return extract(any as T)
+}
+
+private fun caseGenericLambdaBridgeCast() {
+    println("[generic_lambda_bridge_cast]")
+    println(invokeIt<String>("x") { it + "OK" })
+}
+
+// KUU-3177: invoking T.() -> R after an unchecked Any as T cast must use the
+// lambda's erased bridge so an incompatible receiver fails with ClassCastException.
+private interface Bindings {
+    val value: String
+}
+
+private class StringBindings(override val value: String) : Bindings
+
+private fun <T : Any> invokeExtension(any: Any, extract: T.() -> String): String {
+    @Suppress("UNCHECKED_CAST")
+    return (any as T).extract()
+}
+
+private fun caseGenericExtensionLambdaBridgeCast() {
+    println("[generic_extension_lambda_bridge_cast]")
+    println(invokeExtension<Bindings>(StringBindings("OK")) { value })
+    try {
+        invokeExtension<Bindings>("wrong-type") { value }
+        println("missing cast failure")
+    } catch (_: ClassCastException) {
+        println("ClassCastException")
+    }
+}
+
 fun main() {
+    caseGenericLambdaBridgeCast()
+    caseGenericExtensionLambdaBridgeCast()
     println("[definitely_nonnull_type_parameter_cast]")
     case_codegen_definitely_nonnull_type_parameter_cast()
     println("[kuu_3171_nullable_generic_as_cast]")

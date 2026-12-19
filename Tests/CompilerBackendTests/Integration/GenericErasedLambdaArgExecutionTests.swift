@@ -96,30 +96,6 @@ struct GenericErasedLambdaArgExecutionTests {
     }
 
     @Test
-    func genericUncheckedCastThroughLambda() throws {
-        TestStdlibCache.shared.prepare()
-        let source = try diffCaseSource("generic_lambda_bridge_cast.kt", file: #filePath)
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: "xOK\n",
-            moduleName: "KUU3345GenericLambdaBridgeCast",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func genericExtensionLambdaAfterUncheckedCast() throws {
-        TestStdlibCache.shared.prepare()
-        let source = try diffCaseSource("generic_extension_lambda_bridge_cast.kt", file: #filePath)
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: "OK\nClassCastException\n",
-            moduleName: "KUU3177GenericExtensionLambdaBridgeCast",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
     func genericHigherOrderFunctionValueCall() throws {
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
