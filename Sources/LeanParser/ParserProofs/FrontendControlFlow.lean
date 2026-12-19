@@ -1,3 +1,5 @@
+import Std.Data.HashMap.Lemmas
+
 -- Original module: ParserProofs.BlockNormalization
 set_option warningAsError true
 
@@ -562,6 +564,160 @@ def leaderMarks (instructions : List FlowInstruction) : List Bool :=
   let entries := labelEntries instructions
   let initial := (List.replicate instructions.length false).set 0 true
   instructions.zipIdx.foldl (fun marks pair => markInstruction entries marks pair.1 pair.2) initial
+
+private def putLabelMap (m : Std.HashMap Nat Nat) (pair : FlowInstruction × Nat) :
+    Std.HashMap Nat Nat :=
+  if pair.1.kind = .label then m.insert pair.1.target pair.2 else m
+
+private def buildLabelMap (instructions : List FlowInstruction) : Std.HashMap Nat Nat :=
+  instructions.zipIdx.foldl putLabelMap {}
+
+private theorem lookupLabel_putLabel (entries : List (Nat × Nat)) (label index k : Nat) :
+    lookupLabel (putLabel entries label index) k =
+      if label = k then some index else lookupLabel entries k := by
+  simp only [putLabel, lookupLabel]
+  by_cases hany : entries.any (fun entry => decide (entry.1 = label)) = true
+  · simp only [hany, ↓reduceIte]
+    induction entries with
+    | nil => simp at hany
+    | cons entry rest ih =>
+      rcases entry with ⟨l, i⟩
+      simp only [List.map_cons, List.find?_cons]
+      by_cases hll : l = label
+      · subst hll
+        by_cases hlk : l = k
+        · subst hlk; simp
+        · simp only [hlk, decide_false, ↓reduceIte]
+          by_cases hrest : rest.any (fun entry => decide (entry.1 = l)) = true
+          · rw [ih hrest]
+            simp [hlk]
+          · simp only [List.any_eq_true, not_exists, not_and, decide_eq_true_eq] at hrest
+            have hnomap : (rest.map (fun e => if e.1 = l then (l, index) else e)).find? (fun e => decide (e.1 = k)) =
+                rest.find? (fun e => decide (e.1 = k)) := by
+              clear ih hany hlk
+              induction rest with
+              | nil => rfl
+              | cons e es ihes =>
+                have hne : e.1 ≠ l := hrest e (by simp)
+                simp only [List.map_cons, hne, ↓reduceIte, List.find?_cons]
+                cases hdec : decide (e.1 = k)
+                · exact ihes (fun x hx => hrest x (by simp [hx]))
+                · rfl
+            simp [hnomap]
+      · simp only [hll, ↓reduceIte]
+        have hrest : rest.any (fun entry => decide (entry.1 = label)) = true := by
+          simpa [hll] using hany
+        by_cases hlk : l = k
+        · subst hlk; simp [Ne.symm hll]
+        · simp only [hlk, decide_false]
+          exact ih hrest
+  · simp only [hany, Bool.false_eq_true, ↓reduceIte]
+    simp only [List.any_eq_true, not_exists, not_and, decide_eq_true_eq] at hany
+    induction entries with
+    | nil =>
+      by_cases hlk : label = k <;> simp [hlk]
+    | cons entry rest ih =>
+      rcases entry with ⟨l, i⟩
+      have hne : l ≠ label := hany (l, i) (by simp)
+      simp only [List.cons_append, List.find?_cons]
+      by_cases hlk : l = k
+      · subst hlk
+        simp [Ne.symm hne]
+      · simp only [hlk, decide_false]
+        exact ih (fun x hx => hany x (by simp [hx]))
+
+private theorem buildLabelMap_eq_lookupLabel (pairs : List (FlowInstruction × Nat))
+    (m : Std.HashMap Nat Nat) (entries : List (Nat × Nat))
+    (hinv : ∀ k, m[k]? = lookupLabel entries k) :
+    ∀ k, (pairs.foldl putLabelMap m)[k]? =
+      lookupLabel (pairs.foldl (fun es pair =>
+        if pair.1.kind = .label then putLabel es pair.1.target pair.2 else es) entries) k := by
+  induction pairs generalizing m entries with
+  | nil => exact hinv
+  | cons pair rest ih =>
+    simp only [List.foldl_cons, putLabelMap]
+    by_cases hlab : pair.1.kind = .label
+    · simp only [hlab, ↓reduceIte]
+      apply ih
+      intro k
+      rw [Std.HashMap.getElem?_insert, lookupLabel_putLabel, hinv k]
+      by_cases hk : pair.1.target = k <;> simp [hk]
+    · simp only [hlab, ↓reduceIte]
+      exact ih m entries hinv
+
+private def markInstructionArr (entries : Std.HashMap Nat Nat) (marks : Array Bool)
+    (instruction : FlowInstruction) (index : Nat) : Array Bool :=
+  let markedLabel :=
+    if startsBlock instruction.kind then marks.setIfInBounds index true else marks
+  let markedTarget :=
+    if isBranch instruction.kind then
+      match entries[instruction.target]? with
+      | some targetIndex => markedLabel.setIfInBounds targetIndex true
+      | none => markedLabel
+    else
+      markedLabel
+  if endsFallthrough instruction.kind then markedTarget.setIfInBounds (index + 1) true else markedTarget
+
+private theorem toList_setIfInBounds_eq_set (arr : Array Bool) (i : Nat) (v : Bool) :
+    (arr.setIfInBounds i v).toList = arr.toList.set i v := by
+  by_cases h : i < arr.size
+  · simp [Array.setIfInBounds, h]
+  · simp [Array.setIfInBounds, h, List.set_eq_of_length_le (by rw [Array.length_toList]; exact Nat.le_of_not_lt h)]
+
+private theorem markInstructionArr_toList (entries : Std.HashMap Nat Nat)
+    (listEntries : List (Nat × Nat))
+    (hinv : ∀ k, entries[k]? = lookupLabel listEntries k)
+    (marks : Array Bool) (instruction : FlowInstruction) (index : Nat) :
+    (markInstructionArr entries marks instruction index).toList =
+      markInstruction listEntries marks.toList instruction index := by
+  simp only [markInstructionArr, markInstruction, hinv]
+  have h1 : (if startsBlock instruction.kind = true then marks.setIfInBounds index true else marks).toList =
+      (if startsBlock instruction.kind = true then marks.toList.set index true else marks.toList) := by
+    split <;> simp
+  have h2 : ∀ (a : Array Bool),
+      (if isBranch instruction.kind = true then
+        match lookupLabel listEntries instruction.target with
+        | some targetIndex => a.setIfInBounds targetIndex true
+        | none => a
+       else a).toList =
+      (if isBranch instruction.kind = true then
+        match lookupLabel listEntries instruction.target with
+        | some targetIndex => a.toList.set targetIndex true
+        | none => a.toList
+       else a.toList) := by
+    intro a
+    split
+    · cases lookupLabel listEntries instruction.target <;> simp
+    · rfl
+  have h3 : ∀ (a : Array Bool),
+      (if endsFallthrough instruction.kind = true then a.setIfInBounds (index + 1) true else a).toList =
+      (if endsFallthrough instruction.kind = true then a.toList.set (index + 1) true else a.toList) := by
+    intro a
+    split <;> simp
+  rw [h3, h2, h1]
+
+private def leaderMarksFast (instructions : List FlowInstruction) : List Bool :=
+  let entries := buildLabelMap instructions
+  let initial := (Array.replicate instructions.length false).setIfInBounds 0 true
+  (instructions.zipIdx.foldl (fun marks pair => markInstructionArr entries marks pair.1 pair.2) initial).toList
+
+@[csimp] private theorem leaderMarks_eq_fast : @leaderMarks = @leaderMarksFast := by
+  funext instructions
+  symm
+  simp only [leaderMarks, leaderMarksFast]
+  have hinv : ∀ k, (buildLabelMap instructions)[k]? = lookupLabel (labelEntries instructions) k := by
+    exact buildLabelMap_eq_lookupLabel instructions.zipIdx {} [] (by intro k; simp [lookupLabel])
+  have hfold : ∀ (pairs : List (FlowInstruction × Nat)) (marks : Array Bool),
+      (pairs.foldl (fun m pair => markInstructionArr (buildLabelMap instructions) m pair.1 pair.2) marks).toList =
+        pairs.foldl (fun m pair => markInstruction (labelEntries instructions) m pair.1 pair.2) marks.toList := by
+    intro pairs
+    induction pairs with
+    | nil => intro marks; rfl
+    | cons pair rest ih =>
+      intro marks
+      simp only [List.foldl_cons, ih, markInstructionArr_toList _ _ hinv]
+  rw [hfold, toList_setIfInBounds_eq_set]
+  simp
 
 def assignBlocksAux (instructions : List FlowInstruction) (marks : List Bool)
     (index current : Nat) : List Nat :=
