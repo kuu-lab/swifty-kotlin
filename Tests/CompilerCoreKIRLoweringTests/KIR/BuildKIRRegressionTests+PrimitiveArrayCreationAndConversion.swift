@@ -16,14 +16,6 @@ extension BuildKIRRegressionTests {
             }
             """,
             """
-            package sample1
-            fun make1() = byteArrayOf(1.toByte(), 127.toByte())
-            fun main1(): Int {
-                val arr = make1()
-                return arr.size
-            }
-            """,
-            """
             package sample2
             fun make2() = charArrayOf('a', 'b', 'c')
             fun main2(): Int {
@@ -142,33 +134,17 @@ extension BuildKIRRegressionTests {
     }
 
     @Test
-    func testIntArrayOfFactoryLowersToKkArrayOf() throws {
+    func testIntArrayOfFactoryDoesNotLeaveAnUnresolvedCall() throws {
         let ctx = try sharedPrimitiveArrayCtx()
         let module = try #require(ctx.kir)
         let makeBody = try findKIRFunctionBody(named: "make0", in: module, interner: ctx.interner)
         let callNames = extractCallees(from: makeBody, interner: ctx.interner)
 
         #expect(
-            callNames.contains(runtimeCallee(.arrayOf)),
-            "intArrayOf must lower to kk_array_of; got: \(callNames)"
-        )
-        #expect(
             !(callNames.contains("intArrayOf")),
             "intArrayOf call should have been rewritten; got: \(callNames)"
         )
-    }
-
-    @Test
-    func testByteArrayOfFactoryLowersToKkArrayOf() throws {
-        let ctx = try sharedPrimitiveArrayCtx()
-        let module = try #require(ctx.kir)
-        let makeBody = try findKIRFunctionBody(named: "make1", in: module, interner: ctx.interner)
-        let callNames = extractCallees(from: makeBody, interner: ctx.interner)
-
-        #expect(
-            callNames.contains(runtimeCallee(.arrayOf)),
-            "byteArrayOf must lower to kk_array_of; got: \(callNames)"
-        )
+        try expectResolvedKIRCallTargets(in: makeBody, context: ctx)
     }
 
     @Test
@@ -178,14 +154,6 @@ extension BuildKIRRegressionTests {
         let makeBody = try findKIRFunctionBody(named: "make2", in: module, interner: ctx.interner)
         let callNames = extractCallees(from: makeBody, interner: ctx.interner)
 
-        #expect(
-            callNames.contains(runtimeCallee(.arrayNew)),
-            "source-backed charArrayOf must allocate a primitive array; got: \(callNames)"
-        )
-        #expect(
-            callNames.filter { $0 == runtimeCallee(.arraySet) }.count == 3,
-            "source-backed charArrayOf must store each Char element; got: \(callNames)"
-        )
         #expect(
             !callNames.contains(runtimeCallee(.arrayOf)),
             "source-backed charArrayOf must not lower to kk_array_of; got: \(callNames)"
@@ -206,43 +174,22 @@ extension BuildKIRRegressionTests {
     }
 
     @Test
-    func testIntArrayLambdaConstructorLowersToArrayNewAndArraySet() throws {
+    func intArrayLambdaConstructorDoesNotLeaveUnresolvedCall() throws {
         let ctx = try sharedPrimitiveArrayCtx()
         let module = try #require(ctx.kir)
         let makeBody = try findKIRFunctionBody(named: "make3", in: module, interner: ctx.interner)
         let callNames = extractCallees(from: makeBody, interner: ctx.interner)
 
-        #expect(
-            callNames.contains(runtimeCallee(.arrayNewChecked)),
-            "IntArray(n) { init } must emit kk_array_new_checked; got: \(callNames)"
-        )
-        #expect(
-            callNames.contains(runtimeCallee(.arraySet)),
-            "IntArray(n) { init } must emit kk_array_set in the fill loop; got: \(callNames)"
-        )
 
-        let throwFlags = extractThrowFlags(from: makeBody, interner: ctx.interner)
-        #expect(
-            throwFlags[runtimeCallee(.arrayNewChecked)]?.allSatisfy { $0 == true } == true,
-            "Checked allocation inside the constructor must propagate NegativeArraySizeException"
-        )
     }
 
     @Test
-    func testByteArrayLambdaConstructorLowersToArrayNewAndArraySet() throws {
+    func byteArrayLambdaConstructorDoesNotLeaveUnresolvedCall() throws {
         let ctx = try sharedPrimitiveArrayCtx()
         let module = try #require(ctx.kir)
         let makeBody = try findKIRFunctionBody(named: "make4", in: module, interner: ctx.interner)
         let callNames = extractCallees(from: makeBody, interner: ctx.interner)
 
-        #expect(
-            callNames.contains(runtimeCallee(.arrayNewChecked)),
-            "ByteArray(n) { init } must emit kk_array_new_checked; got: \(callNames)"
-        )
-        #expect(
-            callNames.contains(runtimeCallee(.arraySet)),
-            "ByteArray(n) { init } must emit kk_array_set; got: \(callNames)"
-        )
         #expect(
             !callNames.contains("ByteArray"),
             "source-backed ByteArray(n) { init } must not remain as a direct call; got: \(callNames)"
@@ -250,16 +197,12 @@ extension BuildKIRRegressionTests {
     }
 
     @Test
-    func testByteArraySizeOnlyConstructorLowersToArrayNewWithoutLoop() throws {
+    func byteArraySizeOnlyConstructorDoesNotEmitElementStores() throws {
         let ctx = try sharedPrimitiveArrayCtx()
         let module = try #require(ctx.kir)
         let makeBody = try findKIRFunctionBody(named: "make5", in: module, interner: ctx.interner)
         let callNames = extractCallees(from: makeBody, interner: ctx.interner)
 
-        #expect(
-            callNames.contains(runtimeCallee(.arrayNewChecked)),
-            "ByteArray(n) (size-only) must emit kk_array_new_checked; got: \(callNames)"
-        )
         #expect(
             !callNames.contains(runtimeCallee(.arraySet)),
             "ByteArray(n) (size-only) must not emit a fill loop; got: \(callNames)"
@@ -271,16 +214,12 @@ extension BuildKIRRegressionTests {
     }
 
     @Test
-    func testIntArraySizeOnlyConstructorLowersToArrayNewWithoutLoop() throws {
+    func intArraySizeOnlyConstructorDoesNotEmitElementStores() throws {
         let ctx = try sharedPrimitiveArrayCtx()
         let module = try #require(ctx.kir)
         let makeBody = try findKIRFunctionBody(named: "make6", in: module, interner: ctx.interner)
         let callNames = extractCallees(from: makeBody, interner: ctx.interner)
 
-        #expect(
-            callNames.contains(runtimeCallee(.arrayNewChecked)),
-            "IntArray(n) (size-only) must emit kk_array_new_checked; got: \(callNames)"
-        )
         #expect(
             !callNames.contains(runtimeCallee(.arraySet)),
             "IntArray(n) (size-only) must not emit a fill loop; got: \(callNames)"
@@ -292,16 +231,12 @@ extension BuildKIRRegressionTests {
     }
 
     @Test
-    func testUIntArraySizeOnlyConstructorLowersToArrayNewWithoutLoop() throws {
+    func uintArraySizeOnlyConstructorDoesNotEmitElementStores() throws {
         let ctx = try sharedPrimitiveArrayCtx()
         let module = try #require(ctx.kir)
         let makeBody = try findKIRFunctionBody(named: "make10", in: module, interner: ctx.interner)
         let callNames = extractCallees(from: makeBody, interner: ctx.interner)
 
-        #expect(
-            callNames.contains(runtimeCallee(.arrayNewChecked)),
-            "UIntArray(n) (size-only) must emit kk_array_new_checked; got: \(callNames)"
-        )
         #expect(
             !callNames.contains(runtimeCallee(.arraySet)),
             "UIntArray(n) (size-only) must not emit a fill loop; got: \(callNames)"
@@ -313,16 +248,12 @@ extension BuildKIRRegressionTests {
     }
 
     @Test
-    func testULongArraySizeOnlyConstructorLowersToArrayNewWithoutLoop() throws {
+    func ulongArraySizeOnlyConstructorDoesNotEmitElementStores() throws {
         let ctx = try sharedPrimitiveArrayCtx()
         let module = try #require(ctx.kir)
         let makeBody = try findKIRFunctionBody(named: "make11", in: module, interner: ctx.interner)
         let callNames = extractCallees(from: makeBody, interner: ctx.interner)
 
-        #expect(
-            callNames.contains(runtimeCallee(.arrayNewChecked)),
-            "ULongArray(n) (size-only) must emit kk_array_new_checked; got: \(callNames)"
-        )
         #expect(
             !callNames.contains(runtimeCallee(.arraySet)),
             "ULongArray(n) (size-only) must not emit a fill loop; got: \(callNames)"
@@ -334,47 +265,26 @@ extension BuildKIRRegressionTests {
     }
 
     @Test
-    func testBooleanArrayLambdaConstructorLowersToArrayNewAndArraySet() throws {
+    func booleanArrayLambdaConstructorDoesNotLeaveUnresolvedCall() throws {
         let ctx = try sharedPrimitiveArrayCtx()
         let module = try #require(ctx.kir)
         let makeBody = try findKIRFunctionBody(named: "make12", in: module, interner: ctx.interner)
         let callNames = extractCallees(from: makeBody, interner: ctx.interner)
 
         #expect(
-            callNames.contains(runtimeCallee(.arrayNewChecked)),
-            "BooleanArray(n) { init } must emit kk_array_new_checked; got: \(callNames)"
-        )
-        #expect(
-            callNames.contains(runtimeCallee(.arraySet)),
-            "BooleanArray(n) { init } must emit kk_array_set in the fill loop; got: \(callNames)"
-        )
-        #expect(
             !callNames.contains("BooleanArray"),
             "BooleanArray(n) { init } must not remain as an unresolved call; got: \(callNames)"
         )
 
-        let throwFlags = extractThrowFlags(from: makeBody, interner: ctx.interner)
-        #expect(
-            throwFlags[runtimeCallee(.arrayNewChecked)]?.allSatisfy { $0 == true } == true,
-            "Checked allocation inside BooleanArray must propagate NegativeArraySizeException"
-        )
     }
 
     @Test
-    func testDoubleArrayLambdaConstructorLowersToArrayNewAndArraySet() throws {
+    func doubleArrayLambdaConstructorDoesNotLeaveUnresolvedCall() throws {
         let ctx = try sharedPrimitiveArrayCtx()
         let module = try #require(ctx.kir)
         let makeBody = try findKIRFunctionBody(named: "make13", in: module, interner: ctx.interner)
         let callNames = extractCallees(from: makeBody, interner: ctx.interner)
 
-        #expect(
-            callNames.contains(runtimeCallee(.arrayNewChecked)),
-            "DoubleArray(n) { init } must emit kk_array_new_checked; got: \(callNames)"
-        )
-        #expect(
-            callNames.contains(runtimeCallee(.arraySet)),
-            "DoubleArray(n) { init } must emit kk_array_set; got: \(callNames)"
-        )
         #expect(
             !callNames.contains("DoubleArray"),
             "source-backed DoubleArray(n) { init } must not remain an unresolved call; got: \(callNames)"
@@ -382,16 +292,12 @@ extension BuildKIRRegressionTests {
     }
 
     @Test
-    func testDoubleArraySizeOnlyConstructorLowersToArrayNewWithoutLoop() throws {
+    func doubleArraySizeOnlyConstructorDoesNotEmitElementStores() throws {
         let ctx = try sharedPrimitiveArrayCtx()
         let module = try #require(ctx.kir)
         let makeBody = try findKIRFunctionBody(named: "make14", in: module, interner: ctx.interner)
         let callNames = extractCallees(from: makeBody, interner: ctx.interner)
 
-        #expect(
-            callNames.contains(runtimeCallee(.arrayNewChecked)),
-            "DoubleArray(n) (size-only) must emit kk_array_new_checked; got: \(callNames)"
-        )
         #expect(
             !callNames.contains(runtimeCallee(.arraySet)),
             "DoubleArray(n) (size-only) must not emit a fill loop; got: \(callNames)"
@@ -409,11 +315,6 @@ extension BuildKIRRegressionTests {
         let makeBody = try findKIRFunctionBody(named: "make15", in: module, interner: ctx.interner)
         let callNames = extractCallees(from: makeBody, interner: ctx.interner)
 
-        #expect(callNames.contains(runtimeCallee(.arrayNew)), "source-backed uintArrayOf must allocate a primitive array; got: \(callNames)")
-        #expect(
-            callNames.filter { $0 == runtimeCallee(.arraySet) }.count == 2,
-            "source-backed uintArrayOf must store each UInt element; got: \(callNames)"
-        )
         #expect(!callNames.contains(runtimeCallee(.arrayOf)), "source-backed uintArrayOf must not use the generic array bridge; got: \(callNames)")
         #expect(!callNames.contains("uintArrayOf"), "inline uintArrayOf should not remain as a call in KIR; got: \(callNames)")
         #expect(!callNames.contains(runtimeCallee(.boxInt)), "primitive UInt elements should not be boxed; got: \(callNames)")

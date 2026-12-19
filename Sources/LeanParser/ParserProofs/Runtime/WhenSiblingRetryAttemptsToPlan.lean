@@ -10,16 +10,16 @@ open ParserProofs.WhenSiblingRetry
 namespace ParserProofs.Runtime.WhenSiblingRetryAttempts
 
 structure Input where
-  wasError : UInt8
-  conforms : UInt8
-  hasErrors : UInt8
+  wasError : Bool
+  conforms : Bool
+  hasErrors : Bool
 
 structure Result where
   candidates : UInt8
 
 -- @describe scalar ParserProofs.Runtime.WhenSiblingRetryAttempts.run
 def run (input : Input) : Result :=
-  ⟨attempts (input.wasError != 0) (input.conforms != 0) (input.hasErrors != 0)⟩
+  ⟨attempts input.wasError input.conforms input.hasErrors⟩
 
 end ParserProofs.Runtime.WhenSiblingRetryAttempts
 end
@@ -31,14 +31,14 @@ namespace ParserProofs.Runtime.WhenSiblingRetryExpectation
 
 structure Input where
   siblingCount : UInt64
-  includesCurrent : UInt8
+  includesCurrent : Bool
 
 structure Result where
   source : UInt8
 
 -- @describe scalar ParserProofs.Runtime.WhenSiblingRetryExpectation.run
 def run (input : Input) : Result :=
-  ⟨expectation input.siblingCount.toNat (input.includesCurrent != 0)⟩
+  ⟨expectation input.siblingCount.toNat input.includesCurrent⟩
 
 end ParserProofs.Runtime.WhenSiblingRetryExpectation
 end
@@ -49,19 +49,18 @@ open ParserProofs.WhenSiblingRetry
 namespace ParserProofs.Runtime.WhenSiblingRetryFinish
 
 structure Input where
-  adopted : UInt8
-  hasErrors : UInt8
-  isNothing : UInt8
+  adopted : Bool
+  hasErrors : Bool
+  isNothing : Bool
 
 structure Result where
-  restoreErrors : UInt8
-  addSibling : UInt8
+  restoreErrors : Bool
+  addSibling : Bool
 
 -- @describe scalar ParserProofs.Runtime.WhenSiblingRetryFinish.run
 def run (input : Input) : Result :=
-  let adopted := input.adopted != 0
-  ⟨if restore adopted (input.hasErrors != 0) then 1 else 0,
-   if isSibling (!adopted) (input.isNothing != 0) then 1 else 0⟩
+  ⟨restore input.adopted input.hasErrors,
+   isSibling (!input.adopted) input.isNothing⟩
 
 end ParserProofs.Runtime.WhenSiblingRetryFinish
 end
@@ -72,14 +71,14 @@ open ParserProofs.WhenSiblingRetry
 namespace ParserProofs.Runtime.WhenSiblingRetryGate
 
 structure Input where
-  hasExpectedType : UInt8
+  hasExpectedType : Bool
 
 structure Result where
-  willPlan : UInt8
+  willPlan : Bool
 
 -- @describe scalar ParserProofs.Runtime.WhenSiblingRetryGate.run
 def run (input : Input) : Result :=
-  ⟨if enabled (input.hasExpectedType != 0) then 1 else 0⟩
+  ⟨enabled input.hasExpectedType⟩
 
 end ParserProofs.Runtime.WhenSiblingRetryGate
 end

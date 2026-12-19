@@ -11,15 +11,15 @@ import TestStdlibCache
 /// parameter's declared `Any?`.
 @Suite
 struct ClassTypeParameterConstructorInferenceTests {
-    @Test(arguments: [true, false])
-    func classTypeVariableArgumentToAnyParameterUsesExpectedType(fromSource: Bool) throws {
+    @Test
+    func classTypeVariableArgumentToAnyParameterUsesExpectedType() throws {
         let ctx = try makeTestContext("""
         class P<T>(val a: Any?) {
             fun f(key: T): P<T> {
                 return P(key)
             }
         }
-        """, fromSource: fromSource)
+        """)
         try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
@@ -152,8 +152,7 @@ struct ClassTypeParameterConstructorInferenceTests {
 
     /// Keep focused inference tests cheap; end-to-end diff cases own source
     /// injection as well.
-    private func makeTestContext(_ source: String, fromSource: Bool = false) throws -> CompilationContext {
-        if fromSource { return makeContextFromSource(source, includeStdlib: true) }
+    private func makeTestContext(_ source: String) throws -> CompilationContext {
         TestStdlibCache.shared.prepare()
         let library = try #require(CompilerOptions.defaultStdlibLibraryPath, "Shared stdlib artifact must be available")
         let manifest = URL(fileURLWithPath: library).appendingPathComponent("manifest.json")

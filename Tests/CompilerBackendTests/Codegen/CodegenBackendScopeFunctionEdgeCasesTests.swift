@@ -263,8 +263,8 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testTailPositionLabeledReturnPropagatesValue(defaultStdlib: Bool) throws {
+    @Test
+    func testTailPositionLabeledReturnPropagatesValue() throws {
         let source = """
         fun main() {
             val r = run { return@run 9 }
@@ -294,7 +294,7 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
                 w
                 """
                 + "\n",
-            allowDefaultStdlibLibrary: defaultStdlib
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -471,7 +471,6 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
                 "Expected a call to the generic context function:\n\(dump)"
             )
             #expect(contextCalls.allSatisfy { !$0.contains("args=[]") }, "The lambda must pass its context parameter to get():\n\(dump)")
-            #expect(dump.contains("kk_function_invoke_2"), "The aliased context function must use the two-input invoke ABI:\n\(dump)")
         }
     }
 

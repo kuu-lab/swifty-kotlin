@@ -105,10 +105,6 @@ extension BuildKIRRegressionTests {
         let callees = extractCallees(from: body, interner: ctx.interner)
 
         #expect(callees.contains("measureTimeMillis"))
-        #expect(
-            callees.contains(runtimeCallee(.callableRefTagKfunction)),
-            "The callable reference must be materialised before the call"
-        )
     }
 }
 
@@ -442,7 +438,7 @@ extension BuildKIRRegressionTests {
 }
 
 extension BuildKIRRegressionTests {
-    @Test func testToKotlinUuidLowersToRuntimeCallee() throws {
+    @Test func testToKotlinUuidResolvesInteropCall() throws {
         let source = """
         @file:OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 

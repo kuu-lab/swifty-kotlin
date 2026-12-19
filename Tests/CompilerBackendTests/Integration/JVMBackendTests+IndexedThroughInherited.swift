@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func indexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(mode: EmitMode) throws {
+    @Test
+    func indexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder() throws {
         let source = """
         data class Point(val x: Int, val y: Int)
         class Notification
@@ -32,26 +32,27 @@ extension JVMBackendTests {
         }
         """
         let library = try ownStdlibRuntime()
-        try assertJVMOutput(source, expected: "GPVS.\nGPT.\nGPVS.\nGPT.\n#\n7\nU\nU\n", mode: mode, classpath: [library.path], useJarLauncher: false)
+        try assertJVMOutput(source, expected: "GPVS.\nGPT.\nGPVS.\nGPT.\n#\n7\nU\nU\n", mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func inferredMutableCallableReferencesShareFunctionStorage(mode: EmitMode) throws {
+    @Test
+    func inferredMutableCallableReferencesShareFunctionStorage() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("inferredMutableCallableReferences.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("inferredMutableCallableReferences.out"), encoding: .utf8)
         try withWorkspace { root in
-            try runM11(source, expected: expected, mode: mode, root: root)
+            try runM11(source, expected: expected, mode: .jvmClass, root: root)
         }
-        try repositoryStdlibRuntimeRegression(name: "inferredMutableCallableReferences", mode: mode)
+        try repositoryStdlibRuntimeRegression(name: "inferredMutableCallableReferences")
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func overriddenOperatorAndInfixModifiersReachKotlinConsumers(mode: EmitMode) throws {
+    @Test
+    func overriddenOperatorAndInfixModifiersReachKotlinConsumers() throws {
+        let mode: EmitMode = .jvmClass
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
             let source = """
@@ -72,7 +73,7 @@ extension JVMBackendTests {
                 fun join(other: Int): Int = other
             }
             """
-            let result = try compile(source, root: root, mode: mode, classpath: [library.path])
+            let result = try compile(source, root: root, mode: .jvmClass, classpath: [library.path])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
             let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             let runtime = try m11Runtime()

@@ -82,14 +82,6 @@ final class ConsolePrintLoweringPass: LoweringPass {
         module.recordLowering(Self.name)
     }
 
-    private enum PrintRewrite: UInt8 {
-        case keep = 0
-        case printEmpty = 1
-        case printlnEmpty = 2
-        case printValue = 3
-        case printlnValue = 4
-    }
-
     private static func consolePrintRewrite(
         binding: ConsolePrintRewriteScalar,
         symbol: SymbolID?,
@@ -106,19 +98,19 @@ final class ConsolePrintLoweringPass: LoweringPass {
         let qualifiedName = resolvedSymbol?.fqName ?? []
         let input = ConsolePrintRewriteInput(
             argumentCount: UInt64(arguments.count),
-            hasResolvedSymbol: resolvedID == nil ? 0 : 1,
+            hasResolvedSymbol: resolvedID != nil,
             qualifiedNameCount: UInt64(qualifiedName.count),
-            hasKotlinPrefix: qualifiedName.first == kotlinName ? 1 : 0,
-            hasIoPrefix: qualifiedName.dropFirst().first == ioName ? 1 : 0,
+            hasKotlinPrefix: qualifiedName.first == kotlinName,
+            hasIoPrefix: qualifiedName.dropFirst().first == ioName,
             resolvedName: UInt32(bitPattern: (resolvedSymbol?.name ?? .invalid).rawValue),
             callee: UInt32(bitPattern: callee.rawValue),
             printName: UInt32(bitPattern: printName.rawValue),
             printlnName: UInt32(bitPattern: printlnName.rawValue)
         )
-        guard let result = binding.call(input), let rewrite = PrintRewrite(rawValue: result.action) else {
+        guard let result = binding.call(input) else {
             preconditionFailure("Invalid Lean console print rewrite plan")
         }
-        return switch rewrite {
+        return switch result.action {
         case .keep: nil
         case .printEmpty: (nil, false)
         case .printlnEmpty: (nil, true)
