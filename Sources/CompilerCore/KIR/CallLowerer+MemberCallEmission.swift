@@ -427,6 +427,18 @@ extension CallLowerer {
             arguments.insert(loweredReceiverID, at: 0)
             return
         }
+        if chosenCallee == nil,
+           unresolvedAnyMemberLinkName(
+               memberName: calleeName,
+               receiverType: receiverType,
+               argumentCount: arguments.count,
+               sema: sema,
+               interner: interner
+           ) != nil
+        {
+            arguments.insert(loweredReceiverID, at: 0)
+            return
+        }
         guard chosenCallee == nil,
               prependReceiverForUnresolvedCollectionCall
         else {
@@ -636,73 +648,20 @@ extension CallLowerer {
         ) {
             return
         }
-        if finalArguments.first == receiver.loweredID,
-           finalArguments.count == 2,
-           sourceArgExprs.count == 1,
-           let chosenCallee,
-           sema.symbols.externalLinkName(for: chosenCallee) == "kk_any_member_equals",
-           let receiverType = receiver.type(in: sema),
-           usesPrimitiveAnyFallbackRepresentation(for: receiverType, sema: sema)
+        if !isSuperCall, finalArguments.first == receiver.loweredID,
+           emitAnyMemberCall(
+               chosenCallee: chosenCallee,
+               calleeName: calleeName,
+               receiver: receiver,
+               result: result,
+               arguments: finalArguments,
+               sourceArgExprs: sourceArgExprs,
+               sema: sema,
+               arena: arena,
+               interner: interner,
+               instructions: &instructions
+           )
         {
-            // Primitive and unboxed primitive-backed value-class receivers
-            // are raw scalars, so the object member bridge would misread the
-            // payload as a pointer. Use the tagged Any equality bridge.
-            let intType = sema.types.make(.primitive(.int, .nonNull))
-            let receiverTag = computeAnyFallbackTag(for: receiverType, sema: sema)
-            let receiverTagID = arena.appendExpr(.intLiteral(receiverTag), type: intType)
-            instructions.append(.constValue(result: receiverTagID, value: .intLiteral(receiverTag)))
-
-            let argType = sema.bindings.exprTypes[sourceArgExprs[0]] ?? sema.types.anyType
-            let argTag = computeAnyFallbackTag(for: argType, sema: sema)
-            let argTagID = arena.appendExpr(.intLiteral(argTag), type: intType)
-            instructions.append(.constValue(result: argTagID, value: .intLiteral(argTag)))
-
-            let boxedResult = arena.appendTemporary(type: sema.types.makeNullable(sema.types.booleanType))
-            instructions.append(.call(
-                callee: interner.intern("kk_any_equals"),
-                arguments: [receiver.loweredID, receiverTagID, finalArguments[1], argTagID],
-                result: boxedResult,
-                canThrow: false
-            ))
-            instructions.append(.call(
-                callee: interner.intern("kk_unbox_bool_static"),
-                arguments: [boxedResult],
-                result: result,
-                canThrow: false
-            ))
-            return
-        }
-        if finalArguments.first == receiver.loweredID,
-           finalArguments.count == 1,
-           sourceArgExprs.isEmpty,
-           let chosenCallee,
-           sema.symbols.externalLinkName(for: chosenCallee) == "kk_any_member_hashCode",
-           let receiverType = receiver.type(in: sema),
-           usesPrimitiveAnyFallbackRepresentation(for: receiverType, sema: sema)
-        {
-            // Primitive and unboxed primitive-backed value-class receivers
-            // are raw scalars, so neither the object member bridge nor
-            // vtable dispatch may see the payload (KSWIFTK-RUNTIME-0001).
-            // Use the tagged Any hash bridge — its tag decodes the raw
-            // representation (e.g. Double bits for a Double-backed VC).
-            let intType = sema.types.make(.primitive(.int, .nonNull))
-            let hashReceiverID = boxSentinelProneValueForAnyDispatch(
-                receiver.loweredID,
-                sourceType: receiverType,
-                sema: sema,
-                interner: interner,
-                arena: arena,
-                into: &instructions
-            )
-            let receiverTag = computeAnyFallbackTag(for: receiverType, sema: sema)
-            let receiverTagID = arena.appendExpr(.intLiteral(receiverTag), type: intType)
-            instructions.append(.constValue(result: receiverTagID, value: .intLiteral(receiverTag)))
-            instructions.append(.call(
-                callee: interner.intern("kk_any_hashCode"),
-                arguments: [hashReceiverID, receiverTagID],
-                result: result,
-                canThrow: false
-            ))
             return
         }
         // Enum values are raw ordinals while they remain statically enum-typed.
@@ -1550,6 +1509,137 @@ extension CallLowerer {
         "kk_runtime_result_recover",
         "kk_runtime_result_recover_catching",
     ]
+
+    func hasTaggedAnyMemberReceiver(
+        _ receiverType: TypeID,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> Bool {
+        let nonNullReceiver = sema.types.makeNonNullable(receiverType)
+        if usesPrimitiveAnyFallbackRepresentation(for: receiverType, sema: sema)
+            || isKClassReceiverType(receiverType, sema: sema, interner: interner)
+            || nonNullReceiver == sema.types.anyType
+        {
+            return true
+        }
+        if case .typeParam = sema.types.kind(of: nonNullReceiver) { return true }
+        return false
+    }
+
+    private func emitAnyMemberCall(
+        chosenCallee: SymbolID?,
+        calleeName: InternedString,
+        receiver: MemberCallReceiver,
+        result: KIRExprID,
+        arguments: [KIRExprID],
+        sourceArgExprs: [ExprID],
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> Bool {
+        let receiverType = receiver.type(in: sema) ?? sema.types.anyType
+        let linkName: String?
+        if let chosenCallee {
+            guard let selectedLink = sema.symbols.externalLinkName(for: chosenCallee),
+                  selectedLink == "kk_any_member_to_string"
+                      || selectedLink == "kk_any_member_hashCode"
+                      || selectedLink == "kk_any_member_equals",
+                  hasTaggedAnyMemberReceiver(receiverType, sema: sema, interner: interner)
+            else { return false }
+            linkName = selectedLink
+        } else {
+            linkName = unresolvedAnyMemberLinkName(
+                memberName: calleeName,
+                receiverType: receiverType,
+                argumentCount: sourceArgExprs.count,
+                sema: sema,
+                interner: interner
+            )
+        }
+        guard let linkName else { return false }
+
+        func makeTag(_ type: TypeID, into instructions: inout [KIRInstruction]) -> KIRExprID {
+            let tag = anyFallbackTag(for: type, sema: sema)
+            let tagID = arena.appendExpr(.intLiteral(tag), type: sema.types.intType)
+            instructions.append(.constValue(result: tagID, value: .intLiteral(tag)))
+            return tagID
+        }
+
+        switch (linkName, arguments.count, sourceArgExprs.count) {
+        case ("kk_any_member_to_string", 1, 0):
+            let nonNullReceiver = sema.types.makeNonNullable(receiverType)
+            let hasValueClassReceiver: Bool =
+                if case let .classType(classType) = sema.types.kind(of: nonNullReceiver) {
+                    sema.symbols.valueClassUnderlyingType(for: classType.classSymbol) != nil
+                } else {
+                    false
+                }
+            // Nullable primitives with sentinel-prone bits and value classes
+            // need the same null checks and override handling as interpolation.
+            if usesPrimitiveAnyFallbackRepresentation(for: receiverType, sema: sema)
+                || hasValueClassReceiver
+                || nonNullReceiver == sema.types.stringType
+            {
+                let value = emitAnyToStringWithNullGuard(
+                    valueID: receiver.loweredID,
+                    valueType: receiverType,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner,
+                    instructions: &instructions
+                )
+                instructions.append(.copy(from: value, to: result))
+            } else if nonNullReceiver == sema.types.anyType {
+                instructions.append(.call(
+                    callee: interner.intern("kk_any_member_to_string"),
+                    arguments: [receiver.loweredID], result: result, canThrow: false
+                ))
+            } else {
+                let tag = makeTag(receiverType, into: &instructions)
+                instructions.append(.call(
+                    callee: interner.intern("kk_any_to_string"),
+                    arguments: [receiver.loweredID, tag], result: result, canThrow: false
+                ))
+            }
+        case ("kk_any_member_hashCode", 1, 0):
+            let value = boxSentinelProneValueForAnyDispatch(
+                receiver.loweredID, sourceType: receiverType,
+                sema: sema, interner: interner, arena: arena, into: &instructions
+            )
+            let tag = makeTag(receiverType, into: &instructions)
+            instructions.append(.call(
+                callee: interner.intern("kk_any_hashCode"),
+                arguments: [value, tag], result: result, canThrow: false
+            ))
+        case ("kk_any_member_equals", 2, 1):
+            let argType = sema.bindings.exprTypes[sourceArgExprs[0]] ?? sema.types.anyType
+            // Box sentinel-colliding non-null values on both sides, even
+            // when the receiver itself is already erased to Any (KUU-3784).
+            let lhs = boxSentinelProneValueForAnyDispatch(
+                receiver.loweredID, sourceType: receiverType,
+                sema: sema, interner: interner, arena: arena, into: &instructions
+            )
+            let rhs = boxSentinelProneValueForAnyDispatch(
+                arguments[1], sourceType: argType,
+                sema: sema, interner: interner, arena: arena, into: &instructions
+            )
+            let lhsTag = makeTag(receiverType, into: &instructions)
+            let rhsTag = makeTag(argType, into: &instructions)
+            let boxedResult = arena.appendTemporary(type: sema.types.makeNullable(sema.types.booleanType))
+            instructions.append(.call(
+                callee: interner.intern("kk_any_equals"),
+                arguments: [lhs, lhsTag, rhs, rhsTag], result: boxedResult, canThrow: false
+            ))
+            instructions.append(.call(
+                callee: interner.intern("kk_unbox_bool_static"),
+                arguments: [boxedResult], result: result, canThrow: false
+            ))
+        default:
+            return false
+        }
+        return true
+    }
 
     private func listWindowChunkMemberSourceBridgeCall(
         chosenCallee: SymbolID?,

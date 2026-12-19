@@ -605,22 +605,6 @@ extension CallLowerer {
             return lowered
         }
 
-        if let lowered = lowerLegacyAnyFallbackMemberCall(
-            exprID,
-            receiverExpr: receiverExpr,
-            calleeNameStr: calleeNameStr,
-            args: args,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            loweredReceiverID: loweredReceiverID,
-            loweredArgIDs: loweredArgIDs,
-            result: result,
-            instructions: &instructions
-        ) {
-            return lowered
-        }
-
         if let lowered = lowerLegacyPrimitiveConversionCall(
             exprID,
             receiverExpr: receiverExpr,
