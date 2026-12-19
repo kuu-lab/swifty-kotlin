@@ -379,7 +379,6 @@ package struct KnownCompilerNames {
     let minWithOrNull: InternedString
     let minus: InternedString
     let minusElement: InternedString
-    let partition: InternedString
     let plus: InternedString
     let reduce: InternedString
     let reduceIndexed: InternedString
@@ -1010,7 +1009,6 @@ package struct KnownCompilerNames {
         minWithOrNull = interner.intern("minWithOrNull")
         minus = interner.intern("minus")
         minusElement = interner.intern("minusElement")
-        partition = interner.intern("partition")
         plus = interner.intern("plus")
         reduce = interner.intern("reduce")
         reduceIndexed = interner.intern("reduceIndexed")
@@ -1300,7 +1298,6 @@ package struct KnownCompilerNames {
             "count",
             "iterator",
             "filter",
-            "filterNotNull",
             "filterIsInstanceTo",
             "filterNotNullTo",
             "fold",
@@ -1323,7 +1320,6 @@ package struct KnownCompilerNames {
             "runningReduceIndexed",
             "sortedBy",
             "find",
-            "zip",
             "unzip",
             "withIndex",
             "min",
@@ -1361,7 +1357,6 @@ package struct KnownCompilerNames {
             "sortedDescending",
             "sortedByDescending",
             "sortedWith",
-            "partition",
             "filterIsInstance",
             "singleOrNull",
             "joinToString",
@@ -1436,7 +1431,6 @@ package struct KnownCompilerNames {
         collectionReturningMembers = Set([
             "asSequence",
             "asIterable",
-            "filterNotNull",
             "requireNoNulls",
             "filter",
             "filterIsInstanceTo",
@@ -1516,7 +1510,6 @@ package struct KnownCompilerNames {
             "find",
             "indexOfFirst",
             "indexOfLast",
-            "partition",
         ].map { interner.intern($0) })
         oneParamMembers = Set([
             "filter",
@@ -1527,7 +1520,6 @@ package struct KnownCompilerNames {
             "single",
             "find",
             "sortedByDescending",
-            "partition",
             "sortBy",
             "sortByDescending",
             "maxByOrNull",
@@ -1593,8 +1585,6 @@ package struct KnownCompilerNames {
             "forEach",
             "flatMap",
             "flatMapIndexed",
-            "any",
-            "none",
             "fold",
             "foldRight",
             "reduce",
@@ -1642,7 +1632,6 @@ package struct KnownCompilerNames {
             "onEach",
             "onEachIndexed",
             "withIndex",
-            "filterNotNull",
             "requireNoNulls",
             "sumOf",
             "sumBy",
@@ -1662,7 +1651,6 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "sortedArrayWith",
-            "partition",
             "takeWhile",
             "takeLastWhile",
             "dropWhile",
@@ -1701,8 +1689,6 @@ package struct KnownCompilerNames {
             "filterTo",
             "filterNotTo",
             "flatMap",
-            "any",
-            "none",
             "count",
             "contains",
             "asSequence",
@@ -1785,7 +1771,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         iterableSourceHOFNames = Set([
             "filter",
-            "partition",
             "single",
             "singleOrNull",
             "reduce",

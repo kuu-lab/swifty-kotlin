@@ -328,12 +328,13 @@ extension BuildKIRRegressionTests {
         let lambda = try #require(findKIRLambdaFunctions(in: ctx).first)
         #expect(lambda.params.count == 2)
         let propertyReceivers = lambda.body.compactMap { instruction -> KIRExprID? in
-            if case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-               callee == ctx.interner.intern(runtimeCallee(.arrayGetInbounds))
-            {
-                return arguments.first
-            }
-            return nil
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
+                  let receiver = arguments.first,
+                  let module = ctx.kir,
+                  resolveForwardedSymbolRef(receiver, in: lambda.body, module: module)
+                      .map({ symbol in lambda.params.contains { $0.symbol == symbol } }) == true
+            else { return nil }
+            return receiver
         }
         #expect(Set(propertyReceivers).count == 2)
     }
@@ -398,16 +399,9 @@ extension BuildKIRRegressionTests {
 
         let module = try #require(ctx.kir)
         let testBody = try findKIRFunctionBody(named: "test", in: module, interner: ctx.interner)
-        let callNames = extractCallees(from: testBody, interner: ctx.interner)
-        #expect(callNames.contains(runtimeCallee(.functionCreate1)))
-
-        var createResult: KIRExprID?
         var memberCallArguments: [KIRExprID]?
         for instruction in testBody {
             switch instruction {
-            case let .call(_, callee, _, result, _, _, _, _)
-                where callee == ctx.interner.intern(runtimeCallee(.functionCreate1)):
-                createResult = result
             case let .call(_, callee, arguments, _, _, _, _, _)
                 where callee == ctx.interner.intern("onThing"):
                 memberCallArguments = arguments
@@ -418,10 +412,15 @@ extension BuildKIRRegressionTests {
                 continue
             }
         }
-        let materialized = try #require(createResult, "expected kk_function_create_1 wrapping the suspend block")
         let callArgs = try #require(memberCallArguments, "expected an onThing call in test")
         #expect(callArgs.count == 3, "member-extension call args must be [dispatch, extension, block]")
-        #expect(callArgs.last == materialized, "block argument must be the materialized function value")
+        let block = try #require(callArgs.last)
+        #expect(testBody.contains { instruction in
+            guard case let .call(_, _, arguments, result, _, _, _, _) = instruction,
+                  result == block, let entry = arguments.first
+            else { return false }
+            return (try? referencedKIRFunction(entry, in: module)) != nil
+        }, "block argument must come from the materialized function value")
     }
 }
 

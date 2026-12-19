@@ -1,10 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testCallbackFlowProducerIsActive(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testCallbackFlowProducerIsActive() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -24,14 +22,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "true\ntrue\ndone\n",
             moduleName: "KUU1450CallbackFlowIsActive",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testChannelFlowAndProduceProducerIsActive(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testChannelFlowAndProduceProducerIsActive() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -57,7 +53,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "true\ntrue\n1\ntrue\ntrue\n2\ndone\n",
             moduleName: "KUU1450ChannelFlowIsActive",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

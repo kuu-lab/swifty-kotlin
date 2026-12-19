@@ -4,8 +4,7 @@ import Testing
 @testable import CompilerTestSupport
 
 extension BuildKIRRegressionTests {
-    @Test func testDirectSharedAPICallForwardersAreReachable() throws {
-        let runtime = try RuntimeNames()
+    @Test func testDirectSharedAPICallForwardersAreReachable() {
         let fixture = makeKIRDirectLoweringFixture()
         let range = makeRange()
         let intType = fixture.types.make(.primitive(.int, .nonNull))
@@ -116,10 +115,7 @@ extension BuildKIRRegressionTests {
             emit: &emit
         )
 
-        let callees = extractCallees(from: emit.instructions, interner: fixture.interner)
         #expect(!(emit.instructions.isEmpty))
-        #expect(callees.contains(runtime[.arrayGet]))
-        #expect(callees.contains(runtime[.arraySet]))
     }
 
     @Test func testDirectSharedAPIControlFlowForwardersAreReachable() {

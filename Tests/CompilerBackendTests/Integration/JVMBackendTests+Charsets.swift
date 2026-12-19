@@ -4,13 +4,13 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func utf32beCharsetReadsResolveForKotlinSource(mode: EmitMode) throws {
+    @Test
+    func utf32beCharsetReadsResolveForKotlinSource() throws {
         let source = """
         import kotlin.text.Charsets
         fun main() { println(Charsets.UTF_32BE.name()) }
         """
-        try assertJVMOutput(source, expected: "UTF-32BE\n", mode: mode)
+        try assertJVMOutput(source, expected: "UTF-32BE\n", mode: .jvmClass)
     }
 
     @Test

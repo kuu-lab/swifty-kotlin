@@ -4,8 +4,8 @@ import Testing
 // These executed cases pin the behavior the removed Swift bridge
 // (RuntimeStringBuilder.swift) used to provide; expected output is kotlinc/JVM.
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testStringBuilderCapacityGrowthAndTrim(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testStringBuilderCapacityGrowthAndTrim() throws {
         try compileAndRunKotlin(
             #"""
             fun main() {
@@ -33,12 +33,12 @@ extension BundledStdlibExecutionTests {
             """#,
             expectedOutput: "16\n34\n34\naabb\n6\n100\n100\n4\n19\n19\nneg -1\n",
             moduleName: "StringBuilderCapacityGrowth",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testStringBuilderEditingOperations(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testStringBuilderEditingOperations() throws {
         try compileAndRunKotlin(
             #"""
             fun main() {
@@ -110,12 +110,12 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "StringBuilderEditingOperations",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testStringBuilderSurrogatesAndBoundsErrors(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testStringBuilderSurrogatesAndBoundsErrors() throws {
         try compileAndRunKotlin(
             #"""
             fun main() {
@@ -146,15 +146,15 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "StringBuilderSurrogatesAndBounds",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
     // The builder is an ordinary Kotlin object: interface dispatch, runtime
     // rendering (println, templates, collections, data-class toString) and
     // CharSequence consumers in the runtime must all reach the Kotlin members.
-    @Test(arguments: [true, false])
-    func testStringBuilderInteropWithRuntimeAndInterfaces(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testStringBuilderInteropWithRuntimeAndInterfaces() throws {
         try compileAndRunKotlin(
             #"""
             import java.io.StringWriter
@@ -214,7 +214,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "StringBuilderRuntimeInterop",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

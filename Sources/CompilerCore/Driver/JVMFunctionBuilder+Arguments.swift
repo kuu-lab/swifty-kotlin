@@ -97,17 +97,12 @@ extension JVMFunctionBuilder {
                 }
             )
         }
-        let mappingPlan = LeanParser.jvmArgumentMappingPlan(
+        let mappingPlan = requireLeanResult(LeanParser.jvmArgumentMappingPlan(
             contextParameterCount: contextParameterTypes.count,
             valueParameterCount: parameters.count,
             varargIndex: varargIndex,
             arguments: mappingFacts
-        ) ?? fallbackArgumentMappingPlan(
-            contextParameterCount: contextParameterTypes.count,
-            valueParameterCount: parameters.count,
-            varargIndex: varargIndex,
-            arguments: mappingFacts
-        )
+        ))
         var supplied: [Int: JVMValue] = [:]
         var suppliedContext: [Int: JVMValue] = [:]
         var varargValues: [(JVMValue, Bool)] = []
@@ -209,57 +204,6 @@ extension JVMFunctionBuilder {
             }
         }
         return (values, masks, suppliedContext)
-    }
-
-    private func fallbackArgumentMappingPlan(
-        contextParameterCount: Int,
-        valueParameterCount: Int,
-        varargIndex: Int?,
-        arguments: [JVMArgumentMappingFacts]
-    ) -> [JVMArgumentMappingSelection] {
-        var suppliedParameters: Set<Int> = []
-        var suppliedContexts: Set<Int> = []
-        var positionalCursor = 0
-        var result: [JVMArgumentMappingSelection] = []
-        result.reserveCapacity(arguments.count)
-
-        for argument in arguments {
-            if let contextIndex = argument.contextIndex {
-                guard (0 ..< contextParameterCount).contains(contextIndex),
-                      suppliedContexts.insert(contextIndex).inserted
-                else {
-                    result.append(.invalidContext)
-                    continue
-                }
-                result.append(.context(contextIndex))
-                continue
-            }
-
-            let index: Int
-            if let mapped = argument.parameterIndex {
-                index = mapped
-            } else if let named = argument.labelParameterIndex {
-                index = named
-            } else if let varargIndex, positionalCursor >= varargIndex {
-                index = varargIndex
-            } else {
-                index = positionalCursor
-                positionalCursor += 1
-            }
-            guard (0 ..< valueParameterCount).contains(index),
-                  index == varargIndex || suppliedParameters.insert(index).inserted
-            else {
-                result.append(.invalidValue)
-                continue
-            }
-            if index == varargIndex {
-                result.append(.vararg(index))
-            } else {
-                positionalCursor = max(positionalCursor, index + 1)
-                result.append(.value(index))
-            }
-        }
-        return result
     }
 
     func maskArguments(_ masks: [UInt32], constructor: Bool) throws -> [JVMValue] {

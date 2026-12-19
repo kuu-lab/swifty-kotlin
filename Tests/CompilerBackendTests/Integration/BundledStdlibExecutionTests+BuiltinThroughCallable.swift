@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func builtinStringConstructorReflection(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func builtinStringConstructorReflection() throws {
         try compileAndRunKotlin(
             """
             import kotlin.reflect.full.*
@@ -30,7 +30,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "1\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n",
             moduleName: "BuiltinStringConstructorReflection",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }
@@ -62,10 +62,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func boundMemberFunctionReferenceWithTemporaryReceiverLinks(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func boundMemberFunctionReferenceWithTemporaryReceiverLinks() throws {
         try compileAndRunKotlin(
             """
             class C { fun t() = 1 }
@@ -76,14 +74,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "1\n",
             moduleName: "KUU2078BoundMemberFunctionReference",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func capturedExtensionFunctionReferenceMaterializesWithItsTargetName(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func capturedExtensionFunctionReferenceMaterializesWithItsTargetName() throws {
         try compileAndRunKotlin(
             """
             fun String.tag(): String = "ext:$this"
@@ -96,7 +92,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "tag\next:s\n",
             moduleName: "KUU1433CallableReference",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

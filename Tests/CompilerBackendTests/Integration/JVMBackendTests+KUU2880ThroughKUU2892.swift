@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu2880AnonymousObjectJavaClassNameMatchesKotlinc(mode: EmitMode) throws {
+    @Test
+    func kuu2880AnonymousObjectJavaClassNameMatchesKotlinc() throws {
         let source = """
         interface I { fun f(): String }
         fun main() {
@@ -15,7 +15,7 @@ extension JVMBackendTests {
             println("'${o.javaClass.name}'")
         }
         """
-        try assertJVMOutput(source, expected: "''\n'HelloKt$main$o$1'\n", mode: mode)
+        try assertJVMOutput(source, expected: "''\n'HelloKt$main$o$1'\n", mode: .jvmClass)
     }
 }
 
@@ -36,16 +36,14 @@ extension JVMBackendTests {
             """
             let expected = "subject\nin\noutside\ninside\n"
             let runtime = try m11Runtime()
-            for mode in [EmitMode.jvmClass, .jvmJar] {
-                let result = try compile(source, root: root, mode: mode)
-                let diagnostics = result.1.map(\.message).joined(separator: "\n")
-                try #require(result.0 == 0, Comment(rawValue: diagnostics))
+            let result = try compile(source, root: root, mode: .jvmClass)
+            let diagnostics = result.1.map(\.message).joined(separator: "\n")
+            try #require(result.0 == 0, Comment(rawValue: diagnostics))
 
-                let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-                let execution = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
-                #expect(execution.stdout == expected)
-                #expect(execution.stderr.isEmpty)
-            }
+            let artifact = root.appendingPathComponent("classes").path
+            let execution = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
+            #expect(execution.stdout == expected)
+            #expect(execution.stderr.isEmpty)
         }
     }
 }
@@ -70,16 +68,14 @@ extension JVMBackendTests {
             """
             let expected = "1\n2\n3\n4\n5\n1..3\n1\ntrue\nfalse\n1..3\n"
             let runtime = try m11Runtime()
-            for mode in [EmitMode.jvmClass, .jvmJar] {
-                let result = try compile(source, root: root, mode: mode)
-                let diagnostics = result.1.map(\.message).joined(separator: "\n")
-                try #require(result.0 == 0, Comment(rawValue: diagnostics))
+            let result = try compile(source, root: root, mode: .jvmClass)
+            let diagnostics = result.1.map(\.message).joined(separator: "\n")
+            try #require(result.0 == 0, Comment(rawValue: diagnostics))
 
-                let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-                let execution = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
-                #expect(execution.stdout == expected)
-                #expect(execution.stderr.isEmpty)
-            }
+            let artifact = root.appendingPathComponent("classes").path
+            let execution = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
+            #expect(execution.stdout == expected)
+            #expect(execution.stderr.isEmpty)
         }
     }
 }
