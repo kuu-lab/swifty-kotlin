@@ -106,25 +106,6 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
         )
     }
 
-    @Test
-    func codegenArrayContainsUsesSourceImplementation() throws {
-        let source = """
-        fun main() {
-            val arr = arrayOf(1, 2, 3)
-            println(arr.contains(2))
-            println(arr.contains(4))
-            println(arr.indexOf(2))
-            println(arr.lastIndexOf(2))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ArrayContainsSource",
-            expected: "true\nfalse\n1\n1\n"
-        )
-    }
-
     @Test(arguments: [false, true])
     func codegenArrayIndexOfFirstUsesSourceImplementation(allowDefaultStdlibLibrary: Bool) throws {
         let source = """

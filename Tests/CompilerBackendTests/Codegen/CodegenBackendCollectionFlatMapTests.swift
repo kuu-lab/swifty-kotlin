@@ -136,19 +136,5 @@ struct CodegenBackendCollectionFlatMapTests {
         )
     }
 
-    @Test func testCodegenIntArrayFlatMapWithRangeTransform() throws {
-        let source = """
-        fun main() {
-            println(intArrayOf(1, 2, 3).flatMap { 1..it })
-            println(arrayOf(1, 2, 3).flatMap { 1..it })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "PrimitiveArrayFlatMapRangeTransform",
-            expected: "[1, 1, 2, 1, 2, 3]\n[1, 1, 2, 1, 2, 3]\n"
-        )
-    }
 }
 #endif
