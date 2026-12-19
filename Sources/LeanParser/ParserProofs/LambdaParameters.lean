@@ -224,6 +224,53 @@ def lpsFindAssign (tokens : List LPSToken) (idx endIdx : Nat) (depth : LPSDepth)
       if tok.cls == .assign && depth.atTop then some idx
       else lpsFindAssign tokens (idx + 1) endIdx (depth.track tok.cls) fuel
 
+private def lpsFindAssignFastGo (rem : List LPSToken) (idx endIdx : Nat) (depth : LPSDepth) :
+    Nat → Option Nat
+  | 0 => none
+  | fuel + 1 =>
+    if idx >= endIdx then none
+    else
+      let (tok, nextRem) : LPSToken × List LPSToken := match rem with
+        | [] => (⟨.other, false⟩, [])
+        | t :: rest => (t, rest)
+      if tok.cls == .assign && depth.atTop then some idx
+      else lpsFindAssignFastGo nextRem (idx + 1) endIdx (depth.track tok.cls) fuel
+
+private theorem lpsFindAssignFastGo_eq (tokens : List LPSToken) (idx endIdx : Nat) (depth : LPSDepth)
+    (fuel : Nat) :
+    lpsFindAssignFastGo (tokens.drop idx) idx endIdx depth fuel =
+      lpsFindAssign tokens idx endIdx depth fuel := by
+  induction fuel generalizing idx depth with
+  | zero => rfl
+  | succ fuel ih =>
+    simp only [lpsFindAssignFastGo, lpsFindAssign]
+    split
+    · rfl
+    · by_cases hlt : idx < tokens.length
+      · have hdrop : tokens.drop idx = tokens[idx] :: tokens.drop (idx + 1) :=
+          List.drop_eq_getElem_cons hlt
+        have htok : lpsTok tokens idx = tokens[idx] := by
+          simp [lpsTok, List.getD_eq_getElem?_getD, hlt]
+        rw [hdrop, htok]
+        simp only [ih]
+      · have hdrop : tokens.drop idx = [] := List.drop_eq_nil_of_le (by omega)
+        have hdrop_next : tokens.drop (idx + 1) = [] := List.drop_eq_nil_of_le (by omega)
+        have htok : lpsTok tokens idx = ⟨.other, false⟩ := by
+          simp [lpsTok, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega : tokens.length ≤ idx)]
+        rw [hdrop, htok]
+        have h := ih (idx + 1) (depth.track .other)
+        rw [hdrop_next] at h
+        simp only [h]
+
+private def lpsFindAssignFast (tokens : List LPSToken) (idx endIdx : Nat) (depth : LPSDepth)
+    (fuel : Nat) : Option Nat :=
+  lpsFindAssignFastGo (tokens.drop idx) idx endIdx depth fuel
+
+@[csimp] private theorem lpsFindAssign_eq_fast : @lpsFindAssign = @lpsFindAssignFast := by
+  funext tokens idx endIdx depth fuel
+  symm
+  exact lpsFindAssignFastGo_eq tokens idx endIdx depth fuel
+
 /-- Skip leading annotations through the oracle. -/
 def lpsSkipAnnotationsGo (tokens : List LPSToken) (oracles : LPSOracles) (endIdx idx : Nat) :
     Nat → Nat
