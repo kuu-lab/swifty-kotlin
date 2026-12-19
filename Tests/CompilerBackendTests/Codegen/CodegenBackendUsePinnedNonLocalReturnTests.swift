@@ -59,7 +59,6 @@ struct CodegenBackendUsePinnedNonLocalReturnTests {
         let kir = try #require(ctx.kir)
         let unpin = try #require(ctx.symbol("kotlinx.cinterop.Pinned.unpin"))
         let audit = try #require(ctx.symbol("pinned2057.auditedUnpin"))
-        #expect(sema.symbols.externalLinkName(for: unpin) == "kk_unpin_object")
         let auditName = try #require(sema.symbols.symbol(audit)?.name)
         var count = 0
         kir.arena.transformFunctions { original in

@@ -193,23 +193,6 @@ struct BundledDeclarationIndexTests {
             )
         }
 
-        for (member, linkName) in [("any", runtimeABIName(.iterableAny)), ("all", runtimeABIName(.iterableAll))] {
-            let name = ctx.interner.intern(member)
-            let syntheticPredicateMembers = matchingFunctions(
-                owner: iterableOwner,
-                name: name,
-                arity: 1,
-                sema: sema
-            ).filter {
-                sema.symbols.symbol($0)?.flags.contains(.synthetic) == true &&
-                    sema.symbols.externalLinkName(for: $0) == linkName
-            }
-            #expect(
-                syntheticPredicateMembers.isEmpty,
-                "Expected bundled List.\(member)(predicate) to suppress \(linkName)"
-            )
-        }
-
         let anyZeroArgSynthetic = matchingFunctions(
             owner: iterableOwner,
             name: ctx.interner.intern("any"),

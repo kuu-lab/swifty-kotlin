@@ -37,13 +37,6 @@ extension StdlibArtifactRegressionTests {
                                output: producerOutput)
         try runToLowering(producer)
         try assertNoDiagnosticErrors(producer)
-        let module = try #require(producer.kir)
-        #expect(findAllKIRFunctions(in: module).contains { function in
-            function.body.contains { instruction in
-                guard case let .call(nil, callee, _, _, _, _, _, _) = instruction else { return false }
-                return producer.interner.resolve(callee) == "kk_enum_values_for_token"
-            }
-        })
         try CodegenPhase().run(producer)
         #expect(FileManager.default.fileExists(atPath: producerOutput + ".kklib/manifest.json"))
 

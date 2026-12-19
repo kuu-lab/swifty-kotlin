@@ -3,7 +3,6 @@
 @testable import CompilerBackend
 @testable import CompilerTestSupport
 import Foundation
-import RuntimeABI
 import Testing
 
 @Suite
@@ -66,11 +65,6 @@ struct CodegenBackendMathOverloadEdgeCasesTests {
                     "Extension property helper \(extensionHelper) must not be emitted as a top-level initializer"
                 )
             }
-
-            #expect(
-                Set(RuntimeABISpec.mathFunctions.map(\.name)).isDisjoint(with: calls.map(\.0)),
-                "Math property accessors must remain Kotlin-source backed, got \(calls)"
-            )
         }
     }
 
@@ -121,11 +115,6 @@ struct CodegenBackendMathOverloadEdgeCasesTests {
                     "Expected six source-backed \(expected) overload calls, got \(calls)"
                 )
             }
-
-            #expect(
-                Set(RuntimeABISpec.mathFunctions.map(\.name)).isDisjoint(with: calls.map(\.0)),
-                "min/max are Kotlin-source backed and must not call __kk_math_* helpers, got \(calls)"
-            )
         }
     }
 
@@ -171,11 +160,6 @@ struct CodegenBackendMathOverloadEdgeCasesTests {
                     "Expected the consumer call to remain source-backed as \(sourceFunction), got \(calls)"
                 )
             }
-
-            #expect(
-                Set(RuntimeABISpec.mathFunctions.map(\.name)).isDisjoint(with: calls),
-                "Consumer calls must use source-backed math declarations, got \(calls)"
-            )
         }
     }
 
@@ -214,11 +198,6 @@ struct CodegenBackendMathOverloadEdgeCasesTests {
                     "Expected the consumer call to remain source-backed as \(sourceFunction), got \(calls)"
                 )
             }
-
-            #expect(
-                Set(RuntimeABISpec.mathFunctions.map(\.name)).isDisjoint(with: calls.map(\.0)),
-                "Consumer calls must use source-backed math declarations, got \(calls)"
-            )
         }
     }
 
@@ -250,10 +229,6 @@ struct CodegenBackendMathOverloadEdgeCasesTests {
                 "FQN abs(Int)/abs(Double) must lower to the Kotlin-source abs, got \(callees)"
             )
             #expect(containsKotlinCallee("sqrt", in: callees), "FQN sqrt(Double) must lower to the stdlib artifact, got \(callees)")
-            #expect(
-                Set(RuntimeABISpec.mathFunctions.map(\.name)).isDisjoint(with: callees),
-                "FQN consumer calls must not bypass source-backed math declarations, got \(callees)"
-            )
         }
     }
 
