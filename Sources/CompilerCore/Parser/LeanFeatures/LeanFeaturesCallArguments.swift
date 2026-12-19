@@ -88,10 +88,10 @@ extension LeanParser {
     static func arrayListConstructorPlanDecision(
         argumentCount: UInt64,
         signatureParameterCount: UInt64,
-        hasResolvedConstructor: UInt8,
-        signatureParameterIsCollection: UInt8,
-        firstArgumentIsCollection: UInt8,
-        secondArgumentIsCollection: UInt8
+        hasResolvedConstructor: Bool,
+        signatureParameterIsCollection: Bool,
+        firstArgumentIsCollection: Bool,
+        secondArgumentIsCollection: Bool
     ) -> ArrayListConstructorPlanResult? {
         arrayListConstructorPlanScalarBinding?.call(
             ArrayListConstructorPlanInput(
@@ -336,8 +336,8 @@ extension LeanParser {
     }()
 
     static func coroutineResumeDecision(
-        isFirstBlock: UInt8, hasTransition: UInt8, hasThrownResultSlot: UInt8,
-        isMutexAcquisition: UInt8, hasOverrideSlot: UInt8, hasPlanSlot: UInt8
+        isFirstBlock: Bool, hasTransition: Bool, hasThrownResultSlot: Bool,
+        isMutexAcquisition: Bool, hasOverrideSlot: Bool, hasPlanSlot: Bool
     ) -> CoroutineResumePlanResult? {
         coroutineResumePlanScalarBinding?.call(
             CoroutineResumePlanInput(

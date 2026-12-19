@@ -159,12 +159,9 @@ extension LeanParser {
     }
 }
 
-enum JVMCollectionAggregateOperation: UInt8 {
-    case unknown = 0
-    case sum = 1
-    case average = 2
-    case runningReduce = 3
+typealias JVMCollectionAggregateOperation = LeanBindings.JVMCollectionAggregatePlan.Operation
 
+extension JVMCollectionAggregateOperation {
     init(member: String) {
         switch member {
         case "sum": self = .sum
@@ -175,17 +172,9 @@ enum JVMCollectionAggregateOperation: UInt8 {
     }
 }
 
-enum JVMCollectionAggregateOwner: UInt8 {
-    case unavailable = 0
-    case iterable = 1
-    case collection = 2
-    case list = 3
-    case set = 4
-    case arrayList = 5
-    case intRange = 6
-    case intProgression = 7
-    case other = 8
+typealias JVMCollectionAggregateOwner = LeanBindings.JVMCollectionAggregatePlan.Owner
 
+extension JVMCollectionAggregateOwner {
     init(referenceName: String?) {
         switch referenceName {
         case "java/lang/Iterable": self = .iterable
@@ -201,28 +190,10 @@ enum JVMCollectionAggregateOwner: UInt8 {
     }
 }
 
-enum JVMCollectionAggregateProjection: UInt8 {
-    case unavailable = 0
-    case invariant = 1
-    case out = 2
-    case input = 3
-    case star = 4
-}
+typealias JVMCollectionAggregateProjection = LeanBindings.JVMCollectionAggregatePlan.Projection
+typealias JVMCollectionAggregateElementKind = LeanBindings.JVMAggregateNumeric.Element
 
-enum JVMCollectionAggregateElementKind: UInt8 {
-    case byte = 1
-    case short = 2
-    case int = 3
-    case long = 4
-    case float = 5
-    case double = 6
-    case ubyte = 7
-    case ushort = 8
-    case uint = 9
-    case ulong = 10
-    case char = 11
-    case boolean = 12
-
+extension JVMCollectionAggregateElementKind {
     init(_ primitive: PrimitiveType) {
         switch primitive {
         case .byte: self = .byte
@@ -258,14 +229,9 @@ enum JVMCollectionAggregateElementKind: UInt8 {
     }
 }
 
-enum JVMCollectionAggregateNumericType: UInt8 {
-    case int = 1
-    case long = 2
-    case float = 3
-    case double = 4
-    case uint = 5
-    case ulong = 6
+typealias JVMCollectionAggregateNumericType = LeanBindings.JVMAggregateNumeric.NumericType
 
+extension JVMCollectionAggregateNumericType {
     var jvmValueType: JVMValueType {
         switch self {
         case .int: .int
@@ -278,23 +244,21 @@ enum JVMCollectionAggregateNumericType: UInt8 {
     }
 }
 
-enum JVMCollectionAggregateNullability: UInt8 {
-    case unknown = 0
-    case nonNull = 1
-    case nullable = 2
-    case platform = 3
+typealias JVMCollectionAggregateNullability = LeanBindings.JVMCollectionAggregatePlan.Nullability
 
+extension JVMCollectionAggregateNullability {
     init(_ nullability: Nullability) {
-        self = Self(rawValue: nullability.transportOrdinal + 1) ?? .unknown
+        switch nullability {
+        case .nonNull: self = .nonNull
+        case .nullable: self = .nullable
+        case .platformType: self = .platform
+        }
     }
 }
 
-enum JVMCollectionAggregateCallbackShape: UInt8 {
-    case unavailable = 0
-    case binary = 1
-    case otherArity = 2
-    case notFunction = 3
+typealias JVMCollectionAggregateCallbackShape = LeanBindings.JVMCollectionAggregatePlan.CallbackShape
 
+extension JVMCollectionAggregateCallbackShape {
     init(_ signature: FunctionType?) {
         guard let signature else {
             self = .notFunction
@@ -304,25 +268,8 @@ enum JVMCollectionAggregateCallbackShape: UInt8 {
     }
 }
 
-enum JVMCollectionAggregateSelection: UInt8 {
-    case none = 0
-    case runningReduce = 1
-    case numericAggregate = 2
-}
-
-enum JVMCollectionAggregateRejection: UInt8 {
-    case none = 0
-    case unsupportedOperation = 1
-    case invalidArgumentCount = 2
-    case spreadArgument = 3
-    case unsupportedOwner = 4
-    case extensionCall = 5
-    case missingElementType = 6
-    case rejectedProjection = 7
-    case nullableElement = 8
-    case nonPrimitiveElement = 9
-    case unsupportedElementType = 10
-}
+typealias JVMCollectionAggregateSelection = LeanBindings.JVMCollectionAggregatePlan.Selection
+typealias JVMCollectionAggregateRejection = LeanBindings.JVMCollectionAggregatePlan.Rejection
 
 struct JVMCollectionAggregateFacts: Equatable {
     var operation: JVMCollectionAggregateOperation
@@ -355,47 +302,32 @@ enum LeanJVMCollectionAggregatePlanner {
 
     static func plan(_ facts: JVMCollectionAggregateFacts) -> JVMCollectionAggregatePlan? {
         guard let result = scalarBinding?.call(JVMCollectionAggregatePlanInput(
-            operation: facts.operation.rawValue,
-            typeOwner: facts.typeOwner.rawValue,
-            expressionOwner: facts.expressionOwner.rawValue,
+            operation: facts.operation,
+            typeOwner: facts.typeOwner,
+            expressionOwner: facts.expressionOwner,
             argumentCount: UInt8(clamping: facts.argumentCount),
-            firstArgumentIsSpread: facts.firstArgumentIsSpread ? 1 : 0,
-            isExtension: facts.isExtension ? 1 : 0,
-            projection: facts.projection.rawValue,
-            elementType: facts.elementType?.rawValue ?? 0,
-            elementNullability: facts.elementNullability.rawValue,
-            primitiveNullability: facts.primitiveNullability.rawValue,
-            callbackShape: facts.callbackShape.rawValue
+            firstArgumentIsSpread: facts.firstArgumentIsSpread,
+            isExtension: facts.isExtension,
+            projection: facts.projection,
+            elementType: facts.elementType,
+            elementNullability: facts.elementNullability,
+            primitiveNullability: facts.primitiveNullability,
+            callbackShape: facts.callbackShape
         )) else { return nil }
-        guard let selection = JVMCollectionAggregateSelection(rawValue: result.selection),
-              let rejection = JVMCollectionAggregateRejection(rawValue: result.rejection),
-              result.usesCounter <= 1,
-              result.emptyAverageIsNaN <= 1,
-              result.callbackRejected <= 1
-        else { return nil }
-        let elementType = result.elementType == 0
-            ? nil
-            : JVMCollectionAggregateElementKind(rawValue: result.elementType)
-        let accumulatorType = result.accumulatorType == 0
-            ? nil
-            : JVMCollectionAggregateNumericType(rawValue: result.accumulatorType)
-        guard result.elementType == 0 || elementType != nil,
-              result.accumulatorType == 0 || accumulatorType != nil
-        else { return nil }
-        if selection == .numericAggregate {
-            guard elementType != nil, accumulatorType != nil, rejection == .none else { return nil }
+        if result.selection == .numericAggregate {
+            guard result.elementType != nil, result.accumulatorType != nil, result.rejection == .none else { return nil }
         }
-        if selection == .none {
-            guard rejection != .none else { return nil }
+        if result.selection == .none {
+            guard result.rejection != .none else { return nil }
         }
         return JVMCollectionAggregatePlan(
-            selection: selection,
-            elementType: elementType,
-            accumulatorType: accumulatorType,
-            usesCounter: result.usesCounter == 1,
-            emptyAverageIsNaN: result.emptyAverageIsNaN == 1,
-            rejection: rejection,
-            callbackRejected: result.callbackRejected == 1
+            selection: result.selection,
+            elementType: result.elementType,
+            accumulatorType: result.accumulatorType,
+            usesCounter: result.usesCounter,
+            emptyAverageIsNaN: result.emptyAverageIsNaN,
+            rejection: result.rejection,
+            callbackRejected: result.callbackRejected
         )
     }
 
@@ -933,12 +865,12 @@ extension LeanParser {
     }()
 
     static func jvmNullableFloatingEquality(
-        operatorCode: UInt8,
-        leftShape: UInt8,
-        rightShape: UInt8
+        equalityOperator: LeanBindings.JVMNullableFloatingEquality.EqualityOperator,
+        leftShape: LeanBindings.JVMNullableFloatingEquality.OperandShape,
+        rightShape: LeanBindings.JVMNullableFloatingEquality.OperandShape
     ) -> JVMNullableFloatingEqualityResult? {
         jvmNullableFloatingEqualityScalarBinding?.call(JVMNullableFloatingEqualityInput(
-            operatorCode: operatorCode,
+            equalityOperator: equalityOperator,
             leftShape: leftShape,
             rightShape: rightShape
         ))
@@ -950,35 +882,19 @@ extension LeanParser {
         JVMRangeStepPlanScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func jvmRangeStepPlan(_ input: JVMRangeStepPlanInput) -> UInt8? {
-        jvmRangeStepPlanScalarBinding?.call(input)?.planCode
+    static func jvmRangeStepPlan(_ input: JVMRangeStepPlanInput) -> JVMRangeStepPlanResult? {
+        jvmRangeStepPlanScalarBinding?.call(input)
     }
 }
 
 extension LeanParser {
-    enum JVMReifiedTypeShape: UInt8 {
-        case concrete = 0
-        case plainParameter = 1
-        case reifiedParameter = 2
-        case arrayWithoutArgument = 3
-        case invariantArray = 4
-        case outArray = 5
-        case inArray = 6
-        case starArray = 7
-    }
-
-    enum JVMReifiedTypeStep: UInt8 {
-        case reject = 0
-        case accept = 1
-        case useParameter = 2
-        case visitElement = 3
-    }
+    typealias JVMReifiedTypeShape = LeanBindings.JVMReifiedType.Shape
+    typealias JVMReifiedTypeStep = LeanBindings.JVMReifiedType.Step
 
     private static let jvmReifiedTypeBinding = JVMReifiedTypeScalar(resolve: resolveFeatureSymbol)
 
     static func jvmReifiedTypeStep(for shape: JVMReifiedTypeShape) -> JVMReifiedTypeStep {
-        let result = jvmReifiedTypeBinding?.call(JVMReifiedTypeInput(shape: shape.rawValue))
-        return requireLeanResult(result.flatMap { JVMReifiedTypeStep(rawValue: $0.step) })
+        requireLeanResult(jvmReifiedTypeBinding?.call(JVMReifiedTypeInput(shape: shape))?.step)
     }
 }
 

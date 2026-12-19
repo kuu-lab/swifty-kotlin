@@ -197,9 +197,9 @@ extension LeanParser {
     static func sequenceFlatMapPlan(
         operation: UInt8,
         callbackForm: UInt8,
-        receiverIsSequence: UInt8,
-        receiverIsArray: UInt8,
-        isSequenceStdlibFunction: UInt8
+        receiverIsSequence: Bool,
+        receiverIsArray: Bool,
+        isSequenceStdlibFunction: Bool
     ) -> SequenceFlatMapPlanResult? {
         sequenceFlatMapPlanScalarBinding?.call(
             SequenceFlatMapPlanInput(
@@ -219,10 +219,10 @@ extension LeanParser {
     }()
 
     static func sequencePlusMinusRewriteDecision(
-        operation: UInt8,
-        receiverIsTracked: UInt8,
-        argument: UInt8,
-        hasResult: UInt8
+        operation: LeanBindings.SequencePlusMinusOperation,
+        receiverIsTracked: Bool,
+        argument: LeanBindings.SequencePlusMinusArgument,
+        hasResult: Bool
     ) -> SequencePlusMinusPlanResult? {
         sequencePlusMinusRewriteScalarBinding?.call(
             SequencePlusMinusPlanInput(
@@ -379,13 +379,13 @@ extension LeanParser {
     }()
 
     static func comparableCharCompareToDecision(
-        singleArgument: UInt8,
-        compareToName: UInt8,
-        knownComparableCallee: UInt8,
-        receiverShape: UInt8,
-        receiverNonEscaping: UInt8,
-        safeCall: UInt8,
-        receiverNullable: UInt8
+        singleArgument: Bool,
+        compareToName: Bool,
+        knownComparableCallee: Bool,
+        receiverShape: LeanBindings.ComparableCharCompareTo.ReceiverShape,
+        receiverNonEscaping: Bool,
+        safeCall: Bool,
+        receiverNullable: Bool
     ) -> ComparableCharCompareToResult? {
         comparableCharCompareToScalarBinding?.call(
             ComparableCharCompareToInput(
