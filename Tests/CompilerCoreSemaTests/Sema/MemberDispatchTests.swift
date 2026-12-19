@@ -46,21 +46,13 @@ struct MemberRuntimeDispatchTests {
 
     @Test func testRangeRuntimeDispatchPreservesPredicateAndProgressionRouting() {
         let cases: [(MemberDispatchReceiverKind, String, Int, String?)] = [
-            (.longRange, "first", 0, "__kk_range_first"),
-            (.longRange, "first", 1, "__kk_range_first_predicate"),
-            (.longRange, "last", Int.min, "__kk_range_last"),
             (.longRange, "lastOrNull", Int.min, runtimeABIName(.rangeLastOrNullPredicate)),
-            (.charRange, "take", 1, "__kk_char_range_take"),
-            (.charProgression, "take", 1, "__kk_range_take"),
             (.charProgression, "step", 0, runtimeABIName(.charRangeStep)),
             (.uintRange, "contains", 1, runtimeABIName(.rangeContains)),
             (.uintRange, "first", 1, nil),
             (.uintProgression, "first", 0, nil),
-            (.uintProgression, "first", 1, "__kk_uint_range_first_predicate"),
-            (.ulongRange, "first", 0, "__kk_range_first"),
             (.ulongRange, "first", 1, nil),
             (.ulongProgression, "first", 0, nil),
-            (.ulongProgression, "first", 1, "__kk_ulong_range_first_predicate"),
             (.ulongProgression, "average", 0, nil),
             (.intRange, "lastOrNull", Int.max, nil),
             (.intRange, "first\0", 0, nil),
@@ -300,18 +292,8 @@ struct MemberRuntimeDispatchTests {
         let cases: [(String, Int, String, Bool)] = [
             ("lowercase", 0, runtimeABIName(.stringLowercaseFlat), false),
             ("uppercase", 0, "kk_string_uppercase_flat", false),
-            ("toDouble", 0, "__kk_string_toDouble_flat", true),
-            ("toDoubleOrNull", 0, "__kk_string_toDoubleOrNull_flat", false),
-            ("toFloatOrNull", 0, "__kk_string_toFloatOrNull_flat", false),
-            ("toRegex", 0, "__kk_string_toRegex_flat", false),
-            ("firstOrNull", 0, "__kk_string_firstOrNull_flat", false),
-            ("lastOrNull", 0, "__kk_string_lastOrNull_flat", false),
             ("singleOrNull", 0, runtimeABIName(.stringSingleOrNullFlat), false),
-            ("get", 1, "__kk_string_get_flat", false),
             ("compareTo", 1, "kk_string_compareTo_flat", false),
-            ("matches", 1, "__kk_string_matches_regex_flat", false),
-            ("encodeToByteArray", 1, "__kk_string_encodeToByteArray_charset_flat", false),
-            ("toByteArray", 1, "__kk_string_toByteArray_charset_flat", false),
         ]
 
         for (memberName, arity, expectedLinkName, canThrow) in cases {

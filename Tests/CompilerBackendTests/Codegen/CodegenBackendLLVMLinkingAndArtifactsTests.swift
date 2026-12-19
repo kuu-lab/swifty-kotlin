@@ -56,6 +56,18 @@ private func expectFlatRuntimeCalls(in ir: String, callees: [String]) throws {
     }
 }
 
+private func expectNoStringRuntimeCalls(in ir: String, operations: [String]) throws {
+    try expectOnlyCanonicalRuntimeCalls(in: ir)
+    for operation in operations {
+        for declaration in RuntimeABIExterns.allExterns {
+            let candidateOperation = runtimeOperation(in: declaration.name)
+            if candidateOperation == "string_\(operation)" || candidateOperation.hasPrefix("string_\(operation)_") {
+                #expect(!ir.contains("@\(declaration.name)("), "Unexpected String.\(operation) runtime call")
+            }
+        }
+    }
+}
+
 private func expectStringLengthBuiltinsLowered(in ir: String) {
     for name in RuntimeABISpec.compilerInternalBuiltinCalleeNames {
         #expect(!ir.contains("@\(name)("), "String length builtin must lower to aggregate access: \(name)")
@@ -333,7 +345,10 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
             let llvmPath = try #require(llvmCtx.generatedLLVMIRPath)
             let ir = try String(contentsOfFile: llvmPath, encoding: .utf8)
 
-            try expectOnlyCanonicalRuntimeCalls(in: ir)
+            try expectNoStringRuntimeCalls(
+                in: ir,
+                operations: ["startsWith", "endsWith", "removePrefix", "removeSuffix", "removeSurrounding"]
+            )
         }
     }
 
@@ -363,7 +378,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
             let llvmPath = try #require(llvmCtx.generatedLLVMIRPath)
             let ir = try String(contentsOfFile: llvmPath, encoding: .utf8)
 
-            try expectOnlyCanonicalRuntimeCalls(in: ir)
+            try expectNoStringRuntimeCalls(in: ir, operations: ["replaceFirst", "replaceRange", "removeRange"])
         }
     }
 
@@ -391,7 +406,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
             let llvmPath = try #require(llvmCtx.generatedLLVMIRPath)
             let ir = try String(contentsOfFile: llvmPath, encoding: .utf8)
 
-            try expectOnlyCanonicalRuntimeCalls(in: ir)
+            try expectNoStringRuntimeCalls(in: ir, operations: ["replace"])
         }
     }
 
@@ -420,7 +435,8 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
             let llvmPath = try #require(llvmCtx.generatedLLVMIRPath)
             let ir = try String(contentsOfFile: llvmPath, encoding: .utf8)
 
-            try expectOnlyCanonicalRuntimeCalls(in: ir)
+            let flatCallees = try ["string_ifBlank_flat", "string_ifEmpty_flat"].map { try runtimeLinkName($0) }
+            try expectFlatRuntimeCalls(in: ir, callees: flatCallees)
         }
     }
 
@@ -466,7 +482,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
             #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
             let sourceLinkName = try #require(sema.symbols.externalLinkName(for: binding.chosenCallee))
             #expect(sourceLinkName.hasPrefix(RuntimeABISpec.compilerGeneratedLinkNamePrefix + "replaceFirstChar_"))
-            try expectOnlyCanonicalRuntimeCalls(in: ir)
+            try expectNoStringRuntimeCalls(in: ir, operations: ["replaceFirstChar"])
         }
     }
 
@@ -495,7 +511,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
             let llvmPath = try #require(llvmCtx.generatedLLVMIRPath)
             let ir = try String(contentsOfFile: llvmPath, encoding: .utf8)
 
-            try expectOnlyCanonicalRuntimeCalls(in: ir)
+            try expectNoStringRuntimeCalls(in: ir, operations: ["commonPrefixWith", "commonSuffixWith"])
         }
     }
 
@@ -525,7 +541,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
             let llvmPath = try #require(llvmCtx.generatedLLVMIRPath)
             let ir = try String(contentsOfFile: llvmPath, encoding: .utf8)
 
-            try expectOnlyCanonicalRuntimeCalls(in: ir)
+            try expectNoStringRuntimeCalls(in: ir, operations: ["format"])
         }
     }
 
@@ -567,7 +583,10 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
             let llvmPath = try #require(llvmCtx.generatedLLVMIRPath)
             let ir = try String(contentsOfFile: llvmPath, encoding: .utf8)
 
-            try expectOnlyCanonicalRuntimeCalls(in: ir)
+            try expectNoStringRuntimeCalls(
+                in: ir,
+                operations: ["trimIndent", "trimMargin", "prependIndent", "replaceIndent", "replaceIndentByMargin"]
+            )
         }
     }
 
@@ -599,7 +618,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
             let llvmPath = try #require(llvmCtx.generatedLLVMIRPath)
             let ir = try String(contentsOfFile: llvmPath, encoding: .utf8)
 
-            try expectOnlyCanonicalRuntimeCalls(in: ir)
+            try expectNoStringRuntimeCalls(in: ir, operations: ["trim", "trimStart", "trimEnd"])
         }
     }
 

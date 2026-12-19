@@ -89,14 +89,54 @@ let allTestTargets: [Target] = [
 ]
 
 let activeTestTargets: [Target] = {
-    guard let selected = ciSelectedTestTargets else { return allTestTargets }
-    let known = Set(allTestTargets.map(\.name))
-    let unknown = selected.subtracting(known).sorted()
-    if !unknown.isEmpty {
-        fatalError("Unknown KSWIFTK_CI_TEST_TARGETS entries: \(unknown.joined(separator: ", "))")
+    let targets: [Target]
+    if let selected = ciSelectedTestTargets {
+        let known = Set(allTestTargets.map(\.name))
+        let unknown = selected.subtracting(known).sorted()
+        if !unknown.isEmpty {
+            fatalError("Unknown KSWIFTK_CI_TEST_TARGETS entries: \(unknown.joined(separator: ", "))")
+        }
+        targets = allTestTargets.filter { selected.contains($0.name) }
+    } else {
+        targets = allTestTargets
     }
-    return allTestTargets.filter { selected.contains($0.name) }
+
+    if ProcessInfo.processInfo.environment["KSWIFTK_CI_REBUILD_TEST_INDEX_UNITS"] == "1" {
+        // The native Linux discovery task needs test index units, which a
+        // cached compile does not replay. Keep CAS replay for production
+        // targets. Pass this to the frontend explicitly, not the driver.
+        let setting: SwiftSetting = .unsafeFlags(
+            ["-Xfrontend", "-cache-disable-replay"], .when(platforms: [.linux])
+        )
+        for target in targets {
+            target.swiftSettings = (target.swiftSettings ?? []) + [setting]
+        }
+    }
+    return targets
 }()
+
+// Native SwiftPM's --build-tests builds even unreferenced targets. Compiler
+// CI opts out only for the outer debug build; Runtime and native link tests
+// still select the unfiltered manifest.
+let ciCompilerBuildOnly: Bool = {
+    guard ProcessInfo.processInfo.environment["KSWIFTK_CI_COMPILER_BUILD_ONLY"] == "1" else {
+        return false
+    }
+    guard let selected = ciSelectedTestTargets,
+          selected.isDisjoint(with: ["RuntimeTests", "RuntimeTestsParallel"])
+    else {
+        fatalError("KSWIFTK_CI_COMPILER_BUILD_ONLY requires explicit non-Runtime KSWIFTK_CI_TEST_TARGETS")
+    }
+    return true
+}()
+let runtimeProducts: [Product] = ciCompilerBuildOnly ? [] : [
+    .library(name: "KotlinRuntime", targets: ["Runtime"]),
+]
+let runtimeTargets: [Target] = ciCompilerBuildOnly ? [] : [
+    .target(name: "RuntimeCAtomics"),
+    .systemLibrary(name: "CSQLite", providers: [.apt(["libsqlite3-dev"])]),
+    .target(name: "Runtime", dependencies: ["RuntimeABI", "RuntimeCAtomics", "CSQLite"]),
+]
 
 let package = Package(
     name: "KSwiftK",
@@ -108,10 +148,6 @@ let package = Package(
             name: "CompilerCore",
             targets: ["CompilerCore"]
         ),
-        .library(
-            name: "KotlinRuntime",
-            targets: ["Runtime"]
-        ),
         .executable(
             name: "kswiftc",
             targets: ["KSwiftKCLI"]
@@ -120,13 +156,10 @@ let package = Package(
             name: "kswift-lsp",
             targets: ["KSwiftLSPCLI"]
         )
-    ],
+    ] + runtimeProducts,
     targets: [
         .target(
             name: "RuntimeABI"
-        ),
-        .target(
-            name: "RuntimeCAtomics"
         ),
         .target(
             name: "CSHA256",
@@ -136,15 +169,13 @@ let package = Package(
             name: "SHA256Support",
             dependencies: ["CSHA256"]
         ),
-        .systemLibrary(
-            name: "CSQLite",
-            providers: [
-                .apt(["libsqlite3-dev"]),
-            ]
+        .target(
+            name: "CompilerSyntaxModel",
+            swiftSettings: compilerCoreSwiftSettings
         ),
         .target(
             name: "CompilerCore",
-            dependencies: ["RuntimeABI", "SHA256Support"],
+            dependencies: ["CompilerSyntaxModel", "RuntimeABI", "SHA256Support"],
             resources: [
                 .copy("Stdlib"),
                 .copy("LeanParserResources"),
@@ -194,10 +225,6 @@ let package = Package(
             name: "KSwiftLSPCLI",
             dependencies: ["LSPServer", "CompilerCore", "CompilerBackend"]
         ),
-        .target(
-            name: "Runtime",
-            dependencies: ["RuntimeABI", "RuntimeCAtomics", "CSQLite"]
-        ),
-    ] + activeTestTargets,
+    ] + runtimeTargets + activeTestTargets,
     swiftLanguageModes: [.v6]
 )

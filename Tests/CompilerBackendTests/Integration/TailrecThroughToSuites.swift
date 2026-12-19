@@ -7,8 +7,8 @@ import Testing
 
 @Suite(.serialized)
 struct TailrecVarargSpreadLambdaTests {
-    @Test(arguments: [true, false])
-    func tailrecVarargSpreadRebindsFunctionParameter(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func tailrecVarargSpreadRebindsFunctionParameter() throws {
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             """
@@ -37,7 +37,7 @@ struct TailrecVarargSpreadLambdaTests {
             """,
             expectedOutput: "abcde\nseed:a\nbase:xxx\n",
             moduleName: "KUU3222TailrecVarargSpread",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

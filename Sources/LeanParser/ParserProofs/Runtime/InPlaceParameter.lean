@@ -1,28 +1,28 @@
 namespace ParserProofs.Runtime.InPlaceParameter
 
 structure InPlaceParameterInput where
-  hasParameter : UInt8
-  isInline : UInt8
-  allowsNonLocalReturn : UInt8
-  hasCallsInPlaceEffect : UInt8
+  hasParameter : Bool
+  isInline : Bool
+  allowsNonLocalReturn : Bool
+  hasCallsInPlaceEffect : Bool
 
 structure InPlaceParameterResult where
-  isInPlace : UInt8
+  isInPlace : Bool
 
 def isInPlaceParameter (input : InPlaceParameterInput) : Bool :=
-  input.hasParameter != 0 &&
-    ((input.isInline != 0 && input.allowsNonLocalReturn != 0) || input.hasCallsInPlaceEffect != 0)
+  input.hasParameter &&
+    ((input.isInline && input.allowsNonLocalReturn) || input.hasCallsInPlaceEffect)
 
 -- @describe scalar
 def run (input : InPlaceParameterInput) : InPlaceParameterResult :=
-  ⟨if isInPlaceParameter input then 1 else 0⟩
+  ⟨isInPlaceParameter input⟩
 
 theorem missingParameterIsNotInPlace (input : InPlaceParameterInput)
-    (missing : input.hasParameter = 0) : isInPlaceParameter input = false := by
+    (missing : input.hasParameter = false) : isInPlaceParameter input = false := by
   simp [isInPlaceParameter, missing]
 
 theorem matchingContractIsInPlace (input : InPlaceParameterInput)
-    (resolved : input.hasParameter ≠ 0) (matching : input.hasCallsInPlaceEffect ≠ 0) :
+    (resolved : input.hasParameter = true) (matching : input.hasCallsInPlaceEffect = true) :
     isInPlaceParameter input = true := by
   simp [isInPlaceParameter, resolved, matching]
 
