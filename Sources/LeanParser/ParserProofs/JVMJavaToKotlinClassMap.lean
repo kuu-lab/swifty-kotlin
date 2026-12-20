@@ -98,7 +98,7 @@ def lookup (table : List (String × α)) (name : String) : Option α :=
   (table.find? (·.1 == name)).map (·.2)
 
 def typeBase (kotlin : String) : String :=
-  (kotlin.takeWhile (· ≠ '<')).toString
+  String.ofList (kotlin.toList.takeWhile (· ≠ '<'))
 
 def javaLangPrefix : String := "java/lang/"
 
@@ -145,38 +145,38 @@ def classNames : List String :=
   (mappedTypes.map (·.1) ++ javaLangExceptions.map (javaLangPrefix ++ ·) ++ referenceOverrides.map (·.1) ++
     supertypeOverrides.map (·.1) ++ signatureOverrides.map (·.1) ++ annotationTypes.map (·.1)).eraseDups
 
-theorem mappedTypesUnique : (mappedTypes.map (·.1)).Nodup := by native_decide
+theorem mappedTypesUnique : (mappedTypes.map (·.1)).Nodup := by decide +kernel
 
-theorem descriptorsUnique : (primitiveDescriptors.map (·.descriptor)).Nodup := by native_decide
+theorem descriptorsUnique : (primitiveDescriptors.map (·.descriptor)).Nodup := by decide +kernel
 
 theorem mappedTypesTargetKotlin :
-    mappedTypes.all (fun row => row.2.startsWith "kotlin.") = true := by native_decide
+    mappedTypes.all (fun row => row.2.startsWith "kotlin.") = true := by decide +kernel
 
 theorem primitiveArraysAppendArray :
-    primitiveDescriptors.all (fun row => row.array.all (· == row.kotlin ++ "Array")) = true := by native_decide
+    primitiveDescriptors.all (fun row => row.array.all (· == row.kotlin ++ "Array")) = true := by decide +kernel
 
 theorem mappedExceptionsAreThrowables :
     classNames.all (fun name => (mappedException name).all fun kotlin =>
       ["kotlin.Throwable", "kotlin.Exception", "kotlin.RuntimeException", "kotlin.Error",
-       "kotlin.AssertionError"].contains kotlin) = true := by native_decide
+       "kotlin.AssertionError"].contains kotlin) = true := by decide +kernel
 
 theorem signatureComparableDropsStarProjection :
     signatureBase "java/lang/Comparable" = some "kotlin.Comparable" ∧
-      mappedType "java/lang/Comparable" = some "kotlin.Comparable<*>" := by native_decide
+      mappedType "java/lang/Comparable" = some "kotlin.Comparable<*>" := by decide +kernel
 
 theorem signatureBaseIsMappedBase :
     classNames.all (fun name => (lookup signatureOverrides name).isSome ||
-      signatureBase name == (mappedType name).map typeBase) = true := by native_decide
+      signatureBase name == (mappedType name).map typeBase) = true := by decide +kernel
 
 theorem coveredSupertypeIsMappedBase :
     classNames.all (fun name => (lookup supertypeOverrides name).isSome || (mappedException name).isSome ||
-      supertypeName true name == (mappedType name).map (some ∘ typeBase)) = true := by native_decide
+      supertypeName true name == (mappedType name).map (some ∘ typeBase)) = true := by decide +kernel
 
 theorem uncoveredSupertypeKeepsErasedName :
     classNames.all (fun name => (lookup supertypeOverrides name).isSome || (mappedException name).isSome ||
-      supertypeName false name == none) = true := by native_decide
+      supertypeName false name == none) = true := by decide +kernel
 
 theorem resolvesToKotlinDeclNeedsCoverage :
-    classNames.all (fun name => !resolvesToKotlinDecl false name) = true := by native_decide
+    classNames.all (fun name => !resolvesToKotlinDecl false name) = true := by decide +kernel
 
 end ParserProofs.JVMJavaToKotlinClassMap
