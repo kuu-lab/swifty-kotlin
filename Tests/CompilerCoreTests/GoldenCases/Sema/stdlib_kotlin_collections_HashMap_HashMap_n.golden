@@ -22,7 +22,7 @@ expr e@9:5#1 memberCall recv=e@9:5 callee=get args=[_:e@9:13] type=Int? call=kot
 expr e@10:5 name(map) type=kotlin.collections.HashMap<String, Int?> ref=golden.sema.hashMapReceiverMembers.$0.map[kind=vparam;origin=fixture]
 expr e@10:5#1 memberCall recv=e@10:5 callee=hashCode args=[] type=Int call=kotlin.collections.HashMap.hashCode[kind=fun;recv=kotlin.collections.HashMap<T0,T1>;params=;ret=Int;gen=2;classGen=2] targs=[String,Int?]
 expr e@11:5 name(map) type=kotlin.collections.HashMap<String, Int?> ref=golden.sema.hashMapReceiverMembers.$0.map[kind=vparam;origin=fixture]
-expr e@11:5#1 memberCall recv=e@11:5 callee=isEmpty args=[] type=Boolean call=kotlin.collections.HashMap.isEmpty[kind=fun;recv=kotlin.collections.HashMap<T0,T1>;params=;ret=Boolean;gen=2;classGen=2]
+expr e@11:5#1 memberCall recv=e@11:5 callee=isEmpty args=[] type=Boolean call=kotlin.collections.HashMap.isEmpty[kind=fun;recv=kotlin.collections.HashMap<T0,T1>;params=;ret=Boolean;gen=2;classGen=2] targs=[String,Int?]
 expr e@12:5 name(map) type=kotlin.collections.HashMap<String, Int?> ref=golden.sema.hashMapReceiverMembers.$0.map[kind=vparam;origin=fixture]
 expr e@12:5#1 memberCall recv=e@12:5 callee=keys args=[] type=kotlin.collections.MutableSet<String> ref=kotlin.collections.HashMap.keys[kind=prop;type=kotlin.collections.MutableSet<T0>]
 expr e@13:5 name(map) type=kotlin.collections.HashMap<String, Int?> ref=golden.sema.hashMapReceiverMembers.$0.map[kind=vparam;origin=fixture]

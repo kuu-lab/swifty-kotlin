@@ -29,6 +29,33 @@ public class AtomicInt {
     @KsSymbolName("kk_atomic_int_create")
     public constructor(value: Int)
 
+    public fun compareAndSwap(expected: Int, newValue: Int): Int =
+        __kkAtomicIntCompareAndExchange(expected, newValue)
+
+    public fun getAndAdd(delta: Int): Int = __kkAtomicIntFetchAndAdd(delta)
+
+    public fun getAndDecrement(): Int = getAndAdd(-1)
+
+    public fun getAndIncrement(): Int = getAndAdd(1)
+
+    @Deprecated(
+        "Use incrementAndGet() or getAndIncrement() instead.",
+        ReplaceWith("this.incrementAndGet()"),
+        DeprecationLevel.ERROR
+    )
+    public fun increment(): Unit {
+        getAndAdd(1)
+    }
+
+    @Deprecated(
+        "Use decrementAndGet() or getAndDecrement() instead.",
+        ReplaceWith("this.decrementAndGet()"),
+        DeprecationLevel.ERROR
+    )
+    public fun decrement(): Unit {
+        getAndAdd(-1)
+    }
+
     public override fun toString(): String = __kkAtomicIntLoad().toString()
 }
 
@@ -50,6 +77,7 @@ public var AtomicInt.value: Int
         __kkAtomicIntStore(value)
     }
 
+// Retain earlier KSwiftK extension symbols for explicit imports.
 public fun AtomicInt.compareAndSwap(expected: Int, newValue: Int): Int =
     __kkAtomicIntCompareAndExchange(expected, newValue)
 

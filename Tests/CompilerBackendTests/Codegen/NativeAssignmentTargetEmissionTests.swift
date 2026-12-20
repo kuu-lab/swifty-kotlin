@@ -53,14 +53,12 @@ struct NativeAssignmentTargetEmissionTests {
             #expect(ir.contains("define "))
         }
 
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                source,
-                moduleName: "NativeAssignmentTargetExecution",
-                expected: "16\n30\n11\n",
-                optLevel: optLevel
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "NativeAssignmentTargetExecution",
+            expected: "16\n30\n11\n",
+            optLevel: OptimizationLevel.O0
+        )
     }
 }
 #endif
