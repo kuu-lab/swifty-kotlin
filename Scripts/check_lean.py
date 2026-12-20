@@ -245,6 +245,36 @@ def generate_oracles(
     return outputs
 
 
+def verify_discovered_filters(
+    checks: list[LeanCheck], *, args: list[str], repo_root: Path, env: dict[str, str]
+) -> bool:
+    # A combined filter can pass while an individual filter matches no tests.
+    # Verify each original filter against the actual pruned test bundle.
+    proc = subprocess.run(
+        ["bash", "Scripts/swift_test.sh", *args, "--list-tests"],
+        cwd=repo_root,
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        check=False,
+    )
+    if proc.returncode:
+        return False
+    tests = proc.stdout.splitlines()
+    missing = []
+    for check in checks:
+        pattern = re.compile(check.test_filter)
+        if not any(pattern.search(test) for test in tests):
+            missing.append(check.test_filter)
+    if missing:
+        print("error: PR test bundle does not cover these Lean FFI filters:", file=sys.stderr)
+        for test_filter in missing:
+            print(f"  {test_filter}", file=sys.stderr)
+        return False
+    print(f"check_lean: discovered matches for all {len(checks)} filters", file=sys.stderr)
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     initial_cwd = Path.cwd()
@@ -292,6 +322,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     skip_build = "--skip-build" in args
+    if scope == "ffi" and skip_build and "KSWIFTK_CI_TEST_SOURCES_JSON" in env:
+        if not verify_discovered_filters(selected, args=args, repo_root=repo_root, env=env):
+            return 1
     needed_oracles = {fname for group in groups for fname, _ in group.oracles}
     oracle_output = env.get("LEAN_CHECK_WRITE_ORACLES")
     oracle_input = env.get("LEAN_CHECK_READ_ORACLES")

@@ -7,12 +7,6 @@ import Testing
 @Suite("Extension shadow filter Lean migration")
 struct ExtensionShadowFilterLeanMigrationTests {
 
-    private func indices(
-        _ rows: [LeanParser.ExtensionShadowCandidateRow]
-    ) throws -> [Int] {
-        try #require(LeanParser.shadowFilteredExtensionSurvivorIndices(rows: rows))
-    }
-
     @Test("User extension shadows its bundled-source twin through Sema and the Lean filter")
     func userSourceShadowsBundledSourceTwin() throws {
         let bundledSource = """

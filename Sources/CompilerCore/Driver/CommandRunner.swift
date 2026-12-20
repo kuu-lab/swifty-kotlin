@@ -88,7 +88,7 @@ package enum CommandRunner {
     private static let processLaunchLock = NSLock()
 #endif
 
-    private static func withProcessLaunchLock<T>(_ body: () throws -> T) rethrows -> T {
+    package static func withProcessLaunchLock<T>(_ body: () throws -> T) rethrows -> T {
 #if os(Linux)
         processLaunchLock.lock()
         defer { processLaunchLock.unlock() }

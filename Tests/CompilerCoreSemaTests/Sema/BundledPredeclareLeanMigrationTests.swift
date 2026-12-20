@@ -86,15 +86,5 @@ struct BundledPredeclareLeanMigrationTests {
         #expect(sema.symbols.lookup(fqName: ["client", "Consumer"].map(context.interner.intern)) != nil)
     }
 
-    private func decl(
-        _ kind: LeanBundledPredeclareDeclKind,
-        _ name: String
-    ) -> LeanBundledPredeclareDeclInput {
-        LeanBundledPredeclareDeclInput(kind: kind, name: name)
-    }
-
-    private func basename(_ basename: String, _ nominal: String) -> LeanBundledPredeclareBasenameNominal {
-        LeanBundledPredeclareBasenameNominal(basename: basename, nominal: nominal)
-    }
 }
 #endif

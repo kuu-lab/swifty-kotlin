@@ -55,6 +55,33 @@ extension StdlibArtifactRegressionTests {
     }
 
     @Test
+    func testLegacyAtomicIntMethodsResolveThroughPrecompiledStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
+        let source = """
+        @file:Suppress("DEPRECATION_ERROR")
+        import kotlin.native.concurrent.AtomicInt
+
+        fun main() {
+            val atomic = AtomicInt(10)
+            println(atomic.compareAndSwap(10, 20))
+            println(atomic.getAndAdd(3))
+            println(atomic.getAndIncrement())
+            println(atomic.getAndDecrement())
+            atomic.increment()
+            atomic.decrement()
+            println(atomic.value)
+        }
+        """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "LegacyAtomicIntMethodsArtifact",
+            expected: "10\n20\n23\n24\n23\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
+    }
+
+    @Test
     func testBundledAtomicExtensionPropertyCompoundAssign() throws {
         let artifactPath = try Self.buildStdlibArtifact()
         let source = """

@@ -162,14 +162,6 @@ extension CallTypeChecker {
            ) {
             return resultType
         }
-        if memberName == knownNames.filter {
-            return makeSyntheticListType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: receiverElementType
-            )
-        }
         let intReturningMembers = knownNames.intReturningMembers
         if intReturningMembers.contains(memberName) {
             return sema.types.make(.primitive(.int, .nonNull))
@@ -376,16 +368,9 @@ extension CallTypeChecker {
             )
         }
 
-        if memberName == knownNames.elementAt
-            || memberName == knownNames.single
-        {
-            return receiverElementType
-        }
-
         if memberName == knownNames.getOrNull
             || memberName == knownNames.elementAtOrNull
             || isSequenceReceiver && (memberName == knownNames.firstOrNull || memberName == knownNames.lastOrNull)
-            || memberName == knownNames.singleOrNull
         {
             return sema.types.makeNullable(receiverElementType)
         }
@@ -448,7 +433,6 @@ extension CallTypeChecker {
             || memberName == knownNames.minOrNull
             || memberName == knownNames.maxByOrNull
             || memberName == knownNames.minByOrNull
-            || memberName == knownNames.singleOrNull
         {
             return sema.types.makeNullable(receiverElementType)
         }
@@ -1290,16 +1274,6 @@ extension CallTypeChecker {
                 )))
                 return (argumentIndex: argCount - 1, expectedType: expectedType)
             }
-        }
-
-        if memberName == knownNames.fold, argCount == 2 {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.anyType, sema.types.anyType],
-                returnType: sema.types.anyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
         }
 
         if memberName == knownNames.foldIndexed, argCount == 2 {
