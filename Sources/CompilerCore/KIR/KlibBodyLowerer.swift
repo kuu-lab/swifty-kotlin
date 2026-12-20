@@ -1961,15 +1961,6 @@ final class KlibBodyLowerer {
     }
 
 
-    private enum TypeOpAction: UInt8 {
-        case typeTest = 1
-        case checkedCast = 2
-        case safeCast = 3
-        case nullAssert = 4
-        case unit = 5
-        case copy = 6
-    }
-
     private func translateTypeOp(
         _ op: KlibTypeOperator,
         operandType: Int32,
@@ -1979,24 +1970,25 @@ final class KlibBodyLowerer {
     ) -> KIRExprID {
         let operand = translateExpression(argument, into: &body)
         let plan = LeanParser.klibTypeOpPlan(op)
-        let action = requireLeanResult(TypeOpAction(rawValue: plan.action))
         func emitRuntimeCall(_ callee: String, type: TypeID) -> KIRExprID {
-            let subjectType = plan.usesSubjectType != 0
+            let subjectType = plan.usesSubjectType
                 ? (decodeType(argument.typeIndex) ?? arena.exprType(operand))
                 : nil
             let token = typeCheckToken(typeIndex: operandType, subjectType: subjectType, into: &body)
             let result = arena.appendTemporary(type: type)
             body.append(.call(
                 callee: interner.intern(callee), arguments: [operand, token],
-                result: result, canThrow: plan.runtimeCallCanThrow != 0
+                result: result, canThrow: plan.runtimeCallCanThrow
             ))
-            guard plan.negatesResult != 0 else { return result }
+            guard plan.negatesResult else { return result }
             return driver.exprLowerer.negateTypeTestResult(
                 result, boolType: type, resultType: type, arena: arena, instructions: &body.instructions
             )
         }
 
-        switch action {
+        switch plan.action {
+        case .invalid:
+            preconditionFailure("Lean KLIB type op returned invalid action")
         case .typeTest:
             return emitRuntimeCall("kk_op_is", type: types.booleanType)
 

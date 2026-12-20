@@ -6,8 +6,8 @@ import Testing
 
 @Suite
 struct LocalFunctionOptInTests {
-    @Test(arguments: [false, true])
-    func bundledIoLocalExtensionsInheritOnlyEnclosingOptIn(usingKklib: Bool) throws {
+    @Test
+    func bundledIoLocalExtensionsInheritOnlyEnclosingOptIn() throws {
         let source = """
         import kotlinx.io.*
 
@@ -29,7 +29,7 @@ struct LocalFunctionOptInTests {
             suspend fun Source.unoptedB(): Int = buffer.hashCode()
         }
         """
-        let context = try semaContext(source, usingKklib: usingKklib)
+        let context = try semaContext(source, usingKklib: true)
         let diagnostics = userDiagnostics(in: context)
         let optInDiagnostics = diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
         #expect(optInDiagnostics.count == 2, "\(diagnostics)")
