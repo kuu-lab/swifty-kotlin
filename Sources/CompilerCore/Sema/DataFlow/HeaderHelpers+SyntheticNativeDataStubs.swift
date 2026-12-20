@@ -144,6 +144,14 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
+        // Source AST indexes extensions by receiver, whereas artifact metadata
+        // can use the declaration package for the built-in Any type.
+        let index = BundledSyntheticStubRegistration.bundledIndex
+        let name = interner.intern("identityHashCode")
+        let anyOwner = [interner.intern("kotlin"), interner.intern("Any")]
+        guard !index.contains(ownerFQName: anyOwner, name: name, arity: 0),
+              !index.contains(ownerFQName: nativePkg, name: name, arity: 0)
+        else { return }
         registerSyntheticNativeTopLevelFunction(
             named: "identityHashCode",
             packageFQName: nativePkg,
