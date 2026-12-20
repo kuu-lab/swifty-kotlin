@@ -201,10 +201,6 @@ public extension RuntimeABISpec {
 
     static let listZipTransformSpec = collectionHOFABI.th("kk_list_zip_transform", "listRaw otherRaw fnPtr closureRaw outThrown")
 
-    static let listMaxOrNullSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_maxOrNull", "listRaw")
-    static let listMinOrNullSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_minOrNull", "listRaw")
-    static let listMaxSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_max", "listRaw outThrown")
-    static let listMinSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_min", "listRaw outThrown")
     static let listSortedSpec: RuntimeABIFunctionSpec = collectionHOFABI.nt("kk_list_sorted", "listRaw")
     static let listSortedPrimitiveSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_sorted_primitive", "listRaw kindRaw:int32")
     static let listShuffledSpec: RuntimeABIFunctionSpec = collectionHOFABI.nt("kk_list_shuffled", "listRaw")
@@ -248,8 +244,6 @@ public extension RuntimeABISpec {
         collectionHOFABI.th("__kk_list_zipWithNextTransform", "listRaw fnPtr closureRaw outThrown"),
         collectionHOFABI.nt("__kk_list_as_reversed", "listRaw"),
         collectionHOFABI.nt("__kk_mutable_list_as_reversed", "listRaw"),
-        listMaxOrNullSpec, listMinOrNullSpec,
-        listMaxSpec, listMinSpec,
         listSortedSpec,
         listSortedPrimitiveSpec,
         listShuffledSpec, listShuffledRandomSpec, collectionHOFABI.th("kk_list_random", "listRaw outThrown"), collectionHOFABI.nt("kk_list_randomOrNull", "listRaw"),
