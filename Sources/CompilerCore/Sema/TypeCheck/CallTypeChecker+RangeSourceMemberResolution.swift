@@ -180,38 +180,13 @@ extension CallTypeChecker {
             return []
         }
         let nonNullReceiver = sema.types.makeNonNullable(receiverType)
-        let isUIntRangeReceiver: Bool = {
-            guard let (_, symbol) = resolveClassTypeSymbol(nonNullReceiver, sema: sema) else {
-                return false
-            }
-            return symbol.name == knownNames.uintRange || symbol.name == knownNames.uintProgression
-        }()
-        let isUIntRangeMigrationMember = isUIntRangeReceiver
-            && knownNames.rangeMigrationMemberNames.contains(calleeName)
-        let isULongRangeReceiver: Bool = {
-            guard let (_, symbol) = resolveClassTypeSymbol(nonNullReceiver, sema: sema) else {
-                return false
-            }
-            return symbol.name == knownNames.ulongRange || symbol.name == knownNames.ulongProgression
-        }()
-        let isULongRangeMigrationMember = isULongRangeReceiver
-            && knownNames.rangeMigrationMemberNames.contains(calleeName)
-        let isULongProgressionReceiver: Bool = {
-            guard let (_, symbol) = resolveClassTypeSymbol(nonNullReceiver, sema: sema) else {
-                return false
-            }
-            return symbol.name == knownNames.ulongProgression
-        }()
-        let isULongProgressionFirstLastMember = isULongProgressionReceiver
-            && knownNames.progressionFirstLastMemberNames.contains(calleeName)
         return sema.symbols.lookupAll(fqName: rangesFQName + [calleeName])
             .filter { candidate in
                 guard let symbol = sema.symbols.symbol(candidate),
                       symbol.kind == .function,
                       (!symbol.flags.contains(.synthetic) || sema.symbols.isSourceBackedSymbol(candidate)),
                       (sema.symbols.parentSymbol(for: candidate) == rangesPackageSymbol
-                          || ((isUIntRangeMigrationMember || isULongProgressionFirstLastMember || isULongRangeMigrationMember)
-                              && sema.symbols.isSourceBackedSymbol(candidate))),
+                          || isBundledRangePackageExtension(candidate, sema: sema)),
                       let signature = sema.symbols.functionSignature(for: candidate),
                       let declaredReceiver = signature.receiverType
                 else {
@@ -224,6 +199,21 @@ extension CallTypeChecker {
                 )
             }
             .sorted { $0.rawValue < $1.rawValue }
+    }
+
+    // Header collection and library import can attach a top-level extension
+    // to its receiver. Its declaration still has the exact kotlin.ranges FQN
+    // looked up above, independent of the semantic parent link.
+    private func isBundledRangePackageExtension(_ candidate: SymbolID, sema: SemaModule) -> Bool {
+        if sema.symbols.isImportedStdlibSymbol(candidate) {
+            return !sema.symbols.isSyntheticStubSymbol(candidate)
+        }
+        guard let file = sema.symbols.sourceFileID(for: candidate)
+            ?? sema.symbols.symbol(candidate)?.declSite?.start.file
+        else {
+            return false
+        }
+        return driver.sourceManager?.origin(of: file)?.isBundledStdlib == true
     }
 
     func collectScopedRangeUserExtensionCandidates(
