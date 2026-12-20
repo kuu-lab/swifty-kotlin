@@ -9,56 +9,6 @@ import Testing
 struct CodegenBackendNumberConversionDispatchTests {
 
     @Test
-    func testBoxedLongToULongPreservesUnsignedEquality() throws {
-        let source = """
-        fun main() {
-            val zero: Any = 0L
-            val two: Any = 2L
-            val negative: Any = -1L
-            val minimum: Any = Long.MIN_VALUE
-            println((zero as Long).toULong() == 0uL)
-            println((two as Long).toULong() == 2uL)
-            println((negative as Long).toULong() == ULong.MAX_VALUE)
-            println((minimum as Long).toULong() == 9223372036854775808uL)
-            val nullable: Long? = 2L
-            println(nullable?.toULong() == 2uL)
-        }
-        """
-        try assertKotlinOutput(
-            source, moduleName: "BoxedLongToULongEquality",
-            expected: "true\ntrue\ntrue\ntrue\ntrue\n"
-        )
-    }
-
-    @Test
-    func testNumberTypedPrimitiveDispatchesAllConversions() throws {
-        let source = """
-        fun main() {
-            val n: Number = 42
-            println(n.toDouble())
-            println(n.toFloat())
-            println(n.toLong())
-            println(n.toInt())
-            println(n.toShort())
-            println(n.toByte())
-
-            val d: Number = 3.75
-            println(d.toDouble())
-            println(d.toFloat())
-            println(d.toLong())
-            println(d.toInt())
-            println(d.toShort())
-            println(d.toByte())
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "NumberTypedPrimitiveDispatch",
-            expected: "42.0\n42.0\n42\n42\n42\n42\n3.75\n3.75\n3\n3\n3\n3\n"
-        )
-    }
-
-    @Test
     func testPrimitiveAndUserDefinedNumberSubclassCoexist() throws {
         let source = """
         class Money(private val cents: Int) : Number() {

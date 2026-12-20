@@ -5,6 +5,74 @@ import java.util.GregorianCalendar
 import java.util.Locale
 import java.util.TimeZone
 
+private fun case_boxed_long_to_u_long_preserves_unsigned_equality() {
+    val zero: Any = 0L
+    val two: Any = 2L
+    val negative: Any = -1L
+    val minimum: Any = Long.MIN_VALUE
+    println((zero as Long).toULong() == 0uL)
+    println((two as Long).toULong() == 2uL)
+    println((negative as Long).toULong() == ULong.MAX_VALUE)
+    println((minimum as Long).toULong() == 9223372036854775808uL)
+    val nullable: Long? = 2L
+    println(nullable?.toULong() == 2uL)
+}
+
+private fun case_number_typed_primitive_dispatches_all_conversions() {
+    val n: Number = 42
+    println(n.toDouble())
+    println(n.toFloat())
+    println(n.toLong())
+    println(n.toInt())
+    println(n.toShort())
+    println(n.toByte())
+
+    val d: Number = 3.75
+    println(d.toDouble())
+    println(d.toFloat())
+    println(d.toLong())
+    println(d.toInt())
+    println(d.toShort())
+    println(d.toByte())
+}
+
+private fun case_is_check_distinguishes_int_and_long_through_any() {
+    val i: Any = 42
+    println(i is Int)
+    println(i is Long)
+
+    val l: Any = 42L
+    println(l is Long)
+    println(l is Int)
+}
+
+private fun case_when_is_branch_distinguishes_int_and_long_through_any() {
+    val i: Any = 42
+    when (i) {
+        is Long -> println("long")
+        is Int -> println("int")
+        else -> println("other")
+    }
+}
+
+private fun case_safe_cast_returns_null_for_mismatched_numeric_type() {
+    val i: Any = 42
+    val asLong: Long? = i as? Long
+    println(asLong)
+    val asInt: Int? = i as? Int
+    println(asInt)
+}
+
+private fun case_cast_throws_class_cast_exception_for_mismatched_numeric_type() {
+    val i: Any = 42
+    try {
+        val l = i as Long
+        println("no exception: " + l)
+    } catch (e: ClassCastException) {
+        println("caught")
+    }
+}
+
 fun caseUtf8StringRoundTrip(): String {
     val text = "A€"
     val bytes = text.encodeToByteArray()
@@ -1782,4 +1850,16 @@ fun main() {
     case_string_zip()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
+    println("[boxed_long_to_u_long_preserves_unsigned_equality]")
+    case_boxed_long_to_u_long_preserves_unsigned_equality()
+    println("[number_typed_primitive_dispatches_all_conversions]")
+    case_number_typed_primitive_dispatches_all_conversions()
+    println("[is_check_distinguishes_int_and_long_through_any]")
+    case_is_check_distinguishes_int_and_long_through_any()
+    println("[when_is_branch_distinguishes_int_and_long_through_any]")
+    case_when_is_branch_distinguishes_int_and_long_through_any()
+    println("[safe_cast_returns_null_for_mismatched_numeric_type]")
+    case_safe_cast_returns_null_for_mismatched_numeric_type()
+    println("[cast_throws_class_cast_exception_for_mismatched_numeric_type]")
+    case_cast_throws_class_cast_exception_for_mismatched_numeric_type()
 }
