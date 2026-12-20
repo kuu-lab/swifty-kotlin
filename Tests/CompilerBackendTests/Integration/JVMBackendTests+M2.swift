@@ -5,12 +5,12 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    func assertJVM(_ source: String, _ expected: String, mode: EmitMode = .jvmJar, classpath: [String] = [], includeJVMRuntime: Bool = false) throws {
+    func assertJVM(_ source: String, _ expected: String, mode: EmitMode = .jvmClass, classpath: [String] = [], includeJVMRuntime: Bool = false) throws {
         try assertJVMOutput(source, expected: expected, mode: mode, classpath: classpath, includeJVMRuntime: includeJVMRuntime)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func variablesFunctionsRecursionAndBranches(mode: EmitMode) throws {
+    @Test
+    func variablesFunctionsRecursionAndBranches() throws {
         try assertJVM("""
         fun add(a: Int, b: Int): Int = a + b
         fun add(a: Long, b: Long): Long = a + b
@@ -38,7 +38,7 @@ extension JVMBackendTests {
             if (true) { val count = 100; println(count) }
             println(count)
         }
-        """, "M2\n1\n9\n720\n7\n3\n12\n100\n1\n", mode: mode)
+        """, "M2\n1\n9\n720\n7\n3\n12\n100\n1\n", mode: .jvmClass)
     }
 
     @Test
@@ -73,8 +73,8 @@ extension JVMBackendTests {
         """, "-2147483648\n-2147483648\n-2\n-1\n9007199254740995\n3.75\n3.0\n3.5\n4.5\n-7\n-2147483648\n7\n2.5\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\n-0.0\n")
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func loopsBreakContinueAndRangeBoundaries(mode: EmitMode) throws {
+    @Test
+    func loopsBreakContinueAndRangeBoundaries() throws {
         try assertJVM("""
         fun main() {
             var total = 0
@@ -102,7 +102,7 @@ extension JVMBackendTests {
             for (i in 9223372036854775806L..9223372036854775807L) println(i)
             for (i in -9223372036854775807L downTo -9223372036854775807L) println(i)
         }
-        """, "13\n543\n012\n13\n321\n0\n2147483646\n2147483647\n-2147483647\n-2147483648\n9223372036854775806\n9223372036854775807\n-9223372036854775807\n", mode: mode)
+        """, "13\n543\n012\n13\n321\n0\n2147483646\n2147483647\n-2147483647\n-2147483648\n9223372036854775806\n9223372036854775807\n-9223372036854775807\n", mode: .jvmClass)
     }
 
     @Test

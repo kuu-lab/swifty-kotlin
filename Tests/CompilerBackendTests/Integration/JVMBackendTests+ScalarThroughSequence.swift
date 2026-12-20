@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func scalarMemberEqualsBoxesReceiverAndArgument(mode: EmitMode) throws {
+    @Test
+    func scalarMemberEqualsBoxesReceiverAndArgument() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -31,12 +31,12 @@ extension JVMBackendTests {
                 println(127.toByte().equals(127.toByte()))
                 println(1.toShort().equals(1.toShort()))
             }
-            """, expected: "false\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\n", mode: mode, root: root)
+            """, expected: "false\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func scalarMemberEqualsOnNullableReceivers(mode: EmitMode) throws {
+    @Test
+    func scalarMemberEqualsOnNullableReceivers() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -50,14 +50,15 @@ extension JVMBackendTests {
                 println(ni?.equals(5))
                 println(ni?.equals(5L))
             }
-            """, expected: "true\nfalse\nnull\ntrue\ntrue\nfalse\n", mode: mode, root: root)
+            """, expected: "true\nfalse\nnull\ntrue\ntrue\nfalse\n", mode: .jvmClass, root: root)
         }
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func sequenceAggregatesUseLeanPlansAndMatchKotlin(mode: EmitMode) throws {
+    @Test
+    func sequenceAggregatesUseLeanPlansAndMatchKotlin() throws {
+        let mode: EmitMode = .jvmClass
         let runtime = try m11Runtime()
         try withWorkspace { root in
             let source = #"""
@@ -74,7 +75,7 @@ extension JVMBackendTests {
             let compilation = try compile(
                 source,
                 root: root,
-                mode: mode
+                mode: .jvmClass
             )
             #expect(compilation.0 == 0, "\(compilation.1.map(\.message))")
 
@@ -101,7 +102,7 @@ extension JVMBackendTests {
             let invalid = try compile(
                 "fun main() { println(sequenceOf(\"not numeric\").sum()) }",
                 root: root,
-                mode: mode
+                mode: .jvmClass
             )
             #expect(invalid.0 != 0)
             #expect(invalid.1.contains { $0.code == "KSWIFTK-SEMA-0024" })

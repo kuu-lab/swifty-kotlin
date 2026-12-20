@@ -49,11 +49,11 @@ extension JVMBackendTests {
         return root.appendingPathComponent("deps.jar")
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func importsPublicMethodsThroughHiddenSuperclasses(mode: EmitMode) throws {
+    @Test
+    func importsPublicMethodsThroughHiddenSuperclasses() throws {
         try withWorkspace { root in
             let dependency = try hiddenSuperclassFixture(root)
-            let classpath = mode == .jvmJar ? dependency.path : root.appendingPathComponent("deps").path
+            let classpath = dependency.path
             let index = try JVMClasspathIndex.load([classpath])
             #expect(index.classes["dep/Base"] == nil)
             #expect(index.classes["dep/HiddenDefault"] == nil)
@@ -93,7 +93,7 @@ extension JVMBackendTests {
             }
             """
             let expected = "7\n102\n23\n40\n5\n6\n51\n62\n73\n31\n7\n5\n88\n1\n1\n17\n202\n7\n19\n90\n"
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [classpath], runtimeClasspath: [dependency.path], useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, classpath: [classpath], runtimeClasspath: [dependency.path], useJarLauncher: false)
             _ = try jvmTool("kotlinc", ["hello.kt", "-classpath", dependency.path, "-include-runtime", "-d", "reference.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + dependency.path, "HelloKt"])
             #expect(reference.stdout == expected)

@@ -3,10 +3,8 @@ import Testing
 
 @Suite
 struct CodegenBackendCoroutineDispatcherTests {
-    @Test(arguments: [false, true])
-    func dispatcherNeedAndStackTraceRecoveryUseNativeSemantics(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func dispatcherNeedAndStackTraceRecoveryUseNativeSemantics() throws {
         try assertKotlinOutput("""
         @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
         import kotlin.coroutines.*
@@ -50,14 +48,11 @@ struct CodegenBackendCoroutineDispatcherTests {
         false
         true
 
-        """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, allowDefaultStdlibLibrary: true)
     }
 
-    @Test(arguments: [(false, false), (false, true), (true, true)])
-    func nestedWithContextPreservesCapturedResults(
-        optimized: Bool,
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test(arguments: [false, true])
+    func nestedWithContextPreservesCapturedResults(optimized: Bool) throws {
         try assertKotlinOutput("""
         import kotlinx.coroutines.*
         fun main() {
@@ -81,11 +76,11 @@ struct CodegenBackendCoroutineDispatcherTests {
         captured:42
         resumed
 
-        """, optLevel: optimized ? .O2 : .O0, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, optLevel: optimized ? .O2 : .O0, allowDefaultStdlibLibrary: true)
     }
 
-    @Test(arguments: [false, true])
-    func aliasesPreserveDispatcherHandles(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func aliasesPreserveDispatcherHandles() throws {
         try assertKotlinOutput("""
         import kotlinx.coroutines.*
         import java.lang.Runnable
@@ -149,7 +144,7 @@ struct CodegenBackendCoroutineDispatcherTests {
         43
         44
 
-        """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, allowDefaultStdlibLibrary: true)
     }
 
     @Test

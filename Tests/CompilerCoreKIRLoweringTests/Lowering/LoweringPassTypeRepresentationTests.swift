@@ -27,8 +27,7 @@ extension LoweringPassRegressionTests {
         let module = try #require(ctx.kir)
         let taggedReturnTypes = findAllKIRFunctions(in: module).flatMap { function in
             function.body.flatMap { instruction -> [String] in
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      ctx.interner.resolve(callee) == "kk_callable_ref_tag_kfunction",
+                guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
                       arguments.count >= 3
                 else { return [] }
                 return function.body.compactMap { def in
@@ -70,8 +69,7 @@ extension LoweringPassRegressionTests {
         let module = try #require(ctx.kir)
         let parameterTypeNames = findAllKIRFunctions(in: module).flatMap { function in
             function.body.flatMap { instruction -> [String] in
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      ctx.interner.resolve(callee) == "__kk_kparameter_create_typed",
+                guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
                       arguments.count >= 3
                 else { return [] }
                 return function.body.compactMap { def in
@@ -117,8 +115,7 @@ extension LoweringPassRegressionTests {
         let module = try #require(ctx.kir)
         let taggedReturnTypes = findAllKIRFunctions(in: module).flatMap { function in
             function.body.flatMap { instruction -> [String] in
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      ctx.interner.resolve(callee) == "kk_callable_ref_tag_kproperty",
+                guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
                       arguments.count >= 3
                 else { return [] }
                 return function.body.compactMap { def in

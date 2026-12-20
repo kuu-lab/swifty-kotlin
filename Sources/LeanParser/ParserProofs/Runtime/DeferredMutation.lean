@@ -30,16 +30,16 @@ structure DeferredMutationInput where
   words : Array UInt64
 
 structure DeferredMutationResult where
-  isDeferred : UInt8
+  isDeferred : Bool
 
 -- One word per enclosing scope, outermost first. Bits 0–1 hold the current-local-function
 -- and marked-in-place flags. Bits 2–5 hold the four parameter facts in declaration order.
 private def decodeScope (word : UInt64) : ScopeEvidence :=
-  let bit := fun (index : UInt64) => ((word >>> index) &&& 1).toUInt8
-  ⟨bit 0 != 0, bit 1 != 0, ⟨bit 2, bit 3, bit 4, bit 5⟩⟩
+  let bit := fun (index : UInt64) => ((word >>> index) &&& 1) != 0
+  ⟨bit 0, bit 1, ⟨bit 2, bit 3, bit 4, bit 5⟩⟩
 
 -- @describe word
 def run (input : DeferredMutationInput) : DeferredMutationResult :=
-  ⟨if isDeferredMutation (input.words.toList.map decodeScope) then 1 else 0⟩
+  ⟨isDeferredMutation (input.words.toList.map decodeScope)⟩
 
 end ParserProofs.Runtime.DeferredMutation

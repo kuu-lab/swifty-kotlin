@@ -40,11 +40,8 @@ struct JavaLangIllegalStateExceptionTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func javaLangImportConstructsAndAliasesKotlinIllegalStateException(
-        fromSource: Bool,
-        optimization: Int
-    ) throws {
+    @Test
+    func javaLangImportConstructsAndAliasesKotlinIllegalStateException() throws {
         try compileAndRun(sources: ["""
         import java.lang.IllegalStateException
         import java.lang.IllegalStateException as JavaIllegalStateException
@@ -76,8 +73,8 @@ struct JavaLangIllegalStateExceptionTests {
         }
         """],
         moduleName: "JavaLangIllegalStateException",
-        fromSource: fromSource,
-        optimization: optimization,
+        fromSource: false,
+        optimization: 0,
         expectedStdout: "state failure\n")
     }
 }

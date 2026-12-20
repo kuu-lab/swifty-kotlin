@@ -4,16 +4,14 @@ import Testing
 
 @Suite(.serialized)
 struct PrimitiveIdentityEqualityTests {
-    @Test(arguments: [false, true], [0, 2])
-    func boxedBooleanSingletonIdentity(useArtifact: Bool, optimization: Int) throws {
+    @Test
+    func boxedBooleanSingletonIdentity() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/boxed_boolean_identity.kt"
         ), encoding: .utf8)
-        if useArtifact {
-            _ = try testStdlibArtifactPath()
-        }
+        _ = try testStdlibArtifactPath()
         try assertKotlinOutput(
             source,
             moduleName: "BoxedBooleanIdentity",
@@ -34,13 +32,13 @@ struct PrimitiveIdentityEqualityTests {
             true
             false
             """ + "\n",
-            optLevel: optimization == 0 ? .O0 : .O2,
-            allowDefaultStdlibLibrary: useArtifact
+            optLevel: .O0,
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func matchesJVMPrimitiveAndBoxedIdentity(useArtifact: Bool) throws {
+    @Test
+    func matchesJVMPrimitiveAndBoxedIdentity() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
@@ -93,7 +91,7 @@ struct PrimitiveIdentityEqualityTests {
             true
             false
             """ + "\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

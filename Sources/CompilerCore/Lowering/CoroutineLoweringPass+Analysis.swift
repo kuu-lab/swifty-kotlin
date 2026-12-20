@@ -607,7 +607,7 @@ extension CoroutineLoweringPass {
                 let nextInstruction = originalBody[next]
                 if let nextCallInfo = extractCallInfo(nextInstruction) {
                     let calleeName = interner.resolve(nextCallInfo.callee)
-                    let route = LeanTailResultConversionPlanner.routeWithFallback(
+                    let route = LeanTailResultConversionPlanner.route(
                         forCalleeName: calleeName,
                         isVirtual: nextCallInfo.isVirtual,
                         hasSymbol: nextCallInfo.symbol != nil,

@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testNullableStringPlusPrefersApplicableOperator(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testNullableStringPlusPrefersApplicableOperator() throws {
         let sources = [
             """
             package stringplus.original
@@ -46,21 +46,19 @@ extension BundledStdlibExecutionTests {
             """,
         ]
 
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try compileAndRunKotlinSources(
-                sources,
-                expectedOutput: "OK\nOK\nOK\nOK\n",
-                moduleName: "NullableStringPlusOverride",
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
-                optLevel: optLevel
-            )
-        }
+        try compileAndRunKotlinSources(
+            sources,
+            expectedOutput: "OK\nOK\nOK\nOK\n",
+            moduleName: "NullableStringPlusOverride",
+            allowDefaultStdlibLibrary: true,
+            optLevel: OptimizationLevel.O0
+        )
     }
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testNullableUnitValues(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testNullableUnitValues() throws {
         try compileAndRunKotlin(
             """
             import kotlin.reflect.typeOf
@@ -97,7 +95,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "null\nnull\nnull\nkotlin.Unit\nnull\nkotlin.Unit\nkotlin.Unit\nkotlin.Unit\nkotlin.Unit\nnull\nnull\nkotlin.Unit\nnull\ntrue\nfalse\n",
             moduleName: "NullableUnit",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

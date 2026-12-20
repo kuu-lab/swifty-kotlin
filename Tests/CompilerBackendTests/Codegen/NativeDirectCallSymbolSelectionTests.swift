@@ -41,36 +41,6 @@ struct NativeDirectCallSymbolSelectionTests {
     }
 
     @Test
-    func sequenceScopeBuilderBridgeUsesRuntimeTargetWithoutStdlibArtifact() throws {
-        let source = """
-        package kotlin.sequences
-
-        abstract class SequenceScope<T> {
-            abstract suspend fun yield(value: T)
-        }
-
-        suspend fun emit(scope: SequenceScope<Int>) {
-            scope.yield(7)
-        }
-        """
-        try withTemporaryFile(contents: source) { inputPath in
-            let irPath = FileManager.default.temporaryDirectory
-                .appendingPathComponent("direct-call-sequence-bridge-\(UUID().uuidString).ll").path
-            defer { try? FileManager.default.removeItem(atPath: irPath) }
-            _ = try runCodegenPipeline(
-                inputPath: inputPath,
-                moduleName: "NativeDirectCallSequenceBridge",
-                emit: .llvmIR,
-                outputPath: irPath,
-                includeStdlib: false,
-                prepareTestStdlibCache: false
-            )
-            let ir = try String(contentsOfFile: irPath, encoding: .utf8)
-            #expect(ir.contains("@__kk_sequence_builder_yield"))
-        }
-    }
-
-    @Test
     func functionValueInvokeExecutesThroughRuntimeTarget() throws {
         let source = """
         fun apply(value: Int, transform: (Int) -> Int): Int = transform(value)

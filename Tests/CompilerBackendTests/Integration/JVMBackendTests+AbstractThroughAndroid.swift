@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func abstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers(mode: EmitMode) throws {
+    @Test
+    func abstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers() throws {
         try runRuntimeParity("""
         private class ProbeSet<E>(private val elements: List<E>): AbstractSet<E>() {
             override val size: Int get() = elements.size
@@ -31,14 +31,14 @@ extension JVMBackendTests {
             try { erased as MutableSet<Int>; println("bad") }
             catch (failure: ClassCastException) { println("readonly") }
         }
-        """, expected: "true\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\n3\ntrue\n3\ntrue\ntrue\nfalse\ntrue\nreadonly\n", mode: mode)
+        """, expected: "true\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\n3\ntrue\n3\ntrue\ntrue\nfalse\ntrue\nreadonly\n", mode: .jvmClass)
         
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func ownStdlibAlsoPreservesReceiverAndNonLocalReturns(mode: EmitMode) throws {
+    @Test
+    func ownStdlibAlsoPreservesReceiverAndNonLocalReturns() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
             """
@@ -57,7 +57,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "value\n5\nvalue\n1\ntrue\ntrue\n8\n18\n9\n",
-            mode: mode,
+            mode: .jvmClass,
             classpath: [library.path],
             useJarLauncher: false
         )

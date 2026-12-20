@@ -254,7 +254,7 @@ struct ComparableCharComponentsLeanMigrationTests {
         })
     }
 
-    private func installComparableCompareToBinding(_ context: CompilationContext) throws {
+    private func installComparableCompareToBinding(_ context: CompilationContext) throws -> SymbolID {
         let sema = try #require(context.sema)
         let ast = try #require(context.ast)
         let comparableSymbol = try #require(sema.types.comparableInterfaceSymbol)
@@ -291,7 +291,9 @@ struct ComparableCharComponentsLeanMigrationTests {
                 substitutedTypeArguments: [],
                 parameterMapping: [0: 0]
             ))
+            sema.bindings.bindExprType(exprID, type: sema.types.intType)
         }
+        return callee
     }
 
     @Test
@@ -337,7 +339,7 @@ struct ComparableCharComponentsLeanMigrationTests {
     }
 
     @Test
-    func capturedChainTailKeepsGenericCompareToWhileCleanChainUsesCharCompareTo() throws {
+    func capturedChainTailKeepsGenericCompareToWhileCleanChainCanSpecialize() throws {
         let context = makeMinimalComparableContext("""
         fun probe() {
             val acceptedA: Comparable<Char> = 'a'
@@ -352,25 +354,30 @@ struct ComparableCharComponentsLeanMigrationTests {
         }
         """)
         try runSema(context)
-        try installComparableCompareToBinding(context)
+        let accepted = try acceptedLocalNames(context)
+        #expect(accepted.isSuperset(of: ["acceptedA", "acceptedB"]))
+        #expect(accepted.isDisjoint(with: ["capturedA", "capturedB", "capturedC"]))
+        let genericCompare = try installComparableCompareToBinding(context)
         try BuildKIRPhase().run(context)
-        let kir = try #require(context.kir)
-        var callNames: [String] = []
-        for declaration in kir.arena.declarations {
-            guard case let .function(function) = declaration else { continue }
-            for instruction in function.body {
-                switch instruction {
-                case let .call(_, callee, _, _, _, _, _, _):
-                    callNames.append(context.interner.resolve(callee))
-                case let .virtualCall(_, callee, _, _, _, _, _, _):
-                    callNames.append(context.interner.resolve(callee))
-                default:
-                    break
-                }
+        let sema = try #require(context.sema)
+        let module = try #require(context.kir)
+        let probe = try findKIRFunction(named: "probe", in: module, interner: context.interner)
+        let externalName = try #require(sema.symbols.externalLinkName(for: genericCompare))
+        let genericCalls = probe.body.filter { instruction in
+            switch instruction {
+            case let .call(symbol, callee, _, _, _, _, _, _),
+                 let .virtualCall(symbol, callee, _, _, _, _, _, _):
+                return symbol == genericCompare || context.interner.resolve(callee) == externalName
+            default:
+                return false
             }
         }
-        #expect(callNames.contains("kk_char_compareTo"))
-        #expect(callNames.contains("__kk_comparable_compareTo"))
+        #expect(genericCalls.count == 1, "The captured chain uses the resolved Comparable declaration")
+        #expect(kirCalls(in: probe.body).contains { call in
+            call.symbol == nil && call.arguments.count == 2
+                && call.arguments.last.flatMap(module.arena.exprType) == sema.types.charType
+                && call.result.flatMap(module.arena.exprType) == sema.types.intType
+        }, "The clean chain compares the raw Char without a generic declaration call")
     }
 }
 

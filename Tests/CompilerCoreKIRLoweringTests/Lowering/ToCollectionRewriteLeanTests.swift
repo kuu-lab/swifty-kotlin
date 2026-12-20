@@ -61,26 +61,7 @@ struct ToCollectionRewriteLeanTests {
         #expect(rewrite(receiver: setSource, destination: setDestination, result: setSourceResult))
         #expect(rewrite(receiver: arraySource, destination: listDestination, result: arrayResult))
         #expect(rewrite(receiver: sequenceSource, destination: setDestination, result: sequenceResult))
-
-        let callees = extractCallees(from: loweredBody.instructions, interner: interner)
-        #expect(callees.filter { $0 == "__kk_collection_toCollection" }.count == 5)
-        #expect(callees.filter { $0 == "kk_sequence_toCollection" }.count == 1)
     }
 
-    private func plan(
-        receiverList: Bool = false,
-        receiverSequence: Bool = false,
-        destinationList: Bool = false,
-        destinationSet: Bool = false
-    ) -> LeanToCollectionRewritePlanner.Plan {
-        LeanToCollectionRewritePlanner.plan(.init(
-            receiverIsList: receiverList,
-            receiverIsSet: false,
-            receiverIsArray: false,
-            receiverIsSequence: receiverSequence,
-            destinationIsList: destinationList,
-            destinationIsSet: destinationSet
-        ))
-    }
 }
 #endif

@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testPrimitiveVarargContainsAndListConversions(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testPrimitiveVarargContainsAndListConversions() throws {
         try compileAndRunKotlin(
             """
             // KUU-1269: primitive varargs must retain array storage and resolve contains.
@@ -140,7 +140,7 @@ extension BundledStdlibExecutionTests {
                 "true\nfalse\n7\n[]\n7\n[1]\nfalse\n[]\ntrue\n[a]\ntrue\n[]\n",
             ].joined(),
             moduleName: "KUU1269PrimitiveVararg",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

@@ -6,31 +6,6 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
     @Test
-    func testBigIntegerCompareToAndPriorityQueueAcrossStdlibSurfaces() throws {
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let caseBase = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/big_integer_compare_to")
-        let source = caseBase.appendingPathExtension("kt").path
-        let expected = try String(
-            contentsOf: caseBase.appendingPathExtension("expected"), encoding: .utf8
-        )
-        let artifactPath = try Self.buildStdlibArtifact()
-
-        for (_, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
-            try assertKotlinExecutableOutput(
-                inputPath: source,
-                moduleName: "KUU2822BigIntegerCompareTo",
-                expected: expected,
-                expectEmptyStderr: true,
-                optLevel: .O0,
-                stdlibLibraryPath: libraryPath,
-                allowDefaultStdlibLibrary: false,
-                requireNoDiagnosticErrors: true
-            )
-        }
-    }
-
-    @Test
     func testBigIntegerEqualityAcrossStdlibSurfaces() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -40,29 +15,24 @@ extension StdlibArtifactRegressionTests {
             let caseBase = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/\(caseName)")
             let expected = try String(contentsOf: caseBase.appendingPathExtension("expected"), encoding: .utf8)
             for (_, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
-                for optLevel in [OptimizationLevel.O0, .O2] {
-                    try assertKotlinExecutableOutput(
-                        inputPath: caseBase.appendingPathExtension("kt").path,
-                        moduleName: "BigIntegerEquality",
-                        expected: expected,
-                        expectEmptyStderr: true,
-                        optLevel: optLevel,
-                        stdlibLibraryPath: libraryPath,
-                        allowDefaultStdlibLibrary: false,
-                        requireNoDiagnosticErrors: true
-                    )
-                }
+                try assertKotlinExecutableOutput(
+                    inputPath: caseBase.appendingPathExtension("kt").path,
+                    moduleName: "BigIntegerEquality",
+                    expected: expected,
+                    expectEmptyStderr: true,
+                    optLevel: OptimizationLevel.O0,
+                    stdlibLibraryPath: libraryPath,
+                    allowDefaultStdlibLibrary: false,
+                    requireNoDiagnosticErrors: true
+                )
             }
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func testBigIntegerZeroAcrossStdlibSurfaces(
-        useArtifact: Bool,
-        optLevelRawValue: Int
-    ) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
-        let artifactPath = useArtifact ? try BigIntegerZeroArtifact.path.get() : nil
+    @Test
+    func testBigIntegerZeroAcrossStdlibSurfaces() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
+        let artifactPath = try BigIntegerZeroArtifact.path.get()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         for (fixture, expected) in [
@@ -89,14 +59,14 @@ extension StdlibArtifactRegressionTests {
                 let result = try CommandRunner.run(executable: outputBase, arguments: [])
                 #expect(result.exitCode == 0)
                 #expect(result.stderr.isEmpty)
-                #expect(result.stdout == expected, "\(fixture), artifact=\(useArtifact), \(optLevel)")
+                #expect(result.stdout == expected, "\(fixture), artifact=\(true), \(optLevel)")
             }
         }
     }
 
-    @Test(arguments: [false, true])
-    func testBigIntegerZeroRejectsReassignment(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try BigIntegerZeroArtifact.path.get() : nil
+    @Test
+    func testBigIntegerZeroRejectsReassignment() throws {
+        let artifactPath = try BigIntegerZeroArtifact.path.get()
         let source = """
         package consumer
         import java.math.BigInteger

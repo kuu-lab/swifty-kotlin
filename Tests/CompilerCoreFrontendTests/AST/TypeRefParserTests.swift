@@ -85,35 +85,31 @@ struct TypeRefParserTests {
     }
 
     @Test(arguments: [
-        ("(Int) -> String", 2, 5),
-        ("(Int) String", 2, 3),
-        ("(Int)? -> String", 2, 4),
+        ("(Int) -> String", true, 5),
+        ("(Int) String", false, 3),
+        ("(Int)? -> String", false, 4),
     ])
     func functionTypeHeaderPreservesArrowBranchAndStopPositions(
-        _ source: String, closeParen: Int, consumed: Int
+        _ source: String, isFunction: Bool, consumed: Int
     ) throws {
         let lexed = lex(source)
-        let tokens = Array(lexed.tokens.dropLast())
-        let header = try #require(LeanParser.functionTypeParenHeader(
-            in: tokens,
-            from: 0,
-            diagnostics: lexed.diagnostics
-        ))
-        let parsed = TypeRefParserCore.parseTypeRefPrefix(
-            tokens[...],
+        let arena = ASTArena()
+        let parsed = try #require(TypeRefParserCore.parseTypeRefPrefix(
+            lexed.tokens.dropLast(),
             interner: lexed.interner,
-            astArena: ASTArena(),
+            astArena: arena,
             options: .declaration,
             diagnostics: lexed.diagnostics
-        )
+        ))
 
-        if tokens.indices.contains(closeParen + 1), tokens[closeParen + 1].kind == .symbol(.arrow) {
-            #expect(header == .function(closeParen: closeParen))
-        } else {
-            #expect(header == .grouped(closeParen: closeParen))
-        }
-        #expect(parsed?.consumed == consumed)
+        #expect(parsed.consumed == consumed)
         #expect(!lexed.diagnostics.hasError)
+        let parsedType = arena.typeRef(parsed.ref)
+        if case .functionType = parsedType {
+            #expect(isFunction)
+        } else {
+            #expect(!isFunction)
+        }
     }
 
     @Test(arguments: ["(Int) -> String", "(Int)? -> String"])
@@ -136,16 +132,11 @@ struct TypeRefParserTests {
         ("context(C) suspend (Int) -> String", true, false),
         ("context(C) E.() -> Unit", false, true),
     ])
-    func leanFunctionTypePrefixPreservesContextSuspendAndReceiver(
+    func functionTypePrefixPreservesContextSuspendAndReceiver(
         _ source: String, isSuspend: Bool, hasReceiver: Bool
     ) throws {
         let lexed = lex(source)
         let tokens = Array(lexed.tokens.dropLast())
-        let prefix = try #require(LeanParser.functionTypePrefix(
-            in: tokens,
-            from: 0,
-            diagnostics: lexed.diagnostics
-        ))
         let arena = ASTArena()
         let parsed = try #require(TypeRefParserCore.parseTypeRefPrefix(
             tokens[...],
@@ -155,7 +146,6 @@ struct TypeRefParserTests {
             diagnostics: lexed.diagnostics
         ))
 
-        #expect(prefix.kind == (hasReceiver ? .receiver : .parenthesized))
         #expect(parsed.consumed == tokens.count)
         #expect(!lexed.diagnostics.hasError)
         guard case let .functionType(contextReceivers, receiver, _, _, actualSuspend, _) = arena.typeRef(parsed.ref) else {

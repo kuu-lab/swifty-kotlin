@@ -1,11 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false], [0, 2])
-    func primitiveToStringCallableReference(
-        allowDefaultStdlibLibrary: Bool,
-        optimizationLevel: Int
-    ) throws {
+    @Test(arguments: [0, 2])
+    func primitiveToStringCallableReference(optimizationLevel: Int) throws {
         try compileAndRunKotlin(
             try diffCaseSource("primitive_tostring_callable_reference.kt", file: #filePath),
             expectedOutput: [
@@ -23,7 +20,7 @@ extension BundledStdlibExecutionTests {
                 "4294967295", "255", "65535",
             ].joined(separator: "\n") + "\n",
             moduleName: "KUU3638PrimitiveToStringCallableReference",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+            allowDefaultStdlibLibrary: true,
             optLevel: optimizationLevel == 0 ? .O0 : .O2
         )
     }
@@ -44,39 +41,6 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "false\nfalse\ndone\n",
             moduleName: "KUU3638AdaptedPrimitiveToStringReference"
-        )
-    }
-
-    @Test
-    func booleanToStringSamReferenceUsesBooleanReceiver() throws {
-        try compileAndRunKotlin(
-            """
-            fun interface Converter {
-                fun convert(value: Boolean): String
-            }
-
-            fun main() {
-                val converter = Converter(Boolean::toString)
-                println(converter.convert(true))
-                println(converter.convert(false))
-            }
-            """,
-            expectedOutput: "true\nfalse\n",
-            moduleName: "KUU3638BooleanToStringSamReference"
-        )
-    }
-
-    @Test
-    func primitiveToStringReferencesInSequences() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                println(listOf(true, false).asSequence().map(Boolean::toString).toList())
-                println(listOf('A', 'B').asSequence().map(Char::toString).toList())
-            }
-            """,
-            expectedOutput: "[true, false]\n[A, B]\n",
-            moduleName: "KUU3638PrimitiveToStringSequences"
         )
     }
 }

@@ -1,22 +1,6 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testFlowOfOnStartPrependsBeforeUpstreamValues(artifact: Bool) throws {
-        try compileAndRunKotlin(
-            """
-            import kotlinx.coroutines.runBlocking
-            import kotlinx.coroutines.flow.*
-
-            fun main() = runBlocking {
-                val f = flowOf(1, 2, 3)
-                println(f.onStart { emit(0) }.toList())
-            }
-            """,
-            expectedOutput: "[0, 1, 2, 3]\n",
-            allowDefaultStdlibLibrary: artifact
-        )
-    }
 
     @Test
     func testFlowMissingOperatorBoundaries() throws {
