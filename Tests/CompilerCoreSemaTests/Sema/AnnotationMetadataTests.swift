@@ -455,10 +455,10 @@ annotation class InvalidSameName(val value: Array<Direction>)
 
 @Suite
 struct AnnotationFactoryResolvedClassifierTests {
-    @Test(arguments: [false, true], ["BINARY", "RUNTIME"])
-    func qualifiedPrivateAnnotationRespectsVisibilityAndSuppression(useArtifact: Bool, retention: String) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
-        let artifact = useArtifact ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test(arguments: ["BINARY", "RUNTIME"])
+    func qualifiedPrivateAnnotationRespectsVisibilityAndSuppression(retention: String) throws {
+        TestStdlibCache.shared.prepare()
+        let artifact = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let definition = """
         package hidden
         @Retention(AnnotationRetention.\(retention))

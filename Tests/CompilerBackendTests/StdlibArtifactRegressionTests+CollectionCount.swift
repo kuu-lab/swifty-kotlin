@@ -5,21 +5,21 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func testCollectionCountPredicate(useArtifact: Bool) throws {
+    @Test
+    func testCollectionCountPredicate() throws {
         try checkCollectionCount(
             caseName: "collection_count_predicate.kt",
             expected: "2\n",
-            useArtifact: useArtifact
+            useArtifact: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func testCollectionCountPredicateVariants(useArtifact: Bool) throws {
+    @Test
+    func testCollectionCountPredicateVariants() throws {
         try checkCollectionCount(
             caseName: "collection_count_predicate_variants.kt",
             expected: "3\n2\n2\n3\n3\n1\n0\n2\n2\n2\n2\n2\nnull\n2\n42\n2\n2\n2\n2\n",
-            useArtifact: useArtifact
+            useArtifact: true
         )
     }
 

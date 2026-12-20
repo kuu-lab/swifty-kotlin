@@ -2,20 +2,8 @@ import Foundation
 
 // MARK: - AnnotationFactoryStages
 
-enum LeanAnnotationFactoryPhase: UInt8 {
-    case record
-    case typeCheck
-    case runtimeFactory
-}
-
-enum LeanAnnotationFactoryDecision: UInt64 {
-    case skip
-    case metadata
-    case dedicatedJSValidation
-    case resolveConstruction
-    case continueTypeChecking
-    case createRuntimeFactory
-}
+typealias LeanAnnotationFactoryPhase = LeanBindings.AnnotationFactoryStages.Phase
+typealias LeanAnnotationFactoryDecision = LeanBindings.AnnotationFactoryStages.Decision
 
 extension LeanParser {
     static func annotationFactoryStageDecision(
@@ -35,21 +23,19 @@ extension LeanParser {
               let result = runScan(AnnotationFactoryStagesInput(
                 names: Array(recordFQName.utf8) + [0] + Array(resolvedFQName.utf8) + [0] + Array((useSiteTarget ?? "").utf8),
                 argumentCount: count,
-                phase: phase.rawValue,
-                factoryAlreadyExists: factoryAlreadyExists ? 1 : 0,
-                annotationClassExists: annotationClassExists ? 1 : 0,
-                constructionTokensExist: constructionTokensExist ? 1 : 0,
-                availableConstructorExists: availableConstructorExists ? 1 : 0,
-                typeCheckSucceeded: typeCheckSucceeded ? 1 : 0,
-                runtimeRetention: runtimeRetention ? 1 : 0
-              ), capacityBoost: 1),
-              result.words.count == 1,
-              let code = result.words.first,
-              let decision = LeanAnnotationFactoryDecision(rawValue: code)
+                phase: phase,
+                factoryAlreadyExists: factoryAlreadyExists,
+                annotationClassExists: annotationClassExists,
+                constructionTokensExist: constructionTokensExist,
+                availableConstructorExists: availableConstructorExists,
+                typeCheckSucceeded: typeCheckSucceeded,
+                runtimeRetention: runtimeRetention
+              ))
         else { return nil }
-        return decision
+        return result.decision
     }
 }
+
 
 // MARK: - AnnotationOptInDiagnosticMarkers
 
@@ -289,11 +275,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    enum DiagnosticOverflowAction: UInt8 {
-        case create = 0
-        case discard = 1
-        case promote = 2
-    }
+    typealias DiagnosticOverflowAction = LeanBindings.Runtime.DiagnosticOverflow.Action
 
     private static let diagnosticOverflowBinding = DiagnosticOverflowScalar(resolve: resolveFeatureSymbol)
 
@@ -302,16 +284,14 @@ extension LeanParser {
         dropped: DiagnosticSeverity
     ) -> DiagnosticOverflowAction {
         let input = DiagnosticOverflowInput(
-            hasNotice: existing == nil ? 0 : 1,
-            noticeIsError: existing == .error ? 1 : 0,
-            droppedIsError: dropped == .error ? 1 : 0
+            hasNotice: existing != nil,
+            noticeIsError: existing == .error,
+            droppedIsError: dropped == .error
         )
-        guard let result = diagnosticOverflowBinding?.call(input),
-              let action = DiagnosticOverflowAction(rawValue: result.action)
-        else {
+        guard let result = diagnosticOverflowBinding?.call(input) else {
             preconditionFailure("Lean diagnostic overflow policy did not return a valid action")
         }
-        return action
+        return result.action
     }
 }
 
@@ -534,23 +514,22 @@ extension LeanParser {
         guard let result = runScan(TestInheritanceInput(
             methods: Array(input[1 ..< tail]),
             declNameId: input[tail],
-            declOverride: input[tail + 1],
-            declParamsEmpty: input[tail + 2],
-            declReceiverNil: input[tail + 3],
-            declContextEmpty: input[tail + 4],
+            declOverride: input[tail + 1] != 0,
+            declParamsEmpty: input[tail + 2] != 0,
+            declReceiverNil: input[tail + 3] != 0,
+            declContextEmpty: input[tail + 4] != 0,
             declTags: input[tail + 5],
             testBit: input[tail + 6],
             ignoreBit: input[tail + 7],
             lifecycleMask: input[tail + 8]
         )) else { return nil }
-        guard result.kept <= 1 else { return nil }
         var removeIDs: [Int] = []
         removeIDs.reserveCapacity(result.removeIds.count)
         for id in result.removeIds {
             guard id <= UInt64(Int.max) else { return nil }
             removeIDs.append(Int(id))
         }
-        return .some(TestInheritanceOutcome(kept: result.kept == 1, removeIDs: removeIDs, annotations: result.annotations))
+        return .some(TestInheritanceOutcome(kept: result.kept, removeIDs: removeIDs, annotations: result.annotations))
     }
 }
 

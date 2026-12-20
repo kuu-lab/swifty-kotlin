@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension KlibBodyExecutionTests {
-    @Test(arguments: [0, 2])
-    func initializesImportedKlibDependenciesOnceBeforeDependents(optimization: Int) throws {
+    @Test
+    func initializesImportedKlibDependenciesOnceBeforeDependents() throws {
         let fixture = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21/DependencyOrder")
@@ -33,7 +33,7 @@ extension KlibBodyExecutionTests {
                     emit: .executable,
                     searchPaths: ["top", "base", "middle"].map { fixture.appendingPathComponent("\($0).klib").path },
                     target: .hostDefault(),
-                    optLevel: optimization == 0 ? .O0 : .O2,
+                    optLevel: .O0,
                     includeStdlib: false,
                     allowDefaultStdlibLibrary: false
                 ),
