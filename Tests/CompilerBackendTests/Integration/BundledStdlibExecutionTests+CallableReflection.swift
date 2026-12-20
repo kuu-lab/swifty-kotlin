@@ -87,13 +87,13 @@ extension BundledStdlibExecutionTests {
                 + "E:1:prefix:VALUE:true:false\n"
                 + "E:2:suffixes:VALUE:false:true\n"
                 + "M:0:null:INSTANCE:false:false\n"
-                + "M:1:null:EXTENSION_RECEIVER:false:false\n"
-                + "M:2:suffix:CONTEXT:false:false\n"
+                + "M:1:suffix:CONTEXT:false:false\n"
+                + "M:2:null:EXTENSION_RECEIVER:false:false\n"
                 + "M:3:prefix:VALUE:true:false\n"
                 + "M:4:suffixes:VALUE:false:true\n"
                 + "S:0:null:INSTANCE:false:false\n"
                 + "S:1:customName:VALUE:false:false\n"
-                + ">xa, b\n>xa, b!\nupdated\n",
+                + ">xa, b\n>!a, bx\n>!a, bx\nupdated\n",
             moduleName: "CallableReflectionParameterPlan",
             allowDefaultStdlibLibrary: false
         )
