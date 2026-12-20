@@ -1267,6 +1267,7 @@ package struct KnownCompilerNames {
             ["kotlin", "time", "TimeSource"],
             ["kotlin", "time", "TimedValue"],
             ["kotlin", "native", "concurrent", "Future"],
+            ["kotlin", "native", "concurrent", "Worker"],
             ["kotlin", "text", "CharCategory"],
             ["kotlin", "text", "CharDirectionality"],
             ["kotlinx", "coroutines", "CoroutineStart"],
