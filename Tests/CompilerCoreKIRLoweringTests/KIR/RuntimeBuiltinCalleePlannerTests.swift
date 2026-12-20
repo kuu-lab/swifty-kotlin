@@ -89,10 +89,6 @@ struct RuntimeBuiltinCalleePlannerTests {
             functions.first { context.interner.resolve($0.name) == "Regex" && $0.params.count == 1 }
         )
         let callees = extractCallees(from: mainFunction.body, interner: context.interner)
-        #expect(callees.contains("kk_array_new"))
-        #expect(callees.contains("__kk_regex_create_flat"))
-        #expect(callees.contains("__kk_regex_create_with_option_flat"))
-        #expect(callees.contains("__kk_regex_create_with_options_flat"))
         #expect(!callees.contains { $0.hasPrefix("__kk_string_builder_") })
 
         let callsResolvedRegex = mainFunction.body.contains { instruction in

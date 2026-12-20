@@ -12,17 +12,17 @@ open ParserProofs
 structure Input where
   methods : Array UInt64
   declNameId : UInt64
-  declOverride : UInt64
-  declParamsEmpty : UInt64
-  declReceiverNil : UInt64
-  declContextEmpty : UInt64
+  declOverride : Bool
+  declParamsEmpty : Bool
+  declReceiverNil : Bool
+  declContextEmpty : Bool
   declTags : UInt64
   testBit : UInt64
   ignoreBit : UInt64
   lifecycleMask : UInt64
 
 structure Result where
-  kept : UInt64
+  kept : Bool
   annotations : UInt64
   removeIds : Array UInt64
 
@@ -35,11 +35,11 @@ private def decodeMethods (words : Array UInt64) : List TIMethod :=
 -- @describe word
 def run (input : Input) : Result :=
   let decl : TIDecl := ⟨
-    input.declNameId.toNat, input.declOverride != 0, input.declParamsEmpty != 0,
-    input.declReceiverNil != 0, input.declContextEmpty != 0, input.declTags.toNat⟩
+    input.declNameId.toNat, input.declOverride, input.declParamsEmpty,
+    input.declReceiverNil, input.declContextEmpty, input.declTags.toNat⟩
   let outcome := tiApply (decodeMethods input.methods) decl
     input.testBit.toNat input.ignoreBit.toNat input.lifecycleMask.toNat
-  ⟨if outcome.kept then 1 else 0, UInt64.ofNat outcome.annotations,
+  ⟨outcome.kept, UInt64.ofNat outcome.annotations,
     (outcome.removeIds.map UInt64.ofNat).toArray⟩
 
 end ParserProofs.Runtime.TestInheritance
