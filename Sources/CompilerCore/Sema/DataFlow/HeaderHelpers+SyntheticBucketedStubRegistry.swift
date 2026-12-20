@@ -1,7 +1,6 @@
 import Foundation
 
 private enum SyntheticStubRegistryBucket: String {
-    case sourceBackedMigration = "b"
     case residualCompilerSurface = "c"
 }
 
