@@ -207,8 +207,6 @@ public extension RuntimeABISpec {
     static let listMinSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_min", "listRaw outThrown")
     static let listSortedSpec: RuntimeABIFunctionSpec = collectionHOFABI.nt("kk_list_sorted", "listRaw")
     static let listSortedPrimitiveSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_sorted_primitive", "listRaw kindRaw:int32")
-    static let listShuffledSpec: RuntimeABIFunctionSpec = collectionHOFABI.nt("kk_list_shuffled", "listRaw")
-    static let listShuffledRandomSpec: RuntimeABIFunctionSpec = collectionHOFABI.nt("kk_list_shuffled_random", "listRaw randomRaw")
     static let listSortedByPrimitiveSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_sortedBy_primitive", "listRaw fnPtr closureRaw kindRaw:int32 outThrown")
     static let listSortedDescendingSpec: RuntimeABIFunctionSpec = collectionHOFABI.nt("kk_list_sortedDescending", "listRaw")
 
@@ -252,7 +250,7 @@ public extension RuntimeABISpec {
         listMaxSpec, listMinSpec,
         listSortedSpec,
         listSortedPrimitiveSpec,
-        listShuffledSpec, listShuffledRandomSpec, collectionHOFABI.th("kk_list_random", "listRaw outThrown"), collectionHOFABI.nt("kk_list_randomOrNull", "listRaw"),
+        collectionHOFABI.th("kk_list_random", "listRaw outThrown"), collectionHOFABI.nt("kk_list_randomOrNull", "listRaw"),
         listSortedDescendingSpec,
         listSortedDescendingPrimitiveSpec,
         listSortedByDescendingSpec,

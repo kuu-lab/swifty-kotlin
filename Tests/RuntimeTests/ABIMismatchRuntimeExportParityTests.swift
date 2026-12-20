@@ -179,11 +179,6 @@ struct ABIMismatchRuntimeExportParityTests {
             RuntimeABISpec.listSortedByDescendingSpec,
             RuntimeABISpec.listSortedByPrimitiveSpec,
             RuntimeABISpec.listSortedByDescendingPrimitiveSpec,
-            // KSP-1511: shuffled/shuffled(Random) source-backed in
-            // ListSortingHOF.kt; retained only in RuntimeABISpec (same
-            // treatment as the KSP-426 block above).
-            RuntimeABISpec.listShuffledSpec,
-            RuntimeABISpec.listShuffledRandomSpec,
             RuntimeABISpec.listZipTransformSpec,
             // KSP-445: Sequence reduce-indexed compatibility specs.
             RuntimeABISpec.sequenceReduceIndexedSpec,
