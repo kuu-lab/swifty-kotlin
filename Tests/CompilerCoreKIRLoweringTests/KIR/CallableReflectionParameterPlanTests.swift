@@ -96,6 +96,25 @@ struct CallableReflectionParameterPlanTests {
     }
 
     @Test
+    func memberExtensionLayoutKeepsDefaultMaskIndicesInPhysicalABIOrder() {
+        let layout = CallableReflectionArgumentLayout(
+            parameterCount: 6, receiverCount: 2, contextParameterCount: 2, unboundMemberFunction: true
+        )
+        #expect(layout.publicOrder.map(\.abiIndex) == [0, 2, 3, 1, 4, 5])
+        #expect(layout.abiOrder.map(\.publicIndex) == [0, 3, 1, 2, 4, 5])
+        #expect(layout.abiOrder.map(\.valueParameterIndex) == [nil, nil, nil, nil, 0, 1])
+    }
+
+    @Test
+    func nonExtensionContextMemberKeepsPublicAndPhysicalOrderEqual() {
+        let layout = CallableReflectionArgumentLayout(
+            parameterCount: 5, receiverCount: 1, contextParameterCount: 2, unboundMemberFunction: true
+        )
+        #expect(layout.publicOrder == layout.abiOrder)
+        #expect(layout.abiOrder.map(\.valueParameterIndex) == [nil, nil, nil, 0, 1])
+    }
+
+    @Test
     func memberExtensionReflectionRegistrationPlacesContextBeforeExtensionReceiver() throws {
         let ctx = try kirContext(from: """
         class MemberExtensionHost {
