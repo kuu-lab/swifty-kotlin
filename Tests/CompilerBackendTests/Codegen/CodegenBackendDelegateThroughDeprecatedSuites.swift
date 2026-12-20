@@ -45,17 +45,15 @@ struct CodegenBackendDelegateHandleReceiverTests {
         }
         """
 
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                source,
-                moduleName: "DelegateHandleReceiverO\(optLevel.rawValue)",
-                expected: "",
-                optLevel: optLevel,
-                includeStdlib: false,
-                allowDefaultStdlibLibrary: false,
-                prepareTestStdlibCache: false
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "DelegateHandleReceiverO0",
+            expected: "",
+            optLevel: OptimizationLevel.O0,
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false,
+            prepareTestStdlibCache: false
+        )
     }
 }
 

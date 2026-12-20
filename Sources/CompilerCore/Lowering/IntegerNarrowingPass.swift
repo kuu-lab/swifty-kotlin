@@ -16,27 +16,21 @@ final class IntegerNarrowingPass: LoweringPass {
     static let requiredStage: KIRStage = .propertyLowered
     static let producedStage: KIRStage = .integerNarrowed
 
-    // The tags and result layout are shared with Runtime/IntegerNarrowingFFI.lean.
-    private enum Operation: UInt8 {
-        case add = 1, sub, arithmetic, inv, shl, shr, ushr
-    }
+    private typealias Operation = LeanBindings.IntegerNarrowing.Operation
+    private typealias ResultKind = LeanBindings.IntegerNarrowing.ResultKind
 
-    private enum ResultKind: UInt8 {
-        case other = 0, byte, short, int, long, ubyte, ushort, uint, ulong, char
-
-        init(_ primitive: PrimitiveType) {
-            self = switch primitive {
-            case .byte: .byte
-            case .short: .short
-            case .int: .int
-            case .long: .long
-            case .ubyte: .ubyte
-            case .ushort: .ushort
-            case .uint: .uint
-            case .ulong: .ulong
-            case .char: .char
-            default: .other
-            }
+    private static func resultKind(_ primitive: PrimitiveType) -> ResultKind {
+        switch primitive {
+        case .byte: .byte
+        case .short: .short
+        case .int: .int
+        case .long: .long
+        case .ubyte: .ubyte
+        case .ushort: .ushort
+        case .uint: .uint
+        case .ulong: .ulong
+        case .char: .char
+        default: .other
         }
     }
 
@@ -49,13 +43,26 @@ final class IntegerNarrowingPass: LoweringPass {
         "kk_op_shl": .shl, "kk_op_shr": .shr, "kk_op_ushr": .ushr,
     ]
 
-    private static let shiftCallees: [String?] = [
-        nil, "kk_op_ishl", "kk_op_ishr", "kk_op_iushr", "kk_op_lshl", "kk_op_lshr", "kk_op_lushr",
-    ]
+    private static func shiftCallee(_ shift: LeanBindings.IntegerNarrowing.ShiftCallee) -> String {
+        switch shift {
+        case .ishl: "kk_op_ishl"
+        case .ishr: "kk_op_ishr"
+        case .iushr: "kk_op_iushr"
+        case .lshl: "kk_op_lshl"
+        case .lshr: "kk_op_lshr"
+        case .lushr: "kk_op_lushr"
+        }
+    }
 
-    private static let wrapperCallees: [String?] = [
-        nil, "kk_int_narrow", "kk_uint_narrow", "kk_int_to_ubyte", "kk_int_to_ushort", "kk_int_to_char",
-    ]
+    private static func wrapperCallee(_ wrapper: LeanBindings.IntegerNarrowing.Wrapper) -> String {
+        switch wrapper {
+        case .intNarrow: "kk_int_narrow"
+        case .uintNarrow: "kk_uint_narrow"
+        case .intToUByte: "kk_int_to_ubyte"
+        case .intToUShort: "kk_int_to_ushort"
+        case .intToChar: "kk_int_to_char"
+        }
+    }
 
     func shouldRun(module: KIRModule, ctx: KIRContext) -> Bool {
         guard ctx.sema != nil else { return false }
@@ -80,8 +87,6 @@ final class IntegerNarrowingPass: LoweringPass {
         let operations = Dictionary(
             uniqueKeysWithValues: Self.operations.map { (interner.intern($0.key), $0.value) }
         )
-        let shifts = Self.shiftCallees.map { $0.map(interner.intern) }
-        let wrappers = Self.wrapperCallees.map { $0.map(interner.intern) }
 
         module.arena.transformFunctions { function in
             var updated = function
@@ -99,14 +104,14 @@ final class IntegerNarrowingPass: LoweringPass {
                     newBody.append(instruction)
                     continue
                 }
-                let plan = selectPlan(operation.rawValue, ResultKind(primitive).rawValue)
-                guard plan != 0 else {
+                let plan = selectPlan(operation, Self.resultKind(primitive))
+                guard plan.shift != nil || plan.wrapper != nil else {
                     newBody.append(instruction)
                     continue
                 }
 
-                let operationCallee = shifts[Int(plan & 0xFF)] ?? callee
-                let wrapper = wrappers[Int(plan >> 8)]
+                let operationCallee = plan.shift.map { interner.intern(Self.shiftCallee($0)) } ?? callee
+                let wrapper = plan.wrapper.map { interner.intern(Self.wrapperCallee($0)) }
                 let rawResult = wrapper.map { _ in arena.appendTemporary(type: resultType) } ?? result
                 newBody.append(.call(
                     symbol: symbol, callee: operationCallee, arguments: arguments, result: rawResult,

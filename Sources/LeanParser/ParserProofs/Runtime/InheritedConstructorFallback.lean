@@ -6,7 +6,7 @@ open ParserProofs.ClassConstructorCandidates
 
 structure ScanInput where
   words : Array UInt64
-  hasViableInherited : UInt8
+  hasViableInherited : Bool
 
 structure ScanResult where
   words : Array UInt64
@@ -19,7 +19,7 @@ that remain eligible after probing the inherited constructor tier.
 def run (input : ScanInput) : ScanResult := Id.run do
   let mut retained := #[]
   for i in [:input.words.size] do
-    if keepOuterFallback (input.hasViableInherited != 0) (input.words[i]! != 0) then
+    if keepOuterFallback input.hasViableInherited (input.words[i]! != 0) then
       retained := retained.push i.toUInt64
   return ⟨retained⟩
 
