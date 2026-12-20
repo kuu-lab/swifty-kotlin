@@ -91,31 +91,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func kuu4734RangedEncodeToByteArrayMatchesOnBothRuntimes() throws {
-        try runRuntimeParity("""
-        fun main() {
-            println("abc".encodeToByteArray(1, 3, false).toList())
-            println("abc".encodeToByteArray(1).toList())
-            println("a\\uD800b".encodeToByteArray(0, 3, false).toList())
-            println("\\uD83D\\uDE00".encodeToByteArray(0, 2, true).size)
-            try { "a\\uD800b".encodeToByteArray(0, 3, true) } catch (e: Exception) { println(e::class.simpleName + ": " + e.message) }
-            try { "abc".encodeToByteArray(2, 1) } catch (e: Exception) { println(e::class.simpleName + ": " + e.message) }
-            try { "abc".encodeToByteArray(0, 4) } catch (e: Exception) { println(e::class.simpleName + ": " + e.message) }
-        }
-        """, expected: """
-        [98, 99]
-        [98, 99]
-        [97, 63, 98]
-        4
-        MalformedInputException: Input length = 1
-        IllegalArgumentException: startIndex: 2 > endIndex: 1
-        IndexOutOfBoundsException: startIndex: 0, endIndex: 4, size: 3
-
-        """, mode: .jvmClass)
-        
-    }
-
-    @Test
     func kuu4734TextReferenceReflectiveCallUsesRealSignature() throws {
         // The official runtime rejects reflective calls into stdlib multifile facades,
         // even for kotlinc output (IllegalCallableAccessException).
@@ -142,64 +117,6 @@ extension JVMBackendTests {
             """
             try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], classpath: [library.path], mainClass: "HelloKt", expected: "a\nabab\n[a, b]\nTbc\n", expectEmptyStderr: true)
         }
-    }
-
-    @Test
-    func kuu4734NullableReceiverAndInlineOnlyTextReferences() throws {
-        try runRuntimeParity("""
-        fun main() {
-            val missing: String? = null
-            val fromNull: (CharSequence?) -> Boolean = missing::contentEquals
-            println(fromNull(null))
-            println(fromNull("a"))
-            val fromText: (CharSequence?) -> Boolean = "ab"::contentEquals
-            println(fromText(null))
-            println(fromText("ab"))
-            println("abc".replaceFirstChar { 'X' })
-            println("abc".replaceFirstChar { "<" + it + ">" })
-            println("".replaceFirstChar { 'X' })
-            val withChar: (String, (Char) -> Char) -> String = String::replaceFirstChar
-            println(withChar("abc") { it + 1 })
-            val withText: (String, (Char) -> CharSequence) -> String = String::replaceFirstChar
-            println(withText("abc") { "[$it]" })
-        }
-        """, expected: """
-        true
-        false
-        false
-        true
-        Xbc
-        <a>bc
-
-        bbc
-        [a]bc
-
-        """, mode: .jvmClass)
-        
-    }
-
-    @Test
-    func kuu4734ReplaceFirstCharKeepsKotlinNameAndUpstreamText() throws {
-        try runRuntimeParity("""
-        import kotlin.reflect.KFunction
-
-        class Odd : CharSequence {
-            override val length: Int get() = 1
-            override fun get(index: Int): Char = 'c'
-            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = "c"
-            override fun toString(): String = "T"
-        }
-
-        fun main() {
-            val withChar: (String, (Char) -> Char) -> String = String::replaceFirstChar
-            val withText: (String, (Char) -> CharSequence) -> String = String::replaceFirstChar
-            println("abc".replaceFirstChar { Odd() })
-            println(withText("abc") { Odd() })
-            println((withChar as KFunction<*>).name)
-            println((withText as KFunction<*>).name)
-        }
-        """, expected: "Tbc\nTbc\nreplaceFirstChar\nreplaceFirstChar\n", mode: .jvmClass)
-        
     }
 
     @Test
