@@ -4,8 +4,6 @@ import Testing
 
 @Suite("Property reference interface registration")
 struct PropertyReferenceInterfaceRegistrationLeanTests {
-    private typealias Route = LeanPropertyReferenceInterfaceRegistrationPlanner.Route
-
     @Test("Generic String property references emit erased and standard itable bridges")
     func emittedBridgeRoutes() throws {
         let ctx = makeContextFromSource("""

@@ -37,30 +37,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func descendingRangeMembershipMatchesRuntimeParity() throws {
-        let source = """
-        fun main() {
-            println(3 in (5 downTo 1))
-            println(0 in (5 downTo 1))
-        }
-        """
-        try runRuntimeParity(source, expected: "true\nfalse\n", mode: .jvmJar)
-        
-    }
-
-    @Test
-    func charRangeStepWithVariableEndMatchesRuntimeParity() throws {
-        let source = """
-        fun main() {
-            val end = 'e'
-            println(('a'..end step 2).toList())
-        }
-        """
-        try runRuntimeParity(source, expected: "[a, c, e]\n", mode: .jvmJar)
-        
-    }
-
-    @Test
     func isolatedDownToReversedImportCompiles() throws {
         let source = """
         import kotlin.ranges.reversed

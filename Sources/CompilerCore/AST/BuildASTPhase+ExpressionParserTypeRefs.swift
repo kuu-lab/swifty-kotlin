@@ -4,7 +4,7 @@ extension BuildASTPhase.ExpressionParser {
         let scan = LeanParser.functionTypeCallableReceiverScan(
             tokenKinds: tokens[startIndex...].map(\.kind)
         )
-        return scan?.matched ?? false
+        return requireLeanResult(scan).matched
     }
 
     func tryParseCallableReferenceTypeReceiver(

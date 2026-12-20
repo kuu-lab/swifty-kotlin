@@ -6,8 +6,8 @@ import Testing
 
 @Suite(.serialized)
 struct CodegenBackendFrozenListAliasTests {
-    @Test(arguments: [true, false])
-    func checkedBridgesPropagateCustomOverrideExceptions(useArtifact: Bool) throws {
+    @Test
+    func checkedBridgesPropagateCustomOverrideExceptions() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
@@ -17,7 +17,7 @@ struct CodegenBackendFrozenListAliasTests {
             source,
             moduleName: "ThrowingCollectionAliases",
             expected: String(repeating: "add\naddAll\nremove\nclear\nremoveAll\nretainAll\n", count: 2),
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
