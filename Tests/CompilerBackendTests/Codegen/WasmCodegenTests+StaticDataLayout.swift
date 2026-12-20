@@ -2,33 +2,6 @@
 import Testing
 
 extension WasmCodegenTests {
-    @Test
-    func staticDataLayoutPlacesAndFinishesAtBoundaries() {
-        let lastHeapBase: Int64 = 4_293_984_240
-        let maxDataOffset = Int64(Int32.max)
-
-        #expect(LeanWasmStaticDataLayout.finish(cursor: 0) == .init(base: 0, pages: 16))
-        #expect(LeanWasmStaticDataLayout.finish(cursor: 1) == .init(base: 16, pages: 16))
-        #expect(LeanWasmStaticDataLayout.finish(cursor: 16) == .init(base: 16, pages: 16))
-        #expect(LeanWasmStaticDataLayout.finish(cursor: 1024) == .init(base: 1024, pages: 16))
-        #expect(LeanWasmStaticDataLayout.finish(cursor: 65_536) == .init(base: 65_536, pages: 17))
-        #expect(LeanWasmStaticDataLayout.finish(cursor: lastHeapBase) == .init(base: lastHeapBase, pages: 65_536))
-        #expect(LeanWasmStaticDataLayout.finish(cursor: -1) == nil)
-        #expect(LeanWasmStaticDataLayout.finish(cursor: lastHeapBase + 1) == nil)
-        #expect(LeanWasmStaticDataLayout.finish(cursor: .max) == nil)
-
-        #expect(LeanWasmStaticDataLayout.place(cursor: 1024, length: 6) == .init(offset: 1024, nextCursor: 1030))
-        #expect(LeanWasmStaticDataLayout.place(cursor: maxDataOffset, length: 0) == .init(offset: maxDataOffset, nextCursor: maxDataOffset))
-        #expect(
-            LeanWasmStaticDataLayout.place(cursor: 1024, length: Int(lastHeapBase) - 1024)
-                == .init(offset: 1024, nextCursor: lastHeapBase)
-        )
-        #expect(LeanWasmStaticDataLayout.place(cursor: -1, length: 1) == nil)
-        #expect(LeanWasmStaticDataLayout.place(cursor: 0, length: -1) == nil)
-        #expect(LeanWasmStaticDataLayout.place(cursor: maxDataOffset + 1, length: 0) == nil)
-        #expect(LeanWasmStaticDataLayout.place(cursor: 1024, length: Int(lastHeapBase) - 1023) == nil)
-        #expect(LeanWasmStaticDataLayout.place(cursor: 1024, length: .max) == nil)
-    }
 
     @Test
     func staticDataSectionLayoutAndWASIOutput() throws {

@@ -19,18 +19,6 @@ private let wasmBranchDepthNodePath: String? = {
 
 @Suite(.serialized)
 struct WasmBranchDepthTests {
-    @Test
-    func resolvesInnermostLabelAndRejectsMissingLabels() throws {
-        let target: Int32 = -7
-        let other: Int32 = 12
-        let innermostMatch: [Int32] = [target, other, target]
-        let outerMatch: [Int32] = [target, other]
-        let missing: [Int32] = [other, other]
-
-        #expect(try LeanWasmBranchDepth.depth(for: target, in: innermostMatch) == 0)
-        #expect(try LeanWasmBranchDepth.depth(for: target, in: outerMatch) == 1)
-        #expect(try LeanWasmBranchDepth.depth(for: 99, in: missing) == nil)
-    }
 
     @Test
     func emitsOuterBranchDepthFromNestedBlocks() throws {

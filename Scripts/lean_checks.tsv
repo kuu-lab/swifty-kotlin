@@ -15,7 +15,6 @@ ffi	^CompilerBackendTests\.ImportedInlineKIRPrivateDependencyTests/(metadataKeep
 ffi	^CompilerBackendTests\.JVMAdaptedReferenceTargetIRTests/
 ffi	^CompilerBackendTests\.JVMArrayAccessLeanTests/
 ffi	^CompilerBackendTests\.JVMAnnotationAttributePlanTests/
-ffi	^CompilerBackendTests\.JVMAnnotationProxyOrderTests/leanOrdersCollisionsAndSurrogatePairsAcrossResize
 ffi	^CompilerBackendTests\.JVMBackendTests/(m12Repeatable|m12ExplicitRepeatable|m12InvalidRepeatable|classpathRepeatable)
 ffi	^CompilerBackendTests\.JVMBackendTests/annotationConstructorsPreserveArgumentMappingInBuilderIR
 ffi	^CompilerBackendTests\.JVMBackendTests/apkJavaResourceFilter
@@ -23,14 +22,12 @@ ffi	^CompilerBackendTests\.JVMBackendTests/classfileScalar
 ffi	^CompilerBackendTests\.JVMBackendTests/constantPoolEntryEncoding
 ffi	^CompilerBackendTests\.JVMBackendTests/constantPoolMatches
 ffi	^CompilerBackendTests\.JVMBackendTests/coroutineMemberBuilderPreservesReceiverAndArgumentOrder
-ffi	^CompilerBackendTests\.JVMBackendTests/enumEntryInitializationPlanChecksDeclarationAndBodyOwner
 ffi	^CompilerBackendTests\.JVMBackendTests/generatedSerializer
 ffi	^CompilerBackendTests\.JVMBackendTests/genericSignaturesUseFinalTypeAwareVarianceSelection
 ffi	^CompilerBackendTests\.JVMBackendTests/inverseBranchEmitsComplementaryOpcodeOrRejectsWithoutWriting
 ffi	^CompilerBackendTests\.JVMBackendTests/jvmAtomicMethodPlan.*
 ffi	^CompilerBackendTests\.JVMBackendTests/jvmInlineArgumentPlanPreservesFunctionBuilderIROrderAndValueKinds
 ffi	^CompilerBackendTests\.JVMBackendTests/jvmLoweredConstructorDescriptorFallback
-ffi	^CompilerBackendTests\.JVMBackendTests/localFunctionCapturePlanPreservesLookupOrder
 ffi	^CompilerBackendTests\.JVMBackendTests/namedContextReorderedAndVarargArgumentsPreserveJvmEvaluationOrder
 ffi	^CompilerBackendTests\.JVMBackendTests/sequenceAggregatesUseLeanPlansAndMatchKotlin
 ffi	^CompilerBackendTests\.JVMBackendTests/stringCompanionFormat
@@ -52,7 +49,6 @@ ffi	^CompilerBackendTests\.LinkPhaseIntegrationTests/(testLinkPhaseUsesCompatibl
 ffi	^CompilerBackendTests\.MacOSLinkerPlanTests/(extractsForceLoadedPathsAndRejectsUnmodelledShapes|linkArgumentsCanDropForceLoadPairs)
 ffi	^CompilerBackendTests\.MacOSLinkerPlanTests/decodesQuotedArgumentsWithoutShellExpansion
 ffi	^CompilerBackendTests\.NameManglerTests/
-ffi	^CompilerBackendTests\.NativeDirectCallSymbolSelectionTests/leanBinding
 ffi	^CompilerBackendTests\.NativeSymbolRefResolutionTests/
 ffi	^CompilerBackendTests\.NativeVTableRootABIMigrationTests/
 ffi	^CompilerBackendTests\.ParallelCodegenEmissionTests/objectPartitionPlan

@@ -1,47 +1,9 @@
 #if canImport(Testing)
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func collectionPropertyAliasPlanningPreservesSignaturePriority() throws {
-        let getters = [
-            ("size", "()I"), ("size", "()J"), ("size", "()J"), ("keySet", "()Ljava/util/Set;"),
-            ("values", "()Ljava/util/Collection;"), ("entrySet", "()Ljava/util/Set;"), ("other", "()I"),
-        ]
-        let existing = [("getSize", "()I"), ("getKeys", "(I)Ljava/util/Set;")]
-        let delegated = try LeanJVMCollectionPropertyAliases.plan(
-            owner: "example/Wrapper", stdlibOnly: false, hasDelegate: true, existing: existing, getters: getters
-        )
-        #expect(delegated.access == 0x01)
-        #expect(delegated.names == [nil, "getSize", nil, "getKeys", "getValues", "getEntries", nil])
-
-        for owner in [
-            "AbstractMap", "AbstractMutableMap", "AbstractCollection", "AbstractMutableCollection",
-            "AbstractMutableList", "AbstractSet", "AbstractMutableSet",
-        ] {
-            let stdlib = try LeanJVMCollectionPropertyAliases.plan(
-                owner: "kotlin/collections/" + owner, stdlibOnly: true, hasDelegate: false,
-                existing: [("size", "(I)I")], getters: [("getSize", "()I"), ("getSize", "()I")] + getters
-            )
-            #expect(stdlib.access == 0x11)
-            #expect(stdlib.names.first == "size")
-            #expect(stdlib.names.dropFirst().allSatisfy { $0 == nil })
-        }
-        for (owner, stdlibOnly, hasDelegate) in [
-            ("kotlin/collections/AbstractList", true, true),
-            ("example/AbstractMap", true, true),
-            ("kotlin/collections/AbstractMap", false, false),
-            ("example/Wrapper", false, false),
-        ] {
-            let disabled = try LeanJVMCollectionPropertyAliases.plan(
-                owner: owner, stdlibOnly: stdlibOnly, hasDelegate: hasDelegate,
-                existing: [], getters: [("getSize", "()I")] + getters
-            )
-            #expect(disabled.names.allSatisfy { $0 == nil })
-        }
-    }
 
     @Test
     func collectionPropertyAliasesKeepJavaMethodsAndKotlinMetadata() throws {

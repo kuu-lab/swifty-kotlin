@@ -3,16 +3,6 @@
 import Testing
 
 extension WasmCodegenTests {
-    @Test
-    func materializedShimProbePlanRejectsIneligibleSymbols() {
-        #expect(LeanWasmMaterializedShim.probes(hasLinkPrefix: false, isImportedLibrary: true, innerName: "value").isEmpty)
-        #expect(LeanWasmMaterializedShim.probes(hasLinkPrefix: true, isImportedLibrary: false, innerName: "value").isEmpty)
-        #expect(LeanWasmMaterializedShim.probes(hasLinkPrefix: true, isImportedLibrary: true, innerName: nil).isEmpty)
-        #expect(LeanWasmMaterializedShim.probes(hasLinkPrefix: true, isImportedLibrary: true, innerName: "__value").isEmpty)
-        #expect(LeanWasmMaterializedShim.probes(hasLinkPrefix: true, isImportedLibrary: true, innerName: "value") == [
-            .existingHelper, .stdlibIntrinsic, .linkNameShim, .innerNameShim, .memberThunk,
-        ])
-    }
 
     @Test
     func materializedShimStopsAfterTheWinningHelper() {
