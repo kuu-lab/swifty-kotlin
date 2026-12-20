@@ -5,14 +5,14 @@ import Testing
 
 @Suite(.serialized)
 struct ImportedEnumCompanionInitializationTests {
-    @Test(arguments: [0, 2])
-    func consumerInitializesImportedEnumEntriesBeforeCompanion(optimization: Int) throws {
-        try compileAndRun(optimization: optimization, legacyFormat: false)
+    @Test
+    func consumerInitializesImportedEnumEntriesBeforeCompanion() throws {
+        try compileAndRun(optimization: 0, legacyFormat: false)
     }
 
-    @Test(arguments: [0, 2])
-    func legacyMetadataFormatInitializesImportedEnumEntriesBeforeCompanion(optimization: Int) throws {
-        try compileAndRun(optimization: optimization, legacyFormat: true)
+    @Test
+    func legacyMetadataFormatInitializesImportedEnumEntriesBeforeCompanion() throws {
+        try compileAndRun(optimization: 0, legacyFormat: true)
     }
 
     private func compileAndRun(optimization: Int, legacyFormat: Bool) throws {

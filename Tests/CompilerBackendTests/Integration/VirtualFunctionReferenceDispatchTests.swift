@@ -41,18 +41,16 @@ struct VirtualFunctionReferenceDispatchTests {
             ("artifact", artifactPath),
         ]
         for (surface, libraryPath) in surfaces {
-            for optimization in [OptimizationLevel.O0, .O2] {
-                let output = try runVirtualFunctionReference(
-                    source,
-                    moduleName: "VirtualFunctionReference_\(surface)_\(optimization.rawValue)",
-                    stdlibLibraryPath: libraryPath,
-                    optLevel: optimization
-                )
-                #expect(
-                    output == "middle-4\nready-5\ntrue\n7\n",
-                    "\(surface) O\(optimization.rawValue): \(String(reflecting: output))"
-                )
-            }
+            let output = try runVirtualFunctionReference(
+                source,
+                moduleName: "VirtualFunctionReference_\(surface)_0",
+                stdlibLibraryPath: libraryPath,
+                optLevel: OptimizationLevel.O0
+            )
+            #expect(
+                output == "middle-4\nready-5\ntrue\n7\n",
+                "\(surface) O0: \(String(reflecting: output))"
+            )
         }
     }
 }

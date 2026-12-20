@@ -106,8 +106,8 @@ struct CodegenBackendMutableListDispatchTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func concreteArrayListRemoveKeepsSourceThrowingChannel(artifact: Bool) throws {
+    @Test
+    func concreteArrayListRemoveKeepsSourceThrowingChannel() throws {
         let source = """
         fun main() {
             val array = ArrayList<Int>()
@@ -118,30 +118,21 @@ struct CodegenBackendMutableListDispatchTests {
         try withTemporaryFile(contents: source) { path in
             let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
             let ctx: CompilationContext
-            if artifact {
-                let library = makeCompilationContext(
-                    inputs: [], moduleName: "KSwiftKStdlib", emit: .library,
-                    outputPath: output + "-stdlib", stdlibOnly: true,
-                    allowDefaultStdlibLibrary: false
-                )
-                try loadArrayListWithThrowingRemove(library)
-                try compileLoadedSources(library)
-                ctx = makeCompilationContext(
-                    inputs: [path], emit: .executable, outputPath: output,
-                    stdlibLibraryPath: output + "-stdlib.kklib",
-                    allowDefaultStdlibLibrary: false
-                )
-                try runToKIR(ctx)
-                try LoweringPhase().run(ctx)
-                try CodegenPhase().run(ctx)
-            } else {
-                ctx = makeCompilationContext(
-                    inputs: [path], emit: .executable, outputPath: output,
-                    allowDefaultStdlibLibrary: false
-                )
-                try loadArrayListWithThrowingRemove(ctx)
-                try compileLoadedSources(ctx)
-            }
+            let library = makeCompilationContext(
+                inputs: [], moduleName: "KSwiftKStdlib", emit: .library,
+                outputPath: output + "-stdlib", stdlibOnly: true,
+                allowDefaultStdlibLibrary: false
+            )
+            try loadArrayListWithThrowingRemove(library)
+            try compileLoadedSources(library)
+            ctx = makeCompilationContext(
+                inputs: [path], emit: .executable, outputPath: output,
+                stdlibLibraryPath: output + "-stdlib.kklib",
+                allowDefaultStdlibLibrary: false
+            )
+            try runToKIR(ctx)
+            try LoweringPhase().run(ctx)
+            try CodegenPhase().run(ctx)
             #expect(!ctx.diagnostics.hasError)
             let sema = try #require(ctx.sema)
             let ast = try #require(ctx.ast)

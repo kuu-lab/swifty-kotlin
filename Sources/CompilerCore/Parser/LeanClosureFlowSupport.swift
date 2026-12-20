@@ -226,8 +226,8 @@ enum LeanFlowRewritePlanner {
             return nil
         }
         return Decision(
-            isRewriteCandidate: result.isRewriteCandidate != 0,
-            isTransformEmitCall: result.isTransformEmitCall != 0
+            isRewriteCandidate: result.isRewriteCandidate,
+            isTransformEmitCall: result.isTransformEmitCall
         )
     }
 
