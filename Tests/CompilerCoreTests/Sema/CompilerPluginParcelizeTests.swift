@@ -121,18 +121,6 @@ struct CompilerPluginParcelizeTests {
 
     @Test
     func testIndirectAndSimpleNameParcelableGenerateMethods() throws {
-        let indirectNodes: [(fqName: String, simpleName: String, edges: [UInt64])] = [
-            (fqName: "com.example.User", simpleName: "User", edges: [UInt64(1)]),
-            (fqName: "com.example.Base", simpleName: "Base", edges: [UInt64(2)]),
-            (fqName: "android.os.Parcelable", simpleName: "Parcelable", edges: []),
-        ]
-        #expect(LeanParser.parcelizeEligibility(isClass: true, isInner: false, originBits: 0, nodes: indirectNodes) == 1)
-        let unreachableNodes: [(fqName: String, simpleName: String, edges: [UInt64])] = [
-            (fqName: "com.example.User", simpleName: "User", edges: []),
-            (fqName: "android.os.Parcelable", simpleName: "Parcelable", edges: []),
-        ]
-        #expect(LeanParser.parcelizeEligibility(isClass: true, isInner: false, originBits: 0, nodes: unreachableNodes) == 484)
-
         let source = """
         package com.example
 

@@ -222,10 +222,3 @@ struct InlineThrowReroutingTests {
         #expect(labels.allocateCallerLabel() == 10009)
     }
 }
-
-@Suite("Inline throw routing planner")
-struct InlineThrowRoutePlannerTests {
-    private typealias Kind = LeanInlineThrowRoutePlanner.Kind
-
-}
-
