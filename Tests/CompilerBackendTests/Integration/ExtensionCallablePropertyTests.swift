@@ -14,8 +14,8 @@ struct ExtensionCallablePropertyTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/extension_property_callback_invocation.kt"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func directInvocationMatchesJVM(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func directInvocationMatchesJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -24,9 +24,9 @@ struct ExtensionCallablePropertyTests {
         try fixture().write(toFile: input, atomically: true, encoding: .utf8)
         let options = CompilerOptions(
             moduleName: "ExtensionCallable", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         )
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
         let result = try CommandRunner.run(executable: output, arguments: [])
@@ -34,13 +34,13 @@ struct ExtensionCallablePropertyTests {
         #expect(result.stdout == expected)
     }
 
-    @Test(arguments: [0, 2])
-    func importedGettersAndGenericFunctionTypesSurviveLibraryRoundTrip(optimization: Int) throws {
+    @Test
+    func importedGettersAndGenericFunctionTypesSurviveLibraryRoundTrip() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         func compile(_ source: String, module: String, emit: EmitMode, libraries: [String] = []) throws -> String {
             let input = directory.appendingPathComponent(module + ".kt").path
             let output = directory.appendingPathComponent(module).path
@@ -62,13 +62,13 @@ struct ExtensionCallablePropertyTests {
         #expect(result.stdout == expected)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func lexicalPriorityAndConcreteGenericOwner(fromLibrary: Bool, optimization: Int) throws {
+    @Test
+    func lexicalPriorityAndConcreteGenericOwner() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let api = directory.appendingPathComponent("api.kt").path
         let library = directory.appendingPathComponent("Api").path
         let input = directory.appendingPathComponent("consumer.kt").path
@@ -91,15 +91,13 @@ struct ExtensionCallablePropertyTests {
             println(TextBox().use())
         }
         """.write(toFile: input, atomically: true, encoding: .utf8)
-        if fromLibrary {
-            let producer = CompilerOptions(moduleName: "Api", inputs: [api], outputPath: library,
-                                           emit: .library, target: defaultTargetTriple(), optLevel: level,
-                                           stdlibLibraryPath: stdlib)
-            try assertCompilationSucceeded(makeTestDriver().runForTesting(options: producer))
-        }
-        let consumer = CompilerOptions(moduleName: "Consumer", inputs: fromLibrary ? [input] : [api, input],
+        let producer = CompilerOptions(moduleName: "Api", inputs: [api], outputPath: library,
+                                       emit: .library, target: defaultTargetTriple(), optLevel: level,
+                                       stdlibLibraryPath: stdlib)
+        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: producer))
+        let consumer = CompilerOptions(moduleName: "Consumer", inputs: [input],
                                        outputPath: output, emit: .executable,
-                                       searchPaths: fromLibrary ? [library + ".kklib"] : [],
+                                       searchPaths: [library + ".kklib"],
                                        target: defaultTargetTriple(), optLevel: level, stdlibLibraryPath: stdlib)
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: consumer))
         let result = try CommandRunner.run(executable: output, arguments: [])

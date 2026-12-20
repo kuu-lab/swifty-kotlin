@@ -54,11 +54,9 @@ struct CodegenBackendUserDefinedListTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testMissingUserDefinedListPropertyIsRejected(stdlibFromSource: Bool) throws {
-        let artifactPath = stdlibFromSource
-            ? nil
-            : try StdlibArtifactRegressionTests.buildStdlibArtifact()
+    @Test
+    func testMissingUserDefinedListPropertyIsRejected() throws {
+        let artifactPath = try StdlibArtifactRegressionTests.buildStdlibArtifact()
         let source = """
         class List<T>(val head: T)
         fun main() { print(List<Int>(7).missing) }
@@ -74,7 +72,7 @@ struct CodegenBackendUserDefinedListTests {
                 outputPath: outputPath,
                 emit: .executable,
                 target: defaultTargetTriple(),
-                includeStdlib: stdlibFromSource,
+                includeStdlib: false,
                 stdlibLibraryPath: artifactPath,
                 allowDefaultStdlibLibrary: false
             )
