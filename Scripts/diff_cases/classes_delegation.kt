@@ -13,6 +13,102 @@ private class PrefixedText(
         get() = "$prefix:${delegate.text}"
 }
 
+interface ExtensionPropertyContract {
+    val Int.a: String
+    fun Int.foo(): String
+}
+
+class ExtensionPropertyImplementation : ExtensionPropertyContract {
+    override val Int.a: String get() = "interface property"
+    override fun Int.foo(): String = "interface function"
+    val ordinary: String = "member property"
+}
+
+val Int.packageProperty: String get() = "package extension property"
+
+class LocalExtensionProperty {
+    val Int.local: String get() = "class member extension property"
+    fun read(): String = 1.local
+}
+
+fun caseInterfaceMemberExtensionProperty(): String = with(ExtensionPropertyImplementation()) {
+    if (1.foo() == "interface function"
+        && 1.a == "interface property"
+        && 1.packageProperty == "package extension property"
+        && ordinary == "member property"
+        && LocalExtensionProperty().read() == "class member extension property"
+    ) {
+        "OK"
+    } else {
+        "FAIL"
+    }
+}
+
+open class PBase(protected val off: Int)
+
+class PDerived : PBase(10) {
+    val Int.score: Int
+        get() = this + off
+    fun use() { println(2.score) }
+}
+
+class Scores(private val off: Int) {
+    private var stored: Int = 0
+    val Int.score: Int
+        get() = this + this@Scores.off
+    val Int.relay: Int
+        get() = score
+    var Int.total: Int
+        get() = this + stored + off
+        set(value) { stored = value - this - off }
+    val String.label: String
+        get() = this + off
+    fun use() {
+        println(2.score)
+        3.total = 20
+        println(3.total)
+        3.total += 4
+        println(3.total)
+        println(stored)
+        println("score=".label)
+        val n: Int? = 2
+        println(n?.score)
+        val block = { 3.score }
+        println(block())
+        println(4.relay)
+    }
+}
+
+open class VirtualBase {
+    protected var stored: Int = 0
+    open val Int.score: Int get() = this + 10
+    open var Int.total: Int
+        get() = this + stored
+        set(value) { stored = value - this }
+    fun use() {
+        println(2.score)
+        2.total = 42
+        println(2.total)
+        2.total += 4
+        println(2.total)
+        println(stored)
+    }
+}
+
+class VirtualDerived : VirtualBase() {
+    override val Int.score: Int get() = this + 20
+    override var Int.total: Int
+        get() = this + stored + 20
+        set(value) { stored = value - this - 20 }
+}
+
+fun caseMemberExtensionPropertyReceivers() {
+    PDerived().use()
+    Scores(7).use()
+    Scores(11).use()
+    VirtualDerived().use()
+}
+
 fun caseClassDelegation(): String {
     val source: TextSource = PrefixedText("outer", PlainText("inner"))
     return "${source.text}|${source.render()}"
@@ -393,6 +489,9 @@ fun main() {
     case_codegen_interface_stored_property_dispatch()
     println("[kuu_2090_generic_interface_property_setter]")
     case_codegen_kuu_2090_generic_interface_property_setter()
+    println("[interface_member_extension_property] ${caseInterfaceMemberExtensionProperty()}")
+    println("[member_extension_property_receivers]")
+    caseMemberExtensionPropertyReceivers()
     println("[class_delegation] ${caseClassDelegation()}")
     println("[local_class_capture] ${caseLocalClassCapture()}")
     println("[local_subclass_inherited_capture] ${caseLocalSubclassInheritedCapture()}")
