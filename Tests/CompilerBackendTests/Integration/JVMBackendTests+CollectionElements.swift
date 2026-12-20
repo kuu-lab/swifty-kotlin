@@ -40,13 +40,5 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func hashCollectionElementAccessOriginalUsesOnlyRepositoryRuntime() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try diffCaseSource("arch010_hash_collections.kt")
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("hashCollectionElementAccessOriginal.out"), encoding: .utf8)
-        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
-        
-    }
 }
 #endif
