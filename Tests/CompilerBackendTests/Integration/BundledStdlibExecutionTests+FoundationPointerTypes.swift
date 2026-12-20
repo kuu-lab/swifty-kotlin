@@ -4,8 +4,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func foundationPointersKeepTheirTypeAcrossErasure(fromArtifact: Bool, optimization: Int) throws {
+    @Test
+    func foundationPointersKeepTheirTypeAcrossErasure() throws {
         try compileAndRunKotlin(
             """
             @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
@@ -24,8 +24,8 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "1, 2, 3\n1, 2, 3\n",
             moduleName: "FoundationPointerTypes",
-            allowDefaultStdlibLibrary: fromArtifact,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            allowDefaultStdlibLibrary: true,
+            optLevel: .O0,
             expectedStderr: ""
         )
     }

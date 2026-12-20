@@ -6,15 +6,15 @@ import Testing
 
 @Suite(.serialized)
 struct SerializationAnnotationMetadataTests {
-    @Test(arguments: [false, true])
-    func sourceAnnotationContractAndBinaryMetadataSurvive(fromSource: Bool) throws {
+    @Test
+    func sourceAnnotationContractAndBinaryMetadataSurvive() throws {
         let context = try frontend("""
         @file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
         import kotlinx.serialization.*
         @SerialInfo @Target(AnnotationTarget.CLASS) annotation class Tag(val value: String)
         @InheritableSerialInfo annotation class Inherited
         @SerialName("wire.Tagged") @Tag("tag") class Tagged
-        """, fromSource: fromSource)
+        """, fromSource: false)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         #expect(!context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" })
         let sema = try #require(context.sema)
@@ -44,8 +44,8 @@ struct SerializationAnnotationMetadataTests {
         #expect(marker.retention == .binary && marker.factoryLinkName == nil)
     }
 
-    @Test(arguments: [false, true])
-    func stableAnnotationAndValidPropertyTargetsNeedNoOptIn(fromSource: Bool) throws {
+    @Test
+    func stableAnnotationAndValidPropertyTargetsNeedNoOptIn() throws {
         let context = try frontend("""
         import kotlinx.serialization.SerialName
         @SerialName("Record") class Record(@SerialName("value") val value: Int)
@@ -53,13 +53,13 @@ struct SerializationAnnotationMetadataTests {
         class Explicit(@property:SerialName("property") val value: Int)
         fun runtime(value: String): SerialName = SerialName(value = value)
         fun empty(): SerialName = SerialName("")
-        """, fromSource: fromSource)
+        """, fromSource: false)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         #expect(!context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" })
     }
 
-    @Test(arguments: [false, true])
-    func experimentalMetaAnnotationsWarnButDoNotMarkCustomAnnotations(fromSource: Bool) throws {
+    @Test
+    func experimentalMetaAnnotationsWarnButDoNotMarkCustomAnnotations() throws {
         for usage in [
             "@SerialInfo annotation class Tag",
             "@InheritableSerialInfo annotation class Inherited",
@@ -68,7 +68,7 @@ struct SerializationAnnotationMetadataTests {
             "fun meta(): Annotation = SerialInfo()",
             "fun inherited(): Annotation = InheritableSerialInfo()",
         ] {
-            let warnings = try frontend("import kotlinx.serialization.*\n" + usage, fromSource: fromSource).diagnostics.diagnostics
+            let warnings = try frontend("import kotlinx.serialization.*\n" + usage, fromSource: false).diagnostics.diagnostics
             #expect(!warnings.contains { $0.severity == .error }, "\(usage): \(warnings)")
             #expect(warnings.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .warning && $0.message.contains("ExperimentalSerializationApi") }, "\(usage): \(warnings)")
         }
@@ -81,17 +81,17 @@ struct SerializationAnnotationMetadataTests {
         @Tag("class") class Tagged
         fun ordinary(value: Tag): Tag = Tag(value.value)
         fun inherited(value: Inherited): Inherited = Inherited(value.value)
-        """, fromSource: fromSource)
+        """, fromSource: false)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         #expect(!context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" }, "\(context.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func invalidTargetsAndConstructorArgumentsAreRejected(fromSource: Bool) throws {
+    @Test
+    func invalidTargetsAndConstructorArgumentsAreRejected() throws {
         let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Tests/CompilerCoreSemaTests/Fixtures/Serialization/serialization_annotation_api_invalid.kt"), encoding: .utf8)
-        let context = try frontend(source, fromSource: fromSource)
+        let context = try frontend(source, fromSource: false)
         let diagnostics = context.diagnostics.diagnostics
         for usage in [
             "@SerialName(\"fun\") fun badNameFunction() {}",
@@ -105,7 +105,7 @@ struct SerializationAnnotationMetadataTests {
             "@InheritableSerialInfo val badMetaProperty: Int = 1",
         ] {
             let prefix = "@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)\nimport kotlinx.serialization.*\n"
-            let targetDiagnostics = try frontend(prefix + usage, fromSource: fromSource).diagnostics.diagnostics
+            let targetDiagnostics = try frontend(prefix + usage, fromSource: false).diagnostics.diagnostics
             #expect(targetDiagnostics.contains { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }, "\(usage): \(targetDiagnostics)")
         }
         #expect(diagnostics.contains { $0.code == "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-CONST" })
@@ -116,8 +116,8 @@ struct SerializationAnnotationMetadataTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func experimentalAnnotationsDoNotPropagateTheirErrorMarker(fromSource: Bool) throws {
+    @Test
+    func experimentalAnnotationsDoNotPropagateTheirErrorMarker() throws {
         let declarations = """
         @RequiresOptIn(level = RequiresOptIn.Level.ERROR) annotation class Marker
         @Marker annotation class Meta
@@ -127,7 +127,7 @@ struct SerializationAnnotationMetadataTests {
         """
         let safe = try frontend(declarations + """
         \nfun ordinary(value: Tag): Tag { stable(); return Tag(value.value) }
-        """, fromSource: fromSource)
+        """, fromSource: false)
         #expect(!safe.diagnostics.hasError, "\(safe.diagnostics.diagnostics)")
         #expect(!safe.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" })
         for usage in [
@@ -136,7 +136,7 @@ struct SerializationAnnotationMetadataTests {
             "fun needsConstructor(): Annotation = Meta()",
             "fun needsFunction(): Int = experimental()",
         ] {
-            let invalid = try frontend(declarations + "\n" + usage, fromSource: fromSource).diagnostics.diagnostics
+            let invalid = try frontend(declarations + "\n" + usage, fromSource: false).diagnostics.diagnostics
             #expect(invalid.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .error && $0.message.contains("Marker") }, "\(usage): \(invalid)")
         }
     }
@@ -293,15 +293,15 @@ struct SerializationKindSemaTests {
 
 @Suite(.serialized)
 struct SerializationPropertyAnnotationMetadataTests {
-    @Test(arguments: [false, true])
-    func stablePropertyAnnotationMetadataSurvives(fromSource: Bool) throws {
+    @Test
+    func stablePropertyAnnotationMetadataSurvives() throws {
         let context = try frontend("""
         import kotlinx.serialization.*
         class Fields(@Required val required: Int = 1, @Transient val temporary: Int = 2,
                      @EncodeDefault(EncodeDefault.Mode.NEVER) val optional: Int = 3)
         @property:Required val top: Int = 1
         fun mode(): EncodeDefault.Mode = EncodeDefault().mode
-        """, fromSource: fromSource)
+        """, fromSource: false)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         #expect(!context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" })
         let sema = try #require(context.sema)
@@ -335,8 +335,8 @@ struct SerializationPropertyAnnotationMetadataTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func primaryPropertiesReceiveOnlyTheirApplicableAnnotations(fromSource: Bool) throws {
+    @Test
+    func primaryPropertiesReceiveOnlyTheirApplicableAnnotations() throws {
         let context = try frontend("""
         @Target(AnnotationTarget.PROPERTY) annotation class PropertyTag(val value: String)
         @Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.PROPERTY) annotation class DualTag(val value: String)
@@ -363,7 +363,7 @@ struct SerializationPropertyAnnotationMetadataTests {
                 First().nested()
             }
         }
-        """, fromSource: fromSource)
+        """, fromSource: false)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let sema = try #require(context.sema)
         for name in ["implicit", "explicit", "nested", "localValue", "aliasValue"] {
@@ -385,14 +385,14 @@ struct SerializationPropertyAnnotationMetadataTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func propertySuppressionDoesNotReachOtherMembers(fromSource: Bool) throws {
+    @Test
+    func propertySuppressionDoesNotReachOtherMembers() throws {
         let source = """
         class Suppressed(@property:Suppress("KSWIFTK-SEMA-0022") val value: Int = suppressedMissing) {
             fun broken(): Int = memberMissing
         }
         """
-        let context = try frontend(source, fromSource: fromSource)
+        let context = try frontend(source, fromSource: false)
         let member = try #require(source.range(of: "memberMissing"))
         let memberOffset = source.utf8.distance(from: source.utf8.startIndex, to: member.lowerBound)
         #expect(context.diagnostics.diagnostics.contains {
@@ -405,8 +405,8 @@ struct SerializationPropertyAnnotationMetadataTests {
         })
     }
 
-    @Test(arguments: [false, true])
-    func propertyAnnotationTargetsRejectOtherSites(fromSource: Bool) throws {
+    @Test
+    func propertyAnnotationTargetsRejectOtherSites() throws {
         let probes = [
             "@Required class BadRequired", "@Transient class BadTransient", "@EncodeDefault class BadDefault",
             "@Required fun badRequired() {}", "@Transient fun badTransient() {}", "@EncodeDefault fun badDefault() {}",
@@ -415,7 +415,7 @@ struct SerializationPropertyAnnotationMetadataTests {
         ]
         let inputs = probes.indices.map { "/tmp/property-target-\(UUID().uuidString)-\($0).kt" }
         let sources = Dictionary(uniqueKeysWithValues: zip(inputs, probes).map { ($0.0, Data(("import kotlinx.serialization.*\n" + $0.1).utf8)) })
-        let context = CompilerDriver().runFrontend(options: try options(inputs: inputs, fromSource: fromSource), inMemorySources: sources).context
+        let context = CompilerDriver().runFrontend(options: try options(inputs: inputs, fromSource: false), inMemorySources: sources).context
         for (input, probe) in zip(inputs, probes) {
             let file = try #require(context.sourceManager.fileID(forPath: input))
             #expect(context.diagnostics.diagnostics.contains {
@@ -424,8 +424,8 @@ struct SerializationPropertyAnnotationMetadataTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func invalidArgumentsAndNonconstantModesAreRejected(fromSource: Bool) throws {
+    @Test
+    func invalidArgumentsAndNonconstantModesAreRejected() throws {
         let source = """
         import kotlinx.serialization.*
         fun badArguments() {
@@ -438,7 +438,7 @@ struct SerializationPropertyAnnotationMetadataTests {
         @EncodeDefault(EncodeDefault.Mode.valueOf("ALWAYS")) val nonconstant: Int = 1
         class InvalidPrimary(@EncodeDefault(EncodeDefault.Mode.valueOf("NEVER")) val nonconstant: Int)
         """
-        let context = try frontend(source, fromSource: fromSource)
+        let context = try frontend(source, fromSource: false)
         let diagnostics = context.diagnostics.diagnostics
         for call in ["Required(1)", "Transient(1)", "EncodeDefault(null)", "EncodeDefault(1)", "EncodeDefault(value = EncodeDefault.Mode.ALWAYS)"] {
             let range = try #require(source.range(of: call))

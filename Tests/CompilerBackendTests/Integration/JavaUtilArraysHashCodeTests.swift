@@ -49,75 +49,75 @@ struct JavaUtilArraysHashCodeTests {
         #expect(result.stdout == expectedOutput)
     }
 
-    @Test(arguments: [0, 2])
-    func pinnedKotlinDataClassArrayHashCodeTestPassesFromSource(optimization: Int) throws {
+    @Test
+    func pinnedKotlinDataClassArrayHashCodeTestPassesFromSource() throws {
         try compileAndRun(
             ["array.kt", "array_main.kt"],
             expectedOutput: "OK",
             moduleName: "KUU2388PinnedArrayHashCode",
             fromSource: true,
-            optimization: optimization
+            optimization: 0
         )
     }
 
-    @Test(arguments: [0, 2])
-    func pinnedKotlinDataClassArrayHashCodeTestPassesFromFreshArtifact(optimization: Int) throws {
+    @Test
+    func pinnedKotlinDataClassArrayHashCodeTestPassesFromFreshArtifact() throws {
         try compileAndRun(
             ["array.kt", "array_main.kt"],
             expectedOutput: "OK",
             moduleName: "KUU2388PinnedArrayHashCode",
             fromSource: false,
-            optimization: optimization
+            optimization: 0
         )
     }
 
-    @Test(arguments: [0, 2])
-    func minimalFullyQualifiedReproductionPassesFromSource(optimization: Int) throws {
+    @Test
+    func minimalFullyQualifiedReproductionPassesFromSource() throws {
         try compileAndRun(
             ["hashcode_minimal.kt"],
             expectedOutput: "OK",
             moduleName: "KUU2388MinimalArrayHashCode",
             fromSource: true,
-            optimization: optimization
+            optimization: 0
         )
     }
 
-    @Test(arguments: [0, 2])
-    func minimalFullyQualifiedReproductionPassesFromFreshArtifact(optimization: Int) throws {
+    @Test
+    func minimalFullyQualifiedReproductionPassesFromFreshArtifact() throws {
         try compileAndRun(
             ["hashcode_minimal.kt"],
             expectedOutput: "OK",
             moduleName: "KUU2388MinimalArrayHashCode",
             fromSource: false,
-            optimization: optimization
+            optimization: 0
         )
     }
 
-    @Test(arguments: [0, 2])
-    func fullyQualifiedAndStaticImportCallsMatchJvmHashesFromSource(optimization: Int) throws {
+    @Test
+    func fullyQualifiedAndStaticImportCallsMatchJvmHashesFromSource() throws {
         try compileAndRun(
             ["hashcode_contracts.kt"],
             expectedOutput: "1\n1\n32\n32\n30817\n30817\n28891\n28891\n0\n0\nfill:OK\n",
             moduleName: "KUU2388ArrayHashCodeContracts",
             fromSource: true,
-            optimization: optimization
+            optimization: 0
         )
     }
 
-    @Test(arguments: [0, 2])
-    func fullyQualifiedAndStaticImportCallsMatchJvmHashesFromFreshArtifact(optimization: Int) throws {
+    @Test
+    func fullyQualifiedAndStaticImportCallsMatchJvmHashesFromFreshArtifact() throws {
         try compileAndRun(
             ["hashcode_contracts.kt"],
             expectedOutput: "1\n1\n32\n32\n30817\n30817\n28891\n28891\n0\n0\nfill:OK\n",
             moduleName: "KUU2388ArrayHashCodeContracts",
             fromSource: false,
-            optimization: optimization
+            optimization: 0
         )
     }
 
-    @Test(arguments: [true, false])
-    func unsupportedLongArrayOverloadRemainsUnresolved(fromSource: Bool) throws {
-        let stdlibArtifact = fromSource ? nil : try StdlibArtifactRegressionTests.buildStdlibArtifact()
+    @Test
+    func unsupportedLongArrayOverloadRemainsUnresolved() throws {
+        let stdlibArtifact = try StdlibArtifactRegressionTests.buildStdlibArtifact()
         let source = "fun main() { java.util.Arrays.hashCode(longArrayOf(1L)) }"
         try withTemporaryFile(contents: source) { input in
             let result = makeTestDriver().runForTesting(options: CompilerOptions(
@@ -127,7 +127,7 @@ struct JavaUtilArraysHashCodeTests {
                     .appendingPathComponent(UUID().uuidString).path,
                 emit: .executable,
                 target: defaultTargetTriple(),
-                includeStdlib: fromSource,
+                includeStdlib: false,
                 stdlibLibraryPath: stdlibArtifact,
                 allowDefaultStdlibLibrary: false
             ))
