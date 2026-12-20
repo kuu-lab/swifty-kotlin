@@ -233,9 +233,6 @@ package struct BundledDeclarationIndex: Sendable {
             if Self.isSyntheticJoinToTransformOverload(symbol.id, key: key, symbols: symbols, types: types, interner: interner) {
                 continue
             }
-            if Self.hasSourceBackedFunctionOverlap(symbol, key: key, symbols: symbols, types: types, interner: interner) {
-                continue
-            }
             if Self.isSyntheticOpenEndRangeGenericContainsRetainedOverlap(
                 symbol,
                 key: key,
@@ -575,42 +572,6 @@ package struct BundledDeclarationIndex: Sendable {
             interner.intern("Collection"),
         ]
         return parameterSymbol.fqName == collectionFQName
-    }
-
-    private static func hasSourceBackedFunctionOverlap(
-        _ symbol: SemanticSymbol,
-        key: BundledMemberKey,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> Bool {
-        let progressionFQNames = [
-            "IntProgression", "LongProgression", "CharProgression",
-            "UIntProgression", "ULongProgression",
-        ].map { ["kotlin", "ranges", $0].map { interner.intern($0) } }
-        let migratedNames = Set(["first", "firstOrNull", "last", "lastOrNull"].map { interner.intern($0) })
-        guard symbol.kind == .property,
-              progressionFQNames.contains(key.ownerFQName),
-              migratedNames.contains(key.name)
-        else {
-            return false
-        }
-        return symbols.lookupByShortName(key.name).contains { candidateID in
-            guard let candidate = symbols.symbol(candidateID),
-                  candidate.kind == .function,
-                  symbols.isSourceBackedSymbol(candidate.id),
-                  let candidateKey = memberKey(
-                      for: candidate,
-                      symbolID: candidate.id,
-                      symbols: symbols,
-                      types: types,
-                      interner: interner
-                  )
-            else {
-                return false
-            }
-            return candidateKey == key
-        }
     }
 
     private static func isSyntheticOpenEndRangeGenericContainsRetainedOverlap(
