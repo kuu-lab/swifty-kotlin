@@ -129,14 +129,6 @@ extension CallTypeChecker {
             sema: request.sema,
             interner: request.interner
         ) != nil
-        let isULongProgressionFirstLastCall = MemberRuntimeDispatch.rangeReceiverKind(
-            receiverExpr: request.receiverID,
-            receiverType: receiverType,
-            sema: request.sema,
-            interner: request.interner
-        ) == .ulongProgression
-            && request.args.isEmpty
-            && request.knownNames.progressionFirstLastMemberNames.contains(request.calleeName)
         let isActiveCollectionHOFName: Bool = {
             guard request.knownNames.collectionHOFNames.contains(request.calleeName),
                   request.calleeName != request.knownNames.zip
@@ -288,7 +280,7 @@ extension CallTypeChecker {
                 || (calleeStr == "asSequence" && isIterableReceiver)
                 || ((calleeStr == "runningReduce" || calleeStr == "runningReduceIndexed") && isIterableReceiver))
             && !(isArrayReceiver && calleeStr == "map")
-            && !isULongProgressionFirstLastCall
+            && progressionExtremumSourceLookupType(request, receiverType: receiverType) == nil
             && !(calleeStr == "binarySearch"
                 && isArrayReceiver)
             // KUU-1432: every destination HOF takes exactly two arguments

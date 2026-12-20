@@ -88,7 +88,7 @@ extension CallTypeChecker {
         lookupReceiverType: TypeID,
         memberLookupType: TypeID,
         rangeSourceMemberLookupType: TypeID?,
-        isULongProgressionFirstLastMember: Bool,
+        isSourceBackedProgressionExtremum: Bool,
         isLongRangeLiteralContainsCall: Bool,
         callableReferenceFunctionType: TypeID?,
         locals: LocalBindings,
@@ -388,7 +388,7 @@ extension CallTypeChecker {
             let allowedOwnerSymbols = isSuperCall && !supertypeSymbols.isEmpty ?
                 supertypeSymbols : nil
             let hasScopedExactRangeExtension = rangeSourceMemberLookupType.map { sourceReceiverType in
-                guard isULongProgressionFirstLastMember,
+                guard isSourceBackedProgressionExtremum,
                       let sourceReceiverSymbol = driver.helpers.nominalSymbol(
                     of: request.sema.types.makeNonNullable(sourceReceiverType),
                     types: request.sema.types
