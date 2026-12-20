@@ -1,6 +1,41 @@
 // swiftlint:disable file_length
 
 extension CallLowerer {
+    /// A receiver-only compatibility call for a Sequence/Iterable-shaped
+    /// expression lacking an authoritative source-backed member binding.
+    /// Keep the receiver-only compatibility ABI for recovered bindings.
+    func emitUnresolvedSequenceConstrainOnce(
+        receiverExpr: ExprID,
+        memberName: InternedString,
+        sourceArgumentCount: Int,
+        hasSourceBackedFunctionBinding: Bool,
+        receiver: KIRExprID,
+        result: KIRExprID,
+        sema: SemaModule,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> Bool {
+        guard sourceArgumentCount == 0,
+              memberName == interner.intern("constrainOnce"),
+              !hasSourceBackedFunctionBinding
+        else { return false }
+
+        let receiverType = sema.types.makeNonNullable(sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType)
+        let isIterableFallback = (sema.bindings.isCollectionExpr(receiverExpr)
+            || isIterableOrCollectionInterfaceType(receiverType, sema: sema, interner: interner))
+            && !isConcreteCollectionLikeType(receiverType, sema: sema, interner: interner)
+        guard isSequenceLikeType(receiverType, sema: sema, interner: interner) || isIterableFallback
+        else { return false }
+
+        instructions.append(.call(
+            callee: interner.intern("kk_sequence_constrainOnce"),
+            arguments: [receiver],
+            result: result,
+            canThrow: false
+        ))
+        return true
+    }
+
     func runtimeBackedULongProgressionMemberCallee(
         memberName: InternedString,
         receiverType: TypeID,

@@ -760,6 +760,19 @@ extension CallLowerer {
             ) {
                 return lowered
             }
+            if emitUnresolvedSequenceConstrainOnce(
+                receiverExpr: receiverExpr,
+                memberName: calleeName,
+                sourceArgumentCount: args.count,
+                hasSourceBackedFunctionBinding: isSourceBackedTerminalCall,
+                receiver: loweredReceiverID,
+                result: result,
+                sema: sema,
+                interner: interner,
+                instructions: &instructions
+            ) {
+                return result
+            }
             if let lowered = lowerLegacySequenceIterableZeroArgFallback(
                 receiverExpr: receiverExpr,
                 calleeName: calleeName,
