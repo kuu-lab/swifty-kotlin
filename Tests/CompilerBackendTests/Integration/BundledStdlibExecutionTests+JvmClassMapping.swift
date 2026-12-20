@@ -7,13 +7,14 @@ extension BundledStdlibExecutionTests {
     @Test(arguments: [false, true], [0, 2])
     func jvmClassMappingRejectsWrongResults(fromArtifact: Bool, optimization: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
-        try withTemporaryFile(contents: """
+        let source = """
         import kotlin.reflect.KClass
         fun wrongKotlin(type: java.lang.Class<String>): KClass<Int> = type.kotlin
         fun wrongPrimitive(type: KClass<Int>): java.lang.Class<Int> = type.javaPrimitiveType
         fun wrongReceiver(value: String) = value.kotlin
         fun main() {}
-        """) { path in
+        """
+        try withTemporaryFile(contents: source) { path in
             let options = makeTestOptions(
                 moduleName: "KUU2062InvalidMapping", inputs: [path],
                 outputPath: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path,
@@ -21,8 +22,17 @@ extension BundledStdlibExecutionTests {
             )
             let result = makeTestDriver().runForTesting(options: options)
             #expect(result.exitCode != 0)
-            #expect(result.diagnostics.filter { $0.code == "KSWIFTK-TYPE-0001" }.count >= 2)
-            #expect(result.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
+            func errorLines(code: String) -> [Int] {
+                result.diagnostics.compactMap { diagnostic in
+                    guard diagnostic.severity == .error, diagnostic.code == code,
+                          let offset = diagnostic.primaryRange?.start.offset else { return nil }
+                    return source.utf8.prefix(offset).filter { $0 == 0x0A }.count + 1
+                }.sorted()
+            }
+            // Generic type and nullability mismatches must both be rejected as
+            // return-type errors, separately from the wrong-receiver error.
+            #expect(errorLines(code: "KSWIFTK-SEMA-0469") == [2, 3])
+            #expect(errorLines(code: "KSWIFTK-SEMA-0024") == [4])
         }
     }
 
