@@ -333,10 +333,6 @@ extension CallTypeChecker {
             return sema.types.anyType
         }
 
-        if memberName == knownNames.find {
-            return sema.types.makeNullable(receiverElementType)
-        }
-
         if memberName == knownNames.firstNotNullOf {
             if let expectedType {
                 return sema.types.makeNonNullable(expectedType)

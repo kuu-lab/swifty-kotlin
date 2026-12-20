@@ -1312,7 +1312,6 @@ package struct KnownCompilerNames {
             "runningReduce",
             "runningReduceIndexed",
             "sortedBy",
-            "find",
             "unzip",
             "withIndex",
             "min",
@@ -1490,14 +1489,12 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         boolOneParamMembers = Set([
             "count",
-            "find",
             "indexOfFirst",
             "indexOfLast",
         ].map { interner.intern($0) })
         oneParamMembers = Set([
             "sortedBy",
             "count",
-            "find",
             "sortedByDescending",
             "sortBy",
             "sortByDescending",
@@ -1574,7 +1571,6 @@ package struct KnownCompilerNames {
             "runningReduceIndexed",
             "sortedBy",
             "count",
-            "find",
             "associateBy",
             "associateWith",
             "associate",
