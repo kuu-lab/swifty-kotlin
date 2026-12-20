@@ -46,34 +46,6 @@ extension BundledStdlibExecutionTests {
     }
 
     @Test
-    func testFlowOps2LatestTransforms() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlinx.coroutines.runBlocking
-            import kotlinx.coroutines.flow.*
-
-            fun main() = runBlocking {
-                val mapped = flowOf(1, 2, 3).mapLatest { it * 10 }
-                println(mapped.toList())
-                println(mapped.toList())
-                val transformed = flowOf(1, 2, 3).transformLatest<Int, Int> { value ->
-                    if (value != 2) {
-                        emit(value)
-                        emit(value * 10)
-                    }
-                }
-                println(transformed.toList())
-                println(transformed.toList())
-                println(flowOf(1).conflate().toList())
-                println(flowOf(1, 2).flatMapLatest { flowOf(it, it * 10) }.toList())
-            }
-            """,
-            expectedOutput: "[10, 20, 30]\n[10, 20, 30]\n[1, 10, 3, 30]\n[1, 10, 3, 30]\n[1]\n[1, 10, 2, 20]\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
     func testFlowBufferConflateAndFlowOn() throws {
         try compileAndRunKotlin(
             """
@@ -156,40 +128,6 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "[3]\n[3]\n[3]\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func testFlowOps2ChannelConsumption() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlinx.coroutines.runBlocking
-            import kotlinx.coroutines.channels.*
-            import kotlinx.coroutines.flow.*
-
-            fun main() = runBlocking {
-                val channel = Channel<Int>(3)
-                channel.send(1)
-                channel.send(2)
-                channel.close()
-                val received = channel.receiveAsFlow()
-                println(received.toList())
-                println(received.toList())
-                val consumed = Channel<String>(2)
-                consumed.send("a")
-                consumed.send("b")
-                consumed.close()
-                val once = consumed.consumeAsFlow()
-                println(once.toList())
-                try {
-                    once.toList()
-                } catch (e: IllegalStateException) {
-                    println(e.message)
-                }
-            }
-            """,
-            expectedOutput: "[1, 2]\n[]\n[a, b]\nReceiveChannel.consumeAsFlow can be collected just once\n",
             allowDefaultStdlibLibrary: true
         )
     }

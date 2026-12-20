@@ -294,7 +294,64 @@ private fun caseUnsignedArrayCopyConversions() {
     println(udst.toList())
 }
 
+inline fun <reified T : Any> checkReified(a: Array<*>): Boolean = a.isArrayOf<T>()
+
+fun viaWith(a: Array<*>): Boolean = with(a) { isArrayOf<Int>() }
+
+private fun caseArrayIsArrayOfMatchesComponentAssignability() {
+    val ints = arrayOf(1, 2)
+    val strs = arrayOf("a", "b")
+    val anys: Array<Any> = arrayOf<Any>(1, "x")
+    println(ints.isArrayOf<Int>())
+    println(ints.isArrayOf<String>())
+    println(ints.isArrayOf<Number>())
+    println(ints.isArrayOf<CharSequence>())
+    println(ints.isArrayOf<Any>())
+    println(strs.isArrayOf<String>())
+    println(strs.isArrayOf<CharSequence>())
+    println(anys.isArrayOf<Any>())
+    println(anys.isArrayOf<Int>())
+    println(viaWith(ints))
+    println(viaWith(strs))
+    val maybeInts: Array<Int>? = ints
+    val noInts: Array<Int>? = null
+    println(maybeInts?.isArrayOf<Int>())
+    println(noInts?.isArrayOf<Int>())
+    println(checkReified<Int>(ints))
+    println(checkReified<String>(ints))
+    val star: Array<*> = strs
+    println(star.isArrayOf<CharSequence>())
+    println(star.isArrayOf<Int>())
+}
+
+private fun caseListSumOfWithUnsignedSelectorExecutesThroughBundledKotlin() {
+    val values = listOf(1, 2, 3)
+    println(values.sumOf { it.toUInt() })
+    println(values.sumOf { it.toULong() })
+    println(emptyList<Int>().sumOf { it.toUInt() })
+    println(listOf("a").sumOf { UInt.MAX_VALUE })
+}
+
+private fun caseListSumOnNonIntElementTypesExecutesThroughBundledKotlin() {
+    println(listOf(1u, 2u, 3u).sum())
+    println(listOf(1uL, 2uL, 3uL).sum())
+    println(listOf(1L, 2L, 3L).sum())
+    println(listOf(1.0, 2.0).sum())
+
+    val emptyUInt: List<UInt> = listOf()
+    println(emptyUInt.sum())
+
+    val uintOverflow: List<UInt> = listOf(UInt.MAX_VALUE, 1u)
+    println(uintOverflow.sum())
+}
+
 fun main() {
+    println("[array_is_array_of_matches_component_assignability]")
+    caseArrayIsArrayOfMatchesComponentAssignability()
+    println("[list_sum_of_with_unsigned_selector_executes_through_bundled_kotlin]")
+    caseListSumOfWithUnsignedSelectorExecutesThroughBundledKotlin()
+    println("[list_sum_on_non_int_element_types_executes_through_bundled_kotlin]")
+    caseListSumOnNonIntElementTypesExecutesThroughBundledKotlin()
     println("[unsigned_array_copy_conversions]")
     caseUnsignedArrayCopyConversions()
     println("[println_char_array_prints_contents]")

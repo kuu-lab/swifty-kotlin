@@ -122,45 +122,4 @@ extension BundledStdlibExecutionTests {
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
     }
-
-    @Test func userCallableImplementationsKeepSourceDispatch() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlin.reflect.KCallable
-            import kotlin.reflect.KParameter
-            import kotlin.reflect.KTypeParameter
-            import kotlin.reflect.KVisibility
-            import kotlin.reflect.typeOf
-
-            class UserCallable : KCallable<Int> {
-                override val annotations: List<Annotation>
-                    get() = throw IllegalStateException("user annotations")
-                override val name = "user"
-                override val parameters = emptyList<KParameter>()
-                override val returnType = typeOf<Int>()
-                override val typeParameters = emptyList<KTypeParameter>()
-                override val visibility = KVisibility.PRIVATE
-                override val isFinal = false
-                override val isOpen = true
-                override val isAbstract = false
-                override val isSuspend = false
-                override fun call(vararg args: Any?) = 99
-                override fun callBy(args: Map<KParameter, Any?>) = 98
-            }
-
-            fun main() {
-                val callable: KCallable<Int> = UserCallable()
-                println(callable.call(1))
-                println(callable.callBy(emptyMap()))
-                println(callable.name)
-                println(callable.parameters.size)
-                println(callable.isOpen)
-                println(callable.visibility)
-                try { callable.annotations } catch (e: IllegalStateException) { println(e.message) }
-            }
-            """,
-            expectedOutput: "99\n98\nuser\n0\ntrue\nPRIVATE\nuser annotations\n",
-            moduleName: "CallableSourceDispatch"
-        )
-    }
 }

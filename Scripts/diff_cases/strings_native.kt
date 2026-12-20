@@ -1177,7 +1177,22 @@ private fun caseSortedResultJoinToStringBindsIterableExtension() {
     println(listOf("b", "a").sorted().joinToString(","))
 }
 
+private fun caseStringBuilderCodePointMethodsUseUTF16() {
+    val builder = StringBuilder("A\uD83D\uDE00B")
+    println(builder.length)
+    println(builder.codePointAt(0))
+    println(builder.codePointAt(1))
+    println(builder.codePointAt(2))
+    println(builder.codePointBefore(3))
+    println(builder.codePointBefore(4))
+    println(builder.codePointCount(0, 4))
+    println(builder.codePointCount(1, 3))
+    println(builder.codePointCount(1, 2))
+}
+
 fun main() {
+    println("[string_builder_code_point_methods_use_utf16]")
+    caseStringBuilderCodePointMethodsUseUTF16()
     println("[inherited_and_any_erased_class_to_string_use_overrides]")
     caseInheritedAndAnyErasedClassToStringUseOverrides()
     println("[inherited_object_to_string_across_string_paths]")
