@@ -368,10 +368,6 @@ extension CallTypeChecker {
             )
         }
 
-        if memberName == knownNames.elementAt {
-            return receiverElementType
-        }
-
         if memberName == knownNames.getOrNull
             || memberName == knownNames.elementAtOrNull
             || isSequenceReceiver && (memberName == knownNames.firstOrNull || memberName == knownNames.lastOrNull)

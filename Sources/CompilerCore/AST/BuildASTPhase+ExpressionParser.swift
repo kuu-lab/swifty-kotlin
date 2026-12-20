@@ -343,7 +343,7 @@ extension BuildASTPhase {
             case .keyword(.is): set(7)
             case .keyword(.in): set(8)
             case let .intLiteral(text):
-                if case .intMinOperand(true) = LeanParser.decodeIntegerLiteral(text, as: .intMinOperand) {
+                if case .intMinOperand(true) = requireLeanResult(LeanParser.decodeIntegerLiteral(text, as: .intMinOperand)) {
                     set(9)
                 }
             default:
@@ -444,7 +444,7 @@ extension BuildASTPhase {
         }
 
         private func precedence(of op: BinaryOp) -> Int {
-            LeanParser.binaryPrecedence(of: op, diagnostics: diagnostics) ?? Int.max
+            requireLeanResult(LeanParser.binaryPrecedence(of: op, diagnostics: diagnostics))
         }
 
         private func associativity(of op: BinaryOp) -> Associativity {
