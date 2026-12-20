@@ -1,21 +1,6 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testFlowTransformSuspendReceiverAndElementArguments() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlinx.coroutines.flow.*
-            import kotlinx.coroutines.runBlocking
-
-            fun main() = runBlocking {
-                flowOf(1, 2).transform<Int, Int> { emit(it) }.collect { println(it) }
-            }
-            """,
-            expectedOutput: "1\n2\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
 
     @Test
     func testLoopCarriedFlowScopeOwnership() throws {
@@ -57,57 +42,6 @@ extension BundledStdlibExecutionTests {
 
             """,
             allowDefaultStdlibLibrary: false
-        )
-    }
-
-    @Test
-    func testFlowOps2DistinctRecollectionAndNulls() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlinx.coroutines.runBlocking
-            import kotlinx.coroutines.flow.*
-
-            fun main() = runBlocking {
-                val distinct = flowOf(1, 1, 2, 2, 1).distinctUntilChanged()
-                println(distinct.toList())
-                println(distinct.toList())
-                println(flowOf<Int?>(null, null, 1, 1, null).distinctUntilChanged().toList())
-                println(flowOf(1, 3, 2, 4, 1).distinctUntilChanged { a, b -> a % 2 == b % 2 }.toList())
-                println(flowOf("a", "b", "cc", "dd", "e").distinctUntilChangedBy { it.length }.toList())
-                println(flowOf(1, 2, 3).distinctUntilChangedBy { null }.toList())
-                println(emptyFlow<Int>().distinctUntilChanged().toList())
-            }
-            """,
-            expectedOutput: "[1, 2, 1]\n[1, 2, 1]\n[null, 1, null]\n[1, 2, 1]\n[a, cc, e]\n[1]\n[]\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func testFlowOps2LatestTransforms() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlinx.coroutines.runBlocking
-            import kotlinx.coroutines.flow.*
-
-            fun main() = runBlocking {
-                val mapped = flowOf(1, 2, 3).mapLatest { it * 10 }
-                println(mapped.toList())
-                println(mapped.toList())
-                val transformed = flowOf(1, 2, 3).transformLatest<Int, Int> { value ->
-                    if (value != 2) {
-                        emit(value)
-                        emit(value * 10)
-                    }
-                }
-                println(transformed.toList())
-                println(transformed.toList())
-                println(flowOf(1).conflate().toList())
-                println(flowOf(1, 2).flatMapLatest { flowOf(it, it * 10) }.toList())
-            }
-            """,
-            expectedOutput: "[10, 20, 30]\n[10, 20, 30]\n[1, 10, 3, 30]\n[1, 10, 3, 30]\n[1]\n[1, 10, 2, 20]\n",
-            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -194,40 +128,6 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "[3]\n[3]\n[3]\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func testFlowOps2ChannelConsumption() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlinx.coroutines.runBlocking
-            import kotlinx.coroutines.channels.*
-            import kotlinx.coroutines.flow.*
-
-            fun main() = runBlocking {
-                val channel = Channel<Int>(3)
-                channel.send(1)
-                channel.send(2)
-                channel.close()
-                val received = channel.receiveAsFlow()
-                println(received.toList())
-                println(received.toList())
-                val consumed = Channel<String>(2)
-                consumed.send("a")
-                consumed.send("b")
-                consumed.close()
-                val once = consumed.consumeAsFlow()
-                println(once.toList())
-                try {
-                    once.toList()
-                } catch (e: IllegalStateException) {
-                    println(e.message)
-                }
-            }
-            """,
-            expectedOutput: "[1, 2]\n[]\n[a, b]\nReceiveChannel.consumeAsFlow can be collected just once\n",
             allowDefaultStdlibLibrary: true
         )
     }

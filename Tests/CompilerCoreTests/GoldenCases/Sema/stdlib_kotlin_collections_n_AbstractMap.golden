@@ -22,7 +22,7 @@ expr e@17:5#1 memberCall recv=e@17:5 callee=keys args=[] type=kotlin.collections
 expr e@18:5 name(values) type=kotlin.collections.Map<String, Int?> ref=golden.sema.readMap.$0.values[kind=vparam;origin=fixture]
 expr e@18:5#1 memberCall recv=e@18:5 callee=values args=[] type=kotlin.collections.Collection<Int?> ref=kotlin.collections.Map.values[kind=prop;type=kotlin.collections.Collection<T1>]
 expr e@19:5 name(values) type=kotlin.collections.Map<String, Int?> ref=golden.sema.readMap.$0.values[kind=vparam;origin=fixture]
-expr e@19:5#1 memberCall recv=e@19:5 callee=isEmpty args=[] type=Boolean call=kotlin.collections.Map.isEmpty[kind=fun;recv=kotlin.collections.Map<T0,T1>;params=;ret=Boolean;gen=2;classGen=2]
+expr e@19:5#1 memberCall recv=e@19:5 callee=isEmpty args=[] type=Boolean call=kotlin.collections.Map.isEmpty[kind=fun;recv=kotlin.collections.Map<T0,T1>;params=;ret=Boolean;gen=2;classGen=2] targs=[String,Int?]
 expr e@20:5 name(values) type=kotlin.collections.Map<String, Int?> ref=golden.sema.readMap.$0.values[kind=vparam;origin=fixture]
 expr e@20:5#1 memberCall recv=e@20:5 callee=hashCode args=[] type=Int call=kotlin.Any.hashCode[kind=fun;recv=kotlin.Any;params=;ret=Int]
 expr e@21:12 name(values) type=kotlin.collections.Map<String, Int?> ref=golden.sema.readMap.$0.values[kind=vparam;origin=fixture]

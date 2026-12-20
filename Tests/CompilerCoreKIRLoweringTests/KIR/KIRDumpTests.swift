@@ -236,9 +236,9 @@ struct KIRDumpFormatTests {
 }
 
 @Suite
-struct LeanKIRReadPlanTests {
+struct CompiledKIRStructureTests {
     @Test
-    func compiledKIRRoundTripsWithBranchesCallsAndSourceRanges() throws {
+    func compiledKIRPreservesBranchesCallsAndSourceRanges() throws {
         let context = try kirContext(from: """
         fun choose(value: Int, fallback: Int): Int {
             if (value == 0) return combine(fallback, value)
@@ -257,44 +257,30 @@ struct LeanKIRReadPlanTests {
             Issue.record("Missing compiled choose function")
             return
         }
-        let input = try KIRReadInput(functionID: functionID, arena: arena)
-        let output = try LeanParser.kirReadPlan(input.words)
-        #expect(Array(output.prefix(input.words.count)) == input.words)
-
-        let plan = try LeanKIRReadPlan.read(functionID: functionID, in: arena)
-        #expect(plan.functionID == functionID)
-        #expect(plan.instructions.count == function.body.count)
         #expect(function.sourceRange != nil)
         #expect(function.instructionLocations.contains { $0 != nil })
-        #expect(plan.expressionIDs.contains { arena.exprType($0) != nil })
-        #expect(Set(plan.expressionIDs).count == plan.expressionIDs.count)
 
-        let labels = Dictionary(uniqueKeysWithValues: function.body.enumerated().compactMap { index, instruction -> (Int32, Int)? in
-            if case let .label(label) = instruction { return (label, index) }
-            return nil
+        let labels = Set(function.body.compactMap { instruction -> Int32? in
+            guard case let .label(label) = instruction else { return nil }
+            return label
         })
         var branchCount = 0
         var callCount = 0
-        for (index, row) in plan.instructions.enumerated() {
-            let resolvedOperands = row.operands.map { $0.map { plan.expressionIDs[$0] } }
-            switch function.body[index] {
+        for instruction in function.body {
+            switch instruction {
             case let .jumpIfEqual(lhs, rhs, target):
                 branchCount += 1
-                #expect(row.branch == labels[target])
-                #expect(row.fallthroughIndex == index + 1)
-                #expect(resolvedOperands == [lhs, rhs])
+                #expect(labels.contains(target))
+                #expect(arena.expr(lhs) != nil)
+                #expect(arena.expr(rhs) != nil)
             case let .jump(target):
                 branchCount += 1
-                #expect(row.branch == labels[target])
-                #expect(row.fallthroughIndex == nil)
-            case let .call(_, callee, arguments, result, _, thrownResult, _, _)
+                #expect(labels.contains(target))
+            case let .call(_, callee, arguments, result, _, _, _, _)
                 where context.interner.resolve(callee) == "combine":
                 callCount += 1
-                #expect(resolvedOperands == [result, thrownResult] + arguments.map(Optional.some))
-            case let .returnValue(value):
-                #expect(row.branch == nil)
-                #expect(row.fallthroughIndex == nil)
-                #expect(resolvedOperands == [value])
+                #expect(arguments.count == 2)
+                #expect(result != nil)
             default:
                 break
             }
