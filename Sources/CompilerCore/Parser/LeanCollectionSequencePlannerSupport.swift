@@ -1,11 +1,7 @@
 import Foundation
 
 enum LeanArrayListConstructorPlanner {
-    enum Action: UInt8, Equatable, Sendable {
-        case empty = 0
-        case collectionCopy = 1
-        case initialCapacity = 2
-    }
+    typealias Action = LeanBindings.ArrayListConstructorPlan.Action
 
     struct Decision: Equatable, Sendable {
         let dropSyntheticReceiver: Bool
@@ -25,17 +21,15 @@ enum LeanArrayListConstructorPlanner {
               let result = LeanParser.arrayListConstructorPlanDecision(
                   argumentCount: argumentCount,
                   signatureParameterCount: signatureParameterCount,
-                  hasResolvedConstructor: hasResolvedConstructor ? 1 : 0,
-                  signatureParameterIsCollection: signatureParameterIsCollection ? 1 : 0,
-                  firstArgumentIsCollection: firstArgumentIsCollection ? 1 : 0,
-                  secondArgumentIsCollection: secondArgumentIsCollection ? 1 : 0
-              ),
-              result.dropSyntheticReceiver <= 1,
-              let action = Action(rawValue: result.action)
+                  hasResolvedConstructor: hasResolvedConstructor,
+                  signatureParameterIsCollection: signatureParameterIsCollection,
+                  firstArgumentIsCollection: firstArgumentIsCollection,
+                  secondArgumentIsCollection: secondArgumentIsCollection
+              )
         else {
             preconditionFailure("LeanArrayListConstructorPlanner did not return a valid decision")
         }
-        return Decision(dropSyntheticReceiver: result.dropSyntheticReceiver == 1, action: action)
+        return Decision(dropSyntheticReceiver: result.dropSyntheticReceiver, action: result.action)
     }
 }
 
@@ -247,15 +241,37 @@ public enum LeanSequencePlusMinusRewritePlanner {
         argument: Argument,
         hasResult: Bool
     ) -> Plan {
+        let leanOp: LeanBindings.SequencePlusMinusOperation = switch operation {
+        case .plus: .plus
+        case .plusElement: .plusElement
+        case .minus: .minus
+        case .minusElement: .minusElement
+        }
+        let leanArg: LeanBindings.SequencePlusMinusArgument = switch argument {
+        case .element: .element
+        case .sequence: .sequence
+        case .list: .list
+        case .array: .array
+        case .set: .set
+        case .map: .map
+        }
         guard let result = LeanParser.sequencePlusMinusRewriteDecision(
-            operation: operation.rawValue,
-            receiverIsTracked: receiverIsTracked ? 1 : 0,
-            argument: argument.rawValue,
-            hasResult: hasResult ? 1 : 0
-        ), let action = Action(rawValue: result.action) else {
+            operation: leanOp,
+            receiverIsTracked: receiverIsTracked,
+            argument: leanArg,
+            hasResult: hasResult
+        ) else {
             preconditionFailure("LeanSequencePlusMinusRewritePlanner did not return a valid result")
         }
-        return Plan(action: action, tracksSequenceResult: result.tracksSequenceResult != 0)
+        let action: Action = switch result.action {
+        case .notApplicable: .notApplicable
+        case .plusCollection: .plusCollection
+        case .plusSingleElement: .plusSingleElement
+        case .plusElement: .plusElement
+        case .minusElement: .minusElement
+        case .preserveSourceCall: .preserveSourceCall
+        }
+        return Plan(action: action, tracksSequenceResult: result.tracksSequenceResult)
     }
 }
 
@@ -356,12 +372,11 @@ public enum LeanFlatStringReturnPlanner {
     }
 
     public static func decide(resultIsAggregate: Bool, bridgeable: Bool) -> Decision {
-        if let raw = LeanParser.flatStringReturnMode(resultIsAggregate: resultIsAggregate ? 1 : 0, bridgeable: bridgeable ? 1 : 0) {
-            switch raw {
-            case 0: return .aggregate
-            case 1: return .bridged
-            case 2: return .failure
-            default: break
+        if let mode = LeanParser.flatStringReturnMode(resultIsAggregate: resultIsAggregate, bridgeable: bridgeable) {
+            return switch mode {
+            case .aggregate: .aggregate
+            case .bridged: .bridged
+            case .failure: .failure
             }
         }
         preconditionFailure("LeanFlatStringReturnPlanner did not return a valid result")

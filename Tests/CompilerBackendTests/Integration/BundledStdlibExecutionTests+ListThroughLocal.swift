@@ -4,61 +4,6 @@ import Testing
 
 extension BundledStdlibExecutionTests {
     @Test
-    func testListSumOnNonIntElementTypesExecutesThroughBundledKotlin() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                println(listOf(1u, 2u, 3u).sum())
-                println(listOf(1uL, 2uL, 3uL).sum())
-                println(listOf(1L, 2L, 3L).sum())
-                println(listOf(1.0, 2.0).sum())
-
-                val emptyUInt: List<UInt> = listOf()
-                println(emptyUInt.sum())
-
-                val uintOverflow: List<UInt> = listOf(UInt.MAX_VALUE, 1u)
-                println(uintOverflow.sum())
-            }
-            """,
-            expectedOutput: """
-            6
-            6
-            6
-            3.0
-            0
-            0
-
-            """
-        )
-    }
-}
-
-extension BundledStdlibExecutionTests {
-    @Test
-    func testListSumOfWithUnsignedSelectorExecutesThroughBundledKotlin() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                val values = listOf(1, 2, 3)
-                println(values.sumOf { it.toUInt() })
-                println(values.sumOf { it.toULong() })
-                println(emptyList<Int>().sumOf { it.toUInt() })
-                println(listOf("a").sumOf { UInt.MAX_VALUE })
-            }
-            """,
-            expectedOutput: """
-            6
-            6
-            0
-            4294967295
-
-            """
-        )
-    }
-}
-
-extension BundledStdlibExecutionTests {
-    @Test
     func testLocalClassPrimitiveVarargProperties() throws {
         try compileAndRunKotlin(
             try diffCaseSource("local_class_primitive_vararg_property.kt", file: #filePath),

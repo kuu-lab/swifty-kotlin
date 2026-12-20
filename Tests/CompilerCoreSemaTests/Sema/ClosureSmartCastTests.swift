@@ -192,13 +192,6 @@ struct ClosureMutationSmartCastTests {
     }
 }
 
-private extension LeanClosureWritesPreservePlanner {
-    static func writePreserves(_ write: WriteEvidenceInput) -> Bool {
-        guard write.deferred else { return true }
-        return write.hasValue && write.capturesEmpty && write.typeOk && write.subtypeOk
-    }
-}
-
 @Suite
 struct UninitializedLocalValSmartCastTests {
     private func makeContext(_ source: String) throws -> CompilationContext {

@@ -24,15 +24,15 @@ enum LeanSuperReferencePlanner {
         }
         let result = requireLeanResult(LeanParser.runScan(SuperReferenceInput(
             candidates: candidates,
-            qualifier: word(qualifier?.rawValue),
+            qualifier: optionalWord(qualifier?.rawValue),
             isLabeled: isLabeled,
-            receiver: word(receiver?.rawValue),
-            receiverName: word(receiverSymbol?.name.rawValue),
-            receiverKind: kindWord(receiverSymbol?.kind),
-            enclosingClass: word(ctx.enclosingClassSymbol?.rawValue),
-            enumEntrySuperOwner: word(ctx.enumEntrySuperContext?.ownerSymbol.rawValue),
-            declarationParentKind: kindWord(declarationParent.flatMap { symbols.symbol($0)?.kind }),
-            declarationGrandparent: word(declarationParent.flatMap { symbols.parentSymbol(for: $0) }?.rawValue)
+            receiver: optionalWord(receiver?.rawValue),
+            receiverName: optionalWord(receiverSymbol?.name.rawValue),
+            receiverKind: symbolKind(receiverSymbol?.kind),
+            enclosingClass: optionalWord(ctx.enclosingClassSymbol?.rawValue),
+            enumEntrySuperOwner: optionalWord(ctx.enumEntrySuperContext?.ownerSymbol.rawValue),
+            declarationParentKind: symbolKind(declarationParent.flatMap { symbols.symbol($0)?.kind }),
+            declarationGrandparent: optionalWord(declarationParent.flatMap { symbols.parentSymbol(for: $0) }?.rawValue)
         )))
         switch result.tag {
         case 0: return .noSuperclass
@@ -47,8 +47,22 @@ enum LeanSuperReferencePlanner {
         }
     }
 
+    private static func optionalWord(_ rawValue: Int32?) -> UInt64? {
+        rawValue.map { UInt64(UInt32(bitPattern: $0)) }
+    }
+
     private static func word(_ rawValue: Int32?) -> UInt64 {
         rawValue.map { UInt64(UInt32(bitPattern: $0)) } ?? UInt64.max
+    }
+
+    private static func symbolKind(_ kind: SymbolKind?) -> LeanBindings.SuperReference.SymbolKind {
+        switch kind {
+        case .class: .classType
+        case .interface: .interface
+        case .enumClass: .enumClass
+        case .field: .field
+        default: .other
+        }
     }
 
     private static func kindWord(_ kind: SymbolKind?) -> UInt64 {

@@ -554,10 +554,14 @@ enum LeanParser {
         return decision == 1
     }
 
-    static func accessorVisibilityViolations(_ property: UInt8, _ getter: UInt8, _ setter: UInt8) -> UInt8 {
+    static func accessorVisibilityViolations(
+        _ property: LeanBindings.DeclarationVisibility.Visibility?,
+        _ getter: LeanBindings.DeclarationVisibility.Visibility?,
+        _ setter: LeanBindings.DeclarationVisibility.Visibility?
+    ) -> AccessorVisibilityResult {
         guard let output = accessorVisibilityScalarBinding?.call(
             AccessorVisibilityInput(property: property, getter: getter, setter: setter)
-        )?.violations, output <= 3 else {
+        ) else {
             preconditionFailure("Lean accessor visibility is unavailable")
         }
         return output
@@ -1053,15 +1057,15 @@ enum LeanParser {
         bindings?.scalars.kClassMemberCall.call(input)
     }
 
-    static func annotationUseSiteTargetCode(_ target: String) -> UInt8 {
+    static func annotationUseSiteTargetCode(_ target: String) -> LeanBindings.AnnotationUseSiteTarget.Target {
         switch target.lowercased() {
-        case "property": AnnotationUseSiteTargetCode.property.transportOrdinal
-        case "field": AnnotationUseSiteTargetCode.field.transportOrdinal
-        case "delegate": AnnotationUseSiteTargetCode.delegate.transportOrdinal
-        case "get": AnnotationUseSiteTargetCode.getter.transportOrdinal
-        case "set": AnnotationUseSiteTargetCode.setter.transportOrdinal
-        case "receiver": AnnotationUseSiteTargetCode.receiver.transportOrdinal
-        default: AnnotationUseSiteTargetCode.unsupported.transportOrdinal
+        case "property": .property
+        case "field": .field
+        case "delegate": .delegate
+        case "get": .get
+        case "set": .set
+        case "receiver": .receiver
+        default: .unsupported
         }
     }
 
@@ -1071,26 +1075,43 @@ enum LeanParser {
         diagnostics: DiagnosticEngine,
         at range: SourceRange?
     ) -> ExplicitAnnotationUsageSite? {
-        guard let siteCode = annotationUseSiteTargetScalarBinding?.call(
-            AnnotationUseSiteTargetInput(category: category.transportOrdinal, target: annotationUseSiteTargetCode(target))
-        )?.site else {
+        let leanCategory: LeanBindings.AnnotationUseSiteTarget.Category = switch category {
+        case .classLike: .classLike
+        case .function: .function
+        case .property: .property
+        case .typeAlias: .typeAlias
+        case .enumEntry: .enumEntry
+        }
+        guard let result = annotationUseSiteTargetScalarBinding?.call(
+            AnnotationUseSiteTargetInput(category: leanCategory, target: annotationUseSiteTargetCode(target))
+        ) else {
             reportUnavailable(diagnostics, at: range)
             return nil
         }
-        if siteCode == 0 { return nil }
-        guard let site = ExplicitAnnotationUsageSite(rawValue: siteCode) else {
-            reportUnavailable(diagnostics, at: range)
-            return nil
+        guard let site = result.site else { return nil }
+        return switch site {
+        case .property: .property
+        case .field: .field
+        case .delegate: .delegate
+        case .getter: .getter
+        case .setter: .setter
+        case .extensionReceiver: .extensionReceiver
         }
-        return site
     }
 
     static func verificationTypeTag(isHandlerSlot: Bool, uninitialized: Int?, isThis: Bool, kind: Int) -> (tag: Int, offset: Int)? {
+        let stackKind: LeanBindings.StackTypeKind = switch kind {
+        case 0: .intLike
+        case 1: .floatLike
+        case 2: .doubleLike
+        case 3: .longLike
+        default: .referenceLike
+        }
         guard let result = runWordBatch([VerificationTypeTagInput(
-            isHandlerSlot: isHandlerSlot ? 1 : 0,
-            uninitializedCell: uninitialized.map { UInt64(max($0, 0)) } ?? UInt64.max,
-            isThis: isThis ? 1 : 0,
-            kindCell: UInt64(kind)
+            isHandlerSlot: isHandlerSlot,
+            uninitializedCell: uninitialized.map { UInt64(max($0, 0)) },
+            isThis: isThis,
+            kind: stackKind
         )])?.first else { return nil }
         return (tag: Int(result.tag), offset: Int(result.aux))
     }
@@ -1408,10 +1429,10 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     }
 
 
-    static var integerNarrowingPlan: ((UInt8, UInt8) -> UInt16)? {
+    static var integerNarrowingPlan: ((LeanBindings.IntegerNarrowing.Operation, LeanBindings.IntegerNarrowing.ResultKind) -> IntegerNarrowingResult)? {
         guard let binding = integerNarrowingScalarBinding else { return nil }
         return { operation, resultKind in
-            binding.call(IntegerNarrowingInput(operation: operation, resultKind: resultKind))?.plan ?? 0
+            requireLeanResult(binding.call(IntegerNarrowingInput(operation: operation, resultKind: resultKind)))
         }
     }
 
@@ -1951,18 +1972,14 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     }
 
     static func topLevelRecovery(_ parser: KotlinParser, before: Int) -> StatementRecovery? {
-        if let result = lookahead(
+        let result = requireLeanResult(lookahead(
             parser, offset: 0, operation: .topLevelRecovery, argument: UInt(before), reader: readStatementBoundaryToken
-        ) {
-            guard result != 0 else { return nil }
-            let encoded = result - 1
-            let plan = StatementRecovery(skippedCount: encoded >> 1, forceAdvance: encoded & 1 != 0)
-            let count = plan.skippedCount + (plan.forceAdvance ? 1 : 0)
-            if count <= parser.stream.tokens.count - parser.stream.index { return plan }
-            parser.reportUnavailableLeanParser()
-        }
-        guard parser.stream.index == before else { return nil }
-        return StatementRecovery(skippedCount: 0, forceAdvance: !parser.stream.atEOF())
+        ))
+        guard result != 0 else { return nil }
+        let encoded = result - 1
+        let plan = StatementRecovery(skippedCount: encoded >> 1, forceAdvance: encoded & 1 != 0)
+        let count = plan.skippedCount + (plan.forceAdvance ? 1 : 0)
+        return requireLeanResult(count <= parser.stream.tokens.count - parser.stream.index ? plan : nil)
     }
 
     static func qualifiedPathCount(_ parser: KotlinParser, allowImportWildcard: Bool, stopAtAs: Bool) -> Int {

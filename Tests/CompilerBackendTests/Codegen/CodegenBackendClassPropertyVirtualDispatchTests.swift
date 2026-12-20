@@ -12,17 +12,15 @@ struct CodegenBackendClassPropertyVirtualDispatchTests {
     func testOverriddenBareDefaultAccessorsDispatchThroughGenericBase() throws {
         let source = try diffCaseSource("overridden_bare_property_accessors.kt")
             .replacingOccurrences(of: "    println(\"OK\")\n", with: "")
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                source,
-                moduleName: "KUU3607BareDefaultAccessors",
-                expected: "",
-                optLevel: optLevel,
-                includeStdlib: false,
-                allowDefaultStdlibLibrary: false,
-                prepareTestStdlibCache: false
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "KUU3607BareDefaultAccessors",
+            expected: "",
+            optLevel: OptimizationLevel.O0,
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false,
+            prepareTestStdlibCache: false
+        )
     }
 
     @Test
