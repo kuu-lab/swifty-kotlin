@@ -9,7 +9,6 @@ BatchManifest.lean	1
 CallableReferenceToReflection.lean	4
 ConsolePrintPrimitive.lean	3
 ConstructorThisReceivers.lean	2
-DelegateConstraintRefinement.lean	2
 ErasedGenericReturnLambdaClaims.lean	3
 InlineAnalysis.lean	2
 JVMAnnotationsReified.lean	4
