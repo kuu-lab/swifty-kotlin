@@ -7,6 +7,43 @@ import Testing
 @Suite(.serialized)
 struct AtomicIntSourceMigrationTests {
     @Test
+    func testCanonicalLoadUsesMemberWithoutExtensionImport() throws {
+        let ctx = try semaContext(from: """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import kotlin.concurrent.atomics.AtomicInt
+        import kotlin.concurrent.atomics.load as legacyLoad
+
+        fun read(value: AtomicInt): Int = value.load() + value.legacyLoad()
+        """, includeStdlib: true)
+
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let atomicInt = try #require(sema.symbols.lookupAll(
+            fqName: ["kotlin", "concurrent", "atomics", "AtomicInt"].map(ctx.interner.intern)
+        ).first { sema.symbols.symbol($0)?.kind == .class })
+        func chosenCallee(_ name: String) throws -> SymbolID {
+            let call = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+                let expr = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(expr),
+                      ctx.sourceManager.origin(of: range.start.file) == .user,
+                      callee == ctx.interner.intern(name)
+                else { return nil }
+                return expr
+            }.first
+            return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
+        }
+
+        let member = try chosenCallee("load")
+        #expect(sema.symbols.parentSymbol(for: member) == atomicInt)
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        let extensionSymbol = try chosenCallee("legacyLoad")
+        #expect(extensionSymbol != member)
+        #expect(sema.symbols.symbol(extensionSymbol)?.fqName ==
+            ["kotlin", "concurrent", "atomics", "load"].map(ctx.interner.intern))
+    }
+
+    @Test
     func testAtomicIntConstructorIsSourceBackedAtCanonicalPackage() throws {
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
