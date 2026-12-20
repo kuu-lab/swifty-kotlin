@@ -125,7 +125,7 @@ public func kk_platform_memoryModel(_ platformRaw: Int) -> Int {
     return runtimePlatformMemoryModelBoxed
 }
 
-@_cdecl("kk_platform_isDebugBinary")
+@_cdecl("__kk_platform_isDebugBinary")
 public func kk_platform_isDebugBinary(_ platformRaw: Int) -> Int {
     _ = platformRaw
     return runtimePlatformIsDebugBinary ? 1 : 0
