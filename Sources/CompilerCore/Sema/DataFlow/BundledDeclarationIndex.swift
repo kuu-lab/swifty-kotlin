@@ -663,46 +663,13 @@ package struct BundledDeclarationIndex: Sendable {
         interner: StringInterner
     ) -> Bool {
         let ownerFQName = key.ownerFQName.map { interner.resolve($0) }
-        if ownerFQName == ["kotlin", "collections", "Iterable"] {
-            return isRuntimeBackedIterableSyntheticRetainedOverlap(key, interner: interner)
-        }
         if ownerFQName == ["kotlin", "collections", "MutableSet"] {
             return interner.resolve(key.name) == "addAll" && key.arity == 1
-        }
-        if ownerFQName == ["kotlin", "comparisons"] {
-            return isRuntimeBackedComparisonsSyntheticRetainedOverlap(key, interner: interner)
-        }
-        if ownerFQName == ["kotlin", "collections", "Map"] {
-            return interner.resolve(key.name) == "get" && key.arity == 1
         }
         if ownerFQName == ["kotlinx", "cinterop", "CPointer"] {
             return interner.resolve(key.name) == "get" && key.arity == 1
         }
         return false
-    }
-
-    private static func isRuntimeBackedIterableSyntheticRetainedOverlap(
-        _ key: BundledMemberKey,
-        interner: StringInterner
-    ) -> Bool {
-        switch interner.resolve(key.name) {
-        case "reduce", "reduceIndexed":
-            return key.arity == 1
-        default:
-            return false
-        }
-    }
-
-    private static func isRuntimeBackedComparisonsSyntheticRetainedOverlap(
-        _ key: BundledMemberKey,
-        interner: StringInterner
-    ) -> Bool {
-        switch interner.resolve(key.name) {
-        case "compareBy":
-            return key.arity == 1 || key.arity == 2 || key.arity == 3
-        default:
-            return false
-        }
     }
 
     private static func buildKeys(
