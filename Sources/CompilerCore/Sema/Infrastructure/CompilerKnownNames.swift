@@ -1358,7 +1358,6 @@ package struct KnownCompilerNames {
             "filterIsInstance",
             "singleOrNull",
             "joinToString",
-            "elementAt",
             "single",
             "toMutableList",
             "sum",
@@ -1370,7 +1369,6 @@ package struct KnownCompilerNames {
             "subList",
             "slice",
             "getOrNull",
-            "elementAtOrNull",
             "binarySearch",
             "binarySearchBy",
         ].map { interner.intern($0) })
