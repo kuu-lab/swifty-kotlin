@@ -4,15 +4,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFTransformCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeStr {
         case "map", "filterNot", "filterKeys", "filterValues", "mapNotNull", "firstNotNullOf", "firstNotNullOfOrNull", "forEach", "flatMap", "flatMapIndexed",
-             "count", "first", "last", "single", "singleOrNull", "associateBy", "associateWith", "associate",
+             "count", "associateBy", "associateWith", "associate",
              "mapValues", "mapKeys", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "onEach", "distinct", "withIndex", "requireNoNulls", "asSequence", "sum", "average", "reversed", "asReversed":
             if args.isEmpty {
                 switch calleeStr {
                 case "count": resultType = sema.types.intType
-                case "first", "last", "single":
-                    resultType = collectionElementType
-                case "singleOrNull":
-                    resultType = sema.types.makeNullable(collectionElementType)
                 case "withIndex":
                     let indexedValueSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsIndexedValueFQName)
                     let indexedValueType: TypeID = if let indexedValueSymbol {
@@ -117,19 +113,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     resultType = receiverType
                 default: resultType = sema.types.anyType
                 }
-                if ["first", "last", "single", "singleOrNull"].contains(calleeStr) {
-                    let didBindListSource = bindBundledListSourceFunction(
-                        typeArguments: [collectionElementType]
-                    )
-                    if !didBindListSource,
-                       ["first", "last"].contains(calleeStr),
-                       !(calleeStr == "first" && isSetReceiver)
-                    {
-                        _ = bindBundledIterableSourceFunction(
-                            typeArguments: [collectionElementType]
-                        )
-                    }
-                }
                 if calleeStr == "sum", !isSequenceReceiver, !isRangeReceiver {
                     if receiverClassifier.isConcreteListLikeType(receiverType) {
                         let bound = bindBundledListSourceFunction(
@@ -220,7 +203,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             } else {
                 let lambdaReturnType: TypeID = switch calleeStr {
-                case "filter", "filterNot", "filterKeys", "filterValues", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "first", "last", "single", "singleOrNull": sema.types.booleanType
+                case "filter", "filterNot", "filterKeys", "filterValues", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile": sema.types.booleanType
                 case "forEach", "onEach": sema.types.unitType
                 case "count": sema.types.booleanType
                 case "map", "mapKeys", "mapValues", "associateBy", "associateWith",
@@ -469,8 +452,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         }
                     }
                 case "count": resultType = sema.types.intType
-                case "first", "last", "single": resultType = collectionElementType
-                case "singleOrNull": resultType = sema.types.makeNullable(collectionElementType)
                 case "associateBy":
                     if let mapSymbol = lookupStdlibSymbol("Map", symbols: sema.symbols, interner: interner) {
                         let keyType = inferredLambdaReturnType(
@@ -658,16 +639,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 default: resultType = sema.types.anyType
                 }
 
-                if ["count", "first", "last", "single", "singleOrNull"].contains(calleeStr) {
+                if calleeStr == "count" {
                     let didBindListSource = bindBundledListSourceFunction(
                         typeArguments: [collectionElementType]
                     )
-                    let didBindIterableSource = !didBindListSource
-                        && ["first", "last"].contains(calleeStr)
-                        && bindBundledIterableSourceFunction(
-                            typeArguments: [collectionElementType]
-                        )
-                    if didBindListSource || didBindIterableSource {
+                    if didBindListSource {
                         if args.count == 1, let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                             sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                         }

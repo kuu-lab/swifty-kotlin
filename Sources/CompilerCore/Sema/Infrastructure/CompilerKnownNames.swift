@@ -1289,8 +1289,6 @@ package struct KnownCompilerNames {
         collectionMembers = Set([
             "contains",
             "containsAll",
-            "first",
-            "last",
             "indexOf",
             "lastIndexOf",
             "indexOfFirst",
@@ -1355,10 +1353,7 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "filterIsInstance",
-            "singleOrNull",
             "joinToString",
-            "elementAt",
-            "single",
             "toMutableList",
             "sum",
             "average",
@@ -1369,14 +1364,12 @@ package struct KnownCompilerNames {
             "subList",
             "slice",
             "getOrNull",
-            "elementAtOrNull",
             "binarySearch",
             "binarySearchBy",
         ].map { interner.intern($0) })
         collectionSpecificMembers = Set([
             "firstOrNull",
             "lastOrNull",
-            "singleOrNull",
         ].map { interner.intern($0) })
         mutableListOnlyMembers = Set([
             "sort",
@@ -1501,18 +1494,12 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         boolOneParamMembers = Set([
             "count",
-            "first",
-            "last",
-            "single",
             "indexOfFirst",
             "indexOfLast",
         ].map { interner.intern($0) })
         oneParamMembers = Set([
             "sortedBy",
             "count",
-            "first",
-            "last",
-            "single",
             "sortedByDescending",
             "sortBy",
             "sortByDescending",
@@ -1597,10 +1584,6 @@ package struct KnownCompilerNames {
             "runningReduceIndexed",
             "sortedBy",
             "count",
-            "first",
-            "last",
-            "single",
-            "singleOrNull",
             "associateBy",
             "associateWith",
             "associate",
@@ -1758,8 +1741,6 @@ package struct KnownCompilerNames {
             "filterNot",
         ].map { interner.intern($0) })
         iterableSourceHOFNames = Set([
-            "single",
-            "singleOrNull",
             "reduce",
             "reduceIndexed",
             "reduceRight",

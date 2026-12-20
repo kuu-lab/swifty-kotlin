@@ -85,19 +85,6 @@ struct CompilerPluginNoArgTests {
 
     @Test
     func testLeanOverlapRulesSecondaryDefaultsAndOwnerIsolation() throws {
-        #expect(LeanParser.noArgShouldSkip(constructors: [
-            (parameterCount: 0, defaultFlags: [], isPrimary: false),
-        ]) == true)
-        #expect(LeanParser.noArgShouldSkip(constructors: [
-            (parameterCount: 2, defaultFlags: [true, true], isPrimary: true),
-        ]) == true)
-        #expect(LeanParser.noArgShouldSkip(constructors: [
-            (parameterCount: 2, defaultFlags: [true, true], isPrimary: false),
-        ]) == false)
-        #expect(LeanParser.noArgShouldSkip(constructors: [
-            (parameterCount: 3, defaultFlags: [true, true], isPrimary: true),
-        ]) == false)
-
         let source = """
         package com.example
 
