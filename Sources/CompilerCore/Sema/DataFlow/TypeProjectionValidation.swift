@@ -163,7 +163,12 @@ final class TypeProjectionValidator {
         for _ in 0 ..< result.conflicts {
             report("Conflicting projections in typealias expansion.")
         }
-        let tag = requireLeanResult(TypeProjectionTag(rawValue: result.projection))
+        let tag: TypeProjectionTag = switch result.projection {
+        case .invariant: .invariant
+        case .out: .out
+        case .in: .in
+        case .star: .star
+        }
         return tag.applying(to: arguments[Int(result.terminal)].projectionComponents.type)
     }
 

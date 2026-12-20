@@ -105,12 +105,20 @@ enum LeanDeclarationVisibility {
     static func accessorViolations(
         property: Visibility?, getter: Visibility?, setter: Visibility?
     ) -> (getter: Bool, setter: Bool) {
-        let flags = LeanParser.accessorVisibilityViolations(encode(property), encode(getter), encode(setter))
-        return (getter: flags & 1 != 0, setter: flags & 2 != 0)
+        let result = LeanParser.accessorVisibilityViolations(
+            encodeVisibility(property), encodeVisibility(getter), encodeVisibility(setter)
+        )
+        return (getter: result.getterMismatch, setter: result.setterMismatch)
     }
 
-    private static func encode(_ visibility: Visibility?) -> UInt8 {
-        visibility.map { UInt8($0.rawValue + 1) } ?? 0
+    private static func encodeVisibility(_ visibility: Visibility?) -> LeanBindings.DeclarationVisibility.Visibility? {
+        switch visibility {
+        case nil: nil
+        case .public: .publicScope
+        case .private: .privateScope
+        case .internal: .internalScope
+        case .protected: .protectedScope
+        }
     }
 
     private static func decode(_ code: UInt8) -> Visibility {
