@@ -186,7 +186,6 @@ ffi	^CompilerCoreKIRLoweringTests\.RuntimeFactorySignatureTests/
 ffi	^CompilerCoreKIRLoweringTests\.SequencePlusMinusPlannerTests/
 ffi	^CompilerCoreKIRLoweringTests\.SpecialBuiltinBarrierDefaultLeanTests/
 ffi	^CompilerCoreKIRLoweringTests\.StdlibDelegateKindDetectionTests/
-ffi	^CompilerCoreKIRLoweringTests\.StringRuntimeDispatchLeanMigrationTests/
 ffi	^CompilerCoreKIRLoweringTests\.StringTemplateLoweringLeanTests/
 ffi	^CompilerCoreKIRLoweringTests\.SuspendObjectEntryLoweringTests/
 ffi	^CompilerCoreKIRLoweringTests\.SyntheticCompanionInitializationTests/
@@ -269,14 +268,12 @@ ffi	^CompilerCoreSemaTests\.WhenConditionKeyTests/
 ffi	^CompilerCoreSemaTests\.WhenSiblingRetryLeanTests/
 ffi	^CompilerCoreTests\.AndroidManifestMergerTests/
 ffi	^CompilerCoreSemaTests\.WordBatchTransportTests/
-ffi	^CompilerCoreTests\.(DeflateHuffmanDecodeLeanParityTests|DeflateHuffmanTests)/
+ffi	^CompilerCoreTests\.DeflateHuffmanTests/
 ffi	^CompilerCoreTests\.KlibLambdaImportTests/
-ffi	^CompilerCoreTests\.(KlibManifestTests|KlibManifestVersionTests|KlibCompatibilityLeanParityTests)/
-ffi	^CompilerCoreTests\.(KlibStringEncodingTests|KlibWobblyTF8LeanParityTests)/
-ffi	^CompilerCoreTests\.(ProtoReaderTests|ProtoFieldsLeanParityTests)/
-ffi	^CompilerCoreTests\.(ZipArchiveTests|InflateDynamicCodeLengthsLeanParityTests)/
-ffi	^CompilerCoreTests\.(ZipArchiveTests|InflateOverlapCopyLeanParityTests)/
-ffi	^CompilerCoreTests\.(ZipArchiveTests|InflateStoredBlockLeanParityTests)/
+ffi	^CompilerCoreTests\.(KlibManifestTests|KlibManifestVersionTests)/
+ffi	^CompilerCoreTests\.KlibStringEncodingTests/
+ffi	^CompilerCoreTests\.ProtoReaderTests/
+ffi	^CompilerCoreTests\.ZipArchiveTests/
 ffi	^CompilerCoreTests\.AndroidManifestMergerTests/
 ffi	^CompilerCoreTests\.AndroidResourceOverlayPlanTests/
 ffi	^CompilerCoreTests\.AndroidSDKLocatorTests/
@@ -296,7 +293,7 @@ ffi	^CompilerCoreTests\.CompilerPluginNoArgTests/testLeanSuperConstructor
 ffi	^CompilerCoreTests\.CompilerPluginParcelizeSerializationBodiesTests/parcelizeSynthesizesCreatorAndFieldWriteReadInKIR
 ffi	^CompilerCoreTests\.CompilerPluginParcelizeTests/testIndirectAndSimpleNameParcelableGenerateMethods
 ffi	^CompilerCoreTests\.ContentAddressedEntryHeaderTests/
-ffi	^CompilerCoreTests\.DeclarationCacheKeyLeanTests/
+ffi	^CompilerCoreTests\.DeclarationCompileCacheTests/(cacheKeyIgnoresBodiesOfReferencesButTracksTheirSignatures|leafDeclarationHasStableCacheKey|dependencyOrderAndExternalMarker|longKeyMaterialCrossesPackedInputCapacity|largeExternalSetHasEnoughOutputSpace|swiftOrderingWithOriginalReferenceSpelling)
 ffi	^CompilerCoreTests\.DeclarationGraphBuilderTests/
 ffi	^CompilerCoreTests\.DeflateBackReferenceLeanParityTests/
 ffi	^CompilerCoreTests\.DeflateBitReaderLeanParityTests/
@@ -342,8 +339,6 @@ ffi	^CompilerCoreTests\.ManagedIncrementalCacheTests/
 ffi	^CompilerCoreTests\.MavenDependencyResolverTests/(pomFallbackInheritsParentPropertiesAndManagedVersions|pomInheritsParentDependenciesAndImportsBOMs)
 ffi	^CompilerCoreTests\.MavenDependencyResolverTests/(runtimeVariantSelectionPrefersAndroidAndKeepsTieOrder|runtimeVariantSelectionDefaultsOmittedAttributesAndRejectsAllIneligible)
 ffi	^CompilerCoreTests\.MavenDependencyResolverTests/managedVersionsUseChildParentAndFirstBOMPrecedence
-ffi	^CompilerCoreTests\.ProtoFixed32LeanParityTests/
-ffi	^CompilerCoreTests\.ProtoFixed64LeanParityTests/
 ffi	^CompilerCoreTests\.SourcePositionsLeanParityTests/
 ffi	^CompilerCoreTests\.StableFNV1a64Tests/
 ffi	^CompilerCoreTests\.StdlibProfileTests/
@@ -351,7 +346,7 @@ ffi	^CompilerCoreTests\.TextReferenceSelectionLeanMigrationTests/
 ffi	^CompilerCoreTests\.ZipArchiveTests/(directoryAndLocalHeaderPreserveFailureKinds|extraFieldShiftsPayloadBounds|centralValuesAuthoritativeOverLocalHeaderFields)
 ffi	^CompilerCoreTests\.ZipArchiveTests/leanCRC
 ffi	^KSwiftKCLITests\.CompileDaemonTests/watch
-ffi	^LSPServerTests\.(JSONRPCFrameLeanMigrationTests|JSONRPCTests)/
+ffi	^LSPServerTests\.JSONRPCTests/
 ffi	^LSPServerTests\.CodeActionFilteringTests/
 ffi	^LSPServerTests\.CodeActionSourceRouteTests/
 ffi	^LSPServerTests\.DocumentSymbolLeanMigrationTests/
