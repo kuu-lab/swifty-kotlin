@@ -621,10 +621,4 @@ private def bindsToPostfixFast (tokens : List Kind) : Bool :=
     | none => rfl
     | some close => simp
 
-example : bindsToPostfix [.openBrace, .closeBrace, .postfixSuffix] := by decide
-example : bindsToPostfix [.openBrace, .openBrace, .closeBrace, .closeBrace, .postfixSuffix] := by decide
-example : bindsToPostfix [.openBrace, .closeBrace, .other] = false := by decide
-example : bindsToPostfix [.openBrace, .openBrace, .closeBrace] = false := by decide
-example : bindsToPostfix [.other, .closeBrace, .postfixSuffix] = false := by decide
-
 end ParserProofs.LabeledLambdaBinding

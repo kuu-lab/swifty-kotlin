@@ -27,9 +27,10 @@ private def readSegments (words : Array UInt64) (payload : ByteArray) :
   if words.size % 2 != 0 then return ← none
   let mut start := 0
   let mut segments := []
-  for i in [:words.size / 2] do
-    let offset := words[2 * i]!.toInt64.toInt
-    let stop := start + words[2 * i + 1]!.toNat
+  for h : i in [:words.size / 2] do
+    have pairIndex : i < words.size / 2 := h.upper
+    let offset := (words[2 * i]'(by omega)).toInt64.toInt
+    let stop := start + (words[2 * i + 1]'(by omega)).toNat
     if stop > payload.size then return ← none
     segments := (offset, payload.extract start stop) :: segments
     start := stop
