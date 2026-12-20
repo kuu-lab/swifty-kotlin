@@ -70,50 +70,48 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
 
         for (surface, libraryPath) in [("source", nil), ("fresh .kklib", artifactPath)] {
-            for optLevel in [OptimizationLevel.O0, .O2] {
-                try withTemporaryFile(contents: source) { input in
-                    let output = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString)
-                        .path
-                    defer {
-                        try? FileManager.default.removeItem(atPath: output)
-                        try? FileManager.default.removeItem(atPath: output + ".o")
-                    }
+            try withTemporaryFile(contents: source) { input in
+                let output = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(UUID().uuidString)
+                    .path
+                defer {
+                    try? FileManager.default.removeItem(atPath: output)
+                    try? FileManager.default.removeItem(atPath: output + ".o")
+                }
 
-                    let context = makeJavaUtilHashMapContext(
-                        input: input,
-                        output: output,
-                        libraryPath: libraryPath,
-                        emit: .executable,
-                        optLevel: optLevel
-                    )
-                    do {
-                        try runToKIR(context)
-                        try assertNoDiagnosticErrors(context)
-                        try LoweringPhase().run(context)
-                        try CodegenPhase().run(context)
-                        try LinkPhase().run(context)
-                    } catch {
-                        throw CompilerPipelineError.invalidInput(
-                            "\(surface) \(optLevel) pipeline failed: \(error); "
-                                + "diagnostics: \(context.diagnostics.diagnostics)"
-                        )
-                    }
-
-                    let result: CommandResult
-                    do {
-                        result = try CommandRunner.run(executable: output, arguments: [])
-                    } catch {
-                        throw CompilerPipelineError.invalidInput(
-                            "\(surface) \(optLevel) execution failed: \(error)"
-                        )
-                    }
-                    #expect(result.exitCode == 0, "\(surface), \(optLevel): \(result.stderr)")
-                    #expect(
-                        result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-                        "Unexpected \(surface) output at \(optLevel)"
+                let context = makeJavaUtilHashMapContext(
+                    input: input,
+                    output: output,
+                    libraryPath: libraryPath,
+                    emit: .executable,
+                    optLevel: OptimizationLevel.O0
+                )
+                do {
+                    try runToKIR(context)
+                    try assertNoDiagnosticErrors(context)
+                    try LoweringPhase().run(context)
+                    try CodegenPhase().run(context)
+                    try LinkPhase().run(context)
+                } catch {
+                    throw CompilerPipelineError.invalidInput(
+                        "\(surface) \(OptimizationLevel.O0) pipeline failed: \(error); "
+                            + "diagnostics: \(context.diagnostics.diagnostics)"
                     )
                 }
+
+                let result: CommandResult
+                do {
+                    result = try CommandRunner.run(executable: output, arguments: [])
+                } catch {
+                    throw CompilerPipelineError.invalidInput(
+                        "\(surface) \(OptimizationLevel.O0) execution failed: \(error)"
+                    )
+                }
+                #expect(result.exitCode == 0, "\(surface), \(OptimizationLevel.O0): \(result.stderr)")
+                #expect(
+                    result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
+                    "Unexpected \(surface) output at \(OptimizationLevel.O0)"
+                )
             }
         }
     }

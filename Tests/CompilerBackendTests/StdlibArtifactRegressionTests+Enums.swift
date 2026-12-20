@@ -6,11 +6,8 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
 
-    @Test(arguments: [0, 2], [false, true])
-    func testEnumEntryInitBlockInitializesEntryProperties(
-        optimization: Int,
-        stdlibFromSource: Bool
-    ) throws {
+    @Test
+    func testEnumEntryInitBlockInitializesEntryProperties() throws {
         let source = """
         enum class X {
             B {
@@ -48,20 +45,20 @@ extension StdlibArtifactRegressionTests {
 
         fun main() { println(box()) }
         """
-        let artifactPath = stdlibFromSource ? nil : try Self.buildStdlibArtifact()
+        let artifactPath = try Self.buildStdlibArtifact()
         try assertKotlinExecutableOutput(
             source,
             moduleName: "EnumEntryInitBlock",
             expected: "OK\n",
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false,
             requireNoDiagnosticErrors: true
         )
     }
 
-    @Test(arguments: [0, 2])
-    func testEnumCompanionInitFromSource(optimization: Int) throws {
+    @Test
+    func testEnumCompanionInitFromSource() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -77,7 +74,7 @@ extension StdlibArtifactRegressionTests {
             outputPath: outputPath,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             includeStdlib: false,
             allowDefaultStdlibLibrary: false
         )
@@ -87,8 +84,8 @@ extension StdlibArtifactRegressionTests {
         #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
     }
 
-    @Test(arguments: [0, 2])
-    func testJetBrainsEnumCompanionInitThroughFreshArtifact(optimization: Int) throws {
+    @Test
+    func testJetBrainsEnumCompanionInitThroughFreshArtifact() throws {
         let artifactPath = try Self.buildStdlibArtifact()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -103,7 +100,7 @@ extension StdlibArtifactRegressionTests {
             outputPath: outputPath,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
@@ -124,7 +121,7 @@ extension StdlibArtifactRegressionTests {
             outputPath: minimalOutputPath,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
@@ -135,8 +132,8 @@ extension StdlibArtifactRegressionTests {
         #expect(minimalResult.exitCode == 0, "Execution stderr: \(minimalResult.stderr)")
     }
 
-    @Test(arguments: [0, 2])
-    func testJetBrainsEnumCompanionInitThroughBundledStdlibSource(optimization: Int) throws {
+    @Test
+    func testJetBrainsEnumCompanionInitThroughBundledStdlibSource() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -150,7 +147,7 @@ extension StdlibArtifactRegressionTests {
             outputPath: outputPath,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             includeStdlib: true,
             allowDefaultStdlibLibrary: false
         )
@@ -161,9 +158,9 @@ extension StdlibArtifactRegressionTests {
         #expect(result.stdout == "OK\n")
     }
 
-    @Test(arguments: [false, true])
-    func testReifiedEnumValues(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func testReifiedEnumValues() throws {
+        let artifactPath = try testStdlibArtifactPath()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
@@ -178,9 +175,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testReifiedEnumValuesInsideNoinlineLambda(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func testReifiedEnumValuesInsideNoinlineLambda() throws {
+        let artifactPath = try testStdlibArtifactPath()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(

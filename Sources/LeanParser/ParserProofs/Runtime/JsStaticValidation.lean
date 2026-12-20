@@ -1,5 +1,4 @@
 import ParserProofs.JsStaticValidation
-import ParserProofs.Runtime.AnnotationRuntime
 
 namespace ParserProofs.Runtime.JsStaticValidation
 
@@ -7,7 +6,7 @@ open ParserProofs.JsStaticValidation
 
 structure Input where
   origin : Option Origin
-  target : Option UInt8
+  target : Option ParserProofs.AnnotationUseSiteTarget.Target
   isMember : Bool
   inCompanion : Bool
   declarationPublic : Bool
@@ -23,8 +22,7 @@ structure Result where
 
 -- @describe scalar
 def run (input : Input) : Result :=
-  let target := input.target.map ParserProofs.Runtime.AnnotationUseSiteTarget.decodeTarget
-  match input.origin.bind (fun origin => resolveSite origin target) with
+  match input.origin.bind (fun origin => resolveSite origin input.target) with
   | none => ⟨none, false, false, false⟩
   | some site =>
     let result := diagnostics site input.isMember input.inCompanion

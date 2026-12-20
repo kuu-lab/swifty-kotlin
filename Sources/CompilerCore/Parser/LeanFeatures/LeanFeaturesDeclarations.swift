@@ -325,32 +325,22 @@ package func buildDeclarationReferenceEdgesWithLean(
     LeanParser.declarationReferenceEdges(declarations: declarations, conventionNames: conventionNames)
 }
 
-enum JsExportDeclarationKind: UInt8 {
-    case other = 0
-    case function = 1
-    case property = 2
-    case classLike = 3
-    case constructor = 4
-}
+typealias JsExportDeclarationKind = LeanBindings.JsExportDeclarationPlan.Kind
 
 enum JsExportDeclarationSite {
     case declaration(isTopLevel: Bool, fileExported: Bool, explicitlyExported: Bool)
     case member(visibility: Visibility)
 }
 
-enum JsExportDeclarationCheck: UInt8 {
-    case none = 0
-    case function = 1
-    case property = 2
-    case members = 3
-    case constructorParameters = 4
+enum JsExportDeclarationCheck: Equatable {
+    case none
+    case function
+    case property
+    case members
+    case constructorParameters
 }
 
-enum JsExportFunctionCheck: UInt8 {
-    case suspendDiagnostic = 1
-    case parameters = 2
-    case returnType = 3
-}
+typealias JsExportFunctionCheck = LeanBindings.JsExportDeclarationPlan.FunctionCheck
 
 extension LeanParser {
     static func jsExportDeclarationCheck(
@@ -361,33 +351,40 @@ extension LeanParser {
         switch site {
         case let .declaration(isTopLevel, fileExported, explicitlyExported):
             input = JsExportDeclarationPlanInput(
-                kind: kind.rawValue,
-                isMember: 0,
-                visibility: 0,
-                isTopLevel: isTopLevel ? 1 : 0,
-                fileExported: fileExported ? 1 : 0,
-                explicitlyExported: explicitlyExported ? 1 : 0
+                kind: kind,
+                isMember: false,
+                visibility: .privateMember,
+                isTopLevel: isTopLevel,
+                fileExported: fileExported,
+                explicitlyExported: explicitlyExported
             )
         case let .member(visibility):
+            let leanVisibility: LeanBindings.OverrideVisibility.Visibility = switch visibility {
+            case .public: .publicMember
+            case .internal: .internalMember
+            case .protected: .protectedMember
+            case .private: .privateMember
+            }
             input = JsExportDeclarationPlanInput(
-                kind: kind.rawValue, isMember: 1, visibility: visibility.transportOrdinal,
-                isTopLevel: 0, fileExported: 0, explicitlyExported: 0
+                kind: kind, isMember: true, visibility: leanVisibility,
+                isTopLevel: false, fileExported: false, explicitlyExported: false
             )
         }
         guard let result = bindings?.scalars.jsExportDeclarationPlan.call(input) else { return nil }
-        return JsExportDeclarationCheck(rawValue: result.check)
+        return switch result.check {
+        case nil: JsExportDeclarationCheck.none
+        case .function: .function
+        case .property: .property
+        case .members: .members
+        case .constructorParameters: .constructorParameters
+        }
     }
 
     static func jsExportFunctionChecks(isSuspend: Bool) -> [JsExportFunctionCheck]? {
         guard let result = bindings?.scalars.jsExportFunctionChecks.call(
-            JsExportFunctionChecksInput(isSuspend: isSuspend ? 1 : 0)
+            JsExportFunctionChecksInput(isSuspend: isSuspend)
         ) else { return nil }
-        var checks: [JsExportFunctionCheck] = []
-        for code in [result.first, result.second, result.third] where code != 0 {
-            guard let check = JsExportFunctionCheck(rawValue: code) else { return nil }
-            checks.append(check)
-        }
-        return checks
+        return [result.first, result.second, result.third].compactMap { $0 }
     }
 }
 
@@ -1019,7 +1016,7 @@ extension LeanParser {
         ReifiedPatchPlanScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func reifiedPatchPlanAction(_ input: ReifiedPatchPlanInput) -> UInt8? {
+    static func reifiedPatchPlanAction(_ input: ReifiedPatchPlanInput) -> LeanBindings.ReifiedPatchPlan.PatchAction? {
         reifiedPatchPlanScalarBinding?.call(input)?.action
     }
 }
@@ -1439,11 +1436,7 @@ extension LeanParser {
 // MARK: - TypeAliasExpansion
 
 extension LeanParser {
-    enum TypeAliasEntryDecision: UInt8 {
-        case substitute = 0
-        case cycle = 1
-        case depthLimit = 2
-    }
+    typealias TypeAliasEntryDecision = LeanBindings.TypeAliasExpansion.EntryDecision
 
     enum TypeAliasRoute: UInt8 {
         case keep = 0
@@ -1463,8 +1456,7 @@ extension LeanParser {
             depth: UInt32(clamping: depth),
             limit: UInt32(limit)
         )
-        let result = requireLeanResult(runScan(row))
-        return requireLeanResult(TypeAliasEntryDecision(rawValue: result.decision))
+        return requireLeanResult(runScan(row)?.decision)
     }
 
     static func typeAliasTarget(
@@ -1485,6 +1477,7 @@ extension LeanParser {
         return (requireLeanResult(TypeAliasRoute(rawValue: result.route)), result.makeNullable)
     }
 }
+
 
 // MARK: - TypeAliasConstructorBinding
 
