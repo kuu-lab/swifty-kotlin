@@ -197,9 +197,6 @@ struct ABIMismatchRuntimeExportParityTests {
             // allowed here pending a decision on pruning the spec.
             // (`mapNotNull`/`filterNot` had no shim or reference at all and
             // were pruned outright.)
-            RuntimeABISpec.mapAllSpec,
-            RuntimeABISpec.mapAnySpec,
-            RuntimeABISpec.mapCountSpec,
             RuntimeABISpec.mapNoneSpec,
             RuntimeABISpec.mapFilterSpec,
             RuntimeABISpec.mapFilterKeysSpec,
