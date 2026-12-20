@@ -1572,6 +1572,47 @@ private fun case_stdlib_kotlin_collections_MutableMap_n() {
     println(map)
 }
 
+private fun case_set_hof_filter() {
+    val s = setOf(1, 2, 3, 4)
+    println(s.filter { it % 2 == 0 })
+}
+
+private fun case_set_hof_filter_empty() {
+    val s = setOf<Int>()
+    println(s.filter { it > 0 })
+}
+
+private fun case_set_hof_filter_not() {
+    val s = setOf(1, 2, 3, 4)
+    println(s.filterNot { it % 2 == 0 })
+}
+
+private fun case_set_hof_map() {
+    val s = setOf(1, 2, 3)
+    println(s.map { it * 2 })
+}
+
+private fun case_set_hof_flat_map() {
+    val s = setOf(1, 2)
+    println(s.flatMap { listOf(it, it * 10) })
+}
+
+private fun case_set_hof_all() {
+    println(setOf(2, 4, 6).all { it % 2 == 0 })
+    println(setOf(1, 2, 3).all { it % 2 == 0 })
+}
+
+private fun case_set_hof_any() {
+    println(setOf(1, 2, 3).any { it > 2 })
+    println(setOf(1, 2, 3).any { it > 10 })
+}
+
+private fun case_set_hof_for_each() {
+    var sum = 0
+    setOf(1, 2, 3).forEach { sum += it }
+    println(sum)
+}
+
 private fun case_stdlib_kotlin_collections_Set_n() {
     val values: Set<Int?> = setOf(1, null, 2, 3)
     val iterable: Iterable<Int?> = listOf(2, null, 9, 9)
@@ -2111,6 +2152,22 @@ fun main() {
     case_stdlib_kotlin_collections_MutableMap_n()
     println("[stdlib_kotlin_collections_Set_n]")
     case_stdlib_kotlin_collections_Set_n()
+    println("[set_hof_filter]")
+    case_set_hof_filter()
+    println("[set_hof_filter_empty]")
+    case_set_hof_filter_empty()
+    println("[set_hof_filter_not]")
+    case_set_hof_filter_not()
+    println("[set_hof_map]")
+    case_set_hof_map()
+    println("[set_hof_flat_map]")
+    case_set_hof_flat_map()
+    println("[set_hof_all]")
+    case_set_hof_all()
+    println("[set_hof_any]")
+    case_set_hof_any()
+    println("[set_hof_for_each]")
+    case_set_hof_for_each()
     println("[stdlib_kotlin_collections_n_ArrayList]")
     case_stdlib_kotlin_collections_n_ArrayList()
     println("[stdlib_kotlin_collections_n_HashMap]")
