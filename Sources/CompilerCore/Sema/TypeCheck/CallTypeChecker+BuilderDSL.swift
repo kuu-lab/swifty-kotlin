@@ -603,8 +603,9 @@ extension CallTypeChecker {
             return
         }
 
-        switch ctx.interner.resolve(simpleName) {
-        case "MutableList":
+        let knownNames = KnownCompilerNames(interner: ctx.interner)
+        switch simpleName {
+        case knownNames.mutableList:
             let elementType = builderDSLListElementType(
                 lambdaExprID: lambdaExprID,
                 expectedType: nil,
@@ -619,7 +620,7 @@ extension CallTypeChecker {
                 typeVarBySymbol: typeVarBySymbol,
                 into: &substitution
             )
-        case "MutableSet":
+        case knownNames.mutableSet:
             let elementType = builderDSLSetElementType(
                 lambdaExprID: lambdaExprID,
                 expectedType: nil,
@@ -634,7 +635,7 @@ extension CallTypeChecker {
                 typeVarBySymbol: typeVarBySymbol,
                 into: &substitution
             )
-        case "MutableMap":
+        case knownNames.mutableMap:
             let (keyType, valueType) = builderDSLMapElementTypes(
                 lambdaExprID: lambdaExprID,
                 expectedType: nil,
