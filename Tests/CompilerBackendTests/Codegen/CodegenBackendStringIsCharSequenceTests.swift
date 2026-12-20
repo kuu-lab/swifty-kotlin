@@ -8,6 +8,38 @@ import Testing
 struct CodegenBackendStringIsCharSequenceTests {
 
     @Test
+    func testLengthPropertyPreservesReceiverDispatch() throws {
+        let source = """
+        class FixedLength : CharSequence {
+            override val length: Int get() = 7
+            override fun get(index: Int): Char = 'x'
+            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+        }
+
+        fun String.length(): Int = 42
+        fun stringLength(value: String): Int = value.length
+        fun sequenceLength(value: CharSequence): Int = value.length
+        fun nullableLength(value: String?): Int? = value?.length
+
+        fun main() {
+            val text = "a😀"
+            println(stringLength(text))
+            println(sequenceLength(text))
+            println(sequenceLength(FixedLength()))
+            println(nullableLength(text))
+            println(nullableLength(null))
+            println(text.length())
+        }
+        """
+
+        try assertKotlinOutput(
+            source,
+            moduleName: "StringLengthReceiverDispatch",
+            expected: "3\n3\n7\n3\nnull\n42\n"
+        )
+    }
+
+    @Test
     func testCodegenRuntimeBuiltStringIsCharSequence() throws {
         let source = """
         fun main() {

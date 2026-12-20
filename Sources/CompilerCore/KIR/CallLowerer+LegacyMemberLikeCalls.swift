@@ -594,19 +594,6 @@ extension CallLowerer {
             return lowered
         }
 
-        if let lowered = lowerLegacyStringLengthCall(
-            receiverExpr: receiverExpr,
-            calleeName: calleeName,
-            args: args,
-            sema: sema,
-            interner: interner,
-            loweredReceiverID: loweredReceiverID,
-            result: result,
-            instructions: &instructions
-        ) {
-            return lowered
-        }
-
         if let lowered = lowerLegacyCharCodeCall(
             receiverExpr: receiverExpr,
             calleeNameStr: calleeNameStr,
