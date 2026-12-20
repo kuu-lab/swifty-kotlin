@@ -75,17 +75,14 @@ namespace ParserProofs.Runtime.JVMMetadataMemberSignature
 
 structure Input where
   flags : UInt32
-  hasReceiver : UInt8
+  hasReceiver : Bool
 
 structure Result where
-  eligibility : UInt8
+  eligibility : ParserProofs.JVMMetadataMemberSignature.Eligibility
 
 -- @describe scalar ParserProofs.Runtime.JVMMetadataMemberSignature.run
 def run (input : Input) : Result :=
-  match ParserProofs.JVMMetadataMemberSignature.eligibility input.flags (input.hasReceiver != 0) with
-  | .hidden => ⟨0⟩
-  | .explicitOnly => ⟨1⟩
-  | .explicitOrInferred => ⟨2⟩
+  ⟨ParserProofs.JVMMetadataMemberSignature.eligibility input.flags input.hasReceiver⟩
 
 end ParserProofs.Runtime.JVMMetadataMemberSignature
 

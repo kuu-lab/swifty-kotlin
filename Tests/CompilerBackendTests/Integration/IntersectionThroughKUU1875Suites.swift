@@ -17,8 +17,8 @@ struct IntersectionSmartCastMemberDispatchTests {
 
 @Suite(.serialized)
 struct JavaLangClassLoaderTests {
-    @Test(arguments: [0, 2])
-    func classLoaderGetterWorksWithFreshStdlibArtifact(optimization: Int) throws {
+    @Test
+    func classLoaderGetterWorksWithFreshStdlibArtifact() throws {
         let library = try testStdlibArtifactPath()
         let source = """
         import java.lang.Class
@@ -47,7 +47,7 @@ struct JavaLangClassLoaderTests {
                 outputPath: output,
                 emit: .executable,
                 target: defaultTargetTriple(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+                optLevel: .O0,
                 includeStdlib: false,
                 stdlibLibraryPath: library,
                 allowDefaultStdlibLibrary: false

@@ -203,7 +203,7 @@ struct ExplicitReceiverFunctionInvocationSyntaxTests {
     }
 
     @Test
-    func charCodeValuesUseThePropertyInvokeBridge() throws {
+    func charCodePropertyValueIsInvokedThroughUserInvokeOperator() throws {
         let ctx = try kirContext(from: """
         operator fun Int.invoke(delta: Int): Int = this + delta
         fun read(): Int = 'a'.code(20)

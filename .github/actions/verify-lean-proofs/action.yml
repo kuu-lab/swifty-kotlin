@@ -1,0 +1,26 @@
+name: Verify Lean proofs
+description: Verify Lean proof and test modules independently of the Swift build.
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup-lean
+    - name: Setup Lean parser cache
+      id: lean-cache
+      uses: ./.github/actions/setup-lean-cache
+      with:
+        save: "false"
+        use-restore-keys: "true"
+    # Prefix matches may contain bindings generated from an older checkout.
+    - name: Refresh generated Lean bindings on cache miss
+      if: steps.lean-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: bash Scripts/build_lean.sh --generate-bindings
+    - name: Generate Swift enum codes
+      if: steps.lean-cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: bash Scripts/build_lean.sh --generate-enum-codes
+    - name: Build Lean proof and test modules
+      shell: bash
+      working-directory: Sources/LeanParser
+      run: lake build ParserProofs ParserProofsTests

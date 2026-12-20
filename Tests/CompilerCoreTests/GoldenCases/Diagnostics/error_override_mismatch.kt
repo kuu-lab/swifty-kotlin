@@ -26,7 +26,7 @@ interface IBase {
 
 class BadImpl : IBase {
     // ERROR: Missing override for interface method
-    fun interfaceMethod(): String = "wrong return type"  // KSWIFTK-SEMA-ABSTRACT on the class line: without `override`, 'interfaceMethod' stays unimplemented
+    fun interfaceMethod(): String = "wrong return type"  // KSWIFTK-SEMA-OVERRIDE on the method: 'interfaceMethod' hides the inherited member without `override`
 }
 
 // Overriding val with var is explicitly allowed in Kotlin (widening is permitted).

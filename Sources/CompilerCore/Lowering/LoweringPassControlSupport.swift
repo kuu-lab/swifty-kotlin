@@ -242,20 +242,10 @@ final class NormalizeBlocksPass: LoweringPass {
     }
 }
 
-enum StdlibDelegateKind: UInt8 {
-    case custom = 0
-    case lazy = 1
-    case observable = 2
-    case vetoable = 3
-    case notNull = 4
+typealias StdlibDelegateKind = LeanBindings.StdlibDelegateFactory.Kind
 
-    private enum Shape: UInt8 {
-        case other = 0
-        case bareName = 1
-        case bareCall = 2
-        case memberCall = 3
-        case callOfMember = 4
-    }
+extension StdlibDelegateKind {
+    private typealias Shape = LeanBindings.StdlibDelegateFactory.Shape
 
     static func detect(
         delegateExpr: ExprID?,
@@ -266,15 +256,14 @@ enum StdlibDelegateKind: UInt8 {
 
         let (shape, name) = factorySyntax(expr, in: ast.arena)
         let input = StdlibDelegateFactoryInput(
-            shape: shape.rawValue,
+            shape: shape,
             name: UInt32(bitPattern: name.rawValue),
             lazyName: UInt32(bitPattern: interner.intern("lazy").rawValue),
             observableName: UInt32(bitPattern: interner.intern("observable").rawValue),
             vetoableName: UInt32(bitPattern: interner.intern("vetoable").rawValue),
             notNullName: UInt32(bitPattern: interner.intern("notNull").rawValue)
         )
-        let result = LeanParser.bindings?.scalars.stdlibDelegateFactory.call(input)
-        return requireLeanResult(result.flatMap { StdlibDelegateKind(rawValue: $0.kind) })
+        return requireLeanResult(LeanParser.bindings?.scalars.stdlibDelegateFactory.call(input)?.kind)
     }
 
     private static func factorySyntax(_ expr: Expr, in arena: ASTArena) -> (Shape, InternedString) {
