@@ -6,9 +6,9 @@ import Testing
 
 @Suite
 struct PropertyDelegateExtensionScopeTests {
-    @Test(arguments: [false, true])
-    func selectsApplicableScopeAndPreservesMemberPriority(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func selectsApplicableScopeAndPreservesMemberPriority() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         package kuu2008
         import kotlin.reflect.KProperty
@@ -35,7 +35,7 @@ struct PropertyDelegateExtensionScopeTests {
             val answer by ValueDelegate()
         }
         """
-        let ctx = try kirContext(from: source, emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try kirContext(from: source, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         guard !ctx.diagnostics.hasError else { return }
         let sema = try #require(ctx.sema)

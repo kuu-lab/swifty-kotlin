@@ -9,7 +9,7 @@ structure Input where
 
 structure Result where
   terminal : UInt64
-  projection : UInt8
+  projection : UseSite
   conflicts : UInt64
 
 -- The low two bits encode the projection, and the high bits hold the next
@@ -25,7 +25,6 @@ def decodeStep (word : UInt64) : SubstitutionStep :=
 -- @describe word
 def run (input : Input) : Result :=
   let result := resolveSubstitution (input.steps.map decodeStep)
-  ⟨result.terminal.toUInt64, (ProjectionComposition.encode (compose .invariant result.projection)).toUInt8,
-    result.conflicts.toUInt64⟩
+  ⟨result.terminal.toUInt64, result.projection, result.conflicts.toUInt64⟩
 
 end ParserProofs.Runtime.ProjectionSubstitution

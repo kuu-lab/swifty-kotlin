@@ -847,14 +847,14 @@ extension DataFlowSemaPhase {
             headerType: UInt32(bitPattern: (headerType ?? .invalid).rawValue),
             nullableAnyType: UInt32(bitPattern: types.nullableAnyType.rawValue),
             anyType: UInt32(bitPattern: types.anyType.rawValue),
-            hasDeclaration: hasDeclaration ? 1 : 0,
-            hasExplicitType: hasExplicitType ? 1 : 0,
-            hasExpressionBody: hasExpressionBody ? 1 : 0
+            hasDeclaration: hasDeclaration,
+            hasExplicitType: hasExplicitType,
+            hasExpressionBody: hasExpressionBody
         )
         guard let decision = LeanParser.bindings?.scalars.expectActualInferenceDeferral.call(input) else {
             preconditionFailure("Lean expect/actual inference deferral is unavailable")
         }
-        return decision.shouldDefer == 1
+        return decision.shouldDefer
     }
 
     private func makeOwnerTypeParameterMapping(

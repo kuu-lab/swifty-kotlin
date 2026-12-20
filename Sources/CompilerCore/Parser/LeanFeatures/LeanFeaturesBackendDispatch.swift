@@ -1713,11 +1713,7 @@ extension LeanParser {
         case concatenate(Int)
     }
 
-    enum StringTemplateConversion: UInt64 {
-        case identity
-        case nullableString
-        case runtime
-    }
+    typealias StringTemplateConversion = LeanBindings.StringTemplateLowering.Conversion
 
     static func stringTemplatePlan(_ parts: [StringTemplatePart]) -> [StringTemplateStep]? {
         let kinds: [UInt8] = parts.map {
@@ -1757,23 +1753,14 @@ extension LeanParser {
             stringBase: valueType.map { types.makeNonNullable($0) == stringType } ?? false,
             nullable: valueType.map { types.nullability(of: $0) != .nonNull } ?? false
         )
-        guard let result = runWordBatch([input])?.first else { return nil }
-        return StringTemplateConversion(rawValue: result.kind)
+        return runWordBatch([input])?.first?.kind
     }
 }
 
+
 // MARK: - InterpreterCallee
 
-enum InterpreterCalleeKind: UInt64 {
-    case unsupported = 0
-    case user = 1
-    case builtin = 2
-    case stdlibInit = 3
-    case print = 4
-    case printString = 5
-    case println = 6
-    case printlnString = 7
-}
+typealias InterpreterCalleeKind = LeanBindings.InterpreterCallee.Callee
 
 extension LeanParser {
     static func interpreterCallee(
@@ -1787,22 +1774,21 @@ extension LeanParser {
         var bytes = linkName.map { $0.asciiValue ?? 0 }
         let linkNameLength = bytes.count
         bytes.append(contentsOf: symbolName.joined(separator: ".").map { $0.asciiValue ?? 0 })
-        let result = runScan(InterpreterCalleeInput(
+        return runScan(InterpreterCalleeInput(
             bytes: bytes,
             linkNameLength: UInt64(linkNameLength),
             namePartCount: UInt64(symbolName.count),
-            hasBody: hasBody ? 1 : 0,
-            hasSignature: signature == nil ? 0 : 1,
-            hasReceiver: signature?.receiverType == nil ? 0 : 1,
+            hasBody: hasBody,
+            hasSignature: signature != nil,
+            hasReceiver: signature?.receiverType != nil,
             contextReceiverCount: UInt64(signature?.contextReceiverTypes.count ?? 0),
             parameterCount: UInt64(signature?.parameterTypes.count ?? 0),
             firstParameterType: UInt64(UInt32(bitPattern: signature?.parameterTypes.first?.rawValue ?? 0)),
             stringType: UInt64(UInt32(bitPattern: stringType.rawValue))
-        ))
-        guard let result else { return nil }
-        return InterpreterCalleeKind(rawValue: result.kind)
+        ))?.kind
     }
 }
+
 
 // MARK: - ConsolePrintPrimitive
 
@@ -1838,20 +1824,20 @@ extension LeanParser {
             preconditionFailure("Lean console print primitive inference is unavailable")
         }
         switch result.primitive {
-        case 0: return nil
-        case 1: return .boolean
-        case 2: return .char
-        case 3: return .int
-        case 4: return .long
-        case 5: return .float
-        case 6: return .double
-        case 7: return .ulong
-        case 8: return .byte
-        case 9: return .short
-        default: preconditionFailure("Lean returned an invalid console print primitive")
+        case nil: return nil
+        case .boolean: return .boolean
+        case .char: return .char
+        case .int: return .int
+        case .long: return .long
+        case .float: return .float
+        case .double: return .double
+        case .ulong: return .ulong
+        case .byte: return .byte
+        case .short: return .short
         }
     }
 }
+
 
 // MARK: - SyntheticSymbolScheme
 
