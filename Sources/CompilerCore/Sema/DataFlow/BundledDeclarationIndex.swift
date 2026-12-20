@@ -624,9 +624,6 @@ package struct BundledDeclarationIndex: Sendable {
         interner: StringInterner
     ) -> Bool {
         let ownerFQName = key.ownerFQName.map { interner.resolve($0) }
-        if ownerFQName == ["kotlin", "collections", "MutableSet"] {
-            return interner.resolve(key.name) == "addAll" && key.arity == 1
-        }
         if ownerFQName == ["kotlin", "comparisons"] {
             return isRuntimeBackedComparisonsSyntheticRetainedOverlap(key, interner: interner)
         }
