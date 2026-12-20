@@ -218,6 +218,39 @@ private fun case_list_contains_all() {
     println(list.containsAll(emptyList()))
 }
 
+private fun case_list_flat_map_plain() {
+    val values = listOf(1, 2, 3)
+    val result = values.flatMap { listOf(it, it * 10) }
+    println(result)
+}
+
+private fun case_list_flat_map_empty_input() {
+    val values = emptyList<Int>()
+    val result = values.flatMap { listOf(it, it * 10) }
+    println(result)
+    println(result.size)
+}
+
+private fun case_list_flat_map_conditional_empty() {
+    val values = listOf(1, 2, 3, 4, 5)
+    val result = values.flatMap { if (it % 2 == 0) listOf(it) else listOf<Int>() }
+    println(result)
+}
+
+private fun case_list_flat_map_indexed() {
+    val values = listOf(10, 20, 30)
+    val result = values.flatMapIndexed { index, value -> listOf(index, value) }
+    println(result)
+}
+
+private fun case_list_flat_map_non_list_transforms() {
+    val values = listOf(1, 2, 3)
+    println(values.flatMap { setOf(it) })
+    println(values.flatMap { sequenceOf(it) })
+    val f: (Int) -> Iterable<Int> = { 1..it }
+    println(values.flatMap(f))
+}
+
 private fun case_list_filter_is_instance() {
     val mixed: List<Any> = listOf(1, "hello", 2, "world", 3)
     val strings = mixed.filterIsInstance<String>()
@@ -2009,6 +2042,16 @@ fun main() {
     case_list_comparator_consumers()
     println("[list_contains_all]")
     case_list_contains_all()
+    println("[list_flat_map_plain]")
+    case_list_flat_map_plain()
+    println("[list_flat_map_empty_input]")
+    case_list_flat_map_empty_input()
+    println("[list_flat_map_conditional_empty]")
+    case_list_flat_map_conditional_empty()
+    println("[list_flat_map_indexed]")
+    case_list_flat_map_indexed()
+    println("[list_flat_map_non_list_transforms]")
+    case_list_flat_map_non_list_transforms()
     println("[list_filter_is_instance]")
     case_list_filter_is_instance()
     println("[list_fold_right]")
