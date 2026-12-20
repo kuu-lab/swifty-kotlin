@@ -521,11 +521,20 @@ extension JVMFunctionBuilder {
         guard symbol.name == program.knownNames.format else { return nil }
         let parentFQName = program.sema.symbols.parentSymbol(for: symbolID)
             .flatMap { program.sema.symbols.symbol($0) }?.fqName ?? []
-        let spreadFlags = args.dropFirst().map(\.isSpread)
+        let parameters = program.sema.symbols.functionSignature(for: symbolID)?.parameterTypes ?? []
+        let usesLocale = if parameters.count == 3 {
+            (try? program.type(parameters[0]))?.referenceName == "java/util/Locale"
+        } else {
+            false
+        }
+        let formatIndex = usesLocale ? 1 : 0
+        // The shared plan covers the format string and its varargs. The JVM's
+        // locale overload has one additional leading operand, evaluated first.
+        let spreadFlags = args.dropFirst(formatIndex + 1).map(\.isSpread)
         guard let decision = LeanJVMStringFormatPlan.decision(
             symbolName: symbol.name,
             parentFQName: parentFQName,
-            argumentCount: args.count,
+            argumentCount: max(0, args.count - formatIndex),
             hasReceiver: receiver != nil,
             spreadFlags: spreadFlags,
             knownNames: program.knownNames
@@ -536,6 +545,7 @@ extension JVMFunctionBuilder {
 
         // Execute only the ordered plan authorized by Lean. In particular,
         // each spread array is copied before any later argument expression runs.
+        var localeValue: JVMValue?
         var formatValue: JVMValue?
         var varargInputs: [(JVMValue, Bool)] = []
         var pendingSpreads: [Int: JVMValue] = [:]
@@ -544,7 +554,7 @@ extension JVMFunctionBuilder {
         var didCall = false
 
         func varargArgument(_ index: Int) throws -> CallArgument {
-            let argumentIndex = index + 1
+            let argumentIndex = formatIndex + 1 + index
             guard args.indices.contains(argumentIndex) else {
                 throw fail("Invalid Lean JVM String format argument index.", id)
             }
@@ -557,8 +567,13 @@ extension JVMFunctionBuilder {
                 guard let receiver else { throw fail("Lean JVM String format plan has no receiver.", id) }
                 _ = try expression(receiver, discarded: true)
             case .evaluateFormat:
-                guard let first = args.first else { throw fail("Lean JVM String format plan has no format argument.", id) }
-                formatValue = try convert(requireValue(first.expr), to: .string)
+                guard args.indices.contains(formatIndex) else {
+                    throw fail("Lean JVM String format plan has no format argument.", id)
+                }
+                if usesLocale {
+                    localeValue = try requireValue(args[0].expr)
+                }
+                formatValue = try convert(requireValue(args[formatIndex].expr), to: .string)
             case let .evaluateValue(index):
                 let argument = try varargArgument(index)
                 let value = try requireValue(argument.expr)
@@ -579,12 +594,19 @@ extension JVMFunctionBuilder {
                 guard let formatValue, let objectArray else {
                     throw fail("Lean JVM String format call is missing its inputs.", id)
                 }
+                var jdkParameters: [JVMValueType] = [.string, .reference("[Ljava/lang/Object;", nullable: false)]
+                var jdkArguments = [formatValue, objectArray]
+                if usesLocale {
+                    guard let localeValue else { throw fail("JVM String format locale is missing.", id) }
+                    jdkParameters.insert(.reference("java/util/Locale", nullable: true), at: 0)
+                    jdkArguments.insert(localeValue, at: 0)
+                }
                 result = try jdkCall(
                     "java/lang/String",
                     "format",
-                    [.string, .reference("[Ljava/lang/Object;", nullable: false)],
+                    jdkParameters,
                     .string,
-                    arguments: [formatValue, objectArray],
+                    arguments: jdkArguments,
                     resolved: program.expressionType(id)
                 )
                 didCall = true
