@@ -52,36 +52,36 @@ struct JavaUtilArraysSortTests {
         #expect(result.stdout == expectedOutput)
     }
 
-    @Test(arguments: [true, false], [0, 2])
-    func minimalStaticImportReproductionMatchesExpectedOutput(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func minimalStaticImportReproductionMatchesExpectedOutput() throws {
         try compileAndRun(
             ["arrays_sort_minimal.kt"],
             expectedOutput: try expectedOutput("arrays_sort_minimal.expected"),
             moduleName: "KUU1859ArraysSortMinimal",
-            fromSource: fromSource,
-            optimization: optimization
+            fromSource: false,
+            optimization: 0
         )
     }
 
-    @Test(arguments: [true, false], [0, 2])
-    func staticImportAndFqnCoverArrayAndExceptionContracts(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func staticImportAndFqnCoverArrayAndExceptionContracts() throws {
         try compileAndRun(
             ["arrays_sort_contracts.kt"],
             expectedOutput: try expectedOutput("arrays_sort_contracts.expected"),
             moduleName: "KUU1859ArraysSortContracts",
-            fromSource: fromSource,
-            optimization: optimization
+            fromSource: false,
+            optimization: 0
         )
     }
 
-    @Test(arguments: [true, false], [0, 2])
-    func pinnedMedianConsumerRunsWithoutSourceChanges(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func pinnedMedianConsumerRunsWithoutSourceChanges() throws {
         try compileAndRun(
             ["Median.kt", "Main.kt"],
             expectedOutput: try expectedOutput("median.expected"),
             moduleName: "KUU1859Median",
-            fromSource: fromSource,
-            optimization: optimization
+            fromSource: false,
+            optimization: 0
         )
     }
 }

@@ -37,24 +37,36 @@ public enum LeanBroadcastChannelPropertyGetterDispatchPlanner {
         syntheticGetterSymbol: SymbolID,
         interfaceTypeID: Int64
     ) -> Plan? {
+        let leanOwnerKind: LeanBindings.BroadcastChannelPropertyGetterDispatch.OwnerKind = switch ownerKind {
+        case .other: .other
+        case .interface: .interface
+        }
+        let leanPropertyKind: LeanBindings.BroadcastChannelPropertyGetterDispatch.PropertyKind = switch propertyKind {
+        case .other: .other
+        case .property: .property
+        }
+        let leanCalleeKind: LeanBindings.BroadcastChannelPropertyGetterDispatch.CalleeKind = switch calleeKind {
+        case .other: .other
+        case .property: .property
+        case .getterAccessor: .getterAccessor
+        case .setterAccessor: .setterAccessor
+        }
         let input = BroadcastChannelPropertyGetterDispatchInput(
-            receiverSymbol: encode(receiverSymbol),
-            broadcastChannelSymbol: encode(broadcastChannelSymbol),
-            ownerKind: ownerKind.rawValue,
-            propertyKind: propertyKind.rawValue,
-            calleeKind: calleeKind.rawValue,
-            propertyRuntimeBridge: propertyHasRuntimeChannelBridge ? 1 : 0,
-            accessorRuntimeBridge: accessorHasRuntimeChannelBridge ? 1 : 0,
-            getterSlot: getterSlot.flatMap { UInt64(exactly: $0) } ?? .max,
-            hasExtensionGetter: extensionGetterSymbol == nil ? 0 : 1,
-            extensionGetterSymbol: encode(extensionGetterSymbol),
+            receiverSymbol: receiverSymbol.map(encode),
+            broadcastChannelSymbol: broadcastChannelSymbol.map(encode),
+            ownerKind: leanOwnerKind,
+            propertyKind: leanPropertyKind,
+            calleeKind: leanCalleeKind,
+            propertyRuntimeBridge: propertyHasRuntimeChannelBridge,
+            accessorRuntimeBridge: accessorHasRuntimeChannelBridge,
+            getterSlot: getterSlot.flatMap { UInt64(exactly: $0) },
+            extensionGetterSymbol: extensionGetterSymbol.map(encode),
             syntheticGetterSymbol: encode(syntheticGetterSymbol),
             interfaceTypeID: UInt64(bitPattern: interfaceTypeID)
         )
         let result = requireLeanResult(LeanParser.broadcastChannelPropertyGetterDispatch(input))
-        guard result.getterKind != 0 else { return nil }
-        guard result.getterKind == 1 || result.getterKind == 2,
-              let getterRawValue = Int32(exactly: Int64(bitPattern: result.getterSymbol)),
+        guard result.getterKind != .none else { return nil }
+        guard let getterRawValue = Int32(exactly: Int64(bitPattern: result.getterSymbol)),
               getterRawValue != SymbolID.invalid.rawValue,
               let methodSlot = Int(exactly: result.methodSlot),
               methodSlot >= 0
@@ -68,8 +80,7 @@ public enum LeanBroadcastChannelPropertyGetterDispatchPlanner {
         )
     }
 
-    private static func encode(_ symbol: SymbolID?) -> UInt64 {
-        guard let symbol else { return .max }
-        return UInt64(bitPattern: Int64(symbol.rawValue))
+    private static func encode(_ symbol: SymbolID) -> UInt64 {
+        UInt64(bitPattern: Int64(symbol.rawValue))
     }
 }

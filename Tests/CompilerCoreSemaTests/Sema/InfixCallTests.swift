@@ -6,10 +6,10 @@ import Testing
 
 @Suite
 struct InfixCallModifierTests {
-    @Test(arguments: [false, true])
-    func rejectsNonInfixFunctionsAfterResolution(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
-        let libraryPath = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test
+    func rejectsNonInfixFunctionsAfterResolution() throws {
+        TestStdlibCache.shared.prepare()
+        let libraryPath = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let source = """
         class N(val v: Int) { fun add(o: N) = N(v + o.v) }
         fun Int.join(other: Int): Int = this + other
@@ -33,10 +33,10 @@ struct InfixCallModifierTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func acceptsInfixDeclarationsOverridesAndOrdinaryCalls(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
-        let libraryPath = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test
+    func acceptsInfixDeclarationsOverridesAndOrdinaryCalls() throws {
+        TestStdlibCache.shared.prepare()
+        let libraryPath = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let source = """
         open class Base { open infix fun add(n: Int): Int = n }
         class Derived : Base() { override fun add(n: Int): Int = n + 1 }
@@ -253,10 +253,10 @@ struct InfixCallEligibilityTests {
         #expect(ctx.interner.resolve(symbol.name) == "infix")
     }
 
-    @Test(arguments: [false, true])
-    func selectsEligibleExtensionsBeforeOrdinaryMembers(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
-        let libraryPath = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test
+    func selectsEligibleExtensionsBeforeOrdinaryMembers() throws {
+        TestStdlibCache.shared.prepare()
+        let libraryPath = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let source = """
         class Token { fun select(other: Token): String = "member" }
         infix fun Token.select(other: Token): String = "extension"

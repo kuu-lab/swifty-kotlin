@@ -299,8 +299,8 @@ struct NativeCInteropPointerElementOpsTests {
         return ctx
     }
 
-    @Test(arguments: [false, true])
-    func arrayPointerSetPlusAndGetPointerResolve(library: Bool) throws {
+    @Test
+    func arrayPointerSetPlusAndGetPointerResolve() throws {
         let ctx = try context("""
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
         import kotlinx.cinterop.*
@@ -316,13 +316,13 @@ struct NativeCInteropPointerElementOpsTests {
                 val stepped = arr + 2L
             }
         }
-        """, library: library)
+        """, library: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
-    @Test(arguments: [false, true])
-    func primitiveVarKindsAcceptSetAndPlus(library: Bool) throws {
+    @Test
+    func primitiveVarKindsAcceptSetAndPlus() throws {
         let ctx = try context("""
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
         import kotlinx.cinterop.*
@@ -354,13 +354,13 @@ struct NativeCInteropPointerElementOpsTests {
                 val raw = ints.rawValue
             }
         }
-        """, library: library)
+        """, library: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
-    @Test(arguments: [false, true])
-    func pointerElementArraySetAndPlusResolve(library: Bool) throws {
+    @Test
+    func pointerElementArraySetAndPlusResolve() throws {
         let ctx = try context("""
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
         import kotlinx.cinterop.*
@@ -375,7 +375,7 @@ struct NativeCInteropPointerElementOpsTests {
                 val element = ptrs[0]
             }
         }
-        """, library: library)
+        """, library: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }

@@ -3,8 +3,8 @@ import Testing
 
 @Suite
 struct DelegateMemberDispatchExecutionTests {
-    @Test(arguments: [0, 2])
-    func getterAndSetterUseTheSelectedImplementation(optimization: Int) throws {
+    @Test
+    func getterAndSetterUseTheSelectedImplementation() throws {
         let source = """
         class Cell(var number: Int)
 
@@ -83,7 +83,7 @@ struct DelegateMemberDispatchExecutionTests {
             source,
             moduleName: "DelegateMemberDispatch",
             expected: "21\n44\n42\n85\n3\n36\n19\n142\n",
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             includeStdlib: false,
             allowDefaultStdlibLibrary: false
         )

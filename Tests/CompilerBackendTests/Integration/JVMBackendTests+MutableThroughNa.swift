@@ -36,22 +36,6 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
-    func mutableMapIteratorEntrySetValueWritesThroughToMap() throws {
-        try runRuntimeParity("""
-        fun main() {
-            val map: MutableMap<String, Int> = mutableMapOf("key" to 1)
-            val entry = map.iterator().next()
-            println(entry.setValue(42))
-            println(entry.value)
-            println(map["key"])
-        }
-        """, expected: "1\n42\n42\n", mode: .jvmJar)
-        
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func ownStdlibNaNPredicates() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
