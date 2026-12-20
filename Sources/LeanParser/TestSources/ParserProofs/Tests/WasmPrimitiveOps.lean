@@ -29,3 +29,14 @@ open ParserProofs.Runtime.WasmCodeDataSectionsFFI
 #guard (encode 11 #[0, 0] ⟨#[0xaa]⟩).isNone
 
 end ParserProofs.Tests.WasmSectionDataInput
+
+namespace ParserProofs.Tests.WasmFunctionNames
+
+open ParserProofs.WasmTypeImportFunction
+
+#guard encodeFunctionNames [] == [4, 110, 97, 109, 101, 1, 1, 0]
+
+#guard encodeFunctionNames [[], [0xC3, 0xA9]] ==
+    [4, 110, 97, 109, 101, 1, 7, 2, 0, 0, 1, 2, 0xC3, 0xA9]
+
+end ParserProofs.Tests.WasmFunctionNames
