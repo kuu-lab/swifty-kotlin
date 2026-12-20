@@ -1,3 +1,5 @@
+import Std.Data.HashSet.Lemmas
+
 namespace ParserProofs.BuilderReceiverConstraints
 
 def sessionIsOpen (finalized memberExtension : Bool) (classParameters : UInt64) : Bool :=
@@ -30,6 +32,51 @@ def select (sessionSymbols sessionVariables : Array UInt64) (constraints : List 
   if allowed.any (fun row => referencesVariable sessionVariables row.1)
   then allowed.map Prod.snd
   else []
+
+private def selectFast (sessionSymbols sessionVariables : Array UInt64)
+    (constraints : List ConstraintFacts) : List Nat :=
+  let symbolSet := Std.HashSet.ofList sessionSymbols.toList
+  let variableSet := Std.HashSet.ofList sessionVariables.toList
+  let allowed := constraints.zipIdx.filter fun row =>
+    row.1.parameters.all fun parameter => isCaptured parameter || symbolSet.contains parameter
+  if allowed.any fun row => row.1.variables.any variableSet.contains
+  then allowed.map Prod.snd
+  else []
+
+@[csimp] private theorem select_eq_fast : @select = @selectFast := by
+  funext sessionSymbols sessionVariables constraints
+  simp only [select, selectFast, allowedRows, isAllowed, referencesVariable]
+  have hallowed :
+      constraints.zipIdx.filter (fun row =>
+        row.1.parameters.all (fun parameter =>
+          isCaptured parameter || (Std.HashSet.ofList sessionSymbols.toList).contains parameter)) =
+      constraints.zipIdx.filter (fun row =>
+        row.1.parameters.all (fun parameter =>
+          isCaptured parameter || sessionSymbols.contains parameter)) := by
+    apply List.filter_congr
+    intro row _
+    have hp :
+        (fun parameter =>
+          isCaptured parameter || (Std.HashSet.ofList sessionSymbols.toList).contains parameter) =
+        (fun parameter =>
+          isCaptured parameter || sessionSymbols.contains parameter) := by
+      funext parameter
+      simp
+    rw [hp]
+  rw [hallowed]
+  have hvar :
+      (fun row : ConstraintFacts × Nat =>
+        row.1.variables.any (Std.HashSet.ofList sessionVariables.toList).contains) =
+      (fun row : ConstraintFacts × Nat =>
+        row.1.variables.any sessionVariables.contains) := by
+    funext row
+    have hv :
+        (Std.HashSet.ofList sessionVariables.toList).contains = sessionVariables.contains := by
+      funext v
+      simp
+    rw [hv]
+  rw [hvar]
+  rfl
 
 theorem finalized_session_rejects (memberExtension : Bool) (classParameters : UInt64) :
     sessionIsOpen true memberExtension classParameters = false := by

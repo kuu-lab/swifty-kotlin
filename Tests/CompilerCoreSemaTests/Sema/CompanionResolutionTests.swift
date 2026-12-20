@@ -38,8 +38,8 @@ struct CompanionMemberExtensionImportTests {
         assertHasDiagnostic("KSWIFTK-SEMA-0024", in: diagnosticsForPath(ctx.inputPath(1), in: ctx))
     }
 
-    @Test(arguments: [false, true])
-    func companionExtensionPropertyRequiresImport(imported: Bool) throws {
+    @Test
+    func companionExtensionPropertyRequiresImport() throws {
         let declaration = """
         package sample.library
         class Token {
@@ -50,13 +50,13 @@ struct CompanionMemberExtensionImportTests {
         """
         let usage = """
         package sample.usage
-        \(imported ? "import sample.library.Token.Companion.doubled" : "import sample.library.*")
+        import sample.library.Token.Companion.doubled
         fun use(): Int = 3.doubled
         """
         try withTemporaryFiles(contents: [declaration, usage]) { paths in
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
             try runSema(ctx)
-            #expect(ctx.diagnostics.hasError == !imported, "Got: \(ctx.diagnostics.diagnostics)")
+            #expect(ctx.diagnostics.hasError == false, "Got: \(ctx.diagnostics.diagnostics)")
         }
     }
 

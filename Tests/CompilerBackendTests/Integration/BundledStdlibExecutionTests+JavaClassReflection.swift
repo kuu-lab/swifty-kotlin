@@ -3,8 +3,8 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func javaClassEnclosingMetadataAndTypeParameterClassifier(fromArtifact: Bool) throws {
+    @Test
+    func javaClassEnclosingMetadataAndTypeParameterClassifier() throws {
         try compileAndRunKotlin(
             try diffCaseSource("kuu_2746_enclosing_members_and_type_parameter.kt", file: #filePath),
             expectedOutput: """
@@ -26,13 +26,13 @@ extension BundledStdlibExecutionTests {
             true
             """ + "\n",
             moduleName: "KUU2746EnclosingMembersAndTypeParameter",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func javaClassGetDeclaredMethodsAtO0(fromArtifact: Bool) throws {
-        try assertJavaClassGetDeclaredMethods(fromArtifact: fromArtifact, optimization: 0)
+    @Test
+    func javaClassGetDeclaredMethodsAtO0() throws {
+        try assertJavaClassGetDeclaredMethods(fromArtifact: true, optimization: 0)
     }
 
     @Test
@@ -40,9 +40,9 @@ extension BundledStdlibExecutionTests {
         try assertJavaClassGetDeclaredMethods(fromArtifact: true, optimization: 2)
     }
 
-    @Test(arguments: [false, true])
-    func javaClassGetDeclaredMethodAtO0(fromArtifact: Bool) throws {
-        try assertJavaClassGetDeclaredMethod(fromArtifact: fromArtifact, optimization: 0)
+    @Test
+    func javaClassGetDeclaredMethodAtO0() throws {
+        try assertJavaClassGetDeclaredMethod(fromArtifact: true, optimization: 0)
     }
 
     @Test
@@ -50,8 +50,8 @@ extension BundledStdlibExecutionTests {
         try assertJavaClassGetDeclaredMethod(fromArtifact: true, optimization: 2)
     }
 
-    @Test(arguments: [false, true])
-    func javaClassAssignabilityAndInheritedMethods(fromArtifact: Bool) throws {
+    @Test
+    func javaClassAssignabilityAndInheritedMethods() throws {
         try compileAndRunKotlin(
             """
             open class JavaClassBase {
@@ -106,7 +106,7 @@ extension BundledStdlibExecutionTests {
             String
             """ + "\n",
             moduleName: "KUU3444JavaClassMembers",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 

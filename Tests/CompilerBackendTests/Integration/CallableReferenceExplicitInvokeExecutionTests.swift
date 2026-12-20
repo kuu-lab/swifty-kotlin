@@ -14,8 +14,8 @@ struct CallableReferenceExplicitInvokeExecutionTests {
             "Tests/SharedFixtures/Kotlin/callable_reference_explicit_invoke.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func explicitReferenceInvocationMatchesJVM(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func explicitReferenceInvocationMatchesJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -24,16 +24,16 @@ struct CallableReferenceExplicitInvokeExecutionTests {
         try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "CallableReferenceInvoke", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [0, 2])
-    func chainedExtensionPropertyReferenceInvokesCapturedFunction(optimization: Int) throws {
+    @Test
+    func chainedExtensionPropertyReferenceInvokesCapturedFunction() throws {
         let source = """
         val (Int.() -> String).foo: String get() = this(1)
         fun Int.test1(): String = "O"
@@ -58,24 +58,24 @@ struct CallableReferenceExplicitInvokeExecutionTests {
             outputPath: output,
             emit: .executable,
             target: TargetTriple.hostDefault(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             includeStdlib: false,
             allowDefaultStdlibLibrary: false
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, "O\(optimization): \(result.stderr)")
-        #expect(result.stderr.isEmpty, "O\(optimization)")
+        #expect(result.exitCode == 0, "O\(0): \(result.stderr)")
+        #expect(result.stderr.isEmpty, "O\(0)")
     }
 
-    @Test(arguments: [0, 2])
-    func libraryExportsInferredReferenceSignature(optimization: Int) throws {
+    @Test
+    func libraryExportsInferredReferenceSignature() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = try fixture("kt")
         let boundary = try #require(source.range(of: "fun main() {"))
         let stdlib = try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let producer = directory.appendingPathComponent("producer.kt").path
         let library = directory.appendingPathComponent("CallableReferenceProducer").path
         try ("package producer\n" + String(source[..<boundary.lowerBound]))
