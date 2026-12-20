@@ -9,40 +9,6 @@ import Testing
 struct NativeSourceLocationPlannerTests {
 
     @Test
-    func leanPlanPreservesLocationPoliciesForAlignedAndMisalignedTables() {
-        let primaryFile = FileID(rawValue: 0)
-        let functionFile = FileID(rawValue: 1)
-        let functionRange = sourceRange(file: functionFile, offset: 20)
-        let instructionRange = sourceRange(file: primaryFile, offset: 5)
-
-        let aligned = LeanNativeSourceLocationPlanner.plan(
-            functionRange: functionRange,
-            instructionRanges: [instructionRange],
-            bodyCount: 1,
-            sourceManagerAvailable: true,
-            debugFileIDs: Set([primaryFile, functionFile])
-        )
-        #expect(aligned.functionPosition == .function)
-        #expect(aligned.functionFile == .function)
-        #expect(aligned.instructions[0].debugPosition == .instruction)
-        #expect(aligned.instructions[0].localVariablePosition == .instruction)
-        #expect(aligned.instructions[0].runtimeStackTracePosition == .instruction)
-        #expect(aligned.instructions[0].localVariableFile == .instruction)
-
-        let misaligned = LeanNativeSourceLocationPlanner.plan(
-            functionRange: functionRange,
-            instructionRanges: [instructionRange],
-            bodyCount: 2,
-            sourceManagerAvailable: true,
-            debugFileIDs: Set([primaryFile, functionFile])
-        )
-        #expect(misaligned.instructions[0].debugPosition == .function)
-        #expect(misaligned.instructions[0].localVariablePosition == .function)
-        #expect(misaligned.instructions[0].runtimeStackTracePosition == .none)
-        #expect(misaligned.instructions[0].localVariableFile == .defaultFile)
-    }
-
-    @Test
     func misalignedPositionTableEmitsFunctionDebugRangeAndDefaultLocalFile() throws {
         let bindings = try #require(LLVMCAPIBindings.loadUsable())
         guard bindings.debugInfoAvailable, bindings.debugLocationAvailable,

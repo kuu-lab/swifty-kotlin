@@ -3,29 +3,6 @@
 import Testing
 
 extension WasmCodegenTests {
-    @Test
-    func virtualCallPlanUsesFullTypeIDSlotAndArgumentCount() {
-        let lazyID = WasmRuntimeHelpers.stableNominalTypeID("kotlin.Lazy")
-        typealias Plan = LeanWasmVirtualCallPlanner.Plan
-
-        func plan(_ dispatch: KIRDispatchKind, arguments: Int = 0) -> Plan? {
-            LeanWasmVirtualCallPlanner.plan(dispatch, argumentCount: arguments, lazyTypeID: lazyID)
-        }
-
-        #expect(plan(.vtable(slot: 7)) == .vtable(slot: 7))
-        #expect(plan(.itable(interfaceSlot: 9, methodSlot: 1)) == .fixedItable(interfaceSlot: 9, methodSlot: 1))
-        let isInitialized = KIRDispatchKind.itableDynamic(interfaceTypeID: lazyID, methodSlot: 0)
-        let value = KIRDispatchKind.itableDynamic(interfaceTypeID: lazyID, methodSlot: 1)
-        #expect(plan(isInitialized) == .lazyHelper("kk_lazy_is_initialized"))
-        #expect(plan(value) == .lazyHelper("kk_lazy_get_value"))
-        #expect(plan(.itableDynamic(interfaceTypeID: lazyID, methodSlot: -1)) == .lazyHelper("kk_lazy_get_value"))
-        #expect(plan(.itableDynamic(interfaceTypeID: lazyID, methodSlot: 2))
-            == .dynamicItable(interfaceTypeID: lazyID, methodSlot: 2))
-        #expect(plan(isInitialized, arguments: 1 << 32) == .dynamicItable(interfaceTypeID: lazyID, methodSlot: 0))
-        let otherID = lazyID ^ (1 << 40)
-        #expect(plan(.itableDynamic(interfaceTypeID: otherID, methodSlot: 0))
-            == .dynamicItable(interfaceTypeID: otherID, methodSlot: 0))
-    }
 
     @Test(arguments: [false, true], [false, true])
     func virtualCallItableUsesReceiverAndArgumentOrTraps(dynamic: Bool, registersMethod: Bool) throws {

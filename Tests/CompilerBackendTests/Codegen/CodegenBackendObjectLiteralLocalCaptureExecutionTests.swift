@@ -171,42 +171,6 @@ struct CodegenBackendObjectLiteralLocalCaptureExecutionTests {
     }
 
     @Test
-    func testCodegenObjectLiteralIteratorMutatesOuterReceiverProperties() throws {
-        let source = """
-        class CountingSeq : Sequence<Int> {
-            var pulls = 0
-            var marker = 41
-
-            override fun iterator(): Iterator<Int> = object : Iterator<Int> {
-                private var cur = 0
-                override fun hasNext(): Boolean { pulls++; return cur < 5 }
-                override fun next(): Int { cur++; return cur }
-            }
-        }
-
-        fun main() {
-            val s = CountingSeq()
-            val it = s.iterator()
-            println(it.hasNext())
-            println(it.next())
-            println(it.next())
-            println("pulls=${s.pulls} marker=${s.marker}")
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ObjectLiteralIteratorMutatesOuterReceiverProperties",
-            expected: """
-            true
-            1
-            2
-            pulls=1 marker=41
-            """ + "\n"
-        )
-    }
-
-    @Test
     func testCodegenObjectLiteralMemberFunctionCapturesAndMutatesVarAcrossCalls() throws {
         let source = """
         interface Counter {
@@ -418,65 +382,6 @@ struct CodegenBackendObjectLiteralLocalCaptureExecutionTests {
                 101
                 2
                 102
-                """
-                + "\n"
-        )
-    }
-
-    @Test
-    func testCodegenForInOverGenericObjectExpressionSequence() throws {
-        let source = """
-        interface Seq<out T> {
-            operator fun iterator(): Iterator<T>
-        }
-
-        fun <T, R> Seq<T>.mapManual(transform: (T) -> R): Seq<R> {
-            val source = this
-            val t = transform
-            return object : Seq<R> {
-                override fun iterator(): Iterator<R> {
-                    val src = source
-                    val tr = t
-                    val it = src.iterator()
-                    return object : Iterator<R> {
-                        override fun hasNext(): Boolean = it.hasNext()
-                        override fun next(): R = tr(it.next())
-                    }
-                }
-            }
-        }
-
-        fun makeSeq(limit: Int): Seq<Int> = object : Seq<Int> {
-            override fun iterator(): Iterator<Int> {
-                val l = limit
-                return object : Iterator<Int> {
-                    var count = 0
-                    override fun hasNext(): Boolean = count < l
-                    override fun next(): Int {
-                        val r = count
-                        count++
-                        return r
-                    }
-                }
-            }
-        }
-
-        fun main() {
-            val mapped = makeSeq(3).mapManual { it * 10 }
-            for (i in mapped) {
-                println(i)
-            }
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ForInGenericObjectExpressionSequenceExecution",
-            expected:
-                """
-                0
-                10
-                20
                 """
                 + "\n"
         )

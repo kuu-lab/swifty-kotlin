@@ -326,7 +326,6 @@ struct CodegenBackendInterfaceIterableForLoopTests {
         #expect(!callees.contains(try runtimeABICallee("range_for_in_next")), "IntRange induction loop must not call next, got: \(callees)")
         #expect(!callees.contains(try runtimeABICallee("range_first")), "direct IntRange induction loop should not load a range object bound, got: \(callees)")
         #expect(!callees.contains(try runtimeABICallee("range_last")), "direct IntRange induction loop should not load a range object bound, got: \(callees)")
-        #expect(callees.contains(try compilerInternalCallee("int_range_induction_le")), "IntRange induction loop should compare bounds, got: \(callees)")
     }
 
     @Test

@@ -173,7 +173,8 @@ package struct BundledDeclarationIndex: Sendable {
         symbols: SymbolTable,
         types: TypeSystem,
         diagnostics: DiagnosticEngine,
-        interner: StringInterner
+        interner: StringInterner,
+        sourceManager: SourceManager? = nil
     ) {
         var reported: Set<BundledMemberKey> = []
         for symbol in symbols.allSymbols() {
@@ -217,7 +218,8 @@ package struct BundledDeclarationIndex: Sendable {
                 key: key,
                 symbols: symbols,
                 types: types,
-                interner: interner
+                interner: interner,
+                sourceManager: sourceManager
             ) {
                 continue
             }
@@ -322,39 +324,73 @@ package struct BundledDeclarationIndex: Sendable {
         key: BundledMemberKey,
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner
+        interner: StringInterner,
+        sourceManager: SourceManager?
     ) -> Bool {
-        let pairFQName = ["kotlin", "Pair"].map { interner.intern($0) }
+        let pairFQName = [interner.intern("kotlin"), interner.intern("Pair")]
         let copyName = interner.intern("copy")
         guard symbol.kind == .function,
-              key.ownerFQName == pairFQName,
-              key.name == copyName,
-              let pairSymbolID = symbols.parentSymbol(for: symbol.id),
-              symbols.symbol(pairSymbolID)?.fqName == pairFQName
-        else {
-            return false
-        }
+              key.ownerFQName == pairFQName, key.name == copyName, key.arity == 2,
+              let ownerID = symbols.parentSymbol(for: symbol.id),
+              let owner = symbols.symbol(ownerID), owner.fqName == pairFQName,
+              owner.flags.contains(.dataType),
+              let member = symbols.functionSignature(for: symbol.id),
+              member.classTypeParameterCount == 2,
+              let memberReceiver = member.receiverType,
+              let memberBinders = pairCopyReceiverBinders(memberReceiver, ownerID: ownerID, types: types),
+              memberBinders == member.typeParameterSymbols,
+              member.valueParameterHasDefaultValues == [true, true],
+              !member.valueParameterIsVararg.contains(true)
+        else { return false }
 
-        let kotlinCopyFQName = ["kotlin", "copy"].map { interner.intern($0) }
-        return symbols.lookupByShortName(copyName).contains { candidateID in
-            guard let candidate = symbols.symbol(candidateID),
-                  candidate.kind == .function,
-                  candidate.fqName == kotlinCopyFQName,
-                  symbols.isSourceBackedSymbol(candidate.id),
-                  let signature = symbols.functionSignature(for: candidate.id),
-                  signature.receiverType != nil,
-                  let candidateKey = memberKey(
-                      for: candidate,
-                      symbolID: candidate.id,
-                      symbols: symbols,
-                      types: types,
-                      interner: interner
-                  )
-            else {
-                return false
+        // JVM stdlib needs both the generated data-class member (Pair.copy)
+        // and the bundled top-level extension (PairKt.copy). Their type
+        // parameter IDs differ: align them using the receiver's argument order.
+        let extensionFQName = [pairFQName[0], copyName]
+        return symbols.lookupAll(fqName: extensionFQName).contains { candidateID in
+            guard let candidate = symbols.symbol(candidateID), candidate.kind == .function,
+                  !symbols.isSyntheticStubSymbol(candidateID),
+                  symbols.isImportedStdlibSymbol(candidateID)
+                      || (candidate.declSite.map { sourceManager?.origin(of: $0.start.file)?.isBundledStdlib == true } ?? false),
+                  let extensionSignature = symbols.functionSignature(for: candidateID),
+                  extensionSignature.classTypeParameterCount == 0,
+                  let receiver = extensionSignature.receiverType,
+                  let binders = pairCopyReceiverBinders(receiver, ownerID: ownerID, types: types),
+                  Set(binders) == Set(extensionSignature.typeParameterSymbols),
+                  extensionSignature.typeParameterSymbols.count == 2,
+                  extensionSignature.valueParameterHasDefaultValues == member.valueParameterHasDefaultValues,
+                  !extensionSignature.valueParameterIsVararg.contains(true),
+                  extensionSignature.isSuspend == member.isSuspend,
+                  extensionSignature.contextReceiverTypes.isEmpty,
+                  extensionSignature.contextParameterTypes.isEmpty
+            else { return false }
+
+            func align(_ type: TypeID) -> TypeID {
+                alphaAlignedMethodType(type, sourceParameters: binders, targetParameters: memberBinders, types: types)
             }
-            return candidateKey == key
+            return align(receiver) == memberReceiver
+                && extensionSignature.parameterTypes.map(align) == member.parameterTypes
+                && align(extensionSignature.returnType) == member.returnType
         }
+    }
+
+    private static func pairCopyReceiverBinders(
+        _ receiver: TypeID,
+        ownerID: SymbolID,
+        types: TypeSystem
+    ) -> [SymbolID]? {
+        guard case let .classType(owner) = types.kind(of: receiver),
+              owner.classSymbol == ownerID, owner.args.count == 2
+        else { return nil }
+
+        var binders: [SymbolID] = []
+        for argument in owner.args {
+            guard case let .invariant(type) = argument,
+                  case let .typeParam(binder) = types.kind(of: type)
+            else { return nil }
+            binders.append(binder.symbol)
+        }
+        return binders[0] == binders[1] ? nil : binders
     }
 
     private static func isSyntheticPropertyAccessor(

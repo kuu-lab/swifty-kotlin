@@ -120,7 +120,8 @@ private theorem nonAnySupertypeIndices_single_non_any
   unfold nonAnySupertypeIndices
   rw [List.append_assoc, List.zipIdx_append, List.filterMap_append]
   rw [filterMap_zipIdx_all_any prefixAny 0 hPrefix]
-  simp [plainSupertype, List.zipIdx_cons,
+  simp only [plainSupertype, List.cons_append, List.nil_append, Nat.zero_add, List.zipIdx_cons,
+    Bool.false_eq_true, ↓reduceIte, Option.some.injEq, List.filterMap_cons_some,
     filterMap_zipIdx_all_any suffixAny (prefixAny.length + 1) hSuffix]
 
 theorem private_fact_is_root_only
@@ -181,12 +182,12 @@ theorem multiple_non_any_supertypes_reject
   cases hIdx : nonAnySupertypeIndices supertypes with
   | nil =>
     rw [hIdx] at hMany
-    simp at hMany
+    simp only [List.length_nil, Nat.le_zero_eq, reduceCtorEq] at hMany
   | cons a rest =>
     cases rest with
     | nil =>
       rw [hIdx] at hMany
-      simp at hMany
+      simp only [List.length_cons, List.length_nil, Nat.zero_add, Nat.reduceLeDiff] at hMany
     | cons b tail =>
       rfl
 

@@ -378,59 +378,117 @@ struct BundledDeclarationIndexTests {
     }
 
     @Test
-    func syntheticPairCopyOverlappingBundledExtensionEmitsNoWarning() {
+    func generatedGenericPairCopyAndBundledExtensionCoexist() throws {
+        let path = "/tmp/bundled-pair-\(UUID().uuidString).kt"
+        let user = "/tmp/use-bundled-pair-\(UUID().uuidString).kt"
+        let ctx = makeCompilationContext(inputs: [path, user], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+        package kotlin
+        data class Pair<out A, out B>(val first: A, val second: B)
+        fun <Y, X> Pair<X, Y>.copy(first: X = this.first, second: Y = this.second): Pair<X, Y> =
+            Pair(first, second)
+        """.utf8), origin: .bundledStdlib)
+        _ = ctx.sourceManager.addFile(path: user, contents: Data("""
+        import kotlin.copy as copyExtension
+        fun nominal(p: Pair<Int, String>): Pair<Int, String> = p.copy(2, "two")
+        fun topLevel(p: Pair<Int, String>): Pair<Int, String> = p.copyExtension(3, "three")
+        """.utf8))
+        try runToKIR(ctx)
+        #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let nominal = try #require(ctx.symbol("kotlin.Pair.copy"))
+        let extensionSymbol = try #require(ctx.symbol("kotlin.copy"))
+        let nominalSignature = try #require(sema.symbols.functionSignature(for: nominal))
+        let extensionSignature = try #require(sema.symbols.functionSignature(for: extensionSymbol))
+        #expect(sema.symbols.symbol(nominal)?.flags.contains(.synthetic) == true)
+        #expect(nominalSignature.classTypeParameterCount == 2)
+        #expect(extensionSignature.classTypeParameterCount == 0)
+        #expect(Set(nominalSignature.typeParameterSymbols).isDisjoint(with: extensionSignature.typeParameterSymbols))
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0102").allSatisfy { !$0.message.contains("'copy'") })
+        let module = try #require(ctx.kir)
+        for (function, expectedCallee) in [("nominal", nominal), ("topLevel", extensionSymbol)] {
+            let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
+            #expect(body.contains { instruction in
+                guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
+                return symbol == expectedCallee
+            })
+        }
+    }
+
+    @Test(arguments: ["equivalent", "wrong-shape", "user-extension", "non-data-owner"])
+    func syntheticPairCopyOnlySuppressesItsBundledEquivalent(shape: String) {
         let sourceManager = SourceManager()
-        let fileID = sourceManager.addFile(
-            path: "__bundled_pair_copy.kt",
-            contents: Data("".utf8),
-            origin: .bundledStdlib
+        let classFile = sourceManager.addFile(path: "__bundled/Tuples.kt", contents: Data(), origin: .bundledStdlib)
+        let extensionFile = sourceManager.addFile(
+            path: "PairCopy.kt",
+            contents: Data(),
+            origin: shape == "user-extension" ? .user : .bundledStdlib
         )
-        let range = SourceRange(
-            start: SourceLocation(file: fileID, offset: 0),
-            end: SourceLocation(file: fileID, offset: 0)
-        )
+        func site(_ file: FileID) -> SourceRange {
+            let start = SourceLocation(file: file, offset: 0)
+            return SourceRange(start: start, end: start)
+        }
+
         let interner = StringInterner()
         let symbols = SymbolTable()
         let types = TypeSystem()
         types.symbolTable = symbols
         let pairFQName = intern(["kotlin", "Pair"], interner)
-        let pairName = interner.intern("Pair")
         let pairSymbol = symbols.define(
             kind: .class,
-            name: pairName,
+            name: interner.intern("Pair"),
             fqName: pairFQName,
-            declSite: range,
-            visibility: .public
+            declSite: site(classFile),
+            visibility: .public,
+            flags: shape == "non-data-owner" ? [] : [.dataType]
         )
-        let pairType = types.make(.classType(ClassType(classSymbol: pairSymbol)))
         let copyName = interner.intern("copy")
-        let copySignature = FunctionSignature(
-            receiverType: pairType,
-            parameterTypes: [types.anyType, types.anyType],
-            returnType: pairType
-        )
+        let extensionFQName = intern(["kotlin", "copy"], interner)
+        func binder(_ name: String, owner: [InternedString], file: FileID) -> SymbolID {
+            let name = interner.intern(name)
+            return symbols.define(
+                kind: .typeParameter, name: name, fqName: owner + [name],
+                declSite: site(file), visibility: .private
+            )
+        }
+        let classBinders = ["A", "B"].map { binder($0, owner: pairFQName, file: classFile) }
+        let extensionBinders = ["Left", "Right"].map { binder($0, owner: extensionFQName, file: extensionFile) }
+        func parameterTypes(_ binders: [SymbolID]) -> [TypeID] {
+            binders.map { types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull))) }
+        }
+        func receiver(_ parameters: [TypeID]) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: pairSymbol, args: parameters.map(TypeArg.invariant))))
+        }
+        let memberParameters = parameterTypes(classBinders)
+        let extensionParameters = parameterTypes(extensionBinders)
+        let memberReceiver = receiver(memberParameters)
+        let extensionReceiver = receiver(extensionParameters)
         let sourceExtension = symbols.define(
-            kind: .function,
-            name: copyName,
-            fqName: intern(["kotlin", "copy"], interner),
-            declSite: range,
-            visibility: .public
+            kind: .function, name: copyName, fqName: extensionFQName,
+            declSite: site(extensionFile), visibility: .public
         )
-        symbols.setFunctionSignature(copySignature, for: sourceExtension)
+        symbols.setFunctionSignature(
+            FunctionSignature(
+                receiverType: extensionReceiver,
+                parameterTypes: shape == "wrong-shape" ? Array(extensionParameters.reversed()) : extensionParameters,
+                returnType: extensionReceiver,
+                valueParameterHasDefaultValues: [true, true],
+                // Binder declaration order is not receiver argument order.
+                typeParameterSymbols: Array(extensionBinders.reversed())
+            ),
+            for: sourceExtension
+        )
 
         let syntheticMember = symbols.define(
-            kind: .function,
-            name: copyName,
-            fqName: pairFQName + [copyName],
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
+            kind: .function, name: copyName, fqName: pairFQName + [copyName],
+            declSite: site(classFile), visibility: .public, flags: [.synthetic]
         )
         symbols.setParentSymbol(pairSymbol, for: syntheticMember)
         symbols.setFunctionSignature(
             FunctionSignature(
-                parameterTypes: [types.anyType, types.anyType],
-                returnType: pairType
+                receiverType: memberReceiver, parameterTypes: memberParameters, returnType: memberReceiver,
+                valueParameterHasDefaultValues: [true, true],
+                typeParameterSymbols: classBinders, classTypeParameterCount: classBinders.count
             ),
             for: syntheticMember
         )
@@ -440,14 +498,11 @@ struct BundledDeclarationIndexTests {
         ])
         let diagnostics = DiagnosticEngine()
         bundledIndex.warnSyntheticOverlaps(
-            symbols: symbols,
-            types: types,
-            diagnostics: diagnostics,
-            interner: interner
+            symbols: symbols, types: types, diagnostics: diagnostics,
+            interner: interner, sourceManager: sourceManager
         )
-
         let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0102" }
-        #expect(warnings.isEmpty)
+        #expect(warnings.count == (shape == "equivalent" ? 0 : 1))
     }
 
     @Test

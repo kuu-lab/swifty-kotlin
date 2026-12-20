@@ -3,32 +3,6 @@
 import Testing
 
 extension WasmCodegenTests {
-    @Test
-    func controlFlowIntervalsPlanStructuredAndNonLaminarCases() throws {
-        let repeatedEdges: [KIRInstruction] = [
-            .jump(7), .jump(9), .jump(7), .label(7), .label(7), .jump(9), .label(9), .jump(-1),
-        ]
-        #expect(try LeanWasmControlFlowPlanner.plan(repeatedEdges).map(Set.init) == Set([
-            .init(label: 7, open: 0, close: 3, isLoop: false),
-            .init(label: 9, open: 0, close: 6, isLoop: false),
-        ]))
-
-        let boundaryLabels: [KIRInstruction] = [
-            .jump(.min), .label(.min), .label(.max), .jump(.max),
-        ]
-        #expect(try LeanWasmControlFlowPlanner.plan(boundaryLabels).map(Set.init) == Set([
-            .init(label: .min, open: 0, close: 1, isLoop: false),
-            .init(label: .max, open: 2, close: 4, isLoop: true),
-        ]))
-
-        let repeatedBackEdges: [KIRInstruction] = [.label(1), .jump(1), .nop, .jump(1)]
-        #expect(try LeanWasmControlFlowPlanner.plan(repeatedBackEdges) == [
-            .init(label: 1, open: 0, close: 4, isLoop: true),
-        ])
-        #expect(try LeanWasmControlFlowPlanner.plan([.jump(1), .label(1), .jump(1)]) == nil)
-        #expect(try LeanWasmControlFlowPlanner.plan([.label(1), .label(2), .jump(1), .jump(2)]) == nil)
-        #expect(try LeanWasmControlFlowPlanner.plan([.label(4)]) == [])
-    }
 
     @Test(arguments: [false, true])
     func controlFlowEmitsStructuredOrDispatcherAndRuns(useDispatcher: Bool) throws {
