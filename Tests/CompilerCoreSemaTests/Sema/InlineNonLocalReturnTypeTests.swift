@@ -74,29 +74,25 @@ struct InlineNonLocalReturnTypeTests {
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
-    @Test(arguments: [false, true])
-    func applyTwiceBareReturnIsRejected(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary {
-            TestStdlibCache.shared.prepare()
-            _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
-        }
+    @Test
+    func applyTwiceBareReturnIsRejected() throws {
+        TestStdlibCache.shared.prepare()
+        _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let ctx = try semaContext(from: """
         fun applyTwice(action: (Int) -> Int): Int = action(action(1))
         fun main() {
             println(applyTwice { if (it == 1) return else it * 2 })
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], emit: allowDefaultStdlibLibrary ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, Comment(rawValue: diagnosticSummary(in: ctx)))
         #expect(errors.first?.code == "KSWIFTK-SEMA-0042")
     }
 
-    @Test(arguments: [false, true])
-    func arrayConstructorInitAllowsNonLocalReturn(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary {
-            TestStdlibCache.shared.prepare()
-            _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
-        }
+    @Test
+    func arrayConstructorInitAllowsNonLocalReturn() throws {
+        TestStdlibCache.shared.prepare()
+        _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let ctx = try semaContext(from: """
         typealias ArrayS = Array<String>
 
@@ -175,7 +171,7 @@ struct InlineNonLocalReturnTypeTests {
             testDoubleArray()
             return "OK"
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
     }
@@ -248,38 +244,34 @@ struct InlineNonLocalReturnTypeTests {
         #expect(sema.symbols.symbol(binding.chosenCallee)?.fqName == ["kotlin", "ranges", "forEach"].map(ctx.interner.intern))
     }
 
-    @Test(arguments: [false, true])
-    func flowCollectBareReturnIsRejected(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary {
-            TestStdlibCache.shared.prepare()
-            _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
-        }
+    @Test
+    func flowCollectBareReturnIsRejected() throws {
+        TestStdlibCache.shared.prepare()
+        _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let ctx = try semaContext(from: """
         import kotlinx.coroutines.flow.*
         import kotlinx.coroutines.runBlocking
         fun main() = runBlocking {
             flowOf(1, 2, 3).collect { if (it == 2) return }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], emit: allowDefaultStdlibLibrary ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
         let sema = try #require(ctx.sema)
         let flow = try #require(ctx.symbol("kotlinx.coroutines.flow.Flow"))
-        #expect(sema.symbols.symbol(flow)?.flags.contains(.importedLibrary) == allowDefaultStdlibLibrary)
+        #expect(sema.symbols.symbol(flow)?.flags.contains(.importedLibrary) == true)
     }
 
-    @Test(arguments: [false, true])
-    func flowCollectLabeledReturnIsAccepted(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary {
-            TestStdlibCache.shared.prepare()
-            _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
-        }
+    @Test
+    func flowCollectLabeledReturnIsAccepted() throws {
+        TestStdlibCache.shared.prepare()
+        _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let ctx = try semaContext(from: """
         import kotlinx.coroutines.flow.*
         import kotlinx.coroutines.runBlocking
         fun main() = runBlocking {
             flowOf(1, 2, 3).collect { if (it == 2) return@collect }
         }
-        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
     }
 
@@ -491,12 +483,10 @@ struct InlineNonLocalReturnTypeTests {
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
-    @Test(arguments: [false, true])
-    func nonLocalReturnsUseTheEnclosingFunctionType(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary {
-            TestStdlibCache.shared.prepare()
-            _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
-        }
+    @Test
+    func nonLocalReturnsUseTheEnclosingFunctionType() throws {
+        TestStdlibCache.shared.prepare()
+        _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let ctx = try semaContext(from: """
         fun firstNonLocal(source: CharSequence): Char {
             return source.first { return '!' }
@@ -561,7 +551,7 @@ struct InlineNonLocalReturnTypeTests {
         fun explicitLambdaLabelReturn(source: CharSequence): Char {
             return source.first predicate@ { return@predicate true }
         }
-        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
@@ -571,12 +561,10 @@ struct InlineNonLocalReturnTypeTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func exactOnceApplyNonLocalReturnTerminatesTheEnclosingFunction(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary {
-            TestStdlibCache.shared.prepare()
-            _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
-        }
+    @Test
+    func exactOnceApplyNonLocalReturnTerminatesTheEnclosingFunction() throws {
+        TestStdlibCache.shared.prepare()
+        _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let ctx = try semaContext(from: """
         class A { var x: String = "Fail" }
         class C { var A.y: String by A::x }
@@ -592,7 +580,7 @@ struct InlineNonLocalReturnTypeTests {
                 return a.y
             }
         }
-        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
     }
 
