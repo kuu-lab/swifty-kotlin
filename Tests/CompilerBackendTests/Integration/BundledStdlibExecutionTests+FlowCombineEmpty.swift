@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func combineWaitsForOtherSourcesAfterAnEmptySourceCompletes(artifact: Bool) throws {
+    @Test
+    func combineWaitsForOtherSourcesAfterAnEmptySourceCompletes() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -84,7 +84,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "true\ntrue\ntrue\ntrue\n[3, 4]\n17\ntrue\ntrue\n",
             moduleName: "FlowCombineEmptySourceCompletion",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

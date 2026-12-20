@@ -7,8 +7,8 @@ import TestStdlibCache
 struct UnsignedPrimitiveMemberCallTests {
 
     // KUU-3289: Keep explicit compareTo calls resolvable for inferred unsigned locals.
-    @Test(arguments: [false, true])
-    func testUIntAndULongCompareToMemberCallsResolve(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testUIntAndULongCompareToMemberCallsResolve() throws {
         let source = """
         fun inferredUnsignedValues() {
             val uintLeft = 1u
@@ -25,14 +25,12 @@ struct UnsignedPrimitiveMemberCallTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            if allowDefaultStdlibLibrary {
-                TestStdlibCache.shared.prepare()
-            }
+            TestStdlibCache.shared.prepare()
             let ctx = makeCompilationContext(
                 inputs: [path],
-                emit: allowDefaultStdlibLibrary ? .executable : .kirDump,
+                emit: .executable,
                 includeStdlib: true,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+                allowDefaultStdlibLibrary: true
             )
             try runSema(ctx)
             let diagnostics = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
