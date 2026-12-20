@@ -58,147 +58,51 @@ open ParserProofs.JVMAggregateNumeric
 open ParserProofs.JVMCollectionAggregatePlan
 
 structure Input where
-  operation : UInt8
-  typeOwner : UInt8
-  expressionOwner : UInt8
+  operation : Operation
+  typeOwner : Owner
+  expressionOwner : Owner
   argumentCount : UInt8
-  firstArgumentIsSpread : UInt8
-  isExtension : UInt8
-  projection : UInt8
-  elementType : UInt8
-  elementNullability : UInt8
-  primitiveNullability : UInt8
-  callbackShape : UInt8
+  firstArgumentIsSpread : Bool
+  isExtension : Bool
+  projection : Projection
+  elementType : Option Element
+  elementNullability : Nullability
+  primitiveNullability : Nullability
+  callbackShape : CallbackShape
 
 structure Result where
-  selection : UInt8
-  elementType : UInt8
-  accumulatorType : UInt8
-  usesCounter : UInt8
-  emptyAverageIsNaN : UInt8
-  rejection : UInt8
-  callbackRejected : UInt8
-
-def decodeOperation : UInt8 → Operation
-  | 1 => .sum
-  | 2 => .average
-  | 3 => .runningReduce
-  | _ => .unknown
-
-def decodeOwner : UInt8 → Owner
-  | 1 => .iterable
-  | 2 => .collection
-  | 3 => .list
-  | 4 => .set
-  | 5 => .arrayList
-  | 6 => .intRange
-  | 7 => .intProgression
-  | 8 => .other
-  | _ => .unavailable
-
-def decodeProjection : UInt8 → Projection
-  | 1 => .invariant
-  | 2 => .out
-  | 3 => .input
-  | 4 => .star
-  | _ => .unavailable
-
-def decodeElement : UInt8 → Option Element
-  | 1 => some .byte
-  | 2 => some .short
-  | 3 => some .int
-  | 4 => some .long
-  | 5 => some .float
-  | 6 => some .double
-  | 7 => some .ubyte
-  | 8 => some .ushort
-  | 9 => some .uint
-  | 10 => some .ulong
-  | 11 => some .char
-  | 12 => some .boolean
-  | _ => none
-
-def decodeNullability : UInt8 → Nullability
-  | 1 => .nonNull
-  | 2 => .nullable
-  | 3 => .platform
-  | _ => .unknown
-
-def decodeCallbackShape : UInt8 → CallbackShape
-  | 1 => .binary
-  | 2 => .otherArity
-  | 3 => .notFunction
-  | _ => .unavailable
-
-def encodeSelection : Selection → UInt8
-  | .none => 0
-  | .runningReduce => 1
-  | .numericAggregate => 2
-
-def encodeElement : Option Element → UInt8
-  | some .byte => 1
-  | some .short => 2
-  | some .int => 3
-  | some .long => 4
-  | some .float => 5
-  | some .double => 6
-  | some .ubyte => 7
-  | some .ushort => 8
-  | some .uint => 9
-  | some .ulong => 10
-  | some .char => 11
-  | some .boolean => 12
-  | none => 0
-
-def encodeNumericType : Option NumericType → UInt8
-  | some .int => 1
-  | some .long => 2
-  | some .float => 3
-  | some .double => 4
-  | some .uint => 5
-  | some .ulong => 6
-  | none => 0
-
-def encodeRejection : Rejection → UInt8
-  | .none => 0
-  | .unsupportedOperation => 1
-  | .invalidArgumentCount => 2
-  | .spreadArgument => 3
-  | .unsupportedOwner => 4
-  | .extensionCall => 5
-  | .missingElementType => 6
-  | .rejectedProjection => 7
-  | .nullableElement => 8
-  | .nonPrimitiveElement => 9
-  | .unsupportedElementType => 10
-
-def encodeBool (value : Bool) : UInt8 :=
-  if value then 1 else 0
+  selection : Selection
+  elementType : Option Element
+  accumulatorType : Option NumericType
+  usesCounter : Bool
+  emptyAverageIsNaN : Bool
+  rejection : Rejection
+  callbackRejected : Bool
 
 -- @describe scalar ParserProofs.Runtime.JVMCollectionAggregatePlan.run
 def run (input : Input) : Result :=
   let typed : ParserProofs.JVMCollectionAggregatePlan.Input := {
-    operation := decodeOperation input.operation
-    typeOwner := decodeOwner input.typeOwner
-    expressionOwner := decodeOwner input.expressionOwner
+    operation := input.operation
+    typeOwner := input.typeOwner
+    expressionOwner := input.expressionOwner
     argumentCount := input.argumentCount.toNat
-    firstArgumentIsSpread := input.firstArgumentIsSpread != 0
-    isExtension := input.isExtension != 0
-    projection := decodeProjection input.projection
-    elementType := decodeElement input.elementType
-    elementNullability := decodeNullability input.elementNullability
-    primitiveNullability := decodeNullability input.primitiveNullability
-    callbackShape := decodeCallbackShape input.callbackShape
+    firstArgumentIsSpread := input.firstArgumentIsSpread
+    isExtension := input.isExtension
+    projection := input.projection
+    elementType := input.elementType
+    elementNullability := input.elementNullability
+    primitiveNullability := input.primitiveNullability
+    callbackShape := input.callbackShape
   }
   let result := ParserProofs.JVMCollectionAggregatePlan.plan typed
   {
-    selection := encodeSelection result.selection
-    elementType := encodeElement result.elementType
-    accumulatorType := encodeNumericType result.accumulatorType
-    usesCounter := encodeBool result.usesCounter
-    emptyAverageIsNaN := encodeBool result.emptyAverageIsNaN
-    rejection := encodeRejection result.rejection
-    callbackRejected := encodeBool result.callbackRejected
+    selection := result.selection
+    elementType := result.elementType
+    accumulatorType := result.accumulatorType
+    usesCounter := result.usesCounter
+    emptyAverageIsNaN := result.emptyAverageIsNaN
+    rejection := result.rejection
+    callbackRejected := result.callbackRejected
   }
 
 end ParserProofs.Runtime.JVMCollectionAggregatePlan
@@ -303,67 +207,31 @@ namespace ParserProofs.Runtime.JVMRangeStepPlan
 open ParserProofs.JVMRangeStepPlan
 
 structure Input where
-  receiverType : UInt8
-  isCharRangeExpr : UInt8
-  isUnsignedRangeExpr : UInt8
-  isRangeExpr : UInt8
-  resolvedLong : UInt8
-  literalType : UInt8
-  valueType : UInt8
+  receiverType : ReceiverType
+  isCharRangeExpr : Bool
+  isUnsignedRangeExpr : Bool
+  isRangeExpr : Bool
+  resolvedLong : Bool
+  literalType : LiteralType
+  valueType : ValueType
   valueBits : UInt64
 
 structure Result where
-  planCode : UInt8
-
-def decodeReceiverType : UInt8 → ReceiverType
-  | 1 => .intRange
-  | 2 => .intProgression
-  | 3 => .longRange
-  | 4 => .longProgression
-  | 5 => .charRange
-  | 6 => .charProgression
-  | _ => .other
-
-def decodeLiteralType : UInt8 → LiteralType
-  | 1 => .int
-  | 2 => .long
-  | _ => .other
-
-def decodeValueType : UInt8 → ValueType
-  | 1 => .int
-  | 2 => .long
-  | _ => .other
-
-def progressionCode : Progression → UInt8
-  | .int => 1
-  | .long => 2
-  | .char => 3
-
-def argumentActionCode : ArgumentAction → UInt8
-  | .convert => 0
-  | .intLiteralAsInt => 1
-  | .intLiteralAsLong => 2
-  | .longLiteralAsLong => 3
-  | .intLiteralOutOfRange => 4
-  | .longLiteralRequiresLong => 5
-  | .valueRequiresInt => 6
-  | .valueRequiresLong => 7
-
-def encodePlan (plan : Plan) : UInt8 :=
-  progressionCode plan.progression ||| (argumentActionCode plan.argumentAction <<< 2)
+  progression : Option Progression
+  argumentAction : Option ArgumentAction
 
 -- @describe scalar ParserProofs.Runtime.JVMRangeStepPlan.run
 def run (input : Input) : Result :=
   let receiver : Receiver := ⟨
-    decodeReceiverType input.receiverType,
-    input.isCharRangeExpr != 0,
-    input.isUnsignedRangeExpr != 0,
-    input.isRangeExpr != 0,
-    input.resolvedLong != 0
+    input.receiverType,
+    input.isCharRangeExpr,
+    input.isUnsignedRangeExpr,
+    input.isRangeExpr,
+    input.resolvedLong
   ⟩
-  match plan receiver (decodeLiteralType input.literalType) (decodeValueType input.valueType) input.valueBits with
-  | some result => ⟨encodePlan result⟩
-  | none => ⟨0⟩
+  match plan receiver input.literalType input.valueType input.valueBits with
+  | some result => ⟨some result.progression, some result.argumentAction⟩
+  | none => ⟨none, none⟩
 
 end ParserProofs.Runtime.JVMRangeStepPlan
 
@@ -518,20 +386,15 @@ end ParserProofs.Runtime.JVMStringFormat
 namespace ParserProofs.Runtime.JVMValueCoroutineReturnPlan
 
 structure Input where
-  isAbstract : UInt8
-  hasInitialBox : UInt8
-  boxIsNullable : UInt8
+  isAbstract : Bool
+  initialBoxNullable : Option Bool
 
 structure Result where
-  plan : UInt8
+  plan : ParserProofs.JVMValueCoroutineReturnPlan
 
 -- @describe scalar ParserProofs.Runtime.JVMValueCoroutineReturnPlan.run
 def run (input : Input) : Result :=
-  let nullable := if input.hasInitialBox == 0 then none else some (input.boxIsNullable != 0)
-  match planJVMValueCoroutineReturn (input.isAbstract != 0) nullable with
-  | .preserve => ⟨0⟩
-  | .markerThenUnbox => ⟨1⟩
-  | .markerThenNullThenUnbox => ⟨2⟩
+  ⟨planJVMValueCoroutineReturn input.isAbstract input.initialBoxNullable⟩
 
 end ParserProofs.Runtime.JVMValueCoroutineReturnPlan
 

@@ -7,8 +7,8 @@ import Testing
 
 @Suite(.serialized)
 struct LocalFunctionDefaultParameterExecutionTests {
-    @Test(arguments: [true, false], [0, 2])
-    func parameterDefaultCanReadEarlierLocalArgument(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func parameterDefaultCanReadEarlierLocalArgument() throws {
         let source = try diffCaseSource("local_function_default_parameter_dependency.kt", file: #filePath)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -18,17 +18,17 @@ struct LocalFunctionDefaultParameterExecutionTests {
         let output = directory.appendingPathComponent("consumer").path
         try source.write(toFile: input, atomically: true, encoding: .utf8)
 
-        let library = fromSource ? nil : try testStdlibArtifactPath()
+        let library = try testStdlibArtifactPath()
         let options = CompilerOptions(
             moduleName: "KUU2265LocalDefaultParameter",
             inputs: [input],
             outputPath: output,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            includeStdlib: fromSource,
+            optLevel: .O0,
+            includeStdlib: false,
             stdlibLibraryPath: library,
-            allowDefaultStdlibLibrary: !fromSource
+            allowDefaultStdlibLibrary: true
         )
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
 

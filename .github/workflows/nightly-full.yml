@@ -26,7 +26,12 @@ concurrency:
 
 jobs:
   lean-proofs:
-    uses: ./.github/workflows/lean-proofs.yml
+    name: Verify Lean proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/verify-lean-proofs
 
   build-debug-tests:
     name: Build debug Swift test bundle once
@@ -213,7 +218,7 @@ jobs:
           echo "CompilerCore parallelization width: $test_width"
       - name: Run smoke tests with strict concurrency warnings
         if: matrix.shard_index == 0
-        run: bash Scripts/swift_test.sh --skip-build --filter SmokeTests $SWIFT_XSWIFTC_FLAGS
+        run: bash Scripts/swift_test.sh --skip-build --filter '^CompilerCoreTests\.SmokeTests/' $SWIFT_XSWIFTC_FLAGS
       - name: Run CompilerCoreTests method shard with strict concurrency warnings
         run: |
           bash Scripts/shard_swift_tests.sh \
@@ -258,7 +263,7 @@ jobs:
             echo 'bash Scripts/build_lean.sh'
             echo "KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=native SWIFT_ENABLE_COMPILE_CACHE=1 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/build_swift_tests.sh -j \"\$worker_count\" $SWIFT_XSWIFTC_FLAGS"
             if [[ "${{ matrix.shard_index }}" == "0" ]]; then
-              echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=2 bash Scripts/swift_test.sh --skip-build --filter SmokeTests $SWIFT_XSWIFTC_FLAGS"
+              echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=2 bash Scripts/swift_test.sh --skip-build --filter '^CompilerCoreTests\.SmokeTests/' $SWIFT_XSWIFTC_FLAGS"
               echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --no-parallel --filter '^CompilerCoreTests\\.FrontendParallelBenchmarkTests/' $SWIFT_XSWIFTC_FLAGS"
             fi
             echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=2 bash Scripts/shard_swift_tests.sh --mode dynamic --list-filter '^CompilerCore(Frontend|Sema|KIRLowering)?Tests\\.' --list-exclude '^CompilerCoreFrontendTests\\.TypeArgumentsLeanParityTests/|^CompilerCoreTests\\.(FrontendParallelBenchmarkTests|GoldenDiagnosticsGoldenTests|GoldenHarnessInventoryTests|GoldenLexerGoldenTests|GoldenParserGoldenTests|GoldenSemaGoldenTests|SmokeTests)/' --target-prefix CompilerCoreTests --shard-index ${{ matrix.shard_index }} --shard-count 8 -- $SWIFT_XSWIFTC_FLAGS"

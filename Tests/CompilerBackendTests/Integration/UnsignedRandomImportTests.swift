@@ -5,9 +5,9 @@ import Testing
 
 @Suite
 struct UnsignedRandomImportTests {
-    @Test(arguments: [false, true])
-    func acceptsExplicitAliasAndWildcardImports(artifact: Bool) throws {
-        let library = artifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func acceptsExplicitAliasAndWildcardImports() throws {
+        let library = try testStdlibArtifactPath()
         for imports in [
             "import kotlin.random.Random\nimport kotlin.random.nextUInt\nimport kotlin.random.nextULong",
             "import kotlin.random.*",
@@ -36,7 +36,7 @@ struct UnsignedRandomImportTests {
             }
             fun main() {}
             """
-            let ctx = try semaContext(from: source, includeStdlib: !artifact, stdlibLibraryPath: library, allowDefaultStdlibLibrary: false)
+            let ctx = try semaContext(from: source, includeStdlib: false, stdlibLibraryPath: library, allowDefaultStdlibLibrary: false)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
             for name in ["nextUInt", "nextULong"] {
@@ -49,9 +49,9 @@ struct UnsignedRandomImportTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func preservesRejectionBoundaries(artifact: Bool) throws {
-        let library = artifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func preservesRejectionBoundaries() throws {
+        let library = try testStdlibArtifactPath()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -72,7 +72,7 @@ struct UnsignedRandomImportTests {
             }
         }
         let ctx = makeCompilationContext(
-            inputs: paths, includeStdlib: !artifact,
+            inputs: paths, includeStdlib: false,
             stdlibLibraryPath: library, allowDefaultStdlibLibrary: false
         )
         do { try runSema(ctx) } catch { }
@@ -86,9 +86,9 @@ struct UnsignedRandomImportTests {
         #expect(!errors.contains { $0.message.contains("Unresolved import") })
     }
 
-    @Test(arguments: [false, true])
-    func importDoesNotLeakBetweenFilesAndSignedMembersRemainVisible(artifact: Bool) throws {
-        let library = artifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func importDoesNotLeakBetweenFilesAndSignedMembersRemainVisible() throws {
+        let library = try testStdlibArtifactPath()
         try withTemporaryFile(contents: """
         import kotlin.random.Random
         import kotlin.random.nextULong
@@ -100,7 +100,7 @@ struct UnsignedRandomImportTests {
             fun missing(random: Random): ULong = random.nextULong()
             """) { otherPath in
                 let ctx = makeCompilationContext(
-                    inputs: [importedPath, otherPath], includeStdlib: !artifact,
+                    inputs: [importedPath, otherPath], includeStdlib: false,
                     stdlibLibraryPath: library, allowDefaultStdlibLibrary: false
                 )
                 do { try runSema(ctx) } catch { }

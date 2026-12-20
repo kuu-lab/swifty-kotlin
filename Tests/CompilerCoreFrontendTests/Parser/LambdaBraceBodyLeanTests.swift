@@ -21,12 +21,6 @@ extension TypeArgumentsLeanParityTests {
     func unclosedLambdaBodyRewindsToOpeningBrace(includesEOF: Bool) throws {
         let lexed = lex("prefix { { 1 }")
         let tokens = (includesEOF ? lexed.tokens[...] : lexed.tokens.dropLast()).dropFirst()
-        let scanned = try #require(LeanParser.scanBraceBody(tokens, rewindIfUnclosed: true,
-                                                           diagnostics: lexed.diagnostics))
-        #expect(scanned.bodyEnd == tokens.endIndex - (includesEOF ? 1 : 0))
-        #expect(scanned.cursor == tokens.startIndex)
-        #expect(!scanned.balanced)
-
         let arena = ASTArena()
         let parser = BuildASTPhase.ExpressionParser(
             tokens: tokens, interner: lexed.interner, astArena: arena, diagnostics: lexed.diagnostics

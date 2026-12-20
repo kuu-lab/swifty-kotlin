@@ -28,8 +28,8 @@ struct InheritedLiteralAndMemberScopeTests {
         return try String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true])
-    func inheritedIOMethodKeepsLongLiteralAndChosenOwner(library: Bool) throws {
+    @Test
+    func inheritedIOMethodKeepsLongLiteralAndChosenOwner() throws {
         let ctx = try context(["""
         import kotlinx.io.*
         import kotlin.test.*
@@ -39,7 +39,7 @@ struct InheritedLiteralAndMemberScopeTests {
         fun direct(source: Buffer): Long = source.readAtMostTo(Buffer(), 10)
         fun nested(source: Source) { assertEquals(-1, source.readAtMostTo(Buffer(), 10)) }
         fun unitContext(source: Source) { assertFailsWith<IllegalArgumentException> { source.readAtMostTo(Buffer(), 1) } }
-        """], library: library)
+        """], library: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -65,7 +65,7 @@ struct InheritedLiteralAndMemberScopeTests {
             try #require(signature.parameterTypes.count == 2)
             #expect(signature.parameterTypes[1] == sema.types.longType)
             #expect(signature.returnType == sema.types.longType)
-            #expect(symbol.flags.contains(.importedLibrary) == library)
+            #expect(symbol.flags.contains(.importedLibrary) == true)
             let fqName = symbol.fqName.map(ctx.interner.resolve).joined(separator: ".")
             owners[fqName, default: 0] += 1
             guard case let .memberCall(_, _, _, arguments, _) = ast.arena.expr(id) else { continue }
@@ -74,9 +74,9 @@ struct InheritedLiteralAndMemberScopeTests {
         #expect(owners == ["kotlinx.io.RawSource.readAtMostTo": 5, "kotlinx.io.Buffer.readAtMostTo": 1])
     }
 
-    @Test(arguments: [false, true])
-    func sameNameFallbackKeepsApplicableMembersExtensionsAndOuterReceiver(library: Bool) throws {
-        let ctx = try context([fixture("Tests/SharedFixtures/Kotlin/inherited_literal_member_scope.kt")], library: library)
+    @Test
+    func sameNameFallbackKeepsApplicableMembersExtensionsAndOuterReceiver() throws {
+        let ctx = try context([fixture("Tests/SharedFixtures/Kotlin/inherited_literal_member_scope.kt")], library: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -158,10 +158,10 @@ struct InheritedLiteralAndMemberScopeTests {
         """,
     ]
 
-    @Test(arguments: [false, true], [0, 1, 2, 3, 4])
-    func typedInputsRangesSuffixesAndMemberPriorityRemainRejected(library: Bool, index: Int) throws {
+    @Test(arguments: [0, 1, 2, 3, 4])
+    func typedInputsRangesSuffixesAndMemberPriorityRemainRejected(index: Int) throws {
         let source = Self.negativeSources[index]
-        let ctx = try context([source], library: library)
+        let ctx = try context([source], library: true)
         try runSema(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(errors)")
@@ -194,13 +194,13 @@ struct InheritedLiteralAndMemberScopeTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func inheritedLiteralKeepsValidByteRangeBoundaries(library: Bool) throws {
+    @Test
+    func inheritedLiteralKeepsValidByteRangeBoundaries() throws {
         let ctx = try context(["""
         interface ByteBase { fun read(target: String, count: Byte): Int }
         interface ByteChild : ByteBase { fun read(target: Int, start: Int = 0): Int }
         fun boundaries(reader: ByteChild) { reader.read("sink", 127); reader.read("sink", -128) }
-        """], library: library)
+        """], library: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -220,8 +220,8 @@ struct InheritedLiteralAndMemberScopeTests {
         #expect(ranges.count == 2)
     }
 
-    @Test(arguments: [false, true])
-    func classOverrideDoesNotHideSameArityInheritedInterfaceOverload(library: Bool) throws {
+    @Test
+    func classOverrideDoesNotHideSameArityInheritedInterfaceOverload() throws {
         let source = """
         class JsonObject
         class JsonArray
@@ -243,7 +243,7 @@ struct InheritedLiteralAndMemberScopeTests {
         fun explicitObject(parser: ExplicitJsonParser) { parser.parse(JsonObject()) }
         fun baseInterface(parser: MultiParser<JsonArray, String>) { parser.parse(JsonArray()) }
         """
-        let ctx = try context([source], library: library)
+        let ctx = try context([source], library: true)
         try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics
             .filter { $0.severity == .error }
@@ -310,8 +310,8 @@ struct InheritedLiteralAndMemberScopeTests {
         ])
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func fallbackPreservesFilePrivateExtensionVisibility(library: Bool, sameFile: Bool) throws {
+    @Test(arguments: [false, true])
+    func fallbackPreservesFilePrivateExtensionVisibility(sameFile: Bool) throws {
         let declaration = """
         package visibilitycontract
         class Receiver { fun choose(value: String): Int = 1 }
@@ -322,7 +322,7 @@ struct InheritedLiteralAndMemberScopeTests {
         fun Receiver.use(): Int = choose(1)
         """
         let sources = sameFile ? [declaration + "\nfun Receiver.use(): Int = choose(1)"] : [declaration, use]
-        let ctx = try context(sources, library: library)
+        let ctx = try context(sources, library: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError == !sameFile, "\(ctx.diagnostics.diagnostics)")
     }

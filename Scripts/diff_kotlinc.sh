@@ -134,6 +134,60 @@ main_class() {
   ' | head -n 1
 }
 
+# Opt-in replacement for the four JVM producer/runtime combinations exercised
+# by runRuntimeParity. Do not link the official runtime into the reference
+# artifact: that would mask failures when this artifact consumes our stdlib.
+run_jvm_runtime_parity() {
+  local file="$1" dir="$2" mode="$3"
+  local tool home official candidate reference pairing artifact runtime tag
+  case "$mode" in class|jar) ;; *) echo "FAIL $file (invalid JVM runtime parity emit mode: $mode)"; return 1 ;; esac
+  tool="$(command -v "$KOTLINC")" || return 1
+  home="$(dirname "$(dirname "$(realpath "$tool")")")" || return 1
+  if [[ -f "$home/libexec/lib/kotlin-reflect.jar" ]]; then home="$home/libexec"; fi
+  if [[ ! -f "$home/lib/kotlin-stdlib.jar" || ! -f "$home/lib/kotlin-reflect.jar" ]]; then
+    echo "FAIL $file (official kotlin-stdlib.jar or kotlin-reflect.jar missing under $home/lib)"
+    return 1
+  fi
+  official="$home/lib/kotlin-stdlib.jar:$home/lib/kotlin-reflect.jar"
+  reference="$dir/reference.jar"
+  # The opt-in suites are single default-package sources with a single main,
+  # exactly the source layout of the Swift parity harness.
+  cp "$file" "$dir/hello.kt" || return 1
+  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$reference" \
+      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err"; then
+    echo "FAIL $file (official producer compilation)"
+    sed -n '1,80p' "$dir/reference-compile.err"
+    return 1
+  fi
+  for pairing in official own; do
+    if [[ "$pairing" == official ]]; then runtime="$official"; else runtime="$JVM_STDLIB"; fi
+    candidate="$dir/candidate-$pairing"
+    if [[ "$mode" == jar ]]; then candidate="$candidate.jar"; fi
+    if ! run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit "$mode" --classpath "$runtime" \
+        "${CANDIDATE_FLAGS[@]}" "$dir/hello.kt" -o "$candidate" \
+        >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err"; then
+      echo "FAIL $file (kswiftc producer, $pairing runtime compilation)"
+      sed -n '1,80p' "$dir/candidate-compile.err"
+      return 1
+    fi
+    for artifact in "$reference" "$candidate"; do
+      tag="$(basename "$artifact")-$pairing"
+      if ! run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -cp "$artifact:$runtime" HelloKt \
+           >"$dir/$tag.stdout" 2>"$dir/$tag.err" || [[ -s "$dir/$tag.err" ]]; then
+        echo "FAIL $file ($tag nonzero exit or unexpected stderr)"
+        sed -n '1,80p' "$dir/$tag.err"
+        return 1
+      fi
+      if ! cmp -s "$dir/reference.jar-official.stdout" "$dir/$tag.stdout"; then
+        echo "FAIL $file ($tag stdout differs)"
+        diff -u "$dir/reference.jar-official.stdout" "$dir/$tag.stdout" || true
+        return 1
+      fi
+    done
+  done
+  echo "PASS $file (JVM runtime parity, $mode)"
+}
+
 run_case() {
   local file="$1" index="$2"
   local dir="$TEMP_DIR/$index"
@@ -143,6 +197,14 @@ run_case() {
   local classpath_args=()
   local xfail_reason
   xfail_reason="$(sed -n '1,8{s#^[[:space:]]*//[[:space:]]*XFAIL:[[:space:]]*##p;}' "$file" | head -n 1)"
+  if [[ "$DIFF_BACKEND" == jvm ]] &&
+     grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file"; then
+    local parity_mode
+    parity_mode="$(sed -n '1,8{s#^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:[[:space:]]*##p;}' "$file" | head -n 1)"
+    if [[ -n "$xfail_reason" ]]; then echo "FAIL $file (strict JVM runtime parity cannot use XFAIL)"; return 1; fi
+    run_jvm_runtime_parity "$file" "$dir" "$parity_mode"
+    return $?
+  fi
   [[ -z "$KOTLINC_CLASSPATH" ]] || classpath_args=(-classpath "$KOTLINC_CLASSPATH")
 
   run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "${classpath_args[@]}" "$file" -include-runtime -d "$ref_jar" \

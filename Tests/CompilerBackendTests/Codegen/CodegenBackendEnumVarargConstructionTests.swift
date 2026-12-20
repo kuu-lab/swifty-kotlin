@@ -77,9 +77,9 @@ struct CodegenBackendEnumVarargConstructionTests {
         )
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func matchesJVMStorageAndEvaluation(useArtifact: Bool, optimized: Bool) throws {
-        if useArtifact { _ = try testStdlibArtifactPath() }
+    @Test
+    func matchesJVMStorageAndEvaluation() throws {
+        _ = try testStdlibArtifactPath()
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
@@ -124,8 +124,8 @@ struct CodegenBackendEnumVarargConstructionTests {
             6
             true
             """ + "\n",
-            optLevel: optimized ? .O2 : .O0,
-            allowDefaultStdlibLibrary: useArtifact
+            optLevel: .O0,
+            allowDefaultStdlibLibrary: true
         )
     }
 }

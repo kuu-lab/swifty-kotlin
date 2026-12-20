@@ -1,0 +1,96 @@
+import ParserProofs.Hashing
+
+section
+
+/-! ## CRC32 -/
+
+namespace ParserProofs.Tests
+
+open ParserProofs
+
+def bytes (s : String) : List UInt8 := s.toList.map (fun c => UInt8.ofNat c.toNat)
+
+-- empty input is zero.
+example : crc32 [] = 0 := by decide
+
+-- the standard check value: CRC-32 of "123456789" is 0xCBF43926.
+example : crc32 (bytes "123456789") = 0xCBF43926 := by decide +kernel
+
+-- single byte: CRC-32 of "a" is 0xE8B7BE43.
+example : crc32 (bytes "a") = 0xE8B7BE43 := by decide
+
+-- split continuation: processing in two chunks equals one pass (all split points).
+example : (List.range 10).all (fun n =>
+    crc32Update 0xFFFFFFFF (bytes "123456789") ==
+    crc32Update (crc32Update 0xFFFFFFFF ((bytes "123456789").take n)) ((bytes "123456789").drop n)) = true := by
+  decide +kernel
+
+-- split at 7/8/9 byte boundaries with complement.
+example : crc32 (bytes "1234567") =
+    ~~~(crc32Update (crc32Update 0xFFFFFFFF (bytes "1234")) (bytes "567")) := by decide +kernel
+
+-- 7, 8, 9-byte known values (cross-checked with zlib).
+example : crc32 (bytes "1234567") = 0x5003699F := by decide +kernel
+example : crc32 (bytes "12345678") = 0x9AE0DAAF := by decide +kernel
+
+-- binary bytes including zero.
+example : crc32 [0, 0, 0, 0] = 0x2144DF1C := by decide +kernel
+
+end ParserProofs.Tests
+
+end
+
+section
+
+/-! ## FNV1a64 -/
+
+namespace ParserProofs.Tests.FNV1a64
+
+open ParserProofs.FNV1a64
+
+example : fnv1a64 offsetBasis #[] = 0xcbf29ce484222325 := by decide
+example : fnv1a64 offsetBasis "a".toUTF8.data = 0xaf63dc4c8601ec8c := by decide
+example : fnv1a64 offsetBasis "hello".toUTF8.data = 0xa430d84680aabd0b := by decide
+example : fnv1a64 offsetBasis "é".toUTF8.data = 0x0ac21707b7181e01 := by decide
+example : fnv1a64 offsetBasis "🍣".toUTF8.data = 0xff468238753ed62c := by decide
+example : fnv1a64 offsetBasis "leading-zero-200".toUTF8.data = 0x0fc5ecb561a3e7f9 := by decide
+example : fnv1a64 offsetBasis "example.Foo".toUTF8.data = 0x27a0a962a1eb591f := by decide
+example : fnv1a64 offsetBasis "kk_closure_obj_2".toUTF8.data = 0xde13bc6df1fb6cde := by decide
+example : fnv1a64 offsetBasis "unsafe/name with spaces".toUTF8.data = 0x78014f5f2c42f088 := by decide
+
+example :
+    fnv1a64 offsetBasis (("__bundled_src/Δ.kt".toUTF8.data ++ #[0x00, 0xFF]) ++ "KSwiftK".toUTF8.data) =
+      0xf7ee940f3114043a := by
+  decide
+
+example : hashPacked offsetBasis 0 #[] = 0xcbf29ce484222325 := by decide
+example : hashPacked offsetBasis 1 #[0x61] = 0xaf63dc4c8601ec8c := by decide
+example : hashPacked offsetBasis 5 #[0x6f6c6c6568] = 0xa430d84680aabd0b := by decide
+example : hashPacked offsetBasis 2 #[0xa9c3] = 0x0ac21707b7181e01 := by decide
+example : hashPacked offsetBasis 4 #[0xa38d9ff0] = 0xff468238753ed62c := by decide
+example :
+    hashPacked offsetBasis 16 #[0x2d676e696461656c, 0x3030322d6f72657a] =
+      0x0fc5ecb561a3e7f9 := by
+  decide
+
+end ParserProofs.Tests.FNV1a64
+
+end
+
+section
+
+/-! ## FingerprintIDNormalization -/
+
+namespace ParserProofs.Tests.FingerprintIDNormalization
+
+open ParserProofs.FingerprintIDNormalization
+
+example : normalize [7, 9, 7] [] = ⟨[⟨false,0,true⟩, ⟨false,1,true⟩, ⟨false,0,false⟩], []⟩ := by decide
+example : normalize [5] [5] = ⟨[⟨false,0,true⟩], [⟨0,true⟩]⟩ := by decide
+example : normalize [4294967295, 3, 4294967295, 3] [] =
+    ⟨[⟨true,0,false⟩, ⟨false,0,true⟩, ⟨true,0,false⟩, ⟨false,0,false⟩], []⟩ := by decide
+example : normalize [] [2, 4, 2] = ⟨[], [⟨0,true⟩, ⟨1,true⟩, ⟨0,false⟩]⟩ := by decide
+
+end ParserProofs.Tests.FingerprintIDNormalization
+
+end
