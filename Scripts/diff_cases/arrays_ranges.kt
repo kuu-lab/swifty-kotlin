@@ -240,6 +240,16 @@ private fun case_codegen_bytearray_initializer_indices() {
     println(a.joinToString())
 }
 
+fun caseArrayFirstNotNullOf(): String {
+    val found = arrayOf("x", "3").firstNotNullOf { it.toIntOrNull() }
+    val missing = try {
+        arrayOf<String?>("x", null).firstNotNullOf { it?.toIntOrNull() }.toString()
+    } catch (e: NoSuchElementException) {
+        e.message ?: "no message"
+    }
+    return "$found|$missing"
+}
+
 private fun caseCharArrayConstructorsExecuteWithExpectedContents() {
     val sized = CharArray(3)
     println(sized.size)
@@ -370,4 +380,5 @@ fun main() {
     println("[kuu_3790_ulong_narrow_literal_incdec_boxing]")
     caseULongNarrowLiteralIncDecBoxing()
     println("[unsigned_progression_generic_read] ${caseUnsignedProgressionAndGenericRead()}")
+    println("[array_first_not_null_of] ${caseArrayFirstNotNullOf()}")
 }

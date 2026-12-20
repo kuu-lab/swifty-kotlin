@@ -208,6 +208,18 @@ public inline fun <T, R : Any> Array<out T>.firstNotNullOfOrNull(transform: (T) 
     return null
 }
 
+@SinceKotlin("1.5")
+public inline fun <T, R : Any> Array<out T>.firstNotNullOf(transform: (T) -> R?): R {
+    val length = size
+    var index = 0
+    while (index < length) {
+        val result = transform(this[index])
+        if (result != null) return result
+        index++
+    }
+    throw NoSuchElementException("No element of the array was transformed to a non-null value.")
+}
+
 public fun <T> Array<T>.any(): Boolean = this.size != 0
 
 public fun <T> Array<T>.any(predicate: (T) -> Boolean): Boolean {
