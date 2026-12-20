@@ -790,7 +790,8 @@ extension DataFlowSemaPhase {
                    types: types,
                    interner: interner
                ),
-               !BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner) {
+               !BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner),
+               !BundledDeclarationIndex.keepsCPointerGetInExtensionScope(key, interner: interner) {
                 symbols.setParentSymbol(receiverSymbol, for: symbol)
 
                 // KSP-443: Runtime-linked bundled extension functions are registered
