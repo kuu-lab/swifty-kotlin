@@ -54,6 +54,6 @@ theorem keepsEmptyFieldsAndSkipsShortRecords :
     parse "\nshort\trow\n\t\t\t\nA\tB\tC\tD\t".toUTF8 =
       #[⟨⟨11, 11⟩, ⟨12, 12⟩, ⟨13, 13⟩, ⟨14, 14⟩, []⟩,
         ⟨⟨15, 16⟩, ⟨17, 18⟩, ⟨19, 20⟩, ⟨21, 22⟩, [⟨23, 23⟩]⟩] := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.BatchManifest
