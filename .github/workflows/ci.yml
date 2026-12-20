@@ -29,7 +29,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Repository checks
-        run: python3 Scripts/check_action_pins.py
+        run: |
+          if [[ -e Scripts/lean_checks || -L Scripts/lean_checks ]]; then
+            echo "::error::Scripts/lean_checks must not be recreated. Register Lean regression checks in Scripts/lean_checks.tsv instead."
+            exit 1
+          fi
+          python3 Scripts/check_action_pins.py
       - name: Setup Swift
         uses: ./.github/actions/setup-swift
         with:
@@ -92,6 +97,7 @@ jobs:
           With Swift 6.3 and the Lean toolchain pinned in Sources/LeanParser:
 
           ```bash
+          [[ ! -e Scripts/lean_checks && ! -L Scripts/lean_checks ]] || exit 1
           python3 Scripts/check_action_pins.py
           bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
           bash Scripts/build_lean.sh --generate-enum-codes
