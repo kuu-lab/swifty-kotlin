@@ -429,7 +429,55 @@ fun case_codegen_kuu_2090_generic_interface_property_setter() {
     println(b.v)
 }
 
+open class DefaultArgumentBase { open fun f(x: Int = 1) = "A$x" }
+class DefaultArgumentDerived : DefaultArgumentBase() { override fun f(x: Int) = "B$x" }
+private fun caseClassOverrideInheritsBaseDefaultArgument() {
+    val a: DefaultArgumentBase = DefaultArgumentDerived()
+    println(a.f())
+    println(a.f(2))
+    println(DefaultArgumentDerived().f())
+    println(DefaultArgumentBase().f())
+}
+
+interface DefaultArgumentInterface { fun m(x: Int = 5): String }
+class DefaultArgumentImpl : DefaultArgumentInterface { override fun m(x: Int) = "IC$x" }
+private fun caseInterfaceOverrideInheritsBaseDefaultArgument() {
+    val i: DefaultArgumentInterface = DefaultArgumentImpl()
+    println(i.m())
+    println(DefaultArgumentImpl().m())
+    println(DefaultArgumentImpl().m(9))
+}
+
+class CapturingIteratorOwner(private val limit: Int) : MutableIterable<Int> {
+    override fun iterator(): MutableIterator<Int> {
+        return object : MutableIterator<Int> {
+            var index = 0
+
+            override fun hasNext(): Boolean = index < limit
+            override fun next(): Int = index++
+            override fun remove() {}
+        }
+    }
+}
+
+private fun caseObjectLiteralCapturesPrimaryConstructorProperty() {
+    val iterator: MutableIterator<Int> = CapturingIteratorOwner(3).iterator()
+    println(iterator.hasNext())
+    println(iterator.next())
+    println(iterator.hasNext())
+    println(iterator.next())
+    println(iterator.hasNext())
+    println(iterator.next())
+    println(iterator.hasNext())
+}
+
 fun main() {
+    println("[object_literal_captures_primary_constructor_property]")
+    caseObjectLiteralCapturesPrimaryConstructorProperty()
+    println("[interface_override_inherits_base_default_argument]")
+    caseInterfaceOverrideInheritsBaseDefaultArgument()
+    println("[class_override_inherits_base_default_argument]")
+    caseClassOverrideInheritsBaseDefaultArgument()
     println("[kuu_2914_virtual_call_during_super_init]")
     case_codegen_kuu_2914_virtual_call_during_super_init()
     println("[object_literal_member_nested_interface_delegation] ${case_codegen_object_literal_member_nested_interface_delegation()}")

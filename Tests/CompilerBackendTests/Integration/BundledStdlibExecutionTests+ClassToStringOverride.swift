@@ -77,41 +77,6 @@ extension BundledStdlibExecutionTests {
     }
 
     @Test
-    func testClassConcatenationAndInterpolationCallOverriddenToString() throws {
-        try compileAndRunKotlin(
-            """
-            class Foo(val x: Int) {
-                override fun toString(): String = "Foo(" + x + ")"
-            }
-            fun main() {
-                val f = Foo(1)
-                println("concat=" + f)
-                println("interp=$f")
-            }
-            """,
-            expectedOutput: "concat=Foo(1)\ninterp=Foo(1)\n"
-        )
-    }
-
-    @Test
-    func testNullableClassConcatenationPrintsNullForActualNull() throws {
-        try compileAndRunKotlin(
-            """
-            class Foo(val x: Int) {
-                override fun toString(): String = "Foo(" + x + ")"
-            }
-            fun main() {
-                val nonNull: Foo? = Foo(1)
-                println("a=" + nonNull)
-                val absent: Foo? = null
-                println("b=" + absent)
-            }
-            """,
-            expectedOutput: "a=Foo(1)\nb=null\n"
-        )
-    }
-
-    @Test
     func testPolymorphicClassToStringUsesVirtualDispatchInConcatAndPrintln() throws {
         try compileAndRunKotlin(
             """

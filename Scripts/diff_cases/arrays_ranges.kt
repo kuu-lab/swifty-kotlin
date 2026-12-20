@@ -240,7 +240,20 @@ private fun case_codegen_bytearray_initializer_indices() {
     println(a.joinToString())
 }
 
+private fun caseCharArrayConstructorsExecuteWithExpectedContents() {
+    val sized = CharArray(3)
+    println(sized.size)
+    println(sized[0].code)
+
+    val initialized = CharArray(3) { Char(it + 65) }
+    println(initialized[0])
+    println(initialized[2])
+    println(CharArray(0) { 'x' }.size)
+}
+
 fun main() {
+    println("[char_array_constructors_execute_with_expected_contents]")
+    caseCharArrayConstructorsExecuteWithExpectedContents()
     println("[ulong_progression_for_each] ${case_codegen_ulong_progression_for_each()}")
     println("[bytearray_initializer_indices]")
     case_codegen_bytearray_initializer_indices()
