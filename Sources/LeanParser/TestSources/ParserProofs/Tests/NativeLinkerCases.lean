@@ -1,5 +1,53 @@
 import ParserProofs.NativeLinker
 
+section
+
+/-! ## LayoutKeySlots -/
+
+namespace ParserProofs.Tests.LayoutKeySlots
+
+open ParserProofs.LayoutKeySlots
+
+private def inputOf (text : String) : ParserProofs.JSONRPCFrame.ByteInput :=
+  let bytes := text.toUTF8
+  ⟨bytes.size, fun index => bytes[index]!⟩
+
+private def parse (text : String) (separator : UInt8 := 0x2C) : KeySlotPlan :=
+  parseKeySlots (inputOf text) separator
+
+example : parse "" = ⟨[], []⟩ := by decide
+example : parse "a@1" = ⟨[⟨0, 1, false, 1⟩], []⟩ := by decide
+example : parse "a@1,b@2" = ⟨[⟨0, 1, false, 1⟩, ⟨4, 5, false, 2⟩], []⟩ := by decide
+example : parse "a@x@3" = ⟨[⟨0, 3, false, 3⟩], []⟩ := by decide
+example : parse "a@-2" = ⟨[⟨0, 1, true, 2⟩], []⟩ := by decide
+example : parse "a@+2" = ⟨[⟨0, 1, false, 2⟩], []⟩ := by decide
+example : parse "a@-0" = ⟨[⟨0, 1, false, 0⟩], []⟩ := by decide
+example : parse "a@9223372036854775807" = ⟨[⟨0, 1, false, 9223372036854775807⟩], []⟩ := by decide
+example : parse "a@-9223372036854775808" = ⟨[⟨0, 1, true, 9223372036854775808⟩], []⟩ := by decide
+example : parse "a@9223372036854775808" = ⟨[], [⟨0, 21, .integerConversion⟩]⟩ := by decide
+example : parse "@1" = ⟨[], [⟨0, 2, .emptyKey⟩]⟩ := by decide
+example : parse "@x" = ⟨[], [⟨0, 2, .integerConversion⟩]⟩ := by decide
+example : parse "a@" = ⟨[], [⟨0, 2, .trailingAt⟩]⟩ := by decide
+example : parse "a" = ⟨[], [⟨0, 1, .missingAt⟩]⟩ := by decide
+example : parse "bad,a@2" = ⟨[⟨4, 5, false, 2⟩], [⟨0, 3, .missingAt⟩]⟩ := by decide
+example : parse ",a@2,," = ⟨[⟨1, 2, false, 2⟩], []⟩ := by decide
+example : parse " a@2\t" = ⟨[⟨1, 2, false, 2⟩], []⟩ := by decide
+example : parse "a@1|b@2" (separator := 0x7C) = ⟨[⟨0, 1, false, 1⟩, ⟨4, 5, false, 2⟩], []⟩ := by decide
+
+theorem valid_order_and_recovery_instance :
+    parse "bad,a@-2,b@x,c@3" =
+      ⟨[⟨4, 5, true, 2⟩, ⟨13, 14, false, 3⟩],
+        [⟨0, 3, .missingAt⟩, ⟨9, 12, .integerConversion⟩]⟩ := by
+  decide
+
+end ParserProofs.Tests.LayoutKeySlots
+
+end
+
+section
+
+/-! ## LinkPhaseObjectSelection -/
+
 set_option warningAsError true
 
 namespace ParserProofs.Tests.LinkPhaseObjectSelection
@@ -96,3 +144,40 @@ theorem empty_candidates_select_none :
   decide
 
 end ParserProofs.Tests.LinkPhaseObjectSelection
+
+end
+
+section
+
+/-! ## NativeVTableRootABI -/
+
+namespace ParserProofs.NativeVTableRootABI.Tests
+
+open ParserProofs.NativeVTableRootABI
+
+private def candidate (slot distance symbol : Nat) (hasABI : Bool := true) : Candidate :=
+  ⟨slot, some distance, symbol, hasABI⟩
+
+theorem fartherNominalDeclarationWins :
+    selectRootCandidateIndex 4 [candidate 4 0 90, candidate 4 2 3] = some 1 := by
+  decide
+
+theorem equalDistanceUsesLargerSymbolID :
+    selectRootCandidateIndex 4 [candidate 4 2 8, candidate 4 2 9] = some 1 := by
+  decide
+
+theorem otherSlotsAndUnrecoverableABIsAreSkipped :
+    selectRootCandidateIndex 4 [candidate 4 0 1, candidate 5 8 90, candidate 4 9 100 false] = some 0 := by
+  decide
+
+theorem missingNominalDistanceIsSkipped :
+    selectRootCandidateIndex 4 [⟨4, none, 90, true⟩, candidate 4 0 1] = some 1 := by
+  decide
+
+theorem noEligibleDeclarationReturnsNone :
+    selectRootCandidateIndex 4 [candidate 5 8 90, candidate 4 9 100 false] = none := by
+  decide
+
+end ParserProofs.NativeVTableRootABI.Tests
+
+end
