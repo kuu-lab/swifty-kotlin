@@ -12,14 +12,6 @@ on:
 permissions:
   contents: read
 
-# Successive pushes to the same PR cancel all in-flight verification jobs.
-# Merge queue runs share one group per target branch: each newer merge_group
-# commit contains every entry ahead of it, and the ruleset's HEADGREEN grouping
-# only requires the group head to pass, so the newest run supersedes older ones.
-# Other events get a unique group per run and are never cancelled.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.event_name == 'merge_group' && format('merge-queue-{0}', github.event.merge_group.base_ref) || github.run_id }}
-
 jobs:
   gate:
     name: CI gate
