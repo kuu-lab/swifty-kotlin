@@ -89,14 +89,18 @@ extension CallTypeChecker {
             resolvedCandidates,
             protectedAccessReceiverType: memberLookupType
         )
-        let memberName = request.interner.resolve(request.calleeName)
+        let nullableAnyMember: LeanBindings.NullableAnyExtensionFallback.MemberName = switch request.calleeName {
+        case request.knownNames.toString: .toString
+        case request.knownNames.hashCode: .hashCode
+        default: .other
+        }
         let nullableAnyFallbackShape = !isClassNameReceiver
             && !request.safeCall
             && request.args.isEmpty
             && request.explicitTypeArgs.isEmpty
             && request.ast.arena.isExplicitCall(request.id)
             && request.sema.types.nullability(of: receiverType) == .nullable
-            && (memberName == "toString" || memberName == "hashCode")
+            && nullableAnyMember != .other
         let applicableNullableExtensionCandidates: [SymbolID] = nullableAnyFallbackShape
             ? collectExtensionCallCandidates(
                 named: request.calleeName,
@@ -143,7 +147,7 @@ extension CallTypeChecker {
             isExplicitCall: request.ast.arena.isExplicitCall(request.id),
             hasInvisibleCandidates: !invisible.isEmpty,
             receiverNullable: request.sema.types.nullability(of: receiverType) == .nullable,
-            memberName: memberName,
+            member: nullableAnyMember,
             hasApplicableNullableExtension: hasApplicableNullableExtension,
             types: request.sema.types
         ) {
