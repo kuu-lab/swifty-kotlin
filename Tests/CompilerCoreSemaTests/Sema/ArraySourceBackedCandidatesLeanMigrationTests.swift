@@ -23,18 +23,6 @@ struct ArraySourceBackedCandidatesLeanMigrationTests {
         )
     }
 
-    private func select(
-        user: LeanArraySourceBackedCandidatesPlanner.Candidate,
-        source: LeanArraySourceBackedCandidatesPlanner.Candidate,
-        suppressMatchingCharArraySumOf: Bool = true
-    ) -> [Int32] {
-        LeanArraySourceBackedCandidatesPlanner.select(
-            userCandidates: [user],
-            sourceCandidates: [source],
-            suppressMatchingCharArraySumOf: suppressMatchingCharArraySumOf
-        ).map(\.rawValue)
-    }
-
     private func assertResolvedCandidate(
         _ source: String,
         expectedFQName: [String]

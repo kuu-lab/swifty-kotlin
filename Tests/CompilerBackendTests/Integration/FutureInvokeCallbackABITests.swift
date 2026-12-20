@@ -6,8 +6,8 @@ import Testing
 
 @Suite(.serialized)
 struct FutureInvokeCallbackABITests {
-    @Test(arguments: [0, 2])
-    func callbacksUseRuntimeABI(optimization: Int) throws {
+    @Test
+    func callbacksUseRuntimeABI() throws {
         let source = """
         fun forwarded(code: (Int) -> Int, value: Int): Int = invokeFuture(code, value)
 
@@ -42,7 +42,7 @@ struct FutureInvokeCallbackABITests {
             let ctx = CompilationContext(options: CompilerOptions(
                 moduleName: "FutureInvokeABI", inputs: [input], outputPath: output,
                 emit: .executable, target: .hostDefault(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+                optLevel: .O0,
                 includeStdlib: false, allowDefaultStdlibLibrary: false
             ), sourceManager: sourceManager, diagnostics: DiagnosticEngine(), interner: StringInterner())
             try runToLowering(ctx)

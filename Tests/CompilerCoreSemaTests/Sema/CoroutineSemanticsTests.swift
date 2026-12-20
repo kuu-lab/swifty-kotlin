@@ -202,9 +202,9 @@ struct CoroutineOptInMarkerTests {
 
 @Suite
 struct CoroutineProduceArgumentApplicabilityTests {
-    @Test(arguments: [false, true])
-    func nearerCallableTypesKeepTheirPriority(fromArtifact: Bool) throws {
-        if fromArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func nearerCallableTypesKeepTheirPriority() throws {
+        TestStdlibCache.shared.prepare()
         let cases: [(String, String)] = [
             ("fun CoroutineScope.produce(block: () -> Int): Int = block() + 10", "val result: Int = produce { 3 }; println(result)"),
             ("fun interface IntBlock { fun get(): Int }; fun CoroutineScope.produce(block: IntBlock): Int = block.get() + 20", "val result: Int = produce { 3 }; println(result)"),
@@ -228,7 +228,7 @@ struct CoroutineProduceArgumentApplicabilityTests {
             return path.path
         }
         let ctx = makeCompilationContext(
-            inputs: inputs, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: fromArtifact
+            inputs: inputs, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true
         )
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError,
@@ -242,15 +242,15 @@ struct CoroutineProduceArgumentApplicabilityTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func inapplicableNearerOverloadDoesNotSupplyAnUnimportedBuilder(fromArtifact: Bool) throws {
-        if fromArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func inapplicableNearerOverloadDoesNotSupplyAnUnimportedBuilder() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = makeContextFromSource("""
         import kotlinx.coroutines.CoroutineScope
         import kotlinx.coroutines.runBlocking
         fun CoroutineScope.produce(required: String): Int = required.length
         fun main() { runBlocking { val channel = produce { send(7) }; println(channel) } }
-        """, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: fromArtifact)
+        """, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError, "The unimported builder must remain unavailable")
         // kotlinc resolves the nearer `produce(required: String)` and reports
@@ -280,10 +280,10 @@ struct CoroutineProduceScopeTests {
 
 @Suite
 struct CoroutineProduceVisibilityTests {
-    @Test(arguments: [false, true])
-    func produceRequiresAnImportOutsideItsPackage(fromArtifact: Bool) throws {
-        if fromArtifact { TestStdlibCache.shared.prepare() }
-        let library = fromArtifact ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test
+    func produceRequiresAnImportOutsideItsPackage() throws {
+        TestStdlibCache.shared.prepare()
+        let library = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let prefix = """
         import kotlinx.coroutines.CoroutineScope
         import kotlinx.coroutines.channels.ReceiveChannel

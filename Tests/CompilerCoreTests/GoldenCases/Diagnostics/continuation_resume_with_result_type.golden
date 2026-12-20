@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "diagnostics": [
+    {
+      "file": "continuation_resume_with_result_type.kt",
+      "range": {
+        "start": { "line": 9, "character": 4 },
+        "end": { "line": 9, "character": 35 }
+      },
+      "severity": 1,
+      "severityLabel": "error",
+      "code": "KSWIFTK-TYPE-0001",
+      "source": "kswiftk",
+      "message": "Type constraint is not satisfied: String <: Int.",
+      "codeActions": []
+    }
+  ]
+}
