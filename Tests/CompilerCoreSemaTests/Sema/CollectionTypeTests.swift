@@ -166,7 +166,7 @@ struct CollectionSizeInvocationTests {
             val value: () -> Int = { 42 }
             return value()
         }
-        """, expecting: [.error(count: 2)], allowDefaultStdlibLibrary: true)
+        """, expecting: [.error(count: 2)], includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 2, "Expected errors only for the two non-callable values: \(ctx.diagnostics.diagnostics)")
