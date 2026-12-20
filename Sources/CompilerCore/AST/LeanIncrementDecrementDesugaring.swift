@@ -1,9 +1,5 @@
 enum LeanIncrementDecrementDesugaring {
-    enum Target: UInt8 {
-        case name = 0
-        case member = 1
-        case indexed = 2
-    }
+    typealias Target = LeanBindings.IncrementDecrementDesugaring.Target
 
     enum Component: UInt64 {
         case name = 0
@@ -12,11 +8,7 @@ enum LeanIncrementDecrementDesugaring {
         case expression = 3
     }
 
-    enum EvaluationOrder: UInt8 {
-        case saveThenAssign = 0
-        case assignThenSave = 1
-        case assignThenRead = 2
-    }
+    typealias EvaluationOrder = LeanBindings.IncrementDecrementDesugaring.EvaluationOrder
 
     struct Plan {
         let order: EvaluationOrder
@@ -32,18 +24,17 @@ enum LeanIncrementDecrementDesugaring {
     ) -> Plan? {
         let input = IncrementDecrementDesugaringInput(
             components: components.map(\.rawValue),
-            target: target.rawValue,
+            target: target,
             isPrefix: isPrefix
         )
         let componentCount = target == .member ? 1 : components.count
         guard let result = LeanParser.runScan(input),
-              let order = EvaluationOrder(rawValue: result.order),
               result.captures.count == componentCount,
               result.captures.allSatisfy({ $0 <= 1 })
         else {
             LeanParser.reportUnavailable(diagnostics, at: range)
             return nil
         }
-        return Plan(order: order, captures: result.captures.map { $0 == 1 })
+        return Plan(order: result.order, captures: result.captures.map { $0 == 1 })
     }
 }

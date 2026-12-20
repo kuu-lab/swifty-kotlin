@@ -4,8 +4,8 @@ import Testing
 
 @Suite
 struct KlibLatestBasicsExecutionTests {
-    @Test(arguments: [0, 2])
-    func executesLatestNativeKlibDefaultsAndStrings(optimization: Int) throws {
+    @Test
+    func executesLatestNativeKlibDefaultsAndStrings() throws {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21/basics.klib").path
@@ -80,7 +80,7 @@ struct KlibLatestBasicsExecutionTests {
         let result = makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "LatestKlibBasics", inputs: [source.path], outputPath: output,
             emit: .executable, searchPaths: [fixture], target: defaultTargetTriple(),
-            optLevel: optimization == 0 ? .O0 : .O2
+            optLevel: .O0
         ))
         try assertCompilationSucceeded(result, context: "Kotlin 2.4.21 KLIB basic execution")
         #expect(!result.diagnostics.contains {

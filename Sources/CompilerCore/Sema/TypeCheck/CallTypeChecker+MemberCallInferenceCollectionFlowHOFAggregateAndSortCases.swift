@@ -3,7 +3,7 @@
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFAggregateAndSortCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeStr {
-        case "fold", "foldIndexed", "foldRight", "foldRightIndexed":
+        case "foldIndexed", "foldRight", "foldRightIndexed":
             guard args.count == 2 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",

@@ -113,10 +113,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
         }
         sema.bindings.markCollectionExpr(id)
-        let resultType = plan.nullableElementResult
+        let finalType = plan.wrapResultForSafeCall
             ? sema.types.makeNullable(collectionElementType)
             : collectionElementType
-        let finalType = plan.wrapResultForSafeCall ? sema.types.makeNullable(resultType) : resultType
         sema.bindings.bindExprType(id, type: finalType)
         return finalType
     }
