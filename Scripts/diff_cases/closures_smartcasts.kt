@@ -52,6 +52,149 @@ private fun template(outer: Boolean, input: Int): String {
     return value
 }
 
+interface ClosureState1Greeter {
+    fun greet(): String
+}
+
+fun closureState1MakeGreeter(name: String): ClosureState1Greeter {
+    return object : ClosureState1Greeter {
+        override fun greet(): String {
+            return "Hello, " + name
+        }
+    }
+}
+
+private fun caseObjectLiteralCaptureValParamExecution() {
+    val g = closureState1MakeGreeter("World")
+    println(g.greet())
+}
+
+interface ClosureState2T {
+    fun result(): String
+}
+class ClosureState2A(val x: String) {
+    fun foo(): ClosureState2T = object : ClosureState2T {
+        val bar = x
+        override fun result(): String = bar
+    }
+}
+private fun caseObjectLiteralPropertyInitializerCapturesOuterProperty() {
+    println(ClosureState2A("OK").foo().result())
+}
+
+class ClosureState3ConstGetter(val value: Int) {
+    private fun fetch(index: Int): Int = value + index
+    fun call(): Int {
+        val o = object : Any() {
+            fun get(): Int = fetch(1)
+        }
+        return o.get()
+    }
+}
+
+private fun caseObjectLiteralEnclosingPrivateMemberCallExecution() {
+    println(ClosureState3ConstGetter(41).call())
+}
+
+interface ClosureState4Counter {
+    fun increment(): Int
+}
+
+fun closureState4MakeCounter(start: Int): ClosureState4Counter {
+    var count = start
+    return object : ClosureState4Counter {
+        override fun increment(): Int {
+            count = count + 1
+            return count
+        }
+    }
+}
+
+private fun caseObjectLiteralCaptureVarMutationExecution() {
+    val c = closureState4MakeCounter(10)
+    println(c.increment())
+    println(c.increment())
+    println(c.increment())
+}
+
+interface ClosureState5Box {
+    fun value(): Int
+}
+
+fun closureState5MakeBox(): ClosureState5Box {
+    val x = 100
+    return object : ClosureState5Box {
+        val x = 5
+        override fun value(): Int {
+            return x
+        }
+    }
+}
+
+private fun caseObjectLiteralCaptureShadowingExecution() {
+    println(closureState5MakeBox().value())
+}
+
+interface ClosureState6Provider {
+    fun provide(): Int
+}
+
+fun closureState6MakeProvider(block: () -> Int): ClosureState6Provider {
+    return object : ClosureState6Provider {
+        override fun provide(): Int {
+            return block()
+        }
+    }
+}
+
+private fun caseObjectLiteralCaptureLambdaParamExecution() {
+    val p = closureState6MakeProvider { 42 }
+    println(p.provide())
+}
+
+interface ClosureState7Counter {
+    fun increment(): Int
+}
+
+fun closureState7MakeCounter(start: Int): ClosureState7Counter {
+    var count = start
+    return object : ClosureState7Counter {
+        override fun increment(): Int {
+            count = count + 1
+            return count
+        }
+    }
+}
+
+private fun caseObjectLiteralCaptureIndependentInstancesExecution() {
+    val a = closureState7MakeCounter(0)
+    val b = closureState7MakeCounter(100)
+    println(a.increment())
+    println(b.increment())
+    println(a.increment())
+    println(b.increment())
+}
+
+interface ClosureState8Matcher { fun check(): Boolean }
+interface ClosureState8Outer { fun inner(): ClosureState8Matcher }
+
+fun closureState8TopLevel(pattern: String): ClosureState8Matcher = object : ClosureState8Matcher {
+    private val suffix: String? by lazy { pattern.takeIf { it == "x" } }
+    override fun check() = suffix != null
+}
+
+fun closureState8Nested(pattern: String): ClosureState8Matcher = object : ClosureState8Outer {
+    override fun inner(): ClosureState8Matcher = object : ClosureState8Matcher {
+        private val suffix: String? by lazy { pattern.takeIf { it == "x" } }
+        override fun check() = suffix != null
+    }
+}.inner()
+
+private fun caseNestedObjectLiteralLazyDelegateCaptureExecution() {
+    println(if (closureState8TopLevel("x").check()) "OK" else "FAIL")
+    println(if (closureState8Nested("x").check()) "OK" else "FAIL")
+}
+
 fun case_codegen_unbraced_if_assignments() {
     println(choose(true))
     println(choose(false))
@@ -232,6 +375,22 @@ fun main() {
     case_codegen_unbraced_if_assignments()
     println("[kuu_1867_uninitialized_val_if_else]")
     case_codegen_kuu_1867_uninitialized_val_if_else()
+    println("[object_literal_capture_val_param_execution]")
+    caseObjectLiteralCaptureValParamExecution()
+    println("[object_literal_property_initializer_captures_outer_property]")
+    caseObjectLiteralPropertyInitializerCapturesOuterProperty()
+    println("[object_literal_enclosing_private_member_call_execution]")
+    caseObjectLiteralEnclosingPrivateMemberCallExecution()
+    println("[object_literal_capture_var_mutation_execution]")
+    caseObjectLiteralCaptureVarMutationExecution()
+    println("[object_literal_capture_shadowing_execution]")
+    caseObjectLiteralCaptureShadowingExecution()
+    println("[object_literal_capture_lambda_param_execution]")
+    caseObjectLiteralCaptureLambdaParamExecution()
+    println("[object_literal_capture_independent_instances_execution]")
+    caseObjectLiteralCaptureIndependentInstancesExecution()
+    println("[nested_object_literal_lazy_delegate_capture_execution]")
+    caseNestedObjectLiteralLazyDelegateCaptureExecution()
     println("[mutable_capture_conditional_initialization]")
     case_codegen_mutable_capture_conditional_initialization()
     println("[kuu1853_nullable_string_assignment]")
