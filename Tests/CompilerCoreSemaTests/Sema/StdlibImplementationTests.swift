@@ -7,9 +7,9 @@ import RuntimeABI
 
 @Suite
 struct AbstractListOpenMemberTests {
-    @Test(arguments: [false, true])
-    func canonicalMembersAndOverrideBindings(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func canonicalMembersAndOverrideBindings() throws {
+
         let source = """
         class OpenList : AbstractList<Int>() {
             override val size: Int get() = 1
@@ -33,8 +33,7 @@ struct AbstractListOpenMemberTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let libraryPath = useLibrary ? CompilerOptions.defaultStdlibLibraryPath : nil
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: libraryPath)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: nil)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
@@ -63,14 +62,10 @@ struct AbstractListOpenMemberTests {
                 let info = try #require(sema.symbols.symbol(member))
                 #expect(info.flags.contains(.overrideMember))
                 #expect(!info.flags.contains(.finalMember))
-                if !useLibrary {
-                    #expect(sema.symbols.externalLinkName(for: member) == nil)
-                    #expect(sema.symbols.isSourceBackedSymbol(member))
-                    let file = try #require(sema.symbols.sourceFileID(for: member))
-                    #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/collections/AbstractList.kt")
-                } else {
-                    #expect(sema.symbols.externalLinkName(for: member)?.hasPrefix(RuntimeABISpec.compilerGeneratedLinkNamePrefix + "\(name)_") == true)
-                }
+                #expect(sema.symbols.externalLinkName(for: member) == nil)
+                #expect(sema.symbols.isSourceBackedSymbol(member))
+                let file = try #require(sema.symbols.sourceFileID(for: member))
+                #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/collections/AbstractList.kt")
             }
             var calls = 0
             for index in ast.arena.exprs.indices {

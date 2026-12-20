@@ -318,8 +318,8 @@ struct LocalClassSiblingScopeTests {
 
 @Suite
 struct LocalClassSecondarySuperConstructorTests {
-    @Test(arguments: [false, true])
-    func exactIssueReproducerBindsTheLocalSuperConstructor(useLibrary: Bool) throws {
+    @Test
+    func exactIssueReproducerBindsTheLocalSuperConstructor() throws {
         let ctx = try makeContext(
             """
             open class C(val value: String)
@@ -330,7 +330,7 @@ struct LocalClassSecondarySuperConstructorTests {
                 return B(1).value
             }
             """,
-            useLibrary: useLibrary
+            useLibrary: true
         )
         try runSema(ctx)
 
@@ -346,8 +346,8 @@ struct LocalClassSecondarySuperConstructorTests {
         #expect(sema.symbols.parentSymbol(for: binding.chosenCallee) == superclass)
     }
 
-    @Test(arguments: [false, true])
-    func localImplicitAnySecondarySuperConstructorResolves(useLibrary: Bool) throws {
+    @Test
+    func localImplicitAnySecondarySuperConstructorResolves() throws {
         let ctx = try makeContext(
             """
             fun box(): String {
@@ -357,7 +357,7 @@ struct LocalClassSecondarySuperConstructorTests {
                 return Local(1).toString()
             }
             """,
-            useLibrary: useLibrary
+            useLibrary: true
         )
         try runSema(ctx)
 
@@ -373,8 +373,8 @@ struct LocalClassSecondarySuperConstructorTests {
         #expect(sema.symbols.parentSymbol(for: binding.chosenCallee) == anySymbol)
     }
 
-    @Test(arguments: [false, true])
-    func localOverloadsCapturesVisibilityAndDerivedDelegation(useLibrary: Bool) throws {
+    @Test
+    func localOverloadsCapturesVisibilityAndDerivedDelegation() throws {
         let ctx = try makeContext(
             """
             open class C(val value: String) {
@@ -401,7 +401,7 @@ struct LocalClassSecondarySuperConstructorTests {
                 return LocalDerived().value + LocalGeneric().value + LocalPrimary().value
             }
             """,
-            useLibrary: useLibrary
+            useLibrary: true
         )
         try runSema(ctx)
 

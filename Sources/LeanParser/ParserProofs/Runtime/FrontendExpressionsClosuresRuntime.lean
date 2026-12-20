@@ -403,11 +403,11 @@ structure Input where
   token : UInt8
 
 structure Result where
-  canStart : UInt8
+  canStart : Bool
 
 -- @describe scalar ParserProofs.Runtime.ExpressionStart.run
 def run (input : Input) : Result :=
-  ⟨if canStartExpression (inputFromCode input.token.toNat) then 1 else 0⟩
+  ⟨canStartExpression (inputFromCode input.token.toNat)⟩
 
 end ParserProofs.Runtime.ExpressionStart
 

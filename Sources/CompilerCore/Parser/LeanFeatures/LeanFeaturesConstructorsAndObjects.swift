@@ -94,7 +94,7 @@ extension LeanParser {
     ) -> [Int]? {
         guard let result = runScan(InheritedConstructorFallbackInput(
             words: outerFallbackMembership.map { $0 ? 1 : 0 },
-            hasViableInherited: hasViableInherited ? 1 : 0
+            hasViableInherited: hasViableInherited
         )) else { return nil }
         return orderedPositions(result.words[...], count: outerFallbackMembership.count)
     }
@@ -111,6 +111,7 @@ extension LeanParser {
         return result
     }
 }
+
 
 // MARK: - ConstructorFunctionConflict
 
@@ -503,7 +504,7 @@ extension LeanParser {
         guard let result = runScan(ObjectAccessorScanInput(
             tokens: Array(input.dropFirst(3)),
             startIndex: input[1],
-            allowIncomplete: input[2] == 0 ? 0 : 1
+            allowIncomplete: input[2] != 0
         )) else { return nil }
         return Int(result.position)
     }
