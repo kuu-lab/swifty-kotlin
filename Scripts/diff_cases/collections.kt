@@ -1977,7 +1977,15 @@ private fun case_codegen_list_sublist_exception_kinds() {
     }
 }
 
+private fun caseCollectionZip() {
+    val values = listOf(1, 2, 3)
+    println(values.zip(listOf("a", "b")))
+    println(values.zip(arrayOf("x", "y")))
+}
+
 fun main() {
+    println("[collection_zip]")
+    caseCollectionZip()
     println("[list_chunked_invalid_size]")
     case_codegen_list_chunked_invalid_size()
     println("[list_index_of_first_duplicate]")
