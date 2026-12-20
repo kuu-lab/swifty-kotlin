@@ -261,14 +261,17 @@ struct AtomicIntSourceMigrationTests {
 @Suite(.serialized)
 struct AtomicLongSourceMigrationTests {
     @Test
-    func testCanonicalAtomicLongLoadUsesMemberAndKeepsExplicitAlias() throws {
+    func testCanonicalAtomicLongLoadAndExchangeUseMembersWithExplicitAliases() throws {
         let ctx = try semaContext(from: """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
         import kotlin.concurrent.atomics.AtomicLong
         import kotlin.concurrent.atomics.load as legacyLoad
+        import kotlin.concurrent.atomics.exchange as legacyExchange
 
         fun read(flag: AtomicLong): Long = flag.load()
         fun legacyRead(flag: AtomicLong): Long = flag.legacyLoad()
+        fun swap(flag: AtomicLong): Long = flag.exchange(newValue = 6L)
+        fun legacySwap(flag: AtomicLong): Long = flag.legacyExchange(newValue = 6L)
         """, includeStdlib: true)
 
         #expect(ctx.errorDiagnostics.isEmpty)
@@ -292,14 +295,16 @@ struct AtomicLongSourceMigrationTests {
             return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
         }
 
-        let member = try chosenCallee("load")
-        #expect(sema.symbols.parentSymbol(for: member) == atomicLong)
-        #expect(sema.symbols.isSourceBackedSymbol(member))
-        #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.longType)
+        for (memberName, aliasName) in [("load", "legacyLoad"), ("exchange", "legacyExchange")] {
+            let member = try chosenCallee(memberName)
+            #expect(sema.symbols.parentSymbol(for: member) == atomicLong)
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+            #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.longType)
 
-        let alias = try chosenCallee("legacyLoad")
-        #expect(alias != member)
-        #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern("load")])
+            let alias = try chosenCallee(aliasName)
+            #expect(alias != member)
+            #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern(memberName)])
+        }
     }
 
     @Test
