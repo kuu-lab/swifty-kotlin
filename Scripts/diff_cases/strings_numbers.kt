@@ -1708,7 +1708,18 @@ fun case_codegen_unsigned_tostring_radix() {
     }
 }
 
+private fun <T : Double> squareGenericDouble(value: T) = value * value
+
+private fun <T : Double> scaleGenericDouble(value: T): Double = value * 1.0
+
+private fun caseGenericDoubleUpperBoundArithmetic() {
+    println("[generic_double_upper_bound_arithmetic]")
+    println(squareGenericDouble(2.0))
+    println(scaleGenericDouble(2.0))
+}
+
 fun main() {
+    caseGenericDoubleUpperBoundArithmetic()
     println("[java_util_locale_calendar_timezone]")
     case_java_util_locale_calendar_timezone()
     println("[java_util_calendar_timezone_property]")
