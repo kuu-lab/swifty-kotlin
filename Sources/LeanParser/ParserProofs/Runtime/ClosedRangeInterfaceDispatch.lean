@@ -13,26 +13,11 @@ private def decodeMember : UInt8 → Option Member
   | 6 => some .lessThanOrEquals
   | _ => none
 
-private def encodeDispatch : Dispatch → UInt8
-  | .floatStart => 1
-  | .floatEnd => 2
-  | .floatContains => 3
-  | .floatIsEmpty => 4
-  | .floatLessThanOrEquals => 5
-  | .doubleStart => 6
-  | .doubleEnd => 7
-  | .doubleContains => 8
-  | .doubleIsEmpty => 9
-  | .doubleLessThanOrEquals => 10
-  | .rangeContains => 11
-  | .rangeIsEmpty => 12
-
 structure ScanResult where
-  dispatch : UInt8
+  dispatch : Option Dispatch
 
 -- @describe word
 def run (input : ScanInput) : ScanResult :=
-  let dispatch := (decodeMember input.member).bind (select input)
-  ⟨(dispatch.map encodeDispatch).getD 0⟩
+  ⟨(decodeMember input.member).bind (select input)⟩
 
 end ParserProofs.Runtime.ClosedRangeInterfaceDispatch

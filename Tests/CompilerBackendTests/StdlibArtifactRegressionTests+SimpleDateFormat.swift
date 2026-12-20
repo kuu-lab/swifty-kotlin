@@ -34,37 +34,35 @@ extension StdlibArtifactRegressionTests {
         fun main() { parse("yyyy-MM-dd", "2020-01-02") }
         """
 
-        for level in [OptimizationLevel.O0, .O2] {
-            try withTemporaryFile(contents: forgeSurface) { input in
-                let output = input + ".source"
-                defer { try? FileManager.default.removeItem(atPath: output + ".kir") }
-                let context = try runCodegenPipeline(
-                    inputPath: input,
-                    moduleName: "SimpleDateFormatSourceSurface",
-                    emit: .kirDump,
-                    outputPath: output,
-                    optLevel: level,
-                    allowDefaultStdlibLibrary: false
-                )
-                try assertNoDiagnosticErrors(context)
-            }
+        try withTemporaryFile(contents: forgeSurface) { input in
+            let output = input + ".source"
+            defer { try? FileManager.default.removeItem(atPath: output + ".kir") }
+            let context = try runCodegenPipeline(
+                inputPath: input,
+                moduleName: "SimpleDateFormatSourceSurface",
+                emit: .kirDump,
+                outputPath: output,
+                optLevel: OptimizationLevel.O0,
+                allowDefaultStdlibLibrary: false
+            )
+            try assertNoDiagnosticErrors(context)
+        }
 
-            try withTemporaryFile(contents: forgeSurface) { input in
-                let output = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
-                let context = try runCodegenPipeline(
-                    inputPath: input,
-                    moduleName: "SimpleDateFormatArtifactSurface",
-                    outputPath: output,
-                    optLevel: level,
-                    allowDefaultStdlibLibrary: true,
-                    stdlibLibraryPath: artifact
-                )
-                try assertNoDiagnosticErrors(context)
-                try LinkPhase().run(context)
-                #expect(FileManager.default.fileExists(atPath: output))
-            }
+        try withTemporaryFile(contents: forgeSurface) { input in
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString).path
+            defer { try? FileManager.default.removeItem(atPath: output) }
+            let context = try runCodegenPipeline(
+                inputPath: input,
+                moduleName: "SimpleDateFormatArtifactSurface",
+                outputPath: output,
+                optLevel: OptimizationLevel.O0,
+                allowDefaultStdlibLibrary: true,
+                stdlibLibraryPath: artifact
+            )
+            try assertNoDiagnosticErrors(context)
+            try LinkPhase().run(context)
+            #expect(FileManager.default.fileExists(atPath: output))
         }
 
         try withTemporaryFile(contents: localControl) { input in

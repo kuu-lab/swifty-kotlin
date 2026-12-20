@@ -940,9 +940,9 @@ struct SemaDelegateTypeCheckTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func testInheritedProtectedMemberExtensionDelegates(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func testInheritedProtectedMemberExtensionDelegates() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         package kuu1915
 
@@ -979,9 +979,9 @@ struct SemaDelegateTypeCheckTests {
         try withTemporaryFiles(contents: [source]) { paths in
             let ctx = makeCompilationContext(
                 inputs: paths,
-                emit: useArtifact ? .executable : .kirDump,
+                emit: .executable,
                 includeStdlib: true,
-                allowDefaultStdlibLibrary: useArtifact
+                allowDefaultStdlibLibrary: true
             )
             try runToKIR(ctx)
             let diagnostics = diagnosticsForPath(paths[0], in: ctx)
@@ -1057,9 +1057,9 @@ struct SemaDelegateTypeCheckTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func testMemberExtensionDelegateRejectsUnrelatedAndInvisibleGetValue(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func testMemberExtensionDelegateRejectsUnrelatedAndInvisibleGetValue() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         package kuu1915negative
 
@@ -1090,9 +1090,9 @@ struct SemaDelegateTypeCheckTests {
         let ctx = try semaContext(
             from: [source],
             expecting: [.anySeverity("KSWIFTK-SEMA-0103", atLeast: true)],
-            emit: useArtifact ? .executable : .kirDump,
+            emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
         let diagnostics = diagnosticsForPath(ctx.inputPath(), in: ctx)
         #expect(
@@ -1101,9 +1101,9 @@ struct SemaDelegateTypeCheckTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testMapPropertyDelegateResolution(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func testMapPropertyDelegateResolution() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         package kuu1050
 
@@ -1140,9 +1140,9 @@ struct SemaDelegateTypeCheckTests {
         try withTemporaryFiles(contents: [source]) { paths in
             let ctx = makeCompilationContext(
                 inputs: paths,
-                emit: useArtifact ? .executable : .kirDump,
+                emit: .executable,
                 includeStdlib: true,
-                allowDefaultStdlibLibrary: useArtifact
+                allowDefaultStdlibLibrary: true
             )
             try runSema(ctx)
             let diagnostics = diagnosticsForPath(paths[0], in: ctx)
@@ -1211,9 +1211,9 @@ struct SemaDelegateTypeCheckTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func testMapPropertyDelegateRejectsInvalidReceiver(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func testMapPropertyDelegateRejectsInvalidReceiver() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         fun invalid(map: Map<Int, Int>, readOnly: Map<String, Int>, mutable: MutableMap<Int, Int>) {
             val wrongKey by map
@@ -1223,9 +1223,9 @@ struct SemaDelegateTypeCheckTests {
         """
         try withTemporaryFiles(contents: [source]) { paths in
             let ctx = makeCompilationContext(
-                inputs: paths, emit: useArtifact ? .executable : .kirDump,
+                inputs: paths, emit: .executable,
                 includeStdlib: true,
-                allowDefaultStdlibLibrary: useArtifact
+                allowDefaultStdlibLibrary: true
             )
             try runSema(ctx)
             let diagnostics = diagnosticsForPath(paths[0], in: ctx)

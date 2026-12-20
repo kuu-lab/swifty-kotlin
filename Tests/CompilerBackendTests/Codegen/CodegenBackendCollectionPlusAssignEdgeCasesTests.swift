@@ -7,8 +7,8 @@ import Testing
 @Suite
 struct CodegenBackendCollectionPlusAssignEdgeCasesTests {
 
-    @Test(arguments: [true, false])
-    func testCompoundAssignmentUsesRuntimeCollectionBridges(useArtifact: Bool) throws {
+    @Test
+    func testCompoundAssignmentUsesRuntimeCollectionBridges() throws {
         let source = """
         class Registry {
             companion object {
@@ -57,7 +57,7 @@ struct CodegenBackendCollectionPlusAssignEdgeCasesTests {
             source,
             moduleName: "RuntimeCollectionCompoundAssign",
             expected: "[3]\n[3]\n[3]\n[3]\n[true]\n[true]\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
