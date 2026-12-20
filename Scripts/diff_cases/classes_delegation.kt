@@ -17,6 +17,61 @@ private fun caseCompanionConstructorArgumentInitializationOrder() {
     println(logger.toString())
 }
 
+enum class MigrationEnumCompanionD { A, B; companion object { fun f(): Int = 1 } }
+private fun case_enum_companion_class_name() {
+    println(MigrationEnumCompanionD.f())
+}
+
+enum class MigrationEnumDirection {
+    NORTH, SOUTH, EAST, WEST;
+
+    companion object {
+        val label: String = "compass"
+        fun count(): Int = 4
+        fun opposite(direction: MigrationEnumDirection): MigrationEnumDirection = when (direction) {
+            MigrationEnumDirection.NORTH -> MigrationEnumDirection.SOUTH
+            MigrationEnumDirection.SOUTH -> MigrationEnumDirection.NORTH
+            MigrationEnumDirection.EAST -> MigrationEnumDirection.WEST
+            MigrationEnumDirection.WEST -> MigrationEnumDirection.EAST
+        }
+    }
+}
+
+class MigrationEnumPlain { companion object { fun g(): Int = 2 } }
+
+private fun case_enum_companion_and_synthetic_members() {
+    println(MigrationEnumPlain.g())
+    println(MigrationEnumDirection.count())
+    println(MigrationEnumDirection.label)
+    println(MigrationEnumDirection.opposite(MigrationEnumDirection.NORTH))
+    println(MigrationEnumDirection.NORTH)
+    println(MigrationEnumDirection.values().size)
+    println(MigrationEnumDirection.valueOf("SOUTH"))
+    println(MigrationEnumDirection.entries)
+}
+
+interface MigrationEnumShape {
+    val side: Int
+    fun area(scale: Int): Int
+    fun label(): String = "shape"
+}
+enum class MigrationEnumSquare(override val side: Int) : MigrationEnumShape {
+    SMALL(2), BIG(5);
+    override fun area(scale: Int): Int = side * side * scale
+}
+fun migrationEnumShapeTotal(vararg shapes: MigrationEnumShape): Int = shapes.sumOf { it.area(1) }
+
+private fun case_enum_interface_dispatch_collections_vararg() {
+    val shapes: List<MigrationEnumShape> = listOf(MigrationEnumSquare.SMALL, MigrationEnumSquare.BIG)
+    println(shapes.map { it.area(2) })
+    println(shapes.map { it.label() })
+    val array: Array<MigrationEnumShape> = arrayOf(MigrationEnumSquare.BIG)
+    println(array.map { it.side })
+    println(migrationEnumShapeTotal(MigrationEnumSquare.SMALL, MigrationEnumSquare.BIG))
+    val direct: MigrationEnumShape = MigrationEnumSquare.BIG
+    println(direct.area(1))
+}
+
 // KUU-3812: `KFunctionN.returnType` on a callable reference to a *generic*
 // function needs an ABI-only adapter (erased parameter inputs), but the
 // value still exposes KCallable reflection metadata. Previously the adapter
@@ -746,4 +801,10 @@ fun main() {
     println("[kuu_3404_companion_constructor_argument_init_order]")
     caseCompanionConstructorArgumentInitializationOrder()
     caseKuu2960GenericInnerOuter()
+    println("[enum_companion_class_name]")
+    case_enum_companion_class_name()
+    println("[enum_companion_and_synthetic_members]")
+    case_enum_companion_and_synthetic_members()
+    println("[enum_interface_dispatch_collections_vararg]")
+    case_enum_interface_dispatch_collections_vararg()
 }
