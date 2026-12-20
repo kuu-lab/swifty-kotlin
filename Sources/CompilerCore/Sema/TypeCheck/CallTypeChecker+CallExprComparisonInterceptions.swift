@@ -384,7 +384,8 @@ extension CallTypeChecker {
         let knownNames = KnownCompilerNames(interner: interner)
 
 
-        if let calleeName,
+        if !args.contains(where: \.isSpread),
+           let calleeName,
            args.count == 2 || args.count == 3,
            calleeName == knownNames.compareBy,
            compareBySelectorArguments.allSatisfy({ $0 }),
@@ -464,7 +465,8 @@ extension CallTypeChecker {
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
 
-        if let calleeName,
+        if !args.contains(where: \.isSpread),
+           let calleeName,
            args.count == 2,
            calleeName == knownNames.compareBy || calleeName == knownNames.compareByDescending,
            compareBySelectorArguments.first == false,
@@ -553,7 +555,8 @@ extension CallTypeChecker {
         let knownNames = KnownCompilerNames(interner: interner)
 
 
-        if let calleeName,
+        if !args.contains(where: \.isSpread),
+           let calleeName,
            args.count >= 4,
            calleeName == knownNames.compareBy,
            locals[calleeName] == nil,
@@ -631,7 +634,8 @@ extension CallTypeChecker {
         let interner = ctx.interner
 
 
-        if let calleeName,
+        if !args.contains(where: \.isSpread),
+           let calleeName,
            args.count == 1,
            locals[calleeName] == nil
         {
