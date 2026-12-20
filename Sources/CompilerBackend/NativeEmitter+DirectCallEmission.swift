@@ -338,6 +338,7 @@ extension NativeEmitter.FunctionEmissionContext {
         }
 
         let calleeName = interner.resolve(callee)
+        let hasValidSymbol = symbol.map { $0 != .invalid } == true
         // Reified enum intrinsics survive only in unspecialized template
         // bodies. Their serialized KIR is expanded by consumers, while
         // the native fallback must not reference a bodyless stdlib stub.
@@ -355,6 +356,9 @@ extension NativeEmitter.FunctionEmissionContext {
             for: calleeName,
             resolvedSymbol: symbol
         ) ?? calleeName
+        // The bare compatibility spelling is intrinsic only for an unresolved call.
+        // A bound user extension named length must reach ordinary call selection.
+        let isResolvedBareLength = calleeName == "length" && hasValidSymbol
 
         if emitFlatStringRuntimeCall(
             calleeName: externalCalleeName,
@@ -401,7 +405,7 @@ extension NativeEmitter.FunctionEmissionContext {
         // actually being String -- not merely "an aggregate struct
         // value" -- so a CharSequence/StringBuilder handle bridged
         // through the same struct shape never starts throwing.
-        if NativeEmitter.isStringLengthAggregateAccessorName(externalCalleeName),
+        if !isResolvedBareLength, NativeEmitter.isStringLengthAggregateAccessorName(externalCalleeName),
            argumentValues.count == 1,
            stringAggregateBridge.isStringAggregateType(argumentTypes.first ?? nil),
            emitThrowingStringLength(
@@ -415,7 +419,7 @@ extension NativeEmitter.FunctionEmissionContext {
             return
         }
 
-        if emitBuiltinCall(
+        if !isResolvedBareLength, emitBuiltinCall(
             calleeName: externalCalleeName,
             argumentValues: argumentValues,
             argumentTypes: argumentTypes,
@@ -510,7 +514,6 @@ extension NativeEmitter.FunctionEmissionContext {
             || NativeEmitter.runtimeABIFunctionByName[calleeName] != nil
             || externalFunctions[calleeName] != nil
             || bindings.getNamedFunction(module: llvmModule, name: calleeName) != nil
-        let hasValidSymbol = symbol.map { $0 != .invalid } == true
         let symbolNameMatchesCallee = if hasValidSymbol, let symbol {
             symbols?.symbol(symbol)?.name == callee
         } else {
@@ -627,7 +630,8 @@ extension NativeEmitter.FunctionEmissionContext {
             calleeFunction = fallbackInternal.function
         } else if calleeName.isEmpty {
             calleeFunction = nil
-        } else if NativeEmitter.isStringLengthAggregateAccessorName(calleeName), argumentValues.count == 1 {
+        } else if !isResolvedBareLength, NativeEmitter.isStringLengthAggregateAccessorName(calleeName),
+                  argumentValues.count == 1 {
             calleeFunction = declareExternalFunction(
                 named: calleeName,
                 argumentCount: 1,

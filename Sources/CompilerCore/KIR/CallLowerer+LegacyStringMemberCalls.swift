@@ -1,31 +1,5 @@
 extension CallLowerer {
 
-    func lowerLegacyStringLengthCall(
-        receiverExpr: ExprID,
-        calleeName: InternedString,
-        args: [CallArgument],
-        sema: SemaModule,
-        interner: StringInterner,
-        loweredReceiverID: KIRExprID,
-        result: KIRExprID,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        if args.isEmpty, calleeName == interner.intern("length") {
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            if sema.types.isSubtype(nonNullReceiverType, sema.types.stringType) {
-                instructions.append(.call(
-                    callee: interner.intern("__kk_string_struct_get_length"),
-                    arguments: [loweredReceiverID],
-                    result: result,
-                    canThrow: false
-                ))
-                return result
-            }
-        }
-        return nil
-    }
-
     func lowerLegacyZeroArgStringMemberCall(
         receiverExpr: ExprID,
         calleeName: InternedString,
