@@ -32,7 +32,6 @@ private let listComparatorBridgeFunctions = [
 private let mapBridgeFunctions = [
     RuntimeABISpec.mapFlatMapSpec,
     RuntimeABISpec.mapMaxByOrNullSpec,
-    RuntimeABISpec.mapMinByOrNullSpec,
 ]
 
 private let sequenceAndSetBridgeFunctions: [RuntimeABIFunctionSpec] = [
@@ -60,7 +59,6 @@ public extension RuntimeABISpec {
     static let listMinOfWithOrNullSpec = collectionABI.th("kk_list_minOfWithOrNull", "listRaw cmpFnPtr cmpClosureRaw selFnPtr selClosureRaw outThrown")
     static let mapFlatMapSpec = collectionABI.th("kk_map_flatMap", "mapRaw fnPtr closureRaw outThrown")
     static let mapMaxByOrNullSpec = collectionABI.th("kk_map_maxByOrNull", "mapRaw fnPtr closureRaw outThrown")
-    static let mapMinByOrNullSpec = collectionABI.th("kk_map_minByOrNull", "mapRaw fnPtr closureRaw outThrown")
 
     static let sequenceFilterNotSpec: RuntimeABIFunctionSpec = sequenceABI.nt("kk_sequence_filterNot", "seqRaw fnPtr closureRaw")
 
