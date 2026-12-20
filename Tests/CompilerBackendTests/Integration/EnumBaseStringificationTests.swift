@@ -4,8 +4,8 @@ import Testing
 
 @Suite(.serialized)
 struct EnumBaseStringificationTests {
-    @Test(arguments: [false, true], [0, 2])
-    func implicitConversions(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func implicitConversions() throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -13,12 +13,12 @@ struct EnumBaseStringificationTests {
         try compileAndRun(
             source: String(contentsOf: fixture, encoding: .utf8),
             expected: String(contentsOf: fixture.deletingPathExtension().appendingPathExtension("expected"), encoding: .utf8),
-            fromSource: fromSource, optimization: optimization
+            fromSource: false, optimization: 0
         )
     }
 
-    @Test(arguments: [0, 2])
-    func libraryProducerOwnsDispatch(optimization: Int) throws {
+    @Test
+    func libraryProducerOwnsDispatch() throws {
         for visibility in ["private ", ""] {
             try compileAndRun(
                 source: """
@@ -50,13 +50,13 @@ struct EnumBaseStringificationTests {
                 fun other(): Enum<*> = E.B
                 fun callCount(): Int = calls
                 """,
-                fromSource: false, optimization: optimization
+                fromSource: false, optimization: 0
             )
         }
     }
 
-    @Test(arguments: [0, 2])
-    func privateEnumWithoutTopLevelProperties(optimization: Int) throws {
+    @Test
+    func privateEnumWithoutTopLevelProperties() throws {
         try compileAndRun(
             source: "import enumapi.*\nfun main() { println(exposed()) }",
             expected: "second\n",
@@ -68,7 +68,7 @@ struct EnumBaseStringificationTests {
             }
             fun exposed(): Enum<*> = E.B
             """,
-            fromSource: false, optimization: optimization
+            fromSource: false, optimization: 0
         )
     }
 

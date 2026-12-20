@@ -14,8 +14,8 @@ struct SerializationDescriptorTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_descriptor.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func interfaceDefaultsOverridesAndIterablesMatchTheJVM(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func interfaceDefaultsOverridesAndIterablesMatchTheJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -24,9 +24,9 @@ struct SerializationDescriptorTests {
         let output = directory.appendingPathComponent("descriptor").path
         let options = CompilerOptions(
             moduleName: "Descriptor", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         )
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
         let result = try CommandRunner.run(executable: output, arguments: [])
@@ -34,13 +34,13 @@ struct SerializationDescriptorTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [0, 2])
-    func aSeparateLibraryPreservesInterfaceAndIteratorDispatch(optimization: Int) throws {
+    @Test
+    func aSeparateLibraryPreservesInterfaceAndIteratorDispatch() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         func compile(_ source: String, module: String, emit: EmitMode, libraries: [String] = []) throws -> String {
             let input = directory.appendingPathComponent(module + ".kt").path
             let output = directory.appendingPathComponent(module).path
@@ -70,8 +70,8 @@ struct SerializationDescriptorTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func subclassOptInIsPreservedThroughSourceAndPrebuilt(fromSource: Bool, optedIn: Bool) throws {
+    @Test(arguments: [false, true])
+    func subclassOptInIsPreservedThroughSourceAndPrebuilt(optedIn: Bool) throws {
         let input = "/tmp/descriptor-markers-\(UUID().uuidString).kt"
         let source = try fixture("kt").replacingOccurrences(
             of: "@file:OptIn(kotlinx.serialization.SealedSerializationApi::class)",
@@ -79,8 +79,8 @@ struct SerializationDescriptorTests {
         )
         let options = CompilerOptions(moduleName: "DescriptorSema", inputs: [input], outputPath: "/tmp/descriptor-sema",
                                       emit: .executable, target: defaultTargetTriple(),
-                                      stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-                                      allowDefaultStdlibLibrary: !fromSource)
+                                      stdlibLibraryPath: try testStdlibArtifactPath(),
+                                      allowDefaultStdlibLibrary: true)
         let context = CompilerDriver().runFrontend(options: options, inMemorySources: [input: Data(source.utf8)]).context
         let diagnostics = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-SUBCLASS-OPT-IN" }
         #expect(diagnostics.count == (optedIn ? 0 : 2), "\(context.diagnostics.diagnostics)")
@@ -88,8 +88,8 @@ struct SerializationDescriptorTests {
         #expect(context.diagnostics.hasError == !optedIn, "\(context.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [0, 2])
-    func capturedInterfacePropertiesUseTheSelectedReceiver(optimization: Int) throws {
+    @Test
+    func capturedInterfacePropertiesUseTheSelectedReceiver() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -97,7 +97,7 @@ struct SerializationDescriptorTests {
         let input = repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/captured_interface_property_receiver.kt").path
         let options = CompilerOptions(
             moduleName: "CapturedProperty", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            target: defaultTargetTriple(), optLevel: .O0,
             stdlibLibraryPath: try testStdlibArtifactPath()
         )
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))

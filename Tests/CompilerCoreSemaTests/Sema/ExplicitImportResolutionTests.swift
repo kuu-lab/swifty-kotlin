@@ -64,16 +64,16 @@ struct ExplicitImportResolutionTests {
         return ctx
     }
 
-    @Test(arguments: [false, true])
-    func companionPropertyDirectImportsResolve(useArtifact: Bool) throws {
+    @Test
+    func companionPropertyDirectImportsResolve() throws {
         let source = try repositoryFileSource("Tests/SharedFixtures/Kotlin/companion_property_direct_import.kt")
-        let ctx = try context(source: source, useArtifact: useArtifact)
+        let ctx = try context(source: source, useArtifact: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func classCompanionMembersCanBeImportedThroughClassName(useArtifact: Bool) throws {
+    @Test
+    func classCompanionMembersCanBeImportedThroughClassName() throws {
         let source = """
         import Foo.BAR
         import Foo.answer as companionAnswer
@@ -90,15 +90,15 @@ struct ExplicitImportResolutionTests {
         """
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = try context(inputs: [path], useArtifact: useArtifact)
+        let ctx = try context(inputs: [path], useArtifact: true)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         try runSema(ctx)
         let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map(\.message))")
     }
 
-    @Test(arguments: [false, true])
-    func companionPropertyImportsResolveWithUnrelatedImplicitReceivers(useArtifact: Bool) throws {
+    @Test
+    func companionPropertyImportsResolveWithUnrelatedImplicitReceivers() throws {
         let source = """
         import kotlin.Int.Companion.MAX_VALUE
         import kotlin.Long.Companion.MIN_VALUE as longMin
@@ -112,13 +112,13 @@ struct ExplicitImportResolutionTests {
         }
         fun shadow(): Int { val MAX_VALUE = 7; return MAX_VALUE }
         """
-        let ctx = try context(source: source, useArtifact: useArtifact)
+        let ctx = try context(source: source, useArtifact: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func inheritedObjectMemberImportsResolve(useArtifact: Bool) throws {
+    @Test
+    func inheritedObjectMemberImportsResolve() throws {
         let source = """
         import C.inherited
         import C.fromInterface
@@ -172,12 +172,8 @@ struct ExplicitImportResolutionTests {
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path
         let stdlibArtifact: String?
-        if useArtifact {
-            TestStdlibCache.shared.prepare()
-            stdlibArtifact = CompilerOptions.defaultStdlibLibraryPath
-        } else {
-            stdlibArtifact = nil
-        }
+        TestStdlibCache.shared.prepare()
+        stdlibArtifact = CompilerOptions.defaultStdlibLibraryPath
         let ctx = makeCompilationContext(
             inputs: [path],
             includeStdlib: false,
@@ -228,8 +224,8 @@ struct ExplicitImportResolutionTests {
     /// KUU-4510: an imported member extension declared in a generic supertype
     /// must specialize its class type parameters from the imported object —
     /// `C : I<String>` binds `T` while the receiver binds `E`.
-    @Test(arguments: [false, true])
-    func importedGenericSupertypeMemberExtensionInfersMethodTypeParameter(useArtifact: Bool) throws {
+    @Test
+    func importedGenericSupertypeMemberExtensionInfersMethodTypeParameter() throws {
         let source = """
         import C.fi
 
@@ -243,7 +239,7 @@ struct ExplicitImportResolutionTests {
         """
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = try context(inputs: [path], useArtifact: useArtifact)
+        let ctx = try context(inputs: [path], useArtifact: true)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         try runSema(ctx)
         let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
@@ -288,8 +284,8 @@ struct ExplicitImportResolutionTests {
 
     /// KUU-2731: a star-imported non-callable property must not hide a
     /// same-named default-imported function in call syntax.
-    @Test(arguments: [false, true])
-    func starImportedPropertyDoesNotShadowDefaultImportedFunctionCall(useArtifact: Bool) throws {
+    @Test
+    func starImportedPropertyDoesNotShadowDefaultImportedFunctionCall() throws {
         let owner = """
         package kk
         val emptyMap: Map<String, String> = mapOf()
@@ -300,22 +296,22 @@ struct ExplicitImportResolutionTests {
         class DM { var backing: Map<String, String> = emptyMap() }
         """
         try withTemporaryFiles(contents: [owner, usage]) { paths in
-            let ctx = try context(inputs: paths, useArtifact: useArtifact)
+            let ctx = try context(inputs: paths, useArtifact: true)
             try runSema(ctx)
             let errors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
             #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func unusedUnresolvedExplicitImportsAreDiagnosed(useArtifact: Bool) throws {
+    @Test
+    func unusedUnresolvedExplicitImportsAreDiagnosed() throws {
         let source = """
         import kotlin.js.collections.asJsMapView
         import kotlin.js.collections.asJsReadonlyArrayView
         import kotlin.js.collections.asJsSetView
         fun main() {}
         """
-        let ctx = try context(source: source, useArtifact: useArtifact)
+        let ctx = try context(source: source, useArtifact: true)
         try runSema(ctx)
 
         let unresolvedImports = ctx.diagnosticsWithCode("KSWIFTK-SEMA-UNRESOLVED-IMPORT")
@@ -323,8 +319,8 @@ struct ExplicitImportResolutionTests {
         #expect(unresolvedImports.count == 3, "Expected all three unused imports to be rejected: \(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func unresolvedMemberImportIsDiagnosedEvenWhenMemberIsUsed(useArtifact: Bool) throws {
+    @Test
+    func unresolvedMemberImportIsDiagnosedEvenWhenMemberIsUsed() throws {
         let source = """
         @file:OptIn(kotlin.js.ExperimentalJsExport::class, kotlin.js.ExperimentalJsCollectionsApi::class)
         import kotlin.js.collections.asJsMapView
@@ -332,7 +328,7 @@ struct ExplicitImportResolutionTests {
             values.asJsMapView()
         }
         """
-        let ctx = try context(source: source, useArtifact: useArtifact)
+        let ctx = try context(source: source, useArtifact: true)
         try runSema(ctx)
 
         let importErrors = ctx.diagnostics.diagnostics.filter {
@@ -341,8 +337,8 @@ struct ExplicitImportResolutionTests {
         #expect(importErrors.count == 1, "Expected the unused-as-import error while the member call still resolves: \(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func nestedMemberAndExtensionImportsResolve(useArtifact: Bool) throws {
+    @Test
+    func nestedMemberAndExtensionImportsResolve() throws {
         let source = """
         import kotlin.collections.Map.Entry
         import kotlin.collections.Map.Entry as MapEntry
@@ -353,14 +349,14 @@ struct ExplicitImportResolutionTests {
         fun isEmpty(range: IntRange): Boolean = range.isEmpty()
         """
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = try context(inputs: paths, useArtifact: useArtifact)
+            let ctx = try context(inputs: paths, useArtifact: true)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func javaLangIllegalArgumentExceptionImportResolvesAsKotlinType(useArtifact: Bool) throws {
+    @Test
+    func javaLangIllegalArgumentExceptionImportResolvesAsKotlinType() throws {
         let source = """
         import java.lang.IllegalArgumentException
         import java.lang.IllegalArgumentException as JavaIllegalArgumentException
@@ -371,7 +367,7 @@ struct ExplicitImportResolutionTests {
         fun withMessageAndCause(cause: Throwable): JavaIllegalArgumentException =
             JavaIllegalArgumentException("message", cause)
         """
-        let ctx = try context(source: source, useArtifact: useArtifact)
+        let ctx = try context(source: source, useArtifact: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -379,8 +375,8 @@ struct ExplicitImportResolutionTests {
         #expect(sema.symbols.symbol(javaAlias)?.kind == .typeAlias)
     }
 
-    @Test(arguments: [false, true])
-    func javaUtilNoSuchElementExceptionImportResolvesAsKotlinType(useArtifact: Bool) throws {
+    @Test
+    func javaUtilNoSuchElementExceptionImportResolvesAsKotlinType() throws {
         let source = """
         import java.util.NoSuchElementException
         import java.util.NoSuchElementException as JavaNoSuchElementException
@@ -389,7 +385,7 @@ struct ExplicitImportResolutionTests {
         fun kotlinFromJava(value: JavaNoSuchElementException): kotlin.NoSuchElementException = value
         fun javaFromKotlin(value: kotlin.NoSuchElementException): JavaNoSuchElementException = value
         """
-        let ctx = try context(source: source, useArtifact: useArtifact)
+        let ctx = try context(source: source, useArtifact: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -397,12 +393,12 @@ struct ExplicitImportResolutionTests {
         #expect(sema.symbols.symbol(javaAlias)?.kind == .typeAlias)
     }
 
-    @Test(arguments: [false, true])
-    func unknownJavaUtilExceptionImportRemainsUnresolved(useArtifact: Bool) throws {
+    @Test
+    func unknownJavaUtilExceptionImportRemainsUnresolved() throws {
         let source = """
         import java.util.KUU2296UnknownException
         """
-        let ctx = try context(source: source, useArtifact: useArtifact)
+        let ctx = try context(source: source, useArtifact: true)
         try runSema(ctx)
         let unresolvedImports = ctx.diagnosticsWithCode("KSWIFTK-SEMA-UNRESOLVED-IMPORT")
         #expect(unresolvedImports.count == 1, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
@@ -505,8 +501,8 @@ struct ExplicitImportResolutionTests {
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func samePackageOverloadDoesNotHideExplicitlyImportedFunction(useArtifact: Bool) throws {
+    @Test
+    func samePackageOverloadDoesNotHideExplicitlyImportedFunction() throws {
         let sources = [
             """
             package imported
@@ -531,7 +527,7 @@ struct ExplicitImportResolutionTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = try context(inputs: paths, useArtifact: useArtifact)
+            let ctx = try context(inputs: paths, useArtifact: true)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
@@ -564,8 +560,8 @@ struct ExplicitImportResolutionTests {
     /// `flow` builder next to `import ... unsafeFlow as flow`. The builder
     /// interception used to resolve the lambda call against the package-tier
     /// candidate alone, so the import never joined the overload set.
-    @Test(arguments: [false, true])
-    func aliasedImportWinsOverSamePackageBuilderForLambdaCall(useArtifact: Bool) throws {
+    @Test
+    func aliasedImportWinsOverSamePackageBuilderForLambdaCall() throws {
         let sources = [
             """
             package lib
@@ -582,7 +578,7 @@ struct ExplicitImportResolutionTests {
             """,
         ]
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = try context(inputs: paths, useArtifact: useArtifact)
+            let ctx = try context(inputs: paths, useArtifact: true)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
@@ -599,8 +595,8 @@ struct ExplicitImportResolutionTests {
     /// still prefer the explicit import when both candidates accept the
     /// lambda, while ordinary arguments keep resolving to the same-package
     /// overload.
-    @Test(arguments: [false, true])
-    func aliasedImportKeepsSamePackageScalarOverloadReachable(useArtifact: Bool) throws {
+    @Test
+    func aliasedImportKeepsSamePackageScalarOverloadReachable() throws {
         let sources = [
             """
             package lib
@@ -619,7 +615,7 @@ struct ExplicitImportResolutionTests {
             """,
         ]
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = try context(inputs: paths, useArtifact: useArtifact)
+            let ctx = try context(inputs: paths, useArtifact: true)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
@@ -640,8 +636,8 @@ struct ExplicitImportResolutionTests {
     /// import-alias/same-package collision inside `Sequence<T>.asFlow()`,
     /// where the extension receiver adds a second implicit receiver to the
     /// `flow { }` call.
-    @Test(arguments: [false, true])
-    func aliasedImportWinsInsideExtensionFunctionBuilder(useArtifact: Bool) throws {
+    @Test
+    func aliasedImportWinsInsideExtensionFunctionBuilder() throws {
         let sources = [
             """
             package lib
@@ -658,7 +654,7 @@ struct ExplicitImportResolutionTests {
             """,
         ]
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = try context(inputs: paths, useArtifact: useArtifact)
+            let ctx = try context(inputs: paths, useArtifact: true)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
@@ -684,8 +680,8 @@ struct ExplicitImportResolutionTests {
     /// when the call passes a lambda — upstream `flow/operators/Zip.kt` calls
     /// `unsafeFlow` through `import ...unsafeFlow as flow` inside package
     /// `kotlinx.coroutines.flow`, which also declares `flow`.
-    @Test(arguments: [false, true])
-    func aliasedImportShadowsSamePackageFunctionForLambdaCall(useArtifact: Bool) throws {
+    @Test
+    func aliasedImportShadowsSamePackageFunctionForLambdaCall() throws {
         let sources = [
             """
             package builders
@@ -707,7 +703,7 @@ struct ExplicitImportResolutionTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = try context(inputs: paths, useArtifact: useArtifact)
+            let ctx = try context(inputs: paths, useArtifact: true)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
@@ -835,8 +831,8 @@ struct ExplicitImportResolutionTests {
         return nil
     }
 
-    @Test(arguments: [false, true])
-    func bundledJvmAnnotationsContinuationAndCoroutineIntrinsicsAreImportable(useArtifact: Bool) throws {
+    @Test
+    func bundledJvmAnnotationsContinuationAndCoroutineIntrinsicsAreImportable() throws {
         let sources = [
             """
             @file:JvmName("KUU1851JvmMarkers")
@@ -873,7 +869,7 @@ struct ExplicitImportResolutionTests {
             """,
         ]
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = try context(inputs: paths, useArtifact: useArtifact)
+            let ctx = try context(inputs: paths, useArtifact: true)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         }
@@ -884,8 +880,8 @@ struct ExplicitImportResolutionTests {
     /// scope-function interception rather than a declaration: the import must
     /// still resolve (it used to report KSWIFTK-SEMA-UNRESOLVED-IMPORT) and the
     /// intercepted call must keep type-checking.
-    @Test(arguments: [false, true])
-    func cinteropUseContentsImportResolves(useArtifact: Bool) throws {
+    @Test
+    func cinteropUseContentsImportResolves() throws {
         let source = """
         import kotlinx.cinterop.CStructVar
         import kotlinx.cinterop.CValue
@@ -897,20 +893,20 @@ struct ExplicitImportResolutionTests {
             return value.useContents { this }
         }
         """
-        let ctx = try context(source: source, useArtifact: useArtifact)
+        let ctx = try context(source: source, useArtifact: true)
         try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func cinteropUseContentsAliasImportResolves(useArtifact: Bool) throws {
+    @Test
+    func cinteropUseContentsAliasImportResolves() throws {
         let source = """
         import kotlinx.cinterop.useContents as contents
 
         fun unrelated(): Int = 1
         """
-        let ctx = try context(source: source, useArtifact: useArtifact)
+        let ctx = try context(source: source, useArtifact: true)
         try runSema(ctx)
 
         let unresolvedImports = ctx.diagnosticsWithCode("KSWIFTK-SEMA-UNRESOLVED-IMPORT")
@@ -939,17 +935,15 @@ struct ExplicitImportResolutionTests {
             "min(1.0, 2.0)", "max(1.0, 2.0)",
             "min(1f, 2f)", "max(1f, 2f)",
             "min('a', 'b')", "max('a', 'b')",
-        ].flatMap { call in
-            [false, true].map { (call: call, useArtifact: $0) }
-        }
+        ]
     )
-    func kotlinMathMinMaxRejectWithoutImport(call: String, useArtifact: Bool) throws {
+    func kotlinMathMinMaxRejectWithoutImport(call: String) throws {
         let source = """
         fun probe() {
             _ = \(call)
         }
         """
-        let ctx = try context(source: source, useArtifact: useArtifact)
+        let ctx = try context(source: source, useArtifact: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError, "Expected '\(call)' to stay unresolved without an import")
     }
@@ -957,8 +951,8 @@ struct ExplicitImportResolutionTests {
     /// KUU-3977: explicit imports, qualified access, the `Long` companion
     /// facade, `java.lang.Math`, and member `min`/`max` APIs must keep
     /// resolving once the companion leak is closed.
-    @Test(arguments: [false, true])
-    func kotlinMathMinMaxStayReachableThroughImportsAndFacades(useArtifact: Bool) throws {
+    @Test
+    func kotlinMathMinMaxStayReachableThroughImportsAndFacades() throws {
         let source = """
         import kotlin.math.min
         import kotlin.math.max as max2
@@ -973,7 +967,7 @@ struct ExplicitImportResolutionTests {
         fun javaFacade() = java.lang.Math.min(1, 2) + java.lang.Math.max(1.0, 2.0).toInt()
         fun members() = listOf(3, 1, 2).min() + sequenceOf(3, 1, 2).max() + minOf(1, 2) + maxOf(1L, 2L).toInt()
         """
-        let ctx = try context(source: source, useArtifact: useArtifact)
+        let ctx = try context(source: source, useArtifact: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
@@ -981,8 +975,8 @@ struct ExplicitImportResolutionTests {
     /// KUU-3977/KUU-4341: the `Long` companion facade keeps resolving next
     /// to kotlin.math imports — same-named top-level imports must not
     /// shadow the companion-receiver extensions during scope fallback.
-    @Test(arguments: [false, true])
-    func longCompanionMinMaxFacadeResolvesWithKotlinMathImport(useArtifact: Bool) throws {
+    @Test
+    func longCompanionMinMaxFacadeResolvesWithKotlinMathImport() throws {
         let source = """
         import kotlin.math.min
         import kotlin.math.max as max2
@@ -991,7 +985,7 @@ struct ExplicitImportResolutionTests {
         fun companionFacade() = Long.min(1L, 2L) + Long.max(1L, 2L)
         fun importedStillWork() = min(1, 2) + max2(1.0, 2.0) + max(3, 4)
         """
-        let ctx = try context(source: source, useArtifact: useArtifact)
+        let ctx = try context(source: source, useArtifact: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }

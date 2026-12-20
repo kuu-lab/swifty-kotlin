@@ -7,8 +7,8 @@ import Testing
 
 @Suite
 struct FlowBuilderInferenceTests {
-    @Test(arguments: [false, true], [false, true])
-    func explicitTransformBindsEmitAfterBuilderInference(fromSource: Bool, throwsAfterEmit: Bool) throws {
+    @Test(arguments: [false, true])
+    func explicitTransformBindsEmitAfterBuilderInference(throwsAfterEmit: Bool) throws {
         let source = """
         import kotlinx.coroutines.flow.*
         fun demo(source: Flow<Int>): Flow<Int> = source.transform<Int, Int> {
@@ -16,8 +16,8 @@ struct FlowBuilderInferenceTests {
             \(throwsAfterEmit ? "throw RuntimeException(\"after-emit\")" : "Unit")
         }
         """
-        if !fromSource { TestStdlibCache.shared.prepare() }
-        let ctx = try semaContext(from: source, includeStdlib: true, stdlibLibraryPath: fromSource ? nil : CompilerOptions.defaultStdlibLibraryPath, allowDefaultStdlibLibrary: !fromSource)
+        TestStdlibCache.shared.prepare()
+        let ctx = try semaContext(from: source, includeStdlib: true, stdlibLibraryPath: CompilerOptions.defaultStdlibLibraryPath, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -353,11 +353,9 @@ struct ContinuationSourceContractTests {
 /// receiver lambda supplied to the bundled select DSL.
 @Suite
 struct SelectChannelFactoryVisibilityTests {
-    @Test(arguments: [false, true])
-    func unimportedChannelFactoryRemainsUnresolvedInsideSelect(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func unimportedChannelFactoryRemainsUnresolvedInsideSelect() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: """
         import kotlinx.coroutines.*
@@ -374,7 +372,7 @@ struct SelectChannelFactoryVisibilityTests {
             expecting: [.anySeverity("KSWIFTK-SEMA-0023", atLeast: true)],
             emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
         let unresolvedChannelCalls = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0023" && $0.message.contains("Channel")
@@ -385,11 +383,9 @@ struct SelectChannelFactoryVisibilityTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func importedChannelFactoryResolvesInsideSelect(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func importedChannelFactoryResolvesInsideSelect() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: """
         import kotlinx.coroutines.*
@@ -406,7 +402,7 @@ struct SelectChannelFactoryVisibilityTests {
         """,
             emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }

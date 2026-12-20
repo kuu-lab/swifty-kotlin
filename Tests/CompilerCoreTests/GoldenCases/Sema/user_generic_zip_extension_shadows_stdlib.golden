@@ -75,7 +75,7 @@ expr e@21:40 call callee=e@21:40#1 args=[_:e@21:47,_:e@21:52] type=kotlin.collec
 expr e@21:77 name(left) type=Int ref=s-2
 expr e@21:82 name(right) type=String ref=s-3
 expr e@21:75 stringTemplate[expr(e@21:77),expr(e@21:82)] type=String
-expr e@21:58 lambda params=[left,right] body=e@21:75 label=zip type=(Int, String) -> Any?
+expr e@21:58 lambda params=[left,right] body=e@21:75 label=zip type=(Int, String) -> String
 expr e@21:23#2 memberCall recv=e@21:23 callee=zip args=[_:e@21:40,_:e@21:58] type=kotlin.collections.List<String> call=kotlin.collections.zip[kind=fun;recv=kotlin.collections.Iterable<T0>;params=kotlin.collections.Iterable<T1>,fn{p=T0,T1;ret=T2};ret=kotlin.collections.List<T2>;gen=3;names=[other,transform]] targs=[Int,String,String]
 expr e@21:5 localDecl transformed mutable=0 type=_ init=e@21:23#2 type=Unit ref=__local_4.transformed[kind=local;type=kotlin.collections.List<String>;origin=fixture]
 expr e@22:13 name(pairs) type=kotlin.collections.List<kotlin.Pair<Int, String>> ref=__local_3.pairs[kind=local;type=kotlin.collections.List<kotlin.Pair<Int,String>>;origin=fixture]

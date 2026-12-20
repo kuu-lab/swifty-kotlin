@@ -785,7 +785,10 @@ extension LeanParser {
         ExternalCalleeNamesScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func externalCalleePrimitiveAlias(kind: UInt8, hasValidResolvedSymbol: UInt8) -> UInt8? {
+    static func externalCalleePrimitiveAlias(
+        kind: LeanBindings.ExternalCalleeNames.CalleeKind,
+        hasValidResolvedSymbol: Bool
+    ) -> LeanBindings.ExternalCalleeNames.PrimitiveAlias? {
         externalCalleeNamesScalarBinding?.call(
             ExternalCalleeNamesInput(kind: kind, hasValidResolvedSymbol: hasValidResolvedSymbol)
         )?.alias
@@ -1614,36 +1617,10 @@ struct LeanImplicitReceiverCompatFacts {
     }
 }
 
-/// Oracle stage shared with `ImplicitReceiverNullability.lean` for the
-/// unsafe-call question.
-enum LeanUnsafeImplicitReceiverCallStage: UInt8 {
-    case initial = 0
-    case afterSignature = 1
-    case afterCompat = 2
-}
+typealias LeanUnsafeImplicitReceiverCallStage = LeanBindings.ImplicitReceiverNullability.UnsafeStage
+typealias LeanUnsafeImplicitReceiverCallAction = LeanBindings.ImplicitReceiverNullability.UnsafeAction
+typealias LeanImplicitReceiverNameClass = LeanBindings.ImplicitReceiverNullability.NameClass
 
-/// Host action returned by the Lean unsafe-call policy.
-enum LeanUnsafeImplicitReceiverCallAction: UInt8 {
-    case safe = 0
-    case unsafeCall = 1
-    case needSignature = 2
-    case needCompatibility = 3
-}
-
-/// Host-encoded name class shared with `ImplicitReceiverNullability.lean`.
-/// `toString`, `hashCode` and `equals` are the `Any` members that stay
-/// callable on a nullable receiver when their arity matches.
-enum LeanImplicitReceiverNameClass: UInt8 {
-    case other = 0
-    case toString = 1
-    case hashCode = 2
-    case equals = 3
-}
-
-/// Mutable host-side fact accumulator for one unsafe-call question. The
-/// member-extension, name and arity fields are consumed only after the
-/// compatibility oracle answered, so the host fills them inside the
-/// compatibility branch exactly as production evaluates them.
 struct LeanUnsafeImplicitReceiverCallFacts {
     var supplyingNullability: LeanNullabilityTag = .nonNull
     var hasSignature = false
@@ -1655,15 +1632,20 @@ struct LeanUnsafeImplicitReceiverCallFacts {
     var argCount: UInt64 = 0
 
     func input(stage: LeanUnsafeImplicitReceiverCallStage) -> UnsafeNullableImplicitReceiverCallInput {
-        UnsafeNullableImplicitReceiverCallInput(
-            stage: stage.rawValue,
-            supplyingNullability: supplyingNullability.rawValue,
+        let nullability: LeanBindings.Nullability = switch supplyingNullability {
+        case .nonNull: .nonNull
+        case .nullable: .nullable
+        default: .platformType
+        }
+        return UnsafeNullableImplicitReceiverCallInput(
+            stage: stage,
+            supplyingNullability: nullability,
             hasSignature: hasSignature,
             hasDeclaredReceiver: hasDeclaredReceiver,
             compatible: compatible,
             isMemberExtension: isMemberExtension,
             hasName: hasName,
-            nameClass: nameClass.rawValue,
+            nameClass: nameClass,
             argCount: argCount
         )
     }
@@ -1683,9 +1665,7 @@ extension LeanParser {
         facts: LeanUnsafeImplicitReceiverCallFacts,
         stage: LeanUnsafeImplicitReceiverCallStage
     ) -> LeanUnsafeImplicitReceiverCallAction {
-        requireLeanResult(runWordBatch([facts.input(stage: stage)])?.first.flatMap {
-            LeanUnsafeImplicitReceiverCallAction(rawValue: $0.action)
-        })
+        requireLeanResult(runWordBatch([facts.input(stage: stage)])?.first?.action)
     }
 }
 
@@ -2067,6 +2047,7 @@ extension LeanParser {
         return survivors
     }
 }
+
 
 // MARK: - SpecialBuiltinBarrierDefault
 
