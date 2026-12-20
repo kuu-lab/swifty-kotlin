@@ -32,6 +32,15 @@ public class AtomicInt private constructor() {
     @SinceKotlin("2.1")
     @KsSymbolName("__kk_atomic_int_compareAndExchange")
     public external fun compareAndExchange(expectedValue: Int, newValue: Int): Int
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_int_fetchAndAdd")
+    public external fun fetchAndAdd(delta: Int): Int
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    public fun addAndFetch(delta: Int): Int = this.fetchAndAdd(delta) + delta
 }
 
 @SinceKotlin("2.1")
