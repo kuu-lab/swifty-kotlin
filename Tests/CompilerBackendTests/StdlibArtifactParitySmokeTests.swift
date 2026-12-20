@@ -120,9 +120,8 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func coroutineNameRetainsItsContextType(fromArtifact: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func coroutineNameRetainsItsContextType(fromArtifact: Bool, optimization: Int) throws {
         try compileAndRunKotlin(
             try CompilerTestSupport.diffCaseSource("coroutine_name_erased_type.kt", file: #filePath),
             expectedOutput: "true\ntrue\ntrue\nfalse\nfirst\nfirst\nnull\nfirst\ntrue\n",
@@ -133,9 +132,8 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func nullableCharArrayConcatPassesItsReceiver(fromArtifact: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func nullableCharArrayConcatPassesItsReceiver(fromArtifact: Bool, optimization: Int) throws {
         try compileAndRunKotlin(
             try CompilerTestSupport.diffCaseSource("chararray_concat_to_string_safe_call.kt", file: #filePath),
             expectedOutput: "hi\nnull\nok\ncustom\nnull\nx\n1\n",
@@ -201,9 +199,8 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func erasedGenericValueDestinations(fromArtifact: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func erasedGenericValueDestinations(fromArtifact: Bool, optimization: Int) throws {
         let source = try CompilerTestSupport.diffCaseSource("erased_generic_value_boundaries.kt", file: #filePath)
         try compileAndRunKotlin(
             source,

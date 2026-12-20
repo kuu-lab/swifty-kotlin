@@ -5,7 +5,6 @@ import Testing
 struct DelegateMemberDispatchExecutionTests {
     @Test
     func getterAndSetterUseTheSelectedImplementation() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let source = """
         class Cell(var number: Int)
 
@@ -84,7 +83,7 @@ struct DelegateMemberDispatchExecutionTests {
             source,
             moduleName: "DelegateMemberDispatch",
             expected: "21\n44\n42\n85\n3\n36\n19\n142\n",
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             includeStdlib: false,
             allowDefaultStdlibLibrary: false
         )

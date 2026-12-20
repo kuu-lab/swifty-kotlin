@@ -84,57 +84,54 @@ extension StdlibArtifactRegressionTests {
         """
         let artifact = try Self.buildStdlibArtifact()
         for library in [nil, artifact] as [String?] {
-            do {
-                let level = TestOptimization.defaultLevel
-                for (consumer, expected) in [
-                    (minimal, "ok\n"),
-                    (source, "33\nhello\n日本語\nα\nlast\nnull\nnull\n97\nb\ntail\ncontrol\nnull\ncontrol use\nuse\nerased\nuse exception\nab\n日本語\nnull\n1\nIOException\n"),
-                ] {
-                    try withTemporaryFile(contents: consumer) { path in
-                        let output = FileManager.default.temporaryDirectory
-                            .appendingPathComponent(UUID().uuidString).path
-                        defer { try? FileManager.default.removeItem(atPath: output) }
-                        let context = try runCodegenPipeline(
-                            inputPath: path,
-                            moduleName: "JavaReaderConstructors",
-                            outputPath: output,
-                            optLevel: level,
-                            allowDefaultStdlibLibrary: false,
-                            stdlibLibraryPath: library
-                        )
-                        try assertNoDiagnosticErrors(context)
-                        let sema = try #require(context.sema)
-                        for name in ["InputStreamReader", "BufferedReader"] {
-                            let fqName = ["java", "io", name].map(context.interner.intern)
-                            let owners = sema.symbols.lookupAll(fqName: fqName).filter {
-                                sema.symbols.symbol($0)?.kind == .class
-                            }
-                            #expect(owners.count == 1)
-                            let owner = try #require(owners.first)
-                            #expect(sema.symbols.isSourceBackedSymbol(owner))
-                            let constructors = sema.symbols.children(of: owner).filter {
-                                sema.symbols.symbol($0)?.kind == .constructor
-                            }
-                            #expect(constructors.count == 1)
-                            for constructor in constructors {
-                                #expect(sema.symbols.isSourceBackedSymbol(constructor))
-                            }
-                            if name == "BufferedReader" {
-                                let closeMembers = sema.symbols.children(of: owner).filter {
-                                    guard let symbol = sema.symbols.symbol($0) else { return false }
-                                    return symbol.kind == .function
-                                        && context.interner.resolve(symbol.name) == "close"
-                                }
-                                #expect(closeMembers.count == 1)
-                                #expect(closeMembers.allSatisfy(sema.symbols.isSourceBackedSymbol))
-                            }
+            for (consumer, expected) in [
+                (minimal, "ok\n"),
+                (source, "33\nhello\n日本語\nα\nlast\nnull\nnull\n97\nb\ntail\ncontrol\nnull\ncontrol use\nuse\nerased\nuse exception\nab\n日本語\nnull\n1\nIOException\n"),
+            ] {
+                try withTemporaryFile(contents: consumer) { path in
+                    let output = FileManager.default.temporaryDirectory
+                        .appendingPathComponent(UUID().uuidString).path
+                    defer { try? FileManager.default.removeItem(atPath: output) }
+                    let context = try runCodegenPipeline(
+                        inputPath: path,
+                        moduleName: "JavaReaderConstructors",
+                        outputPath: output,
+                        optLevel: OptimizationLevel.O0,
+                        allowDefaultStdlibLibrary: false,
+                        stdlibLibraryPath: library
+                    )
+                    try assertNoDiagnosticErrors(context)
+                    let sema = try #require(context.sema)
+                    for name in ["InputStreamReader", "BufferedReader"] {
+                        let fqName = ["java", "io", name].map(context.interner.intern)
+                        let owners = sema.symbols.lookupAll(fqName: fqName).filter {
+                            sema.symbols.symbol($0)?.kind == .class
                         }
-                        try LinkPhase().run(context)
-                        let result = try CommandRunner.run(executable: output, arguments: [])
-                        #expect(result.exitCode == 0)
-                        #expect(result.stderr.isEmpty)
-                        #expect(result.stdout == expected)
+                        #expect(owners.count == 1)
+                        let owner = try #require(owners.first)
+                        #expect(sema.symbols.isSourceBackedSymbol(owner))
+                        let constructors = sema.symbols.children(of: owner).filter {
+                            sema.symbols.symbol($0)?.kind == .constructor
+                        }
+                        #expect(constructors.count == 1)
+                        for constructor in constructors {
+                            #expect(sema.symbols.isSourceBackedSymbol(constructor))
+                        }
+                        if name == "BufferedReader" {
+                            let closeMembers = sema.symbols.children(of: owner).filter {
+                                guard let symbol = sema.symbols.symbol($0) else { return false }
+                                return symbol.kind == .function
+                                    && context.interner.resolve(symbol.name) == "close"
+                            }
+                            #expect(closeMembers.count == 1)
+                            #expect(closeMembers.allSatisfy(sema.symbols.isSourceBackedSymbol))
+                        }
                     }
+                    try LinkPhase().run(context)
+                    let result = try CommandRunner.run(executable: output, arguments: [])
+                    #expect(result.exitCode == 0)
+                    #expect(result.stderr.isEmpty)
+                    #expect(result.stdout == expected)
                 }
             }
         }

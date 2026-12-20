@@ -2,9 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func javaLangNumericWrappers() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func javaLangNumericWrappers(optimization: Int) throws {
         try compileAndRunKotlin(
             """
             fun main() {

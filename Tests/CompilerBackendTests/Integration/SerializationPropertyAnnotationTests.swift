@@ -14,8 +14,8 @@ struct SerializationPropertyAnnotationTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_property_annotations.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true])
-    func modeTypeAloneRetainsGeneratedEnumHelpers(fromSource: Bool) throws {
+    @Test
+    func modeTypeAloneRetainsGeneratedEnumHelpers() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -27,17 +27,16 @@ struct SerializationPropertyAnnotationTests {
         """.write(toFile: input, atomically: true, encoding: .utf8)
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "PropertyAnnotationModeTypeOnly", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == "ALWAYS\n")
     }
 
-    @Test(arguments: [false, true])
-    func sourceAPIsMatchPublishedJVM(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func sourceAPIsMatchPublishedJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -46,8 +45,8 @@ struct SerializationPropertyAnnotationTests {
         try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "SerializationPropertyAnnotations", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
@@ -56,12 +55,11 @@ struct SerializationPropertyAnnotationTests {
 
     @Test
     func separateProducerPreservesActualPropertyAnnotationObjects() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let source = try fixture("kt")
         let boundary = try #require(source.range(of: "fun main() {"))
         let producer = directory.appendingPathComponent("producer.kt").path

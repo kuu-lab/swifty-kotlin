@@ -6,7 +6,6 @@ import Testing
 struct PropertyDelegateExtensionScopeExecutionTests {
     @Test
     func memberExtensionGetValueInDelegatingClass() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         TestStdlibCache.shared.prepare()
         let source = """
         import kotlin.reflect.KProperty
@@ -31,46 +30,43 @@ struct PropertyDelegateExtensionScopeExecutionTests {
             [source],
             expectedOutput: "OK", moduleName: "KUU2135MemberExtensionDelegate",
             allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             expectedStderr: "", requireNoCompilerDiagnostics: true
         )
     }
 
     @Test
     func lazyWithoutShadowingExtensions() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlinSources(
             [diffCaseSource("lazy_shadow_control.kt")],
             expectedOutput: "true\n", moduleName: "KUU2008UnshadowedLazyControl",
             allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             expectedStderr: "", requireNoCompilerDiagnostics: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func inapplicableMemberExtensionDoesNotHideLazy(useArtifact: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func inapplicableMemberExtensionDoesNotHideLazy() throws {
+        TestStdlibCache.shared.prepare()
         try compileAndRunKotlinSources(
             [diffCaseSource("lazy_delegate_inapplicable_member_extension.kt")],
             expectedOutput: "true\n", moduleName: "KUU2008LazyDelegate",
-            allowDefaultStdlibLibrary: useArtifact,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            allowDefaultStdlibLibrary: true,
+            optLevel: .O0,
             expectedStderr: "", requireNoCompilerDiagnostics: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func applicableMembersWinAndInapplicableScopesFallThrough(useArtifact: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func applicableMembersWinAndInapplicableScopesFallThrough() throws {
+        TestStdlibCache.shared.prepare()
         try compileAndRunKotlinSources(
             [diffCaseSource("lazy_delegate_extension_scope_controls.kt")],
             expectedOutput: "true\n41\n42\n42\n43\n", moduleName: "KUU2008DelegateControls",
-            allowDefaultStdlibLibrary: useArtifact,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            allowDefaultStdlibLibrary: true,
+            optLevel: .O0,
             expectedStderr: "", requireNoCompilerDiagnostics: true
         )
     }

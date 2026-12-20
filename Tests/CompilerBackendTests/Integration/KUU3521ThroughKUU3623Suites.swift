@@ -21,9 +21,8 @@ struct KUU3521InterfaceDiamondTests {
 
 @Suite(.serialized)
 struct KUU3590NestedInitOuterMemberCallTests {
-    @Test
-    func outerMemberCallFromObjectInitInsideRunPreservesEnclosingReceiver() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func outerMemberCallFromObjectInitInsideRunPreservesEnclosingReceiver(optimization: Int) throws {
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             diffCaseSource("kuu_3590_outer_member_call_nested_object_init.kt", file: #filePath),
@@ -39,9 +38,8 @@ struct KUU3590NestedInitOuterMemberCallTests {
 
 @Suite(.serialized)
 struct KUU3612ValueClassCustomEqualsOperatorTests {
-    @Test
-    func customEqualsWorksWithEqualityOperators() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func customEqualsWorksWithEqualityOperators(optimization: Int) throws {
         try compileAndRunKotlin(
             """
             @file:Suppress("RESERVED_MEMBER_INSIDE_VALUE_CLASS")
@@ -65,9 +63,8 @@ struct KUU3612ValueClassCustomEqualsOperatorTests {
 
 @Suite(.serialized)
 struct KUU3622ValueClassExplicitEqualsTests {
-    @Test
-    func longBackedValueClassExplicitEqualsMatchesItsPayload() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func longBackedValueClassExplicitEqualsMatchesItsPayload(optimization: Int) throws {
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             """

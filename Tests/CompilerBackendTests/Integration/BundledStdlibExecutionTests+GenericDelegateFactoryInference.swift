@@ -3,12 +3,9 @@ import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testGenericDelegateFactoryInferenceFromConventionContext(
-        useArtifact: Bool
-    ) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func testGenericDelegateFactoryInferenceFromConventionContext() throws {
+        TestStdlibCache.shared.prepare()
         try compileAndRunKotlinSources(
             [
                 """
@@ -107,10 +104,10 @@ extension BundledStdlibExecutionTests {
             ],
             expectedOutput: "OK\n",
             moduleName: "KUU2277GenericDelegateFactoryInference",
-            allowDefaultStdlibLibrary: useArtifact,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            allowDefaultStdlibLibrary: true,
+            optLevel: .O0,
             expectedStderr: "",
-            requireNoCompilerDiagnostics: useArtifact
+            requireNoCompilerDiagnostics: true
         )
     }
 }

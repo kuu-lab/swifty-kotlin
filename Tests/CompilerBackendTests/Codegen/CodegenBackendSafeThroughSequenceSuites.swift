@@ -45,7 +45,8 @@ struct CodegenBackendSecondaryConstructorBackingFieldTests {
         )
     }
 
-    func checkTestSecondaryConstructorBackingFieldInKklibO2() throws {
+    @Test
+    func testSecondaryConstructorBackingFieldInKklibO2() throws {
         try assertKotlinOutput(
             try source(),
             moduleName: "SecondaryConstructorBackingFieldKklibO2",

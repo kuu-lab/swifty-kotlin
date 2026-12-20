@@ -67,15 +67,13 @@ struct IONumericContractsExecutionTests {
         return (producer, consumer, expected, hashes)
     }
 
-    @Test(arguments: [false, true])
-    func originalSevenAndBoundaryThreeExecuteInSourceAndLibrary(libraryMode: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func originalSevenAndBoundaryThreeExecuteInSourceAndLibrary(libraryMode: Bool, optimization: Int) throws {
         try run(libraryMode: libraryMode, optimization: optimization, producerLibrary: false)
     }
 
-    @Test
-    func actualProducerAndIndependentConsumerKeepNumericContracts() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func actualProducerAndIndependentConsumerKeepNumericContracts(optimization: Int) throws {
         try run(libraryMode: true, optimization: optimization, producerLibrary: true)
     }
 

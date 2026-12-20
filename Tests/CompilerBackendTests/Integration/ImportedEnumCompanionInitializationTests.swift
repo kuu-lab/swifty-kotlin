@@ -7,14 +7,12 @@ import Testing
 struct ImportedEnumCompanionInitializationTests {
     @Test
     func consumerInitializesImportedEnumEntriesBeforeCompanion() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        try compileAndRun(optimization: optimization, legacyFormat: false)
+        try compileAndRun(optimization: 0, legacyFormat: false)
     }
 
     @Test
     func legacyMetadataFormatInitializesImportedEnumEntriesBeforeCompanion() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        try compileAndRun(optimization: optimization, legacyFormat: true)
+        try compileAndRun(optimization: 0, legacyFormat: true)
     }
 
     private func compileAndRun(optimization: Int, legacyFormat: Bool) throws {

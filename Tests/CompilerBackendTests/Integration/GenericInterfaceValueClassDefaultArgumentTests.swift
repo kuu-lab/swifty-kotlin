@@ -32,7 +32,6 @@ struct GenericInterfaceValueClassDefaultArgumentTests {
 
     @Test(arguments: ["int", "double", "nullable", "reference", "generic", "string"])
     func valueClassBackingsWithoutStdlib(backing: String) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let declaration: String
         let valueType: String
         let argument: String
@@ -98,7 +97,7 @@ struct GenericInterfaceValueClassDefaultArgumentTests {
             moduleName: "KUU3617NoStdlib_\(backing)",
             includeStdlib: false,
             expectedOutput: "",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
+            optimization: try #require(OptimizationLevel(rawValue: 0))
         )
     }
 

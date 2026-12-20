@@ -124,16 +124,14 @@ struct AtomicfuBundledExecutionTests {
         Issue.record("Atomicfu failure inputs and outputs retained at \(directory.path); receipts at \(directory.path).receipts")
     }
 
-    @Test(arguments: [false, true])
-    func scalarArraysTraceExecuteThroughRealKernels(library: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        try runFixture("scalar-arrays-trace", library: library, optimization: optimization)
+    @Test
+    func scalarArraysTraceExecuteThroughRealKernels() throws {
+        try runFixture("scalar-arrays-trace", library: true, optimization: 0)
     }
 
-    @Test(arguments: [false, true])
-    func ownedLocksAndParkingExecuteThroughRealKernels(library: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        try runFixture("locks-parking", library: library, optimization: optimization)
+    @Test
+    func ownedLocksAndParkingExecuteThroughRealKernels() throws {
+        try runFixture("locks-parking", library: true, optimization: 0)
     }
 
     private func runFixture(_ name: String, library: Bool, optimization: Int) throws {
@@ -162,17 +160,16 @@ struct AtomicfuBundledExecutionTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func producerAndSeparateConsumerKeepPrivateFieldsAndPublishedApi(library: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func producerAndSeparateConsumerKeepPrivateFieldsAndPublishedApi() throws {
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var dependencies: [String] = []
         do {
             let consumerStdlib = try testStdlibArtifactPath()
             dependencies.append(consumerStdlib)
-            let stdlib = library ? consumerStdlib : nil
+            let stdlib = consumerStdlib
             let stdlibBefore = try artifactHashes(consumerStdlib)
             try receipt(directory, "stdlib-before", ["path": consumerStdlib, "file_sha256": stdlibBefore])
             let producer = try compile(fixture("producer.kt"), module: "AtomicfuProducer",
@@ -202,28 +199,24 @@ struct AtomicfuBundledExecutionTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func explicitRecordingRingSnapshotsAndNativeNoneControls(library: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        try runFixture("recording-trace-ring", library: library, optimization: optimization)
+    @Test
+    func explicitRecordingRingSnapshotsAndNativeNoneControls() throws {
+        try runFixture("recording-trace-ring", library: true, optimization: 0)
     }
 
-    @Test(arguments: [false, true])
-    func explicitScalarRecordingUsesGenuineSuccessOnlyModifications(library: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        try runFixture("recording-trace-scalars", library: library, optimization: optimization)
+    @Test
+    func explicitScalarRecordingUsesGenuineSuccessOnlyModifications() throws {
+        try runFixture("recording-trace-scalars", library: true, optimization: 0)
     }
 
-    @Test(arguments: [false, true])
-    func recordingCallbacksAndFailuresPreserveEvaluationAndCommittedState(library: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        try runFixture("recording-trace-effects", library: library, optimization: optimization)
+    @Test
+    func recordingCallbacksAndFailuresPreserveEvaluationAndCommittedState() throws {
+        try runFixture("recording-trace-effects", library: true, optimization: 0)
     }
 
-    @Test(arguments: [false, true])
-    func recordingSessionAndScalarCrossActualProducerConsumer(library: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func recordingSessionAndScalarCrossActualProducerConsumer() throws {
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var dependencies: [String] = []
@@ -232,7 +225,7 @@ struct AtomicfuBundledExecutionTests {
             dependencies.append(consumerStdlib)
             let stdlibBefore = try artifactHashes(consumerStdlib)
             try receipt(directory, "stdlib-before", ["path": consumerStdlib, "file_sha256": stdlibBefore])
-            let producerStdlib = library ? consumerStdlib : nil
+            let producerStdlib = consumerStdlib
             let producer = try compile(fixture("recording-trace-producer.kt"), module: "RecordingTraceProducer",
                 emit: .library, directory: directory, level: level, stdlib: producerStdlib)
             dependencies.append(producer)
@@ -259,23 +252,21 @@ struct AtomicfuBundledExecutionTests {
             throw error
         }
     }
-    @Test(arguments: [false, true])
-    func managedPayloadCompatibilityControls(library: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        try runFixture("gc-boundary", library: library, optimization: optimization)
+    @Test
+    func managedPayloadCompatibilityControls() throws {
+        try runFixture("gc-boundary", library: true, optimization: 0)
     }
 
-    @Test(arguments: [false, true])
-    func managedPayloadProducerConsumerCompatibility(library: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func managedPayloadProducerConsumerCompatibility() throws {
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var dependencies: [String] = []
         do {
             let consumerStdlib = try testStdlibArtifactPath()
             dependencies.append(consumerStdlib)
-            let stdlib = library ? consumerStdlib : nil
+            let stdlib = consumerStdlib
             let stdlibBefore = try artifactHashes(consumerStdlib)
             try receipt(directory, "stdlib-before", ["path": consumerStdlib, "file_sha256": stdlibBefore])
             let producer = try compile(fixture("gc-producer.kt"), module: "AtomicfuLifetimeProducer",

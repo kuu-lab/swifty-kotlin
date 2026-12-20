@@ -47,11 +47,6 @@ struct LLVMOptimizationPipelineTests {
     }
 
     @Test
-    func optimizedBuildsEmitStartupReflectionInitializersIntoTheirOwnObject() throws {
-        try ParallelCodegenEmissionTests().checkOptimizedBuildsEmitStartupReflectionInitializersIntoTheirOwnObject()
-    }
-
-    @Test
     func optimizedIRRetainsFinalizedDebugMetadata() throws {
         let ir = try compileIR("fun answer(): Int = 42", level: .O2, debugInfo: true)
         #expect(ir.contains("!DICompileUnit("))

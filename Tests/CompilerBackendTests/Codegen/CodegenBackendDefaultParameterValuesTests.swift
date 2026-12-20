@@ -75,8 +75,7 @@ struct CodegenBackendDefaultParameterValuesTests {
 
     @Test
     func testSecondaryConstructorDefaultWithThisDelegationInObjectSuperCall() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         let source = """
         open class Foo(val args: String) {
             constructor(arg: Any = 1) : this(arg.toString())

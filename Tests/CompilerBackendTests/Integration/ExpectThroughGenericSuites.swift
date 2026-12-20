@@ -76,9 +76,8 @@ struct FunInterfaceExtensionReceiverExecutionTests {
 
 @Suite(.serialized)
 struct GenericValueClassAnyBackingIsCheckTests {
-    @Test
-    func genericAnyBackingPreservesRuntimeTypeChecks() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func genericAnyBackingPreservesRuntimeTypeChecks(optimization: Int) throws {
         let source = "annotation class JvmInline\n\n"
             + (try diffCaseSource("kuu_3411_generic_value_class_any_check.kt", file: #filePath))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

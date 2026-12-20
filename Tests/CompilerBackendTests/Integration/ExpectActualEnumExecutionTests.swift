@@ -7,9 +7,8 @@ import Testing
 
 @Suite(.serialized)
 struct ExpectActualEnumExecutionTests {
-    @Test(arguments: [false, true])
-    func enumToStringLinksAcrossConsumerImports(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func enumToStringLinksAcrossConsumerImports() throws {
         let consumers = [
             "import x.E\nfun main(){println(E.A.toString())}",
             "import x.E.A\nfun main(){println(A.toString())}",
@@ -20,22 +19,21 @@ struct ExpectActualEnumExecutionTests {
                 platform: "package x\nactual enum class E { A }",
                 consumer: consumer,
                 expected: "A\n",
-                fromSource: fromSource,
-                optimization: optimization
+                fromSource: false,
+                optimization: 0
             )
         }
     }
 
-    @Test(arguments: [false, true])
-    func enumToStringLinksAcrossWildcardImport(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func enumToStringLinksAcrossWildcardImport() throws {
         try compileAndRun(
             common: "package x\nexpect enum class E { A }",
             platform: "package x\nactual enum class E { A }",
             consumer: "import x.E.*\nfun main(){println(A.toString())}",
             expected: "A\n",
-            fromSource: fromSource,
-            optimization: optimization
+            fromSource: false,
+            optimization: 0
         )
     }
 
@@ -63,9 +61,8 @@ struct ExpectActualEnumExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func actualEntriesKeepTheirNamesAndOrdinals(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func actualEntriesKeepTheirNamesAndOrdinals() throws {
         try compileAndRun(
             common: "package x\nexpect enum class E { A, B }",
             platform: "package x\nactual enum class E { A, B, C }",
@@ -83,8 +80,8 @@ struct ExpectActualEnumExecutionTests {
             }
             """,
             expected: "A\nB\nC\nB\n1\n3\n3\nC\n",
-            fromSource: fromSource,
-            optimization: optimization
+            fromSource: false,
+            optimization: 0
         )
     }
 

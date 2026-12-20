@@ -5,9 +5,8 @@ import Testing
 
 @Suite(.serialized)
 struct LibraryStdlibCallTests {
-    @Test
-    func stdlibCallsLinkAcrossLibraryBoundary() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func stdlibCallsLinkAcrossLibraryBoundary(optimization: Int) throws {
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

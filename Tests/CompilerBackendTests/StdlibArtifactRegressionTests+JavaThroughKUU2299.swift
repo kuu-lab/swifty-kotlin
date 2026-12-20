@@ -87,11 +87,11 @@ extension StdlibArtifactRegressionTests {
 }
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
+    @Test(arguments: [false, true], [0, 2])
     func testOverloadedGenericCallPropagatesExpectedResultToNestedLambda(
-        useArtifact: Bool
+        useArtifact: Bool,
+        optimization: Int
     ) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
         let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
         let source = try diffCaseSource("kuu_2299_overloaded_generic_call_implicit_it.kt", file: #filePath)

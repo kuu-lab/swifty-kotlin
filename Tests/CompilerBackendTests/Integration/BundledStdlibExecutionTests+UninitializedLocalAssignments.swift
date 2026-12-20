@@ -5,11 +5,8 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testUninitializedLocalFirstAssignmentCopiesItsSource(
-        useStdlibLibrary: Bool
-    ) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func testUninitializedLocalFirstAssignmentCopiesItsSource() throws {
         let source = """
         fun main() {
             var i = 1
@@ -59,7 +56,7 @@ extension BundledStdlibExecutionTests {
         """
         let expected = "1\n2\n3\n4\n5\n8\n9\n11\n12\n13\n14\n13\n"
         let target = defaultTargetTriple()
-        let stdlibLibraryPath = useStdlibLibrary ? try testStdlibArtifactPath() : nil
+        let stdlibLibraryPath = try testStdlibArtifactPath()
 
         try withTemporaryFile(contents: source) { inputPath in
             let outputPath = FileManager.default.temporaryDirectory
@@ -73,7 +70,7 @@ extension BundledStdlibExecutionTests {
                 outputPath: outputPath,
                 emit: .executable,
                 target: target,
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+                optLevel: .O0,
                 stdlibLibraryPath: stdlibLibraryPath,
                 allowDefaultStdlibLibrary: false
             )

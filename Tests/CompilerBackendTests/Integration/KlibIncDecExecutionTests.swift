@@ -6,7 +6,6 @@ import Testing
 struct KlibIncDecExecutionTests {
     @Test
     func executesSourceAndLatestNativeKlibIncrementDecrement() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21/IncDec")
@@ -62,16 +61,16 @@ struct KlibIncDecExecutionTests {
                 inputs: useKlib ? [source.path] : [fixture.appendingPathComponent("IncDec.kt").path, source.path],
                 outputPath: output, emit: .executable,
                 searchPaths: useKlib ? [fixture.appendingPathComponent("incdec.klib").path] : [],
-                target: defaultTargetTriple(), optLevel: optimization == 0 ? .O0 : .O2
+                target: defaultTargetTriple(), optLevel: .O0
             ))
-            try assertCompilationSucceeded(result, context: "klib inc/dec \(mode) O\(optimization)")
+            try assertCompilationSucceeded(result, context: "klib inc/dec \(mode) O\(0)")
             let unsupported = result.diagnostics.filter {
                 ["KSWIFTK-LIB-0003", "KSWIFTK-LIB-0004", "KSWIFTK-LIB-0027", "KSWIFTK-LIB-0028", "KSWIFTK-LIB-0029"].contains($0.code)
             }
-            try #require(unsupported.isEmpty, "\(mode) O\(optimization): \(unsupported.map { $0.code + ": " + $0.message }.joined(separator: ", "))")
+            try #require(unsupported.isEmpty, "\(mode) O\(0): \(unsupported.map { $0.code + ": " + $0.message }.joined(separator: ", "))")
             let run = try CommandRunner.run(executable: output, arguments: [], timeout: 30)
             #expect(run.exitCode == 0, "\(mode): \(run.stderr)")
-            #expect(run.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected, "\(mode) O\(optimization)")
+            #expect(run.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected, "\(mode) O\(0)")
         }
     }
 }

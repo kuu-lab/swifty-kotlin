@@ -588,18 +588,19 @@ private def wlIntervals (input : WLInput) (defs : WLSpanMap) (uses : WLSpanMap) 
 
 private def wlStartsAt (bodyCount : Nat) (intervals : List WLInterval) : Array (List WLInterval) :=
   let empty := Array.replicate (bodyCount + 1) []
-  intervals.foldl (fun rows interval => rows.modify interval.start fun row => row ++ [interval]) empty
+  let reversed := intervals.foldl (fun rows interval => rows.modify interval.start (interval :: ·)) empty
+  reversed.map List.reverse
 
 private structure WLAllocState where
   assignments : List (Nat × Nat)
-  expireAt : Array (List Nat)
+  expireAt : Array (Array Nat)
   free : List Nat
   nextLocal : Nat
 
 private def wlAllocateReuse (bodyCount paramCount : Nat) (startsAt : Array (List WLInterval)) : WLAllocState := Id.run do
   let mut state : WLAllocState := {
     assignments := []
-    expireAt := Array.replicate (bodyCount + 1) []
+    expireAt := Array.replicate (bodyCount + 1) #[]
     free := []
     nextLocal := paramCount
   }
@@ -612,7 +613,7 @@ private def wlAllocateReuse (bodyCount paramCount : Nat) (startsAt : Array (List
         assignments := (interval.id, slot) :: state.assignments
         free := free
         nextLocal := nextLocal
-        expireAt := state.expireAt.modify interval.finish fun row => row ++ [slot]
+        expireAt := state.expireAt.modify interval.finish (·.push slot)
       }
     for expired in state.expireAt[pos]! do
       state := { state with free := expired :: state.free }
@@ -621,7 +622,7 @@ private def wlAllocateReuse (bodyCount paramCount : Nat) (startsAt : Array (List
 private def wlAllocateUnique (bodyCount paramCount : Nat) (startsAt : Array (List WLInterval)) : WLAllocState := Id.run do
   let mut state : WLAllocState := {
     assignments := []
-    expireAt := Array.replicate (bodyCount + 1) []
+    expireAt := Array.replicate (bodyCount + 1) #[]
     free := []
     nextLocal := paramCount
   }

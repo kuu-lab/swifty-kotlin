@@ -8,10 +8,6 @@ import Testing
 struct FutureInvokeCallbackABITests {
     @Test
     func callbacksUseRuntimeABI() throws {
-        try checkCallbacksUseRuntimeABI(optimization: TestOptimization.defaultLevel.rawValue)
-    }
-
-    func checkCallbacksUseRuntimeABI(optimization: Int) throws {
         let source = """
         fun forwarded(code: (Int) -> Int, value: Int): Int = invokeFuture(code, value)
 
@@ -46,7 +42,7 @@ struct FutureInvokeCallbackABITests {
             let ctx = CompilationContext(options: CompilerOptions(
                 moduleName: "FutureInvokeABI", inputs: [input], outputPath: output,
                 emit: .executable, target: .hostDefault(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+                optLevel: .O0,
                 includeStdlib: false, allowDefaultStdlibLibrary: false
             ), sourceManager: sourceManager, diagnostics: DiagnosticEngine(), interner: StringInterner())
             try runToLowering(ctx)

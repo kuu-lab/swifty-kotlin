@@ -21,9 +21,8 @@ struct PrimaryConstructorTests {
         #expect(execution.stdout == expected)
     }
 
-    @Test
-    func originalConstructorCase() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func originalConstructorCase(optimization: Int) throws {
         try checkFixture(
             "kconstructor_basic.kt",
             expected: "Person constructors count: 1\nPerson has primary constructor: true\nSimple constructors count: 1\nWithSecondary constructors count: 2\n",
@@ -31,9 +30,8 @@ struct PrimaryConstructorTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func publicImportAliasAndTypedCalls(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func publicImportAliasAndTypedCalls(fromSource: Bool, optimization: Int) throws {
         try checkFixture(
             "kclass_primary_constructor.kt",
             expected: "true\n0\ntrue\n2\n1\n42\n1\ntrue\ntrue\ntrue\n[name:true, age:true]\ndefault:7\nchosen:7\ndirect:9\n",

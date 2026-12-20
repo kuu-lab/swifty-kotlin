@@ -62,9 +62,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func sinkOutputCallbacksReceiveByteArrays() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func sinkOutputCallbacksReceiveByteArrays(optimization: Int) throws {
         let source = try diffCaseSource("kotlinx_io_sink_bytearray_identity.kt", file: #filePath)
         try compileAndRunKotlin(
             source,

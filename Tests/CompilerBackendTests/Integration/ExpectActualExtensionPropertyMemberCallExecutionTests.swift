@@ -9,8 +9,7 @@ import Testing
 struct ExpectActualExtensionPropertyMemberCallExecutionTests {
     @Test
     func pairedExtensionPropertyMemberCallsUseTheActualGetter() throws {
-        let optLevel = TestOptimization.defaultLevel.rawValue
-        let optimization = try #require(OptimizationLevel(rawValue: optLevel))
+        let optimization = try #require(OptimizationLevel(rawValue: 0))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

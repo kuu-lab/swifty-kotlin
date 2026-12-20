@@ -1,5 +1,99 @@
+import kotlin.reflect.KClass
 import kotlin.reflect.KFunction1
 import kotlin.reflect.KFunction2
+
+class CoercedCallableReceiver { fun target(): String = "" }
+
+fun captureString(function: (CoercedCallableReceiver) -> String): Any = function
+fun captureUnit(function: (CoercedCallableReceiver) -> Unit): Any = function
+
+private fun caseCallableReferenceUnitCoercionEquality() {
+    val firstStringReference = captureString(CoercedCallableReceiver::target)
+    val secondStringReference = captureString(CoercedCallableReceiver::target)
+    val firstUnitReference = captureUnit(CoercedCallableReceiver::target)
+    val secondUnitReference = captureUnit(CoercedCallableReceiver::target)
+    println(firstStringReference == secondStringReference)
+    println(firstUnitReference == secondUnitReference)
+    println(firstStringReference == firstUnitReference)
+    println(firstUnitReference == firstStringReference)
+    println(firstUnitReference.hashCode() == secondUnitReference.hashCode())
+}
+
+// KUU-1231: inferred function references expose KCallable metadata and call.
+fun topFn(a: Int) = a + 1
+
+private fun caseFunctionReferenceNameAndCall() {
+    val f = ::topFn
+    println(f.name)
+    println(f.call(3))
+    println(f(3))
+    println(f.invoke(3))
+}
+
+// KUU-2175: Kotlin 2.4.20 includes Serializable among boxed primitive KClass supertypes.
+
+private fun caseBuiltinKClassDirectSupertypes() {
+    println(Byte::class.supertypes)
+    println(Short::class.supertypes)
+    println(Int::class.supertypes)
+    println(Long::class.supertypes)
+    println(Float::class.supertypes)
+    println(Double::class.supertypes)
+    println(Number::class.supertypes)
+    println(Char::class.supertypes)
+    println(Boolean::class.supertypes)
+    println(String::class.supertypes)
+    println(UInt::class.supertypes)
+    println(IntArray::class.supertypes)
+    val i: Any = 42
+    println(i is Number)
+    println(i is Comparable<*>)
+    println(Number::class.isInstance(i))
+    println(Char::class.isInstance(i))
+}
+
+private fun caseKTypeClassifierKClassCast() {
+    val classifier = Number::class.supertypes[1].classifier
+    try {
+        val k = classifier as KClass<Any>
+        println(k.qualifiedName)
+    } catch (e: ClassCastException) {
+        println("ClassCastException")
+    }
+}
+
+annotation class Label(vararg val names: String)
+class TextBundle(vararg values: String) { val count: Int = values.size }
+class IntBundle(vararg values: Int) { val count: Int = values.size; val total: Int = values[0] + values[1] }
+class DoubleBundle(vararg values: Double) { val count: Int = values.size; val total: Double = values[0] + values[1] }
+private fun caseReflectionConstructorVarargArrays() {
+    println(Label("a", "b").names.size)
+    println(TextBundle("a", "b").count)
+    val labelCtor = Label::class.constructors.single()
+    println(labelCtor.parameters.single().type)
+    println(labelCtor.parameters.single().isVararg)
+    println((labelCtor.call(arrayOf("a", "b")) as Label).names.size)
+    val textCtor = TextBundle::class.constructors.single()
+    println((textCtor.call(arrayOf("a", "b")) as TextBundle).count)
+    val intCtor = IntBundle::class.constructors.single()
+    println(intCtor.parameters.single().type)
+    val ints = intCtor.call(intArrayOf(2, 3)) as IntBundle
+    println(ints.count)
+    println(ints.total)
+    val doubleCtor = DoubleBundle::class.constructors.single()
+    println(doubleCtor.parameters.single().type)
+    val doubles = doubleCtor.call(doubleArrayOf(1.25, 2.75)) as DoubleBundle
+    println(doubles.count)
+    println(doubles.total)
+}
+
+private fun caseListUnboundPropertyReference() {
+    val size = List<Int>::size
+    println(size.get(listOf(1, 2)))
+    println(size.get(emptyList<Int>()))
+    val mutableSize = MutableList<Int>::size
+    println(mutableSize.get(mutableListOf(1, 2, 3)))
+}
 
 private data class GenericBox<T>(val value: T)
 
@@ -219,6 +313,18 @@ fun main() {
     println("[generic_overload] ${caseGenericOverload()}")
     println("[vararg_upcast] ${caseVarargUpcast()}")
     println("[elvis_generic_inference] ${caseElvisGenericInference()}")
+    println("[callable_reference_equality_coercion_to_unit]")
+    caseCallableReferenceUnitCoercionEquality()
+    println("[function_reference_name_call]")
+    caseFunctionReferenceNameAndCall()
+    println("[kclass_builtin_direct_supertypes]")
+    caseBuiltinKClassDirectSupertypes()
+    println("[ktype_classifier_kclass_cast]")
+    caseKTypeClassifierKClassCast()
+    println("[reflection_constructor_vararg_arrays]")
+    caseReflectionConstructorVarargArrays()
+    println("[list_unbound_property_reference]")
+    caseListUnboundPropertyReference()
     caseReifiedComponentForwarding()
     caseAdaptedDefaultArgumentReferenceEquality()
     caseGenericCallableReferenceMetadata()

@@ -6,10 +6,6 @@ import Testing
 struct KlibTryCatchFinallyExecutionTests {
     @Test
     func executesSerializedTryCatchFinally() throws {
-        try checkExecutesSerializedTryCatchFinally(optimization: TestOptimization.defaultLevel.rawValue)
-    }
-
-    func checkExecutesSerializedTryCatchFinally(optimization: Int) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21")
@@ -72,16 +68,16 @@ struct KlibTryCatchFinallyExecutionTests {
                 emit: .executable,
                 searchPaths: imported ? [library] : [],
                 target: defaultTargetTriple(),
-                optLevel: optimization == 0 ? .O0 : .O2
+                optLevel: .O0
             ))
-            try assertCompilationSucceeded(result, context: "\(mode) try/catch/finally at O\(optimization)")
+            try assertCompilationSucceeded(result, context: "\(mode) try/catch/finally at O\(0)")
             let importDiagnostics = result.diagnostics.filter {
                 ["KSWIFTK-LIB-0027", "KSWIFTK-LIB-0028", "KSWIFTK-LIB-0029"].contains($0.code)
             }
             #expect(importDiagnostics.isEmpty, "\(importDiagnostics.map(\.message))")
             let run = try CommandRunner.run(executable: output, arguments: [])
-            #expect(run.exitCode == 0, "\(mode) O\(optimization): \(run.stderr)")
-            #expect(run.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected, "\(mode) O\(optimization)")
+            #expect(run.exitCode == 0, "\(mode) O\(0): \(run.stderr)")
+            #expect(run.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected, "\(mode) O\(0)")
         }
     }
 }

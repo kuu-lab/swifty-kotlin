@@ -26,9 +26,8 @@ struct SuperInterfacePropertyExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func originalAndMinimalCasesRunWithSourceAndLibraryStdlib(library: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func originalAndMinimalCasesRunWithSourceAndLibraryStdlib(library: Bool, optimization: Int) throws {
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let stdlib = library ? try testStdlibArtifactPath() : nil
         let source = try originalSource() + "\n" + minimalSource() + "\n" + """

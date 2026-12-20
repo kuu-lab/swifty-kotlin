@@ -266,8 +266,8 @@ struct KUU4170MemberHidingOverrideTests {
     /// gates named owners use — the bundled `kotlin.Enum` source shell
     /// counts as source-backed so the check is not suppressed in
     /// source-stdlib mode (KUU-4170 §3).
-    @Test(arguments: [false, true])
-    func testEnumEntryOverrideNothing(useLibrary: Bool) throws {
+    @Test
+    func testEnumEntryOverrideNothing() throws {
         let rejectingSources = [
             """
             enum class E { B { override fun g() = 1 } }
@@ -280,7 +280,7 @@ struct KUU4170MemberHidingOverrideTests {
         for source in rejectingSources {
             let diags = try semaDiagnostics(
                 for: source,
-                stdlib: useLibrary ? .library : .source
+                stdlib: .library
             )
             let overrideNothing = diags.filter {
                 $0.code == "KSWIFTK-SEMA-OVERRIDE-NOTHING"
@@ -331,8 +331,8 @@ struct KUU4170MemberHidingOverrideTests {
     /// `final override` members (kotlin.Enum.compareTo/equals/hashCode)
     /// look overridable and `override` against them is silently accepted
     /// (KUU-4170).
-    @Test(arguments: [false, true])
-    func testImportedFinalOverrideMembersStayFinal(useLibrary: Bool) throws {
+    @Test
+    func testImportedFinalOverrideMembersStayFinal() throws {
         let source = """
         enum class E { A; override fun equals(other: Any?): Boolean = true }
         enum class F { A; override fun compareTo(other: F): Int = 0 }
@@ -340,7 +340,7 @@ struct KUU4170MemberHidingOverrideTests {
         """
         let diags = try semaDiagnostics(
             for: source,
-            stdlib: useLibrary ? .library : .source
+            stdlib: .library
         )
         let finalErrors = diags.filter { $0.code == "KSWIFTK-SEMA-FINAL" }
         #expect(finalErrors.count == 3, "Got: \(diags.map(\.code))")

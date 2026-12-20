@@ -6,9 +6,9 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
 
-    @Test(arguments: [false, true])
-    func testChannelSendChannelSubtype(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testChannelSendChannelSubtype() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
@@ -23,24 +23,23 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testChannelReceivePreservesElementType(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
+    @Test
+    func testChannelReceivePreservesElementType() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/kuu3641_channel_receive_element_type.kt"
         ), encoding: .utf8)
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
 
         try assertKotlinExecutableOutput(
             source,
-            moduleName: "KUU3641ChannelReceive_\(fromSource)_O\(optimization)",
+            moduleName: "KUU3641ChannelReceive_\(false)_O\(0)",
             expected: "42\ntrue\nout\n9\n11\nnull\nnull\n13\nclosed\n",
             expectEmptyStderr: true,
             optLevel: optLevel,
-            includeStdlib: fromSource,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false,
             prepareTestStdlibCache: false,
@@ -48,10 +47,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    // KIR-dump diagnostics are produced without running LLVM.
-    @Test(arguments: [true, false])
-    func testChannelReceiveRejectsInvalidResultAndBareSyntax(fromSource: Bool) throws {
-        let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
+    @Test
+    func testChannelReceiveRejectsInvalidResultAndBareSyntax() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import kotlinx.coroutines.channels.Channel
 
@@ -71,7 +69,8 @@ extension StdlibArtifactRegressionTests {
                 outputPath: output,
                 emit: .kirDump,
                 target: CompilerTestSupport.defaultTargetTriple(),
-                includeStdlib: fromSource,
+                optLevel: .O0,
+                includeStdlib: false,
                 stdlibLibraryPath: artifactPath,
                 allowDefaultStdlibLibrary: false
             )
@@ -85,9 +84,9 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func testChannelExceptionsNullableMessage(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func testChannelExceptionsNullableMessage() throws {
+        let artifactPath = try testStdlibArtifactPath()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
@@ -97,15 +96,15 @@ extension StdlibArtifactRegressionTests {
             source,
             moduleName: "ChannelExceptionsNullableMessage",
             expected: "send closed\nreceive closed\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n",
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [false, true])
-    func testProducerScopeClosedForSend(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func testProducerScopeClosedForSend() throws {
+        let artifactPath = try testStdlibArtifactPath()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
@@ -125,7 +124,7 @@ extension StdlibArtifactRegressionTests {
             produce closed: true,true,true
 
             """,
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )

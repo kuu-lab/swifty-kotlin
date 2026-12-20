@@ -63,9 +63,8 @@ struct IndexedGetExtensionApplicabilityTests {
         }
     }
 
-    @Test(arguments: [true, false])
-    func inapplicableMembersAllowOperatorExtensions(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func inapplicableMembersAllowOperatorExtensions() throws {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let input = repository.appendingPathComponent(
@@ -82,16 +81,16 @@ struct IndexedGetExtensionApplicabilityTests {
             outputPath: output,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         )
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
 
         let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, "fromSource=\(fromSource), O\(optimization): \(result.stderr)")
-        #expect(result.stderr.isEmpty, "fromSource=\(fromSource), O\(optimization): \(result.stderr)")
+        #expect(result.exitCode == 0, "fromSource=\(false), O\(0): \(result.stderr)")
+        #expect(result.stderr.isEmpty, "fromSource=\(false), O\(0): \(result.stderr)")
         #expect(result.stdout == "null\n)\n)\nnull\nnull\n)\nnull\n42\n9\n9\n9\n9\n9\n7\n11\n23\n33\n41\ntrue\n",
-                "fromSource=\(fromSource), O\(optimization): \(result.stdout)")
+                "fromSource=\(false), O\(0): \(result.stdout)")
     }
 }

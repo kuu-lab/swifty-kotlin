@@ -7,11 +7,11 @@ import TestStdlibCache
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [true, false])
+    @Test(arguments: [true, false], [0, 2])
     func testReifiedInlineExtensionBinaryOperatorsThroughSourceAndFreshArtifact(
-        fromSource: Bool
+        fromSource: Bool,
+        optimization: Int
     ) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let source = try diffCaseSource("reified_inline_extension_binary_operator.kt", file: #filePath)
@@ -51,8 +51,7 @@ extension StdlibArtifactRegressionTests {
         let artifact = try Self.buildStdlibArtifact()
 
         for (surface, library) in [("source", nil), ("fresh artifact", artifact)] as [(String, String?)] {
-            do {
-                let optimization = TestOptimization.defaultLevel
+            for optimization in [OptimizationLevel.O0, .O2] {
                 try withTemporaryFile(contents: source) { inputPath in
                     let output = FileManager.default.temporaryDirectory
                         .appendingPathComponent(UUID().uuidString).path
@@ -88,9 +87,8 @@ extension StdlibArtifactRegressionTests {
 }
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func testUnitUpperboundLambdaReturnType(useArtifact: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func testUnitUpperboundLambdaReturnType(useArtifact: Bool, optimization: Int) throws {
         let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
         let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
         let source = try diffCaseSource("unit_upperbound_lambda_return_type.kt", file: #filePath)

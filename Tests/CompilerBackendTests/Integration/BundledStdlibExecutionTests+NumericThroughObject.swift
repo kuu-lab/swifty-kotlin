@@ -5,11 +5,11 @@ import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
+    @Test(arguments: [false, true], [0, 2])
     func numericArrayIncrementMatchesPinnedKotlin(
-        allowDefaultStdlibLibrary: Bool
+        allowDefaultStdlibLibrary: Bool,
+        optimizationLevel: Int
     ) throws {
-        let optimizationLevel = TestOptimization.defaultLevel.rawValue
         let source = try diffCaseSource("kuu_2268_numeric_array_increment.kt", file: #filePath)
         let syntheticCase = try #require(source.range(of: "\nfun byteArrayIncrementProducesTwo"))
         let upstreamOriginal = source[..<syntheticCase.lowerBound]

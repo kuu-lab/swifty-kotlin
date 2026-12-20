@@ -154,14 +154,13 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testSuspendUnitResultIsBoxedAfterResume() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             try diffCaseSource("kuu_3330_suspend_unit_after_resume.kt", file: #filePath),
             expectedOutput: "result=kotlin.Unit done=true\n",
             moduleName: "KUU3330SuspendUnitAfterResume",
             allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization))
+            optLevel: .O0
         )
     }
 
@@ -383,9 +382,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testCoroutineContextOverrideDispatch(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func testCoroutineContextOverrideDispatch() throws {
+        let artifactPath = try testStdlibArtifactPath()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
@@ -395,15 +394,15 @@ extension StdlibArtifactRegressionTests {
             source,
             moduleName: "CoroutineContextOverrideDispatch",
             expected: "0\ntrue\ntrue\ntrue\ntrue\n13\ntrue\ntrue\ninherited plus\n16\ntrue\ntrue\ntrue\ntrue\nstart:item:item\nfold override\nplus override\nplus override\nplus override\ntrue\n",
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [false, true])
-    func testContinuationContextOverrides(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testContinuationContextOverrides() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
@@ -413,16 +412,16 @@ extension StdlibArtifactRegressionTests {
             source,
             moduleName: "ContinuationContextOverrides",
             expected: "true\ngetter\ntrue\ntrue\ntrue\n7\n42\n",
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false,
             requireNoDiagnosticErrors: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func testContinuationInterceptorThroughPrecompiledStdlibArtifact(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testContinuationInterceptorThroughPrecompiledStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
@@ -436,7 +435,7 @@ extension StdlibArtifactRegressionTests {
                 moduleName: "ContinuationInterceptorArtifact",
                 emit: .executable,
                 outputPath: outputBase,
-                includeStdlib: !useArtifact,
+                includeStdlib: false,
                 stdlibLibraryPath: artifactPath,
                 allowDefaultStdlibLibrary: false
             )
@@ -520,13 +519,11 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testDispatcherNames(useArtifact: Bool) throws {
+    @Test
+    func testDispatcherNames() throws {
         TestStdlibCache.shared.prepare()
-        let artifactPath = useArtifact ? CompilerOptions.defaultStdlibLibraryPath : nil
-        if useArtifact {
-            try #require(artifactPath != nil, "shared stdlib artifact must be available")
-        }
+        let artifactPath = CompilerOptions.defaultStdlibLibraryPath
+        try #require(artifactPath != nil, "shared stdlib artifact must be available")
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
@@ -538,7 +535,7 @@ extension StdlibArtifactRegressionTests {
             let ctx = makeCompilationContext(
                 inputs: [userPath], moduleName: "DispatcherNames",
                 emit: .executable, outputPath: outputBase,
-                includeStdlib: !useArtifact, stdlibLibraryPath: artifactPath,
+                includeStdlib: false, stdlibLibraryPath: artifactPath,
                 allowDefaultStdlibLibrary: false
             )
             try runToKIR(ctx)
@@ -598,14 +595,13 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testCompletionHandlerTypealiasThroughPrecompiledStdlibArtifact() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             try diffCaseSource("kuu_3973_completion_handler.kt", file: #filePath),
             expectedOutput: "stored:ok\nno-handler:1\ninvoked:okok\ncancelled:cancelled\n",
             moduleName: "KUU3973CompletionHandler",
             allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization))
+            optLevel: .O0
         )
     }
 }

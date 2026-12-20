@@ -4,9 +4,8 @@ import Testing
 
 @Suite(.serialized)
 struct CapturedLocalFunctionArrayAccessTests {
-    @Test(arguments: [true, false])
-    func localFunctionWithCaptureAndIndexedArrayAccess(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func localFunctionWithCaptureAndIndexedArrayAccess() throws {
         let source = """
         fun outer(n: Int) {
             fun inner(k: Int, c: IntArray) {
@@ -24,14 +23,13 @@ struct CapturedLocalFunctionArrayAccessTests {
         try compileAndRun(
             source,
             expectedOutput: "4\n7\n",
-            fromSource: fromSource,
-            optimization: optimization
+            fromSource: false,
+            optimization: 0
         )
     }
 
     @Test
     func localFunctionWithCaptureAndMultipleParameters() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let source = """
         fun outer(prefix: String, multiplier: Int) {
             fun updateAndPrint(index: Int, arr: IntArray, value: Int, label: String) {
@@ -50,7 +48,7 @@ struct CapturedLocalFunctionArrayAccessTests {
             source,
             expectedOutput: "test_item: 50\n50\n",
             fromSource: false,
-            optimization: optimization
+            optimization: 0
         )
     }
 

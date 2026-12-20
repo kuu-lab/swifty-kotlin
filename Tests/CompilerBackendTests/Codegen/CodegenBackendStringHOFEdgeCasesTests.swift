@@ -189,17 +189,14 @@ struct CodegenBackendStringHOFEdgeCasesTests {
         }
         """
         let expected = "12\n12\n142\n281\n"
-        do {
-            let optLevel = TestOptimization.defaultLevel
-            for allowDefaultStdlibLibrary in [true, false] {
-                try assertKotlinOutput(
-                    source,
-                    moduleName: "StringHOFFirstLastInTemplate",
-                    expected: expected,
-                    optLevel: optLevel,
-                    allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-                )
-            }
+        for allowDefaultStdlibLibrary in [true, false] {
+            try assertKotlinOutput(
+                source,
+                moduleName: "StringHOFFirstLastInTemplate",
+                expected: expected,
+                optLevel: OptimizationLevel.O0,
+                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            )
         }
     }
 

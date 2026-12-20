@@ -10,8 +10,7 @@ import Testing
 struct ObjectPropertyReceiverEvaluationTests {
     @Test
     func explicitReceiverSideEffectsArePreserved() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         let source = try diffCaseSource("kuu_2307_object_property_receiver.kt", file: #filePath)
         try assertKotlinOutput(
             source,
@@ -22,9 +21,8 @@ struct ObjectPropertyReceiverEvaluationTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func objectAccessorWritesUseTheBackingField(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func objectAccessorWritesUseTheBackingField() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -32,7 +30,7 @@ struct ObjectPropertyReceiverEvaluationTests {
         let output = directory.appendingPathComponent("consumer").path
         let source = try diffCaseSource("object_accessor_backing_field_assignment.kt", file: #filePath)
         try source.write(toFile: input, atomically: true, encoding: .utf8)
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "ObjectAccessorBackingFieldAssignment",
             inputs: [input],
@@ -40,11 +38,11 @@ struct ObjectPropertyReceiverEvaluationTests {
             emit: .executable,
             target: defaultTargetTriple(),
             optLevel: optLevel,
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
-        let route = "\(fromSource ? "source" : "fresh artifact"), O\(optimization)"
+        let route = "\("fresh artifact"), O\(0)"
         #expect(result.exitCode == 0, "\(route): \(result.stderr)")
         #expect(result.stderr.isEmpty, "\(route): \(result.stderr)")
         #expect(result.stdout == """

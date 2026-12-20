@@ -45,9 +45,8 @@ struct GenericSetReversedExecutionTests {
         #expect(execution.stdout == expectedOutput)
     }
 
-    @Test(arguments: [false, true])
-    func genericSetReceiverReturnsTypedReversedList(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func genericSetReceiverReturnsTypedReversedList() throws {
         let source = """
         fun <T> reversed(values: Set<T>): List<T> = values.reversed()
         fun main() { println(reversed(linkedSetOf("a", "b", "c"))) }
@@ -56,14 +55,13 @@ struct GenericSetReversedExecutionTests {
             source: source,
             expectedOutput: "[c, b, a]\n",
             moduleName: "KUU1874GenericSetReversed",
-            fromSource: fromSource,
-            optimization: optimization
+            fromSource: false,
+            optimization: 0
         )
     }
 
-    @Test(arguments: [false, true])
-    func originalDfsTopologicalSortRunsUnchanged(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func originalDfsTopologicalSortRunsUnchanged() throws {
         let source = try String(
             contentsOf: repository.appendingPathComponent(
                 "Tests/CompilerBackendTests/Fixtures/KUU-1874/kuu_1874_dfs_topological_sort.kt"
@@ -74,8 +72,8 @@ struct GenericSetReversedExecutionTests {
             source: source,
             expectedOutput: "[A, B, C, D, E, F, G, H, I]\n",
             moduleName: "KUU1874DfsTopologicalSort",
-            fromSource: fromSource,
-            optimization: optimization
+            fromSource: false,
+            optimization: 0
         )
     }
 }

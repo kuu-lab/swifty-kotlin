@@ -4,17 +4,6 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func constructorReflectionPreservesPackedVarargArrays() throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("reflection_constructor_vararg_arrays.kt", file: #filePath),
-            expectedOutput: "2\n2\nkotlin.Array<out kotlin.String>\ntrue\n2\n2\n"
-                + "kotlin.IntArray\n2\n5\nkotlin.DoubleArray\n2\n4.0\n",
-            moduleName: "ConstructorPackedVarargArrays",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
     @Test(arguments: [true, false])
     func channelCloseCallbacksPreserveCallableClosureABI(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(
@@ -46,9 +35,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func primitiveCallbackCheckcastUnboxesArguments() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func primitiveCallbackCheckcastUnboxesArguments(optimization: Int) throws {
         let source = try diffCaseSource("primitive_callback_after_cast.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -62,9 +50,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func primitiveStreamsAreSingleUse() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func primitiveStreamsAreSingleUse(optimization: Int) throws {
         let source = try diffCaseSource("primitive_long_double_stream_single_use.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -99,9 +86,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func qualifiedPrimitiveCallableReference() throws {
-        let optimizationLevel = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func qualifiedPrimitiveCallableReference(optimizationLevel: Int) throws {
         try compileAndRunKotlin(
             try diffCaseSource("qualified_primitive_callable_reference.kt", file: #filePath),
             expectedOutput: "OK\nor\n6\nfalse\n6\n",

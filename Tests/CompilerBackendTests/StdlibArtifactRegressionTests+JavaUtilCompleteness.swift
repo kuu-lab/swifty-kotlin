@@ -55,33 +55,30 @@ extension StdlibArtifactRegressionTests {
         }
         """
         try withTemporaryFile(contents: source) { inputPath in
-            do {
-                let optLevel = TestOptimization.defaultLevel
-                try assertKotlinExecutableOutput(
-                    inputPath: inputPath,
-                    moduleName: "JavaUtilCompleteness_\(optLevel.rawValue)",
-                    expected: """
-                    true
-                    true
-                    1970
-                    5
-                    true
-                    1
-                    true
-                    1
-                    6
-                    sample
-                    00112233-4455-6677-8899-aabbccddeeff
-                    true
-                    true
+            try assertKotlinExecutableOutput(
+                inputPath: inputPath,
+                moduleName: "JavaUtilCompleteness_0",
+                expected: """
+                true
+                true
+                1970
+                5
+                true
+                1
+                true
+                1
+                6
+                sample
+                00112233-4455-6677-8899-aabbccddeeff
+                true
+                true
 
-                    """,
-                    optLevel: optLevel,
-                    stdlibLibraryPath: artifactPath,
-                    allowDefaultStdlibLibrary: false,
-                    requireNoDiagnosticErrors: true
-                )
-            }
+                """,
+                optLevel: OptimizationLevel.O0,
+                stdlibLibraryPath: artifactPath,
+                allowDefaultStdlibLibrary: false,
+                requireNoDiagnosticErrors: true
+            )
         }
     }
 }

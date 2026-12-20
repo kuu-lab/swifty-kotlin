@@ -7,7 +7,6 @@ import Testing
 struct CodegenObjectMemberFunctionImportTests {
     @Test
     func directAndAliasedImportsAcrossFiles() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         try withTemporaryFiles(contents: [
             """
             package views
@@ -67,7 +66,7 @@ struct CodegenObjectMemberFunctionImportTests {
                 outputPath: output,
                 emit: .executable,
                 target: defaultTargetTriple(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+                optLevel: .O0,
                 includeStdlib: false,
                 stdlibLibraryPath: try testStdlibArtifactPath(),
                 allowDefaultStdlibLibrary: false

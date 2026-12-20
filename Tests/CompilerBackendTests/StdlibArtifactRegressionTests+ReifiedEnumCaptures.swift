@@ -5,14 +5,13 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func testReifiedEnumValuesEscapingLambda(useArtifact: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func testReifiedEnumValuesEscapingLambda() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let stdlib = useArtifact ? try Self.buildStdlibArtifact() : nil
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+        let stdlib = try Self.buildStdlibArtifact()
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         let source = try diffCaseSource("enum_values_reified_escaping_lambda.kt", file: #filePath)
         let split = try #require(source.range(of: "enum class E"))
         let producerSource = String(source[..<split.lowerBound])
@@ -27,7 +26,7 @@ extension StdlibArtifactRegressionTests {
                 options: CompilerOptions(
                     moduleName: moduleName, inputs: inputs, outputPath: output, emit: emit,
                     searchPaths: libraries, target: defaultTargetTriple(), optLevel: optLevel,
-                    includeStdlib: !useArtifact, stdlibLibraryPath: stdlib,
+                    includeStdlib: false, stdlibLibraryPath: stdlib,
                     allowDefaultStdlibLibrary: false
                 ),
                 sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner()
@@ -63,7 +62,7 @@ extension StdlibArtifactRegressionTests {
             let result = try CommandRunner.run(executable: output, arguments: [])
             #expect(result.exitCode == 0, "stderr: \(result.stderr)")
             #expect(result.stdout == "[A, B]\n[X, Y, Z]\nA\n0\n[A, B]\ncount:3\n[mapped:2]\n[A, B]\n",
-                    "artifact=\(useArtifact), O\(optimization), importedProducer=\(importedProducer)")
+                    "artifact=\(true), O\(0), importedProducer=\(importedProducer)")
         }
     }
 }

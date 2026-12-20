@@ -13,18 +13,15 @@ extension StdlibArtifactRegressionTests {
         let expected = try String(contentsOf: fixture.appendingPathExtension("expected"), encoding: .utf8)
         let artifact = try Self.buildStdlibArtifact()
         for (_, library) in [("source", nil), ("artifact", artifact)] {
-            do {
-                let optimization = TestOptimization.defaultLevel
-                try assertKotlinExecutableOutput(
-                    inputPath: fixture.appendingPathExtension("kt").path,
-                    moduleName: "KUU2060IdentityHashMap",
-                    expected: expected,
-                    optLevel: optimization,
-                    stdlibLibraryPath: library,
-                    allowDefaultStdlibLibrary: false,
-                    requireNoDiagnosticErrors: true
-                )
-            }
+            try assertKotlinExecutableOutput(
+                inputPath: fixture.appendingPathExtension("kt").path,
+                moduleName: "KUU2060IdentityHashMap",
+                expected: expected,
+                optLevel: OptimizationLevel.O0,
+                stdlibLibraryPath: library,
+                allowDefaultStdlibLibrary: false,
+                requireNoDiagnosticErrors: true
+            )
         }
     }
 

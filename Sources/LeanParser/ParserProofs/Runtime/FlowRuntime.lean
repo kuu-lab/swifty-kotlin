@@ -210,8 +210,8 @@ structure FlowRewriteScalarInput where
   runtimeTag : UInt8
 
 structure FlowRewriteScalarResult where
-  isRewriteCandidate : UInt8
-  isTransformEmitCall : UInt8
+  isRewriteCandidate : Bool
+  isTransformEmitCall : Bool
 
 -- @describe scalar ParserProofs.Runtime.FlowRewriteCandidate.run
 def run (input : FlowRewriteScalarInput) : FlowRewriteScalarResult :=
@@ -226,8 +226,8 @@ def run (input : FlowRewriteScalarInput) : FlowRewriteScalarResult :=
     runtimeTag := input.runtimeTag
   }
   {
-    isRewriteCandidate := if decision.isRewriteCandidate then 1 else 0
-    isTransformEmitCall := if decision.isTransformEmitCall then 1 else 0
+    isRewriteCandidate := decision.isRewriteCandidate
+    isTransformEmitCall := decision.isTransformEmitCall
   }
 
 end ParserProofs.Runtime.FlowRewriteCandidate

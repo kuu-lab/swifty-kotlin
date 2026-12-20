@@ -36,9 +36,8 @@ struct CodegenBackendNullableEnumTests {
                                expected: "L2\nL2\n")
     }
 
-    @Test
-    func testNullableEnumUnwrapBoundaries() throws {
-        let optimized = TestOptimization.defaultLevel == .O2
+    @Test(arguments: [false, true])
+    func testNullableEnumUnwrapBoundaries(optimized: Bool) throws {
         let optLevel: OptimizationLevel = optimized ? .O2 : .O0
         let source = """
         enum class Mode(val tag: Int) {

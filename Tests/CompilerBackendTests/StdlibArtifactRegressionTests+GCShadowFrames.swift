@@ -24,20 +24,17 @@ extension StdlibArtifactRegressionTests {
         }
         """
         try withTemporaryFile(contents: source) { inputPath in
-            do {
-                let level = TestOptimization.defaultLevel
-                try assertKotlinExecutableOutput(
-                    inputPath: inputPath,
-                    moduleName: "GCRootedWeakRead",
-                    expected: "42\ntrue\ntrue\n",
-                    optLevel: level,
-                    stdlibLibraryPath: artifactPath,
-                    allowDefaultStdlibLibrary: false,
-                    prepareTestStdlibCache: false,
-                    requireNoDiagnosticErrors: true,
-                    timeout: 30
-                )
-            }
+            try assertKotlinExecutableOutput(
+                inputPath: inputPath,
+                moduleName: "GCRootedWeakRead",
+                expected: "42\ntrue\ntrue\n",
+                optLevel: OptimizationLevel.O0,
+                stdlibLibraryPath: artifactPath,
+                allowDefaultStdlibLibrary: false,
+                prepareTestStdlibCache: false,
+                requireNoDiagnosticErrors: true,
+                timeout: 30
+            )
         }
     }
 
@@ -127,45 +124,42 @@ extension StdlibArtifactRegressionTests {
         }
         """
         try withTemporaryFile(contents: source) { inputPath in
-            do {
-                let level = TestOptimization.defaultLevel
-                let outputPath = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: outputPath) }
-                let options = CompilerOptions(
-                    moduleName: "GCShadowFrames", inputs: [inputPath], outputPath: outputPath,
-                    emit: .executable, target: CompilerTestSupport.defaultTargetTriple(), optLevel: level,
-                    stdlibLibraryPath: artifactPath, allowDefaultStdlibLibrary: false
-                )
-                let context = CompilationContext(
-                    options: options, sourceManager: SourceManager(),
-                    diagnostics: DiagnosticEngine(), interner: StringInterner()
-                )
-                try runToKIR(context)
-                try assertNoDiagnosticErrors(context)
-                let kir = try #require(context.kir)
-                let sema = try #require(context.sema)
-                let depth = kir.arena.appendTemporary(type: sema.types.longType)
-                let callee = context.interner.intern("kk_gc_shadow_depth")
-                var replaced = 0
-                kir.arena.transformFunctions { original in
-                    guard context.interner.resolve(original.name) == "shadowDepth" else { return original }
-                    var function = original
-                    function.replaceBody([
-                        .call(callee: callee, arguments: [], result: depth, canThrow: false),
-                        .returnValue(depth),
-                    ], locations: [nil, nil])
-                    replaced += 1
-                    return function
-                }
-                #expect(replaced == 1)
-                try LoweringPhase().run(context)
-                try CodegenPhase().run(context)
-                try assertNoDiagnosticErrors(context)
-                try LinkPhase().run(context)
-                let result = try CommandRunner.run(executable: outputPath, arguments: [], timeout: 30)
-                #expect(result.exitCode == 0, "\(result.stderr)")
-                #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "true\ntrue\ntrue\ntrue\ntrue\n")
+            let outputPath = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { try? FileManager.default.removeItem(atPath: outputPath) }
+            let options = CompilerOptions(
+                moduleName: "GCShadowFrames", inputs: [inputPath], outputPath: outputPath,
+                emit: .executable, target: CompilerTestSupport.defaultTargetTriple(), optLevel: OptimizationLevel.O0,
+                stdlibLibraryPath: artifactPath, allowDefaultStdlibLibrary: false
+            )
+            let context = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            try runToKIR(context)
+            try assertNoDiagnosticErrors(context)
+            let kir = try #require(context.kir)
+            let sema = try #require(context.sema)
+            let depth = kir.arena.appendTemporary(type: sema.types.longType)
+            let callee = context.interner.intern("kk_gc_shadow_depth")
+            var replaced = 0
+            kir.arena.transformFunctions { original in
+                guard context.interner.resolve(original.name) == "shadowDepth" else { return original }
+                var function = original
+                function.replaceBody([
+                    .call(callee: callee, arguments: [], result: depth, canThrow: false),
+                    .returnValue(depth),
+                ], locations: [nil, nil])
+                replaced += 1
+                return function
             }
+            #expect(replaced == 1)
+            try LoweringPhase().run(context)
+            try CodegenPhase().run(context)
+            try assertNoDiagnosticErrors(context)
+            try LinkPhase().run(context)
+            let result = try CommandRunner.run(executable: outputPath, arguments: [], timeout: 30)
+            #expect(result.exitCode == 0, "\(result.stderr)")
+            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "true\ntrue\ntrue\ntrue\ntrue\n")
         }
     }
 
@@ -207,20 +201,17 @@ extension StdlibArtifactRegressionTests {
         }
         """
         try withTemporaryFile(contents: source) { inputPath in
-            do {
-                let level = TestOptimization.defaultLevel
-                try assertKotlinExecutableOutput(
-                    inputPath: inputPath,
-                    moduleName: "GCSameFrameWeakRefAndTimer",
-                    expected: "live=42\nweakLive=42\ncleared=true\ntask finished\nmain finished\n",
-                    optLevel: level,
-                    stdlibLibraryPath: artifactPath,
-                    allowDefaultStdlibLibrary: false,
-                    prepareTestStdlibCache: false,
-                    requireNoDiagnosticErrors: true,
-                    timeout: 15
-                )
-            }
+            try assertKotlinExecutableOutput(
+                inputPath: inputPath,
+                moduleName: "GCSameFrameWeakRefAndTimer",
+                expected: "live=42\nweakLive=42\ncleared=true\ntask finished\nmain finished\n",
+                optLevel: OptimizationLevel.O0,
+                stdlibLibraryPath: artifactPath,
+                allowDefaultStdlibLibrary: false,
+                prepareTestStdlibCache: false,
+                requireNoDiagnosticErrors: true,
+                timeout: 15
+            )
         }
     }
 }

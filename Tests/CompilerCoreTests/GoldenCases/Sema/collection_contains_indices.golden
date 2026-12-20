@@ -11,7 +11,7 @@ file fcollection_contains_indices package=golden.sema
   decl golden.sema.collectionQueries[kind=fun;params=kotlin.collections.Collection<Int>,kotlin.collections.Collection<Int>;ret=Unit;names=[values,other];origin=fixture] fun collectionQueries sym=golden.sema.collectionQueries[kind=fun;params=kotlin.collections.Collection<Int>,kotlin.collections.Collection<Int>;ret=Unit;names=[values,other];origin=fixture]
 expr e@5:23 name(values) type=kotlin.collections.Collection<Int> ref=golden.sema.collectionQueries.$0.values[kind=vparam;origin=fixture]
 expr e@5:42 name(other) type=kotlin.collections.Collection<Int> ref=golden.sema.collectionQueries.$0.other[kind=vparam;origin=fixture]
-expr e@5:23#1 memberCall recv=e@5:23 callee=containsAll args=[_:e@5:42] type=Boolean call=kotlin.collections.Collection.containsAll[kind=fun;recv=kotlin.collections.Collection<T0>;params=kotlin.collections.Collection<T0>;ret=Boolean;gen=1;classGen=1;names=[elements]]
+expr e@5:23#1 memberCall recv=e@5:23 callee=containsAll args=[_:e@5:42] type=Boolean call=kotlin.collections.Collection.containsAll[kind=fun;recv=kotlin.collections.Collection<T0>;params=kotlin.collections.Collection<T0>;ret=Boolean;gen=1;classGen=1;names=[elements]] targs=[Int]
 expr e@5:5 localDecl containsAll mutable=0 type=_ init=e@5:23#1 type=Unit ref=__local_0.containsAll[kind=local;type=Boolean;origin=fixture]
 expr e@6:31 name(containsAll) type=Boolean ref=__local_0.containsAll[kind=local;type=Boolean;origin=fixture]
 expr e@6:5 localDecl checkedAll mutable=0 type=Boolean init=e@6:31 type=Unit ref=__local_1.checkedAll[kind=local;type=Boolean;origin=fixture]

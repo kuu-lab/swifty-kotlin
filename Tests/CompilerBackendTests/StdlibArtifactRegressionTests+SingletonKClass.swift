@@ -5,12 +5,11 @@ import Testing
 extension StdlibArtifactRegressionTests {
     @Test(arguments: ["source", "artifact", "producer"])
     func testSingletonBoundClassLiteralThroughAny(mode: String) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = mode == "source" ? nil : try Self.buildStdlibArtifact()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let expectedIdentity = """
         Token
         reflectionsingleton.Token
@@ -85,9 +84,9 @@ extension StdlibArtifactRegressionTests {
             }
             for _ in 0..<2 {
                 let result = try CommandRunner.run(executable: executable, arguments: [])
-                #expect(result.exitCode == 0, "\(mode) O\(optimization): \(result.stderr)")
+                #expect(result.exitCode == 0, "\(mode) O\(0): \(result.stderr)")
                 #expect(result.stderr.isEmpty)
-                #expect(result.stdout == expected, "\(fixture.0), \(mode) O\(optimization)")
+                #expect(result.stdout == expected, "\(fixture.0), \(mode) O\(0)")
             }
         }
     }

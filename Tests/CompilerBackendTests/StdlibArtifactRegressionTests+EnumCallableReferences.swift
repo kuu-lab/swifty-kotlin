@@ -51,19 +51,16 @@ extension StdlibArtifactRegressionTests {
             ("fresh .kklib", artifactPath),
         ]
         for (surface, libraryPath) in surfaces {
-            do {
-                let optimization = TestOptimization.defaultLevel
-                let output = try runEnumCallableReference(
-                    source,
-                    moduleName: "KUU2305EnumCallableReference_\(surface)_\(optimization.rawValue)",
-                    stdlibLibraryPath: libraryPath,
-                    optLevel: optimization
-                )
-                #expect(
-                    output == "OK",
-                    "Unexpected output using \(surface) at \(optimization): \(String(reflecting: output))"
-                )
-            }
+            let output = try runEnumCallableReference(
+                source,
+                moduleName: "KUU2305EnumCallableReference_\(surface)_0",
+                stdlibLibraryPath: libraryPath,
+                optLevel: OptimizationLevel.O0
+            )
+            #expect(
+                output == "OK",
+                "Unexpected output using \(surface) at \(OptimizationLevel.O0): \(String(reflecting: output))"
+            )
         }
     }
 

@@ -7,9 +7,8 @@ import Testing
 struct BoundedMethodDelegationArtifactTests {
     private let expectedOutput = "impl:text\nimpl:number\nimpl:text\nimpl:number\ntext\n7\ncontrol\n9\nimpl:text\nexplicit\noverride:number\n11\nimpl:text\ninterface\noverride:number\n13\nbase:text\ninherited\nchild:number\n17\ngeneric:impl\ngeneric:impl\ngeneric:override\ngeneric:override\nmultiple:override\nmultiple:override\nany:override\nnull\nany:override\nnull\n"
 
-    @Test(arguments: [false, true])
-    func sourceAndStdlibArtifactDispatchToEachBound(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func sourceAndStdlibArtifactDispatchToEachBound(fromSource: Bool, optimization: Int) throws {
         let level = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
             diffCaseSource("class_delegation_bound_overloads.kt"),
@@ -18,9 +17,8 @@ struct BoundedMethodDelegationArtifactTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func inheritedClassImplementationBeatsAbstractInterface(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func inheritedClassImplementationBeatsAbstractInterface(fromSource: Bool, optimization: Int) throws {
         try assertKotlinOutput(
             diffCaseSource("class_delegation_inherited_bound.kt"),
             moduleName: "InheritedBoundDelegation", expected: "base:generic\n7\nbase:generic\n9\n",
@@ -29,9 +27,8 @@ struct BoundedMethodDelegationArtifactTests {
         )
     }
 
-    @Test
-    func libraryBoundaryPreservesOverloadBoundsAndSlots() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func libraryBoundaryPreservesOverloadBoundsAndSlots(optimization: Int) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

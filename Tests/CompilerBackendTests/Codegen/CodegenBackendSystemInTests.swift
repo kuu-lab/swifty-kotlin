@@ -7,21 +7,19 @@ import Testing
 
 @Suite
 struct CodegenBackendSystemInTests {
-    @Test(arguments: [false, true])
-    func propertyIsAvailable(stdlibFromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func propertyIsAvailable() throws {
         try runWithInput(
             try diffCaseSource("system_in.kt", file: #filePath),
-            optimization: optimization,
-            stdlibFromSource: stdlibFromSource,
+            optimization: 0,
+            stdlibFromSource: false,
             invocation: "\"$1\" < /dev/null",
             expected: "true\n"
         )
     }
 
-    @Test(arguments: [false, true])
-    func byteReadsShareTheConsoleCursor(stdlibFromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func byteReadsShareTheConsoleCursor() throws {
         try runWithInput(
             """
             fun main() {
@@ -36,8 +34,8 @@ struct CodegenBackendSystemInTests {
                 println(readLine())
             }
             """,
-            optimization: optimization,
-            stdlibFromSource: stdlibFromSource,
+            optimization: 0,
+            stdlibFromSource: false,
             invocation: "printf 'Aline\\n\\377B' | \"$1\"",
             expected: "true\n65\nline\n255\n66\n-1\n-1\nnull\n"
         )

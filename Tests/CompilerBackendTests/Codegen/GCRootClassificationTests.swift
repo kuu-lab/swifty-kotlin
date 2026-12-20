@@ -88,7 +88,6 @@ struct GCRootClassificationTests {
 
     @Test
     func llvmRegistersOnlyEligibleGlobalSlots() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let interner = StringInterner()
         let types = TypeSystem()
         let symbols = SymbolTable()
@@ -134,7 +133,7 @@ struct GCRootClassificationTests {
         ))))
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let backend = try LLVMBackend(
-            target: TargetTriple.hostDefault(), optLevel: optimization == 0 ? .O0 : .O2, debugInfo: false,
+            target: TargetTriple.hostDefault(), optLevel: .O0, debugInfo: false,
             diagnostics: DiagnosticEngine()
         )
         let irPath = FileManager.default.temporaryDirectory

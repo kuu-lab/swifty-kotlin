@@ -4,11 +4,11 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [true, false])
+    @Test(arguments: [true, false], [0, 2])
     func testUninitializedLocalValSmartCastThroughSourceAndFreshArtifact(
-        fromSource: Bool
+        fromSource: Bool,
+        optimization: Int
     ) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

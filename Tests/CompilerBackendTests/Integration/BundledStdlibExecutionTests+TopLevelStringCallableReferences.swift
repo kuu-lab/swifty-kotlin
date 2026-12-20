@@ -62,7 +62,8 @@ struct TopLevelStringCallableReferenceExecutionTests {
         try runReducedRepro(allowDefaultStdlibLibrary: true, optLevel: .O0)
     }
 
-    func checkReducedReproMatchesKotlinWithFreshStdlibArtifactO2() throws {
+    @Test
+    func reducedReproMatchesKotlinWithFreshStdlibArtifactO2() throws {
         try runReducedRepro(allowDefaultStdlibLibrary: true, optLevel: .O2)
     }
 
@@ -76,7 +77,8 @@ struct TopLevelStringCallableReferenceExecutionTests {
         try runOverloadedOriginal(allowDefaultStdlibLibrary: true, optLevel: .O0)
     }
 
-    func checkOverloadedOriginalMatchesKotlinWithFreshStdlibArtifactO2() throws {
+    @Test
+    func overloadedOriginalMatchesKotlinWithFreshStdlibArtifactO2() throws {
         try runOverloadedOriginal(allowDefaultStdlibLibrary: true, optLevel: .O2)
     }
 

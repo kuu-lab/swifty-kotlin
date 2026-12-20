@@ -6,7 +6,6 @@ import Testing
 struct ImportedMethodDispatchTests {
     @Test
     func overloadsDispatchThroughGenericVtableAcrossLibraries() throws {
-        let optimized = TestOptimization.defaultLevel == .O2
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -22,7 +21,7 @@ struct ImportedMethodDispatchTests {
                 moduleName: module, inputs: [input.path], outputPath: output,
                 emit: emit, searchPaths: imports, libraryPaths: [directory.path],
                 linkLibraries: linkLibraries, target: .hostDefault(),
-                optLevel: optimized ? .O2 : .O0,
+                optLevel: .O0,
                 includeStdlib: false, allowDefaultStdlibLibrary: false
             )
             try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options), context: module)

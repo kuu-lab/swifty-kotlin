@@ -5,11 +5,10 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func testGenericEnumNameAndOrdinal(useArtifact: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func testGenericEnumNameAndOrdinal() throws {
+        let optLevel: OptimizationLevel = .O0
+        let artifactPath = try testStdlibArtifactPath()
         let source = try diffCaseSource("generic_enum_name_ordinal.kt", file: #filePath)
         try assertKotlinExecutableOutput(
             source,

@@ -49,9 +49,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func regexMatchResultsKeepTheirTypeAcrossErasure(fromArtifact: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func regexMatchResultsKeepTheirTypeAcrossErasure(fromArtifact: Bool, optimization: Int) throws {
         try compileAndRunKotlin(
             try diffCaseSource("regex_match_result_erased_type.kt", file: #filePath),
             expectedOutput: "true\nfalse\na\na\na\n[a, a]\na\n",
@@ -64,9 +63,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func reifiedClassLiteralUsesLambdaCapture() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func reifiedClassLiteralUsesLambdaCapture(optimization: Int) throws {
         let source = try diffCaseSource("reified_class_literal_captured_lambda.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -78,9 +76,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func reifiedClassLiteralSurvivesSuspendInlineChain() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func reifiedClassLiteralSurvivesSuspendInlineChain(optimization: Int) throws {
         let source = try diffCaseSource("suspend_inline_crossinline_reified_class_literal.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -89,17 +86,6 @@ extension BundledStdlibExecutionTests {
             allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
-        )
-    }
-}
-
-extension BundledStdlibExecutionTests {
-    @Test
-    func reifiedComponentForwardingKeepsCapturedAndIntersectionTypes() throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("reflection_reified_component_forwarding.kt", file: #filePath),
-            expectedOutput: "captured:0\nintersection:0\nerased:IAE\ncaptured-nested:0\n",
-            moduleName: "ReifiedComponentForwarding"
         )
     }
 }

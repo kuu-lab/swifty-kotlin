@@ -6,8 +6,7 @@ import Testing
 struct JavaLangClassConstructorTests {
     @Test
     func constructorLookupAndInstantiationFromFreshArtifact() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        try assertConstructorLookupAndInstantiation(fromSource: false, optimization: optimization)
+        try assertConstructorLookupAndInstantiation(fromSource: false, optimization: 0)
     }
 
     @Test

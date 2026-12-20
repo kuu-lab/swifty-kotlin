@@ -6,8 +6,7 @@ import Testing
 struct QualifiedSingletonInitializationTests {
     @Test(arguments: ["source", "stdlib-library", "producer-consumer"])
     func qualifiedValuesInitializeBeforePassingTheReceiver(route: String) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = route == "source" ? nil : try testStdlibArtifactPath()
         let producer = """
         package qualifiedinit

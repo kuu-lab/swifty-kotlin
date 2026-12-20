@@ -24,9 +24,8 @@ struct InheritedLiteralAndMemberScopeExecutionTests {
         return path
     }
 
-    @Test(arguments: [false, true])
-    func sourceAndLibraryExecutionKeepOverloadAndReceiverPriority(library: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func sourceAndLibraryExecutionKeepOverloadAndReceiverPriority(library: Bool, optimization: Int) throws {
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let artifact = library ? try stdlib() : nil
         let source = try fixture("Tests/SharedFixtures/Kotlin/inherited_literal_member_scope.kt")
@@ -66,9 +65,8 @@ struct InheritedLiteralAndMemberScopeExecutionTests {
         completed = true
     }
 
-    @Test
-    func independentProducerAndConsumerPreserveImportedMemberContracts() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func independentProducerAndConsumerPreserveImportedMemberContracts(optimization: Int) throws {
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let artifact = try stdlib()
         let source = try fixture("Tests/SharedFixtures/Kotlin/inherited_literal_member_scope.kt")

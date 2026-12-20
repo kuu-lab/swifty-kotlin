@@ -5,9 +5,8 @@ import Testing
 
 @Suite(.serialized)
 struct AnnotationTargetMetadataFactoryTests {
-    @Test(arguments: [false, true])
-    func factoriesResolveEnumDependencies(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func factoriesResolveEnumDependencies(fromSource: Bool, optimization: Int) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -66,9 +65,8 @@ struct CallableReferenceSuspendArgumentTests {
 
 @Suite(.serialized)
 struct CapturedCallbackExceptionTests {
-    @Test(arguments: [false, true])
-    func capturedCallbacksPropagateExceptionsLikeJVM(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func capturedCallbacksPropagateExceptionsLikeJVM(fromSource: Bool, optimization: Int) throws {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -20,7 +20,6 @@ struct JVMAnnotationProxyOrderTests {
 
     @Test
     func annotationToStringKeepsDistinctUTF16MemberNames() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let decomposed = "e\u{301}"
         let composed = "\u{e9}"
         let source = """
@@ -69,7 +68,7 @@ struct JVMAnnotationProxyOrderTests {
             let context = CompilationContext(options: CompilerOptions(
                 moduleName: "JVMAnnotationProxyOrder", inputs: [input], outputPath: output,
                 emit: .executable, target: .hostDefault(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+                optLevel: .O0,
                 includeStdlib: false, allowDefaultStdlibLibrary: false
             ), sourceManager: sourceManager, diagnostics: DiagnosticEngine(), interner: StringInterner())
             try runToLowering(context)

@@ -44,11 +44,11 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
+    @Test(arguments: [false, true], [0, 2])
     func testDay14GetOnlyWithOriginalPointSourceAndArtifact(
-        useStdlibLibrary: Bool
+        useStdlibLibrary: Bool,
+        optimization: Int
     ) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let fixtures = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Fixtures/aoc-day14-get-only")

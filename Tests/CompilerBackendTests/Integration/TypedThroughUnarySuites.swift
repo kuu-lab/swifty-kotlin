@@ -6,7 +6,6 @@ import Testing
 struct TypedEmptyArrayCallByTests {
     @Test(arguments: ["source", "stdlib", "library"])
     func emptyArrayComponentsMatchJVM(mode: String) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -17,7 +16,7 @@ struct TypedEmptyArrayCallByTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = mode == "source" ? nil : try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let input = directory.appendingPathComponent("consumer.kt").path
         let output = directory.appendingPathComponent("consumer").path
         var searchPaths: [String] = []

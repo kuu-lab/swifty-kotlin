@@ -14,37 +14,34 @@ extension StdlibArtifactRegressionTests {
         ] where !sourceMode || caseName == "java_thread_local_initial_value.kt" {
             let source = try diffCaseSource(caseName, file: #filePath)
             try withTemporaryFile(contents: source) { path in
-                do {
-                    let level = TestOptimization.defaultLevel
-                    let output = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString).path
-                    defer { try? FileManager.default.removeItem(atPath: output) }
-                    let options = CompilerOptions(
-                        moduleName: "JavaThreadLocalConsumer", inputs: [path],
-                        outputPath: output, emit: .executable,
-                        target: defaultTargetTriple(), optLevel: level,
-                        includeStdlib: sourceMode, stdlibLibraryPath: artifact,
-                        allowDefaultStdlibLibrary: false
-                    )
-                    let ctx = CompilationContext(
-                        options: options, sourceManager: SourceManager(),
-                        diagnostics: DiagnosticEngine(), interner: StringInterner()
-                    )
-                    try runToKIR(ctx)
-                    try LoweringPhase().run(ctx)
-                    try CodegenPhase().run(ctx)
-                    try LinkPhase().run(ctx)
-                    let result = try CommandRunner.run(executable: output, arguments: [])
-                    #expect(result.exitCode == 0)
-                    #expect(result.stderr.isEmpty)
-                    #expect(result.stdout == expected)
-                    let sema = try #require(ctx.sema)
-                    for method in ["get", "initialValue"] {
-                        let fq = ["java", "lang", "ThreadLocal", method].map(ctx.interner.intern)
-                        let symbol = try #require(sema.symbols.lookup(fqName: fq))
-                        let signature = try #require(sema.symbols.functionSignature(for: symbol))
-                        #expect(sema.types.nullability(of: signature.returnType) == .platformType)
-                    }
+                let output = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(UUID().uuidString).path
+                defer { try? FileManager.default.removeItem(atPath: output) }
+                let options = CompilerOptions(
+                    moduleName: "JavaThreadLocalConsumer", inputs: [path],
+                    outputPath: output, emit: .executable,
+                    target: defaultTargetTriple(), optLevel: OptimizationLevel.O0,
+                    includeStdlib: sourceMode, stdlibLibraryPath: artifact,
+                    allowDefaultStdlibLibrary: false
+                )
+                let ctx = CompilationContext(
+                    options: options, sourceManager: SourceManager(),
+                    diagnostics: DiagnosticEngine(), interner: StringInterner()
+                )
+                try runToKIR(ctx)
+                try LoweringPhase().run(ctx)
+                try CodegenPhase().run(ctx)
+                try LinkPhase().run(ctx)
+                let result = try CommandRunner.run(executable: output, arguments: [])
+                #expect(result.exitCode == 0)
+                #expect(result.stderr.isEmpty)
+                #expect(result.stdout == expected)
+                let sema = try #require(ctx.sema)
+                for method in ["get", "initialValue"] {
+                    let fq = ["java", "lang", "ThreadLocal", method].map(ctx.interner.intern)
+                    let symbol = try #require(sema.symbols.lookup(fqName: fq))
+                    let signature = try #require(sema.symbols.functionSignature(for: symbol))
+                    #expect(sema.types.nullability(of: signature.returnType) == .platformType)
                 }
             }
         }

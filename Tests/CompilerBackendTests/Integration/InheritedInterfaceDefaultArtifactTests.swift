@@ -6,9 +6,8 @@ import Testing
 struct InheritedInterfaceDefaultArtifactTests {
     private let expectedOutput = "impl:ok\nimpl:ok\nimpl:ok\nimpl:named\nimpl:ok\nimpl:base\ngeneric\nexplicit\nmethod\n7\n9!\n"
 
-    @Test(arguments: [false, true])
-    func sourceAndStdlibArtifactPreserveInheritedDefaults(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func sourceAndStdlibArtifactPreserveInheritedDefaults(fromSource: Bool, optimization: Int) throws {
         try compileAndRunKotlin(
             diffCaseSource("default_args_inherited_interface_implementation.kt"),
             expectedOutput: expectedOutput,
@@ -18,9 +17,8 @@ struct InheritedInterfaceDefaultArtifactTests {
         )
     }
 
-    @Test
-    func separateProducerAndConsumerPreserveDefaultOwner() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func separateProducerAndConsumerPreserveDefaultOwner(optimization: Int) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

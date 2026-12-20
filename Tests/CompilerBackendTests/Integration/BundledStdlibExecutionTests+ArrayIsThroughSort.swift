@@ -68,9 +68,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testArraySortBySortedByDescendingAndMinusElement() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func testArraySortBySortedByDescendingAndMinusElement(optimization: Int) throws {
         try compileAndRunKotlin(
             """
             fun main() {

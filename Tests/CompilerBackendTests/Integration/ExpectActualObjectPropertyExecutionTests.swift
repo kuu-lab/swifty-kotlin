@@ -8,7 +8,6 @@ import Testing
 struct ExpectActualObjectPropertyExecutionTests {
     @Test
     func actualObjectMemberPropertiesUseActualDeclarations() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlinSources(
             [
                 """
@@ -70,7 +69,7 @@ struct ExpectActualObjectPropertyExecutionTests {
             """,
             moduleName: "ExpectActualObjectProperty",
             allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization))
+            optLevel: .O0
         )
     }
 }

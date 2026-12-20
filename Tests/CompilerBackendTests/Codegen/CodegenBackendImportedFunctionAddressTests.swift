@@ -9,7 +9,6 @@ import Testing
 struct CodegenBackendImportedFunctionAddressTests {
     @Test
     func privateInlineAdapterAddressMatchesThrowingCall() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let interner = StringInterner()
         let types = TypeSystem()
         let arena = KIRArena()
@@ -38,7 +37,7 @@ struct CodegenBackendImportedFunctionAddressTests {
         )
         let backend = try LLVMBackend(
             target: TargetTriple.hostDefault(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             debugInfo: false, diagnostics: DiagnosticEngine()
         )
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".ll").path
@@ -106,7 +105,6 @@ struct CodegenBackendImportedFunctionAddressTests {
 
     @Test(arguments: [false, true])
     func importedStringFunctionAddressMatchesCallABI(useSymbolRef: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let interner = StringInterner()
         let types = TypeSystem()
         let symbols = SymbolTable()
@@ -171,7 +169,7 @@ struct CodegenBackendImportedFunctionAddressTests {
         )
         let backend = try LLVMBackend(
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             debugInfo: false,
             diagnostics: DiagnosticEngine()
         )

@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testNullableStringPlusPrefersApplicableOperator(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testNullableStringPlusPrefersApplicableOperator() throws {
         let sources = [
             """
             package stringplus.original
@@ -46,16 +46,13 @@ extension BundledStdlibExecutionTests {
             """,
         ]
 
-        do {
-            let optLevel = TestOptimization.defaultLevel
-            try compileAndRunKotlinSources(
-                sources,
-                expectedOutput: "OK\nOK\nOK\nOK\n",
-                moduleName: "NullableStringPlusOverride",
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
-                optLevel: optLevel
-            )
-        }
+        try compileAndRunKotlinSources(
+            sources,
+            expectedOutput: "OK\nOK\nOK\nOK\n",
+            moduleName: "NullableStringPlusOverride",
+            allowDefaultStdlibLibrary: true,
+            optLevel: OptimizationLevel.O0
+        )
     }
 }
 

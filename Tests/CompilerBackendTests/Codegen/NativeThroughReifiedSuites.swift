@@ -46,9 +46,8 @@ struct NativeVTableRootABIMigrationTests {
 
 @Suite
 struct ObjectQualifiedNestedConstructorCodegenTests {
-    @Test(arguments: [false, true])
-    func executesConstructorsWithoutInitializingQualifier(stdlibFromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2], [false, true])
+    func executesConstructorsWithoutInitializingQualifier(optimization: Int, stdlibFromSource: Bool) throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -80,9 +79,8 @@ struct ObjectQualifiedNestedConstructorCodegenTests {
 }
 
 struct ReifiedTypeTokenCaptureCodegenTests {
-    @Test
-    func nestedReifiedArgumentSurvivesLambdaCapture() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func nestedReifiedArgumentSurvivesLambdaCapture(optimization: Int) throws {
         let source = """
         class Box<T>
         inline fun <reified U> matches(value: Any?): Boolean = value is U

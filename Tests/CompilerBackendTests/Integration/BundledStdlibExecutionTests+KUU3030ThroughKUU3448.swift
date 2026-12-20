@@ -6,11 +6,11 @@ import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
+    @Test(arguments: [false, true], [0, 2])
     func testGenericDelegateFactoryOnObjectExtensionProperty(
-        useArtifact: Bool
+        useArtifact: Bool,
+        optimization: Int
     ) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         if useArtifact { TestStdlibCache.shared.prepare() }
         try compileAndRunKotlin(
             """

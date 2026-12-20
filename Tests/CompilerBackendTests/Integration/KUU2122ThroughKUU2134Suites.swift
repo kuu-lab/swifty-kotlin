@@ -4,9 +4,8 @@ import Testing
 
 @Suite(.serialized)
 struct KUU2122SuspendLambdaCaptureTests {
-    @Test
-    func inlinedSuspendLambdaSeesOriginalCoroutineContext() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func inlinedSuspendLambdaSeesOriginalCoroutineContext(optimization: Int) throws {
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             try diffCaseSource("kuu_2122_coroutine_context_inline_lambda.kt", file: #filePath),
@@ -17,9 +16,8 @@ struct KUU2122SuspendLambdaCaptureTests {
         )
     }
 
-    @Test
-    func crossInlineCapturedReceiverDispatchesAcrossSourceFiles() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func crossInlineCapturedReceiverDispatchesAcrossSourceFiles(optimization: Int) throws {
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlinSources(
             [

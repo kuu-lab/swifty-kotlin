@@ -5,9 +5,8 @@ import Testing
 
 @Suite
 struct CodegenCompanionPropertyImportTests {
-    @Test
-    func directImportsCallSingletonExtensionGetters() throws {
-        let optimized = TestOptimization.defaultLevel == .O2
+    @Test(arguments: [false, true])
+    func directImportsCallSingletonExtensionGetters(optimized: Bool) throws {
         let source = """
         import kotlin.Int.Companion.MAX_VALUE
         import kotlin.Long.Companion.MIN_VALUE as longMin

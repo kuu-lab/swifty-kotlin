@@ -6,8 +6,8 @@ import Testing
 
 @Suite(.serialized)
 struct CodegenBackendFrozenListAliasTests {
-    @Test(arguments: [true, false])
-    func checkedBridgesPropagateCustomOverrideExceptions(useArtifact: Bool) throws {
+    @Test
+    func checkedBridgesPropagateCustomOverrideExceptions() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
@@ -17,7 +17,7 @@ struct CodegenBackendFrozenListAliasTests {
             source,
             moduleName: "ThrowingCollectionAliases",
             expected: String(repeating: "add\naddAll\nremove\nclear\nremoveAll\nretainAll\n", count: 2),
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -53,12 +53,8 @@ struct CodegenBackendFrozenListAliasTests {
         ("MutableList<String>", "root.subList(0, 0)", "target.clear()"),
     ]
 
-    @Test(arguments: [false, true])
-    func frozenAliasesThrow(useArtifact: Bool) throws {
-        try checkFrozenAliases(useArtifact: useArtifact, level: TestOptimization.defaultLevel)
-    }
-
-    func checkFrozenAliases(useArtifact: Bool, level: OptimizationLevel) throws {
+    @Test(arguments: [0, 1, 2])
+    func frozenAliasesThrow(mode: Int) throws {
         var functions: [String] = []
         for (index, mutation) in Self.mutations.enumerated() {
             let (type, target, action) = mutation
@@ -99,8 +95,8 @@ struct CodegenBackendFrozenListAliasTests {
             source,
             moduleName: "FrozenListAliases",
             expected: expected,
-            optLevel: level,
-            allowDefaultStdlibLibrary: useArtifact,
+            optLevel: mode == 2 ? .O2 : .O0,
+            allowDefaultStdlibLibrary: mode != 0,
             requireNoDiagnosticErrors: true
         )
     }

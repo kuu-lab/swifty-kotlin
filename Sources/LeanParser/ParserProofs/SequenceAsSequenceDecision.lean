@@ -87,7 +87,7 @@ theorem unresolved_static_array_uses_array_bridge :
       receiverStaticKind := .array
       resultExists := true
     } = .arrayBridge := by
-  native_decide
+  decide +kernel
 
 theorem tracked_list_handle_uses_list_bridge :
     sequenceAsSequenceAction {
@@ -98,7 +98,7 @@ theorem tracked_list_handle_uses_list_bridge :
       receiverListTracked := true
       resultExists := true
     } = .listBridge := by
-  native_decide
+  decide +kernel
 
 theorem array_handle_precedes_list_handle :
     sequenceAsSequenceAction {
@@ -109,7 +109,7 @@ theorem array_handle_precedes_list_handle :
       receiverArrayTracked := true
       receiverListTracked := true
     } = .arrayBridge := by
-  native_decide
+  decide +kernel
 
 theorem source_backed_as_sequence_stays_on_source_path :
     sequenceAsSequenceAction {
@@ -119,7 +119,7 @@ theorem source_backed_as_sequence_stays_on_source_path :
       receiverStaticKind := .array
       sourceBackedSymbol := true
     } = .deferToSource := by
-  native_decide
+  decide +kernel
 
 theorem source_backed_sequence_receiver_stays_on_source_path :
     sequenceAsSequenceAction {
@@ -129,7 +129,7 @@ theorem source_backed_sequence_receiver_stays_on_source_path :
       receiverStaticKind := .sequence
       sourceBackedSymbol := true
     } = .deferToSource := by
-  native_decide
+  decide +kernel
 
 theorem same_named_unbound_method_does_not_create_runtime_sequence :
     shouldTrackSequenceAsSequenceResult {
@@ -138,7 +138,7 @@ theorem same_named_unbound_method_does_not_create_runtime_sequence :
       argumentCount := 1
       resultExists := true
     } = false := by
-  native_decide
+  decide +kernel
 
 theorem bridge_result_is_tracked_as_sequence :
     shouldTrackSequenceAsSequenceResult {
@@ -148,7 +148,7 @@ theorem bridge_result_is_tracked_as_sequence :
       receiverStaticKind := .list
       resultExists := true
     } = true := by
-  native_decide
+  decide +kernel
 
 theorem bridge_without_result_has_no_sequence_slot :
     shouldTrackSequenceAsSequenceResult {
@@ -157,6 +157,6 @@ theorem bridge_without_result_has_no_sequence_slot :
       argumentCount := 1
       receiverStaticKind := .array
     } = false := by
-  native_decide
+  decide +kernel
 
 end ParserProofs

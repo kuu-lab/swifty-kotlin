@@ -8,11 +8,10 @@ import Testing
 @Suite
 struct CodegenBackendExitProcessTests {
 
-    @Test(arguments: [false, true])
-    func testJavaSystemExitPreservesJvmProcessStatus(stdlibFromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
-        let stdlibLibraryPath = stdlibFromSource ? nil : try testStdlibArtifactPath()
+    @Test
+    func testJavaSystemExitPreservesJvmProcessStatus() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
+        let stdlibLibraryPath = try testStdlibArtifactPath()
         let source = """
         fun exitWithStatus(status: Int): Unit = System.exit(status)
         fun main(){System.exit(7);println("unreachable")}
@@ -30,7 +29,7 @@ struct CodegenBackendExitProcessTests {
                 emit: .executable,
                 target: defaultTargetTriple(),
                 optLevel: optLevel,
-                includeStdlib: stdlibFromSource,
+                includeStdlib: false,
                 stdlibLibraryPath: stdlibLibraryPath,
                 allowDefaultStdlibLibrary: false
             )

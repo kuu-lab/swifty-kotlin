@@ -4,9 +4,8 @@ import Testing
 import TestStdlibCache
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func testSoftKeywordInfixCalleeThroughSourceAndFreshArtifact(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func testSoftKeywordInfixCalleeThroughSourceAndFreshArtifact(fromSource: Bool, optimization: Int) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -43,9 +42,8 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func testInfixEligibilityThroughSourceAndFreshArtifact(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func testInfixEligibilityThroughSourceAndFreshArtifact(fromSource: Bool, optimization: Int) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

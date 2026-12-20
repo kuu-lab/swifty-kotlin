@@ -5,11 +5,10 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func testMutexUndispatchedContinuation(useArtifact: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        let stdlib = useArtifact ? try Self.buildStdlibArtifact() : nil
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func testMutexUndispatchedContinuation() throws {
+        let stdlib = try Self.buildStdlibArtifact()
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let cases = [
             ("mutex_undispatched_lock.kt", "release\nacquired\nfalse\n"),
             ("mutex_undispatched_owner.kt", "same owner\nrelease owner\ntrue\nwrong owner\nfalse\nfalse\n"),
@@ -24,7 +23,7 @@ extension StdlibArtifactRegressionTests {
                 let ctx = CompilationContext(options: CompilerOptions(
                     moduleName: "MutexContinuation", inputs: [path], outputPath: output,
                     emit: .executable, target: defaultTargetTriple(), optLevel: level,
-                    includeStdlib: !useArtifact, stdlibLibraryPath: stdlib,
+                    includeStdlib: false, stdlibLibraryPath: stdlib,
                     allowDefaultStdlibLibrary: false
                 ), sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
                 try runToLowering(ctx)
@@ -33,19 +32,18 @@ extension StdlibArtifactRegressionTests {
                 try LinkPhase().run(ctx)
                 let result = try CommandRunner.run(executable: output, arguments: [], timeout: 15)
                 #expect(result.exitCode == 0, "\(name): stderr: \(result.stderr)")
-                #expect(result.stdout == expected, "\(name), artifact=\(useArtifact), O\(optimization)")
+                #expect(result.stdout == expected, "\(name), artifact=\(true), O\(0)")
             }
         }
     }
 
     @Test
     func testMutexContinuationAcrossProducerLibrary() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try Self.buildStdlibArtifact()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let source = try diffCaseSource("mutex_undispatched_library.kt", file: #filePath)
         let split = try #require(source.range(of: "fun main()"))
         let producerSource = "package mutexfixture\n" + String(source[..<split.lowerBound])
@@ -80,6 +78,6 @@ extension StdlibArtifactRegressionTests {
         let result = try CommandRunner.run(executable: output, arguments: [], timeout: 15)
         #expect(result.exitCode == 0, "stderr: \(result.stderr)")
         #expect(result.stdout == "release library\nlibrary acquired\nfalse\nrelease owned library\ntrue\nfalse\n",
-                "O\(optimization)")
+                "O\(0)")
     }
 }

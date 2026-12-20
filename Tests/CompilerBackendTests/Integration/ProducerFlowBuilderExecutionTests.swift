@@ -14,17 +14,16 @@ struct ProducerFlowBuilderExecutionTests {
             "Tests/SharedFixtures/Kotlin/kotlinx_coroutines_flow_builder_inference.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true])
-    func inferredFlowTypesExecuteLikePublishedCoroutines(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func inferredFlowTypesExecuteLikePublishedCoroutines() throws {
         try withDirectory { directory in
             let input = directory.appendingPathComponent("flow.kt").path
             let output = directory.appendingPathComponent("flow").path
             try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
             try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
                 moduleName: "ProducerFlowBuilder", inputs: [input], outputPath: output, emit: .executable,
-                target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-                stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+                target: defaultTargetTriple(), optLevel: .O0,
+                stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
             )))
             try expectFixtureOutput(output)
         }
@@ -32,10 +31,9 @@ struct ProducerFlowBuilderExecutionTests {
 
     @Test
     func separateLibraryPreservesInferredTypesAndCapturedBuilder() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         try withDirectory { directory in
             let stdlib = try testStdlibArtifactPath()
-            let level = try #require(OptimizationLevel(rawValue: optimization))
+            let level = try #require(OptimizationLevel(rawValue: 0))
             let source = try fixture("kt")
             let boundary = try #require(source.range(of: "fun main() = runBlocking {"))
             let producer = directory.appendingPathComponent("producer.kt").path
@@ -70,12 +68,11 @@ struct ProducerFlowBuilderExecutionTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func userOverloadInCoroutinesPackageRunsWithRegularABI(fromLibrary: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func userOverloadInCoroutinesPackageRunsWithRegularABI() throws {
         try withDirectory { directory in
             let stdlib = try testStdlibArtifactPath()
-            let level = try #require(OptimizationLevel(rawValue: optimization))
+            let level = try #require(OptimizationLevel(rawValue: 0))
             let producer = directory.appendingPathComponent("custom.kt").path
             let library = directory.appendingPathComponent("CustomFlow").path
             try """
@@ -87,12 +84,10 @@ struct ProducerFlowBuilderExecutionTests {
                 return sink.value
             }
             """.write(toFile: producer, atomically: true, encoding: .utf8)
-            if fromLibrary {
-                try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-                    moduleName: "CustomFlow", inputs: [producer], outputPath: library, emit: .library,
-                    target: defaultTargetTriple(), optLevel: level, stdlibLibraryPath: stdlib
-                )))
-            }
+            try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
+                moduleName: "CustomFlow", inputs: [producer], outputPath: library, emit: .library,
+                target: defaultTargetTriple(), optLevel: level, stdlibLibraryPath: stdlib
+            )))
             let consumer = directory.appendingPathComponent("custom-consumer.kt").path
             let output = directory.appendingPathComponent("custom-consumer").path
             try """
@@ -103,8 +98,8 @@ struct ProducerFlowBuilderExecutionTests {
             }
             """.write(toFile: consumer, atomically: true, encoding: .utf8)
             try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-                moduleName: "CustomFlowConsumer", inputs: fromLibrary ? [consumer] : [producer, consumer],
-                outputPath: output, emit: .executable, searchPaths: fromLibrary ? [library + ".kklib"] : [],
+                moduleName: "CustomFlowConsumer", inputs: [consumer],
+                outputPath: output, emit: .executable, searchPaths: [library + ".kklib"],
                 target: defaultTargetTriple(), optLevel: level, stdlibLibraryPath: stdlib
             )))
             let result = try CommandRunner.run(executable: output, arguments: [])

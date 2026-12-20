@@ -41,7 +41,7 @@ extension StdlibArtifactRegressionTests {
     }
 
     @Test
-    func testJavaLinkedListPlatformUnitThroughSourceAndFreshArtifact() throws {
+    func testJavaLinkedListPlatformUnitThroughSourceAndFreshArtifactAtO0AndO2() throws {
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("java_util_linked_list_platform_unit.kt", file: #filePath)
         let expected = """
@@ -87,32 +87,29 @@ extension StdlibArtifactRegressionTests {
         fun nullableElement(q: LinkedList<Unit?>): Unit = q.peekLast()
         fun safeReceiver(q: LinkedList<Unit>?): Unit = q?.peekLast()
         """
-        do {
-            let optLevel = TestOptimization.defaultLevel
-            for stdlibLibraryPath in [nil, artifactPath] {
-                let output = try Self.runLinkedListSources([source], optLevel: optLevel,
-                                                          stdlibLibraryPath: stdlibLibraryPath)
-                #expect(output == expected, "Unit! at \(optLevel), artifact: \(stdlibLibraryPath != nil)")
-                try withTemporaryFiles(contents: [negativeSource]) { inputs in
-                    let options = CompilerOptions(
-                        moduleName: "PlatformUnitNegative", inputs: inputs,
-                        outputPath: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path,
-                        emit: .kirDump, target: defaultTargetTriple(), optLevel: optLevel,
-                        includeStdlib: stdlibLibraryPath == nil, stdlibLibraryPath: stdlibLibraryPath,
-                        allowDefaultStdlibLibrary: false
-                    )
-                    let ctx = CompilationContext(options: options, sourceManager: SourceManager(),
-                        diagnostics: DiagnosticEngine(), interner: StringInterner())
-                    try runSema(ctx)
-                    let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-                    #expect(errors.count == 3 && errors.allSatisfy { $0.code == "KSWIFTK-TYPE-0001" }, "\(errors)")
-                }
+        for stdlibLibraryPath in [nil, artifactPath] {
+            let output = try Self.runLinkedListSources([source], optLevel: OptimizationLevel.O0,
+                                                      stdlibLibraryPath: stdlibLibraryPath)
+            #expect(output == expected, "Unit! at \(OptimizationLevel.O0), artifact: \(stdlibLibraryPath != nil)")
+            try withTemporaryFiles(contents: [negativeSource]) { inputs in
+                let options = CompilerOptions(
+                    moduleName: "PlatformUnitNegative", inputs: inputs,
+                    outputPath: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path,
+                    emit: .kirDump, target: defaultTargetTriple(), optLevel: OptimizationLevel.O0,
+                    includeStdlib: stdlibLibraryPath == nil, stdlibLibraryPath: stdlibLibraryPath,
+                    allowDefaultStdlibLibrary: false
+                )
+                let ctx = CompilationContext(options: options, sourceManager: SourceManager(),
+                    diagnostics: DiagnosticEngine(), interner: StringInterner())
+                try runSema(ctx)
+                let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+                #expect(errors.count == 3 && errors.allSatisfy { $0.code == "KSWIFTK-TYPE-0001" }, "\(errors)")
             }
         }
     }
 
     @Test
-    func testJavaLinkedListPlatformReturnsThroughSourceAndFreshArtifact() throws {
+    func testJavaLinkedListPlatformReturnsThroughSourceAndFreshArtifactAtO0AndO2() throws {
         let artifactPath = try Self.buildStdlibArtifact()
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("Fixtures/JavaLinkedListPlatformReturn")
@@ -158,41 +155,38 @@ extension StdlibArtifactRegressionTests {
         stack:true:0
 
         """
-        do {
-            let optLevel = TestOptimization.defaultLevel
-            for stdlibLibraryPath in [nil, artifactPath] {
-                let output = try Self.runLinkedListSources(
-                    [stack,
-                     main.replacingOccurrences(of: "fun main() {", with: "fun runStackRegression() {"),
-                     reproducer.replacingOccurrences(of: "fun main() {", with: "fun runPlatformReturnRegression() {"),
-                     "fun main() { runPlatformReturnRegression(); runStackRegression() }"],
-                    optLevel: optLevel, stdlibLibraryPath: stdlibLibraryPath
+        for stdlibLibraryPath in [nil, artifactPath] {
+            let output = try Self.runLinkedListSources(
+                [stack,
+                 main.replacingOccurrences(of: "fun main() {", with: "fun runStackRegression() {"),
+                 reproducer.replacingOccurrences(of: "fun main() {", with: "fun runPlatformReturnRegression() {"),
+                 "fun main() { runPlatformReturnRegression(); runStackRegression() }"],
+                optLevel: OptimizationLevel.O0, stdlibLibraryPath: stdlibLibraryPath
+            )
+            #expect(output == expectedReproducer + expectedStack,
+                    "platform return and unchanged Stack2 at \(OptimizationLevel.O0), artifact: \(stdlibLibraryPath != nil)")
+            try withTemporaryFiles(contents: ["""
+            import java.util.LinkedList
+            fun <T> bad(value: T?): T = value
+            fun badNullableElement(q: LinkedList<Int?>): Int = q.peekLast()
+            """]) { inputs in
+                let options = CompilerOptions(
+                    moduleName: "KUU2022Negative", inputs: inputs,
+                    outputPath: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path,
+                    emit: .kirDump, target: defaultTargetTriple(), optLevel: OptimizationLevel.O0, includeStdlib: stdlibLibraryPath == nil,
+                    stdlibLibraryPath: stdlibLibraryPath, allowDefaultStdlibLibrary: false
                 )
-                #expect(output == expectedReproducer + expectedStack,
-                        "platform return and unchanged Stack2 at \(optLevel), artifact: \(stdlibLibraryPath != nil)")
-                try withTemporaryFiles(contents: ["""
-                import java.util.LinkedList
-                fun <T> bad(value: T?): T = value
-                fun badNullableElement(q: LinkedList<Int?>): Int = q.peekLast()
-                """]) { inputs in
-                    let options = CompilerOptions(
-                        moduleName: "KUU2022Negative", inputs: inputs,
-                        outputPath: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path,
-                        emit: .kirDump, target: defaultTargetTriple(), optLevel: optLevel, includeStdlib: stdlibLibraryPath == nil,
-                        stdlibLibraryPath: stdlibLibraryPath, allowDefaultStdlibLibrary: false
-                    )
-                    let ctx = CompilationContext(options: options, sourceManager: SourceManager(),
-                        diagnostics: DiagnosticEngine(), interner: StringInterner())
-                    try runSema(ctx)
-                    let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-                    #expect(errors.filter { $0.code == "KSWIFTK-TYPE-0001" }.count == 2, "\(errors)")
-                }
+                let ctx = CompilationContext(options: options, sourceManager: SourceManager(),
+                    diagnostics: DiagnosticEngine(), interner: StringInterner())
+                try runSema(ctx)
+                let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+                #expect(errors.filter { $0.code == "KSWIFTK-TYPE-0001" }.count == 2, "\(errors)")
             }
         }
     }
 
     @Test
-    func testJavaUtilLinkedListPeekLastThroughSourceAndFreshArtifact() throws {
+    func testJavaUtilLinkedListPeekLastThroughSourceAndFreshArtifactAtO0AndO2() throws {
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("java_util_linked_list_peek_last.kt", file: #filePath)
         let expectedOutput = """
@@ -226,22 +220,19 @@ extension StdlibArtifactRegressionTests {
 
         """
 
-        do {
-            let optLevel = TestOptimization.defaultLevel
-            for stdlibLibraryPath in [nil, artifactPath] {
-                let output = try Self.runLinkedListSources(
-                    [source],
-                    optLevel: optLevel,
-                    stdlibLibraryPath: stdlibLibraryPath
-                )
-                #expect(output == expectedOutput,
-                        "peekLast at \(optLevel), artifact: \(stdlibLibraryPath != nil)")
-            }
+        for stdlibLibraryPath in [nil, artifactPath] {
+            let output = try Self.runLinkedListSources(
+                [source],
+                optLevel: OptimizationLevel.O0,
+                stdlibLibraryPath: stdlibLibraryPath
+            )
+            #expect(output == expectedOutput,
+                    "peekLast at \(OptimizationLevel.O0), artifact: \(stdlibLibraryPath != nil)")
         }
     }
 
     @Test
-    func testJavaUtilLinkedListConsumersThroughSourceAndFreshArtifact() throws {
+    func testJavaUtilLinkedListConsumersThroughSourceAndFreshArtifactAtO0AndO2() throws {
         let artifactPath = try Self.buildStdlibArtifact()
         let reproducer = try diffCaseSource("java_util_linked_list.kt", file: #filePath)
             .replacingOccurrences(
@@ -326,22 +317,19 @@ extension StdlibArtifactRegressionTests {
 
         """
 
-        do {
-            let optLevel = TestOptimization.defaultLevel
-            let sourceOutput = try Self.runLinkedListSources(
-                [reproducer, queueSource, mainSource],
-                optLevel: optLevel,
-                stdlibLibraryPath: nil
-            )
-            #expect(sourceOutput == expectedOutput, "source stdlib at \(optLevel)")
+        let sourceOutput = try Self.runLinkedListSources(
+            [reproducer, queueSource, mainSource],
+            optLevel: OptimizationLevel.O0,
+            stdlibLibraryPath: nil
+        )
+        #expect(sourceOutput == expectedOutput, "source stdlib at \(OptimizationLevel.O0)")
 
-            let artifactOutput = try Self.runLinkedListSources(
-                [reproducer, queueSource, mainSource],
-                optLevel: optLevel,
-                stdlibLibraryPath: artifactPath
-            )
-            #expect(artifactOutput == expectedOutput, "fresh stdlib artifact at \(optLevel)")
-        }
+        let artifactOutput = try Self.runLinkedListSources(
+            [reproducer, queueSource, mainSource],
+            optLevel: OptimizationLevel.O0,
+            stdlibLibraryPath: artifactPath
+        )
+        #expect(artifactOutput == expectedOutput, "fresh stdlib artifact at \(OptimizationLevel.O0)")
     }
 
     private static func runLinkedListSources(

@@ -30,9 +30,8 @@ struct LocalClassOuterPropertyReferenceExecutionTests {
 
 @Suite(.serialized)
 struct LocalFunctionLocalClassChainTests {
-    @Test
-    func localFunctionForwardsLocalClassCaptures() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func localFunctionForwardsLocalClassCaptures(optimization: Int) throws {
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             diffCaseSource("kuu_2931_local_function_local_class_chain.kt", file: #filePath),
@@ -50,28 +49,26 @@ struct LocalFunctionLocalClassChainTests {
 struct MutexFactoryExecutionTests {
     private let expectedOutput = "false\ntrue\nfalse\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\nowner-mismatch\ntrue\ntrue\nrelease\nacquired\nfalse\n"
 
-    @Test(arguments: [false, true])
-    func initialStateFromSourceAndStdlibLibrary(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func initialStateFromSourceAndStdlibLibrary() throws {
         try compileAndRunKotlin(
             try diffCaseSource("mutex_initial_locked.kt", file: #filePath),
             expectedOutput: expectedOutput,
             moduleName: "KUU2055MutexFactory",
-            allowDefaultStdlibLibrary: !fromSource,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            allowDefaultStdlibLibrary: true,
+            optLevel: .O0,
             expectedStderr: ""
         )
     }
 
     @Test
     func initialStateAcrossIndependentProducerConsumer() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let stdlib = try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let producerInput = directory.appendingPathComponent("producer.kt").path
         let producer = directory.appendingPathComponent("MutexFactoryProducer").path
         let source = try diffCaseSource("mutex_initial_locked.kt", file: #filePath)

@@ -67,47 +67,44 @@ extension StdlibArtifactRegressionTests {
         """
         let artifact = try Self.buildStdlibArtifact()
         for library in [nil, artifact] as [String?] {
-            do {
-                let level = TestOptimization.defaultLevel
-                try withTemporaryFile(contents: source) { inputPath in
-                    let outputPath = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString).path
-                    defer { try? FileManager.default.removeItem(atPath: outputPath) }
-                    let context = try runCodegenPipeline(
-                        inputPath: inputPath,
-                        moduleName: "JavaIODataStreams",
-                        outputPath: outputPath,
-                        optLevel: level,
-                        allowDefaultStdlibLibrary: false,
-                        stdlibLibraryPath: library
-                    )
-                    try assertNoDiagnosticErrors(context)
-                    let sema = try #require(context.sema)
-                    for name in ["StringReader", "StringWriter", "BufferedWriter", "PrintWriter", "DataInputStream", "DataOutputStream"] {
-                        let fqName = ["java", "io", name].map(context.interner.intern)
-                        let owners = sema.symbols.lookupAll(fqName: fqName).filter {
-                            sema.symbols.symbol($0)?.kind == .class
-                        }
-                        #expect(owners.count == 1)
-                        if library == nil, let owner = owners.first {
-                            if name == "BufferedWriter" {
-                                let constructors = sema.symbols.children(of: owner).filter {
-                                    sema.symbols.symbol($0)?.kind == .constructor
-                                }
-                                #expect(constructors.count == 2)
-                                #expect(constructors.allSatisfy { sema.symbols.isSourceBackedSymbol($0) })
-                            } else {
-                                let isSourceBacked = sema.symbols.isSourceBackedSymbol(owner)
-                                #expect(isSourceBacked, "\(name) must resolve to bundled Kotlin source")
+            try withTemporaryFile(contents: source) { inputPath in
+                let outputPath = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(UUID().uuidString).path
+                defer { try? FileManager.default.removeItem(atPath: outputPath) }
+                let context = try runCodegenPipeline(
+                    inputPath: inputPath,
+                    moduleName: "JavaIODataStreams",
+                    outputPath: outputPath,
+                    optLevel: OptimizationLevel.O0,
+                    allowDefaultStdlibLibrary: false,
+                    stdlibLibraryPath: library
+                )
+                try assertNoDiagnosticErrors(context)
+                let sema = try #require(context.sema)
+                for name in ["StringReader", "StringWriter", "BufferedWriter", "PrintWriter", "DataInputStream", "DataOutputStream"] {
+                    let fqName = ["java", "io", name].map(context.interner.intern)
+                    let owners = sema.symbols.lookupAll(fqName: fqName).filter {
+                        sema.symbols.symbol($0)?.kind == .class
+                    }
+                    #expect(owners.count == 1)
+                    if library == nil, let owner = owners.first {
+                        if name == "BufferedWriter" {
+                            let constructors = sema.symbols.children(of: owner).filter {
+                                sema.symbols.symbol($0)?.kind == .constructor
                             }
+                            #expect(constructors.count == 2)
+                            #expect(constructors.allSatisfy { sema.symbols.isSourceBackedSymbol($0) })
+                        } else {
+                            let isSourceBacked = sema.symbols.isSourceBackedSymbol(owner)
+                            #expect(isSourceBacked, "\(name) must resolve to bundled Kotlin source")
                         }
                     }
-                    try LinkPhase().run(context)
-                    let result = try CommandRunner.run(executable: outputPath, arguments: [])
-                    #expect(result.exitCode == 0)
-                    #expect(result.stderr.isEmpty)
-                    #expect(result.stdout == expected)
                 }
+                try LinkPhase().run(context)
+                let result = try CommandRunner.run(executable: outputPath, arguments: [])
+                #expect(result.exitCode == 0)
+                #expect(result.stderr.isEmpty)
+                #expect(result.stdout == expected)
             }
         }
     }
@@ -177,19 +174,16 @@ extension StdlibArtifactRegressionTests {
         """
         let artifact = try Self.buildStdlibArtifact()
         for library in [nil, artifact] as [String?] {
-            do {
-                let level = TestOptimization.defaultLevel
-                try assertKotlinExecutableOutput(
-                    source,
-                    moduleName: "JavaIOStreamDispatch",
-                    expected: expected,
-                    expectEmptyStderr: true,
-                    optLevel: level,
-                    stdlibLibraryPath: library,
-                    allowDefaultStdlibLibrary: false,
-                    requireNoDiagnosticErrors: true
-                )
-            }
+            try assertKotlinExecutableOutput(
+                source,
+                moduleName: "JavaIOStreamDispatch",
+                expected: expected,
+                expectEmptyStderr: true,
+                optLevel: OptimizationLevel.O0,
+                stdlibLibraryPath: library,
+                allowDefaultStdlibLibrary: false,
+                requireNoDiagnosticErrors: true
+            )
         }
     }
 }

@@ -7,8 +7,7 @@ import Testing
 extension StdlibArtifactRegressionTests {
     @Test
     func testLocaleCalendarAndTimeZoneSurface() throws {
-        let optimize = TestOptimization.defaultLevel == .O2
-        let optLevel: OptimizationLevel = optimize ? .O2 : .O0
+        let optLevel: OptimizationLevel = .O0
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("java_util_locale_calendar_timezone.kt", file: #filePath)
         try assertKotlinExecutableOutput(
@@ -44,8 +43,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testCalendarTimeZonePropertySurface() throws {
-        let optimize = TestOptimization.defaultLevel == .O2
-        let optLevel: OptimizationLevel = optimize ? .O2 : .O0
+        let optLevel: OptimizationLevel = .O0
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("java_util_calendar_timezone_property.kt", file: #filePath)
         try assertKotlinExecutableOutput(

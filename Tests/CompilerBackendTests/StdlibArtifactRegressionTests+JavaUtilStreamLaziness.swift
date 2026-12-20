@@ -36,19 +36,16 @@ extension StdlibArtifactRegressionTests {
         """
 
         for (surface, libraryPath) in [("source", nil), ("fresh .kklib", artifactPath)] as [(String, String?)] {
-            do {
-                let optimizationLevel = TestOptimization.defaultLevel
-                let output = try runNativeStreamLazinessConsumer(
-                    source,
-                    moduleName: "KUU3648Stream_\(surface)_\(optimizationLevel.rawValue)",
-                    stdlibLibraryPath: libraryPath,
-                    optLevel: optimizationLevel
-                )
-                #expect(
-                    output == expected,
-                    "Unexpected output using \(surface) at \(optimizationLevel): \(String(reflecting: output))"
-                )
-            }
+            let output = try runNativeStreamLazinessConsumer(
+                source,
+                moduleName: "KUU3648Stream_\(surface)_0",
+                stdlibLibraryPath: libraryPath,
+                optLevel: OptimizationLevel.O0
+            )
+            #expect(
+                output == expected,
+                "Unexpected output using \(surface) at \(OptimizationLevel.O0): \(String(reflecting: output))"
+            )
         }
     }
 }

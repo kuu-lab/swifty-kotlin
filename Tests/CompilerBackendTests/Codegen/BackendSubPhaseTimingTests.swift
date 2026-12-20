@@ -7,9 +7,8 @@ import TestStdlibCache
 
 @Suite(.serialized)
 struct BackendSubPhaseTimingTests {
-    @Test(arguments: ["llvm", "object", "library"])
-    func testTimingPreservesEmittedBytes(emitName: String) throws {
-        let optValue = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: ["llvm", "object", "library"], [0, 2])
+    func testTimingPreservesEmittedBytes(emitName: String, optValue: Int) throws {
         let emit: EmitMode = emitName == "llvm" ? .llvmIR : (emitName == "object" ? .object : .library)
         let optLevel = try #require(OptimizationLevel(rawValue: optValue))
         try withTemporaryFile(contents: "fun twice(x: Int): Int = x * 2\nfun main(): Int = twice(21)") { path in

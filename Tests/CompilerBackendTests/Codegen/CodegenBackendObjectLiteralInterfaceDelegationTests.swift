@@ -46,9 +46,8 @@ import Testing
         )
     }
 
-    @Test
-    func propertyInitializersKeepObjectInterfaceDelegation() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func propertyInitializersKeepObjectInterfaceDelegation(optimization: Int) throws {
         try compileAndRunKotlin(
             diffCaseSource("object_interface_delegation_property_initializers.kt"),
             expectedOutput: "delegate\ndelegate\ndelegate\ndelegate\nproperty delegate\nordinary\n",

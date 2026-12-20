@@ -6,7 +6,6 @@ import Testing
 struct JavaLangMathTests {
     @Test
     func commonMathAndIntegerHelpersAreAvailable() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -49,7 +48,7 @@ struct JavaLangMathTests {
             outputPath: outputPath,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             stdlibLibraryPath: try testStdlibArtifactPath(),
             allowDefaultStdlibLibrary: false
         )
@@ -63,7 +62,6 @@ struct JavaLangMathTests {
 
     @Test
     func starImportResolvesStaticMembersUnqualified() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -90,7 +88,7 @@ struct JavaLangMathTests {
             outputPath: outputPath,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             stdlibLibraryPath: try testStdlibArtifactPath(),
             allowDefaultStdlibLibrary: false
         )

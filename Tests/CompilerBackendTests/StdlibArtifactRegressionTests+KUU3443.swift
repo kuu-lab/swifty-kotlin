@@ -18,35 +18,32 @@ extension StdlibArtifactRegressionTests {
         let expected = "6\ntrue\n7\n6\npair:9\n2\n2,4,6\n6\n6\n6\n5\n2,3,4\n2,4,6\nvalue\n5\n9\n5\n8\n2.5\n"
 
         try withTemporaryFile(contents: source) { inputPath in
-            do {
-                let level = TestOptimization.defaultLevel
-                let outputPath = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: outputPath) }
-                let context = try runCodegenPipeline(
-                    inputPath: inputPath,
-                    moduleName: "KUU3443JavaUtilStreams",
-                    outputPath: outputPath,
-                    optLevel: level,
-                    allowDefaultStdlibLibrary: false,
-                    stdlibLibraryPath: artifactPath
-                )
-                let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-                if !errors.isEmpty {
-                    let details = errors.map { diagnostic in
-                        guard let range = diagnostic.primaryRange else { return String(describing: diagnostic) }
-                        let location = context.sourceManager.lineColumn(of: range.start)
-                        let path = context.sourceManager.path(of: range.start.file)
-                        return "\(path):\(location.line):\(location.column): \(diagnostic)"
-                    }.joined(separator: "\n")
-                    throw CompilerPipelineError.invalidInput("Unexpected KUU-3443 diagnostics:\n\(details)")
-                }
-                try LinkPhase().run(context)
-                let result = try CommandRunner.run(executable: outputPath, arguments: [])
-                #expect(result.exitCode == 0, "\(level): \(result.stderr)")
-                #expect(result.stderr.isEmpty)
-                #expect(result.stdout == expected, "\(level): \(result.stdout)")
+            let outputPath = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString).path
+            defer { try? FileManager.default.removeItem(atPath: outputPath) }
+            let context = try runCodegenPipeline(
+                inputPath: inputPath,
+                moduleName: "KUU3443JavaUtilStreams",
+                outputPath: outputPath,
+                optLevel: OptimizationLevel.O0,
+                allowDefaultStdlibLibrary: false,
+                stdlibLibraryPath: artifactPath
+            )
+            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            if !errors.isEmpty {
+                let details = errors.map { diagnostic in
+                    guard let range = diagnostic.primaryRange else { return String(describing: diagnostic) }
+                    let location = context.sourceManager.lineColumn(of: range.start)
+                    let path = context.sourceManager.path(of: range.start.file)
+                    return "\(path):\(location.line):\(location.column): \(diagnostic)"
+                }.joined(separator: "\n")
+                throw CompilerPipelineError.invalidInput("Unexpected KUU-3443 diagnostics:\n\(details)")
             }
+            try LinkPhase().run(context)
+            let result = try CommandRunner.run(executable: outputPath, arguments: [])
+            #expect(result.exitCode == 0, "\(OptimizationLevel.O0): \(result.stderr)")
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == expected, "\(OptimizationLevel.O0): \(result.stdout)")
         }
     }
 

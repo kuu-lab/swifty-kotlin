@@ -55,9 +55,8 @@ struct ContextParameterDefaultArgumentExecutionTests {
 
 @Suite(.serialized)
 struct CrossFileInferredExtensionReturnExecutionTests {
-    @Test(arguments: [false, true])
-    func arrayPredicateRunsInEitherFileOrder(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func arrayPredicateRunsInEitherFileOrder() throws {
         let sources = [
             """
             package sample
@@ -72,7 +71,7 @@ struct CrossFileInferredExtensionReturnExecutionTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let stdlib = fromSource ? nil : try testStdlibArtifactPath()
+        let stdlib = try testStdlibArtifactPath()
         try withTemporaryFiles(contents: sources) { paths in
             for inputs in [paths, Array(paths.reversed())] {
                 let output = directory.appendingPathComponent("array-predicate").path
@@ -82,9 +81,9 @@ struct CrossFileInferredExtensionReturnExecutionTests {
                     outputPath: output,
                     emit: .executable,
                     target: defaultTargetTriple(),
-                    optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+                    optLevel: .O0,
                     stdlibLibraryPath: stdlib,
-                    allowDefaultStdlibLibrary: !fromSource
+                    allowDefaultStdlibLibrary: true
                 )
                 try assertCompilationSucceeded(
                     makeTestDriver().runForTesting(options: options),

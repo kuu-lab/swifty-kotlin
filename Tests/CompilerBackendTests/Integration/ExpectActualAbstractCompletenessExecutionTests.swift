@@ -7,11 +7,8 @@ import Testing
 
 @Suite(.serialized)
 struct ExpectActualAbstractCompletenessExecutionTests {
-    @Test(arguments: [false, true])
-    func expectMayDeferInheritedImplementationToActual(
-        fromSource: Bool
-    ) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func expectMayDeferInheritedImplementationToActual() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -35,9 +32,9 @@ struct ExpectActualAbstractCompletenessExecutionTests {
                 outputPath: output,
                 emit: .executable,
                 target: defaultTargetTriple(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-                stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-                allowDefaultStdlibLibrary: !fromSource
+                optLevel: .O0,
+                stdlibLibraryPath: try testStdlibArtifactPath(),
+                allowDefaultStdlibLibrary: true
             )
             try assertCompilationSucceeded(
                 makeTestDriver().runForTesting(options: options),
@@ -53,13 +50,12 @@ struct ExpectActualAbstractCompletenessExecutionTests {
 
     @Test
     func separatelyCompiledConsumerRetainsTheExpectedBaseType() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let stdlib = try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         try withTemporaryFile(contents: """
             package kuu1916
             abstract class Token { abstract fun match(): Int }

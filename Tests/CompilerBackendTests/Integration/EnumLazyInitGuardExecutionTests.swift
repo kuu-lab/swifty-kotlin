@@ -31,12 +31,9 @@ private func assertEnumProgramSucceeds(
 
 @Suite
 struct EnumLazyInitGuardExecutionTests {
-    @Test
-    func entriesInitializeBeforeCompanion() throws {
-        try checkEntriesInitializeBeforeCompanion(optimization: TestOptimization.defaultLevel.rawValue)
-    }
-
-    func checkEntriesInitializeBeforeCompanion(optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func entriesInitializeBeforeCompanion(optimization: Int) throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertEnumProgramSucceeds(
             """
             var trace = 0
@@ -57,16 +54,13 @@ struct EnumLazyInitGuardExecutionTests {
             }
             """,
             moduleName: "EnumLazyInitGuardEntriesFirst",
-            optLevel: optimization == 0 ? .O0 : .O2
+            optLevel: optLevel
         )
     }
 
-    @Test
-    func sourceForwardStorageFreeEnumStillInitializesCompanion() throws {
-        try checkSourceForwardStorageFreeEnumStillInitializesCompanion(optimization: TestOptimization.defaultLevel.rawValue)
-    }
-
-    func checkSourceForwardStorageFreeEnumStillInitializesCompanion(optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func sourceForwardStorageFreeEnumStillInitializesCompanion(optimization: Int) throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertEnumProgramSucceeds(
             """
             var trace = 0
@@ -84,7 +78,7 @@ struct EnumLazyInitGuardExecutionTests {
             }
             """,
             moduleName: "EnumLazyInitGuardForwardStorageFree",
-            optLevel: optimization == 0 ? .O0 : .O2
+            optLevel: optLevel
         )
     }
 

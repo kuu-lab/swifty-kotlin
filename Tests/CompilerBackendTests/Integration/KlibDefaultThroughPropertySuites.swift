@@ -8,7 +8,6 @@ import Testing
 struct KlibDefaultInheritanceExecutionTests {
     @Test
     func callsDiamondOverrideFromSeparateKlib() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21/OverrideDiamond")
@@ -23,7 +22,7 @@ struct KlibDefaultInheritanceExecutionTests {
             inputs: [fixture.appendingPathComponent("Consumer.kt").path],
             outputPath: output, emit: .executable,
             searchPaths: [fixture.appendingPathComponent("diamond.klib").path],
-            target: .hostDefault(), optLevel: optimization == 0 ? .O0 : .O2,
+            target: .hostDefault(), optLevel: .O0,
             includeStdlib: false
         )
         let sources = SourceManager()
@@ -57,9 +56,8 @@ struct KlibDefaultInheritanceExecutionTests {
 
 @Suite
 struct KlibPropertyLinkExecutionTests {
-    @Test
-    func readsAndWritesImportedProperties() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func readsAndWritesImportedProperties(optimization: Int) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21/PropertyLink")

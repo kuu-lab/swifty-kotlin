@@ -16,7 +16,7 @@ structure LauncherInput where
   hasFile : Bool
   fileBundledStdlib : Bool
   importedStdlib : Bool
-  externalLink : UInt64
+  externalLink : LauncherLink
   fqLength : UInt64
   fq0 : UInt64
   fq1 : UInt64
@@ -37,14 +37,6 @@ structure LauncherInput where
 structure LauncherResult where
   builderEligible : Bool
   mark : Bool
-
-private def decodeLink (tag : UInt64) : LauncherLink :=
-  match tag.toNat with
-  | 0 => .none
-  | 1 => .channelFlowCreate
-  | 2 => .callbackFlowCreate
-  | 3 => .testRunBlocking
-  | _ => .other
 
 -- @describe word
 def run (input : LauncherInput) : LauncherResult :=
@@ -67,7 +59,7 @@ def run (input : LauncherInput) : LauncherResult :=
     hasFile := input.hasFile
     fileBundledStdlib := input.fileBundledStdlib
     importedStdlib := input.importedStdlib
-    link := decodeLink input.externalLink
+    link := input.externalLink
     fqLength := input.fqLength
     fq0 := input.fq0
     fq1 := input.fq1

@@ -154,9 +154,8 @@ struct ExecutableArgumentsBackendTests {
         completed = true
     }
 
-    @Test(arguments: [false, true])
-    func argumentsMatchFixedJVMOracleAcrossSourceAndLibrary(library: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func argumentsMatchFixedJVMOracleAcrossSourceLibraryO0O2(library: Bool, optimization: Int) throws {
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let args = try JSONDecoder().decode([String].self, from: Data(fixture("args.json").utf8))
         try #require(args.count == 6)

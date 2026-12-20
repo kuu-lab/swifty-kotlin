@@ -59,9 +59,8 @@ struct ReflectFindAnnotationImportTests {
 struct ReifiedMemberDefaultArtifactTests {
     private let expectedOutput = "[A, B]\n[X, Y, Z]\nString\nInt\n0\nIAE\n0\nIAE\n11\n13\nString:Int\nexplicit:Int:String\n"
 
-    @Test(arguments: [false, true])
-    func sourceAndStdlibArtifactPreserveMemberDefaults(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func sourceAndStdlibArtifactPreserveMemberDefaults(fromSource: Bool, optimization: Int) throws {
         let source = try diffCaseSource("reified_member_defaults.kt")
         try compileAndRunKotlin(
             source, expectedOutput: expectedOutput, moduleName: "ReifiedMemberDefaults",
@@ -70,9 +69,8 @@ struct ReifiedMemberDefaultArtifactTests {
         )
     }
 
-    @Test
-    func libraryProducerAndConsumerPreserveMemberDefaults() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func libraryProducerAndConsumerPreserveMemberDefaults(optimization: Int) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

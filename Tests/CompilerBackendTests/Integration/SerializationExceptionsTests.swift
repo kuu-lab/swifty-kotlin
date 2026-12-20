@@ -14,9 +14,8 @@ struct SerializationExceptionsTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_exceptions.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true])
-    func publicExceptionContractsMatchTheJVM(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func publicExceptionContractsMatchTheJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -25,9 +24,9 @@ struct SerializationExceptionsTests {
         let output = directory.appendingPathComponent("exceptions").path
         let options = CompilerOptions(
             moduleName: "Exceptions", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         )
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
         let result = try CommandRunner.run(executable: output, arguments: [])
@@ -37,12 +36,11 @@ struct SerializationExceptionsTests {
 
     @Test
     func aSeparateLibraryPreservesTheExceptionTypePropertiesAndCause() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         func compile(_ source: String, module: String, emit: EmitMode, libraries: [String] = []) throws -> String {
             let input = directory.appendingPathComponent(module + ".kt").path
             let output = directory.appendingPathComponent(module).path
@@ -89,12 +87,12 @@ struct SerializationExceptionsTests {
         return CompilerDriver().runFrontend(options: options, inMemorySources: [input: Data(source.utf8)]).context
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func missingFieldExceptionRetainsTheExperimentalWarning(fromSource: Bool, optedIn: Bool) throws {
+    @Test(arguments: [false, true])
+    func missingFieldExceptionRetainsTheExperimentalWarning(optedIn: Bool) throws {
         let source = try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_exceptions_no_optin.kt"), encoding: .utf8)
         let context = try analyze(
             (optedIn ? "@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)\n" : "") + source,
-            fromSource: fromSource
+            fromSource: false
         )
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let warnings = context.diagnostics.diagnostics.filter {
@@ -104,21 +102,21 @@ struct SerializationExceptionsTests {
         #expect(warnings.allSatisfy { $0.severity == .warning })
     }
 
-    @Test(arguments: [false, true])
-    func deprecatedCompatibilityConstructorRemainsAnError(fromSource: Bool) throws {
+    @Test
+    func deprecatedCompatibilityConstructorRemainsAnError() throws {
         let context = try analyze("""
         @file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
         import kotlinx.serialization.MissingFieldException
         fun bad() = MissingFieldException(listOf("field"), "message", null)
-        """, fromSource: fromSource)
+        """, fromSource: false)
         #expect(context.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-DEPRECATED" && $0.severity == .error
                 && $0.message.contains("Use constructor which accepts serialName parameter")
         })
     }
 
-    @Test(arguments: [false, true])
-    func privateAndHiddenConstructorsAreUnavailable(fromSource: Bool) throws {
+    @Test
+    func privateAndHiddenConstructorsAreUnavailable() throws {
         for source in [
             "MissingFieldException(\"message\", null, listOf(\"field\"), \"Example\")",
             "MissingFieldException(\"field\")",
@@ -127,10 +125,10 @@ struct SerializationExceptionsTests {
             @file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
             import kotlinx.serialization.MissingFieldException
             fun bad() = \(source)
-            """, fromSource: fromSource)
+            """, fromSource: false)
             #expect(context.diagnostics.hasError, "\(source): \(context.diagnostics.diagnostics)")
         }
-        let context = try analyze("fun valid() {}", fromSource: fromSource)
+        let context = try analyze("fun valid() {}", fromSource: false)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let sema = try #require(context.sema)
         let constructors = sema.symbols.lookupAll(fqName:

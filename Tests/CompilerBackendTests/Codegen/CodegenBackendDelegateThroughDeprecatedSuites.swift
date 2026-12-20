@@ -7,7 +7,7 @@ import Testing
 @Suite(.serialized)
 struct CodegenBackendDelegateHandleReceiverTests {
     @Test
-    func delegatedGetAndSetUseOwnerStorageWithoutStdlib() throws {
+    func delegatedGetAndSetUseOwnerStorageAtO0AndO2WithoutStdlib() throws {
         let source = """
         class MutableDelegate(private var current: Int) {
             operator fun getValue(thisRef: Any?, property: Any?): Int = current
@@ -45,18 +45,15 @@ struct CodegenBackendDelegateHandleReceiverTests {
         }
         """
 
-        do {
-            let optLevel = TestOptimization.defaultLevel
-            try assertKotlinOutput(
-                source,
-                moduleName: "DelegateHandleReceiverO\(optLevel.rawValue)",
-                expected: "",
-                optLevel: optLevel,
-                includeStdlib: false,
-                allowDefaultStdlibLibrary: false,
-                prepareTestStdlibCache: false
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "DelegateHandleReceiverO0",
+            expected: "",
+            optLevel: OptimizationLevel.O0,
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false,
+            prepareTestStdlibCache: false
+        )
     }
 }
 

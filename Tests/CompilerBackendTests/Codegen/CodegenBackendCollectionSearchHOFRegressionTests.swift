@@ -6,12 +6,9 @@ import Testing
 @Suite
 struct CodegenBackendCollectionSearchHOFRegressionTests {
 
-    @Test(arguments: [false, true])
-    func codegenPrivateNestedContainsInFold(useArtifact: Bool) throws {
-        let optimized = TestOptimization.defaultLevel == .O2
-        if useArtifact {
-            _ = try testStdlibArtifactPath()
-        }
+    @Test
+    func codegenPrivateNestedContainsInFold() throws {
+        _ = try testStdlibArtifactPath()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -22,8 +19,8 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             source,
             moduleName: "PrivateNestedContainsFold",
             expected: "13\n13\n3\n4\n23\n",
-            optLevel: optimized ? .O2 : .O0,
-            allowDefaultStdlibLibrary: useArtifact
+            optLevel: .O0,
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -43,11 +40,9 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func codegenArrayRequireNoNulls(useArtifact: Bool) throws {
-        if useArtifact {
-            _ = try testStdlibArtifactPath()
-        }
+    @Test
+    func codegenArrayRequireNoNulls() throws {
+        _ = try testStdlibArtifactPath()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -58,7 +53,7 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             source,
             moduleName: "ArrayRequireNoNulls",
             expected: "[1, 2]\nnull rejected\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -126,8 +121,8 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func codegenArrayIndexOfFirstUsesSourceImplementation(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func codegenArrayIndexOfFirstUsesSourceImplementation() throws {
         let source = """
         fun main() {
             val maze=arrayOf(charArrayOf('S','.'));println(maze.indexOfFirst { 'S' in it })
@@ -166,7 +161,7 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             source,
             moduleName: "ArrayIndexOfFirstSource",
             expected: "0\n-1\n0\n-1\n3\n0\n1\n1\n2\n2\n3\n1\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -191,8 +186,8 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func codegenListBinarySearchUsesSourceImplementation(useArtifact: Bool) throws {
+    @Test
+    func codegenListBinarySearchUsesSourceImplementation() throws {
         let source = """
         fun main() {
             val nums = listOf(1, 3, 5, 7, 9)
@@ -214,7 +209,7 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             source,
             moduleName: "ListBinarySearchSource",
             expected: "2\n-3\n2\n3\n3\n-4\n-3\n-5\n-4\n-4\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

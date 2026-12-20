@@ -5,7 +5,6 @@ import Testing
 struct FunctionValueSAMWrapperExecutionTests {
     @Test
     func nullableAndDirectWrappersPreserveEvaluationOrder() throws {
-        let optimized = TestOptimization.defaultLevel == .O2
         try assertKotlinOutput(
             """
             fun interface Action { fun run() }
@@ -57,7 +56,7 @@ struct FunctionValueSAMWrapperExecutionTests {
             """,
             moduleName: "FunctionValueSAMWrapperOrder",
             expected: "",
-            optLevel: optimized ? .O2 : .O0,
+            optLevel: .O0,
             includeStdlib: false
         )
     }

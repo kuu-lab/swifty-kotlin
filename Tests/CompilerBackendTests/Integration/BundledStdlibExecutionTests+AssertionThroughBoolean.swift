@@ -70,9 +70,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func booleanBitwiseIntrinsicCallableReference() throws {
-        let optimizationLevel = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func booleanBitwiseIntrinsicCallableReference(optimizationLevel: Int) throws {
         try compileAndRunKotlin(
             try diffCaseSource("boolean_bitwise_member_callable_reference.kt", file: #filePath),
             expectedOutput: "OK\nand\nor\nxor\nfalse\ntrue\nfalse\nfalse\ntrue\nfalse\n",
@@ -84,9 +83,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func booleanNotIntrinsicCallableReference() throws {
-        let optimizationLevel = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func booleanNotIntrinsicCallableReference(optimizationLevel: Int) throws {
         try compileAndRunKotlin(
             try diffCaseSource("boolean_not_callable_reference.kt", file: #filePath),
             expectedOutput: "OK\nfalse\ntrue\nfalse\nfalse\n",

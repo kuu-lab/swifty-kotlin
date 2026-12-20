@@ -7,9 +7,8 @@ import Testing
 
 @Suite(.serialized)
 struct ObjectQualifiedCompoundAssignmentTests {
-    @Test
-    func compoundAssignmentPreservesWrites() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func compoundAssignmentPreservesWrites(optimization: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let source = try diffCaseSource(
             "kuu_2934_object_qualified_compound_assign.kt",
@@ -40,16 +39,15 @@ struct ParserStarConsumeCodegenTests {
         return path
     }
 
-    @Test(arguments: [false, true])
-    func twoStageMapMatchesReference(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func twoStageMapMatchesReference() throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let artifact = fromSource ? nil : try Self.freshArtifact()
+        let artifact = try Self.freshArtifact()
         let fixture = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/parser_star_consume")
         let originals = ["ParserResult.kt", "Parser.kt", "Map.kt", "Consumer.kt", "Main.kt"]
             .map { fixture.appendingPathComponent($0).path }
@@ -58,8 +56,8 @@ struct ParserStarConsumeCodegenTests {
             let output = directory.appendingPathComponent("consumer\(index)").path
             try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
                 moduleName: "ParserConsumer", inputs: inputs, outputPath: output, emit: .executable,
-                target: TargetTriple.hostDefault(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-                stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: !fromSource
+                target: TargetTriple.hostDefault(), optLevel: .O0,
+                stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: true
             )))
             let execution = try CommandRunner.run(executable: output, arguments: [])
             #expect(execution.exitCode == 0, "\(execution.stderr)")

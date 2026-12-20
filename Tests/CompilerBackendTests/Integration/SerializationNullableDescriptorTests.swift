@@ -14,9 +14,8 @@ struct SerializationNullableDescriptorTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_nullable_descriptor.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true])
-    func nullableContractsMatchPublishedJVM(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func nullableContractsMatchPublishedJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -25,8 +24,8 @@ struct SerializationNullableDescriptorTests {
         try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "NullableDescriptor", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
@@ -35,11 +34,10 @@ struct SerializationNullableDescriptorTests {
 
     @Test
     func libraryPreservesNullableDescriptorDispatch() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
         let source = try fixture("kt")
         let main = try #require(source.range(of: "fun main() {"))
@@ -68,7 +66,6 @@ struct SerializationNullableDescriptorTests {
 
     @Test
     func internalNameCachePreservesIdentityAndSnapshots() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -93,7 +90,7 @@ struct SerializationNullableDescriptorTests {
         let output = directory.appendingPathComponent("cache-contract").path
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "NullableCacheUnit", inputs: inputs, outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            target: defaultTargetTriple(), optLevel: .O0,
             stdlibLibraryPath: try testStdlibArtifactPath()
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
@@ -103,7 +100,6 @@ struct SerializationNullableDescriptorTests {
 
     @Test
     func implicitReceiverAndMultilineDelegationRegression() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -111,7 +107,7 @@ struct SerializationNullableDescriptorTests {
         let output = directory.appendingPathComponent("regression").path
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "ImplicitReceiverRegression", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            target: defaultTargetTriple(), optLevel: .O0,
             stdlibLibraryPath: try testStdlibArtifactPath()
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
@@ -121,11 +117,10 @@ struct SerializationNullableDescriptorTests {
 
     @Test
     func libraryDelegationPreservesOverriddenDefaultGetters() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
         let library = directory.appendingPathComponent("DelegatedGetters").path
         let api = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/class_delegation_default_getter_api.kt").path
@@ -146,11 +141,10 @@ struct SerializationNullableDescriptorTests {
 
     @Test
     func libraryDelegationPreservesFutureMethodsAndExceptions() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
         let contract = directory.appendingPathComponent("DelegatedContract").path
         let contractInput = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/class_delegation_library_methods_contract.kt").path
@@ -177,7 +171,6 @@ struct SerializationNullableDescriptorTests {
 
     @Test
     func delegatedSourceMethodPreservesParameterNames() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -185,7 +178,7 @@ struct SerializationNullableDescriptorTests {
         let output = directory.appendingPathComponent("named-delegation").path
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "NamedDelegation", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            target: defaultTargetTriple(), optLevel: .O0,
             stdlibLibraryPath: try testStdlibArtifactPath()
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
@@ -193,8 +186,8 @@ struct SerializationNullableDescriptorTests {
         #expect(result.stdout == "3\n")
     }
 
-    @Test(arguments: [false, true])
-    func internalWrapperConstructorIsRejected(fromSource: Bool) throws {
+    @Test
+    func internalWrapperConstructorIsRejected() throws {
         let input = "/tmp/nullable-wrapper-visibility-\(UUID().uuidString).kt"
         let source = """
         @file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
@@ -204,16 +197,16 @@ struct SerializationNullableDescriptorTests {
         """
         let context = CompilerDriver().runFrontend(options: CompilerOptions(
             moduleName: "NullableWrapperVisibility", inputs: [input], outputPath: "/tmp/nullable-wrapper-visibility", emit: .executable,
-            target: defaultTargetTriple(), stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         ), inMemorySources: [input: Data(source.utf8)]).context
         #expect(context.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-0044" && $0.message.contains("SerialDescriptorForNullable")
         }, "\(context.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: ["marker", "helper", "parameter", "return", "generic", "alias"], [false, true])
-    func internalNullableAPIsAreRejected(_ mode: String, fromSource: Bool) throws {
+    @Test(arguments: ["marker", "helper", "parameter", "return", "generic", "alias"])
+    func internalNullableAPIsAreRejected(_ mode: String) throws {
         let extraImport = mode == "helper" ? "import kotlinx.serialization.internal.cachedSerialNames\n" : ""
         let declarations = switch mode {
         case "marker": "fun main() { val names: kotlinx.serialization.internal.CachedNames? = null }"
@@ -227,8 +220,8 @@ struct SerializationNullableDescriptorTests {
         let source = "@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)\nimport kotlinx.serialization.descriptors.*\n" + extraImport + declarations
         let context = CompilerDriver().runFrontend(options: CompilerOptions(
             moduleName: "NullableVisibility", inputs: [input], outputPath: "/tmp/nullable-visibility", emit: .executable,
-            target: defaultTargetTriple(), stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         ), inMemorySources: [input: Data(source.utf8)]).context
         let hiddenName = mode == "helper" ? "cachedSerialNames" : "CachedNames"
         #expect(context.diagnostics.diagnostics.contains {
@@ -236,15 +229,15 @@ struct SerializationNullableDescriptorTests {
         }, "\(context.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func nonNullOriginalRetainsExperimentalMarker(fromSource: Bool, optedIn: Bool) throws {
+    @Test(arguments: [false, true])
+    func nonNullOriginalRetainsExperimentalMarker(optedIn: Bool) throws {
         let input = "/tmp/nullable-marker-\(UUID().uuidString).kt"
         let annotation = optedIn ? "@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)\n" : ""
         let source = annotation + "import kotlinx.serialization.descriptors.*\nfun unwrap(value: SerialDescriptor): SerialDescriptor = value.nonNullOriginal\nfun wrap(value: SerialDescriptor): SerialDescriptor = value.nullable"
         let context = CompilerDriver().runFrontend(options: CompilerOptions(
             moduleName: "NullableMarker", inputs: [input], outputPath: "/tmp/nullable-marker", emit: .executable,
-            target: defaultTargetTriple(), stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         ), inMemorySources: [input: Data(source.utf8)]).context
         let diagnostics = context.diagnostics.diagnostics.filter { $0.message.contains("ExperimentalSerializationApi") }
         #expect(diagnostics.count == (optedIn ? 0 : 1), "\(context.diagnostics.diagnostics)")

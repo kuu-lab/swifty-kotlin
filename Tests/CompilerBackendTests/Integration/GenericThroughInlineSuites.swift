@@ -10,7 +10,6 @@ import Testing
 struct GenericValueClassTypeParameterCastTests {
     @Test
     func genericValueClassTypeParameterCastReturnsNormally() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let source = """
         annotation class JvmInline
 
@@ -43,7 +42,7 @@ struct GenericValueClassTypeParameterCastTests {
                 outputPath: output,
                 emit: .executable,
                 target: TargetTriple.hostDefault(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+                optLevel: .O0,
                 includeStdlib: false,
                 allowDefaultStdlibLibrary: false
             )

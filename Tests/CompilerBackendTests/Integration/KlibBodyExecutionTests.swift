@@ -57,7 +57,6 @@ struct KlibBodyExecutionTests {
 
     @Test
     func importedKlibDefaultFieldInitializersPreserveVirtualWrites() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let librarySource = """
         package defaultfields
 
@@ -138,7 +137,7 @@ struct KlibBodyExecutionTests {
                     emit: .executable,
                     searchPaths: [library],
                     target: defaultTargetTriple(),
-                    optLevel: optimization == 0 ? .O0 : .O2
+                    optLevel: .O0
                 )
                 let result = makeTestDriver().runForTesting(options: options)
                 try assertCompilationSucceeded(result, context: "KUU-2294 imported Klib body compilation")

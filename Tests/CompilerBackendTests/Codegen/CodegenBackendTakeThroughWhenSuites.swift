@@ -80,9 +80,8 @@ struct CodegenBackendTypeParameterNullCastTests {
 
 @Suite
 struct CodegenBackendWhenInfixExpressionBodyTests {
-    @Test(arguments: [false, true])
-    func whenToPairAndFollowingDeclarations(stdlibFromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2], [false, true])
+    func whenToPairAndFollowingDeclarations(optimization: Int, stdlibFromSource: Bool) throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(

@@ -5,7 +5,6 @@ import Testing
 struct ProvideDelegateKPropertyStubExecutionTests {
     @Test
     func localAndMutableMemberDelegatesWorkAcrossInstances() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRunKotlin(
             """
             import kotlin.reflect.KProperty
@@ -70,7 +69,7 @@ struct ProvideDelegateKPropertyStubExecutionTests {
             second-start
             """ + "\n",
             moduleName: "ProvideDelegateKPropertyStub",
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             requireNoCompilerDiagnostics: true
         )
     }

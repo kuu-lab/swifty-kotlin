@@ -7,16 +7,6 @@ import Foundation
 // total job time reduction for the CompilerCore test shards.
 let optimizeCompilerCore = ProcessInfo.processInfo.environment["KSWIFTK_OPTIMIZE_COMPILER_CORE"] == "1"
 
-let ciSelectedTestTargets: Set<String>? = {
-    guard let raw = ProcessInfo.processInfo.environment["KSWIFTK_CI_TEST_TARGETS"], !raw.isEmpty else {
-        return nil
-    }
-    if raw == "none" {
-        return []
-    }
-    return Set(raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
-}()
-
 // `-enable-testing` is required for `@testable import CompilerCore` from
 // GoldenHarnessSupport in release builds. Optionally add `-O` in debug when CI
 // requests it to keep test-shard build times low.
@@ -89,37 +79,40 @@ let allTestTargets: [Target] = [
 ]
 
 let activeTestTargets: [Target] = {
-    guard let selected = ciSelectedTestTargets else { return allTestTargets }
-    let known = Set(allTestTargets.map(\.name))
-    let unknown = selected.subtracting(known).sorted()
-    if !unknown.isEmpty {
-        fatalError("Unknown KSWIFTK_CI_TEST_TARGETS entries: \(unknown.joined(separator: ", "))")
+    let targets: [Target]
+    if let raw = ProcessInfo.processInfo.environment["KSWIFTK_CI_TEST_SOURCES_JSON"] {
+        let selected: [String: [String]]
+        do {
+            selected = try JSONDecoder().decode([String: [String]].self, from: Data(raw.utf8))
+        } catch {
+            fatalError("Invalid KSWIFTK_CI_TEST_SOURCES_JSON: \(error)")
+        }
+        let unknown = Set(selected.keys).subtracting(allTestTargets.map(\.name)).sorted()
+        if !unknown.isEmpty {
+            fatalError("Unknown KSWIFTK_CI_TEST_SOURCES_JSON targets: \(unknown.joined(separator: ", "))")
+        }
+        targets = allTestTargets.filter { target in
+            guard let sources = selected[target.name], !sources.isEmpty else { return false }
+            target.sources = sources
+            return true
+        }
+    } else {
+        targets = allTestTargets
     }
-    return allTestTargets.filter { selected.contains($0.name) }
-}()
 
-// Native SwiftPM's --build-tests builds even unreferenced targets. Compiler
-// CI opts out only for the outer debug build; Runtime and native link tests
-// still select the unfiltered manifest.
-let ciCompilerBuildOnly: Bool = {
-    guard ProcessInfo.processInfo.environment["KSWIFTK_CI_COMPILER_BUILD_ONLY"] == "1" else {
-        return false
+    if ProcessInfo.processInfo.environment["KSWIFTK_CI_REBUILD_TEST_INDEX_UNITS"] == "1" {
+        // The native Linux discovery task needs test index units, which a
+        // cached compile does not replay. Keep CAS replay for production
+        // targets. Pass this to the frontend explicitly, not the driver.
+        let setting: SwiftSetting = .unsafeFlags(
+            ["-Xfrontend", "-cache-disable-replay"], .when(platforms: [.linux])
+        )
+        for target in targets {
+            target.swiftSettings = (target.swiftSettings ?? []) + [setting]
+        }
     }
-    guard let selected = ciSelectedTestTargets,
-          selected.isDisjoint(with: ["RuntimeTests", "RuntimeTestsParallel"])
-    else {
-        fatalError("KSWIFTK_CI_COMPILER_BUILD_ONLY requires explicit non-Runtime KSWIFTK_CI_TEST_TARGETS")
-    }
-    return true
+    return targets
 }()
-let runtimeProducts: [Product] = ciCompilerBuildOnly ? [] : [
-    .library(name: "KotlinRuntime", targets: ["Runtime"]),
-]
-let runtimeTargets: [Target] = ciCompilerBuildOnly ? [] : [
-    .target(name: "RuntimeCAtomics"),
-    .systemLibrary(name: "CSQLite", providers: [.apt(["libsqlite3-dev"])]),
-    .target(name: "Runtime", dependencies: ["RuntimeABI", "RuntimeCAtomics", "CSQLite"]),
-]
 
 let package = Package(
     name: "KSwiftK",
@@ -138,8 +131,9 @@ let package = Package(
         .executable(
             name: "kswift-lsp",
             targets: ["KSwiftLSPCLI"]
-        )
-    ] + runtimeProducts,
+        ),
+        .library(name: "KotlinRuntime", targets: ["Runtime"]),
+    ],
     targets: [
         .target(
             name: "RuntimeABI"
@@ -208,6 +202,9 @@ let package = Package(
             name: "KSwiftLSPCLI",
             dependencies: ["LSPServer", "CompilerCore", "CompilerBackend"]
         ),
-    ] + runtimeTargets + activeTestTargets,
+        .target(name: "RuntimeCAtomics"),
+        .systemLibrary(name: "CSQLite", providers: [.apt(["libsqlite3-dev"])]),
+        .target(name: "Runtime", dependencies: ["RuntimeABI", "RuntimeCAtomics", "CSQLite"]),
+    ] + activeTestTargets,
     swiftLanguageModes: [.v6]
 )

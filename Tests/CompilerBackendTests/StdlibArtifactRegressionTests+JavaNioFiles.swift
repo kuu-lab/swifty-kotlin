@@ -103,28 +103,25 @@ extension StdlibArtifactRegressionTests {
         let expected = "hello\nhello\ntrue\ntrue\nfalse\nsegments\n0\n0,127,-128,-1\n0\n16385\n-1\n0\n0\nparts/input.txt\ntrue\n/\n0\nmissing: IOException\nmissing: Exception\n"
         let artifactPath = try Self.buildStdlibArtifact()
         for (surface, library) in [("Source", nil as String?), ("Library", artifactPath)] {
-            do {
-                let optimization = TestOptimization.defaultLevel
-                let output = directory.appendingPathComponent("nio-\(surface)-\(optimization)").path
-                let context = try runCodegenPipeline(
-                    inputPath: input.path,
-                    moduleName: "JavaNioFiles\(surface)\(optimization)",
-                    outputPath: output,
-                    optLevel: optimization,
-                    allowDefaultStdlibLibrary: false,
-                    stdlibLibraryPath: library
-                )
-                try assertNoDiagnosticErrors(context)
-                try LinkPhase().run(context)
-                let result = try CommandRunner.run(
-                    executable: output,
-                    arguments: [],
-                    currentDirectoryPath: directory.path
-                )
-                #expect(result.exitCode == 0, "\(surface) \(optimization): \(result.stderr)")
-                #expect(result.stderr.isEmpty)
-                #expect(result.stdout == expected, "\(surface) \(optimization)")
-            }
+            let output = directory.appendingPathComponent("nio-\(surface)-\(OptimizationLevel.O0)").path
+            let context = try runCodegenPipeline(
+                inputPath: input.path,
+                moduleName: "JavaNioFiles\(surface)\(OptimizationLevel.O0)",
+                outputPath: output,
+                optLevel: OptimizationLevel.O0,
+                allowDefaultStdlibLibrary: false,
+                stdlibLibraryPath: library
+            )
+            try assertNoDiagnosticErrors(context)
+            try LinkPhase().run(context)
+            let result = try CommandRunner.run(
+                executable: output,
+                arguments: [],
+                currentDirectoryPath: directory.path
+            )
+            #expect(result.exitCode == 0, "\(surface) \(OptimizationLevel.O0): \(result.stderr)")
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == expected, "\(surface) \(OptimizationLevel.O0)")
         }
     }
 }

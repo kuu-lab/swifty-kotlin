@@ -9,8 +9,7 @@ struct DelegatedMemberExtensionArtifactTests {
 
     @Test
     func delegatedMemberExtensionsPreserveBothReceiversFromFreshArtifact() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        try compileAndRun(fromSource: false, optimization: optimization)
+        try compileAndRun(fromSource: false, optimization: 0)
     }
 
     @Test
@@ -18,11 +17,8 @@ struct DelegatedMemberExtensionArtifactTests {
         try compileAndRun(fromSource: true, optimization: 0)
     }
 
-    @Test(arguments: [false, true])
-    func delegatedMemberExtensionPropertyWorksInApplyReceiverContext(
-        fromSource: Bool
-    ) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func delegatedMemberExtensionPropertyWorksInApplyReceiverContext() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -30,16 +26,16 @@ struct DelegatedMemberExtensionArtifactTests {
         try diffCaseSource("kuu_2580_member_extension_apply_receiver.kt")
             .write(toFile: input, atomically: true, encoding: .utf8)
         let output = directory.appendingPathComponent("delegated-member-extension-apply").path
-        let stdlib = fromSource ? nil : try testStdlibArtifactPath()
+        let stdlib = try testStdlibArtifactPath()
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "DelegatedMemberExtensionApply",
             inputs: [input],
             outputPath: output,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             stdlibLibraryPath: stdlib,
-            allowDefaultStdlibLibrary: !fromSource
+            allowDefaultStdlibLibrary: true
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")

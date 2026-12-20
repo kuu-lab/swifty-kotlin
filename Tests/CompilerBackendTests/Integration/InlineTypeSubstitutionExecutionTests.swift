@@ -8,8 +8,7 @@ import Testing
 struct InlineTypeSubstitutionExecutionTests {
     @Test
     func nestedProjectionsMatchSourceAndSeparateLibrary() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let producer = """
         package inlinesubstitution
 

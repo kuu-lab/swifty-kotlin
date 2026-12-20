@@ -9,7 +9,6 @@ import Testing
 struct NativePlatformFallbackCodegenTests {
     @Test
     func emptyNoStdlibProgramEmitsValidLLVMAndObject() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         try withTemporaryFile(contents: "fun main() {}\n") { path in
             for emit in [EmitMode.llvmIR, .object] {
                 let outputPath = FileManager.default.temporaryDirectory
@@ -21,7 +20,7 @@ struct NativePlatformFallbackCodegenTests {
                 }
                 let context = makeContext(
                     path: path, outputPath: outputPath, emit: emit,
-                    optimization: optimization, mode: "none"
+                    optimization: 0, mode: "none"
                 )
                 try runToKIR(context)
                 try LoweringPhase().run(context)
@@ -49,7 +48,6 @@ struct NativePlatformFallbackCodegenTests {
 
     @Test(arguments: ["none", "source", "artifact"])
     func platformPropertiesExecuteWithEachStdlibMode(mode: String) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let headers = """
         @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
 
@@ -91,7 +89,7 @@ struct NativePlatformFallbackCodegenTests {
             defer { try? FileManager.default.removeItem(atPath: outputPath) }
             let context = makeContext(
                 path: path, outputPath: outputPath, emit: .executable,
-                optimization: optimization, mode: mode,
+                optimization: 0, mode: mode,
                 stdlibPath: mode == "artifact" ? try testStdlibArtifactPath() : nil
             )
             try runToKIR(context)

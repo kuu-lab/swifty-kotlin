@@ -129,9 +129,8 @@ struct KotlinxIOUtf8ContractsExecutionTests {
         Issue.record("KotlinxIOUtf8 failure inputs and outputs retained at \(directory.path); receipts at \(directory.path).receipts")
     }
 
-    @Test(arguments: [false, true])
-    func exactJVMContractBytesThroughSourceAndLibrary(library: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func exactJVMContractBytesThroughSourceAndLibrary(library: Bool, optimization: Int) throws {
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -159,9 +158,8 @@ struct KotlinxIOUtf8ContractsExecutionTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func actualProducerAndSeparateConsumerKeepObservedGetterAndUtf8Contracts(library: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func actualProducerAndSeparateConsumerKeepObservedGetterAndUtf8Contracts(library: Bool, optimization: Int) throws {
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

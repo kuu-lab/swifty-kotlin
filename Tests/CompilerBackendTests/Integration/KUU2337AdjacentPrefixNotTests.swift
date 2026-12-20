@@ -135,7 +135,8 @@ struct KUU2337AdjacentPrefixNotTests {
         try assertPublicOriginalAndMinimalRun(optimization: .O0)
     }
 
-    func checkFreshStdlibArtifactO2() throws {
+    @Test
+    func freshStdlibArtifactO2() throws {
         try assertPublicOriginalAndMinimalRun(optimization: .O2)
     }
 }

@@ -7,9 +7,8 @@ import Testing
 
 @Suite(.serialized)
 struct ValueClassAnonymousObjectDefaultArgumentExecutionTests {
-    @Test
-    func nullableUnderlyingValueClassDefaultCanUseAnonymousObject() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func nullableUnderlyingValueClassDefaultCanUseAnonymousObject(optimization: Int) throws {
         let source = """
         annotation class JvmInline
 
@@ -59,9 +58,8 @@ struct ValueClassAnonymousObjectDefaultArgumentExecutionTests {
 
 @Suite(.serialized)
 struct ValueClassBoundCallableReferenceInlineExecutionTests {
-    @Test
-    func boundValueClassMethodReferencesExecuteThroughInlineFunction() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func boundValueClassMethodReferencesExecuteThroughInlineFunction(optimization: Int) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -92,9 +90,8 @@ struct ValueClassBoundCallableReferenceInlineExecutionTests {
 
 @Suite(.serialized)
 struct VarargTrailingReceiverLambdaTests {
-    @Test(arguments: [false, true])
-    func receiverLambdaAfterVarargMatchesJVM(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func receiverLambdaAfterVarargMatchesJVM(fromSource: Bool, optimization: Int) throws {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

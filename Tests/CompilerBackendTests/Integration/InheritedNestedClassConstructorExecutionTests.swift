@@ -8,7 +8,6 @@ struct InheritedNestedClassConstructorExecutionTests {
 
     @Test
     func sourceModeAllowsUnqualifiedInheritedNestedConstructors() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -18,20 +17,19 @@ struct InheritedNestedClassConstructorExecutionTests {
         let output = directory.appendingPathComponent("source-program").path
         let result = try compile(
             input: source,
-            moduleName: "InheritedNestedSourceO\(optimization)",
+            moduleName: "InheritedNestedSourceO\(0)",
             output: output,
             emit: .executable,
-            optimization: optimization,
+            optimization: 0,
             stdlib: nil,
             allowDefaultStdlibLibrary: false
         )
-        try assertCompilationSucceeded(result, context: "source-mode O\(optimization)")
+        try assertCompilationSucceeded(result, context: "source-mode O\(0)")
         try assertOutput(of: output)
     }
 
     @Test
     func artifactModeFallsBackToOuterConstructorWhenInheritedNestedConstructorDoesNotApply() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -48,20 +46,19 @@ struct InheritedNestedClassConstructorExecutionTests {
         let output = directory.appendingPathComponent("source-program").path
         let result = try compile(
             input: source,
-            moduleName: "InheritedNestedOuterFallbackArtifactO\(optimization)",
+            moduleName: "InheritedNestedOuterFallbackArtifactO\(0)",
             output: output,
             emit: .executable,
-            optimization: optimization,
+            optimization: 0,
             stdlib: stdlib,
             allowDefaultStdlibLibrary: false
         )
-        try assertCompilationSucceeded(result, context: "outer constructor fallback O\(optimization)")
+        try assertCompilationSucceeded(result, context: "outer constructor fallback O\(0)")
         try assertOutput(of: output, expectedOutput: "outer\n")
     }
 
     @Test
     func freshLibraryAllowsSubclassAndRejectsUnrelatedProtectedCall() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -74,14 +71,14 @@ struct InheritedNestedClassConstructorExecutionTests {
         let libraryBase = directory.appendingPathComponent("InheritedNestedApi").path
         let libraryResult = try compile(
             input: producer,
-            moduleName: "InheritedNestedApiO\(optimization)",
+            moduleName: "InheritedNestedApiO\(0)",
             output: libraryBase,
             emit: .library,
-            optimization: optimization,
+            optimization: 0,
             stdlib: stdlib,
             allowDefaultStdlibLibrary: false
         )
-        try assertCompilationSucceeded(libraryResult, context: "producer O\(optimization)")
+        try assertCompilationSucceeded(libraryResult, context: "producer O\(0)")
         let library = libraryBase + ".kklib"
         #expect(FileManager.default.fileExists(atPath: library))
 
@@ -90,25 +87,25 @@ struct InheritedNestedClassConstructorExecutionTests {
         let consumerOutput = directory.appendingPathComponent("consumer").path
         let consumerResult = try compile(
             input: consumer,
-            moduleName: "InheritedNestedConsumerO\(optimization)",
+            moduleName: "InheritedNestedConsumerO\(0)",
             output: consumerOutput,
             emit: .executable,
-            optimization: optimization,
+            optimization: 0,
             stdlib: stdlib,
             allowDefaultStdlibLibrary: false,
             searchPaths: [library]
         )
-        try assertCompilationSucceeded(consumerResult, context: "consumer O\(optimization)")
+        try assertCompilationSucceeded(consumerResult, context: "consumer O\(0)")
         try assertOutput(of: consumerOutput)
 
         let unrelated = directory.appendingPathComponent("unrelated.kt").path
         try unrelatedConsumerSource.write(toFile: unrelated, atomically: true, encoding: .utf8)
         let rejected = try compile(
             input: unrelated,
-            moduleName: "UnrelatedNestedConsumerO\(optimization)",
+            moduleName: "UnrelatedNestedConsumerO\(0)",
             output: directory.appendingPathComponent("unrelated").path,
             emit: .library,
-            optimization: optimization,
+            optimization: 0,
             stdlib: stdlib,
             allowDefaultStdlibLibrary: false,
             searchPaths: [library]

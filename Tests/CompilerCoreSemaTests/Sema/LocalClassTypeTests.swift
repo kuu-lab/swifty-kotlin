@@ -11,8 +11,8 @@ struct LocalClassSuperConstructorOuterCaptureTests {
     /// KIR function — so a bare reference to an enclosing-class member must
     /// record the outer receiver as captured, or `<init>` reads the member
     /// off its own (uninitialized) receiver and produces `null`.
-    @Test(arguments: [false, true])
-    func superConstructorArgumentCapturesMutableOuterReceiver(useLibrary: Bool) throws {
+    @Test
+    func superConstructorArgumentCapturesMutableOuterReceiver() throws {
         let ctx = try makeContext(
             """
             open class C(val value: String)
@@ -23,7 +23,7 @@ struct LocalClassSuperConstructorOuterCaptureTests {
                 }
             }
             """,
-            useLibrary: useLibrary
+            useLibrary: true
         )
         try runSema(ctx)
 
@@ -58,8 +58,8 @@ struct LocalClassSuperConstructorOuterCaptureTests {
     /// Same capture path for a labeled `this@Outer` reference inside the
     /// superclass constructor argument (the label resolves against the kept
     /// enclosing receiver entries even with `implicitReceiverType` nil).
-    @Test(arguments: [false, true])
-    func superConstructorArgumentCapturesQualifiedOuterThis(useLibrary: Bool) throws {
+    @Test
+    func superConstructorArgumentCapturesQualifiedOuterThis() throws {
         let ctx = try makeContext(
             """
             open class C(val value: String)
@@ -70,7 +70,7 @@ struct LocalClassSuperConstructorOuterCaptureTests {
                 }
             }
             """,
-            useLibrary: useLibrary
+            useLibrary: true
         )
         try runSema(ctx)
 

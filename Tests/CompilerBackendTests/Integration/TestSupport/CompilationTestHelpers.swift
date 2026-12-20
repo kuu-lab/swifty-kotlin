@@ -35,7 +35,7 @@ func makeTestOptions(
         target: allowDefaultStdlibLibrary ? defaultTargetTriple() : .hostDefault(),
         // JVM/Android rejects native LLVM optimization. Explicit requests still
         // reach the original validation path, including intentionally invalid O2.
-        optLevel: optLevel ?? (emit.isJVM ? .O0 : TestOptimization.defaultLevel),
+        optLevel: TestOptimization.resolve(emit: emit, explicit: optLevel),
         frontendFlags: frontendFlags,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
         stdlibProfile: stdlibProfile

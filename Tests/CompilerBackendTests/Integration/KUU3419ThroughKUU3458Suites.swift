@@ -75,9 +75,8 @@ struct KUU3429IndexedPostfixTailPositionTests {
 
 @Suite(.serialized)
 struct KUU3458CrossTypeEqualsTests {
-    @Test
-    func primitiveEqualsRequiresMatchingRuntimeTypes() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [0, 2])
+    func primitiveEqualsRequiresMatchingRuntimeTypes(optimization: Int) throws {
         TestStdlibCache.shared.prepare()
 
         try compileAndRunKotlin(

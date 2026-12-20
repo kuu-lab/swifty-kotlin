@@ -60,27 +60,24 @@ extension StdlibArtifactRegressionTests {
         let expected = "OK\n42\n14\n9|0->9;\nLC\n11\n"
 
         for surface in surfaces {
-            do {
-                let optLevel = TestOptimization.defaultLevel
-                try withTemporaryFile(contents: source) { inputPath in
-                    let outputPath = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString).path
-                    let context = try runCodegenPipeline(
-                        inputPath: inputPath,
-                        moduleName: "LocalDelegateObjectLiteralCapture",
-                        outputPath: outputPath,
-                        optLevel: optLevel,
-                        allowDefaultStdlibLibrary: false,
-                        stdlibLibraryPath: surface.libraryPath
-                    )
-                    let route = "\(surface.name), \(optLevel)"
-                    try assertNoDiagnosticErrors(context)
-                    try LinkPhase().run(context)
-                    let result = try CommandRunner.run(executable: outputPath, arguments: [])
-                    #expect(result.exitCode == 0, "\(route): \(result.stderr)")
-                    #expect(result.stderr.isEmpty, "\(route): \(result.stderr)")
-                    #expect(result.stdout == expected, "\(route): \(String(reflecting: result.stdout))")
-                }
+            try withTemporaryFile(contents: source) { inputPath in
+                let outputPath = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(UUID().uuidString).path
+                let context = try runCodegenPipeline(
+                    inputPath: inputPath,
+                    moduleName: "LocalDelegateObjectLiteralCapture",
+                    outputPath: outputPath,
+                    optLevel: OptimizationLevel.O0,
+                    allowDefaultStdlibLibrary: false,
+                    stdlibLibraryPath: surface.libraryPath
+                )
+                let route = "\(surface.name), \(OptimizationLevel.O0)"
+                try assertNoDiagnosticErrors(context)
+                try LinkPhase().run(context)
+                let result = try CommandRunner.run(executable: outputPath, arguments: [])
+                #expect(result.exitCode == 0, "\(route): \(result.stderr)")
+                #expect(result.stderr.isEmpty, "\(route): \(result.stderr)")
+                #expect(result.stdout == expected, "\(route): \(String(reflecting: result.stdout))")
             }
         }
     }

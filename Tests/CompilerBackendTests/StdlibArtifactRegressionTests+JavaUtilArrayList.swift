@@ -59,19 +59,16 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
 
         for (surface, libraryPath) in [("source", nil), ("fresh .kklib", artifactPath)] {
-            do {
-                let optimizationLevel = TestOptimization.defaultLevel
-                let output = try runJavaUtilArrayListConsumer(
-                    source,
-                    moduleName: "KUU1857ArrayList_\(surface)_\(optimizationLevel.rawValue)",
-                    stdlibLibraryPath: libraryPath,
-                    optLevel: optimizationLevel
-                )
-                #expect(
-                    output == expected,
-                    "Unexpected output using \(surface) at \(optimizationLevel): \(String(reflecting: output))"
-                )
-            }
+            let output = try runJavaUtilArrayListConsumer(
+                source,
+                moduleName: "KUU1857ArrayList_\(surface)_0",
+                stdlibLibraryPath: libraryPath,
+                optLevel: OptimizationLevel.O0
+            )
+            #expect(
+                output == expected,
+                "Unexpected output using \(surface) at \(OptimizationLevel.O0): \(String(reflecting: output))"
+            )
         }
     }
 }

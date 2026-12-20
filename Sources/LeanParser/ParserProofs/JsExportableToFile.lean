@@ -66,6 +66,49 @@ def evaluateNodes (edges : List Nat) (results : List Bool) : List TypeNode → L
   | node :: rest =>
     evaluateNodes edges (results ++ [nodeAccepted node results edges]) rest
 
+private def childrenPassFast (results : Array Bool) (edges : Array Nat) (start count : Nat) : Bool :=
+  (List.range count).all fun offset =>
+    let childIndex := edges.getD (start + offset) 65535
+    results.getD childIndex false
+
+private def nodeAcceptedFast (node : TypeNode) (results : Array Bool) (edges : Array Nat) : Bool :=
+  if node.kind == kindUnit then node.allowUnit != 0
+  else if node.kind == kindAny || node.kind == kindString || node.kind == kindTypeParam then true
+  else if node.kind == kindExportablePrimitive || node.kind == kindPrimitiveArray then true
+  else if node.kind == kindKotlinArray || node.kind == kindExportedClass || node.kind == kindFunction then
+    childrenPassFast results edges node.childStart node.childCount
+  else if node.kind == kindCycle then true
+  else false
+
+private def evaluateNodesFastGo (edges : Array Nat) (results : Array Bool) :
+    List TypeNode → Array Bool
+  | [] => results
+  | node :: rest =>
+    evaluateNodesFastGo edges (results.push (nodeAcceptedFast node results edges)) rest
+
+private def evaluateNodesFast (edges : List Nat) (results : List Bool) (nodes : List TypeNode) :
+    List Bool :=
+  (evaluateNodesFastGo edges.toArray results.toArray nodes).toList
+
+private theorem nodeAcceptedFast_eq (node : TypeNode) (results : Array Bool) (edges : Array Nat) :
+    nodeAcceptedFast node results edges = nodeAccepted node results.toList edges.toList := by
+  simp [nodeAcceptedFast, nodeAccepted, childrenPassFast, childrenPass]
+
+private theorem evaluateNodesFastGo_eq (edges : Array Nat) (results : Array Bool)
+    (nodes : List TypeNode) :
+    (evaluateNodesFastGo edges results nodes).toList =
+      evaluateNodes edges.toList results.toList nodes := by
+  induction nodes generalizing results with
+  | nil => rfl
+  | cons node rest ih =>
+    simp only [evaluateNodesFastGo, evaluateNodes]
+    rw [ih, nodeAcceptedFast_eq, Array.toList_push]
+
+@[csimp] private theorem evaluateNodes_eq_fast : @evaluateNodes = @evaluateNodesFast := by
+  funext edges results nodes
+  symm
+  simpa [evaluateNodesFast] using evaluateNodesFastGo_eq edges.toArray results.toArray nodes
+
 def isExportable (bytes : List UInt8) (nodeCount edgeCount : Nat) : Bool :=
   if bytes.length != nodeCount * nodeWidth + edgeCount * edgeWidth then false
   else

@@ -8,15 +8,13 @@ struct InnerTypeAliasConstructorExecutionTests {
 
     @Test
     func sourceStdlibResolvesInnerTypeAliasConstructors() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
-        try compileAndRun(optimization: optimization, stdlib: nil)
+        try compileAndRun(optimization: 0, stdlib: nil)
     }
 
     @Test
     func freshKklibResolvesInnerTypeAliasConstructors() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(
-            optimization: optimization,
+            optimization: 0,
             stdlib: try StdlibArtifactRegressionTests.buildStdlibArtifact()
         )
     }

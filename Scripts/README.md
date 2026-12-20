@@ -6,6 +6,7 @@
 |---|---|---|
 | `build_lean.sh` | ✓ | Build the Lean parser resource bundled by SwiftPM |
 | `check_lean.sh` | ✓ | Run Lean regression checks declared in `lean_checks.tsv` (via `check_lean.py`) |
+| `resolve_ci_test_sources.py` | ✓ | Select Swift test sources and shared helpers for the PR FFI gate |
 | `swift_test.sh` | ✓ | `swift test` wrapper: parallel defaults, grouped failure summary, golden-update hint, GitHub annotations, crash-signal retry |
 | `swift_build.sh` | – | Thin `swift build` wrapper matching `swift_test.sh` flags |
 | `shard_swift_tests.sh` | ✓ | Split one slow test target across CI jobs (`--mode dynamic` per-test / `--mode static` per-suite) |
@@ -34,6 +35,13 @@ sema	^CompilerCoreSemaTests\.ExampleIntegrationTests/
 ```
 
 `check_lean.py` (invoked by `check_lean.sh`) groups checks that share the same environment (and test module under `swiftbuild`) into a single `swift test --filter` invocation, merging additive oracle variables. `LEANCHECK_DRY_RUN=1` prints the computed groups without running anything.
+
+PR and merge-queue CI build the production targets and the Swift files that
+contain FFI suites or their helpers. `resolve_ci_test_sources.py` reads the
+unfiltered SwiftPM target paths and exclusions and emits the selection as JSON.
+With `KSWIFTK_CI_TEST_SOURCES_JSON` set to that output, the post-build FFI check
+verifies every filter against the discovered test IDs before executing it.
+Leave the variable unset for ordinary local builds and nightly's full suite.
 
 ## swift_test.sh
 
@@ -215,23 +223,3 @@ bash Scripts/shard_swift_tests.sh --mode dynamic --list-filter '^CompilerCore(Fr
 bash Scripts/shard_swift_tests.sh --mode static --tests-dir Tests/RuntimeTests \
   --target-prefix RuntimeTests
 ```
-
-### Native feature-test optimization
-
-The Backend feature tests normally compile each case once at O0, leaving any
-source-vs-artifact and JVM packaging parameters independent. Set
-`KSWIFTK_TEST_OPT_LEVEL=O2` to compile the same native feature tests at O2
-instead. An explicitly requested optimization level always wins; JVM/Android
-defaults remain O0 because those backends do not run LLVM optimization.
-
-```bash
-bash Scripts/swift_test.sh --filter CompilerBackendTests
-KSWIFTK_TEST_OPT_LEVEL=O2 bash Scripts/swift_test.sh --filter CompilerBackendTests.LLVMOptimizationRegressionTests
-KSWIFTK_TEST_OPT_LEVEL=O2 bash Scripts/swift_test.sh --filter CompilerBackendTests
-```
-
-The dedicated LLVM suites still explicitly exercise optimizer-specific
-failures: native exception handling, root liveness and callback ABI,
-initialization ordering, optimized aliasing, startup partitioning, and debug
-metadata. The nightly `verify-diff` matrix continues to run its native corpus
-at both O0 and O2 without relying on this environment variable.

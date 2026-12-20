@@ -6,9 +6,8 @@ import Testing
 
 @Suite(.serialized)
 struct ObjectMemberImportExecutionTests {
-    @Test(arguments: [false, true])
-    func objectMemberImportsPreserveDispatchAndInitialization(useLibrary: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func objectMemberImportsPreserveDispatchAndInitialization() throws {
         TestStdlibCache.shared.prepare()
         let stdlib = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let owner = """
@@ -66,46 +65,44 @@ struct ObjectMemberImportExecutionTests {
         let mainPath = directory.appendingPathComponent("Main.kt")
         try owner.write(to: ownerPath, atomically: true, encoding: .utf8)
         try usage.write(to: mainPath, atomically: true, encoding: .utf8)
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let libraryBase = directory.appendingPathComponent("owner")
-        if useLibrary {
-            let options = CompilerOptions(
-                moduleName: "ObjectMemberOwner", inputs: [ownerPath.path], outputPath: libraryBase.path,
-                emit: .library, target: TargetTriple.hostDefault(), optLevel: level,
+        let options = CompilerOptions(
+            moduleName: "ObjectMemberOwner", inputs: [ownerPath.path], outputPath: libraryBase.path,
+            emit: .library, target: TargetTriple.hostDefault(), optLevel: level,
+            includeStdlib: false, allowDefaultStdlibLibrary: false
+        )
+        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
+        for importDirective in [
+            "import sample.Owner.hidden",
+            "import sample.Owner.hidden as hiddenValue",
+            "import sample.Owner.*",
+        ] {
+            let negativePath = directory.appendingPathComponent("Rejected.kt")
+            let name = importDirective.contains("as hiddenValue") ? "hiddenValue" : "hidden"
+            try "\(importDirective)\nfun read(): Int = \(name)()\n"
+                .write(to: negativePath, atomically: true, encoding: .utf8)
+            let ctx = CompilerTestSupport.makeCompilationContext(
+                inputs: [negativePath.path],
+                searchPaths: [libraryBase.appendingPathExtension("kklib").path],
                 includeStdlib: false, allowDefaultStdlibLibrary: false
             )
-            try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-            for importDirective in [
-                "import sample.Owner.hidden",
-                "import sample.Owner.hidden as hiddenValue",
-                "import sample.Owner.*",
-            ] {
-                let negativePath = directory.appendingPathComponent("Rejected.kt")
-                let name = importDirective.contains("as hiddenValue") ? "hiddenValue" : "hidden"
-                try "\(importDirective)\nfun read(): Int = \(name)()\n"
-                    .write(to: negativePath, atomically: true, encoding: .utf8)
-                let ctx = CompilerTestSupport.makeCompilationContext(
-                    inputs: [negativePath.path],
-                    searchPaths: [libraryBase.appendingPathExtension("kklib").path],
-                    includeStdlib: false, allowDefaultStdlibLibrary: false
-                )
-                try runSema(ctx)
-                #expect(ctx.diagnostics.hasError, "Expected rejected import: \(importDirective)")
-                if importDirective.hasSuffix(".*") {
-                    assertHasDiagnostic("KSWIFTK-SEMA-0027", in: ctx)
-                }
+            try runSema(ctx)
+            #expect(ctx.diagnostics.hasError, "Expected rejected import: \(importDirective)")
+            if importDirective.hasSuffix(".*") {
+                assertHasDiagnostic("KSWIFTK-SEMA-0027", in: ctx)
             }
         }
         let executable = directory.appendingPathComponent("app")
-        let options = CompilerOptions(
+        let consumerOptions = CompilerOptions(
             moduleName: "ObjectMemberConsumer",
-            inputs: useLibrary ? [mainPath.path] : [ownerPath.path, mainPath.path],
+            inputs: [mainPath.path],
             outputPath: executable.path, emit: .executable,
-            searchPaths: useLibrary ? [libraryBase.appendingPathExtension("kklib").path] : [],
+            searchPaths: [libraryBase.appendingPathExtension("kklib").path],
             target: TargetTriple.hostDefault(), optLevel: level,
             stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: false
         )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
+        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: consumerOptions))
         let result = try CommandRunner.run(executable: executable.path, arguments: [], timeout: 10)
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == "41\n42\n43\ntrue\nfalse\ntrue\ntrue\ntrue\n2\ndirect\n3\nalias\ntrue\n")

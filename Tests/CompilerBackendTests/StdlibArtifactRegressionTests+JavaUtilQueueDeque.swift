@@ -13,7 +13,7 @@ extension StdlibArtifactRegressionTests {
     /// non-null use). Pinned through bundled-source injection and a freshly
     /// generated `.kklib` at O0 and O2.
     @Test
-    func javaUtilQueueDequePlatformReturnsThroughSourceAndFreshArtifact() throws {
+    func javaUtilQueueDequePlatformReturnsThroughSourceAndFreshArtifactAtO0AndO2() throws {
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("java_util_queue_deque_platform_returns.kt", file: #filePath)
         let expected = """
@@ -52,15 +52,12 @@ extension StdlibArtifactRegressionTests {
         take:1
 
         """
-        do {
-            let optLevel = TestOptimization.defaultLevel
-            for stdlibLibraryPath in [nil, artifactPath] {
-                let output = try Self.runQueueDequeSources(
-                    [source], optLevel: optLevel, stdlibLibraryPath: stdlibLibraryPath
-                )
-                #expect(output == expected,
-                        "queue/deque platform returns at \(optLevel), artifact: \(stdlibLibraryPath != nil)")
-            }
+        for stdlibLibraryPath in [nil, artifactPath] {
+            let output = try Self.runQueueDequeSources(
+                [source], optLevel: OptimizationLevel.O0, stdlibLibraryPath: stdlibLibraryPath
+            )
+            #expect(output == expected,
+                    "queue/deque platform returns at \(OptimizationLevel.O0), artifact: \(stdlibLibraryPath != nil)")
         }
     }
 

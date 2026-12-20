@@ -11,8 +11,7 @@ extension StdlibArtifactRegressionTests {
         let source = try diffCaseSource("java_util_objects_basic.kt", file: #filePath)
         let expected = "true\nfalse\ntrue\nfalse\ntrue\n994\n1\n31\n51\n1\nnull\nfallback\n1\nvalue:2\n1\nrequireNonNull:null\nmissing\ntrue\nfalse\nfalse\ntrue\n0\n1\n20\n"
         try withTemporaryFile(contents: source) { path in
-            do {
-                let level = TestOptimization.defaultLevel
+            for level in [OptimizationLevel.O0, .O2] {
                 try assertKotlinExecutableOutput(
                     inputPath: path,
                     moduleName: "JavaObjectsCoreHelpers",
@@ -33,8 +32,7 @@ extension StdlibArtifactRegressionTests {
         let source = try diffCaseSource("java_util_objects_deep_equals.kt", file: #filePath)
         let expected = "true\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nequals\nnested: equals\n"
         try withTemporaryFile(contents: source) { path in
-            do {
-                let level = TestOptimization.defaultLevel
+            for level in [OptimizationLevel.O0, .O2] {
                 let output = FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString).path
                 defer { try? FileManager.default.removeItem(atPath: output) }

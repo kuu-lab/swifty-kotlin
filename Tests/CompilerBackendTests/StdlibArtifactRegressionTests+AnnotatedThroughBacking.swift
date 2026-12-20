@@ -5,11 +5,11 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
+    @Test(arguments: [false, true], [0, 2])
     func testAnnotatedObjectLiteralPropertyAcrossStdlibSurfaces(
-        useArtifact: Bool
+        useArtifact: Bool,
+        optimization: Int
     ) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let artifact = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = try diffCaseSource("annotated_object_literal_property.kt", file: #filePath)
@@ -28,9 +28,8 @@ extension StdlibArtifactRegressionTests {
 }
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func testAnonymousObjectOuterRun(useArtifact: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test(arguments: [false, true], [0, 2])
+    func testAnonymousObjectOuterRun(useArtifact: Bool, optimization: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let artifact = useArtifact ? try Self.buildStdlibArtifact() : nil
         let cases = [
@@ -88,8 +87,7 @@ extension StdlibArtifactRegressionTests {
         let expected = "OK\nOK\nOK\nOK\nO\nOK\nmember\n"
 
         for surface in surfaces {
-            do {
-                let optLevel = TestOptimization.defaultLevel
+            for optLevel in [OptimizationLevel.O0, .O2] {
                 try withTemporaryFile(contents: source) { inputPath in
                     let outputPath = FileManager.default.temporaryDirectory
                         .appendingPathComponent(UUID().uuidString).path

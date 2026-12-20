@@ -8,7 +8,6 @@ import Testing
 struct KotlinCompilationObjectEmissionTests {
     @Test
     func testCompileArrayFlatMapIterableTransform() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let source = """
         fun <T> flatten(values: Array<Iterable<T>>): List<T> = values.flatMap { it }
         fun <T> flattenLists(values: Array<List<T>>): List<T> = values.flatMap { it }
@@ -23,7 +22,7 @@ struct KotlinCompilationObjectEmissionTests {
         }
         """
 
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         let fileManager = FileManager.default
         let inputPath = fileManager.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt")

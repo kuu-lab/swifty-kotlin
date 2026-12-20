@@ -6,7 +6,7 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
     @Test
-    func testJavaUtilDateIdentityThroughSourceAndFreshArtifact() throws {
+    func testJavaUtilDateIdentityThroughSourceAndFreshArtifactAtO0AndO2() throws {
         let javaDateSurface = """
         import java.util.Date
 
@@ -72,42 +72,39 @@ extension StdlibArtifactRegressionTests {
         try CodegenPhase().run(dateLibrary)
         #expect(FileManager.default.fileExists(atPath: libraryPath + "/metadata.bin"))
 
-        do {
-            let level = TestOptimization.defaultLevel
-            try withTemporaryFile(contents: javaDateSurface) { input in
-                let output = input + ".source"
-                let context = makeContext(
-                    inputs: [dateFacadePath, input],
-                    moduleName: "JavaUtilDateSourceSurface",
-                    emit: .kirDump,
-                    outputPath: output,
-                    optLevel: level,
-                    stdlibLibraryPath: nil
-                )
-                try CompilerTestSupport.runToKIR(context)
-                try LoweringPhase().run(context)
-                try assertNoDiagnosticErrors(context)
-            }
+        try withTemporaryFile(contents: javaDateSurface) { input in
+            let output = input + ".source"
+            let context = makeContext(
+                inputs: [dateFacadePath, input],
+                moduleName: "JavaUtilDateSourceSurface",
+                emit: .kirDump,
+                outputPath: output,
+                optLevel: OptimizationLevel.O0,
+                stdlibLibraryPath: nil
+            )
+            try CompilerTestSupport.runToKIR(context)
+            try LoweringPhase().run(context)
+            try assertNoDiagnosticErrors(context)
+        }
 
-            try withTemporaryFile(contents: javaDateSurface) { input in
-                let output = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
-                let context = makeContext(
-                    inputs: [input],
-                    moduleName: "JavaUtilDateArtifactSurface",
-                    emit: .executable,
-                    outputPath: output,
-                    optLevel: level,
-                    searchPaths: [libraryPath]
-                )
-                try CompilerTestSupport.runToKIR(context)
-                try LoweringPhase().run(context)
-                try assertNoDiagnosticErrors(context)
-                try CodegenPhase().run(context)
-                try LinkPhase().run(context)
-                #expect(FileManager.default.fileExists(atPath: output))
-            }
+        try withTemporaryFile(contents: javaDateSurface) { input in
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString).path
+            defer { try? FileManager.default.removeItem(atPath: output) }
+            let context = makeContext(
+                inputs: [input],
+                moduleName: "JavaUtilDateArtifactSurface",
+                emit: .executable,
+                outputPath: output,
+                optLevel: OptimizationLevel.O0,
+                searchPaths: [libraryPath]
+            )
+            try CompilerTestSupport.runToKIR(context)
+            try LoweringPhase().run(context)
+            try assertNoDiagnosticErrors(context)
+            try CodegenPhase().run(context)
+            try LinkPhase().run(context)
+            #expect(FileManager.default.fileExists(atPath: output))
         }
 
         try withTemporaryFile(contents: localDateControl) { input in

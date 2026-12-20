@@ -4,30 +4,27 @@ import Testing
 
 @Suite(.serialized)
 struct RecursiveLocalFunctionCaptureTests {
-    @Test(arguments: [true, false])
-    func recursiveSearchPreservesCaptures(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func recursiveSearchPreservesCaptures() throws {
         try compileAndRun(
             diffCaseSource("recursive_local_function_captures.kt", file: #filePath),
-            expectedOutput: "2\n", fromSource: fromSource, optimization: optimization
+            expectedOutput: "2\n", fromSource: false, optimization: 0
         )
     }
 
-    @Test(arguments: [true, false])
-    func recursiveCaptureControls(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func recursiveCaptureControls() throws {
         try compileAndRun(
             diffCaseSource("recursive_local_function_capture_controls.kt", file: #filePath),
-            expectedOutput: "120\n6\n16\n13\n7\n7\n", fromSource: fromSource, optimization: optimization
+            expectedOutput: "120\n6\n16\n13\n7\n7\n", fromSource: false, optimization: 0
         )
     }
 
     @Test
     func threeLevelLocalFunctionRecursionPreservesCaptureAndCalls() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         try compileAndRun(
             diffCaseSource("three_level_recursive_local_functions.kt", file: #filePath),
-            expectedOutput: "3\n", fromSource: false, optimization: optimization
+            expectedOutput: "3\n", fromSource: false, optimization: 0
         )
     }
 

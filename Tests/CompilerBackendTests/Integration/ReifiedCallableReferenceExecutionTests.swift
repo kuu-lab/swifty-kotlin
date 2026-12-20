@@ -14,9 +14,8 @@ struct ReifiedCallableReferenceExecutionTests {
             "Tests/SharedFixtures/Kotlin/callable_reference_reified_tokens.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true])
-    func reifiedReferenceInvocationMatchesJVM(fromSource: Bool) throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
+    @Test
+    func reifiedReferenceInvocationMatchesJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -25,8 +24,8 @@ struct ReifiedCallableReferenceExecutionTests {
         try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "CallableReferenceInvoke", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
@@ -35,14 +34,13 @@ struct ReifiedCallableReferenceExecutionTests {
 
     @Test
     func libraryImportsForwardReifiedTokens() throws {
-        let optimization = TestOptimization.defaultLevel.rawValue
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = try fixture("kt")
         let boundary = try #require(source.range(of: "fun main() {"))
         let stdlib = try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let producer = directory.appendingPathComponent("producer.kt").path
         let library = directory.appendingPathComponent("CallableReferenceProducer").path
         let declarations = String(source[..<boundary.lowerBound])

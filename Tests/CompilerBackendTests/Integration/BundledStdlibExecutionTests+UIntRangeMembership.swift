@@ -25,16 +25,13 @@ extension BundledStdlibExecutionTests {
         """
 
         for allowDefaultStdlibLibrary in [false, true] {
-            do {
-                let optLevel = TestOptimization.defaultLevel
-                try compileAndRunKotlin(
-                    source,
-                    expectedOutput: expectedOutput,
-                    moduleName: "GenericUByteRangeMembership",
-                    allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
-                    optLevel: optLevel
-                )
-            }
+            try compileAndRunKotlin(
+                source,
+                expectedOutput: expectedOutput,
+                moduleName: "GenericUByteRangeMembership",
+                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+                optLevel: OptimizationLevel.O0
+            )
         }
     }
 
