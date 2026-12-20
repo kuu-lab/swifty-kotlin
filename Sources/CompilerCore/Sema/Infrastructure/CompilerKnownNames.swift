@@ -1297,11 +1297,8 @@ package struct KnownCompilerNames {
             "indexOfLast",
             "count",
             "iterator",
-            "filter",
-            "filterNotNull",
             "filterIsInstanceTo",
             "filterNotNullTo",
-            "fold",
             "foldRight",
             "foldIndexed",
             "foldRightIndexed",
@@ -1321,7 +1318,6 @@ package struct KnownCompilerNames {
             "runningReduceIndexed",
             "sortedBy",
             "find",
-            "zip",
             "unzip",
             "withIndex",
             "min",
@@ -1362,7 +1358,6 @@ package struct KnownCompilerNames {
             "filterIsInstance",
             "singleOrNull",
             "joinToString",
-            "elementAt",
             "single",
             "toMutableList",
             "sum",
@@ -1374,7 +1369,6 @@ package struct KnownCompilerNames {
             "subList",
             "slice",
             "getOrNull",
-            "elementAtOrNull",
             "binarySearch",
             "binarySearchBy",
         ].map { interner.intern($0) })
@@ -1435,9 +1429,7 @@ package struct KnownCompilerNames {
         collectionReturningMembers = Set([
             "asSequence",
             "asIterable",
-            "filterNotNull",
             "requireNoNulls",
-            "filter",
             "filterIsInstanceTo",
             "reduceTo",
             "zip",
@@ -1507,7 +1499,6 @@ package struct KnownCompilerNames {
             "distinctBy",
         ].map { interner.intern($0) })
         boolOneParamMembers = Set([
-            "filter",
             "count",
             "first",
             "last",
@@ -1517,7 +1508,6 @@ package struct KnownCompilerNames {
             "indexOfLast",
         ].map { interner.intern($0) })
         oneParamMembers = Set([
-            "filter",
             "sortedBy",
             "count",
             "first",
@@ -1584,15 +1574,11 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         collectionHOFNames = Set([
             "map",
-            "filter",
             "filterNot",
             "mapNotNull",
             "forEach",
             "flatMap",
             "flatMapIndexed",
-            "any",
-            "none",
-            "fold",
             "foldRight",
             "reduce",
             "reduceOrNull",
@@ -1639,7 +1625,6 @@ package struct KnownCompilerNames {
             "onEach",
             "onEachIndexed",
             "withIndex",
-            "filterNotNull",
             "requireNoNulls",
             "sumOf",
             "sumBy",
@@ -1690,15 +1675,12 @@ package struct KnownCompilerNames {
             "mapNotNullTo",
             "mapKeysTo",
             "mapValuesTo",
-            "filter",
             "filterNot",
             "filterKeys",
             "filterValues",
             "filterTo",
             "filterNotTo",
             "flatMap",
-            "any",
-            "none",
             "count",
             "contains",
             "asSequence",
@@ -1722,7 +1704,6 @@ package struct KnownCompilerNames {
             "minOfWithOrNull",
         ].map { interner.intern($0) })
         mapFilterFamilyHOFNames = Set([
-            "filter",
             "filterNot",
             "filterTo",
             "filterNotTo",
@@ -1776,11 +1757,9 @@ package struct KnownCompilerNames {
             "mapValuesTo",
         ].map { interner.intern($0) })
         sourceBackedListFilterNames = Set([
-            "filter",
             "filterNot",
         ].map { interner.intern($0) })
         iterableSourceHOFNames = Set([
-            "filter",
             "single",
             "singleOrNull",
             "reduce",

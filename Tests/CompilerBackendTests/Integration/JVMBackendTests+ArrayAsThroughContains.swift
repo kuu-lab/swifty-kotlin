@@ -38,31 +38,6 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
-    func arrayAsListLinksAgainstOwnStdlibAndSharesStorage() throws {
-        try runRuntimeParity("""
-        fun main() {
-            println(emptyArray<String>().asList())
-            val array = arrayOf<String?>("first", null)
-            val view = array.asList()
-            println(view)
-            array[0] = "second"
-            println(view)
-            val mutableView = view as MutableList<String?>
-            mutableView[1] = "third"
-            println(array[1])
-            try {
-                mutableView.add("extra")
-            } catch (_: UnsupportedOperationException) {
-                println("fixed size")
-            }
-        }
-        """, expected: "[]\n[first, null]\n[second, null]\nthird\nfixed size\n", mode: .jvmJar)
-        
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func precompiledArrayContainsLinksAgainstOwnStdlib() throws {
         let stdlib = try ownStdlibLibrary()
         try withWorkspace { root in

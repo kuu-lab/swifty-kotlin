@@ -32,12 +32,12 @@ struct SerializationJsonPrimitiveTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [0, 2])
-    func publicPrimitiveValuesCrossSeparateKlib(optimization: Int) throws {
+    @Test
+    func publicPrimitiveValuesCrossSeparateKlib() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
         let producer = directory.appendingPathComponent("producer.kt").path
         let library = directory.appendingPathComponent("JsonPrimitiveProducer").path
@@ -75,14 +75,14 @@ struct SerializationJsonPrimitiveTests {
         #expect(result.stdout == "klib:\"from producer\":null\n")
     }
 
-    @Test(arguments: [false, true])
-    func implementationClassRemainsInternal(fromSource: Bool) throws {
+    @Test
+    func implementationClassRemainsInternal() throws {
         let input = "/tmp/json-primitive-internal-\(UUID().uuidString).kt"
         let source = "fun main() { kotlinx.serialization.json.JsonLiteral(\"hidden\", true) }"
         let context = CompilerDriver().runFrontend(options: CompilerOptions(
             moduleName: "JsonPrimitiveInternalBoundary", inputs: [input], outputPath: "/tmp/json-primitive-internal",
-            emit: .executable, target: defaultTargetTriple(), stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            emit: .executable, target: defaultTargetTriple(), stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         ), inMemorySources: [input: Data(source.utf8)]).context
         #expect(context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }

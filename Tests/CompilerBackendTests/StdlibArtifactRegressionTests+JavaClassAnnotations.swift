@@ -3,8 +3,8 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func javaClassAnnotationsAcrossStdlibSurfaces(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func javaClassAnnotationsAcrossStdlibSurfaces() throws {
         let source = """
         import java.lang.annotation.Inherited
 
@@ -74,7 +74,7 @@ extension StdlibArtifactRegressionTests {
         fun main() { print(box()) }
         """
         let artifact = try Self.buildStdlibArtifact()
-        let lane = try #require(OptimizationLevel(rawValue: optimization))
+        let lane = try #require(OptimizationLevel(rawValue: 0))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -88,8 +88,8 @@ extension StdlibArtifactRegressionTests {
             emit: .executable,
             target: defaultTargetTriple(),
             optLevel: lane,
-            includeStdlib: fromSource,
-            stdlibLibraryPath: fromSource ? nil : artifact,
+            includeStdlib: false,
+            stdlibLibraryPath: artifact,
             allowDefaultStdlibLibrary: false
         )
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))

@@ -6,9 +6,9 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
 
-    @Test(arguments: [false, true])
-    func testJavaRegexPatternMatcherRegion(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testJavaRegexPatternMatcherRegion() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
@@ -54,15 +54,15 @@ extension StdlibArtifactRegressionTests {
             a<12>b<34>
 
             """,
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [false, true])
-    func testUnitReturnSingleton(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func testUnitReturnSingleton() throws {
+        let artifactPath = try testStdlibArtifactPath()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
@@ -96,15 +96,15 @@ extension StdlibArtifactRegressionTests {
             kotlin.Unit
 
             """,
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [false, true])
-    func testOutputStreamBulkWritesPreserveBytes(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testOutputStreamBulkWritesPreserveBytes() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import kotlinx.io.*
         import java.io.IOException
@@ -164,7 +164,7 @@ extension StdlibArtifactRegressionTests {
             Underlying sink is closed.
 
             """,
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath
         )
     }

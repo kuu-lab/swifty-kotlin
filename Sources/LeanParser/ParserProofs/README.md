@@ -8,13 +8,16 @@ From the repository root, run:
 
 ```bash
 cd Sources/LeanParser
-lake build                 # verify all proofs and tests (ParserProofs)
-lake build ParserRuntime   # build only C-exported runtime modules and their imports
+lake build                 # verify all proofs and tests (default targets)
+lake build ParserProofs      # build proofs without compiling Lean test modules
+lake build ParserProofsTests # build Lean tests and their proof/runtime imports
+lake build ParserRuntime     # build only C-exported runtime modules and their imports
 ```
 
-`lakefile.toml` defines two Lake library targets:
+`lakefile.toml` defines three Lake library targets:
 - `ParserRuntime`: runtime entry-point modules (`ParserProofs.Runtime.+` and `ParserProofs.MethodDescriptor`) and only the definitions they transitively import. `Scripts/build_lean.sh` builds and links only `ParserRuntime`, so adding or editing proof-only modules does not invalidate the bundled parser library or Swift builds.
-- `ParserProofs` (default target): all proof and test modules under `ParserProofs/`.
+- `ParserProofs` (default target): proof, runtime, and contract modules under `ParserProofs/`.
+- `ParserProofsTests` (default target): test modules under `TestSources/ParserProofs/Tests/`. Their import names still start with `ParserProofs.Tests`.
 
 Use the Lean version pinned in `lean-toolchain`. Elan selects it automatically
 when running Lake from this directory. The build treats warnings as errors,

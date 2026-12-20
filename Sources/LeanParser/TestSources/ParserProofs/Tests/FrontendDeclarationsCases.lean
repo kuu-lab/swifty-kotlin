@@ -1,0 +1,149 @@
+import ParserProofs.FrontendDeclarations
+
+section
+
+/-! ## ASTModifiers -/
+
+namespace ParserProofs.Tests.ASTModifiers
+
+open ParserProofs.ASTModifiers
+
+example : plan (.local false) [.private, .private, .lateinit, .lateinit] =
+    [⟨0, .localInapplicable⟩, ⟨1, .repeated⟩, ⟨2, .immutableLateinit⟩, ⟨3, .repeated⟩] := by
+  decide
+
+example : plan (.local true) [.lateinit, .lateinit] = [⟨1, .repeated⟩] := by decide
+
+example : plan (.parameter .function) [.private, .protected, .val, .private, .internal] =
+    [⟨2, .valVar⟩, ⟨3, .repeated⟩, ⟨0, .parameterInapplicable⟩, ⟨1, .conflict 0⟩,
+      ⟨4, .conflict 0⟩] := by
+  decide
+
+example : plan (.parameter .primaryProperty) [.private, .abstract, .open, .val] =
+    [⟨0, .conflict 1⟩, ⟨1, .abstractProperty⟩, ⟨1, .conflict 0⟩, ⟨2, .conflict 0⟩] := by
+  decide
+
+example : plan (.parameter .primaryParameter) [.«public», .vararg] =
+    [⟨0, .parameterInapplicable⟩] := by decide
+
+example : plan (.parameter .inlineFunction) [.crossinline, .noinline] =
+    [⟨0, .conflict 1⟩, ⟨1, .conflict 0⟩] := by decide
+
+example : plan (.parameter .setter) [.vararg, .noinline, .var, .crossinline] =
+    [⟨2, .valVar⟩, ⟨0, .setterVararg⟩, ⟨1, .inlineOnly⟩, ⟨1, .conflict 3⟩, ⟨3, .conflict 1⟩] := by
+  decide
+
+example : plan (.parameter .secondaryConstructor) [.var, .noinline, .vararg] =
+    [⟨0, .valVar⟩, ⟨1, .inlineOnly⟩] := by decide
+
+example : plan .localInterface
+    [.funModifier, .«public», .open, .abstract, .sealed, .expect, .actual, .val, .var] = [] := by decide
+
+example : plan .localInterface [.private, .external, .open, .inner, .internal, .protected, .private] =
+    [⟨0, .localInterfaceFunctionInapplicable⟩, ⟨1, .localInterfaceClassInapplicable⟩,
+      ⟨3, .localInterfaceInapplicable⟩, ⟨4, .localInterfaceFunctionInapplicable⟩,
+      ⟨5, .localInterfaceFunctionInapplicable⟩, ⟨6, .localInterfaceFunctionInapplicable⟩] := by
+  decide
+
+end ParserProofs.Tests.ASTModifiers
+
+end
+
+section
+
+/-! ## ContextParamsScan -/
+
+namespace ParserProofs.Tests
+
+open ParserProofs
+
+-- `context(T)` — single segment, close at 3.
+example : cpScan [1, 2, 0, 3] = .success [] 3 := by decide
+
+-- `context(T, U)` — comma at 3, close at 5.
+example : cpScan [1, 2, 0, 4, 0, 3] = .success [3] 5 := by decide
+
+-- Missing context keyword fails.
+example : cpScan [2, 0, 3] = .failure := by decide
+
+-- Missing open paren fails.
+example : cpScan [1, 0, 3] = .failure := by decide
+
+-- `context()` — empty final segment fails.
+example : cpScan [1, 2, 3] = .failure := by decide
+
+-- `context(T,)` — empty trailing segment fails.
+example : cpScan [1, 2, 0, 4, 3] = .failure := by decide
+
+-- `context(T,,U)` — empty middle segment fails.
+example : cpScan [1, 2, 0, 4, 4, 0, 3] = .failure := by decide
+
+-- Nested parens: comma inside is not a boundary.
+example : cpScan [1, 2, 2, 0, 4, 0, 3, 3] = .success [] 7 := by decide
+
+-- Comma inside brackets is not a boundary.
+example : cpScan [1, 2, 5, 0, 4, 6, 3] = .success [] 6 := by decide
+
+-- Comma inside braces is not a boundary.
+example : cpScan [1, 2, 7, 4, 8, 3] = .failure ∨ cpScan [1, 2, 7, 4, 8, 3] = .success [] 5 := by
+  decide
+
+-- EOF before close fails.
+example : cpScan [1, 2, 0, 4, 0] = .failure := by decide
+
+-- Multiple params.
+example : cpScan [1, 2, 0, 4, 0, 4, 0, 3] = .success [3, 5] 7 := by decide
+
+end ParserProofs.Tests
+
+end
+
+section
+
+/-! ## ExplicitTypeArgsScan -/
+
+namespace ParserProofs.Tests
+
+open ParserProofs
+
+def t (cls width : Nat) : Nat × Nat := (cls, width)
+
+-- `f<T>` — single type of width 1, close at 2.
+example : etScan [t 1 0, t 0 1, t 2 0] = .success 3 [1] := by decide
+
+-- `f<T, U>` — two types.
+example : etScan [t 1 0, t 0 1, t 3 0, t 0 1, t 2 0] = .success 5 [1, 3] := by decide
+
+-- `<>` empty list rejected.
+example : etScan [t 1 0, t 2 0] = .failure := by decide
+
+-- trailing comma `f<T,>` accepted.
+example : etScan [t 1 0, t 0 1, t 3 0, t 2 0] = .success 4 [1] := by decide
+
+-- EOF after `<` fails.
+example : etScan [t 1 0] = .failure := by decide
+
+-- EOF after type fails.
+example : etScan [t 1 0, t 0 1] = .failure := by decide
+
+-- failed type parse (width 0) fails.
+example : etScan [t 1 0, t 0 0, t 2 0] = .failure := by decide
+
+-- missing comma between types fails.
+example : etScan [t 1 0, t 0 1, t 0 1, t 2 0] = .failure := by decide
+
+-- multi-width type (e.g. `List<Int>` width 5).
+example : etScan [t 1 0, t 0 5, t 0 0, t 0 0, t 0 0, t 0 0, t 2 0] = .success 7 [1] := by decide
+
+-- no leading `<` fails.
+example : etScan [t 0 1, t 2 0] = .failure := by decide
+
+-- EOF after comma fails.
+example : etScan [t 1 0, t 0 1, t 3 0] = .failure := by decide
+
+-- `f<T,U,V>` three types.
+example : etScan [t 1 0, t 0 1, t 3 0, t 0 1, t 3 0, t 0 1, t 2 0] = .success 7 [1, 3, 5] := by decide
+
+end ParserProofs.Tests
+
+end
