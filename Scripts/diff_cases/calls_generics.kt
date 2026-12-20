@@ -457,7 +457,36 @@ private fun caseVarargKParameterTypesUseCorrespondingArrayTypes() {
     println("${reference.name}:${reference.type}:${reference.isVararg}")
 }
 
+abstract class Base(val name: String)
+class S : Base("s")
+
+fun forEachNames(vararg items: Base) {
+    items.forEach { println(it.name) }
+}
+
+fun forEachEmpty(vararg items: Base) {
+    items.forEach { }
+    println("empty-ok")
+}
+
+fun mapNames(vararg items: Base) {
+    println(items.map { it.name })
+}
+
+fun filterNames(vararg items: Base) {
+    items.filter { it.name == "s" }.forEach { println(it.name) }
+}
+
+private fun caseReferenceVarargArrayHigherOrderFunctions() {
+    forEachNames(S(), S())
+    forEachEmpty(S())
+    mapNames(S(), S())
+    filterNames(S(), S())
+}
+
 fun main() {
+    println("[reference_vararg_array_higher_order_functions]")
+    caseReferenceVarargArrayHigherOrderFunctions()
     println("[boolean_to_string_sam_reference_uses_boolean_receiver]")
     caseBooleanToStringSamReferenceUsesBooleanReceiver()
     println("[bound_member_function_reference_with_temporary_receiver_links]")

@@ -14,21 +14,4 @@ extension BundledStdlibExecutionTests {
             allowDefaultStdlibLibrary: false
         )
     }
-
-    @Test
-    func testHashMapPropertiesDoNotUseNominalVtable() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                val map: HashMap<Int, String> = hashMapOf(1 to "a")
-                println(map.size)
-                println(map.keys.joinToString(","))
-                println(map.values.joinToString(","))
-                println(map.entries.size)
-            }
-            """,
-            expectedOutput: "1\n1\na\n1\n",
-            moduleName: "KUU556HashMapPropertiesRuntime"
-        )
-    }
 }

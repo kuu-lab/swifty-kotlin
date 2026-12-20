@@ -1,3 +1,5 @@
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
@@ -10,6 +12,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.runBlocking
@@ -72,7 +75,38 @@ private fun caseFlowTransformSuspendReceiverAndElementArguments() = runBlocking 
     flowOf(1, 2).transform<Int, Int> { emit(it) }.collect { println(it) }
 }
 
+private fun caseFlowSingleStopsAtSecondValue() = runBlocking<Unit> {
+    val upstream: Flow<Int> = flow {
+        try {
+            emit(1)
+            emit(2)
+            error("upstream continued after the second value")
+        } finally {
+            println("finally")
+        }
+    }
+    try {
+        upstream.single()
+    } catch (failure: IllegalArgumentException) {
+        println(failure.message)
+    }
+    println(flowOf<String?>(null).single() == null)
+    try {
+        emptyFlow<Int>().single()
+    } catch (failure: NoSuchElementException) {
+        println(failure.message)
+    }
+    val failure = CancellationException("upstream cancelled")
+    try {
+        flow<Int> { emit(1); throw failure }.single()
+    } catch (caught: CancellationException) {
+        println(caught === failure)
+    }
+}
+
 fun main() = runBlocking {
+    println("[flow_single_stops_at_second_value]")
+    caseFlowSingleStopsAtSecondValue()
     println("[flow_of_on_start_prepends_before_upstream_values]")
     caseFlowOfOnStartPrependsBeforeUpstreamValues()
     println("[flow_ops2_distinct_recollection_and_nulls]")

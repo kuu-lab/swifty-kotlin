@@ -530,7 +530,17 @@ private fun caseNamedObjectImplicitSetterAndLazyDelegateAccess() {
     println(Delegated.z)
 }
 
+private fun caseHashMapPropertiesDoNotUseNominalVtable() {
+    val map: HashMap<Int, String> = hashMapOf(1 to "a")
+    println(map.size)
+    println(map.keys.joinToString(","))
+    println(map.values.joinToString(","))
+    println(map.entries.size)
+}
+
 fun main() {
+    println("[hash_map_properties_do_not_use_nominal_vtable]")
+    caseHashMapPropertiesDoNotUseNominalVtable()
     println("[filter_is_instance_on_collection_and_set_receivers_links]")
     caseFilterIsInstanceOnCollectionAndSetReceiversLinks()
     println("[hash_map_subclass_object_literal_indexed_assignment]")
