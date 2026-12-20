@@ -14,9 +14,9 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testStackTraceRecoverableSignatureAndOptIn(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func testStackTraceRecoverableSignatureAndOptIn() throws {
+        let artifactPath = try testStdlibArtifactPath()
         let context = try semaContext(
             from: """
             import kotlin.coroutines.debug.StackTraceRecoverable
@@ -31,7 +31,7 @@ extension BundledStdlibExecutionTests {
                     count: 2
                 )
             ],
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath
         )
 

@@ -963,7 +963,10 @@ extension CallTypeChecker {
         locals: inout LocalBindings
     ) -> TypeID? {
         let knownNames = KnownCompilerNames(interner: ctx.interner)
-        guard calleeName == knownNames.resume || calleeName == knownNames.resumeWith || calleeName == knownNames.resumeWithException else {
+        // resumeWith is a real member in both source and synthetic Continuation
+        // declarations. Let ordinary resolution check Result<T> and bind the
+        // receiver's type argument instead of bypassing overload validation.
+        guard calleeName == knownNames.resume || calleeName == knownNames.resumeWithException else {
             return nil
         }
         guard let continuationSymbol = ctx.sema.symbols.lookup(fqName: knownNames.kotlinContinuationFQName),
@@ -992,31 +995,12 @@ extension CallTypeChecker {
             case .star:
                 expectedArgType = ctx.sema.types.anyType
             }
-        } else if calleeName == knownNames.resumeWith,
-                  let classType = resolveClassType(receiverType, sema: ctx.sema),
-                  let continuationArg = classType.args.first,
-                  let resultSymbol = ctx.sema.symbols.lookup(fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern("Result")])
-        {
-            let innerType: TypeID
-            switch continuationArg {
-            case let .invariant(type), let .out(type), let .in(type):
-                innerType = type
-            case .star:
-                innerType = ctx.sema.types.anyType
-            }
-            expectedArgType = ctx.sema.types.make(.classType(ClassType(
-                classSymbol: resultSymbol,
-                args: [.out(innerType)],
-                nullability: .nonNull
-            )))
         }
 
         _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedArgType)
 
         let expectedExternalLinkName = if calleeName == knownNames.resume {
             "__kk_coroutine_continuation_resume"
-        } else if calleeName == knownNames.resumeWith {
-            "__kk_coroutine_continuation_resume_with"
         } else {
             "__kk_coroutine_continuation_resume_with_exception"
         }

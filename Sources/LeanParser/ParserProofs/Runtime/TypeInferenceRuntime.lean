@@ -347,25 +347,18 @@ Record-shaped GlbDecision decision for the generated scalar binding.
 namespace ParserProofs.Runtime.GlbDecision
 
 structure DecisionInput where
-  isEmpty : UInt8
-  allEqual : UInt8
-  containsNothing : UInt8
-  containsNullableNothing : UInt8
-  nullableNothingSubsumesAll : UInt8
+  isEmpty : Bool
+  allEqual : Bool
+  containsNothing : Bool
+  containsNullableNothing : Bool
+  nullableNothingSubsumesAll : Bool
 
 structure DecisionResult where
-  tag : UInt8
-
-private def isValid (tag : UInt8) : Bool := tag != 0
+  decision : ParserProofs.GlbResult
 
 -- @describe scalar ParserProofs.Runtime.GlbDecision.run
 def run (input : DecisionInput) : DecisionResult :=
-  match ParserProofs.glbSelect (isValid input.isEmpty) (isValid input.allEqual) (isValid input.containsNothing) (isValid input.containsNullableNothing) (isValid input.nullableNothingSubsumesAll) with
-  | .errorType => ⟨0⟩
-  | .singleType => ⟨1⟩
-  | .nullableNothing => ⟨2⟩
-  | .nothing => ⟨3⟩
-  | .intersection => ⟨4⟩
+  ⟨ParserProofs.glbSelect input.isEmpty input.allEqual input.containsNothing input.containsNullableNothing input.nullableNothingSubsumesAll⟩
 
 end ParserProofs.Runtime.GlbDecision
 
@@ -376,43 +369,17 @@ namespace ParserProofs.Runtime.IncrementDecrementInference
 open ParserProofs.IncrementDecrementInference
 
 structure InferenceInput where
-  receiver : UInt8
-  operatorStatus : UInt8
-  isMutable : UInt8
-  returnsValue : UInt8
+  receiver : Receiver
+  operatorStatus : OperatorStatus
+  isMutable : Bool
+  returnsValue : Bool
 
 structure InferenceResult where
-  action : UInt8
-
-private def decodeReceiver : UInt8 → Receiver
-  | 0 => .builtinNumeric
-  | 1 => .otherPrimitive
-  | 2 => .errorType
-  | _ => .other
-
-private def decodeOperatorStatus : UInt8 → OperatorStatus
-  | 0 => .pending
-  | 1 => .missing
-  | 2 => .diagnosed
-  | 3 => .incompatibleResult
-  | 4 => .compatibleErrorResult
-  | _ => .compatibleResult
-
-private def encodeAction : Action → UInt8
-  | .continueCompoundAssignment => 0
-  | .resolveOperator => 1
-  | .applyBuiltinValue => 2
-  | .applyOperatorValue => 3
-  | .applyOperatorUnit => 4
-  | .rejectImmutable => 5
-  | .rejectMissingOperator => 6
-  | .rejectOperatorResult => 7
-  | .emitOperatorDiagnostic => 8
+  action : Action
 
 -- @describe scalar ParserProofs.Runtime.IncrementDecrementInference.run
 def run (input : InferenceInput) : InferenceResult :=
-  { action := encodeAction (decide (decodeReceiver input.receiver)
-      (decodeOperatorStatus input.operatorStatus) (input.isMutable != 0) (input.returnsValue != 0)) }
+  { action := decide input.receiver input.operatorStatus input.isMutable input.returnsValue }
 
 end ParserProofs.Runtime.IncrementDecrementInference
 
@@ -423,20 +390,18 @@ namespace ParserProofs.Runtime.InferredFunctionReturnProbe
 open ParserProofs.InferredFunctionReturns
 
 structure Input where
-  hasError : UInt8
-  hasRecursiveError : UInt8
+  hasError : Bool
+  hasRecursiveError : Bool
 
 structure Result where
-  action : UInt8
+  action : ProbeAction
 
 -- @describe scalar ParserProofs.Runtime.InferredFunctionReturnProbe.run
 def run (input : Input) : Result :=
-  match chooseProbe {
-    hasError := input.hasError != 0
-    hasRecursiveError := input.hasRecursiveError != 0
-  } with
-  | .keep => ⟨0⟩
-  | .rollback => ⟨1⟩
+  ⟨chooseProbe {
+    hasError := input.hasError
+    hasRecursiveError := input.hasRecursiveError
+  }⟩
 
 end ParserProofs.Runtime.InferredFunctionReturnProbe
 
@@ -447,23 +412,20 @@ namespace ParserProofs.Runtime.InferredFunctionReturnRecursion
 open ParserProofs.InferredFunctionReturns
 
 structure Input where
-  isRegistered : UInt8
-  isChecking : UInt8
-  hasDuplicateDiagnostic : UInt8
+  isRegistered : Bool
+  isChecking : Bool
+  hasDuplicateDiagnostic : Bool
 
 structure Result where
-  action : UInt8
+  action : RecursionAction
 
 -- @describe scalar ParserProofs.Runtime.InferredFunctionReturnRecursion.run
 def run (input : Input) : Result :=
-  match chooseRecursion {
-    isRegistered := input.isRegistered != 0
-    isChecking := input.isChecking != 0
-    hasDuplicateDiagnostic := input.hasDuplicateDiagnostic != 0
-  } with
-  | .inactive => ⟨0⟩
-  | .deferOnly => ⟨1⟩
-  | .deferAndDiagnose => ⟨2⟩
+  ⟨chooseRecursion {
+    isRegistered := input.isRegistered
+    isChecking := input.isChecking
+    hasDuplicateDiagnostic := input.hasDuplicateDiagnostic
+  }⟩
 
 end ParserProofs.Runtime.InferredFunctionReturnRecursion
 
@@ -474,24 +436,22 @@ namespace ParserProofs.Runtime.InferredFunctionReturnStart
 open ParserProofs.InferredFunctionReturns
 
 structure Input where
-  isRegistered : UInt8
-  isChecked : UInt8
-  isChecking : UInt8
-  isDeferred : UInt8
+  isRegistered : Bool
+  isChecked : Bool
+  isChecking : Bool
+  isDeferred : Bool
 
 structure Result where
-  action : UInt8
+  action : StartAction
 
 -- @describe scalar ParserProofs.Runtime.InferredFunctionReturnStart.run
 def run (input : Input) : Result :=
-  match chooseStart {
-    isRegistered := input.isRegistered != 0
-    isChecked := input.isChecked != 0
-    isChecking := input.isChecking != 0
-    isDeferred := input.isDeferred != 0
-  } with
-  | .skip => ⟨0⟩
-  | .eager => ⟨1⟩
+  ⟨chooseStart {
+    isRegistered := input.isRegistered
+    isChecked := input.isChecked
+    isChecking := input.isChecking
+    isDeferred := input.isDeferred
+  }⟩
 
 end ParserProofs.Runtime.InferredFunctionReturnStart
 

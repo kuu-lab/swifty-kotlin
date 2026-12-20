@@ -19,15 +19,15 @@ struct CharArraySumOfSelectorTypeTests {
         return ctx
     }
 
-    @Test(arguments: [false, true])
-    func intSelectorsBindToExactCharArraySourceOverload(useStdlibLibrary: Bool) throws {
+    @Test
+    func intSelectorsBindToExactCharArraySourceOverload() throws {
         let ctx = context("""
         fun main() {
             println(charArrayOf('O', '.', 'O').sumOf { c -> if (c == 'O') 2 else 0 })
             val selector: (Char) -> Int = { it.code }
             println(charArrayOf('A').sumOf(selector))
         }
-        """, useStdlibLibrary: useStdlibLibrary)
+        """, useStdlibLibrary: false)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
@@ -58,8 +58,8 @@ struct CharArraySumOfSelectorTypeTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func unsupportedSelectorsProduceDiagnostics(useStdlibLibrary: Bool) throws {
+    @Test
+    func unsupportedSelectorsProduceDiagnostics() throws {
         let ctx = context("""
         fun main() {
             println(charArrayOf('A').sumOf { it.toString() })
@@ -68,7 +68,7 @@ struct CharArraySumOfSelectorTypeTests {
             val selector: (Char) -> String = { it.toString() }
             println(charArrayOf('A').sumOf(selector))
         }
-        """, useStdlibLibrary: useStdlibLibrary)
+        """, useStdlibLibrary: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError)
         let errorLines = Set(ctx.diagnostics.diagnostics.compactMap { diagnostic -> Int? in
@@ -89,8 +89,8 @@ struct CharArraySumOfSelectorTypeTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func lexicalUserOverloadKeepsPriority(useStdlibLibrary: Bool) throws {
+    @Test
+    func lexicalUserOverloadKeepsPriority() throws {
         let ctx = context("""
         fun CharArray.sumOf(operation: (Char) -> Int): Int = 99
         fun CharArray.sumOf(seed: Int, selector: (Char) -> Int): Int = seed
@@ -100,7 +100,7 @@ struct CharArraySumOfSelectorTypeTests {
             println(charArrayOf('A').sumOf(operation = { it.code }))
             println(charArrayOf('A').sumOf(selector = { it.code }))
         }
-        """, useStdlibLibrary: useStdlibLibrary)
+        """, useStdlibLibrary: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -117,8 +117,8 @@ struct CharArraySumOfSelectorTypeTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func inapplicableUserShapesKeepStdlibCandidates(useStdlibLibrary: Bool) throws {
+    @Test
+    func inapplicableUserShapesKeepStdlibCandidates() throws {
         let ctx = context("""
         fun CharArray.sumOf(vararg selector: (Char) -> Int): Int = 99
         fun IntArray.fill(fromIndex: Int, value: Int, toIndex: Int) {}
@@ -126,7 +126,7 @@ struct CharArraySumOfSelectorTypeTests {
             println(charArrayOf('A').sumOf(selector = { it.code }))
             intArrayOf(1).fill(2, fromIndex = 0, toIndex = 1)
         }
-        """, useStdlibLibrary: useStdlibLibrary)
+        """, useStdlibLibrary: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)

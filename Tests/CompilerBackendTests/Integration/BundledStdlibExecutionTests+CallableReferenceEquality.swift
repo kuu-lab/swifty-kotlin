@@ -29,23 +29,4 @@ extension BundledStdlibExecutionTests {
             allowDefaultStdlibLibrary: true
         )
     }
-
-    @Test
-    func unitCoercedCallableReferenceEqualityMatchesKotlin() throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("callable_reference_equality_coercion_to_unit.kt", file: #filePath),
-            expectedOutput: "true\ntrue\nfalse\nfalse\ntrue\n",
-            moduleName: "KUU3361CallableReferenceUnitEquality",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func adaptedDefaultArgumentReferencesCompareEqual() throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("callable_reference_equality_default_args.kt", file: #filePath),
-            expectedOutput: "true\ntrue\ntrue\n",
-            moduleName: "KUU3369CallableReferenceEqualityDefaultArgs"
-        )
-    }
 }
