@@ -54,6 +54,6 @@ expr e@18:64 name(oldDecrement) type=Int ref=__local_6.oldDecrement[kind=local;t
 expr e@18:78 name(compared) type=Int ref=__local_7.compared[kind=local;type=Int;origin=fixture]
 expr e@18:88 name(current) type=Int ref=__local_8.current[kind=local;type=Int;origin=fixture]
 expr e@18:98 name(atomic) type=kotlin.concurrent.atomics.AtomicInt ref=__local_0.atomic[kind=local;type=kotlin.concurrent.atomics.AtomicInt;origin=fixture]
-expr e@18:98#1 memberCall recv=e@18:98 callee=toString args=[] type=String call=kotlin.concurrent.atomics.toString[kind=fun;recv=kotlin.concurrent.atomics.AtomicInt;params=;ret=String]
+expr e@18:98#1 memberCall recv=e@18:98 callee=toString args=[] type=String call=kotlin.concurrent.atomics.AtomicInt.toString[kind=fun;recv=kotlin.concurrent.atomics.AtomicInt;params=;ret=String]
 expr e@18:12 stringTemplate[expr(e@18:14),lit(:),expr(e@18:22),lit(:),expr(e@18:33),lit(:),expr(e@18:40),lit(:),expr(e@18:50),lit(:),expr(e@18:64),lit(:),expr(e@18:78),lit(:),expr(e@18:88),lit(:),expr(e@18:98#1)] type=String
 expr e@18:5 return value=e@18:12 type=Nothing
