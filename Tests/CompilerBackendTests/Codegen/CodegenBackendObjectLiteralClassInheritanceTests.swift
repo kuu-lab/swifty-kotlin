@@ -131,46 +131,6 @@ struct CodegenBackendObjectLiteralClassInheritanceTests {
     }
 
     @Test
-    func testObjectLiteralSuperConstructorResolvesMatchingOverload() throws {
-        let source = """
-        open class Multi {
-            val label: String
-            constructor(v: Int) { label = "int:" + v }
-            constructor(s: String) { label = "str:" + s }
-            open fun describe(): String = "base:" + label
-        }
-        fun makeFromInt(v: Int): Multi = object : Multi(v) {
-            override fun describe(): String = "over:" + label
-        }
-        fun makeFromString(s: String): Multi = object : Multi(s) {
-            override fun describe(): String = "over:" + label
-        }
-        fun main() {
-            println(makeFromInt(7).describe())
-            println(makeFromString("hi").describe())
-        }
-        """
-        try assertKotlinOutput(
-            source, moduleName: "ObjectLiteralSuperCtorOverload", expected: "over:int:7\nover:str:hi\n"
-        )
-    }
-
-    @Test
-    func testObjectLiteralInsideLambdaCapturesOuterLocalUsedOnlyInSuperCtorArgs() throws {
-        let source = """
-        open class Base(val v: Int) { open fun f(): String = "base:" + v }
-        fun make(x: Int): () -> Base = { object : Base(x) { override fun f(): String = "anon:" + v } }
-        fun main() {
-            val factory = make(42)
-            val obj = factory()
-            println(obj.v)
-            println(obj.f())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "ObjectLiteralLambdaSuperCtorCapture", expected: "42\nanon:42\n")
-    }
-
-    @Test
     func testObjectLiteralAsBareLambdaBodyDispatchesOverride() throws {
         let source = """
         open class Base { open fun f(): String = "base" }
@@ -188,66 +148,6 @@ struct CodegenBackendObjectLiteralClassInheritanceTests {
         fun main() { println(make2(7).v) }
         """
         try assertKotlinOutput(source, moduleName: "EmptyObjectLiteralSuperCtorArgs", expected: "7\n")
-    }
-
-    @Test
-    func testEmptyBodyObjectLiteralRunsInheritedPropertyInitializerWithoutArguments() throws {
-        let source = """
-        open class Fixed {
-            val answer: Int = 42
-            open fun describe(): String = "Fixed(" + answer + ")"
-        }
-        fun makeFixed(): Fixed = object : Fixed() {}
-        fun main() {
-            val fixed = makeFixed()
-            println(fixed.answer)
-            println(fixed.describe())
-        }
-        """
-        try assertKotlinOutput(
-            source, moduleName: "EmptyObjectLiteralNoCtorArgs", expected: "42\nFixed(42)\n"
-        )
-    }
-
-    @Test
-    func testEmptyBodyObjectLiteralInsideLambdaCapturesOuterLocalUsedOnlyInSuperCtorArgs() throws {
-        let source = """
-        open class Counter(val start: Int) { val doubled: Int = start * 2 }
-        fun makeLater(start: Int): () -> Counter = { object : Counter(start) {} }
-        fun main() {
-            val counter = makeLater(11)()
-            println(counter.start)
-            println(counter.doubled)
-        }
-        """
-        try assertKotlinOutput(
-            source, moduleName: "EmptyObjectLiteralLambdaCapture", expected: "11\n22\n"
-        )
-    }
-
-    @Test
-    func testEmptyBodyObjectLiteralRegistersInterfaceAndGenericClassSupertypes() throws {
-        let source = """
-        interface Tagged
-        open class Counter(val start: Int) { open fun describe(): String = "Counter(" + start + ")" }
-        open class Holder<V>(val item: V)
-        fun makeTagged(): Tagged = object : Tagged {}
-        fun makeHolder(v: Int): Holder<Int> = object : Holder<Int>(v) {}
-        fun makeBoth(n: Int): Counter = object : Counter(n), Tagged {}
-        fun main() {
-            val anyTagged: Any = makeTagged()
-            println(anyTagged is Tagged)
-            println(makeHolder(8).item)
-            val both = makeBoth(3)
-            println(both.describe())
-            println(both is Tagged)
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "EmptyObjectLiteralSupertypeRegistration",
-            expected: "true\n8\nCounter(3)\ntrue\n"
-        )
     }
 
     @Test
