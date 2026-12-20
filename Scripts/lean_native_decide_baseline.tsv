@@ -15,7 +15,6 @@ InlineAnalysis.lean	2
 JVMAnnotationsReified.lean	4
 JVMMetadata.lean	1
 JVMMetadataContract.lean	2
-JVMToJvm.lean	5
 JVMValueGenericSignature.lean	3
 KotlinStringEscapeDecoding.lean	3
 LSPDiagnostics.lean	3
