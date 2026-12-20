@@ -261,6 +261,17 @@ extension CallTypeChecker {
                     }
                 }
                 if companionCandidates.isEmpty {
+                    companionCandidates = collectWorkerMemberCandidates(
+                        named: request.calleeName,
+                        receiverType: companionTypeForExtensionLookup,
+                        sema: request.sema,
+                        interner: request.interner
+                    )
+                    if !companionCandidates.isEmpty {
+                        selectedCompanionReceiverType = companionTypeForExtensionLookup
+                    }
+                }
+                if companionCandidates.isEmpty {
                     companionCandidates = collectDispatchReceiverMemberExtensionCandidates(
                         named: request.calleeName,
                         extensionReceiverType: companionTypeForExtensionLookup,
