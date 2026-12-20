@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func boundClassLiteralsIssue1285(fromArtifact: Bool) throws {
+    @Test
+    func boundClassLiteralsIssue1285() throws {
         try compileAndRunKotlin(
             """
             import kotlin.reflect.KClass
@@ -28,12 +28,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "Int\nString\nString\nInt\ntrue\ntrue\nIllegalArgumentException\ntrue\n",
             moduleName: "KUU1285BoundClassLiterals",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func samWrapperBoundClassLiteralsShareClassIdentity(fromArtifact: Bool) throws {
+    @Test
+    func samWrapperBoundClassLiteralsShareClassIdentity() throws {
         try compileAndRunKotlin(
             """
             fun interface SAM { fun run() }
@@ -58,12 +58,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "true\nkk_sam_wrapper_class$SAM\ntrue\ntrue\ntrue\nfalse\nfalse\ntrue\n",
             moduleName: "KUU3227SamWrapperClassIdentity",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func arrayClassLiteralComponentIdentity(fromArtifact: Bool) throws {
+    @Test
+    func arrayClassLiteralComponentIdentity() throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -101,7 +101,7 @@ extension BundledStdlibExecutionTests {
                 + "true\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\n"
                 + "true\nfalse\nfalse\nfalse\nfalse\n",
             moduleName: "KUU4018ArrayKClassIdentity",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

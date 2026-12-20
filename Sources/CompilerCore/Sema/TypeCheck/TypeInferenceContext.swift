@@ -43,6 +43,7 @@ struct TypeInferenceContext: CustomStringConvertible {
     let interner: StringInterner
     var scope: Scope
     var isElvisBranchExpectedTypeHint = false
+    var safeCallLambdaReturnUpperBoundExpr: ExprID?
     var elvisRhsCallResultTypeHint: TypeID?
     var elvisRhsCallResultTypeHintExpr: ExprID?
     var allowsLiftedCallExpectedTypeHints = true
@@ -64,6 +65,7 @@ struct TypeInferenceContext: CustomStringConvertible {
     var builderInference: BuilderInferenceSession?
     var callableReferenceInferenceParameters: Set<SymbolID> = []
     var isCallableReferenceArgument = false
+    var classLiteralValueRoot: ExprID?
     /// The argument expression currently being inferred in a call's argument
     /// position. A bare collection factory (`emptyList()`) *at that exact
     /// expression* keeps its `Nothing`-shaped result when the propagated

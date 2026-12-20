@@ -63,8 +63,10 @@ source_fingerprint() {
             Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift \
             Sources/CompilerCore/Sema/NameMangler.swift \
             Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift \
-            Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift \
-            Sources/CompilerCore/Parser/LeanEnumModels.swift || return
+            Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift \
+            Sources/CompilerCore/Parser/LeanEnumModels.swift \
+            Sources/CompilerCore/Driver/JVMProgram.swift \
+            Sources/CompilerCore/AST/ASTExprModels.swift || return
         "${hash[@]}" Scripts/build_lean.sh "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
         { python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --exclude-generated --format paths;
@@ -198,7 +200,7 @@ generate_enum_codes() {
         "$PWD/Sources/CompilerCore/AST/ASTModels.swift" \
         "$PWD/Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift" \
         "$PWD/Sources/CompilerCore/Sema/NameMangler.swift" \
-        "$PWD/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift" \
+        "$PWD/Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift" \
         "$PWD/Sources/CompilerCore/Parser/LeanEnumModels.swift" \
         "$PWD/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift" \
         "$PWD/Sources/CompilerCore/Driver/JVMProgram.swift" \
@@ -354,13 +356,25 @@ missing_count=0
 python3 -B - "$bridge_obj_dir" "$ir_obj_dir" "$ffi_header" "${#bridge_sources[@]}" \
     "${bridge_sources[@]}" "${generated[@]}" > "$object_plan" <<'PY'
 import hashlib
+import importlib.util
 import os
 import sys
+
+spec = importlib.util.spec_from_file_location(
+    "ffi_header", "Scripts/lean_bindings/FFIHeader.py")
+if spec is None or spec.loader is None:
+    raise RuntimeError("unable to load Scripts/lean_bindings/FFIHeader.py")
+ffi_header_mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ffi_header_mod)
 
 bridge_dir = sys.argv[1]
 ir_dir = sys.argv[2]
 with open(sys.argv[3], "rb") as header:
     ffi_header = header.read()
+try:
+    prototypes = ffi_header_mod.generated_prototype_lines(ffi_header.decode("utf-8"))
+except UnicodeDecodeError:
+    prototypes = None
 bridge_count = int(sys.argv[4])
 all_sources = sys.argv[5:]
 wanted_by_dir = {bridge_dir: set(), ir_dir: set()}
@@ -371,10 +385,20 @@ for index, src in enumerate(all_sources):
     h = hashlib.sha256()
     h.update(f"{len(src)}:{src}\0".encode())
     with open(src, "rb") as f:
-        h.update(f.read())
+        src_bytes = f.read()
+    h.update(src_bytes)
     if kind == "bridge":
-        # Every bridge includes the generated header, so its prototypes are part of the input.
-        h.update(b"\0ffi\0" + ffi_header)
+        if prototypes is None:
+            ffi_key = ffi_header
+        else:
+            try:
+                source_text = src_bytes.decode("utf-8")
+            except UnicodeDecodeError:
+                ffi_key = ffi_header
+            else:
+                ffi_key = ffi_header_mod.referenced_prototype_key(
+                    source_text, prototypes).encode("utf-8")
+        h.update(b"\0ffi\0" + ffi_key)
     obj = os.path.join(obj_dir, f"{h.hexdigest()}.o")
     wanted_by_dir[obj_dir].add(obj)
     missing = "0" if (os.path.isfile(obj) and os.path.getsize(obj) > 0) else "1"

@@ -193,9 +193,6 @@ struct BuildKIRCodegenRegressionTests {
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
             try expectSourceBackedCalls(["unzip"], in: body, context: ctx)
-            let sequenceUnzip = try abiFunctions(["sequence_unzip"], in: RuntimeABISpec.sequenceFunctions)
-            let callNames = extractCallees(from: body, interner: ctx.interner)
-            #expect(sequenceUnzip.allSatisfy { !callNames.contains($0.name) })
         }
     }
 
@@ -220,11 +217,10 @@ struct BuildKIRCodegenRegressionTests {
     }
 
     @Test
-    func testBuildKIRKeepsListZipWithNextOverloadsSourceBacked() throws {
+    func testBuildKIRKeepsListZipWithNextPairOverloadSourceBacked() throws {
         let source = """
         fun main(values: List<Int>) {
             values.zipWithNext()
-            values.zipWithNext { left, right -> right - left }
         }
         """
 
@@ -234,19 +230,14 @@ struct BuildKIRCodegenRegressionTests {
 
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let functions = try abiFunctions(
-                ["list_zipWithNext", "list_zipWithNextTransform"],
-                in: RuntimeABISpec.collectionHOFFunctions,
-                privateBridge: true
-            )
             let callNames = extractCallees(from: body, interner: ctx.interner)
-            #expect(functions.allSatisfy { callNames.contains($0.name) })
+            #expect(callNames.contains { isKotlinCallee($0, named: "zipWithNext") })
             try expectDeclaredCallees(in: body, context: ctx)
         }
     }
 
     @Test
-    func testBuildKIRMarksListChunkedBridgesAsThrowing() throws {
+    func testBuildKIRPrefersListChunkedSource() throws {
         let source = """
         fun main(values: List<Int>) {
             values.chunked(2)
@@ -260,13 +251,8 @@ struct BuildKIRCodegenRegressionTests {
 
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let functions = try abiFunctions(
-                ["list_chunked", "list_chunked_transform"],
-                in: RuntimeABISpec.collectionHOFFunctions,
-                privateBridge: true
-            )
-            #expect(functions.allSatisfy { $0.isThrowing })
-            try expectRuntimeCalls(functions, in: body, interner: ctx.interner)
+            let callNames = extractCallees(from: body, interner: ctx.interner)
+            #expect(callNames.contains { isKotlinCallee($0, named: "chunked") })
         }
     }
 
@@ -305,11 +291,6 @@ struct BuildKIRCodegenRegressionTests {
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
             try expectSourceBackedCalls(["withIndex"], in: body, context: ctx)
-            let iterator = try abiFunctions(["iterable_iterator"], in: RuntimeABISpec.collectionBridgeFunctions)
-            let eagerIterator = try abiFunctions(["range_iterator"], in: RuntimeABISpec.allFunctions)
-            let callNames = extractCallees(from: body, interner: ctx.interner)
-            #expect(iterator.allSatisfy { callNames.contains($0.name) }, "Iterable.iterator() must use the lazy bridge")
-            #expect(eagerIterator.allSatisfy { !callNames.contains($0.name) })
         }
     }
 
@@ -349,14 +330,9 @@ struct BuildKIRCodegenRegressionTests {
             let module = try #require(ctx.kir)
             let iterableBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
             try expectSourceBackedCalls(["forEach"], in: iterableBody, context: ctx)
-            let eagerForEach = try abiFunctions(["list_forEach"], in: RuntimeABISpec.collectionHOFFunctions)
-            let iterableCallees = extractCallees(from: iterableBody, interner: ctx.interner)
-            #expect(eagerForEach.allSatisfy { !iterableCallees.contains($0.name) })
 
             let familyBody = try findKIRFunctionBody(named: "receiverFamilies", in: module, interner: ctx.interner)
             try expectSourceBackedCalls(["forEach", "forEachIndexed"], in: familyBody, context: ctx)
-            let familyCallees = extractCallees(from: familyBody, interner: ctx.interner)
-            #expect(eagerForEach.allSatisfy { !familyCallees.contains($0.name) })
         }
     }
 
@@ -374,9 +350,7 @@ struct BuildKIRCodegenRegressionTests {
 
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let functions = try abiFunctions(["list_zip"], in: RuntimeABISpec.collectionHOFFunctions, privateBridge: true)
             let callNames = extractCallees(from: body, interner: ctx.interner)
-            #expect(functions.allSatisfy { callNames.contains($0.name) })
             #expect(!containsKotlinCallee("zip", in: callNames))
             try expectDeclaredCallees(in: body, context: ctx)
         }
@@ -398,9 +372,6 @@ struct BuildKIRCodegenRegressionTests {
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
             try expectSourceBackedCalls(["withIndex", "zip"], in: body, context: ctx)
-            let listZip = try abiFunctions(["list_zip"], in: RuntimeABISpec.collectionHOFFunctions, privateBridge: true)
-            let callNames = extractCallees(from: body, interner: ctx.interner)
-            #expect(listZip.allSatisfy { callNames.contains($0.name) }, "Concrete List.zip should keep using its bridge")
         }
     }
 
@@ -422,12 +393,6 @@ struct BuildKIRCodegenRegressionTests {
             try expectSourceBackedCalls(["zip"], in: body, context: ctx)
             let callNames = extractCallees(from: body, interner: ctx.interner)
             #expect(callNames.filter { isKotlinCallee($0, named: "zip") }.count == 2)
-            let bridges = try abiFunctions(
-                ["list_zip", "list_zip_transform"],
-                in: RuntimeABISpec.collectionHOFFunctions,
-                privateBridge: true
-            )
-            #expect(bridges.allSatisfy { !callNames.contains($0.name) })
         }
     }
 
@@ -528,13 +493,6 @@ struct BuildKIRCodegenRegressionTests {
 
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let functions = try abiFunctions(
-                ["string_byteInputStream_flat"],
-                in: RuntimeABISpec.fileIOFunctions,
-                privateBridge: true
-            )
-            let callNames = extractCallees(from: body, interner: ctx.interner)
-            #expect(functions.allSatisfy { callNames.contains($0.name) })
             try expectDeclaredCallees(in: body, context: ctx)
         }
     }
@@ -563,9 +521,6 @@ struct BuildKIRCodegenRegressionTests {
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
             try expectSourceBackedCalls(["equals"], in: body, context: ctx)
-            let flatEquals = try abiFunctions(["string_equals_flat"], in: RuntimeABISpec.stringFunctions, privateBridge: true)
-            let callNames = extractCallees(from: body, interner: ctx.interner)
-            #expect(flatEquals.allSatisfy { !callNames.contains($0.name) })
         }
     }
 
@@ -598,7 +553,7 @@ struct BuildKIRCodegenRegressionTests {
     }
 
     @Test
-    func testBuildKIRLowersListWindowedToPrivateBridge() throws {
+    func testBuildKIRPrefersListWindowedSourceForAllDefaultShapes() throws {
         let source = """
         fun main(values: List<Int>) {
             values.windowed(3)
@@ -613,10 +568,8 @@ struct BuildKIRCodegenRegressionTests {
 
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let functions = try abiFunctions(["list_windowed"], in: RuntimeABISpec.collectionHOFFunctions, privateBridge: true)
             let callNames = extractCallees(from: body, interner: ctx.interner)
-            #expect(functions.allSatisfy { callNames.contains($0.name) })
-            #expect(!containsKotlinCallee("windowed", in: callNames))
+            #expect(callNames.filter { $0.contains("windowed") }.count == 3)
             try expectDeclaredCallees(in: body, context: ctx)
         }
     }
@@ -751,9 +704,6 @@ struct BuildKIRCodegenRegressionTests {
             try expectDeclaredCallees(in: body, context: ctx)
             #expect(importedFlags("split") != nil)
             #expect(importedFlags("toInt")?.allSatisfy { $0 == true } == true)
-            let toDouble = try abiFunctions(["string_toDouble_flat"], in: RuntimeABISpec.stringFunctions, privateBridge: true)
-            #expect(toDouble.allSatisfy { $0.isThrowing })
-            try expectRuntimeCalls(toDouble, in: body, interner: ctx.interner)
         }
     }
 
@@ -845,12 +795,8 @@ struct BuildKIRCodegenRegressionTests {
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let viewBridge = try abiFunctions(["shortArray_asUShortArray"], in: RuntimeABISpec.collectionFunctions, privateBridge: true)
-        let objectAllocation = try abiFunctions(["object_new"], in: RuntimeABISpec.arrayFunctions)
         let callNames = extractCallees(from: body, interner: ctx.interner)
-        #expect(viewBridge.allSatisfy { callNames.contains($0.name) })
         #expect(containsKotlinCallee("asShortArray", in: callNames))
-        #expect(objectAllocation.allSatisfy { !callNames.contains($0.name) })
     }
 
     @Test
@@ -956,51 +902,6 @@ struct BuildKIRCodegenRegressionTests {
             #expect(result.exitCode == 1)
             #expect(result.stderr.contains("KSWIFTK-LINK-0003"))
         }
-    }
-
-    @Test
-    func testMutableListIndexedMutationUsesThrowingABI() throws {
-        let source = """
-        fun main(): Any? {
-            val values = mutableListOf(10, 20)
-            values.add(1, 15)
-            values[0] = 5
-            return values[0]
-        }
-        """
-
-        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
-        try LoweringPhase().run(ctx)
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let functions = try abiFunctions(["mutable_list_add_at", "mutable_list_set"], in: RuntimeABISpec.collectionFunctions, privateBridge: true)
-        #expect(functions.allSatisfy { $0.isThrowing })
-        try expectRuntimeCalls(functions, in: body, interner: ctx.interner)
-    }
-
-    @Test
-    func testCollectionMutationCallsUseThrowingABI() throws {
-        let source = """
-        fun main(list: MutableList<Int>, set: MutableSet<Int>, map: MutableMap<String, Int>) {
-            list.add(1)
-            set.add(1)
-            map.put("a", 1)
-            map.remove("a")
-            map.clear()
-        }
-        """
-
-        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
-        try LoweringPhase().run(ctx)
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let functions = try abiFunctions([
-            "mutable_list_add", "mutable_set_add", "mutable_map_put", "mutable_map_remove", "mutable_map_clear",
-        ], in: RuntimeABISpec.collectionFunctions, privateBridge: true)
-        #expect(functions.allSatisfy { $0.isThrowing })
-        try expectRuntimeCalls(functions, in: body, interner: ctx.interner)
     }
 
     @Test

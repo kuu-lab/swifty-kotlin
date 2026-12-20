@@ -6,39 +6,6 @@ import Testing
 
 @Suite("Extension shadow filter Lean migration")
 struct ExtensionShadowFilterLeanMigrationTests {
-    private func row(
-        id: UInt64,
-        typeParamArity: UInt64,
-        isSuspend: Bool,
-        isBundled: Bool
-    ) -> LeanParser.ExtensionShadowCandidateRow {
-        LeanParser.ExtensionShadowCandidateRow(
-            id: id,
-            fqName: 11,
-            receiver: 12,
-            params: 13,
-            returnType: 14,
-            typeParamArity: typeParamArity,
-            isSuspend: isSuspend,
-            isBundled: isBundled,
-            signaturePresent: true
-        )
-    }
-
-    private func indices(
-        _ rows: [LeanParser.ExtensionShadowCandidateRow]
-    ) throws -> [Int] {
-        try #require(LeanParser.shadowFilteredExtensionSurvivorIndices(rows: rows))
-    }
-
-    @Test("Matching arity and suspend flag still suppress")
-    func exactMatchWithArityAndSuspendSuppresses() throws {
-        let rows = [
-            row(id: 6, typeParamArity: 15, isSuspend: true, isBundled: false),
-            row(id: 7, typeParamArity: 15, isSuspend: true, isBundled: true)
-        ]
-        #expect(try indices(rows) == [0])
-    }
 
     @Test("User extension shadows its bundled-source twin through Sema and the Lean filter")
     func userSourceShadowsBundledSourceTwin() throws {

@@ -1,17 +1,5 @@
 import CompilerCore
 
-func adoptGCRootClearancePlan(dead: [KIRExprID], plan: [Int32]?) -> [KIRExprID] {
-    guard let plan, plan.count <= dead.count else { return dead }
-    let candidateSet = Set(dead.map(\.rawValue))
-    var filtered: [KIRExprID] = []
-    filtered.reserveCapacity(plan.count)
-    for rawValue in plan {
-        guard candidateSet.contains(rawValue) else { return dead }
-        filtered.append(KIRExprID(rawValue: rawValue))
-    }
-    return filtered
-}
-
 extension NativeEmitter.FunctionEmissionContext {
     func emitGCGlobalStore(
         symbol: SymbolID,
@@ -36,11 +24,7 @@ extension NativeEmitter.FunctionEmissionContext {
         )
     }
 
-    func emitGCShadowPush() {
-        guard let callee = declareExternalFunction(
-            named: "kk_gc_shadow_push", argumentCount: 0, appendThrownChannel: false
-        ) else { return }
-        _ = bindings.buildCall(builder, functionType: callee.type, callee: callee.value, arguments: [], name: "gc_frame_push")
+    func emitGCShadowParameterRoots() {
         for (index, parameter) in function.params.enumerated() {
             guard gcRootSlotsByParameter[index] == nil,
                   isPotentialGCReference(parameter.type),
@@ -93,16 +77,6 @@ extension NativeEmitter.FunctionEmissionContext {
 
     func prepareGCSafepoints() throws {
         guard let voidType = bindings.voidType(context: context),
-              let enterFn = declareExternalFunction(
-                  named: "__kk_gc_mutator_enter",
-                  parameterTypes: [],
-                  returnType: voidType
-              ),
-              let leaveFn = declareExternalFunction(
-                  named: "__kk_gc_mutator_leave",
-                  parameterTypes: [],
-                  returnType: voidType
-              ),
               let safepointFn = declareExternalFunction(
                   named: "__kk_gc_safepoint",
                   parameterTypes: [],
@@ -111,31 +85,7 @@ extension NativeEmitter.FunctionEmissionContext {
         else {
             throw LLVMBackendError.nativeEmissionFailed("failed to declare GC safepoint hooks")
         }
-        gcMutatorEnterFunction = enterFn
-        gcMutatorLeaveFunction = leaveFn
         gcSafepointFunction = safepointFn
-    }
-
-    func emitGCMutatorEnter() {
-        guard let enterFn = gcMutatorEnterFunction else { return }
-        _ = bindings.buildCall(
-            builder,
-            functionType: enterFn.type,
-            callee: enterFn.value,
-            arguments: [],
-            name: ""
-        )
-    }
-
-    func emitGCMutatorLeave() {
-        guard let leaveFn = gcMutatorLeaveFunction else { return }
-        _ = bindings.buildCall(
-            builder,
-            functionType: leaveFn.type,
-            callee: leaveFn.value,
-            arguments: [],
-            name: ""
-        )
     }
 
     func emitGCSafepoint() {
@@ -147,16 +97,6 @@ extension NativeEmitter.FunctionEmissionContext {
             arguments: [],
             name: ""
         )
-    }
-
-    func emitGCShadowPop(result: LLVMCAPIBindings.LLVMValueRef? = nil, thrown: LLVMCAPIBindings.LLVMValueRef? = nil) {
-        guard let callee = declareExternalFunction(
-            named: "kk_gc_shadow_pop", argumentCount: 2, appendThrownChannel: false
-        ) else { return }
-        let returned = result.map { bindings.isAggregateStructValue($0) ? zeroValue! : $0 } ?? zeroValue!
-        let exception = thrown.map { bindings.isAggregateStructValue($0) ? zeroValue! : $0 } ?? zeroValue!
-        _ = bindings.buildCall(builder, functionType: callee.type, callee: callee.value, arguments: [returned, exception], name: "gc_frame_pop")
-        emitGCMutatorLeave()
     }
 
     func clearDeadGCRoots(_ deadExpressions: [KIRExprID]) {
@@ -322,19 +262,13 @@ extension NativeEmitter.FunctionEmissionContext {
                 slots[candidate] = clearanceSlots[bit]
                 if isLive(bit) { live.append(candidate) }
             }
-            guard let plan = LeanGCRootClearancePlanner.plan(
+            let plan = requireLeanResult(LeanGCRootClearancePlanner.plan(
                 candidates: candidates,
                 live: live,
                 slots: slots,
                 rootCount: clearanceRootCount
-            ), plan.count <= dead.count else { return dead }
-            let plannedExpressions = plan.compactMap { candidate -> Int32? in
-                let index = Int(candidate)
-                guard dead.indices.contains(index) else { return nil }
-                return dead[index].rawValue
-            }
-            guard plannedExpressions.count == plan.count else { return dead }
-            return adoptGCRootClearancePlan(dead: dead, plan: plannedExpressions)
+            ))
+            return plan.map { dead[Int($0)] }
         }
 
         var deadAfterInstruction = Array(repeating: [KIRExprID](), count: count)
@@ -437,7 +371,7 @@ extension NativeEmitter.FunctionEmissionContext {
         )
     }
 
-    private func useExpressions(for instruction: KIRInstruction) -> [KIRExprID] {
+    func useExpressions(for instruction: KIRInstruction) -> [KIRExprID] {
         switch instruction {
         case let .binary(_, lhs, rhs, _),
              let .jumpIfEqual(lhs, rhs, _),

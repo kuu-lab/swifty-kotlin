@@ -23,56 +23,6 @@ struct ArraySourceBackedCandidatesLeanMigrationTests {
         )
     }
 
-    private func candidate(
-        symbol: Int32,
-        receiver: Int32 = 10,
-        parameters: [Int32] = [20],
-        contexts: [Int32] = [],
-        hasTypeParameters: Bool = false,
-        hasVararg: Bool = false,
-        isSuspend: Bool = false,
-        labelMatches: Bool = true
-    ) -> LeanArraySourceBackedCandidatesPlanner.Candidate {
-        LeanArraySourceBackedCandidatesPlanner.Candidate(
-            symbol: SymbolID(rawValue: symbol),
-            hasTypeParameters: hasTypeParameters,
-            hasVararg: hasVararg,
-            isSuspend: isSuspend,
-            receiverType: TypeID(rawValue: receiver),
-            contextReceiverTypes: contexts.map { TypeID(rawValue: $0) },
-            parameterTypes: parameters.map { TypeID(rawValue: $0) },
-            labelMatches: labelMatches
-        )
-    }
-
-    private func select(
-        user: LeanArraySourceBackedCandidatesPlanner.Candidate,
-        source: LeanArraySourceBackedCandidatesPlanner.Candidate,
-        suppressMatchingCharArraySumOf: Bool = true
-    ) -> [Int32] {
-        LeanArraySourceBackedCandidatesPlanner.select(
-            userCandidates: [user],
-            sourceCandidates: [source],
-            suppressMatchingCharArraySumOf: suppressMatchingCharArraySumOf
-        ).map(\.rawValue)
-    }
-
-    @Test
-    func leanPolicyPreservesUserPriorityAndRequiresExactSignatureForSuppression() {
-        let user = candidate(symbol: 1)
-        let source = candidate(symbol: 2)
-        #expect(select(user: user, source: source) == [1])
-        #expect(select(user: user, source: source, suppressMatchingCharArraySumOf: false) == [1, 2])
-        #expect(select(user: user, source: candidate(symbol: 1), suppressMatchingCharArraySumOf: false) == [1])
-        #expect(select(user: candidate(symbol: 1, labelMatches: false), source: source) == [1, 2])
-        #expect(select(user: candidate(symbol: 1, hasVararg: true), source: source) == [1, 2])
-        #expect(select(user: candidate(symbol: 1, isSuspend: true), source: source) == [1, 2])
-        #expect(select(user: candidate(symbol: 1, receiver: 11), source: source) == [1, 2])
-        #expect(select(user: candidate(symbol: 1, contexts: [30]), source: source) == [1, 2])
-        #expect(select(user: candidate(symbol: 1, parameters: [21]), source: source) == [1, 2])
-        #expect(select(user: candidate(symbol: 1, hasTypeParameters: true), source: source) == [1, 2])
-    }
-
     private func assertResolvedCandidate(
         _ source: String,
         expectedFQName: [String]

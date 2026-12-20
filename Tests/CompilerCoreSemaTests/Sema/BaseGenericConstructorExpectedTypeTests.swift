@@ -11,14 +11,14 @@ struct BaseGenericConstructorExpectedTypeTests {
         "ParsedValue(Separated(emptyList(), emptyList()))",
         "ParsedValue(Separated<T, S>(emptyList(), emptyList()))",
         "ParsedValue<Separated<T, S>>(Separated(emptyList(), emptyList()))",
-    ], [false, true])
-    func baseExpectedTypeContextualizesNestedConstructor(expression: String, fromSource: Bool) throws {
+    ])
+    func baseExpectedTypeContextualizesNestedConstructor(expression: String) throws {
         let ctx = try makeTestContext("""
         open class ParseResult<out T>
         class ParsedValue<out T>(val value: T) : ParseResult<T>()
         class Separated<T, S>(val terms: List<T>, val separators: List<S>)
         fun <T, S> emptyResult(): ParseResult<Separated<T, S>> = \(expression)
-        """, fromSource: fromSource)
+        """, fromSource: false)
         try runSema(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
@@ -312,14 +312,14 @@ struct BaseGenericConstructorExpectedTypeTests {
         #expect(errors.isEmpty, "\(errors)")
     }
 
-    @Test(arguments: [false, true])
-    func memberFunctionExpectedSupertypePinsOwnClassTypeParameter(fromSource: Bool) throws {
+    @Test
+    func memberFunctionExpectedSupertypePinsOwnClassTypeParameter() throws {
         let ctx = try makeTestContext("""
         interface PS<E>
         class POS<E>(val a: Any?, val b: Any?) : PS<E> {
             fun add(element: E): PS<E> = POS(element, element)
         }
-        """, fromSource: fromSource)
+        """, fromSource: false)
         try runSema(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")

@@ -861,11 +861,7 @@ enum LeanSequenceFlatMapPlanner {
         case expandedCalleeEnvironment = 1
     }
 
-    enum Action: UInt8 {
-        case preserve = 0
-        case unpackPackedFunctionValue = 1
-        case useExpandedCalleeEnvironment = 2
-    }
+    typealias Action = LeanBindings.SequenceFlatMapPlan.Action
 
     struct Plan: Equatable {
         let action: Action
@@ -882,16 +878,13 @@ enum LeanSequenceFlatMapPlanner {
         guard let encoded = LeanParser.sequenceFlatMapPlan(
             operation: operation.rawValue,
             callbackForm: callbackForm.rawValue,
-            receiverIsSequence: receiverIsSequence ? 1 : 0,
-            receiverIsArray: receiverIsArray ? 1 : 0,
-            isSequenceStdlibFunction: isSequenceStdlibFunction ? 1 : 0
-        ),
-              let action = Action(rawValue: encoded.action),
-              encoded.resultIsSequence <= 1
-        else {
+            receiverIsSequence: receiverIsSequence,
+            receiverIsArray: receiverIsArray,
+            isSequenceStdlibFunction: isSequenceStdlibFunction
+        ) else {
             return nil
         }
-        return Plan(action: action, resultIsSequence: encoded.resultIsSequence == 1)
+        return Plan(action: encoded.action, resultIsSequence: encoded.resultIsSequence)
     }
 
     static func authoritativePlan(
@@ -912,17 +905,8 @@ enum LeanSequenceFlatMapPlanner {
 }
 
 enum LeanToCollectionRewritePlanner {
-    enum Runtime: UInt8 {
-        case none
-        case collection
-        case sequence
-    }
-
-    enum ResultKind: UInt8 {
-        case untracked
-        case list
-        case set
-    }
+    typealias Runtime = LeanBindings.ToCollectionRewrite.Runtime
+    typealias ResultKind = LeanBindings.ToCollectionRewrite.ResultKind
 
     struct Input {
         let receiverIsList: Bool
@@ -940,27 +924,18 @@ enum LeanToCollectionRewritePlanner {
     }
 
     static func plan(_ input: Input) -> Plan {
-        let encoded = requireLeanResult(LeanParser.toCollectionRewritePlan(ToCollectionRewritePlanInput(
-            receiverList: input.receiverIsList ? 1 : 0,
-            receiverSet: input.receiverIsSet ? 1 : 0,
-            receiverArray: input.receiverIsArray ? 1 : 0,
-            receiverSequence: input.receiverIsSequence ? 1 : 0,
-            destinationList: input.destinationIsList ? 1 : 0,
-            destinationSet: input.destinationIsSet ? 1 : 0
+        let result = requireLeanResult(LeanParser.toCollectionRewritePlan(ToCollectionRewritePlanInput(
+            receiverList: input.receiverIsList,
+            receiverSet: input.receiverIsSet,
+            receiverArray: input.receiverIsArray,
+            receiverSequence: input.receiverIsSequence,
+            destinationList: input.destinationIsList,
+            destinationSet: input.destinationIsSet
         )))
-        guard encoded & 0xe0 == 0 else {
-            preconditionFailure("LeanToCollectionRewritePlanner returned a plan with unknown bits")
-        }
-        let bits = encoded
-        guard let runtime = Runtime(rawValue: bits & 0x03),
-              let resultKind = ResultKind(rawValue: (bits >> 3) & 0x03)
-        else {
-            preconditionFailure("LeanToCollectionRewritePlanner returned an invalid plan")
-        }
         return Plan(
-            runtime: runtime,
-            aliasesDestination: bits & 0x04 != 0,
-            resultKind: resultKind
+            runtime: result.runtime,
+            aliasesDestination: result.aliasesDestination,
+            resultKind: result.resultKind
         )
     }
 }

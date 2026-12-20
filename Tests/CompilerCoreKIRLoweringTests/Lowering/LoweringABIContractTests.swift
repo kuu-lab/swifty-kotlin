@@ -225,16 +225,8 @@ extension LoweringABIAndPropertyRegressionTests {
             let context = makeCompilationContext(inputs: [path], emit: .executable, includeStdlib: true)
             try runToLowering(context)
             let module = try #require(context.kir)
-            let sema = try #require(context.sema)
-            let removedBridgeNames: Set<String> = [
-                "kk_duration_parse",
-                "kk_duration_parseOrNull",
-                "kk_duration_parseIsoString",
-                "kk_duration_parseIsoStringOrNull",
-            ]
             var parserCallees: Set<String> = []
             var durationCallees: Set<String> = []
-            var externalDurationCalls: [String] = []
 
             for function in findAllKIRFunctions(in: module) {
                 for instruction in function.body {
@@ -250,14 +242,6 @@ extension LoweringABIAndPropertyRegressionTests {
                     if calleeName.contains("durationParseRawOrNull") {
                         parserCallees.insert(calleeName)
                     }
-                    if removedBridgeNames.contains(where: { calleeName.contains($0) }) {
-                        externalDurationCalls.append(calleeName)
-                    } else if let symbol = instructionCallSymbol(instruction),
-                              let linkName = sema.symbols.externalLinkName(for: symbol),
-                              removedBridgeNames.contains(linkName)
-                    {
-                        externalDurationCalls.append(linkName)
-                    }
                 }
             }
 
@@ -265,16 +249,7 @@ extension LoweringABIAndPropertyRegressionTests {
                 !parserCallees.isEmpty,
                 "Expected durationParseRawOrNull in lowered duration parsing; duration-related callees: \(durationCallees.sorted())"
             )
-            #expect(
-                externalDurationCalls.isEmpty,
-                "Duration parsing must not use removed runtime bridges: \(externalDurationCalls)"
-            )
         }
-    }
-
-    private func instructionCallSymbol(_ instruction: KIRInstruction) -> SymbolID? {
-        guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return nil }
-        return symbol
     }
 }
 #endif

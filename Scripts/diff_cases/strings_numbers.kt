@@ -1,5 +1,78 @@
 // DIFF_JVM
 
+import java.util.Calendar
+import java.util.GregorianCalendar
+import java.util.Locale
+import java.util.TimeZone
+
+private fun case_boxed_long_to_u_long_preserves_unsigned_equality() {
+    val zero: Any = 0L
+    val two: Any = 2L
+    val negative: Any = -1L
+    val minimum: Any = Long.MIN_VALUE
+    println((zero as Long).toULong() == 0uL)
+    println((two as Long).toULong() == 2uL)
+    println((negative as Long).toULong() == ULong.MAX_VALUE)
+    println((minimum as Long).toULong() == 9223372036854775808uL)
+    val nullable: Long? = 2L
+    println(nullable?.toULong() == 2uL)
+}
+
+private fun case_number_typed_primitive_dispatches_all_conversions() {
+    val n: Number = 42
+    println(n.toDouble())
+    println(n.toFloat())
+    println(n.toLong())
+    println(n.toInt())
+    println(n.toShort())
+    println(n.toByte())
+
+    val d: Number = 3.75
+    println(d.toDouble())
+    println(d.toFloat())
+    println(d.toLong())
+    println(d.toInt())
+    println(d.toShort())
+    println(d.toByte())
+}
+
+private fun case_is_check_distinguishes_int_and_long_through_any() {
+    val i: Any = 42
+    println(i is Int)
+    println(i is Long)
+
+    val l: Any = 42L
+    println(l is Long)
+    println(l is Int)
+}
+
+private fun case_when_is_branch_distinguishes_int_and_long_through_any() {
+    val i: Any = 42
+    when (i) {
+        is Long -> println("long")
+        is Int -> println("int")
+        else -> println("other")
+    }
+}
+
+private fun case_safe_cast_returns_null_for_mismatched_numeric_type() {
+    val i: Any = 42
+    val asLong: Long? = i as? Long
+    println(asLong)
+    val asInt: Int? = i as? Int
+    println(asInt)
+}
+
+private fun case_cast_throws_class_cast_exception_for_mismatched_numeric_type() {
+    val i: Any = 42
+    try {
+        val l = i as Long
+        println("no exception: " + l)
+    } catch (e: ClassCastException) {
+        println("caught")
+    }
+}
+
 fun caseUtf8StringRoundTrip(): String {
     val text = "A€"
     val bytes = text.encodeToByteArray()
@@ -1494,7 +1567,166 @@ private fun case_string_zip() {
     println(cs.zip("HI") { a, b -> "$a$b" })
 }
 
+private fun printIntShifts(value: Int, amount: Int) {
+    println(value shl amount)
+    println(value shr amount)
+    println(value ushr amount)
+}
+
+private fun printLongShifts(value: Long, amount: Int) {
+    println(value shl amount)
+    println(value shr amount)
+    println(value ushr amount)
+}
+
+private fun case_shift_amount_masking() {
+    var one = 1
+    println(one shl 32)
+    println(one shl 33)
+    println(one shl 31)
+    println(one shl 30)
+    var neg = Int.MIN_VALUE
+    println(neg shr 1)
+    println(neg ushr 1)
+    println(neg shr 32)
+    println(neg ushr 32)
+    println(one shl -1)
+    println(1 shl 32)
+    println(-1 ushr 1)
+    var lone = 1L
+    println(lone shl 64)
+    println(lone shl 65)
+    var lneg = Long.MIN_VALUE
+    println(lneg shr 64)
+    printIntShifts(neg, -1)
+    printIntShifts(neg, 32)
+    printIntShifts(neg, 33)
+    printIntShifts(1, -1)
+    printLongShifts(lneg, -1)
+    printLongShifts(lneg, 64)
+    printLongShifts(lneg, 65)
+    printLongShifts(1L, -1)
+}
+
+private fun case_java_util_locale_calendar_timezone() {
+    println(Locale.US)
+    println(Locale.JAPAN)
+    println(Locale.ENGLISH)
+
+    val japanese = Locale.forLanguageTag("ja-JP")
+    println(japanese)
+    println(japanese.toLanguageTag())
+    println(Locale.US.getLanguage())
+    println(Locale.US.getCountry())
+    println(Locale.US.getDisplayName(Locale.ENGLISH))
+    println(String.format(Locale.US, "%,.2f", 1234.5))
+    println(Locale.getDefault().getLanguage().isNotEmpty())
+
+    val utc = TimeZone.getTimeZone("UTC")
+    println(utc.getID())
+    println(utc.getRawOffset())
+
+    val calendar = Calendar.getInstance(utc)
+    calendar.setTimeInMillis(0L)
+    println(calendar.get(Calendar.YEAR))
+    println(calendar.get(Calendar.MONTH))
+    println(calendar.get(Calendar.DAY_OF_MONTH))
+    println(calendar.get(Calendar.DAY_OF_WEEK))
+    println(calendar.getTimeZone().getID())
+    calendar.add(Calendar.DAY_OF_MONTH, 1)
+    println(calendar.getTimeInMillis())
+}
+
+private fun case_java_util_calendar_timezone_property() {
+    // KUU-4075: bundled java.util Calendar/GregorianCalendar/TimeZone —
+    // isLeapYear, field constants, and the `timeZone` property view of
+    // getTimeZone/setTimeZone used by Rosetta date tasks.
+    println(GregorianCalendar().isLeapYear(2000))
+    println(GregorianCalendar().isLeapYear(1900))
+    println(GregorianCalendar().isLeapYear(2100))
+    println(Calendar.FRIDAY)
+    println(Calendar.SUNDAY)
+    println(Calendar.SATURDAY)
+    println(Calendar.JANUARY)
+    println(Calendar.DECEMBER)
+    println(Calendar.DAY_OF_WEEK)
+    println(Calendar.MILLISECOND)
+
+    val mst = TimeZone.getTimeZone("MST")
+    println(mst.id)
+    println(mst.rawOffset)
+    println(mst.getOffset(0L))
+
+    val cal = GregorianCalendar()
+    cal.timeZone = mst
+    println(cal.timeZone.id)
+    println(cal.getTimeZone().id)
+    cal.setTimeZone(TimeZone.getTimeZone("UTC"))
+    println(cal.timeZone.id)
+
+    val utcCal = GregorianCalendar(TimeZone.getTimeZone("UTC"))
+    utcCal.setTimeInMillis(0L)
+    println(utcCal.get(Calendar.YEAR))
+    println(utcCal.get(Calendar.MONTH))
+    println(utcCal.get(Calendar.DAY_OF_MONTH))
+    println(utcCal.get(Calendar.DAY_OF_WEEK))
+    println(utcCal.timeZone.id)
+}
+
+// Preserves source regression unsigned_toString_radix.kt.
+fun case_codegen_unsigned_tostring_radix() {
+    println(0u.toString(2))
+    println(0uL.toString(36))
+    println(255uL.toString(16))
+    println(255u.toString(16))
+    println(UInt.MAX_VALUE.toString(16))
+    println(9223372036854775808uL.toString(16))
+    println(ULong.MAX_VALUE.toString(2))
+    println(255.toUByte().toString(2))
+    println(255.toUShort().toString(8))
+    println(65535.toUShort().toString(36))
+
+    try {
+        println(1u.toString(1))
+    } catch (e: IllegalArgumentException) {
+        println("invalid")
+    }
+    try {
+        println(1uL.toString(37))
+    } catch (e: IllegalArgumentException) {
+        println("invalid")
+    }
+    try {
+        println(1.toUByte().toString(0))
+    } catch (e: IllegalArgumentException) {
+        println("invalid")
+    }
+    try {
+        println(1.toUShort().toString(1))
+    } catch (e: IllegalArgumentException) {
+        println("invalid")
+    }
+}
+
+private fun <T : Double> squareGenericDouble(value: T) = value * value
+
+private fun <T : Double> scaleGenericDouble(value: T): Double = value * 1.0
+
+private fun caseGenericDoubleUpperBoundArithmetic() {
+    println("[generic_double_upper_bound_arithmetic]")
+    println(squareGenericDouble(2.0))
+    println(scaleGenericDouble(2.0))
+}
+
 fun main() {
+    caseGenericDoubleUpperBoundArithmetic()
+    println("[java_util_locale_calendar_timezone]")
+    case_java_util_locale_calendar_timezone()
+    println("[java_util_calendar_timezone_property]")
+    case_java_util_calendar_timezone_property()
+
+    println("[unsigned_toString_radix]")
+    case_codegen_unsigned_tostring_radix()
     println("[utf8_string_round_trip] ${caseUtf8StringRoundTrip()}")
     println("[integer_overflow_format] ${caseIntegerOverflowAndFormatting()}")
     println("[unsigned_narrowing_regression] ${caseUnsignedNarrowingRegression()}")
@@ -1627,4 +1859,18 @@ fun main() {
     case_string_utf16_normalization()
     println("[string_zip]")
     case_string_zip()
+    println("[shift_amount_masking]")
+    case_shift_amount_masking()
+    println("[boxed_long_to_u_long_preserves_unsigned_equality]")
+    case_boxed_long_to_u_long_preserves_unsigned_equality()
+    println("[number_typed_primitive_dispatches_all_conversions]")
+    case_number_typed_primitive_dispatches_all_conversions()
+    println("[is_check_distinguishes_int_and_long_through_any]")
+    case_is_check_distinguishes_int_and_long_through_any()
+    println("[when_is_branch_distinguishes_int_and_long_through_any]")
+    case_when_is_branch_distinguishes_int_and_long_through_any()
+    println("[safe_cast_returns_null_for_mismatched_numeric_type]")
+    case_safe_cast_returns_null_for_mismatched_numeric_type()
+    println("[cast_throws_class_cast_exception_for_mismatched_numeric_type]")
+    case_cast_throws_class_cast_exception_for_mismatched_numeric_type()
 }

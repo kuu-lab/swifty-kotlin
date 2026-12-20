@@ -5,58 +5,6 @@ import Testing
 
 @Suite("Property reference getter route planner")
 struct PropertyReferenceGetterRoutePlannerTests {
-    private typealias Route = LeanPropertyReferenceGetterRoutePlanner.Route
-
-    private func legacyRoute(
-        cachedVirtualThunk: Bool,
-        virtualGetterAvailable: Bool,
-        sourceGetterAvailable: Bool,
-        externalGetterAvailable: Bool
-    ) -> Route {
-        if cachedVirtualThunk || virtualGetterAvailable { return .virtualThunk }
-        if sourceGetterAvailable { return .sourceGetter }
-        if externalGetterAvailable { return .externalGetter }
-        return .missing
-    }
-
-    @Test("Lean route matches the previous priority for every availability combination")
-    func matchesLegacyPriority() {
-        for flags in UInt8(0)..<16 {
-            let cachedVirtualThunk = flags & 1 != 0
-            let virtualGetterAvailable = flags & 2 != 0
-            let sourceGetterAvailable = flags & 4 != 0
-            let externalGetterAvailable = flags & 8 != 0
-            let actual = LeanPropertyReferenceGetterRoutePlanner.authoritativeRoute(
-                cachedVirtualThunk: cachedVirtualThunk,
-                virtualGetterAvailable: virtualGetterAvailable,
-                sourceGetterAvailable: sourceGetterAvailable,
-                externalGetterAvailable: externalGetterAvailable
-            )
-            let expected = legacyRoute(
-                cachedVirtualThunk: cachedVirtualThunk,
-                virtualGetterAvailable: virtualGetterAvailable,
-                sourceGetterAvailable: sourceGetterAvailable,
-                externalGetterAvailable: externalGetterAvailable
-            )
-            #expect(actual == expected, "flags \(flags)")
-        }
-    }
-
-    @Test("The virtual route precedes source and external getters")
-    func virtualRouteHasPriority() {
-        #expect(LeanPropertyReferenceGetterRoutePlanner.authoritativeRoute(
-            cachedVirtualThunk: true,
-            virtualGetterAvailable: false,
-            sourceGetterAvailable: true,
-            externalGetterAvailable: true
-        ) == .virtualThunk)
-        #expect(LeanPropertyReferenceGetterRoutePlanner.authoritativeRoute(
-            cachedVirtualThunk: false,
-            virtualGetterAvailable: true,
-            sourceGetterAvailable: true,
-            externalGetterAvailable: true
-        ) == .virtualThunk)
-    }
     @Test("Source property overrides use virtual getter dispatch")
     func sourceOverrideUsesVirtualThunk() throws {
         let ctx = makeContextFromSource("""

@@ -626,7 +626,7 @@ public final class IncrementalCompilationCache {
     private static let maxArtifactGenerations = 8
     private static let minArtifactGenerationAge: TimeInterval = 60
 
-    private func pruneArtifactGenerations(rootFD: Int32, keeping buildHash: String?) {
+    private func pruneArtifactGenerations(rootFD: Int32, keeping buildHash: String) {
         guard let artifactsFD = CacheSecurity.openSubdirectory(
             in: rootFD, name: "artifacts", allowCreate: false
         ) else {
@@ -655,17 +655,15 @@ public final class IncrementalCompilationCache {
             }
             generations.append((name: entry, mtime: mtime))
         }
-        generations.sort { $0.mtime < $1.mtime }
-        var remaining = generations.count
-        for generation in generations {
-            guard remaining > Self.maxArtifactGenerations,
-                  generation.name != buildHash,
-                  now.timeIntervalSince(generation.mtime) > Self.minArtifactGenerationAge
-            else {
-                continue
-            }
-            CacheSecurity.removeEntryIfPresent(in: artifactsFD, name: generation.name)
-            remaining -= 1
+        let deletionIndices = requireLeanResult(LeanParser.artifactGenerationDeletionIndices(
+            modificationTimes: generations.map(\.mtime),
+            currentIndex: generations.firstIndex { $0.name == buildHash },
+            maxGenerations: Self.maxArtifactGenerations,
+            minimumAge: Self.minArtifactGenerationAge,
+            now: now
+        ))
+        for index in deletionIndices {
+            CacheSecurity.removeEntryIfPresent(in: artifactsFD, name: generations[index].name)
         }
     }
 

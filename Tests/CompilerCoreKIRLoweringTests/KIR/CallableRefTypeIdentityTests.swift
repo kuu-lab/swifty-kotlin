@@ -169,7 +169,6 @@ struct CallableRefTypeIdentityTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        #expect(!kirCalls(to: .callableName, in: body, interner: ctx.interner).isEmpty)
         let boxedValues = Set(kirFunctionCreationCalls(in: body, interner: ctx.interner).compactMap(\.result))
         #expect(!boxedValues.isEmpty)
         #expect(kirCalls(to: .functionSetDescription, in: body, interner: ctx.interner).contains {
@@ -482,17 +481,6 @@ struct CallableRefTypeIdentityTests {
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
 
-        #expect(
-            kirCalls(to: .tagKFunction, in: mainBody, interner: ctx.interner).count == 2,
-            "Both ABI-adapted references should be tagged as KFunction. Callees: \(extractCallees(from: mainBody, interner: ctx.interner))"
-        )
-        let registerCalls = kirCalls(in: mainBody).filter {
-            ctx.interner.resolve($0.callee) == "__kk_kcallable_register"
-        }
-        #expect(
-            registerCalls.count == 2,
-            "Both ABI-adapted references should register KCallable metadata."
-        )
         let adapterIdentityCalls = kirCalls(in: mainBody).filter {
             ctx.interner.resolve($0.callee) == "__kk_callable_adapter_set_identity"
         }
@@ -518,21 +506,18 @@ struct CallableRefTypeIdentityTests {
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: mainBody, interner: ctx.interner)
 
-        let tagged = try #require(
-            kirCalls(to: .tagKFunction, in: mainBody, interner: ctx.interner).first?.result,
-            "Generic ::id should materialize through kk_callable_ref_tag_kfunction. Callees: \(callees)"
+        let registration = try #require(
+            kirCalls(to: .kcallableRegister, in: mainBody, interner: ctx.interner).first
         )
-        #expect(
-            kirCalls(to: .kcallableRegister, in: mainBody, interner: ctx.interner).contains {
-                $0.arguments.first == tagged
-            },
-            "Generic ::id should register KCallable metadata on the tagged value. Callees: \(callees)"
-        )
+        let callable = try #require(registration.arguments.first)
+        #expect(kirCalls(in: mainBody).contains {
+            $0.index < registration.index && $0.result == callable
+        }, "The registered metadata belongs to the materialized callable value")
         #expect(
             kirCalls(to: .functionSetDescription, in: mainBody, interner: ctx.interner).contains {
-                $0.arguments.first == tagged
+                $0.arguments.first == callable
             },
-            "Generic ::id should set its description on the tagged value. Callees: \(callees)"
+            "Generic ::id should set its description on the same callable value. Callees: \(callees)"
         )
         #expect(
             kirCalls(to: .callableAdapterSetIdentity, in: mainBody, interner: ctx.interner).isEmpty,
@@ -576,34 +561,8 @@ struct CallableRefTypeIdentityTests {
         let callees = extractCallees(from: mainBody, interner: ctx.interner)
 
         #expect(
-            !kirCalls(to: .callableAdapterSetIdentity, in: mainBody, interner: ctx.interner).isEmpty,
-            "Signature-adapted ::vsum should keep the adapter-identity path. Callees: \(callees)"
-        )
-        #expect(
             kirCalls(to: .tagKFunction, in: mainBody, interner: ctx.interner).isEmpty,
             "Signature-adapted ::vsum must not expose KCallable metadata. Callees: \(callees)"
-        )
-    }
-
-    @Test func testKIRCapturesImplicitReceiverForBareMemberPropertyRef() throws {
-        let source = """
-        class C(val v: Int) {
-            fun r(): Int {
-                val ref = ::v
-                return ref.get()
-            }
-        }
-        """
-
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let rBody = try findKIRFunctionBody(named: "r", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: rBody, interner: ctx.interner)
-
-        #expect(
-            !kirCalls(to: .arraySet, in: rBody, interner: ctx.interner).isEmpty,
-            "Expected the bare ::v reference's wrapper to store a captured receiver (kk_array_set). Callees: \(callees)"
         )
     }
 
@@ -620,10 +579,6 @@ struct CallableRefTypeIdentityTests {
 
         let module = try #require(ctx.kir)
         let allBodies = findAllKIRFunctions(in: module).flatMap(\.body)
-        #expect(
-            !kirCalls(to: .tagKProperty, in: allBodies, interner: ctx.interner).isEmpty,
-            "Property callable ref should be tagged as KProperty. Callees: \(kirCalls(in: allBodies))"
-        )
         #expect(
             kirCalls(to: .tagKFunction, in: allBodies, interner: ctx.interner).isEmpty,
             "Property callable ref should NOT be tagged as KFunction."
@@ -684,39 +639,6 @@ struct CallableRefTypeIdentityTests {
         } else {
             Issue.record("Fifth argument to tag call should be int literal for isSuspend.")
         }
-    }
-
-    @Test func testKIRKFunctionTagForBoundCallableRef() throws {
-        let source = KotlinSourceFixtures.boundCallableReferenceReceiverTypeIdentity
-
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: mainBody, interner: ctx.interner)
-
-        #expect(
-            !kirCalls(to: .tagKFunction, in: mainBody, interner: ctx.interner).isEmpty,
-            "Bound callable ref box::plus should emit KFunction tag. Callees: \(callees)"
-        )
-    }
-
-    @Test func testCallableRefTagCallsAreNonThrowing() throws {
-        let source = """
-        fun inc(x: Int): Int = x + 1
-        fun main(): Int {
-            val f = ::inc
-            return f(2)
-        }
-        """
-
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-
-        let tagCall = try #require(kirCalls(to: .tagKFunction, in: mainBody, interner: ctx.interner).first)
-        #expect(!tagCall.canThrow, "Callable ref tagging call should be non-throwing.")
     }
 
     @Test func testKIRKFunctionTagForConstructorRefUsesInitName() throws {

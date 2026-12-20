@@ -3,115 +3,12 @@
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFTransformCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeStr {
-        case "contains":
-            didReturnNil = true
-            return nil
-
-        case "containsAll":
-            guard receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver else {
-                didReturnNil = true
-                return nil
-            }
-            guard args.count == 1 else {
-                sema.bindings.bindExprType(id, type: sema.types.booleanType)
-                return sema.types.booleanType
-            }
-            let containsAllExpectedType: TypeID = {
-                if let collectionSymbol = lookupStdlibSymbol(
-                    "Collection", symbols: sema.symbols, interner: interner
-                ) {
-                    return sema.types.make(.classType(ClassType(
-                        classSymbol: collectionSymbol,
-                        args: [.invariant(collectionElementType)],
-                        nullability: .nonNull
-                    )))
-                }
-                return sema.types.anyType
-            }()
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: containsAllExpectedType)
-            guard checker.collectionFallbackBulkCallArgumentIsAdmissible(
-                memberName: calleeName,
-                args: args,
-                receiverElementType: collectionElementType,
-                isMapReceiver: isMapReceiver,
-                ctx: ctx,
-                locals: &locals
-            ) else {
-                didReturnNil = true
-                return nil
-            }
-            resultType = sema.types.booleanType
-            _ = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-
-        case "findLast", "firstOrNull", "lastOrNull":
-            if calleeStr == "lastOrNull",
-               isCollectionReceiver,
-               !isSequenceReceiver,
-               !receiverClassifier.isConcreteListLikeType(receiverType),
-               !isListFactoryReceiver
-            {
-                if args.isEmpty {
-                    resultType = sema.types.makeNullable(collectionElementType)
-                    _ = bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-                } else if args.count == 1 {
-                    let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                        params: [collectionElementType],
-                        returnType: sema.types.booleanType
-                    )))
-                    if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-                    }
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-                    resultType = sema.types.makeNullable(collectionElementType)
-                    if bindBundledIterableSourceFunction(typeArguments: [collectionElementType]) {
-                        if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                            sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                        }
-                    }
-                } else {
-                    sema.bindings.bindExprType(id, type: sema.types.makeNullable(collectionElementType))
-                    return sema.types.makeNullable(collectionElementType)
-                }
-            } else {
-                guard receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver else {
-                    didReturnNil = true
-                    return nil
-                }
-                if args.isEmpty {
-                    resultType = sema.types.makeNullable(collectionElementType)
-                    _ = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                } else if args.count == 1 {
-                    let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                        params: [collectionElementType],
-                        returnType: sema.types.booleanType
-                    )))
-                    if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-                    }
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-                    resultType = sema.types.makeNullable(collectionElementType)
-                    if bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
-                        if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                            sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                        }
-                    }
-                } else {
-                    sema.bindings.bindExprType(id, type: sema.types.makeNullable(collectionElementType))
-                    return sema.types.makeNullable(collectionElementType)
-                }
-            }
-
-        case "map", "filter", "filterNot", "filterKeys", "filterValues", "mapNotNull", "firstNotNullOf", "firstNotNullOfOrNull", "forEach", "flatMap", "flatMapIndexed", "any", "none", "all",
-             "count", "first", "last", "single", "singleOrNull", "find", "associateBy", "associateWith", "associate",
-             "mapValues", "mapKeys", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "onEach", "distinct", "withIndex", "filterNotNull", "requireNoNulls", "asSequence", "sum", "average", "reversed", "asReversed":
+        case "map", "filterNot", "filterKeys", "filterValues", "mapNotNull", "firstNotNullOf", "firstNotNullOfOrNull", "forEach", "flatMap", "flatMapIndexed",
+             "count", "find", "associateBy", "associateWith", "associate",
+             "mapValues", "mapKeys", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "onEach", "distinct", "withIndex", "requireNoNulls", "asSequence", "sum", "average", "reversed", "asReversed":
             if args.isEmpty {
                 switch calleeStr {
-                case "any", "none": resultType = sema.types.booleanType
                 case "count": resultType = sema.types.intType
-                case "first", "last", "single":
-                    resultType = collectionElementType
-                case "singleOrNull":
-                    resultType = sema.types.makeNullable(collectionElementType)
                 case "find": resultType = sema.types.makeNullable(collectionElementType)
                 case "withIndex":
                     let indexedValueSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsIndexedValueFQName)
@@ -151,7 +48,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     } else {
                         resultType = sema.types.anyType
                     }
-                case "filterNotNull", "requireNoNulls":
+                case "requireNoNulls":
                     let nonNullElementType = sema.types.makeNonNullable(collectionElementType)
                     if isSequenceReceiver {
                         resultType = makeSyntheticSequenceType(
@@ -215,45 +112,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     }
                 case "asReversed":
                     resultType = receiverType
-                case "flatten":
-                    let innerElementType = extractIterableOrSequenceElementType(
-                        collectionElementType,
-                        sema: sema,
-                        interner: interner
-                    )
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: innerElementType
-                        )
-                    } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: listSymbol,
-                            args: [.invariant(innerElementType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
                 default: resultType = sema.types.anyType
-                }
-                if ["any", "none", "first", "last", "single", "singleOrNull"].contains(calleeStr) {
-                    let didBindListSource = bindBundledListSourceFunction(
-                        typeArguments: [collectionElementType]
-                    )
-                    if !didBindListSource,
-                       ["first", "last"].contains(calleeStr),
-                       !(calleeStr == "first" && isSetReceiver)
-                    {
-                        _ = bindBundledIterableSourceFunction(
-                            typeArguments: [collectionElementType]
-                        )
-                    }
-                }
-                if isMapReceiver, calleeStr == "none" {
-                    _ = bindBundledMapSourceFunction(locals: &locals)
                 }
                 if calleeStr == "sum", !isSequenceReceiver, !isRangeReceiver {
                     if receiverClassifier.isConcreteListLikeType(receiverType) {
@@ -345,7 +204,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             } else {
                 let lambdaReturnType: TypeID = switch calleeStr {
-                case "filter", "filterNot", "filterKeys", "filterValues", "any", "none", "all", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "find", "first", "last", "single", "singleOrNull": sema.types.booleanType
+                case "filter", "filterNot", "filterKeys", "filterValues", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "find": sema.types.booleanType
                 case "forEach", "onEach": sema.types.unitType
                 case "count": sema.types.booleanType
                 case "map", "mapKeys", "mapValues", "associateBy", "associateWith",
@@ -593,10 +452,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                             sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                         }
                     }
-                case "any", "none", "all": resultType = sema.types.booleanType
                 case "count": resultType = sema.types.intType
-                case "first", "last", "single": resultType = collectionElementType
-                case "singleOrNull": resultType = sema.types.makeNullable(collectionElementType)
                 case "find": resultType = sema.types.makeNullable(collectionElementType)
                 case "associateBy":
                     if let mapSymbol = lookupStdlibSymbol("Map", symbols: sema.symbols, interner: interner) {
@@ -785,12 +641,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 default: resultType = sema.types.anyType
                 }
 
-                if ["any", "none", "all", "count", "find", "first", "last", "single", "singleOrNull"].contains(calleeStr) {
+                if ["count", "find"].contains(calleeStr) {
                     let didBindListSource = bindBundledListSourceFunction(
                         typeArguments: [collectionElementType]
                     )
                     let didBindIterableSource = !didBindListSource
-                        && ["first", "last", "find"].contains(calleeStr)
+                        && calleeStr == "find"
                         && bindBundledIterableSourceFunction(
                             typeArguments: [collectionElementType]
                         )

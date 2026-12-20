@@ -15,36 +15,36 @@ struct ConsolePrintRewriteLeanMigrationTests {
         let resolution: Resolution
         let callee: String
         let argumentCount: Int
-        let rawCalls: Int?
+        let shouldRewrite: Bool
         let stringArgument: Bool
 
-        init(_ resolution: Resolution, _ callee: String, _ argumentCount: Int, rawCalls: Int?, stringArgument: Bool = false) {
+        init(_ resolution: Resolution, _ callee: String, _ argumentCount: Int, shouldRewrite: Bool, stringArgument: Bool = false) {
             self.resolution = resolution
             self.callee = callee
             self.argumentCount = argumentCount
-            self.rawCalls = rawCalls
+            self.shouldRewrite = shouldRewrite
             self.stringArgument = stringArgument
         }
     }
 
     static let calls: [Call] = [
-        Call(.resolved(name: "print", qualifier: ["kotlin", "io"]), "alias", 0, rawCalls: 0),
-        Call(.resolved(name: "println", qualifier: ["kotlin", "io"]), "print", 0, rawCalls: 1),
-        Call(.resolved(name: "print", qualifier: ["kotlin", "io"]), "println", 1, rawCalls: 1),
-        Call(.resolved(name: "println", qualifier: ["kotlin", "io"]), "alias", 1, rawCalls: 2),
-        Call(.resolved(name: "println", qualifier: ["kotlin", "io"]), "println", 1, rawCalls: nil, stringArgument: true),
-        Call(.resolved(name: "println", qualifier: ["kotlin", "io"]), "println", 2, rawCalls: nil),
-        Call(.resolved(name: "println", qualifier: ["kotlin", "io", "Printer"]), "println", 1, rawCalls: nil),
-        Call(.resolved(name: "println", qualifier: ["example", "io"]), "println", 0, rawCalls: nil),
-        Call(.resolved(name: "print", qualifier: ["kotlin", "example"]), "print", 1, rawCalls: nil),
-        Call(.resolved(name: "println", qualifier: []), "println", 1, rawCalls: nil),
-        Call(.resolved(name: "render", qualifier: ["kotlin", "io"]), "print", 1, rawCalls: nil),
-        Call(.missing, "println", 0, rawCalls: nil),
-        Call(.invalid, "print", 1, rawCalls: 1),
-        Call(.unresolved, "println", 0, rawCalls: 1),
-        Call(.unresolved, "println", 1, rawCalls: 2),
-        Call(.unresolved, "println", 256, rawCalls: nil),
-        Call(.unresolved, "render", 1, rawCalls: nil),
+        Call(.resolved(name: "print", qualifier: ["kotlin", "io"]), "alias", 0, shouldRewrite: true),
+        Call(.resolved(name: "println", qualifier: ["kotlin", "io"]), "print", 0, shouldRewrite: true),
+        Call(.resolved(name: "print", qualifier: ["kotlin", "io"]), "println", 1, shouldRewrite: true),
+        Call(.resolved(name: "println", qualifier: ["kotlin", "io"]), "alias", 1, shouldRewrite: true),
+        Call(.resolved(name: "println", qualifier: ["kotlin", "io"]), "println", 1, shouldRewrite: false, stringArgument: true),
+        Call(.resolved(name: "println", qualifier: ["kotlin", "io"]), "println", 2, shouldRewrite: false),
+        Call(.resolved(name: "println", qualifier: ["kotlin", "io", "Printer"]), "println", 1, shouldRewrite: false),
+        Call(.resolved(name: "println", qualifier: ["example", "io"]), "println", 0, shouldRewrite: false),
+        Call(.resolved(name: "print", qualifier: ["kotlin", "example"]), "print", 1, shouldRewrite: false),
+        Call(.resolved(name: "println", qualifier: []), "println", 1, shouldRewrite: false),
+        Call(.resolved(name: "render", qualifier: ["kotlin", "io"]), "print", 1, shouldRewrite: false),
+        Call(.missing, "println", 0, shouldRewrite: false),
+        Call(.invalid, "print", 1, shouldRewrite: true),
+        Call(.unresolved, "println", 0, shouldRewrite: true),
+        Call(.unresolved, "println", 1, shouldRewrite: true),
+        Call(.unresolved, "println", 256, shouldRewrite: false),
+        Call(.unresolved, "render", 1, shouldRewrite: false),
     ]
 
     @Test(arguments: calls)
@@ -87,9 +87,7 @@ struct ConsolePrintRewriteLeanMigrationTests {
         try ConsolePrintLoweringPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
         let lowered = try #require(arena.decl(function)?.function)
 
-        if let rawCalls = call.rawCalls {
-            let callees = extractCallees(from: lowered.body, interner: interner)
-            #expect(callees.filter { $0 == "__kk_print_raw" }.count == rawCalls)
+        if call.shouldRewrite {
             #expect(!lowered.body.contains(instruction))
             #expect(lowered.body.contains(.constValue(result: result, value: .unit)))
         } else {

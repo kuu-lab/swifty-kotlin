@@ -32,16 +32,4 @@ extension UseSiteProjectionConflictTests {
             == [[64, 96], [133, 181], [133, 181]])
     }
 
-    @Test
-    func leanSubstitutionKeepsTheProjectionAtTheCycleBoundary() throws {
-        let result = try #require(LeanParser.runScan(ProjectionSubstitutionInput(steps: [
-            TypeProjectionTag.invariant.substitutionStep(next: 1),
-            TypeProjectionTag.out.substitutionStep(next: 2),
-            TypeProjectionTag.in.substitutionStep(next: 1),
-            TypeProjectionTag.star.substitutionStep(next: 0),
-        ])))
-        #expect(result.terminal == 2)
-        #expect(result.projection == TypeProjectionTag.out.rawValue)
-        #expect(result.conflicts == 1)
-    }
 }

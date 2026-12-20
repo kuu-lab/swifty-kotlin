@@ -5,56 +5,6 @@ import Testing
 
 @Suite("Indexed integer literal expected-type Lean migration")
 struct IndexedLiteralExpectedTypeLeanMigrationTests {
-    private typealias Planner = LeanIndexedLiteralExpectedTypePlanner
-
-    private func row(primitiveTag: UInt8, hasSignature: Bool = true, parameterCount: Int = 1) -> UInt64 {
-        Planner.packCandidateRow(primitiveTag: primitiveTag, hasSignature: hasSignature, parameterCount: parameterCount)
-    }
-
-    @Test("Contextual adaptation decodes every narrowing tag and packed row field")
-    func contextualTagsAndRowPacking() {
-        for primitive: PrimitiveType in [.long, .uint, .ulong, .byte, .short] {
-            let tag = Planner.tag(of: primitive)
-            #expect(Planner.contextualExpectedTag(isLiteral: true, parameterIndex: 0, rows: [row(primitiveTag: tag)]) == tag,
-                    "\(primitive) must narrow the literal")
-        }
-        let longTag = Planner.tag(of: .long)
-        #expect(Planner.contextualExpectedTag(isLiteral: true, parameterIndex: 0, rows: [row(primitiveTag: Planner.tag(of: .int))]) == 0)
-        #expect(Planner.contextualExpectedTag(
-            isLiteral: true, parameterIndex: 0,
-            rows: [row(primitiveTag: 0, hasSignature: false, parameterCount: 1), row(primitiveTag: longTag)]
-        ) == longTag)
-        #expect(Planner.contextualExpectedTag(
-            isLiteral: true, parameterIndex: 1,
-            rows: [row(primitiveTag: longTag, parameterCount: 2)]
-        ) == longTag)
-    }
-
-    @Test("Unchecked view adaptation decodes every narrowing tag")
-    func viewTags() {
-        for primitive: PrimitiveType in [.byte, .short, .int, .long] {
-            let tag = Planner.tag(of: primitive)
-            #expect(Planner.uncheckedViewExpectedTag(
-                valueIsLiteral: true, receiverIsUnsafeCast: true, castOperandHasType: true,
-                sourceIsKotlinArray: true, sourcePrimitiveTag: tag,
-                viewIsKotlinArray: true, viewElementIsNonNullAny: true
-            ) == tag, "\(primitive) must narrow through the view")
-        }
-        #expect(Planner.uncheckedViewExpectedTag(
-            valueIsLiteral: true, receiverIsUnsafeCast: true, castOperandHasType: true,
-            sourceIsKotlinArray: true, sourcePrimitiveTag: Planner.tag(of: .uint),
-            viewIsKotlinArray: true, viewElementIsNonNullAny: true
-        ) == 0)
-    }
-
-    @Test("Missing scalar symbol disables only the view feature")
-    func missingSymbolResolution() {
-        let unavailable = UncheckedArrayViewLiteralScalar { _ in nil }
-        #expect(unavailable == nil)
-        let present = UncheckedArrayViewLiteralScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(present != nil)
-    }
-
     @Test("Production Sema: bare literal index adapts to the get(Long) parameter")
     func semaGetLongIndex() throws {
         let ctx = try semaContext(from: """

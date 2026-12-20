@@ -4,35 +4,6 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct ReifiedCallTokenPlanLeanMigrationTests {
-    private func actions(
-        shape: UInt64,
-        parameterIsReified: Bool,
-        parameterIsNullable: Bool,
-        runtimeBridge: Bool = false,
-        legacyABI: Bool = false
-    ) throws -> [UInt64] {
-        let result = try #require(LeanParser.runScan(ReifiedCallTokenPlanInput(
-            facts: [shape, parameterIsReified ? 1 : 0, parameterIsNullable ? 1 : 0],
-            runtimeBridge: runtimeBridge,
-            legacyABI: legacyABI
-        )))
-        try #require(result.words.count == 2)
-        return result.words
-    }
-
-    @Test func concreteAndTypeParameterActionsPreserveTheExistingPlan() throws {
-        #expect(try actions(shape: 0, parameterIsReified: false, parameterIsNullable: false) == [0, 1])
-        #expect(try actions(shape: 1, parameterIsReified: false, parameterIsNullable: false) == [0, 2])
-        #expect(try actions(shape: 1, parameterIsReified: true, parameterIsNullable: false) == [1, 2])
-        #expect(try actions(shape: 1, parameterIsReified: true, parameterIsNullable: true) == [2, 2])
-        #expect(try actions(shape: 2, parameterIsReified: false, parameterIsNullable: false) == [3, 3])
-        #expect(try actions(shape: 1, parameterIsReified: true, parameterIsNullable: false, legacyABI: true) == [1, 0])
-        #expect(try actions(shape: 1, parameterIsReified: true, parameterIsNullable: false, runtimeBridge: true) == [1, 0])
-    }
-}
-
-@Suite
 struct ReifiedCallTokenPlanKIRTests {
     @Test func sourceCallsForwardNullableAndDefinitelyNonNullReifiedTypesAndEraseUnreifiedTypes() throws {
         let source = """
@@ -61,9 +32,14 @@ struct ReifiedCallTokenPlanKIRTests {
         let (nullableCaller, nullableArguments) = try callArguments(from: "nullableForward")
         try #require(nullableArguments.count == 3)
         let nullableToken = nullableArguments[1]
+        let nullableParameter = try #require(sema.symbols.functionSignature(for: nullableCaller.symbol)?.typeParameterSymbols.first)
+        let forwardedToken = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: nullableParameter)
         #expect(nullableCaller.body.contains { instruction in
-            guard case let .call(_, callee, _, result, _, _, _, _) = instruction else { return false }
-            return ctx.interner.resolve(callee) == "kk_bitwise_or" && result == nullableToken
+            guard case let .call(_, _, arguments, result, _, _, _, _) = instruction,
+                  result == nullableToken else { return false }
+            return arguments.compactMap(module.arena.expr) == [
+                .symbolRef(forwardedToken), .intLiteral(RuntimeTypeCheckToken.nullableFlag),
+            ]
         })
 
         let (typedCaller, typedArguments) = try callArguments(from: "typedIntersection")
@@ -73,9 +49,8 @@ struct ReifiedCallTokenPlanKIRTests {
         #expect(module.arena.expr(typedArguments[1]) == .symbolRef(typedTokenSymbol))
         let typedKTypeSymbol = SyntheticSymbolScheme.reifiedKTypeSymbol(for: typedParameter)
         #expect(typedCaller.body.contains { instruction in
-            guard case let .call(_, callee, arguments, result, _, _, _, _) = instruction else { return false }
-            return ctx.interner.resolve(callee) == "__kk_ktype_with_nullability"
-                && arguments.first.flatMap(module.arena.expr) == .symbolRef(typedKTypeSymbol)
+            guard case let .call(_, _, arguments, result, _, _, _, _) = instruction else { return false }
+            return arguments.first.flatMap(module.arena.expr) == .symbolRef(typedKTypeSymbol)
                 && result == typedArguments[2]
         })
 
@@ -83,9 +58,8 @@ struct ReifiedCallTokenPlanKIRTests {
         try #require(erasedArguments.count == 3)
         #expect(module.arena.expr(erasedArguments[1]) == .intLiteral(anyToken))
         #expect(erasedCaller.body.contains { instruction in
-            guard case let .call(_, callee, arguments, result, _, _, _, _) = instruction else { return false }
-            return ctx.interner.resolve(callee) == "kk_typeof"
-                && arguments.first.flatMap(module.arena.expr) == .intLiteral(anyToken)
+            guard case let .call(_, _, arguments, result, _, _, _, _) = instruction else { return false }
+            return arguments.first.flatMap(module.arena.expr) == .intLiteral(anyToken)
                 && result == erasedArguments[2]
         })
     }

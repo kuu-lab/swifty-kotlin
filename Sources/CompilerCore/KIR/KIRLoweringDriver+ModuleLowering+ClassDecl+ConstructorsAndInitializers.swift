@@ -1735,6 +1735,7 @@ extension KIRLoweringDriver {
                             captures: [],
                             receiverCount: isMemberExtension ? 2 : 1,
                             contextParameterCount: memberFunctionType.contextReceivers.count,
+                            parameterTypesPackVarargs: true,
                             unboundMemberFunction: true,
                             includeInvocation: !memberFunctionType.isSuspend
                                 && signature.reifiedTypeParameterIndices.isEmpty,

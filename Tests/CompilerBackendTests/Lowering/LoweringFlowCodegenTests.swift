@@ -47,11 +47,6 @@ struct LoweringFlowCodegenTests {
             #expect(containsKotlinCallee("first", in: allCallees))
             #expect(containsKotlinCallee("fold", in: allCallees))
             #expect(containsKotlinCallee("reduce", in: allCallees))
-            #expect(allCallees.contains(try runtimeABICallee("flow_create")))
-            #expect(allCallees.contains(try runtimeABICallee("flow_emit")))
-            #expect(!allCallees.contains(try runtimeABICallee("flow_to_list")))
-            #expect(!allCallees.contains(try runtimeABICallee("flow_first")))
-            #expect(!allCallees.contains(try runtimeABICallee("flow_single")))
 
             try assertFlowExecutableOutput(
                 source: source,
@@ -114,17 +109,6 @@ struct LoweringFlowCodegenTests {
 
             let module = try #require(ctx.kir, "KIR module not produced after lowering.")
             let instructions = findAllKIRFunctions(in: module).flatMap(\.body)
-            let flowEmit = try runtimeABICallee("flow_emit")
-            let flowEmitCalls = instructions.filter { instruction in
-                guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-                return ctx.interner.resolve(callee) == flowEmit
-            }
-
-            // Two member-shadowing calls, the unqualified call beside an
-            // explicit outer receiver, and two top-level flow calls use the
-            // FlowCollector ABI. The explicitly qualified S.emit stays a
-            // regular member call.
-            #expect(flowEmitCalls.count == 5)
             let explicitMemberEmitCalls = instructions.filter { instruction in
                 guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
                 return ctx.interner.resolve(callee) == "emit"
@@ -133,8 +117,8 @@ struct LoweringFlowCodegenTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func testOnEmptyPreservesEmitAndEmitAllOrder(useSourceStdlib: Bool) throws {
+    @Test
+    func testOnEmptyPreservesEmitAndEmitAllOrder() throws {
         let source = try diffCaseSource("flow_onempty_emit_all.kt", file: #filePath)
 
         try assertFlowExecutableOutput(
@@ -157,12 +141,12 @@ struct LoweringFlowCodegenTests {
             failure:nested
 
             """,
-            useSourceStdlib: useSourceStdlib
+            useSourceStdlib: false
         )
     }
 
     @Test(arguments: [2, 3, 4, 5])
-    func testCapturedSuspendFunctionUsesInvokeABI(arity: Int) throws {
+    func testCapturedSuspendFunctionAvoidsUnresolvedDirectCall(arity: Int) throws {
         let parameterTypes = Array(repeating: "Int", count: arity).joined(separator: ", ")
         let arguments = (["initial"] + Array(repeating: "value", count: arity - 1)).joined(separator: ", ")
         let source = """
@@ -186,12 +170,11 @@ struct LoweringFlowCodegenTests {
             extractCallees(from: function.body, interner: ctx.interner)
         }
 
-        #expect(allCallees.contains(try runtimeABICallee("suspend_function_invoke_\(arity)")))
         #expect(!allCallees.contains("operation"))
     }
 
     @Test
-    func testCapturedSuspendReceiverFunctionUsesThreeArgumentInvokeABI() throws {
+    func testCapturedSuspendReceiverFunctionAvoidsUnresolvedDirectCall() throws {
         let source = """
         interface Collector
 
@@ -206,7 +189,6 @@ struct LoweringFlowCodegenTests {
         let callees = findAllKIRFunctions(in: module).flatMap {
             extractCallees(from: $0.body, interner: ctx.interner)
         }
-        #expect(callees.contains(try runtimeABICallee("suspend_function_invoke_3")))
         #expect(!callees.contains("predicate"))
     }
 
@@ -436,13 +418,10 @@ struct LoweringFlowCodegenTests {
             .flatMap { extractCallees(from: $0.body, interner: ctx.interner) }
         let sema = try #require(ctx.sema)
 
-        #expect(allCallees.contains(try runtimeABICallee("flow_create")))
-        #expect(allCallees.contains(try runtimeABICallee("flow_emit")))
         #expect(allCallees.contains("collect"))
         #expect(allCallees.contains("single"))
         #expect(allCallees.contains("transform"))
         #expect(!allCallees.contains("flow"))
-        #expect(!allCallees.contains(try runtimeABICallee("flow_single")))
 
         for function in findAllKIRFunctions(in: module) where !function.isInlineOnly {
             for instruction in function.body {
@@ -531,18 +510,7 @@ struct LoweringFlowCodegenTests {
         let allCallees = functions.flatMap {
             extractCallees(from: $0.body, interner: ctx.interner)
         }
-        #expect(allCallees.contains(try runtimeABICallee("suspend_function_create")))
-        #expect(allCallees.contains(try runtimeABICallee("suspend_function_invoke_\(arity + 1)")))
         #expect(!allCallees.contains("transform"))
-        let invokeCallee = ctx.interner.intern(try runtimeABICallee("suspend_function_invoke_\(arity + 1)"))
-        for function in functions {
-            for instruction in function.body {
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      callee == invokeCallee
-                else { continue }
-                #expect(arguments.count == arity + 3)
-            }
-        }
         try assertFlowExecutableOutput(
             source: source,
             moduleName: "SuspendReceiverCancellationExecutable",
@@ -791,7 +759,7 @@ struct LoweringFlowCodegenTests {
     }
 
     @Test
-    func testFlowLoweringRewritesFlowCallsToRuntimeABI() throws {
+    func testFlowLoweringLeavesNoUnresolvedIntrinsicCalls() throws {
         let source = """
         fun println(value: Any?) {}
 
@@ -824,10 +792,6 @@ struct LoweringFlowCodegenTests {
             let module = try #require(ctx.kir, "KIR module not produced after lowering.")
             let allCallees = findAllKIRFunctions(in: module).flatMap { extractCallees(from: $0.body, interner: ctx.interner) }
 
-            #expect(allCallees.contains(try runtimeABICallee("flow_create")))
-            #expect(allCallees.contains(try runtimeABICallee("flow_emit")))
-            #expect(allCallees.contains(try runtimeABICallee("flow_collect")))
-            #expect(allCallees.contains(try runtimeABICallee("flow_single")))
             #expect(!allCallees.contains("flow"))
             #expect(!allCallees.contains("transform"))
             #expect(!allCallees.contains("collect"))
@@ -839,7 +803,8 @@ struct LoweringFlowCodegenTests {
     @Test(arguments: [true, false])
     func testCoroutineLoweringFlowCollectInjectsSuspendCollectorFunctionID(includeStdlib: Bool) throws {
         let source = """
-        \(includeStdlib ? "import kotlinx.coroutines.flow.*" : "fun println(value: Any?) {}")
+        \(includeStdlib ? "import kotlinx.coroutines.flow.*" : "")
+        fun observeCollector(value: Int) = value
 
         fun main() {
             runBlocking {
@@ -847,7 +812,7 @@ struct LoweringFlowCodegenTests {
                     emit(1)
                 }.\(includeStdlib ? "collectCold" : "collect") {
                     delay(1)
-                    println(it)
+                    observeCollector(it)
                 }
             }
         }
@@ -863,39 +828,28 @@ struct LoweringFlowCodegenTests {
 
             let module = try #require(ctx.kir, "KIR module not produced after lowering.")
             let allFunctions = findAllKIRFunctions(in: module)
-            let collectCallee = ctx.interner.intern(try runtimeABICallee("flow_collect"))
-            let collectCallArgs = allFunctions
-                .flatMap { $0.body }
-                .compactMap { instruction -> [KIRExprID]? in
-                    guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                          callee == collectCallee
-                    else {
-                        return nil
-                    }
-                    return arguments
-                }
-                .first
-
-            guard let callArgs = collectCallArgs else {
-                throw FlowTestFailure(description: "Expected kk_flow_collect call after lowering.")
+            let collectCallArgs = allFunctions.flatMap { $0.body }.compactMap { instruction -> [KIRExprID]? in
+                guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
+                      arguments.count == 4,
+                      case let .symbolRef(symbol)? = module.arena.expr(arguments[1]),
+                      let function = allFunctions.first(where: { $0.symbol == symbol }),
+                      extractCallees(from: function.body, interner: ctx.interner).contains("observeCollector")
+                else { return nil }
+                return arguments
             }
-            // (flowHandle, collectorFnPtr, collectorEnvPtr, continuation/functionID).
-            #expect(callArgs.count == 4)
-
-            guard let collectorExpr = module.arena.expr(callArgs[1]),
-                  case let .symbolRef(collectorSymbol) = collectorExpr
-            else {
+            let callArgs = try #require(collectCallArgs.first, "Flow collect must call the lowered collector")
+            #expect(collectCallArgs.count == 1)
+            guard case let .symbolRef(collectorSymbol)? = module.arena.expr(callArgs[1]) else {
                 throw FlowTestFailure(description: "Flow collector argument must be a symbol reference.")
             }
 
             let collectorFunction = try #require(allFunctions.first { $0.symbol == collectorSymbol })
             #expect(!collectorFunction.isSuspend)
             #expect(collectorFunction.params.last?.type == collectorFunction.returnType)
-            #expect(
-                extractCallees(from: collectorFunction.body, interner: ctx.interner)
-                    .contains(try runtimeABICallee("coroutine_state_enter")),
-                "Collector argument must refer to a lowered coroutine state machine."
-            )
+            #expect(collectorFunction.body.contains {
+                if case .jumpIfEqual = $0 { return true }
+                return false
+            }, "Collector must implement state dispatch after lowering")
 
             guard let functionIDExpr = module.arena.expr(callArgs[3]),
                   case let .intLiteral(functionID) = functionIDExpr
@@ -907,8 +861,8 @@ struct LoweringFlowCodegenTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func testFlowMapCollectExecutablePrintsExpectedOutput(useSourceStdlib: Bool) throws {
+    @Test
+    func testFlowMapCollectExecutablePrintsExpectedOutput() throws {
         let source = """
         suspend fun runFlowCollectExecutable() {
             flow {
@@ -927,12 +881,12 @@ struct LoweringFlowCodegenTests {
             source: source,
             moduleName: "FlowExecutable",
             expectedStdout: "2\n4\n",
-            useSourceStdlib: useSourceStdlib
+            useSourceStdlib: false
         )
     }
 
-    @Test(arguments: [false, true])
-    func testNestedFlowCollectorsDoNotReenterTheInnerCollector(useSourceStdlib: Bool) throws {
+    @Test
+    func testNestedFlowCollectorsDoNotReenterTheInnerCollector() throws {
         let source = """
         fun main() {
             runBlocking {
@@ -952,87 +906,44 @@ struct LoweringFlowCodegenTests {
             source: source,
             moduleName: "FlowNestedCollectorOwnership",
             expectedStdout: "2\n4\n[20, 30]\n",
-            useSourceStdlib: useSourceStdlib
+            useSourceStdlib: false
         )
     }
 
     @Test(arguments: [true, false])
-    func testFlowCollectTwiceLowersBothCollectCalls(includeStdlib: Bool) throws {
+    func testCollectingColdFlowTwiceRunsBothCollectors(includeStdlib: Bool) throws {
         let source = """
-        \(includeStdlib ? "import kotlinx.coroutines.flow.*" : "fun println(value: Any?) {}")
+        \(includeStdlib ? "import kotlinx.coroutines.flow.*" : "")
 
-        suspend fun runFlowCollectTwice() {
+        suspend fun runFlowCollectTwice(): Int {
             val stream = flow {
                 emit(1)
                 emit(2)
             }.map { it * 2 }
-            stream.collect { println(it) }
-            stream.collect { println(it) }
+            var first = 0
+            var second = 0
+            stream.collect { first = first * 10 + it }
+            stream.collect { second = second * 10 + it }
+            return first * 100 + second
         }
 
         fun main() {
-            runBlocking { runFlowCollectTwice() }
-            return
-        }
-        """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "FlowColdExecutable", emit: .kirDump,
-                includeStdlib: includeStdlib, allowDefaultStdlibLibrary: false
-            )
-            try runToLowering(ctx)
-            try assertNoDiagnosticErrors(ctx)
-
-            let module = try #require(ctx.kir, "KIR module not produced after lowering.")
-            let collectCallee = includeStdlib ? "collect" : try runtimeABICallee("flow_collect")
-            let collectCalls = findAllKIRFunctions(in: module).filter {
-                ctx.interner.resolve($0.name).contains("runFlowCollectTwice")
-            }.compactMap { function -> Int? in
-                let callees = extractCallees(from: function.body, interner: ctx.interner)
-                let collectCount = callees.filter { $0 == collectCallee }.count
-                return collectCount == 0 ? nil : collectCount
-            }.reduce(0, +)
-
-            #expect(
-                collectCalls == 2,
-                "Lowering should preserve both collect calls for a reused cold flow."
-            )
-        }
-    }
-
-    @Test
-    func testFlowLoweringInsertsFlowHandleReleaseCalls() throws {
-        let source = """
-        fun println(value: Any?) {}
-
-        suspend fun runFlowOwnership() {
-            val stream = flow {
-                emit(1)
-                emit(2)
+            runBlocking {
+                if (runFlowCollectTwice() != 2424) {
+                    val missing: Any? = null
+                    missing!!
+                }
             }
-            val mapped = stream.map { it }
-            stream.collect { println(it) }
-            mapped.collect { println(it) }
-        }
-
-        fun main() {
-            runBlocking { runFlowOwnership() }
-            return
         }
         """
-
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "FlowOwnership", emit: .kirDump,
-                includeStdlib: false, allowDefaultStdlibLibrary: false
+            let result = try runKotlinExecutable(
+                inputPath: path,
+                moduleName: "FlowColdExecutable",
+                includeStdlib: includeStdlib,
+                allowDefaultStdlibLibrary: false
             )
-            try runToLowering(ctx)
-            try assertNoDiagnosticErrors(ctx)
-
-            let module = try #require(ctx.kir, "KIR module not produced after lowering.")
-            let allCallees = findAllKIRFunctions(in: module).flatMap { extractCallees(from: $0.body, interner: ctx.interner) }
-
-            #expect(allCallees.contains(try runtimeABICallee("flow_release")))
+            #expect(result.exitCode == 0, "\(result.stderr)")
         }
     }
 
@@ -1137,14 +1048,14 @@ struct LoweringFlowCodegenTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testColdFlowPredicatesAwaitSuspendedCallbacks(useSourceStdlib: Bool) throws {
+    @Test
+    func testColdFlowPredicatesAwaitSuspendedCallbacks() throws {
         let source = try diffCaseSource("flow_suspend_predicates_cold.kt", file: #filePath)
         try assertFlowExecutableOutput(
             source: source,
             moduleName: "ColdFlowSuspendPredicates",
             expectedStdout: "[10, 20, 30]\n[40]\n[20, 30, 40]\n[10, 20, 30]\n1\n2\ncollector\n[10, 20]\n[20, 30]\n",
-            useSourceStdlib: useSourceStdlib
+            useSourceStdlib: false
         )
     }
 

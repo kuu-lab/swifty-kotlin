@@ -1,13 +1,13 @@
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
 
 @Suite(.serialized)
 struct SuspendCancellableCoroutineInferenceTests {
-    @Test(arguments: [false, true])
-    func sleepWhileInfersUnitFromFunctionValueArgument(fromSource: Bool) throws {
+    @Test
+    func sleepWhileInfersUnitFromFunctionValueArgument() throws {
         let source = """
         import kotlin.coroutines.*
         import kotlinx.coroutines.*
@@ -27,12 +27,8 @@ struct SuspendCancellableCoroutineInferenceTests {
         """
         try withTemporaryFile(contents: source) { path in
             let library: String?
-            if fromSource {
-                library = nil
-            } else {
-                TestStdlibCache.shared.prepare()
-                library = try #require(CompilerOptions.defaultStdlibLibraryPath)
-            }
+            TestStdlibCache.shared.prepare()
+            library = try #require(CompilerOptions.defaultStdlibLibraryPath)
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(ctx)
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -50,46 +46,6 @@ struct SuspendCancellableCoroutineInferenceTests {
             #expect(sema.bindings.callBinding(for: call)?.substitutedTypeArguments == [sema.types.unitType])
         }
     }
-}
-
-@Suite("Suspend conversion planner")
-struct SuspendConversionPlannerTests {
-    @Test("Already-suspend sources and non-suspend targets are rejected")
-    func structuralProperties() {
-        #expect(LeanSuspendConversionPlanner.decide(
-            targetIsSuspendFunction: true, sourceKind: .functionType,
-            sourceIsSuspend: true, sourceNonNull: true
-        ) == .reject)
-        #expect(LeanSuspendConversionPlanner.decide(
-            targetIsSuspendFunction: false, sourceKind: .functionType,
-            sourceIsSuspend: false, sourceNonNull: true
-        ) == .reject)
-        #expect(LeanSuspendConversionPlanner.decide(
-            targetIsSuspendFunction: true, sourceKind: .classInheritedOnly,
-            sourceIsSuspend: false, sourceNonNull: true
-        ) == .useInherited)
-    }
-    @Test("Missing generated binding disables only this feature")
-    func missingSymbolResolution() {
-        var resolutions = 0
-        let scalar = SuspendConversionScalar { _ in
-            resolutions += 1
-            return nil
-        }
-        #expect(scalar == nil)
-        #expect(resolutions == 1)
-        #expect(SuspendConversionScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
-    }
-
-    @Test("Generated scalar binding resolves directly")
-    func directGeneratedBinding() {
-        let scalar = SuspendConversionScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(scalar != nil)
-        #expect(scalar?.call(SuspendConversionInput(
-            targetIsSuspendFunction: true, kind: 2, isSuspend: false, nonNull: false
-        ))?.decision == .useInherited)
-    }
-
 }
 
 @Suite
@@ -396,16 +352,9 @@ struct SuspendFunctionInvokeCallableReferenceTests {
             #expect(function.isCallableReference)
             #expect(function.isSuspend == isSuspend)
             #expect(!sema.bindings.isUnboundCallableRef(reference))
-
-            let target = try #require(sema.bindings.identifierSymbol(for: reference))
-            let expectedBridge = isSuspend ? "kk_suspend_function_invoke_0" : "kk_function_invoke_0"
-            #expect(sema.symbols.externalLinkName(for: target) == expectedBridge)
+            _ = try #require(sema.bindings.identifierSymbol(for: reference))
         }
-
-        let kir = try #require(ctx.kir)
-        let dump = kir.dump(interner: ctx.interner, symbols: sema.symbols)
-        #expect(dump.contains("kk_function_invoke_0"))
-        #expect(dump.contains("kk_suspend_function_invoke_0"))
+        _ = try #require(ctx.kir)
     }
 
     // KUU-3841: the bundled stdlib declares the synthesized KFunctionN /

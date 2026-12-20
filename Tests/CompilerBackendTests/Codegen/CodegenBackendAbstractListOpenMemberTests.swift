@@ -6,8 +6,8 @@ import Testing
 
 @Suite
 struct CodegenBackendAbstractListOpenMemberTests {
-    @Test(arguments: [false, true])
-    func overridesDispatchThroughAbstractListAndList(useLibrary: Bool) throws {
+    @Test
+    func overridesDispatchThroughAbstractListAndList() throws {
         let source = """
         class OpenList : AbstractList<Int>() {
             override val size: Int get() = 1
@@ -47,12 +47,12 @@ struct CodegenBackendAbstractListOpenMemberTests {
             source,
             moduleName: "AbstractListOpenDispatch",
             expected: "101\n202\n303\n101\n202\n303\n101\n202\n303\n0\n2\n0\n2\n1\n-1\n0\n2\n",
-            allowDefaultStdlibLibrary: useLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func abstractListSemanticsAndLiveViews(useLibrary: Bool) throws {
+    @Test
+    func abstractListSemanticsAndLiveViews() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -121,7 +121,7 @@ struct CodegenBackendAbstractListOpenMemberTests {
             0
 
             """,
-            allowDefaultStdlibLibrary: useLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

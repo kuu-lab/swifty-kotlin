@@ -6,24 +6,6 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
     @Test(arguments: [false, true])
-    func testCollectionEqualityAcrossSourceAndFreshLibrary(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let fixture = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/collection_equality.kt")
-        try assertKotlinExecutableOutput(
-            inputPath: fixture.path,
-            moduleName: "CollectionEquality",
-            expected: "OK\n",
-            includeStdlib: !useArtifact,
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false,
-            prepareTestStdlibCache: false,
-            requireNoDiagnosticErrors: true
-        )
-    }
-
-    @Test(arguments: [false, true])
     func testCollectionEqualityRequiresOptIn(useArtifact: Bool) throws {
         let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = """

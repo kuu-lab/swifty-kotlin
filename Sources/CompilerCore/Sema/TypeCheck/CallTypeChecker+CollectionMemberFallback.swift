@@ -63,14 +63,11 @@ extension CallTypeChecker {
             if memberName == knownNames.flatMapIndexed {
                 return nil
             }
-            let elementType = memberName == knownNames.filterNotNull
-                ? sema.types.makeNonNullable(receiverElementType)
-                : receiverElementType
             return makeSyntheticListType(
                 symbols: sema.symbols,
                 types: sema.types,
                 interner: interner,
-                elementType: elementType
+                elementType: receiverElementType
             )
         case .set:
             return makeSyntheticSetType(
@@ -148,14 +145,6 @@ extension CallTypeChecker {
                 )))
             }
         }
-        if memberName == knownNames.filterNotNull, isListReceiver, args.isEmpty {
-            return makeSyntheticListType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: sema.types.makeNonNullable(receiverElementType)
-            )
-        }
         if let surfaceSpec = stdlibSurfaceSpecForCollectionFallback(
             memberName: memberName,
             argCount: args.count,
@@ -172,14 +161,6 @@ extension CallTypeChecker {
             interner: interner
            ) {
             return resultType
-        }
-        if memberName == knownNames.filter {
-            return makeSyntheticListType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: receiverElementType
-            )
         }
         let intReturningMembers = knownNames.intReturningMembers
         if intReturningMembers.contains(memberName) {
@@ -387,17 +368,9 @@ extension CallTypeChecker {
             )
         }
 
-        if memberName == knownNames.elementAt
-            || memberName == knownNames.single
-        {
-            return receiverElementType
-        }
-
         if memberName == knownNames.getOrNull
             || memberName == knownNames.elementAtOrNull
-            || memberName == knownNames.firstOrNull
-            || memberName == knownNames.lastOrNull
-            || memberName == knownNames.singleOrNull
+            || isSequenceReceiver && (memberName == knownNames.firstOrNull || memberName == knownNames.lastOrNull)
         {
             return sema.types.makeNullable(receiverElementType)
         }
@@ -460,9 +433,6 @@ extension CallTypeChecker {
             || memberName == knownNames.minOrNull
             || memberName == knownNames.maxByOrNull
             || memberName == knownNames.minByOrNull
-            || memberName == knownNames.firstOrNull
-            || memberName == knownNames.lastOrNull
-            || memberName == knownNames.singleOrNull
         {
             return sema.types.makeNullable(receiverElementType)
         }
@@ -768,48 +738,13 @@ extension CallTypeChecker {
             )))
         }
 
-        if memberName == knownNames.flatten,
-           !isSequenceReceiver,
-           let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first
-        {
-            let innerElementType: TypeID
-            if case let .classType(innerListType) = sema.types.kind(of: receiverElementType),
-               let firstArg = innerListType.args.first
-            {
-                innerElementType = switch firstArg {
-                case let .invariant(t), let .out(t), let .in(t): t
-                case .star: sema.types.anyType
-                }
-            } else {
-                innerElementType = sema.types.anyType
-            }
-            return sema.types.make(.classType(ClassType(
-                classSymbol: listSymbol,
-                args: [.invariant(innerElementType)],
-                nullability: .nonNull
-            )))
-        }
-
         if memberName == knownNames.zip,
            !args.isEmpty,
            let pairSymbol = sema.symbols.lookupByShortName(knownNames.pair).first
         {
-            let otherElementType: TypeID
-            if let otherListType = sema.bindings.exprTypes[args[0].expr] {
-                let nonNullOther = sema.types.makeNonNullable(otherListType)
-                if case let .classType(classType) = sema.types.kind(of: nonNullOther),
-                   let firstArg = classType.args.first
-                {
-                    otherElementType = switch firstArg {
-                    case let .invariant(t), let .out(t), let .in(t): t
-                    case .star: sema.types.anyType
-                    }
-                } else {
-                    otherElementType = sema.types.anyType
-                }
-            } else {
-                otherElementType = sema.types.anyType
-            }
+            let otherElementType = sema.bindings.exprTypes[args[0].expr].map {
+                collectionArgumentElementType($0, sema: sema, interner: interner)
+            } ?? sema.types.anyType
             if args.count >= 2 {
                 let transformType = sema.bindings.exprTypes[args[1].expr] ?? sema.types.anyType
                 let transformedElementType: TypeID
@@ -1339,16 +1274,6 @@ extension CallTypeChecker {
                 )))
                 return (argumentIndex: argCount - 1, expectedType: expectedType)
             }
-        }
-
-        if memberName == knownNames.fold, argCount == 2 {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.anyType, sema.types.anyType],
-                returnType: sema.types.anyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
         }
 
         if memberName == knownNames.foldIndexed, argCount == 2 {

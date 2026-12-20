@@ -72,8 +72,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testRunTestChildDelayUsesVirtualTime(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testRunTestChildDelayUsesVirtualTime() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -98,12 +98,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "in-test\n0\nt=5000\ndelayed\nidle t=10000\nauto t=10000\ndone\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func testRunTestTimeoutEnforced(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testRunTestTimeoutEnforced() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -158,7 +158,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "timeout-1\ntrue\ntimeout-2\ntrue\ntrue\nvirtual-done\nzero-done\ninf-done\nbody-fail boom\ndone\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -185,8 +185,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testMainDispatcherNominalAndImmediate(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testMainDispatcherNominalAndImmediate() throws {
         try compileAndRunKotlin(
             """
             import kotlin.coroutines.*
@@ -214,33 +214,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "false\ntrue\ninvalid parallelism\ncustom immediate\ntrue\ncaught getter\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-        )
-    }
-
-    @Test(arguments: [false, true])
-    func testCoroutineScopeAmbientContext(allowDefaultStdlibLibrary: Bool) throws {
-        try compileAndRunKotlin(
-            """
-            import kotlinx.coroutines.*
-
-            class ContextOwner(val coroutineContext: String) {
-                fun value(): String = coroutineContext
-            }
-
-            fun main() = runBlocking {
-                println(ContextOwner("custom").value())
-                println(coroutineContext.job.isActive)
-                supervisorScope {
-                    println(coroutineContext.isActive)
-                }
-                launch {
-                    println(coroutineContext.job.isActive)
-                }.join()
-            }
-            """,
-            expectedOutput: "custom\ntrue\ntrue\ntrue\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

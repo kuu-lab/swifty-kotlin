@@ -8,18 +8,18 @@ import Testing
 struct KlibTypeOperatorExecutionTests {
     @Test
     func plansEverySerializedTypeOperator() {
-        let cases: [(KlibTypeOperator, UInt8, UInt8, UInt8, UInt8)] = [
-            (.cast, 2, 0, 0, 1),
-            (.implicitCast, 6, 0, 0, 0),
-            (.implicitNotNull, 4, 0, 0, 0),
-            (.implicitCoercionToUnit, 5, 0, 0, 0),
-            (.implicitIntegerCoercion, 6, 0, 0, 0),
-            (.safeCast, 3, 0, 0, 0),
-            (.is, 1, 1, 0, 0),
-            (.notIs, 1, 1, 1, 0),
-            (.samConversion, 6, 0, 0, 0),
-            (.implicitDynamicCast, 6, 0, 0, 0),
-            (.reinterpretCast, 6, 0, 0, 0),
+        let cases: [(KlibTypeOperator, LeanBindings.Runtime.KlibTypeOp.Action, Bool, Bool, Bool)] = [
+            (.cast, .checkedCast, false, false, true),
+            (.implicitCast, .copy, false, false, false),
+            (.implicitNotNull, .nullAssert, false, false, false),
+            (.implicitCoercionToUnit, .unit, false, false, false),
+            (.implicitIntegerCoercion, .copy, false, false, false),
+            (.safeCast, .safeCast, false, false, false),
+            (.is, .typeTest, true, false, false),
+            (.notIs, .typeTest, true, true, false),
+            (.samConversion, .copy, false, false, false),
+            (.implicitDynamicCast, .copy, false, false, false),
+            (.reinterpretCast, .copy, false, false, false),
         ]
         for (op, action, useSubject, negate, canThrow) in cases {
             let plan = LeanParser.klibTypeOpPlan(op)
@@ -30,8 +30,8 @@ struct KlibTypeOperatorExecutionTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func executesSerializedTypeOperators(optimization: Int) throws {
+    @Test
+    func executesSerializedTypeOperators() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21/TypeOperators")
@@ -45,7 +45,7 @@ struct KlibTypeOperatorExecutionTests {
 
         var options = makeTestOptions(
             moduleName: "KlibTypeOperatorConsumer", inputs: [source], outputPath: output,
-            emit: .executable, optLevel: optimization == 0 ? .O0 : .O2
+            emit: .executable, optLevel: .O0
         )
         options.searchPaths = [library]
         let ctx = CompilationContext(

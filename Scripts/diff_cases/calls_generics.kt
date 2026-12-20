@@ -1,3 +1,106 @@
+import kotlin.reflect.*
+import kotlin.reflect.KCallable
+import kotlin.reflect.KClass
+import kotlin.reflect.KFunction1
+import kotlin.reflect.KFunction2
+import kotlin.reflect.KParameter
+import kotlin.reflect.KTypeParameter
+import kotlin.reflect.KVisibility
+import kotlin.reflect.typeOf
+
+class CoercedCallableReceiver { fun target(): String = "" }
+
+fun captureString(function: (CoercedCallableReceiver) -> String): Any = function
+fun captureUnit(function: (CoercedCallableReceiver) -> Unit): Any = function
+
+private fun caseCallableReferenceUnitCoercionEquality() {
+    val firstStringReference = captureString(CoercedCallableReceiver::target)
+    val secondStringReference = captureString(CoercedCallableReceiver::target)
+    val firstUnitReference = captureUnit(CoercedCallableReceiver::target)
+    val secondUnitReference = captureUnit(CoercedCallableReceiver::target)
+    println(firstStringReference == secondStringReference)
+    println(firstUnitReference == secondUnitReference)
+    println(firstStringReference == firstUnitReference)
+    println(firstUnitReference == firstStringReference)
+    println(firstUnitReference.hashCode() == secondUnitReference.hashCode())
+}
+
+// KUU-1231: inferred function references expose KCallable metadata and call.
+fun topFn(a: Int) = a + 1
+
+private fun caseFunctionReferenceNameAndCall() {
+    val f = ::topFn
+    println(f.name)
+    println(f.call(3))
+    println(f(3))
+    println(f.invoke(3))
+}
+
+// KUU-2175: Kotlin 2.4.20 includes Serializable among boxed primitive KClass supertypes.
+
+private fun caseBuiltinKClassDirectSupertypes() {
+    println(Byte::class.supertypes)
+    println(Short::class.supertypes)
+    println(Int::class.supertypes)
+    println(Long::class.supertypes)
+    println(Float::class.supertypes)
+    println(Double::class.supertypes)
+    println(Number::class.supertypes)
+    println(Char::class.supertypes)
+    println(Boolean::class.supertypes)
+    println(String::class.supertypes)
+    println(UInt::class.supertypes)
+    println(IntArray::class.supertypes)
+    val i: Any = 42
+    println(i is Number)
+    println(i is Comparable<*>)
+    println(Number::class.isInstance(i))
+    println(Char::class.isInstance(i))
+}
+
+private fun caseKTypeClassifierKClassCast() {
+    val classifier = Number::class.supertypes[1].classifier
+    try {
+        val k = classifier as KClass<Any>
+        println(k.qualifiedName)
+    } catch (e: ClassCastException) {
+        println("ClassCastException")
+    }
+}
+
+annotation class Label(vararg val names: String)
+class TextBundle(vararg values: String) { val count: Int = values.size }
+class IntBundle(vararg values: Int) { val count: Int = values.size; val total: Int = values[0] + values[1] }
+class DoubleBundle(vararg values: Double) { val count: Int = values.size; val total: Double = values[0] + values[1] }
+private fun caseReflectionConstructorVarargArrays() {
+    println(Label("a", "b").names.size)
+    println(TextBundle("a", "b").count)
+    val labelCtor = Label::class.constructors.single()
+    println(labelCtor.parameters.single().type)
+    println(labelCtor.parameters.single().isVararg)
+    println((labelCtor.call(arrayOf("a", "b")) as Label).names.size)
+    val textCtor = TextBundle::class.constructors.single()
+    println((textCtor.call(arrayOf("a", "b")) as TextBundle).count)
+    val intCtor = IntBundle::class.constructors.single()
+    println(intCtor.parameters.single().type)
+    val ints = intCtor.call(intArrayOf(2, 3)) as IntBundle
+    println(ints.count)
+    println(ints.total)
+    val doubleCtor = DoubleBundle::class.constructors.single()
+    println(doubleCtor.parameters.single().type)
+    val doubles = doubleCtor.call(doubleArrayOf(1.25, 2.75)) as DoubleBundle
+    println(doubles.count)
+    println(doubles.total)
+}
+
+private fun caseListUnboundPropertyReference() {
+    val size = List<Int>::size
+    println(size.get(listOf(1, 2)))
+    println(size.get(emptyList<Int>()))
+    val mutableSize = MutableList<Int>::size
+    println(mutableSize.get(mutableListOf(1, 2, 3)))
+}
+
 private data class GenericBox<T>(val value: T)
 
 private fun <T, R> GenericBox<T>.mapValue(transform: (T) -> R): GenericBox<R> =
@@ -41,8 +144,457 @@ fun caseElvisGenericInference(): String {
     }
 }
 
+inline fun <reified T> forwardedEmpty(): Array<T> = arrayOf<T>()
+
+inline fun <reified T> capturedEmpty(): Array<T> {
+    val supplier = { forwardedEmpty<T>() }
+    return supplier()
+}
+
+inline fun <reified T> T.receiverEmpty(): Array<T> = arrayOf<T>()
+inline fun <reified U> typedEmpty(value: U & Any): Array<*> = value.receiverEmpty()
+fun <U> erasedEmpty(value: U & Any): Array<*> = value.receiverEmpty()
+
+fun forwardedStrings(vararg values: String): Int = values.size
+fun forwardedNested(vararg values: Array<String>): Int = values.size
+
+fun forwardingStatus(action: () -> Any?): String = try {
+    action()
+    "OK"
+} catch (_: IllegalArgumentException) {
+    "IAE"
+}
+
+fun caseReifiedComponentForwarding() {
+    println("[reified_component_forwarding]")
+    val strings = ::forwardedStrings
+    println("captured:" + strings.callBy(mapOf(strings.parameters[0] to capturedEmpty<String>())))
+    println("intersection:" + strings.callBy(mapOf(strings.parameters[0] to typedEmpty<String>("x"))))
+    println("erased:" + forwardingStatus {
+        strings.callBy(mapOf(strings.parameters[0] to erasedEmpty<String>("x")))
+    })
+    val nested = ::forwardedNested
+    println("captured-nested:" + nested.callBy(mapOf(nested.parameters[0] to capturedEmpty<Array<String>>())))
+}
+
+class V {
+    fun target(x: String = "x", y: String = "y", z: String = "z") = x + y + z
+}
+
+fun captureOne(f: (V, String, String) -> String): Any = f
+fun captureAll(f: (V) -> String): Any = f
+fun captureFull(f: (V, String, String, String) -> String): Any = f
+
+fun caseAdaptedDefaultArgumentReferenceEquality() {
+    println("[adapted_default_argument_reference_equality]")
+    println(captureOne(V::target) == captureOne(V::target))
+    println(captureAll(V::target) == captureAll(V::target))
+    println(captureFull(V::target) == captureFull(V::target))
+}
+
+class GBox<T>(val v: T)
+
+fun <T> gid(v: T): T = v
+fun <T, U> gpair(a: T, b: U): Pair<T, U> = Pair(a, b)
+fun id2(v: Int): Int = v + 1
+
+fun caseGenericCallableReferenceMetadata() {
+    println("[generic_callable_reference_metadata]")
+    // KUU-3863: a generic callable reference stored as KFunctionN must keep
+    // its KCallable metadata so .name resolves instead of crashing on
+    // vtable/itable dispatch.
+    val g: KFunction1<Int, Int> = ::gid
+    println(g.name)
+    println(g(5))
+    val g2: KFunction1<Int, Int> = ::gid
+    println(g == g2)
+    val p: KFunction2<String, Int, Pair<String, Int>> = ::gpair
+    println(p.name)
+    println(p("a", 1).second)
+    val h: KFunction1<Int, Int> = ::id2
+    println(h.name)
+    println(h(5))
+    // Generic constructor reference: invocation must not crash either.
+    val ctor: KFunction1<Int, GBox<Int>> = ::GBox
+    println(ctor(7).v)
+}
+
+// Preserves source regression definitely_nonnull_type_parameter_cast.kt.
+fun <T> id(value: T): T & Any = value as (T & Any)
+
+var evaluations = 0
+
+fun <T> produce(value: T): T {
+    evaluations++
+    return value
+}
+
+fun <T : CharSequence?> castWithUpperBound(value: T): T & Any = produce(value) as (T & Any)
+
+fun case_codegen_definitely_nonnull_type_parameter_cast() {
+    println(id(42))
+    println(id("OK"))
+    println(try { id<String?>(null); "NO_THROW" } catch (e: NullPointerException) { "NPE" })
+
+    evaluations = 0
+    println(castWithUpperBound<String?>("OK"))
+    println("evaluations:$evaluations")
+
+    evaluations = 0
+    println(try { castWithUpperBound<String?>(null); "NO_THROW" } catch (e: NullPointerException) { "NPE" })
+    println("evaluations:$evaluations")
+}
+
+// Preserves source regression kuu_3171_nullable_generic_as_cast.kt.
+// KUU-3171 / KUU-3743: check an erased result at its consuming type.
+private fun <T> Any?.uncheckedCast(): T = this as T
+private fun <T> foo(): T = Any() as T
+
+private class Marker {
+    override fun toString(): String = "marker"
+}
+
+fun case_codegen_kuu_3171_nullable_generic_as_cast() {
+    try {
+        println(Marker().uncheckedCast<Int?>())
+    } catch (e: ClassCastException) {
+        println("OK")
+    }
+
+    try {
+        println(foo<String>().length)
+    } catch (e: ClassCastException) {
+        println("OK")
+    }
+
+    println(42.uncheckedCast<Int?>())
+}
+
+// Preserves source regression null_as_generic_type_parameter.kt.
+// KUU-3785: a JVM checkcast never rejects null, so `null as T` to an
+// unbounded type parameter returns the null sentinel instead of throwing.
+// Parameters with a non-null upper bound still NPE on the erasure's
+// null assertion, matching JVM.
+@Suppress("UNCHECKED_CAST")
+fun <T> uncheckedCastNull(): T = null as T
+
+@Suppress("UNCHECKED_CAST")
+fun <T : Any> uncheckedCastNullBounded(): T = null as T
+
+interface Iface
+
+@Suppress("UNCHECKED_CAST")
+fun <T : Iface> uncheckedCastNullIface(): T = null as T
+
+fun case_codegen_null_as_generic_type_parameter() {
+    val a: Int? = uncheckedCastNull<Int>()
+    println("int:" + if (a == null) "OK" else "FAIL:$a")
+    val b: String? = uncheckedCastNull<String>()
+    println("str:" + if (b == null) "OK" else "FAIL:$b")
+    try {
+        uncheckedCastNullBounded<Any>()
+        println("bounded:no-throw")
+    } catch (e: NullPointerException) {
+        println("bounded:NPE")
+    } catch (e: Throwable) {
+        println("bounded:other")
+    }
+    try {
+        uncheckedCastNullIface<Iface>()
+        println("iface:no-throw")
+    } catch (e: NullPointerException) {
+        println("iface:NPE")
+    } catch (e: Throwable) {
+        println("iface:other")
+    }
+}
+
+class NullChecks<T> {
+    fun equal(value: T): Boolean = value == null
+    fun unequal(value: T): Boolean = value != null
+    fun identical(value: T): Boolean = null === value
+    fun distinct(value: T): Boolean = null !== value
+}
+private fun caseGenericNullComparisonsRespectNullableTypeArguments() {
+    val checks = NullChecks<Long?>()
+    println(checks.equal(null))
+    println(checks.unequal(null))
+    println(checks.identical(null))
+    println(checks.distinct(null))
+    println(checks.equal(Long.MIN_VALUE))
+    println(checks.unequal(Long.MIN_VALUE))
+    println(checks.identical(Long.MIN_VALUE))
+    println(checks.distinct(Long.MIN_VALUE))
+    println(NullChecks<String?>().equal(null))
+    println(NullChecks<String?>().equal("a"))
+}
+
+class LocalVarargReceiver {
+    fun f() {
+        fun va(vararg a: String): Array<out String> = a
+        println(va("x", "y").size)
+    }
+}
+private fun caseLocalFunctionVarargArrays() {
+    LocalVarargReceiver().f()
+    fun va(vararg a: String): Array<out String> = a
+    println(va("x", "y").size)
+}
+
+fun interface Converter {
+    fun convert(value: Boolean): String
+}
+
+private fun caseBooleanToStringSamReferenceUsesBooleanReceiver() {
+    val converter = Converter(Boolean::toString)
+    println(converter.convert(true))
+    println(converter.convert(false))
+}
+
+class C { fun t() = 1 }
+private fun caseBoundMemberFunctionReferenceWithTemporaryReceiverLinks() {
+    val r = C()::t
+    println(r())
+}
+
+fun String.tag(): String = "ext:$this"
+
+private fun caseCapturedExtensionFunctionReferenceMaterializesWithItsTargetName() {
+    val ref = with("s") { ::tag }
+    println(ref.name)
+    println(ref.call())
+}
+
+data class WithDefault(val value: String = "fallback")
+class WithRequiredAndDefault(val required: String, val suffix: String = "!")
+
+private fun caseConstructorParametersAndCallByDefaults() {
+    val constructor = WithDefault::class.constructors.single()
+    println(constructor.parameters.size)
+    val parameter = constructor.parameters.single()
+    println(parameter.name)
+    println(parameter.isOptional)
+    println((constructor.callBy(emptyMap()) as WithDefault).value)
+
+    val mixed = WithRequiredAndDefault::class.constructors.single()
+    val instance = mixed.callBy(mapOf(mixed.parameters[0] to "given")) as WithRequiredAndDefault
+    println(instance.required + instance.suffix)
+}
+
+data class Point(val name: String, var age: Int)
+data class Single(val e: Int)
+class Regular(val x: Int) {
+    fun f(): Int = x
+}
+
+private fun caseDataClassCopyAppearsInClassMembers() {
+    println(Point::class.members.map { it.name }.sorted())
+    println(Single::class.members.map { it.name }.sorted())
+    println(Regular::class.members.map { it.name }.sorted())
+    println(Point::class.members.first { it.name == "copy" }.returnType)
+}
+
+fun add(a: Int, b: Int) = a + b
+private fun hidden() = 1
+suspend fun suspended() = 2
+private fun caseFunctionReferenceCallableMembers() {
+    val r = ::add
+    println(r.parameters.size)
+    println(r.callBy(mapOf(r.parameters[0] to 1, r.parameters[1] to 2)))
+    println(r.returnType)
+    println(r.isSuspend)
+    println(r.annotations)
+    println(r.visibility)
+    val callable: KCallable<Int> = r
+    println(callable.parameters.size)
+    println(callable.callBy(mapOf(callable.parameters[1] to 4, callable.parameters[0] to 3)))
+    println(callable.returnType)
+    println(callable.isSuspend)
+    println(callable.annotations)
+    println(callable.visibility)
+    println(::hidden.visibility)
+    println(::suspended.isSuspend)
+}
+
+class Box<T>(val t: T)
+fun <Q> gen(q: Q): Q = q
+private fun caseGenericCallableReferenceConformedToKFunctionNExposesKCallableMembers() {
+    val ref: kotlin.reflect.KFunction1<Int, Box<Int>> = ::Box
+    println(ref.parameters.size)
+    println(ref(7).t)
+    println(ref.call(8).t)
+    val ref2: kotlin.reflect.KFunction1<Int, Int> = ::gen
+    println(ref2.parameters.size)
+    println(ref2.name)
+    println(ref2(42))
+}
+
+fun interface KSupplier<out R> { fun get(): R }
+
+val ks1: (() -> String) -> KSupplier<String> = ::KSupplier
+val ks2: (() -> String) -> KSupplier<String> = ::KSupplier
+
+private fun caseIdenticalFunInterfaceConstructorReferencesCompareEqual() {
+    println(ks1 == ks2)
+    println(ks1.hashCode() == ks2.hashCode())
+}
+
+open class Parent<T>(val value: T)
+class Child<T>(value: T) : Parent<T>(value)
+private fun caseInheritedGenericPropertyReferenceReadsStoredValue() {
+    val ref = Child<Int>::value
+    println(ref.get(Child(42)))
+}
+
+private fun casePrimitiveToStringReferencesInSequences() {
+    println(listOf(true, false).asSequence().map(Boolean::toString).toList())
+    println(listOf('A', 'B').asSequence().map(Char::toString).toList())
+}
+
+fun sum(vararg values: Long): Long = values.sum()
+fun collect(vararg values: String): Int = values.size
+
+private fun caseVarargKParameterTypesUseCorrespondingArrayTypes() {
+    val primitive = ::sum.parameters.single()
+    val reference = ::collect.parameters.single()
+    println("${primitive.name}:${primitive.type}:${primitive.isVararg}")
+    println("${reference.name}:${reference.type}:${reference.isVararg}")
+}
+
+abstract class Base(val name: String)
+class S : Base("s")
+
+fun forEachNames(vararg items: Base) {
+    items.forEach { println(it.name) }
+}
+
+fun forEachEmpty(vararg items: Base) {
+    items.forEach { }
+    println("empty-ok")
+}
+
+fun mapNames(vararg items: Base) {
+    println(items.map { it.name })
+}
+
+fun filterNames(vararg items: Base) {
+    items.filter { it.name == "s" }.forEach { println(it.name) }
+}
+
+private fun caseReferenceVarargArrayHigherOrderFunctions() {
+    forEachNames(S(), S())
+    forEachEmpty(S())
+    mapNames(S(), S())
+    filterNames(S(), S())
+}
+
+@JvmInline
+value class Meters(val v: Double) {
+    override fun toString(): String = "${v}m"
+}
+
+@JvmInline
+value class Id(val raw: Int) {
+    override fun toString(): String = "#$raw"
+}
+
+private fun caseValueClassDoubleSurvivesErasedMapAndAnyToString() {
+    println(listOf(Meters(1.0)).map { it.v })
+    println(listOf(Meters(1.0)).map { it.v + 1 })
+    println(listOf(Meters(1.0), Meters(2.0)).map { it.v + 1 })
+    println(listOf(Id(2)).map { it.raw + 1 })
+    println(listOf(Meters(1.0)).sumOf { it.v })
+    println(listOf(Meters(1.0)))
+    println(listOf(Id(1)).map { it })
+    val any: Any = Id(3)
+    println(any.toString())
+    println("$any")
+    println(Meters(1.0))
+    println("${Id(4)}")
+}
+
+class UserCallable : KCallable<Int> {
+    override val annotations: List<Annotation>
+        get() = throw IllegalStateException("user annotations")
+    override val name = "user"
+    override val parameters = emptyList<KParameter>()
+    override val returnType = typeOf<Int>()
+    override val typeParameters = emptyList<KTypeParameter>()
+    override val visibility = KVisibility.PRIVATE
+    override val isFinal = false
+    override val isOpen = true
+    override val isAbstract = false
+    override val isSuspend = false
+    override fun call(vararg args: Any?) = 99
+    override fun callBy(args: Map<KParameter, Any?>) = 98
+}
+
+private fun caseUserCallableImplementationsKeepSourceDispatch() {
+    val callable: KCallable<Int> = UserCallable()
+    println(callable.call(1))
+    println(callable.callBy(emptyMap()))
+    println(callable.name)
+    println(callable.parameters.size)
+    println(callable.isOpen)
+    println(callable.visibility)
+    try { callable.annotations } catch (e: IllegalStateException) { println(e.message) }
+}
+
 fun main() {
+    println("[value_class_double_survives_erased_map_and_any_to_string]")
+    caseValueClassDoubleSurvivesErasedMapAndAnyToString()
+    println("[user_callable_implementations_keep_source_dispatch]")
+    caseUserCallableImplementationsKeepSourceDispatch()
+    println("[reference_vararg_array_higher_order_functions]")
+    caseReferenceVarargArrayHigherOrderFunctions()
+    println("[boolean_to_string_sam_reference_uses_boolean_receiver]")
+    caseBooleanToStringSamReferenceUsesBooleanReceiver()
+    println("[bound_member_function_reference_with_temporary_receiver_links]")
+    caseBoundMemberFunctionReferenceWithTemporaryReceiverLinks()
+    println("[captured_extension_function_reference_materializes_with_its_target_name]")
+    caseCapturedExtensionFunctionReferenceMaterializesWithItsTargetName()
+    println("[constructor_parameters_and_call_by_defaults]")
+    caseConstructorParametersAndCallByDefaults()
+    println("[data_class_copy_appears_in_class_members]")
+    caseDataClassCopyAppearsInClassMembers()
+    println("[function_reference_callable_members]")
+    caseFunctionReferenceCallableMembers()
+    println("[generic_callable_reference_conformed_to_k_function_n_exposes_k_callable_members]")
+    caseGenericCallableReferenceConformedToKFunctionNExposesKCallableMembers()
+    println("[identical_fun_interface_constructor_references_compare_equal]")
+    caseIdenticalFunInterfaceConstructorReferencesCompareEqual()
+    println("[inherited_generic_property_reference_reads_stored_value]")
+    caseInheritedGenericPropertyReferenceReadsStoredValue()
+    println("[primitive_to_string_references_in_sequences]")
+    casePrimitiveToStringReferencesInSequences()
+    println("[vararg_k_parameter_types_use_corresponding_array_types]")
+    caseVarargKParameterTypesUseCorrespondingArrayTypes()
+    println("[local_function_vararg_arrays]")
+    caseLocalFunctionVarargArrays()
+    println("[generic_null_comparisons_respect_nullable_type_arguments]")
+    caseGenericNullComparisonsRespectNullableTypeArguments()
+    println("[definitely_nonnull_type_parameter_cast]")
+    case_codegen_definitely_nonnull_type_parameter_cast()
+    println("[kuu_3171_nullable_generic_as_cast]")
+    case_codegen_kuu_3171_nullable_generic_as_cast()
+    println("[null_as_generic_type_parameter]")
+    case_codegen_null_as_generic_type_parameter()
     println("[generic_overload] ${caseGenericOverload()}")
     println("[vararg_upcast] ${caseVarargUpcast()}")
     println("[elvis_generic_inference] ${caseElvisGenericInference()}")
+    println("[callable_reference_equality_coercion_to_unit]")
+    caseCallableReferenceUnitCoercionEquality()
+    println("[function_reference_name_call]")
+    caseFunctionReferenceNameAndCall()
+    println("[kclass_builtin_direct_supertypes]")
+    caseBuiltinKClassDirectSupertypes()
+    println("[ktype_classifier_kclass_cast]")
+    caseKTypeClassifierKClassCast()
+    println("[reflection_constructor_vararg_arrays]")
+    caseReflectionConstructorVarargArrays()
+    println("[list_unbound_property_reference]")
+    caseListUnboundPropertyReference()
+    caseReifiedComponentForwarding()
+    caseAdaptedDefaultArgumentReferenceEquality()
+    caseGenericCallableReferenceMetadata()
 }

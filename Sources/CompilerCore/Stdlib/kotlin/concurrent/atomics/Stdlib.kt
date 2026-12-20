@@ -17,7 +17,12 @@ public class AtomicBoolean private constructor()
 
 @SinceKotlin("2.1")
 @kotlin.concurrent.atomics.ExperimentalAtomicApi
-public class AtomicInt private constructor()
+public class AtomicInt private constructor() {
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_int_load")
+    public external fun load(): Int
+}
 
 @SinceKotlin("2.1")
 @kotlin.concurrent.atomics.ExperimentalAtomicApi

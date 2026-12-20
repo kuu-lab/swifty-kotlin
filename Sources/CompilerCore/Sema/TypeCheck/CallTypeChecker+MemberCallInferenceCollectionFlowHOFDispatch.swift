@@ -81,8 +81,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             let didBindIterableFilterSource = knownNames.sourceBackedListFilterNames.contains(calleeName)
                 && args.count == 1
                 && !didBindListFilterSource
-                && (isIterableReceiver || (calleeName == knownNames.filterIndexed && isCollectionReceiver))
-                && (!isSetReceiver || calleeName == knownNames.filterIndexed)
+                && isIterableReceiver
+                && !isSetReceiver
                 && bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
             if didBindIterableFilterSource,
                let lambdaExpr = ast.arena.expr(args[0].expr),
@@ -91,26 +91,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
             }
 
-            if !didBindListFilterSource,
-               !didBindIterableFilterSource,
-               sema.bindings.callBindings[id] == nil,
-               calleeName == knownNames.filterIndexed,
-               isCollectionReceiver
-            {
-                let memberFQName = knownNames.kotlinCollectionsListFQName + [calleeName]
-                if let chosenCallee = sema.symbols.lookupAll(fqName: memberFQName).first(where: { symbolID in
-                    sema.symbols.functionSignature(for: symbolID)?.parameterTypes.count == args.count
-                }) {
-                    sema.bindings.bindCall(id, binding: CallBinding(
-                        chosenCallee: chosenCallee,
-                        substitutedTypeArguments: [collectionElementType],
-                        parameterMapping: [0: 0]
-                    ))
-                    sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
-                }
-            }
-
-            if ["fold", "foldRight", "foldIndexed", "foldRightIndexed", "scan", "runningFold", "runningFoldIndexed", "scanIndexed"].contains(calleeStr), args.count == 2 {
+            if ["foldRight", "foldIndexed", "foldRightIndexed", "scan", "runningFold", "runningFoldIndexed", "scanIndexed"].contains(calleeStr), args.count == 2 {
                 let initialType = foldAccumulatorType ?? sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
                 if bindBundledListSourceFunction(typeArguments: [collectionElementType, initialType]) {
                     if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
@@ -159,8 +140,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
             if sema.bindings.callBindings[id] == nil,
                !isSequenceReceiver,
-               (isCollectionReceiver || (isIterableReceiver && calleeStr == "none")),
-               ["any", "all", "last", "requireNoNulls", "none"].contains(calleeStr)
+               isCollectionReceiver,
+               ["requireNoNulls"].contains(calleeStr)
             {
                 let iterableSourceTypeArguments = calleeStr == "requireNoNulls"
                     ? [sema.types.makeNonNullable(collectionElementType)]
@@ -261,7 +242,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
             let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
             if isSyntheticSequenceReceiver,
-               ["map", "filter", "flatMap", "flatMapIndexed", "flatten", "sortedBy", "sortedByDescending", "takeWhile", "dropWhile", "onEach", "onEachIndexed", "distinctBy"].contains(calleeStr)
+               ["map", "filter", "flatMap", "flatMapIndexed", "sortedBy", "sortedByDescending", "takeWhile", "dropWhile", "onEach", "onEachIndexed", "distinctBy"].contains(calleeStr)
             {
                 sema.bindings.markCollectionExpr(id)
             }

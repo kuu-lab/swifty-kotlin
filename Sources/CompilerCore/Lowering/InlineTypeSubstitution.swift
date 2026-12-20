@@ -16,19 +16,16 @@ struct InlineTypeSubstitution {
         }
 
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-        var substitution: [TypeVarID: TypeID] = [:]
-        for (parameter, argument) in zip(inlineTarget.params, arguments) {
-            guard let argumentType = module.arena.exprType(argument) else {
-                continue
-            }
-            collect(
-                expected: parameter.type,
-                actual: argumentType,
-                sema: sema,
-                typeVarBySymbol: typeVarBySymbol,
-                substitution: &substitution
-            )
+        let typePairs = zip(inlineTarget.params, arguments).compactMap { parameter, argument in
+            module.arena.exprType(argument).map { (parameter.type, $0) }
         }
+        guard !typePairs.isEmpty else { return nil }
+        let substitution = requireLeanResult(LeanParser.inlineTypeSubstitutions(
+            typePairs,
+            types: sema.types,
+            typeVarBySymbol: typeVarBySymbol,
+            variableCount: signature.typeParameterSymbols.count
+        ))
         guard !substitution.isEmpty else {
             return nil
         }
@@ -54,101 +51,6 @@ struct InlineTypeSubstitution {
             return nil
         }
         return substitution.values.first
-    }
-
-    private static func collect(
-        expected: TypeID,
-        actual: TypeID,
-        sema: SemaModule,
-        typeVarBySymbol: [SymbolID: TypeVarID],
-        substitution: inout [TypeVarID: TypeID]
-    ) {
-        switch sema.types.kind(of: expected) {
-        case let .typeParam(typeParam):
-            guard let typeVar = typeVarBySymbol[typeParam.symbol],
-                  substitution[typeVar] == nil
-            else {
-                return
-            }
-            substitution[typeVar] = actual
-
-        case let .classType(expectedClass):
-            guard let actualClass = resolveClassType(actual, sema: sema),
-                  expectedClass.classSymbol == actualClass.classSymbol
-            else {
-                return
-            }
-            for (expectedArg, actualArg) in zip(expectedClass.args, actualClass.args) {
-                guard let expectedInner = typeArgumentPayload(expectedArg),
-                      let actualInner = typeArgumentPayload(actualArg)
-                else {
-                    continue
-                }
-                collect(
-                    expected: expectedInner,
-                    actual: actualInner,
-                    sema: sema,
-                    typeVarBySymbol: typeVarBySymbol,
-                    substitution: &substitution
-                )
-            }
-
-        case let .functionType(expectedFunction):
-            guard case let .functionType(actualFunction) = sema.types.kind(of: sema.types.makeNonNullable(actual)) else {
-                return
-            }
-            if let expectedReceiver = expectedFunction.receiver,
-               let actualReceiver = actualFunction.receiver
-            {
-                collect(
-                    expected: expectedReceiver,
-                    actual: actualReceiver,
-                    sema: sema,
-                    typeVarBySymbol: typeVarBySymbol,
-                    substitution: &substitution
-                )
-            }
-            for (expectedParam, actualParam) in zip(expectedFunction.params, actualFunction.params) {
-                collect(
-                    expected: expectedParam,
-                    actual: actualParam,
-                    sema: sema,
-                    typeVarBySymbol: typeVarBySymbol,
-                    substitution: &substitution
-                )
-            }
-            collect(
-                expected: expectedFunction.returnType,
-                actual: actualFunction.returnType,
-                sema: sema,
-                typeVarBySymbol: typeVarBySymbol,
-                substitution: &substitution
-            )
-
-        case let .kClassType(expectedKClass):
-            guard case let .kClassType(actualKClass) = sema.types.kind(of: sema.types.makeNonNullable(actual)) else {
-                return
-            }
-            collect(
-                expected: expectedKClass.argument,
-                actual: actualKClass.argument,
-                sema: sema,
-                typeVarBySymbol: typeVarBySymbol,
-                substitution: &substitution
-            )
-
-        default:
-            return
-        }
-    }
-
-    private static func typeArgumentPayload(_ arg: TypeArg) -> TypeID? {
-        switch arg {
-        case let .invariant(type), let .out(type), let .in(type):
-            type
-        case .star:
-            nil
-        }
     }
 }
 

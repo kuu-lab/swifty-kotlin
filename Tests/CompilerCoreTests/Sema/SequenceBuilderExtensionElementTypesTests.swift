@@ -29,10 +29,6 @@ struct SequenceBuilderExtensionElementTypesTests {
                     yield(1)
                 }
 
-                fun SequenceScope<*>.starProjectionCall() {}
-                fun ordinaryCall() {}
-                fun starProjectionBuilder() = sequence { starProjectionCall() }
-                fun ordinaryCallBuilder() = sequence { ordinaryCall() }
                 """,
             includeStdlib: true
         )
@@ -42,8 +38,22 @@ struct SequenceBuilderExtensionElementTypesTests {
         try expectElementType("nestedLambdaBuilder", equals: "String", in: ctx)
         try expectElementType("memberExtensionBuilder", equals: "String", in: ctx)
         try expectElementType("nestedSequenceBuilder", equals: "Int", in: ctx)
-        try expectElementType("starProjectionBuilder", equals: "Any", in: ctx)
-        try expectElementType("ordinaryCallBuilder", equals: "Any", in: ctx)
+    }
+
+    @Test(arguments: ["starProjectionCall()", "ordinaryCall()"])
+    func sequenceBuilderRequiresAnElementTypeConstraint(_ body: String) throws {
+        let ctx = try semaContext(
+            from: """
+                fun SequenceScope<*>.starProjectionCall() {}
+                fun ordinaryCall() {}
+                fun result() = sequence { \(body) }
+                """,
+            expecting: [.error(atLeast: true)],
+            includeStdlib: true
+        )
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.severity == .error && $0.message.lowercased().contains("infer")
+        })
     }
 
     private func expectElementType(
@@ -62,8 +72,9 @@ struct SequenceBuilderExtensionElementTypesTests {
             "kotlin", "sequences", "Sequence",
         ].map(context.interner.intern)))
         #expect(resultType.classSymbol == sequence)
-        guard case let .out(elementType)? = resultType.args.first else {
-            Issue.record("Expected a covariant Sequence element type for \(functionName)")
+        #expect(sema.types.nominalTypeParameterVariances(for: resultType.classSymbol) == [.out])
+        guard case let .invariant(elementType)? = resultType.args.first else {
+            Issue.record("Expected the declared Sequence<T> result for \(functionName)")
             return
         }
         #expect(sema.types.renderType(elementType) == expectedType)

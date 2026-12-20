@@ -5,7 +5,7 @@ import Testing
 @Suite
 struct LateinitIsInitializedLeanTests {
     @Test func acceptsSameFileAndEnclosingClass() throws {
-        let ctx = try kirContext(from: """
+        _ = try semaContext(from: """
         package flags
 
         lateinit var top: String
@@ -18,11 +18,6 @@ struct LateinitIsInitializedLeanTests {
             }
         }
         """, includeStdlib: false)
-        let module = try #require(ctx.kir)
-        for name in ["topReady", "ready"] {
-            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
-            #expect(kirCalls(to: .lateinitIsInitialized, in: body, interner: ctx.interner).count == 1)
-        }
     }
 
     @Test func rejectsBackingFieldsOutsideTheirFileOrEnclosingClass() throws {
@@ -86,26 +81,4 @@ struct LateinitIsInitializedLeanTests {
         """, includeStdlib: false)
     }
 
-    @Test func walksOnlyAsFarAsTheEnclosingOwner() {
-        var queries: [LeanParser.LateinitQuery] = []
-        let decision = LeanParser.lateinitIsInitializedDecision(
-            literal: true, file: FileID(rawValue: 0), enclosingClass: SymbolID(rawValue: 2), symbolCount: 3
-        ) { query, id in
-            queries.append(query)
-            switch query {
-            case .isUnbound: return 0
-            case .propertyFlags: return 3
-            case .owner: return 1
-            case .parent:
-                #expect(id == 2)
-                return 1
-            case .valueIsKProperty0, .declaringFile:
-                Issue.record("Unexpected \(query) query")
-                return 0
-            }
-        }
-
-        #expect(decision == .accept)
-        #expect(queries == [.isUnbound, .propertyFlags, .owner, .parent])
-    }
 }

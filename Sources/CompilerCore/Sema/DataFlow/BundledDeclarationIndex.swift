@@ -233,9 +233,6 @@ package struct BundledDeclarationIndex: Sendable {
             if Self.isSyntheticJoinToTransformOverload(symbol.id, key: key, symbols: symbols, types: types, interner: interner) {
                 continue
             }
-            if Self.hasSourceBackedFunctionOverlap(symbol, key: key, symbols: symbols, types: types, interner: interner) {
-                continue
-            }
             if Self.isSyntheticOpenEndRangeGenericContainsRetainedOverlap(
                 symbol,
                 key: key,
@@ -577,42 +574,6 @@ package struct BundledDeclarationIndex: Sendable {
         return parameterSymbol.fqName == collectionFQName
     }
 
-    private static func hasSourceBackedFunctionOverlap(
-        _ symbol: SemanticSymbol,
-        key: BundledMemberKey,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> Bool {
-        let progressionFQNames = [
-            "IntProgression", "LongProgression", "CharProgression",
-            "UIntProgression", "ULongProgression",
-        ].map { ["kotlin", "ranges", $0].map { interner.intern($0) } }
-        let migratedNames = Set(["first", "firstOrNull", "last", "lastOrNull"].map { interner.intern($0) })
-        guard symbol.kind == .property,
-              progressionFQNames.contains(key.ownerFQName),
-              migratedNames.contains(key.name)
-        else {
-            return false
-        }
-        return symbols.lookupByShortName(key.name).contains { candidateID in
-            guard let candidate = symbols.symbol(candidateID),
-                  candidate.kind == .function,
-                  symbols.isSourceBackedSymbol(candidate.id),
-                  let candidateKey = memberKey(
-                      for: candidate,
-                      symbolID: candidate.id,
-                      symbols: symbols,
-                      types: types,
-                      interner: interner
-                  )
-            else {
-                return false
-            }
-            return candidateKey == key
-        }
-    }
-
     private static func isSyntheticOpenEndRangeGenericContainsRetainedOverlap(
         _ symbol: SemanticSymbol,
         key: BundledMemberKey,
@@ -663,14 +624,8 @@ package struct BundledDeclarationIndex: Sendable {
         interner: StringInterner
     ) -> Bool {
         let ownerFQName = key.ownerFQName.map { interner.resolve($0) }
-        if ownerFQName == ["kotlin", "collections", "List"] {
-            return isRuntimeBackedListSyntheticRetainedOverlap(key, interner: interner)
-        }
         if ownerFQName == ["kotlin", "collections", "Iterable"] {
             return isRuntimeBackedIterableSyntheticRetainedOverlap(key, interner: interner)
-        }
-        if ownerFQName == ["kotlin", "sequences", "Sequence"] {
-            return isRuntimeBackedSequenceSyntheticRetainedOverlap()
         }
         if ownerFQName == ["kotlin", "collections", "MutableSet"] {
             return interner.resolve(key.name) == "addAll" && key.arity == 1
@@ -687,31 +642,16 @@ package struct BundledDeclarationIndex: Sendable {
         return false
     }
 
-    private static func isRuntimeBackedListSyntheticRetainedOverlap(
-        _ key: BundledMemberKey,
-        interner: StringInterner
-    ) -> Bool {
-        switch interner.resolve(key.name) {
-        default:
-            return false
-        }
-    }
-
     private static func isRuntimeBackedIterableSyntheticRetainedOverlap(
         _ key: BundledMemberKey,
         interner: StringInterner
     ) -> Bool {
         switch interner.resolve(key.name) {
-        case "filter",
-             "reduce", "reduceIndexed":
+        case "reduce", "reduceIndexed":
             return key.arity == 1
         default:
             return false
         }
-    }
-
-    private static func isRuntimeBackedSequenceSyntheticRetainedOverlap() -> Bool {
-        return false
     }
 
     private static func isRuntimeBackedComparisonsSyntheticRetainedOverlap(

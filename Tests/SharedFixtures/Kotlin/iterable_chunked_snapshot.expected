@@ -1,0 +1,10 @@
+[[a, null], [b, c], [tail]]
+1
+5
+[[1, 2], [3, 4]]
+[[99], [2], [3], [4], [5]]
+[[99, 2, 3, 4, 5]]
+[]
+size 0 must be greater than zero.
+size -2 must be greater than zero.
+0

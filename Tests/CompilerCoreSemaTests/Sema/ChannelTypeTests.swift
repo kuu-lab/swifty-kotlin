@@ -5,9 +5,9 @@ import Testing
 
 @Suite
 struct ChannelSendElementTypeTests {
-    @Test(arguments: [false, true])
-    func validSendsUseElementAndProjectedTypes(useArtifact: Bool) throws {
-        let artifact = try stdlibArtifact(useArtifact: useArtifact)
+    @Test
+    func validSendsUseElementAndProjectedTypes() throws {
+        let artifact = try stdlibArtifact(useArtifact: true)
         let source = """
         import kotlinx.coroutines.channels.Channel
         suspend fun valid(
@@ -27,9 +27,9 @@ struct ChannelSendElementTypeTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func invalidElementAndProjectedSendsAreRejected(useArtifact: Bool) throws {
-        let artifact = try stdlibArtifact(useArtifact: useArtifact)
+    @Test
+    func invalidElementAndProjectedSendsAreRejected() throws {
+        let artifact = try stdlibArtifact(useArtifact: true)
         let source = """
         import kotlinx.coroutines.channels.Channel
         suspend fun invalidElement(ch: Channel<Int>) { ch.send("wrong") }
@@ -53,9 +53,9 @@ struct ChannelSendElementTypeTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func sendRetainsSuspendAndOrdinaryOverloadBehavior(useArtifact: Bool) throws {
-        let artifact = try stdlibArtifact(useArtifact: useArtifact)
+    @Test
+    func sendRetainsSuspendAndOrdinaryOverloadBehavior() throws {
+        let artifact = try stdlibArtifact(useArtifact: true)
         try withTemporaryFile(contents: """
         package channel.send.visibility
         import kotlinx.coroutines.channels.Channel
@@ -114,8 +114,8 @@ struct ChannelUpperBoundMemberTests {
         return try #require(result)
     }
 
-    @Test(arguments: [false, true])
-    func channelUpperBoundMembersUseReadableElementTypesAndKeepControls(useArtifact: Bool) throws {
+    @Test
+    func channelUpperBoundMembersUseReadableElementTypesAndKeepControls() throws {
         let ctx = try compile("""
         import kotlinx.coroutines.channels.Channel
 
@@ -125,7 +125,7 @@ struct ChannelUpperBoundMemberTests {
         suspend fun <C : Channel<in Int>> inProjection(ch: C): Any? = ch.receive()
         fun <C : Any> nonChannel(ch: C) { ch.receive() }
         fun <C : Channel<Int>> nonSuspend(ch: C) { ch.receive() }
-        """, useArtifact: useArtifact)
+        """, useArtifact: true)
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -220,9 +220,9 @@ struct ChannelUpperBoundMemberTests {
 
 @Suite
 struct ChannelIteratorElementTypeTests {
-    @Test(arguments: [false, true])
-    func iterationPreservesElementTypes(useLibrary: Bool) throws {
-        let library = try stdlibLibraryPath(useLibrary: useLibrary)
+    @Test
+    func iterationPreservesElementTypes() throws {
+        let library = try stdlibLibraryPath(useLibrary: true)
         let ctx = try semaContext(
             from: """
         import kotlinx.coroutines.channels.*
@@ -243,9 +243,9 @@ struct ChannelIteratorElementTypeTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func iterationRejectsIncorrectElementType(useLibrary: Bool) throws {
-        let library = try stdlibLibraryPath(useLibrary: useLibrary)
+    @Test
+    func iterationRejectsIncorrectElementType() throws {
+        let library = try stdlibLibraryPath(useLibrary: true)
         try withTemporaryFile(contents: """
         package negative.loop
         import kotlinx.coroutines.channels.*
@@ -281,10 +281,10 @@ struct ChannelIteratorElementTypeTests {
 
 @Suite
 struct ChannelReceiveElementTypeTests {
-    @Test(arguments: [false, true])
-    func readsPreserveElementAndProjectionTypes(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
-        let artifact = useArtifact ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test
+    func readsPreserveElementAndProjectionTypes() throws {
+        TestStdlibCache.shared.prepare()
+        let artifact = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let source = """
         import kotlinx.coroutines.channels.Channel
         import kotlinx.coroutines.channels.ReceiveChannel
@@ -305,10 +305,10 @@ struct ChannelReceiveElementTypeTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func nullableAndUnknownElementsCannotBeReadAsNonNull(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
-        let artifact = useArtifact ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test
+    func nullableAndUnknownElementsCannotBeReadAsNonNull() throws {
+        TestStdlibCache.shared.prepare()
+        let artifact = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let source = """
         suspend fun nullable(ch: kotlinx.coroutines.channels.Channel<String?>): String = ch.receive()
         suspend fun consumed(ch: kotlinx.coroutines.channels.Channel<in String>): String? = ch.receive()

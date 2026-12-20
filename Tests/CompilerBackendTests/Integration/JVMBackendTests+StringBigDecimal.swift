@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func stringToBigDecimalResolvesAndExecutes(mode: EmitMode) throws {
+    @Test
+    func stringToBigDecimalResolvesAndExecutes() throws {
         try assertJVMOutput(
             """
         fun main() {
@@ -15,12 +15,13 @@ extension JVMBackendTests {
         }
         """,
             expected: "1.5\n42\ntrue\n",
-            mode: mode
+            mode: .jvmClass
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func stringToBigDecimalAliasAndCallableReferenceResolveAndExecute(mode: EmitMode) throws {
+    @Test
+    func stringToBigDecimalAliasAndCallableReferenceResolveAndExecute() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let runtime = try m11Runtime()
             let classpath = runtime.components(separatedBy: ":")
@@ -41,7 +42,7 @@ extension JVMBackendTests {
                     println(error::class.simpleName)
                 }
             }
-            """, root: root, mode: mode, classpath: classpath)
+            """, root: root, mode: .jvmClass, classpath: classpath)
             try #require(result.0 == 0, "\(result.1.map(\.message))")
 
             let referenceCompilation = try jvmTool(

@@ -205,6 +205,19 @@ struct DeclarationPositionValidationTests {
         assertNoDiagnostic("KSWIFTK-SEMA-0429", in: ctx)
     }
 
+    @Test
+    func duplicateTypeParameterNamesReportOnceInSecondOccurrenceOrder() throws {
+        let ctx = try semaContextWithoutStdlib(
+            from: "class C<A, B, B, A, B> {}",
+            expecting: [.error(atLeast: true)]
+        )
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0436")
+        #expect(diagnostics.map(\.message) == [
+            "conflicting declarations: B, B.",
+            "conflicting declarations: A, A.",
+        ])
+    }
+
     @Test(arguments: [
         "class C<T, T> { }",
         "class C<T, T, T> { }",
@@ -1381,6 +1394,21 @@ struct DeclarationPositionValidationTests {
     }
 
     // MARK: - Annotation classes
+
+    @Test func annotationMemberTypeUsesTheAnnotationClassScope() throws {
+        let ctx = try semaContextWithoutStdlib(from: """
+            class Outer {
+                class Level
+                annotation class Marker(val level: Level = Level.ERROR) {
+                    enum class Level { WARNING, ERROR }
+                }
+            }
+
+            @Outer.Marker
+            fun annotatedFunction() {}
+            """)
+        assertNoDiagnostic("KSWIFTK-SEMA-0411", in: ctx)
+    }
 
     @Test func annotationMemberWithInvalidTypeIsRejected() throws {
         let ctx = try semaContext(from: """

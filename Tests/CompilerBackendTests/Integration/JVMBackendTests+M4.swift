@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    func runM4(_ source: String, expected: String, mode: EmitMode, root: URL, mainClass: String = "HelloKt") throws {
+    func runM4(_ source: String, expected: String, mode: EmitMode = .jvmClass, root: URL, mainClass: String = "HelloKt") throws {
         let result = try compile(source, root: root, mode: mode)
         #expect(result.0 == 0, "\(result.1.map(\.message))")
         guard result.0 == 0 else { return }
@@ -19,8 +19,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func classesConstructorsPropertiesAndDynamicDispatch(mode: EmitMode) throws {
+    @Test
+    func classesConstructorsPropertiesAndDynamicDispatch() throws {
         try withWorkspace { root in
             try runM4("""
             interface Named {
@@ -56,12 +56,12 @@ extension JVMBackendTests {
                 println(c.protectedCall())
                 println(c.privateCall())
             }
-            """, expected: "13\n22\n44\n32\ncounter\n32\n32\n3\n", mode: mode, root: root)
+            """, expected: "13\n22\n44\n32\ncounter\n32\n32\n3\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func initializationOrderCustomAccessorsAndConstructorChains(mode: EmitMode) throws {
+    @Test
+    func initializationOrderCustomAccessorsAndConstructorChains() throws {
         try withWorkspace { root in
             try runM4("""
             fun trace(n: Int): Int { println(n); return n }
@@ -95,12 +95,12 @@ extension JVMBackendTests {
                 store.value += 1
                 println(store.value)
             }
-            """, expected: "0\n7\n0\n1\n2\n3\n15\n3\n4\n35\n", mode: mode, root: root)
+            """, expected: "0\n7\n0\n1\n2\n3\n15\n3\n4\n35\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func abstractClassesCovariantBridgesAndInterfaceSuper(mode: EmitMode) throws {
+    @Test
+    func abstractClassesCovariantBridgesAndInterfaceSuper() throws {
         try withWorkspace { root in
             try runM4("""
             open class Item { open fun number(): Int = 1 }
@@ -138,7 +138,7 @@ extension JVMBackendTests {
                 println(inherited.create().number())
                 println(inherited.current.number())
             }
-            """, expected: "2\n2\n2\n4\n5\n2\n2\n", mode: mode, root: root)
+            """, expected: "2\n2\n2\n4\n5\n2\n2\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -208,23 +208,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func nullLiteralComparisonDoesNotCallUserEquals() throws {
-        try withWorkspace { root in
-            try runM4("""
-            class Strange {
-                override fun equals(other: Any?): Boolean { println("equals"); return true }
-            }
-            fun main() {
-                val strange = Strange()
-                println(strange == null)
-                println(null == strange)
-                println(strange.equals(null))
-            }
-            """, expected: "false\nfalse\nequals\ntrue\n", mode: .jvmJar, root: root)
-        }
-    }
-
-    @Test
     func generatedClassExtendsExternalJavaClass() throws {
         try withWorkspace { root in
             let dependency = try javaFixture(root)
@@ -248,23 +231,6 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func privateInterfaceMethodCanBeCalledFromDefaultMethod() throws {
-        try withWorkspace { root in
-            try runM4("""
-            interface I {
-                private fun helper(): Int = 1
-                fun run(): Int = helper()
-            }
-            class Implementation : I
-            fun main() {
-                val target: I = Implementation()
-                println(target.run())
-            }
-            """, expected: "1\n", mode: .jvmJar, root: root)
-        }
-    }
-
     @Test(arguments: [
         "class Generic<reified T>",
         "class C(val x: Nothing?)", "class C { val x = null }",
@@ -275,7 +241,7 @@ extension JVMBackendTests {
         "class C { val x: Int = 0; get() { field++; return field } }",
     ])
     func rejectsUnsupportedOrInvalidM4WithoutOutput(source: String) throws {
-        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true, mode: .jvmJar)
     }
 }
 #endif

@@ -270,11 +270,18 @@ extension CallLowerer {
                 else {
                     return false
                 }
-                if isGenericKotlinArrayType(
-                    sema.types.makeNonNullable(firstArgumentType),
-                    sema: sema,
-                    interner: interner
-                ) {
+                let otherType = sema.types.makeNonNullable(firstArgumentType)
+                if isGenericKotlinArrayType(otherType, sema: sema, interner: interner) {
+                    return true
+                }
+                // The bridge reads materialized containers, not arbitrary
+                // Iterable objects. Keep the source iterator loop for a
+                // proven Iterable RHS without a known container representation.
+                if !isConcreteListLikeType(otherType, sema: sema, interner: interner),
+                   !isSetLikeType(otherType, sema: sema, interner: interner),
+                   !isConcreteArrayLikeType(otherType, sema: sema, interner: interner),
+                   ReceiverClassifier(sema: sema, interner: interner).isNominalIterableType(otherType)
+                {
                     return true
                 }
 
@@ -481,21 +488,6 @@ extension CallLowerer {
             return lowered
         }
 
-        if let lowered = lowerLegacyRangeMemberRead(
-            exprID,
-            receiverExpr: receiverExpr,
-            calleeName: calleeName,
-            args: args,
-            ast: ast,
-            sema: sema,
-            interner: interner,
-            loweredReceiverID: loweredReceiverID,
-            result: result,
-            instructions: &instructions
-        ) {
-            return lowered
-        }
-
         if let storedObjectProperty = tryLowerObjectLiteralStoredPropertyRead(
             exprID,
             loweredReceiverID: loweredReceiverID,
@@ -527,7 +519,9 @@ extension CallLowerer {
             exprID,
             loweredReceiverID: loweredReceiverID,
             receiverExpr: receiverExpr,
+            calleeName: calleeName,
             args: args,
+            ast: ast,
             sema: sema,
             arena: arena,
             interner: interner,
@@ -549,19 +543,6 @@ extension CallLowerer {
             instructions: &instructions
         ) {
             return storedMemberProperty
-        }
-
-        if let lowered = lowerLegacyRangeStepMember(
-            receiverExpr: receiverExpr,
-            calleeName: calleeName,
-            args: args,
-            sema: sema,
-            interner: interner,
-            loweredReceiverID: loweredReceiverID,
-            result: result,
-            instructions: &instructions
-        ) {
-            return lowered
         }
 
         if let lowered = lowerLegacyPrimitiveMemberOperatorCall(
@@ -592,22 +573,6 @@ extension CallLowerer {
             arena: arena,
             interner: interner,
             loweredReceiverID: loweredReceiverID,
-            result: result,
-            instructions: &instructions
-        ) {
-            return lowered
-        }
-
-        if let lowered = lowerLegacyAnyFallbackMemberCall(
-            exprID,
-            receiverExpr: receiverExpr,
-            calleeNameStr: calleeNameStr,
-            args: args,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            loweredReceiverID: loweredReceiverID,
-            loweredArgIDs: loweredArgIDs,
             result: result,
             instructions: &instructions
         ) {
@@ -720,6 +685,7 @@ extension CallLowerer {
                 receiverExpr: receiverExpr,
                 calleeNameStr: calleeNameStr,
                 args: args,
+                chosenCallee: chosenBase64Callee,
                 sema: sema,
                 arena: arena,
                 interner: interner,
@@ -897,7 +863,8 @@ extension CallLowerer {
             sourceArgumentIDs: loweredArgIDs,
             sourceArgExprs: args.map(\.expr),
             sourceArgLabels: args.map(\.label),
-            callExprID: exprID
+            callExprID: exprID,
+            ast: ast
         )
         return result
     }

@@ -286,6 +286,7 @@ extension CallTypeChecker {
             preInferredArgumentTypes: cachedNonLambdaArgTypes,
             withContextExpectedLambdaType: nil,
             receiverType: effectiveReceiverType,
+            isSafeMemberCall: request.safeCall,
             expectedTypeOverrides: &argumentExpectedTypeOverrides,
             lambdaContextOverrides: &lambdaContextOverrides
         )
@@ -301,6 +302,7 @@ extension CallTypeChecker {
             explicitTypeArgs: argumentContextTypeArgs,
             receiverType: effectiveReceiverType,
             lambdaContextOverrides: lambdaContextOverrides,
+            isSafeMemberCall: request.safeCall,
             ctx: request.ctx,
             locals: &locals
         )
@@ -455,6 +457,7 @@ extension CallTypeChecker {
                         ? request.sema.types.unitType : request.expectedType,
                     explicitTypeArgs: request.explicitTypeArgs,
                     receiverType: effectiveReceiverType,
+                    isSafeMemberCall: request.safeCall,
                     ctx: request.ctx,
                     locals: &locals
                 )

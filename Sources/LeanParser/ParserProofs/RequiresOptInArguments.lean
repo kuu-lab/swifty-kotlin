@@ -1,5 +1,3 @@
-import Std
-
 set_option warningAsError true
 
 namespace ParserProofs.RequiresOptInArguments

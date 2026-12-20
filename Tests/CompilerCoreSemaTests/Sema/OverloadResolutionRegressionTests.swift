@@ -7,6 +7,106 @@ import Testing
 @Suite
 struct OverloadResolutionByLambdaReturnTypeTests {
 
+    @Test(arguments: [false, true])
+    func annotationRefinesAgainstInstantiatedGenericResult(ambiguous: Bool) throws {
+        let competingResult = ambiguous ? "Any" : "String"
+        let ctx = try semaContext(
+            from: [
+                """
+                package kotlin
+
+                import kotlin.reflect.KClass
+                annotation class OptIn(vararg val markerClass: KClass<out Annotation>)
+                annotation class OverloadResolutionByLambdaReturnType
+                """,
+                """
+                package kotlin.experimental
+                annotation class ExperimentalTypeInference
+                """,
+                """
+                import kotlin.OptIn
+                import kotlin.OverloadResolutionByLambdaReturnType
+                import kotlin.experimental.ExperimentalTypeInference
+
+                class Tag<T>
+
+                @OptIn(ExperimentalTypeInference::class)
+                @OverloadResolutionByLambdaReturnType
+                fun <T> pick(seed: Tag<T>, block: () -> T): Int = 1
+
+                @OptIn(ExperimentalTypeInference::class)
+                @OverloadResolutionByLambdaReturnType
+                fun <T> pick(seed: Tag<T>, block: () -> \(competingResult)): String = "other"
+
+                fun test(): Int = pick(Tag<Int>()) { 2 }
+                """,
+            ],
+            expecting: ambiguous ? [.anySeverity("KSWIFTK-SEMA-0003")] : [],
+            includeStdlib: false
+        )
+        if ambiguous {
+            #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0003").count == 1)
+        }
+    }
+
+    @Test
+    func annotationRefinementStillSelectsMostSpecificCompatibleOverload() throws {
+        _ = try semaContext(
+            from: """
+            import kotlin.experimental.ExperimentalTypeInference
+
+            class FloatChoice
+            class DoubleChoice
+            class GenericChoice
+
+            @OptIn(ExperimentalTypeInference::class)
+            @OverloadResolutionByLambdaReturnType
+            fun <T> Iterable<T>.choose(selector: (T) -> Float): FloatChoice = FloatChoice()
+
+            @OptIn(ExperimentalTypeInference::class)
+            @OverloadResolutionByLambdaReturnType
+            fun <T> Iterable<T>.choose(selector: (T) -> Double): DoubleChoice = DoubleChoice()
+
+            @OptIn(ExperimentalTypeInference::class)
+            @OverloadResolutionByLambdaReturnType
+            fun <T, R : Comparable<R>> Iterable<T>.choose(selector: (T) -> R): GenericChoice = GenericChoice()
+
+            fun test(singles: Iterable<Float>, doubles: Iterable<Double>, strings: Iterable<String>) {
+                val single = singles.choose { it }
+                val double = doubles.choose { it }
+                val generic = strings.choose { it }
+                val explicitGeneric = singles.choose<Float, Float> { it }
+                val expectedSingle: FloatChoice = single
+                val expectedDouble: DoubleChoice = double
+                val expectedGeneric: GenericChoice = generic
+                val expectedExplicitGeneric: GenericChoice = explicitGeneric
+            }
+            """,
+            includeStdlib: true
+        )
+    }
+
+    @Test
+    func annotationRefinementPrefersUnannotatedOverloadWhenSpecificityTies() throws {
+        _ = try semaContext(
+            from: """
+            import kotlin.experimental.ExperimentalTypeInference
+
+            @OptIn(ExperimentalTypeInference::class)
+            @OverloadResolutionByLambdaReturnType
+            fun pick(selector: () -> Int): Int = 1
+
+            fun pick(selector: () -> String): String = "unannotated"
+
+            fun test() {
+                val result = pick { throw IllegalStateException("not invoked by pick") }
+                val expected: String = result
+            }
+            """,
+            includeStdlib: true
+        )
+    }
+
     @Test func testOverloadResolutionByLambdaReturnTypeSema() throws {
         let sources: [String] = [
             // testUnannotatedLambdaReturnTypeOverloadsRemainAmbiguous

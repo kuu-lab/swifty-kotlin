@@ -42,13 +42,6 @@ public enum SyntheticSymbolScheme {
     /// every other synthetic family so the two bands cannot meet.
     private static let mirrorBandBase: Int32 = 1_000_000_000
 
-    /// Band for receiver parameters derived from overflow-band originals.
-    /// An overflow-band accessor's magnitude (800M-900M) cannot be mirrored
-    /// within `Int32`, so receivers of those accessors occupy the free gap
-    /// between the overflow band and the mirror band. Decoding recovers the
-    /// accessor's own ID, keeping `receiverParameterOwner` intact.
-    private static let accessorReceiverBandBase: Int32 = 900_000_000
-
     static let maxMirrorOriginalMagnitude: Int32 = (Int32.max - mirrorBandBase) / kindCount - 1
 
     private enum Kind: Int32 {
@@ -68,10 +61,12 @@ public enum SyntheticSymbolScheme {
     ]
 
     private static func makeSymbol(kind: Kind, original: SymbolID) -> SymbolID {
-        if let encoded = makeSymbolWithLean(kind: kind, original: original) {
-            return encoded
+        // Leaving a band would silently alias an unrelated symbol and miscompile
+        // the call it names, so fail where the cause is still visible.
+        guard let encoded = makeSymbolWithLean(kind: kind, original: original) else {
+            preconditionFailure("synthetic symbol band exhausted: original \(original.rawValue) is outside every synthetic band")
         }
-        return makeSymbolLegacy(kind: kind, original: original)
+        return encoded
     }
 
     private static func makeSymbolWithLean(kind: Kind, original: SymbolID) -> SymbolID? {
@@ -87,10 +82,7 @@ public enum SyntheticSymbolScheme {
     }
 
     private static func decode(_ symbol: SymbolID) -> (kind: Kind, original: SymbolID)? {
-        if let decoded = decodeWithLean(symbol) {
-            return decoded
-        }
-        return decodeLegacy(symbol)
+        decodeWithLean(symbol)
     }
 
     private static func decodeWithLean(_ symbol: SymbolID) -> (kind: Kind, original: SymbolID)? {
@@ -102,55 +94,6 @@ public enum SyntheticSymbolScheme {
         else { return nil }
         let signedMagnitude = decoded.originalSign == 0 ? decoded.magnitude : -decoded.magnitude
         return (kind, SymbolID(rawValue: Int32(signedMagnitude)))
-    }
-
-    private static func makeSymbolLegacy(kind: Kind, original: SymbolID) -> SymbolID {
-        let raw = original.rawValue
-        // Leaving a band would silently alias an unrelated symbol and miscompile
-        // the call it names, so fail where the cause is still visible.
-        if raw >= 0 {
-            precondition(
-                raw <= maxOriginalRawValue,
-                "synthetic symbol band exhausted: original \(raw) exceeds \(maxOriginalRawValue)"
-            )
-            if raw < firstBandCapacity {
-                return SymbolID(rawValue: -(bandBase + kindCount * raw + kind.rawValue))
-            }
-            return SymbolID(rawValue: -(overflowBandBase + kindCount * (raw - firstBandCapacity) + kind.rawValue))
-        }
-        let magnitude = Int64(raw).magnitude
-        if kind == .receiver, magnitude >= UInt64(overflowBandBase), magnitude < UInt64(overflowBandLimit) {
-            return SymbolID(rawValue: -(accessorReceiverBandBase + Int32(magnitude) - overflowBandBase))
-        }
-        precondition(
-            magnitude <= UInt64(maxMirrorOriginalMagnitude),
-            "synthetic symbol mirror band exhausted: original \(raw) exceeds \(maxMirrorOriginalMagnitude)"
-        )
-        return SymbolID(rawValue: -(mirrorBandBase + kindCount * Int32(magnitude) + kind.rawValue))
-    }
-
-    private static func decodeLegacy(_ symbol: SymbolID) -> (kind: Kind, original: SymbolID)? {
-        let raw = symbol.rawValue
-        if raw <= -accessorReceiverBandBase, raw > -mirrorBandBase {
-            return (.receiver, SymbolID(rawValue: -(overflowBandBase + (-raw - accessorReceiverBandBase))))
-        }
-        let bandDescriptor: (base: Int32, sign: Int32, originalOffset: Int32)? = if raw <= -bandBase, raw > -bandLimit {
-            (bandBase, 1, 0)
-        } else if raw <= -overflowBandBase, raw > -overflowBandLimit {
-            (overflowBandBase, 1, firstBandCapacity)
-        } else if raw <= -mirrorBandBase, raw > Int32.min {
-            (mirrorBandBase, -1, 0)
-        } else {
-            nil
-        }
-        guard let (base, sign, originalOffset) = bandDescriptor else {
-            return nil
-        }
-        let index = -raw - base
-        guard let kind = Kind(rawValue: index % kindCount) else {
-            return nil
-        }
-        return (kind, SymbolID(rawValue: sign * (originalOffset + index / kindCount)))
     }
 
     static func defaultStubSymbol(for original: SymbolID) -> SymbolID {

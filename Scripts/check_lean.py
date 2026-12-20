@@ -194,6 +194,7 @@ def generate_oracles(
     work_dir: Path,
     skip_build: bool,
     base_env: dict[str, str],
+    selected_imports_only: bool = False,
 ) -> dict[str, Path]:
     if not formal_files:
         return {}
@@ -218,7 +219,8 @@ def generate_oracles(
     seen_mods: set[str] = set()
     formal_dir = repo_root / "Tests" / "Formal"
     if formal_dir.is_dir():
-        for lean_file in sorted(formal_dir.glob("*.lean")):
+        import_sources = (formal_dir / fname for fname in sorted(formal_files)) if selected_imports_only else sorted(formal_dir.glob("*.lean"))
+        for lean_file in import_sources:
             for mod in ORACLE_IMPORT_RE.findall(lean_file.read_text(encoding="utf-8")):
                 if mod not in seen_mods:
                     seen_mods.add(mod)
@@ -241,6 +243,36 @@ def generate_oracles(
         out_path.write_text(proc.stdout, encoding="utf-8")
         outputs[formal_file] = out_path
     return outputs
+
+
+def verify_discovered_filters(
+    checks: list[LeanCheck], *, args: list[str], repo_root: Path, env: dict[str, str]
+) -> bool:
+    # A combined filter can pass while an individual filter matches no tests.
+    # Verify each original filter against the actual pruned test bundle.
+    proc = subprocess.run(
+        ["bash", "Scripts/swift_test.sh", *args, "--list-tests"],
+        cwd=repo_root,
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        check=False,
+    )
+    if proc.returncode:
+        return False
+    tests = proc.stdout.splitlines()
+    missing = []
+    for check in checks:
+        pattern = re.compile(check.test_filter)
+        if not any(pattern.search(test) for test in tests):
+            missing.append(check.test_filter)
+    if missing:
+        print("error: PR test bundle does not cover these Lean FFI filters:", file=sys.stderr)
+        for test_filter in missing:
+            print(f"  {test_filter}", file=sys.stderr)
+        return False
+    print(f"check_lean: discovered matches for all {len(checks)} filters", file=sys.stderr)
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -290,6 +322,27 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     skip_build = "--skip-build" in args
+    if scope == "ffi" and skip_build and "KSWIFTK_CI_TEST_SOURCES_JSON" in env:
+        if not verify_discovered_filters(selected, args=args, repo_root=repo_root, env=env):
+            return 1
+    needed_oracles = {fname for group in groups for fname, _ in group.oracles}
+    oracle_output = env.get("LEAN_CHECK_WRITE_ORACLES")
+    oracle_input = env.get("LEAN_CHECK_READ_ORACLES")
+    if oracle_output or oracle_input:
+        if not skip_build or (oracle_output and oracle_input):
+            print("error: oracle artifact mode requires --skip-build and exactly one direction", file=sys.stderr)
+            return 2
+        head = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=repo_root, text=True,
+        ).strip()
+    if oracle_output:
+        directory = Path(oracle_output)
+        directory.mkdir(parents=True, exist_ok=False)
+        generate_oracles(needed_oracles, repo_root=repo_root, lean_bin=lean_bin,
+                         work_dir=directory, skip_build=True, base_env=env,
+                         selected_imports_only=True)
+        (directory / "commit").write_text(head + "\n", encoding="utf-8")
+        return 0
     if not skip_build:
         subprocess.run(
             ["bash", "Scripts/build_lean.sh"],
@@ -298,16 +351,28 @@ def main(argv: list[str] | None = None) -> int:
             check=True,
         )
 
-    needed_oracles = {fname for group in groups for fname, _ in group.oracles}
     with tempfile.TemporaryDirectory(prefix="kswiftk-lean-tests.") as tmp:
-        oracle_paths = generate_oracles(
-            needed_oracles,
-            repo_root=repo_root,
-            lean_bin=lean_bin,
-            work_dir=Path(tmp),
-            skip_build=skip_build,
-            base_env=env,
-        )
+        if oracle_input:
+            directory = Path(oracle_input).resolve()
+            oracle_paths = {fname: directory / f"{Path(fname).stem}.json" for fname in needed_oracles}
+            try:
+                if (directory / "commit").read_text(encoding="utf-8").strip() != head:
+                    raise ValueError("Lean oracle artifact does not match checkout HEAD")
+                for path in oracle_paths.values():
+                    if not path.is_file() or path.stat().st_size == 0:
+                        raise ValueError(f"missing or empty Lean oracle: {path}")
+            except (OSError, ValueError) as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
+        else:
+            oracle_paths = generate_oracles(
+                needed_oracles,
+                repo_root=repo_root,
+                lean_bin=lean_bin,
+                work_dir=Path(tmp),
+                skip_build=skip_build,
+                base_env=env,
+            )
         for group in groups:
             label = f"{group.module or 'all'} ({len(group.filters)} checks)"
             print(f"check_lean: {label}", file=sys.stderr)

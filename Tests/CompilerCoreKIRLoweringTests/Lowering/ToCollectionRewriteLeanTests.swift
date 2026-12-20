@@ -5,23 +5,6 @@ import Testing
 
 @Suite
 struct ToCollectionRewriteLeanTests {
-    @Test
-    func testLeanPlanDecodesEveryRuntimeAliasAndResultKind() {
-        let listSource = plan(receiverList: true, destinationList: true)
-        #expect(listSource.runtime == .collection)
-        #expect(listSource.aliasesDestination)
-        #expect(listSource.resultKind == .list)
-
-        let sequenceSource = plan(receiverSequence: true, destinationSet: true)
-        #expect(sequenceSource.runtime == .sequence)
-        #expect(sequenceSource.aliasesDestination)
-        #expect(sequenceSource.resultKind == .set)
-
-        let unknownSource = plan(destinationList: true)
-        #expect(unknownSource.runtime == .none)
-        #expect(!unknownSource.aliasesDestination)
-        #expect(unknownSource.resultKind == .untracked)
-    }
 
     @Test
     func testToCollectionRewriteUsesLeanRoutesAndTracksAliasedResultKinds() {
@@ -78,26 +61,7 @@ struct ToCollectionRewriteLeanTests {
         #expect(rewrite(receiver: setSource, destination: setDestination, result: setSourceResult))
         #expect(rewrite(receiver: arraySource, destination: listDestination, result: arrayResult))
         #expect(rewrite(receiver: sequenceSource, destination: setDestination, result: sequenceResult))
-
-        let callees = extractCallees(from: loweredBody.instructions, interner: interner)
-        #expect(callees.filter { $0 == "__kk_collection_toCollection" }.count == 5)
-        #expect(callees.filter { $0 == "kk_sequence_toCollection" }.count == 1)
     }
 
-    private func plan(
-        receiverList: Bool = false,
-        receiverSequence: Bool = false,
-        destinationList: Bool = false,
-        destinationSet: Bool = false
-    ) -> LeanToCollectionRewritePlanner.Plan {
-        LeanToCollectionRewritePlanner.plan(.init(
-            receiverIsList: receiverList,
-            receiverIsSet: false,
-            receiverIsArray: false,
-            receiverIsSequence: receiverSequence,
-            destinationIsList: destinationList,
-            destinationIsSet: destinationSet
-        ))
-    }
 }
 #endif

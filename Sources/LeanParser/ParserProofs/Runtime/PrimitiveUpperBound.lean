@@ -6,12 +6,12 @@ namespace ParserProofs.Runtime.PrimitiveUpperBound
 
 structure ScanInput where
   words : Array UInt64
-  arithmetic : UInt8
+  arithmetic : Bool
 
 structure ScanResult where
   status : UInt8
   identity : UInt64
-  nullability : UInt8
+  nullability : Nullability
 
 private def decodeNullability : UInt64 → Option Nullability
   | 0 => some .nonNull
@@ -67,17 +67,11 @@ private def decode (words : Array UInt64) : Option (Array Node) := do
 
 -- @describe word
 def run (input : ScanInput) : ScanResult :=
-  if input.arithmetic > 1 then ⟨0, 0, 0⟩
-  else match decode input.words with
-    | none => ⟨0, 0, 0⟩
-    | some graph =>
-      match resolve graph (if input.arithmetic == 1 then .arithmetic else .value) with
-      | none => ⟨1, 0, 0⟩
-      | some value =>
-        let nullability := match value.nullability with
-          | .nonNull => 0
-          | .nullable => 1
-          | .platform => 2
-        ⟨2, value.identity, nullability⟩
+  match decode input.words with
+  | none => ⟨0, 0, .nonNull⟩
+  | some graph =>
+    match resolve graph (if input.arithmetic then .arithmetic else .value) with
+    | none => ⟨1, 0, .nonNull⟩
+    | some value => ⟨2, value.identity, value.nullability⟩
 
 end ParserProofs.Runtime.PrimitiveUpperBound

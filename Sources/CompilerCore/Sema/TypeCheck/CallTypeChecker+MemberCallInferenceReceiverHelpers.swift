@@ -85,7 +85,8 @@ extension CallTypeChecker {
         receiverType: TypeID,
         argumentTypes: [TypeID] = [],
         sema: SemaModule,
-        interner: StringInterner
+        interner: StringInterner,
+        call: MemberCallInferenceRequest? = nil
     ) -> [SymbolID] {
         guard candidates.count > 1 else { return candidates }
         let actualReceiver = sema.types.makeNonNullable(receiverType)
@@ -228,6 +229,13 @@ extension CallTypeChecker {
                     false
                 }
                 guard receiverMoreSpecific else { return false }
+                if let call,
+                   wouldPruneCompetingDirectLambda(
+                       directCandidate: candidate, samCandidate: other, receiverType: actualReceiver, call: call
+                   )
+                {
+                    return false
+                }
 
                 // Receiver specificity must not hide an overload whose parameters
                 // are strictly more specific for the call than the competing overload.
@@ -267,6 +275,66 @@ extension CallTypeChecker {
         })
         let filtered = remainingCandidates.filter { !lessSpecific.contains($0) }
         return filtered.isEmpty ? candidates : filtered
+    }
+
+    /// A lambda has not yet been inferred at this point. A narrower receiver's
+    /// SAM cannot dominate by receiver alone unless its adapted function type
+    /// also subtypes the direct function type. Otherwise pruning the direct
+    /// candidate would force the literal into an unjustified SAM shape.
+    private func wouldPruneCompetingDirectLambda(
+        directCandidate: SymbolID,
+        samCandidate: SymbolID,
+        receiverType: TypeID,
+        call: MemberCallInferenceRequest
+    ) -> Bool {
+        let sema = call.sema
+        guard call.args.contains(where: { argument in
+            if case .lambdaLiteral = call.ast.arena.expr(argument.expr) { return true }
+            return false
+        }),
+            let direct = sema.symbols.functionSignature(for: directCandidate),
+            let sam = sema.symbols.functionSignature(for: samCandidate)
+        else {
+            return false
+        }
+        func contextualParameter(_ index: Int, signature: FunctionSignature, candidate: SymbolID) -> TypeID? {
+            guard let raw = lambdaParameterTypeForArgument(
+                at: index, args: call.args, callRange: call.range, in: signature, ctx: call.ctx
+            ) else { return nil }
+            let explicit = applyExplicitTypeArgs(
+                to: raw, signature: signature, candidate: candidate, explicitTypeArgs: call.explicitTypeArgs, sema: sema
+            )
+            return applyReceiverClassTypeArgs(
+                to: explicit, signature: signature, candidate: candidate, receiverType: receiverType, sema: sema
+            )
+        }
+        return call.args.indices.contains { index in
+            let argument = call.args[index]
+            guard case let .lambdaLiteral(parameters, _, _, _) = call.ast.arena.expr(argument.expr),
+                  let directParameter = contextualParameter(index, signature: direct, candidate: directCandidate),
+                  case let .functionType(directFunction) = sema.types.kind(of: directParameter),
+                  let samParameter = contextualParameter(index, signature: sam, candidate: samCandidate),
+                  let samFunction = driver.helpers.samFunctionType(for: samParameter, sema: sema)
+            else {
+                return false
+            }
+            let adapted = sema.types.make(.functionType(samFunction))
+            guard !sema.types.isSubtype(adapted, directParameter) else { return false }
+            guard parameters.isEmpty
+                    ? directFunction.params.count <= 1
+                    : parameters.count == directFunction.params.count
+            else { return false }
+            if call.ast.arena.lambdaParamTypeRefs(for: argument.expr)?.contains(where: { $0 != nil }) == true,
+               let inputTypes = driver.exprChecker.resolveLambdaParamAnnotations(
+                   argument.expr, ctx: call.ctx, paramCount: parameters.count
+               )
+            {
+                return zip(directFunction.params, inputTypes).allSatisfy { expected, annotation in
+                    annotation.map { sema.types.isSubtype(expected, $0) } ?? true
+                }
+            }
+            return true
+        }
     }
 
     private func isDispatchMemberFunction(_ symbolID: SymbolID, sema: SemaModule) -> Bool {
@@ -895,7 +963,10 @@ extension CallTypeChecker {
         locals: inout LocalBindings
     ) -> TypeID? {
         let knownNames = KnownCompilerNames(interner: ctx.interner)
-        guard calleeName == knownNames.resume || calleeName == knownNames.resumeWith || calleeName == knownNames.resumeWithException else {
+        // resumeWith is a real member in both source and synthetic Continuation
+        // declarations. Let ordinary resolution check Result<T> and bind the
+        // receiver's type argument instead of bypassing overload validation.
+        guard calleeName == knownNames.resume || calleeName == knownNames.resumeWithException else {
             return nil
         }
         guard let continuationSymbol = ctx.sema.symbols.lookup(fqName: knownNames.kotlinContinuationFQName),
@@ -924,31 +995,12 @@ extension CallTypeChecker {
             case .star:
                 expectedArgType = ctx.sema.types.anyType
             }
-        } else if calleeName == knownNames.resumeWith,
-                  let classType = resolveClassType(receiverType, sema: ctx.sema),
-                  let continuationArg = classType.args.first,
-                  let resultSymbol = ctx.sema.symbols.lookup(fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern("Result")])
-        {
-            let innerType: TypeID
-            switch continuationArg {
-            case let .invariant(type), let .out(type), let .in(type):
-                innerType = type
-            case .star:
-                innerType = ctx.sema.types.anyType
-            }
-            expectedArgType = ctx.sema.types.make(.classType(ClassType(
-                classSymbol: resultSymbol,
-                args: [.out(innerType)],
-                nullability: .nonNull
-            )))
         }
 
         _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedArgType)
 
         let expectedExternalLinkName = if calleeName == knownNames.resume {
             "__kk_coroutine_continuation_resume"
-        } else if calleeName == knownNames.resumeWith {
-            "__kk_coroutine_continuation_resume_with"
         } else {
             "__kk_coroutine_continuation_resume_with_exception"
         }

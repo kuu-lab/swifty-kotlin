@@ -7,24 +7,22 @@ import Testing
 /// instead of the erased `List`/`Iterator` interface tags.
 @Suite
 struct RuntimeReflectedClassNameTests {
-    private func kclassSimpleName(ofObjectRaw raw: Int) -> String? {
-        let kclass = __kk_kclass_of(raw, 0, 0)
-        let nameRaw = __kk_kclass_simple_name(kclass)
-        #expect(runtimeReleaseObject(kclass))
-        guard nameRaw != runtimeNullSentinelInt else { return nil }
-        return extractString(from: UnsafeMutableRawPointer(bitPattern: nameRaw))
-    }
-
-    private func kclassQualifiedName(ofObjectRaw raw: Int) -> String? {
-        let kclass = __kk_kclass_of(raw, 0, 0)
-        let nameRaw = __kk_kclass_qualified_name(kclass)
-        #expect(runtimeReleaseObject(kclass))
-        guard nameRaw != runtimeNullSentinelInt else { return nil }
-        return extractString(from: UnsafeMutableRawPointer(bitPattern: nameRaw))
-    }
-
     private func kclassNames(ofObjectRaw raw: Int) -> (simple: String?, qualified: String?) {
-        (kclassSimpleName(ofObjectRaw: raw), kclassQualifiedName(ofObjectRaw: raw))
+        // Runtime metadata owns the interned KClass. These lookups borrow
+        // the shared handle rather than retaining an independently owned box.
+        let simpleClass = __kk_kclass_of(raw, 0, 0)
+        let simpleName = __kk_kclass_simple_name(simpleClass)
+        let qualifiedClass = __kk_kclass_of(raw, 0, 0)
+        let qualifiedName = __kk_kclass_qualified_name(qualifiedClass)
+
+        #expect(simpleClass == qualifiedClass)
+        #expect(runtimeKClassBox(from: simpleClass) != nil)
+
+        func decode(_ name: Int) -> String? {
+            guard name != runtimeNullSentinelInt else { return nil }
+            return extractString(from: UnsafeMutableRawPointer(bitPattern: name))
+        }
+        return (decode(simpleName), decode(qualifiedName))
     }
 
     private func makeList(count: Int, typeID: Int64) -> Int {
