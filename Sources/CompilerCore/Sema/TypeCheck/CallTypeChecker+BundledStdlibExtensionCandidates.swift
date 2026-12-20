@@ -82,11 +82,9 @@ extension CallTypeChecker {
         }
     }
 
-    /// Instant keeps its value-semantics operations as package-level Kotlin
-    /// functions, but its source nominal shell also inherits Any's methods. The
-    /// extensions must be preferred when the call site's static receiver is
-    /// Instant.
-    func collectInstantValueSemanticsCandidates(
+    /// Older stdlib artifacts expose the Instant overrides as package-level
+    /// extensions. New artifacts and bundled source use ordinary members.
+    func collectLegacyImportedInstantValueSemanticsCandidates(
         named calleeName: InternedString,
         receiverType: TypeID,
         sema: SemaModule,
@@ -108,6 +106,7 @@ extension CallTypeChecker {
         return sema.symbols.lookupByShortName(calleeName).filter { candidate in
             guard let symbol = sema.symbols.symbol(candidate),
                   symbol.kind == .function,
+                  sema.symbols.isImportedStdlibSymbol(candidate),
                   sema.symbols.isSourceBackedSymbol(candidate),
                   Array(symbol.fqName.dropLast()) == kotlinTimePackage,
                   let signature = sema.symbols.functionSignature(for: candidate),
