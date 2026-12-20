@@ -1,5 +1,6 @@
 import Std.Data.HashSet
 import ParserProofs.CompilerPluginsCore
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -124,6 +125,7 @@ end ParserProofs.Runtime.AllOpenSelection
 namespace ParserProofs.Runtime.NoArgOverlap
 
 open ParserProofs.NoArgOverlap
+open ParserProofs.Runtime.DescriptionTransport (readU64 readByteBool)
 
 structure ScanInput where
   bytes : ByteArray
@@ -131,43 +133,35 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-def readU64 (bytes : List UInt8) (pos : Nat) : Option (Nat × Nat) :=
-  if pos + 8 <= bytes.length then
-    some ((((bytes.drop pos).take 8).zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0), pos + 8)
-  else none
-
-def readBool (bytes : List UInt8) (pos : Nat) : Option (Bool × Nat) :=
-  if pos < bytes.length then some (bytes.getD pos 0 != 0, pos + 1) else none
-
-def readFlags (bytes : List UInt8) (pos : Nat) : Nat → Option (List Bool × Nat)
+def readFlags (bytes : ByteArray) (pos : Nat) : Nat → Option (List Bool × Nat)
   | 0 => some ([], pos)
   | count + 1 => do
-    let (flag, next) ← readBool bytes pos
+    let (flag, next) ← readByteBool bytes pos
     let (flags, finish) ← readFlags bytes next count
     some (flag :: flags, finish)
 
-def readCtor (bytes : List UInt8) (pos : Nat) : Option (ConstructorInput × Nat) := do
+def readCtor (bytes : ByteArray) (pos : Nat) : Option (ConstructorInput × Nat) := do
   let (parameterCount, afterCount) ← readU64 bytes pos
   let (flagCount, afterFlagCount) ← readU64 bytes afterCount
   let (flags, afterFlags) ← readFlags bytes afterFlagCount flagCount
-  let (isPrimary, finish) ← readBool bytes afterFlags
+  let (isPrimary, finish) ← readByteBool bytes afterFlags
   some (⟨parameterCount, flags, isPrimary⟩, finish)
 
-def readCtors (bytes : List UInt8) (pos : Nat) : Nat → Option (List ConstructorInput × Nat)
+def readCtors (bytes : ByteArray) (pos : Nat) : Nat → Option (List ConstructorInput × Nat)
   | 0 => some ([], pos)
   | count + 1 => do
     let (ctor, next) ← readCtor bytes pos
     let (ctors, finish) ← readCtors bytes next count
     some (ctor :: ctors, finish)
 
-def parseInput (bytes : List UInt8) : Option (List ConstructorInput) := do
+def parseInput (bytes : ByteArray) : Option (List ConstructorInput) := do
   let (count, afterCount) ← readU64 bytes 0
   let (ctors, finish) ← readCtors bytes afterCount count
-  if finish == bytes.length then some ctors else none
+  if finish == bytes.size then some ctors else none
 
 -- @describe word ParserProofs.Runtime.NoArgOverlap.run
 def run (input : ScanInput) : ScanResult :=
-  match parseInput input.bytes.toList with
+  match parseInput input.bytes with
   | none => ⟨#[2]⟩
   | some ctors => ⟨#[if shouldSkip ctors then 1 else 0]⟩
 
@@ -304,20 +298,8 @@ private def planFast (bytes : ByteArray) : ByteArray := Id.run do
     out := pushSlice out bytes opt.valStart opt.valStop
   return out
 
-def packOutput (bytes : ByteArray) : Array UInt64 := Id.run do
-  let total := bytes.size
-  let wordCount := (total + 7) / 8
-  let mut words : Array UInt64 := Array.mkEmpty (wordCount + 1)
-  words := words.push (UInt64.ofNat total)
-  for w in [0:wordCount] do
-    let base := w * 8
-    let mut word : UInt64 := 0
-    for b in [0:8] do
-      let idx := base + b
-      if idx < total then
-        word := word ||| ((bytes.get! idx).toUInt64 <<< (UInt64.ofNat (b * 8)))
-    words := words.push word
-  return words
+def packOutput (bytes : ByteArray) : Array UInt64 :=
+  ParserProofs.Runtime.DescriptionTransport.packByteArray bytes
 
 -- @describe word ParserProofs.Runtime.PluginOptions.run
 def run (input : ScanInput) : ScanResult :=
