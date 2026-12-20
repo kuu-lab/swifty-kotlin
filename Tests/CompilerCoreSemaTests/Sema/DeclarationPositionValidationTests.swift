@@ -1395,6 +1395,21 @@ struct DeclarationPositionValidationTests {
 
     // MARK: - Annotation classes
 
+    @Test func annotationMemberTypeUsesTheAnnotationClassScope() throws {
+        let ctx = try semaContextWithoutStdlib(from: """
+            class Outer {
+                class Level
+                annotation class Marker(val level: Level = Level.ERROR) {
+                    enum class Level { WARNING, ERROR }
+                }
+            }
+
+            @Outer.Marker
+            fun annotatedFunction() {}
+            """)
+        assertNoDiagnostic("KSWIFTK-SEMA-0411", in: ctx)
+    }
+
     @Test func annotationMemberWithInvalidTypeIsRejected() throws {
         let ctx = try semaContext(from: """
             class SB

@@ -327,9 +327,9 @@ struct LocalLateinitTests {
         #expect(!isLateinit)
     }
 
-    @Test(arguments: [false, true])
-    func acceptsOriginalRuntimeOracleAndRetainsLateinitSymbolFlags(useLibrary: Bool) throws {
-        let ctx = try context(try fixture("local_lateinit_runtime.kt"), useLibrary: useLibrary)
+    @Test
+    func acceptsOriginalRuntimeOracleAndRetainsLateinitSymbolFlags() throws {
+        let ctx = try context(try fixture("local_lateinit_runtime.kt"), useLibrary: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)

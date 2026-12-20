@@ -75,8 +75,8 @@ extension WasmRuntimeHelpers {
             return
         }
         if let opcode = arithmeticOpcodes[name] {
-            if name == "kk_op_div" || name == "kk_op_rem" || name == "kk_op_mod" {
-                emitCheckedDivRem(name: name, code: &code, ctx: ctx, emission: emission)
+            if checkedDivRemCallees.contains(name) {
+                emitCheckedDivRem(opcode: opcode, code: &code, ctx: ctx, emission: emission)
             } else {
                 code.op(opcode)
                 if comparisonOpcodes.contains(name) {
@@ -334,6 +334,8 @@ extension WasmRuntimeHelpers {
         "kk_op_div": WasmOpcode.i64DivS,
         "kk_op_rem": WasmOpcode.i64RemS,
         "kk_op_mod": WasmOpcode.i64RemS,
+        "kk_op_udiv": WasmOpcode.i64DivU,
+        "kk_op_urem": WasmOpcode.i64RemU,
         "kk_op_eq": WasmOpcode.i64Eq,
         "kk_op_ne": WasmOpcode.i64Ne,
         "kk_op_lt": WasmOpcode.i64LtS,
@@ -362,10 +364,14 @@ extension WasmRuntimeHelpers {
         "kk_op_ult", "kk_op_ule", "kk_op_ugt", "kk_op_uge",
     ]
 
+    private static let checkedDivRemCallees: Set<String> = [
+        "kk_op_div", "kk_op_rem", "kk_op_mod", "kk_op_udiv", "kk_op_urem",
+    ]
+
     /// Kotlin throws ArithmeticException on /0 rather than trapping; signal it
-    /// through the thrown channel instead of `i64.div_s`'s hardware trap.
+    /// through the thrown channel instead of a WebAssembly arithmetic trap.
     private static func emitCheckedDivRem(
-        name: String,
+        opcode: UInt8,
         code: inout WasmCode,
         ctx: WasmModuleContext,
         emission: WasmFunctionEmission
@@ -377,13 +383,18 @@ extension WasmRuntimeHelpers {
         code.localGet(rhs)
         code.op(WasmOpcode.i64Eqz)
         code.openIf(result: .i64)
-        code.i64Const(1)
+        if opcode == WasmOpcode.i64DivU || opcode == WasmOpcode.i64RemU {
+            emitLiteralString(&code, ctx: ctx, "/ by zero")
+            emitHelperCall(&code, ctx: ctx, "__kk_arithmetic_exception_new_message", 1)
+        } else {
+            code.i64Const(1)
+        }
         code.globalSet(ctx.thrownGlobal)
         code.i64Const(0)
         code.elseBranch()
         code.localGet(lhs)
         code.localGet(rhs)
-        code.op(name == "kk_op_div" ? WasmOpcode.i64DivS : WasmOpcode.i64RemS)
+        code.op(opcode)
         code.end()
     }
 }

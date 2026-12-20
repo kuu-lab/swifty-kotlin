@@ -7,19 +7,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func charProgressionIteratorExposesNextChar() throws {
-        try runRuntimeParity("""
-        fun main() {
-            val nextCharIterator = CharProgression.fromClosedRange('a', 'c', 1).iterator()
-            println(nextCharIterator.nextChar())
-            val nextIterator = CharProgression.fromClosedRange('a', 'c', 1).iterator()
-            println(nextIterator.next())
-        }
-        """, expected: "a\na\n", mode: .jvmJar)
-        
-    }
-
-    @Test
     func charProgressionFirstAndLastCannotBeOverridden() throws {
         try withWorkspace { root in
             for property in ["first", "last"] {

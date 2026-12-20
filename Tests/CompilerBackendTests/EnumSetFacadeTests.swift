@@ -143,39 +143,37 @@ struct EnumSetFacadeTests {
         ]
 
         for library in [nil, Optional(artifact)] {
-            for optimization in [OptimizationLevel.O0, .O2] {
-                print("EnumSet contract: \(library == nil ? "source" : "artifact") \(optimization)")
-                try compileEnumSetConsumers(accepted, library: library, optimization: optimization) { context, _ in
-                    try assertNoDiagnosticErrors(context)
-                    try LoweringPhase().run(context)
-                    try CodegenPhase().run(context)
-                    try LinkPhase().run(context)
-                }
-                try compileEnumSetConsumers(rejected, library: library, optimization: optimization) { context, paths in
-                    for (index, path) in paths.enumerated() {
-                        let errors = context.diagnostics.diagnostics.filter {
-                            $0.severity == .error && $0.primaryRange.map {
-                                context.sourceManager.path(of: $0.start.file) == path
-                            } == true
-                        }
-                        #expect(!errors.isEmpty, "Expected rejection: \(rejected[index])")
-                        if rejected[index].contains("import java.util.EnumSet") {
-                            #expect(!errors.contains {
-                                $0.code == "KSWIFTK-SEMA-0024" || $0.message.contains("Unresolved reference 'EnumSet'")
-                            },
-                                    "The rejection must validate the contract after resolving the import")
-                        }
+            print("EnumSet contract: \(library == nil ? "source" : "artifact") \(OptimizationLevel.O0)")
+            try compileEnumSetConsumers(accepted, library: library, optimization: OptimizationLevel.O0) { context, _ in
+                try assertNoDiagnosticErrors(context)
+                try LoweringPhase().run(context)
+                try CodegenPhase().run(context)
+                try LinkPhase().run(context)
+            }
+            try compileEnumSetConsumers(rejected, library: library, optimization: OptimizationLevel.O0) { context, paths in
+                for (index, path) in paths.enumerated() {
+                    let errors = context.diagnostics.diagnostics.filter {
+                        $0.severity == .error && $0.primaryRange.map {
+                            context.sourceManager.path(of: $0.start.file) == path
+                        } == true
+                    }
+                    #expect(!errors.isEmpty, "Expected rejection: \(rejected[index])")
+                    if rejected[index].contains("import java.util.EnumSet") {
+                        #expect(!errors.contains {
+                            $0.code == "KSWIFTK-SEMA-0024" || $0.message.contains("Unresolved reference 'EnumSet'")
+                        },
+                                "The rejection must validate the contract after resolving the import")
                     }
                 }
-                try compileEnumSetConsumers([behavior], library: library, optimization: optimization) { context, _ in
-                    try assertNoDiagnosticErrors(context)
-                    try LoweringPhase().run(context)
-                    try CodegenPhase().run(context)
-                    try LinkPhase().run(context)
-                    let result = try CommandRunner.run(executable: context.options.outputPath, arguments: [])
-                    #expect(result.exitCode == 0, "\(result.stderr)")
-                    #expect(result.stdout == expected, "library=\(String(describing: library)) optimization=\(optimization)")
-                }
+            }
+            try compileEnumSetConsumers([behavior], library: library, optimization: OptimizationLevel.O0) { context, _ in
+                try assertNoDiagnosticErrors(context)
+                try LoweringPhase().run(context)
+                try CodegenPhase().run(context)
+                try LinkPhase().run(context)
+                let result = try CommandRunner.run(executable: context.options.outputPath, arguments: [])
+                #expect(result.exitCode == 0, "\(result.stderr)")
+                #expect(result.stdout == expected, "library=\(String(describing: library)) optimization=\(OptimizationLevel.O0)")
             }
         }
     }

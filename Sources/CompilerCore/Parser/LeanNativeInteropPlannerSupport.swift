@@ -151,15 +151,23 @@ public enum LeanNativeSymbolRefResolutionPlanner {
         var plans: [UInt8: Plan] = [:]
         for key in UInt8(0) ..< UInt8(16) {
             guard let result = LeanParser.nativeSymbolRefResolution(
-                hasParameter: key & 1,
-                hasInternalFunction: (key >> 1) & 1,
-                hasGlobal: (key >> 2) & 1,
-                hasExternalFunction: (key >> 3) & 1
-            ),
-                  let candidate = Candidate(rawValue: result.candidateCode),
-                  let failureAction = FailureAction(rawValue: result.failureActionCode)
-            else {
+                hasParameter: (key & 1) != 0,
+                hasInternalFunction: ((key >> 1) & 1) != 0,
+                hasGlobal: ((key >> 2) & 1) != 0,
+                hasExternalFunction: ((key >> 3) & 1) != 0
+            ) else {
                 preconditionFailure("Lean native symbol reference resolution returned an invalid plan")
+            }
+            let candidate: Candidate = switch result.candidate {
+            case .zero: .zero
+            case .parameter: .parameter
+            case .internalFunction: .internalFunction
+            case .global: .global
+            case .externalFunction: .externalFunction
+            }
+            let failureAction: FailureAction = switch result.failureAction {
+            case .continueSearch: .continueSearch
+            case .returnZero: .returnZero
             }
             plans[key] = Plan(candidate: candidate, failureAction: failureAction)
         }
@@ -305,11 +313,35 @@ public enum LeanExternalCalleePlanner {
         for kind: CalleeKind,
         hasValidResolvedSymbol: Bool
     ) -> PrimitiveAlias? {
-        guard let encoded = LeanParser.externalCalleePrimitiveAlias(
-            kind: UInt8(kind.rawValue),
-            hasValidResolvedSymbol: hasValidResolvedSymbol ? 1 : 0
+        let leanKind: LeanBindings.ExternalCalleeNames.CalleeKind = switch kind {
+        case .ordinary: .ordinary
+        case .stringLength: .stringLength
+        case .bitwiseAnd: .bitwiseAnd
+        case .bitwiseOr: .bitwiseOr
+        case .bitwiseXor: .bitwiseXor
+        case .doubleRoundToInt: .doubleRoundToInt
+        case .floatRoundToInt: .floatRoundToInt
+        case .doubleRoundToLong: .doubleRoundToLong
+        case .floatRoundToLong: .floatRoundToLong
+        case .assert: .assert
+        case .assertLazy: .assertLazy
+        }
+        guard let alias = LeanParser.externalCalleePrimitiveAlias(
+            kind: leanKind,
+            hasValidResolvedSymbol: hasValidResolvedSymbol
         ) else { return nil }
-        return PrimitiveAlias(rawValue: UInt64(encoded))
+        return switch alias {
+        case .none: PrimitiveAlias.none
+        case .bitwiseAnd: .bitwiseAnd
+        case .bitwiseOr: .bitwiseOr
+        case .bitwiseXor: .bitwiseXor
+        case .doubleRoundToInt: .doubleRoundToInt
+        case .floatRoundToInt: .floatRoundToInt
+        case .doubleRoundToLong: .doubleRoundToLong
+        case .floatRoundToLong: .floatRoundToLong
+        case .preconditionAssert: .preconditionAssert
+        case .preconditionAssertLazy: .preconditionAssertLazy
+        }
     }
 }
 

@@ -64,7 +64,7 @@ final class LocalVariableStabilityAnalyzer {
                 | UInt64(parameter.allowsNonLocalReturn ? 1 : 0) << 4
                 | UInt64(parameter.hasCallsInPlaceEffect ? 1 : 0) << 5
         }
-        return requireLeanResult(LeanParser.runScan(DeferredMutationInput(words: words))).isDeferred != 0
+        return requireLeanResult(LeanParser.runScan(DeferredMutationInput(words: words))).isDeferred
     }
 
     func isInPlaceParameter(_ index: Int, function: SymbolID, sema: SemaModule) -> Bool {

@@ -60,34 +60,26 @@ namespace ParserProofs.Runtime.SequenceFlatMapPlan
 structure SequenceFlatMapInput where
   operation : UInt8
   callbackForm : UInt8
-  receiverIsSequence : UInt8
-  receiverIsArray : UInt8
-  isSequenceStdlibFunction : UInt8
+  receiverIsSequence : Bool
+  receiverIsArray : Bool
+  isSequenceStdlibFunction : Bool
 
 structure SequenceFlatMapResult where
-  action : UInt8
-  resultIsSequence : UInt8
-
-private def boolOf (tag : UInt8) : Bool := tag != 0
-
-private def actionTag : ParserProofs.SequenceFlatMapPlan.Action → UInt8
-  | .preserve => 0
-  | .unpackPackedFunctionValue => 1
-  | .useExpandedCalleeEnvironment => 2
+  action : ParserProofs.SequenceFlatMapPlan.Action
+  resultIsSequence : Bool
 
 -- @describe scalar ParserProofs.Runtime.SequenceFlatMapPlan.run
 def run (input : SequenceFlatMapInput) : SequenceFlatMapResult :=
   let semantic : ParserProofs.SequenceFlatMapPlan.Input := {
     operation := input.operation
     callbackForm := input.callbackForm
-    receiverIsSequence := boolOf input.receiverIsSequence
-    receiverIsArray := boolOf input.receiverIsArray
-    isSequenceStdlibFunction := boolOf input.isSequenceStdlibFunction
+    receiverIsSequence := input.receiverIsSequence
+    receiverIsArray := input.receiverIsArray
+    isSequenceStdlibFunction := input.isSequenceStdlibFunction
   }
-  let action := ParserProofs.SequenceFlatMapPlan.action semantic
   {
-    action := actionTag action
-    resultIsSequence := if ParserProofs.SequenceFlatMapPlan.propagatesSequenceResult semantic then 1 else 0
+    action := ParserProofs.SequenceFlatMapPlan.action semantic
+    resultIsSequence := ParserProofs.SequenceFlatMapPlan.propagatesSequenceResult semantic
   }
 
 end ParserProofs.Runtime.SequenceFlatMapPlan
@@ -95,50 +87,22 @@ end ParserProofs.Runtime.SequenceFlatMapPlan
 namespace ParserProofs.Runtime.SequencePlusMinusPlan
 
 structure DecisionInput where
-  operation : UInt8
-  receiverIsTracked : UInt8
-  argument : UInt8
-  hasResult : UInt8
+  operation : ParserProofs.SequencePlusMinusOperation
+  receiverIsTracked : Bool
+  argument : ParserProofs.SequencePlusMinusArgument
+  hasResult : Bool
 
 structure DecisionResult where
-  action : UInt8
-  tracksSequenceResult : UInt8
-
-def operationFromTag (tag : UInt8) : Option ParserProofs.SequencePlusMinusOperation :=
-  if tag == 0 then some .plus
-  else if tag == 1 then some .plusElement
-  else if tag == 2 then some .minus
-  else if tag == 3 then some .minusElement
-  else none
-
-def argumentFromTag (tag : UInt8) : Option ParserProofs.SequencePlusMinusArgument :=
-  if tag == 0 then some .element
-  else if tag == 1 then some .sequence
-  else if tag == 2 then some .list
-  else if tag == 3 then some .array
-  else if tag == 4 then some .set
-  else if tag == 5 then some .map
-  else none
-
-def actionTag (action : ParserProofs.SequencePlusMinusAction) : UInt8 :=
-  match action with
-  | .notApplicable => 0
-  | .plusCollection => 1
-  | .plusSingleElement => 2
-  | .plusElement => 3
-  | .minusElement => 4
-  | .preserveSourceCall => 5
+  action : ParserProofs.SequencePlusMinusAction
+  tracksSequenceResult : Bool
 
 -- @describe scalar ParserProofs.Runtime.SequencePlusMinusPlan.run
 def run (input : DecisionInput) : DecisionResult :=
-  let plan := match operationFromTag input.operation, argumentFromTag input.argument with
-    | some operation, some argument =>
-        ParserProofs.selectSequencePlusMinusPlan
-          (input.receiverIsTracked != 0) operation argument (input.hasResult != 0)
-    | _, _ => { action := .notApplicable, tracksSequenceResult := false }
+  let plan := ParserProofs.selectSequencePlusMinusPlan
+    input.receiverIsTracked input.operation input.argument input.hasResult
   {
-    action := actionTag plan.action
-    tracksSequenceResult := if plan.tracksSequenceResult then 1 else 0
+    action := plan.action
+    tracksSequenceResult := plan.tracksSequenceResult
   }
 
 end ParserProofs.Runtime.SequencePlusMinusPlan
