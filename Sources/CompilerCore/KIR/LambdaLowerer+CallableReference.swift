@@ -1168,40 +1168,23 @@ extension LambdaLowerer {
                 guard case let .functionType(ft) = sema.types.kind(of: typeID) else { return nil }
                 return ft
             }
-            let valueParamTypes = functionType?.params ?? []
             let returnType = functionType?.returnType ?? sema.types.anyType
-
-            let closureParam = needsHOFWrapper ? KIRParameter(
-                symbol: syntheticLambdaClosureParamSymbol(lambdaExprID: exprID),
-                type: sema.types.intType
-            ) : nil
-            let valueParams: [KIRParameter] = valueParamTypes.enumerated().map { index, type in
-                KIRParameter(
-                    symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: index),
-                    type: type
-                )
-            }
-            let captureParams = captureArguments.enumerated().map { index, capture in
-                KIRParameter(
-                    symbol: syntheticLambdaCaptureParamSymbol(lambdaExprID: exprID, captureIndex: index),
-                    type: arena.exprType(capture) ?? sema.types.anyType
-                )
-            }
-            let wrapperParams = (closureParam.map { [$0] } ?? captureParams) + valueParams
-
-            var body: [KIRInstruction] = [.beginBlock]
-            let capturedValues = captureArguments.enumerated().map { index, _ -> KIRExprID in
-                let parameter = closureParam ?? captureParams[index]
-                let reference = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-                body.append(.constValue(result: reference, value: .symbolRef(parameter.symbol)))
-                return reference
-            }
-            var callArgExprs: [KIRExprID] = []
-            for valueParam in valueParams {
-                let paramExpr = arena.appendExpr(.symbolRef(valueParam.symbol), type: valueParam.type)
-                body.append(.constValue(result: paramExpr, value: .symbolRef(valueParam.symbol)))
-                let normalizedParamExpr = if needsHOFWrapper {
-                    normalizeHOFPrimitiveParameter(
+            var thunk = makeCallableRefThunkBuilder(
+                exprID,
+                symbol: callableSymbol,
+                name: callableName,
+                hasClosureParam: needsHOFWrapper,
+                captureArguments: captureArguments,
+                valueParamTypes: functionType?.params ?? [],
+                returnType: returnType,
+                isSuspend: false,
+                sema: sema,
+                arena: arena
+            )
+            let capturedValues = thunk.loadCaptures()
+            let callArgExprs = thunk.loadValueParameters { paramExpr, valueParam, body in
+                needsHOFWrapper
+                    ? normalizeHOFPrimitiveParameter(
                         paramExpr,
                         type: valueParam.type,
                         sema: sema,
@@ -1210,10 +1193,7 @@ extension LambdaLowerer {
                         instructions: &body,
                         isRawCallbackParameter: true
                     )
-                } else {
-                    paramExpr
-                }
-                callArgExprs.append(normalizedParamExpr)
+                    : paramExpr
             }
 
             let isInnerConstructor = isInnerConstructorTarget
@@ -1225,46 +1205,33 @@ extension LambdaLowerer {
                 ? Array(callArgExprs.dropFirst())
                 : callArgExprs
 
-            let constructedValue = driver.callLowerer.lowerResolvedCallBody(
-                exprID,
-                args: [],
-                loweredArgIDs: packOrdinaryCallableVarargValues(
-                    constructorArguments, targetSymbol: callTargetSymbol, parameterOffset: 0, resultType: returnType,
-                    sema: sema, arena: arena, interner: interner, instructions: &body
-                ),
-                chosen: callTargetSymbol,
-                callBinding: nil,
-                callableValueCallBinding: nil,
-                loweredCallable: nil,
-                loweredCalleeExprID: nil,
-                sourceCalleeName: memberName,
-                boundType: returnType,
-                knownNames: KnownCompilerNames(interner: interner),
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &body,
-                outerReceiverOverride: constructorOuterReceiver
-            )
-            body.append(.returnValue(constructedValue))
-            body.append(.endBlock)
-
-            let wrapperDecl = arena.appendDecl(
-                .function(
-                    KIRFunction(
-                        symbol: callableSymbol,
-                        name: callableName,
-                        params: wrapperParams,
-                        returnType: returnType,
-                        body: body,
-                        isSuspend: false,
-                        isInline: false
-                    )
+            let constructedValue = thunk.emit { body in
+                driver.callLowerer.lowerResolvedCallBody(
+                    exprID,
+                    args: [],
+                    loweredArgIDs: packOrdinaryCallableVarargValues(
+                        constructorArguments, targetSymbol: callTargetSymbol, parameterOffset: 0, resultType: returnType,
+                        sema: sema, arena: arena, interner: interner, instructions: &body
+                    ),
+                    chosen: callTargetSymbol,
+                    callBinding: nil,
+                    callableValueCallBinding: nil,
+                    loweredCallable: nil,
+                    loweredCalleeExprID: nil,
+                    sourceCalleeName: memberName,
+                    boundType: returnType,
+                    knownNames: KnownCompilerNames(interner: interner),
+                    ast: ast,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner,
+                    propertyConstantInitializers: propertyConstantInitializers,
+                    instructions: &body,
+                    outerReceiverOverride: constructorOuterReceiver
                 )
-            )
-            driver.ctx.appendGeneratedCallableDecl(wrapperDecl)
+            }
+            thunk.returnValue(constructedValue)
+            thunk.finish(in: driver.ctx)
         } else if let callTargetSymbol,
                   sema.bindings.implicitReceiverMemberNames[exprID] != nil,
                   let boundReceiver = captureArguments.first,
@@ -1363,49 +1330,31 @@ extension LambdaLowerer {
             let contextReceiverCount = functionType?.contextReceivers.count ?? 0
             let returnType = functionType?.returnType ?? sema.types.anyType
 
-            let closureParam = KIRParameter(
-                symbol: syntheticLambdaClosureParamSymbol(lambdaExprID: exprID),
-                type: sema.types.intType
+            var thunk = makeCallableRefThunkBuilder(
+                exprID,
+                symbol: callableSymbol,
+                name: callableName,
+                hasClosureParam: needsHOFWrapper,
+                captureArguments: captureArguments,
+                valueParamTypes: invocationParamTypes,
+                returnType: returnType,
+                isSuspend: functionType?.isSuspend ?? false,
+                sema: sema,
+                arena: arena
             )
-            let valueParams: [KIRParameter] = invocationParamTypes.enumerated().map { index, type in
-                KIRParameter(
-                    symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: index),
-                    type: type
-                )
-            }
-            let captureParams = captureArguments.enumerated().map { index, capture in
-                KIRParameter(
-                    symbol: syntheticLambdaCaptureParamSymbol(lambdaExprID: exprID, captureIndex: index),
-                    type: arena.exprType(capture) ?? sema.types.anyType
-                )
-            }
-            let wrapperParams = (needsHOFWrapper ? [closureParam] : captureParams) + valueParams
-
-            var body: [KIRInstruction] = [.beginBlock]
-            var captureRefExprs: [KIRExprID] = []
-            for index in captureArguments.indices {
-                let parameter = needsHOFWrapper ? closureParam : captureParams[index]
-                let captureRef = arena.appendExpr(
-                    .symbolRef(parameter.symbol),
-                    type: parameter.type
-                )
-                body.append(.constValue(result: captureRef, value: .symbolRef(parameter.symbol)))
-                captureRefExprs.append(captureRef)
-            }
-            var valueRefExprs: [KIRExprID] = []
-            for valueParam in valueParams {
-                let paramExpr = arena.appendExpr(.symbolRef(valueParam.symbol), type: valueParam.type)
-                body.append(.constValue(result: paramExpr, value: .symbolRef(valueParam.symbol)))
-                let normalizedParamExpr = needsHOFWrapper ? normalizeHOFPrimitiveParameter(
-                    paramExpr,
-                    type: valueParam.type,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &body,
-                    isRawCallbackParameter: true
-                ) : paramExpr
-                valueRefExprs.append(normalizedParamExpr)
+            let captureRefExprs = thunk.loadCaptures()
+            let valueRefExprs = thunk.loadValueParameters { paramExpr, valueParam, body in
+                needsHOFWrapper
+                    ? normalizeHOFPrimitiveParameter(
+                        paramExpr,
+                        type: valueParam.type,
+                        sema: sema,
+                        arena: arena,
+                        interner: interner,
+                        instructions: &body,
+                        isRawCallbackParameter: true
+                    )
+                    : paramExpr
             }
             let hasExplicitReceiver = functionType?.receiver != nil
             var callArgExprs: [KIRExprID] = captureRefExprs
@@ -1414,40 +1363,22 @@ extension LambdaLowerer {
             }
             callArgExprs.append(contentsOf: valueRefExprs.prefix(contextReceiverCount))
             callArgExprs.append(contentsOf: valueRefExprs.dropFirst(contextReceiverCount + (hasExplicitReceiver ? 1 : 0)))
-            let callResult = arena.appendTemporary(type: returnType
-            )
-            body.append(.call(
-                symbol: callTargetSymbol,
-                callee: targetName,
-                arguments: packOrdinaryCallableVarargValues(
-                    callArgExprs, targetSymbol: callTargetSymbol, parameterOffset: captureArguments.count, resultType: returnType,
-                    sema: sema, arena: arena, interner: interner, instructions: &body
-                ),
-                result: callResult,
-                canThrow: !needsHOFWrapper
-            ))
-            switch sema.types.kind(of: returnType) {
-            case .unit, .nothing(.nonNull):
-                body.append(.returnUnit)
-            default:
-                body.append(.returnValue(callResult))
+            let callResult = arena.appendTemporary(type: returnType)
+            thunk.emit { body in
+                body.append(.call(
+                    symbol: callTargetSymbol,
+                    callee: targetName,
+                    arguments: packOrdinaryCallableVarargValues(
+                        callArgExprs, targetSymbol: callTargetSymbol, parameterOffset: captureArguments.count,
+                        resultType: returnType,
+                        sema: sema, arena: arena, interner: interner, instructions: &body
+                    ),
+                    result: callResult,
+                    canThrow: !needsHOFWrapper
+                ))
             }
-            body.append(.endBlock)
-
-            let wrapperDecl = arena.appendDecl(
-                .function(
-                    KIRFunction(
-                        symbol: callableSymbol,
-                        name: callableName,
-                        params: wrapperParams,
-                        returnType: returnType,
-                        body: body,
-                        isSuspend: functionType?.isSuspend ?? false,
-                        isInline: false
-                    )
-                )
-            )
-            driver.ctx.appendGeneratedCallableDecl(wrapperDecl)
+            thunk.returnResult(callResult, types: sema.types)
+            thunk.finish(in: driver.ctx)
         } else if let callTargetSymbol,
                   let signature = sema.symbols.functionSignature(for: callTargetSymbol),
                   signature.valueParameterIsVararg.contains(true),

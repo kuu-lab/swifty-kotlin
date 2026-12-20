@@ -162,45 +162,19 @@ namespace ParserProofs.Runtime.JVMNullableFloatingEquality
 open ParserProofs.JVMNullableFloatingEquality
 
 structure Input where
-  operatorCode : UInt8
-  leftShape : UInt8
-  rightShape : UInt8
+  equalityOperator : EqualityOperator
+  leftShape : OperandShape
+  rightShape : OperandShape
 
 structure Result where
-  route : UInt8
-  floatingTag : UInt8
-  inverted : UInt8
-
-private def decodeOperator : UInt8 → Option EqualityOperator
-  | 6 => some .equal
-  | 7 => some .notEqual
-  | _ => some .nonEquality
-
-private def decodeShape : UInt8 → Option OperandShape
-  | 0 => some .primitiveFloat
-  | 1 => some .primitiveDouble
-  | 2 => some .floatWrapper
-  | 3 => some .doubleWrapper
-  | 4 => some .otherPrimitive
-  | 5 => some .otherReference
-  | _ => none
-
-private def routeCode : EqualityRoute → UInt8
-  | .fallback => 0
-  | .nullableIEEE => 1
-
-private def kindCode : Option FloatingKind → UInt8
-  | some .float => 0
-  | some .double => 1
-  | none => 255
+  route : EqualityRoute
+  floatingKind : Option FloatingKind
+  inverted : Bool
 
 -- @describe scalar ParserProofs.Runtime.JVMNullableFloatingEquality.run
 def run (input : Input) : Result :=
-  match decodeOperator input.operatorCode, decodeShape input.leftShape, decodeShape input.rightShape with
-  | some op, some left, some right =>
-    let decision := decide op left right
-    ⟨routeCode decision.route, kindCode decision.kind, if decision.inverted then 1 else 0⟩
-  | _, _, _ => ⟨0, 255, 0⟩
+  let decision := decide input.equalityOperator input.leftShape input.rightShape
+  ⟨decision.route, decision.kind, decision.inverted⟩
 
 end ParserProofs.Runtime.JVMNullableFloatingEquality
 
@@ -304,23 +278,22 @@ end ParserProofs.Runtime.JVMScalarConstant
 namespace ParserProofs.Runtime.JVMUnsignedCopy
 
 structure Input where
-  typesDiffer : UInt8
-  targetNullable : UInt8
-  sourceReference : UInt8
-  targetReference : UInt8
-  sourceNullableUnsignedArray : UInt8
-  targetNullableUnsignedArray : UInt8
+  typesDiffer : Bool
+  targetNullable : Bool
+  sourceReference : Bool
+  targetReference : Bool
+  sourceNullableUnsignedArray : Bool
+  targetNullableUnsignedArray : Bool
 
 structure Result where
-  nullCheck : UInt8
+  nullCheck : Bool
 
 -- @describe scalar ParserProofs.Runtime.JVMUnsignedCopy.run
 def run (input : Input) : Result :=
-  if JVMUnsignedConversions.needsNullCheck
-      (input.typesDiffer != 0) (input.targetNullable != 0)
-      (input.sourceReference != 0) (input.targetReference != 0)
-      (input.sourceNullableUnsignedArray != 0) (input.targetNullableUnsignedArray != 0)
-  then ⟨1⟩ else ⟨0⟩
+  ⟨JVMUnsignedConversions.needsNullCheck
+      input.typesDiffer input.targetNullable
+      input.sourceReference input.targetReference
+      input.sourceNullableUnsignedArray input.targetNullableUnsignedArray⟩
 
 end ParserProofs.Runtime.JVMUnsignedCopy
 
@@ -328,33 +301,26 @@ namespace ParserProofs.Runtime.JVMUnsignedTemporary
 
 structure Input where
   use : UInt8
-  nullableUnsignedArray : UInt8
-  typesDiffer : UInt8
-  calleeSuspend : UInt8
-  inlineContinuation : UInt8
-  arrayHasUnsignedName : UInt8
+  nullableUnsignedArray : Bool
+  typesDiffer : Bool
+  calleeSuspend : Bool
+  inlineContinuation : Bool
+  arrayHasUnsignedName : Bool
 
 structure Result where
-  tag : UInt8
+  temporary : Option JVMUnsignedConversions.Temporary
 
 private def decodeUse (input : Input) : Option JVMUnsignedConversions.TemporaryUse :=
   match input.use.toNat with
-  | 0 => some (.call (input.typesDiffer != 0) (input.calleeSuspend != 0) (input.inlineContinuation != 0))
+  | 0 => some (.call input.typesDiffer input.calleeSuspend input.inlineContinuation)
   | 1 => some .arrayLoad
-  | 2 => some (.arrayStore (input.arrayHasUnsignedName != 0))
+  | 2 => some (.arrayStore input.arrayHasUnsignedName)
   | 3 => some .print
-  | 4 => some (.returnValue (input.inlineContinuation != 0))
+  | 4 => some (.returnValue input.inlineContinuation)
   | _ => none
 
 -- @describe scalar ParserProofs.Runtime.JVMUnsignedTemporary.run
 def run (input : Input) : Result :=
-  match decodeUse input with
-  | none => ⟨255⟩
-  | some use =>
-    match JVMUnsignedConversions.temporary (input.nullableUnsignedArray != 0) use with
-    | .unchanged => ⟨0⟩
-    | .declaredResult => ⟨1⟩
-    | .boxedArray => ⟨2⟩
-    | .nullableObject => ⟨3⟩
+  ⟨(decodeUse input).map (JVMUnsignedConversions.temporary input.nullableUnsignedArray)⟩
 
 end ParserProofs.Runtime.JVMUnsignedTemporary

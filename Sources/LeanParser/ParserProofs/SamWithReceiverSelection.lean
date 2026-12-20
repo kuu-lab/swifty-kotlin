@@ -1,3 +1,5 @@
+import Std.Data.HashSet.Lemmas
+
 namespace ParserProofs.SamWithReceiverSelection
 
 structure Candidate where
@@ -24,6 +26,24 @@ def selectShapes (candidates : List Candidate) : List Nat :=
 
 def select (triggers : List String) (candidates : List Candidate) : List Nat :=
   selectWhere (eligible triggers) candidates
+
+private def selectFast (triggers : List String) (candidates : List Candidate) : List Nat :=
+  let triggerSet := Std.HashSet.ofList triggers
+  selectWhere (fun candidate =>
+    eligibleShape candidate && candidate.annotations.any triggerSet.contains) candidates
+
+@[csimp] private theorem select_eq_fast : @select = @selectFast := by
+  funext triggers candidates
+  simp only [select, selectFast, selectWhere]
+  congr 1
+  funext pair
+  have hany :
+      pair.1.annotations.any (Std.HashSet.ofList triggers).contains =
+        pair.1.annotations.any (fun annotation => triggers.contains annotation) := by
+    apply List.any_congr rfl
+    intro annotation
+    simp
+  simp [eligible, hany]
 
 theorem mem_select_iff {triggers : List String} {candidates : List Candidate} {index : Nat} :
     index ∈ select triggers candidates ↔

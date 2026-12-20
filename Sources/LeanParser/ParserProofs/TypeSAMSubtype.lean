@@ -1,5 +1,5 @@
-import Std.Data.HashMap
-import Std.Data.HashSet
+import Std.Data.HashMap.Lemmas
+import Std.Data.HashSet.Lemmas
 
 namespace ParserProofs.EffectiveSAM
 
@@ -393,6 +393,110 @@ private def resolveBound (nodes : List TypeNode) (visited : List Nat) (current :
         | some bound =>
           resolveBound nodes (node.paramSymbol :: visited) bound sawNullable stopAtNullable fuel
 
+private def buildNodeMap : List TypeNode → Std.HashMap Nat TypeNode → Std.HashMap Nat TypeNode
+  | [], m => m
+  | node :: rest, m =>
+    let m' := if m.contains node.typeRaw then m else m.insert node.typeRaw node
+    buildNodeMap rest m'
+
+private theorem buildNodeMap_getElem? (nodes : List TypeNode)
+    (m : Std.HashMap Nat TypeNode) (raw : Nat) :
+    (buildNodeMap nodes m)[raw]? = m[raw]?.orElse (fun _ => findNode nodes raw) := by
+  induction nodes generalizing m with
+  | nil =>
+    simp [buildNodeMap, findNode, Option.orElse]
+    cases m[raw]? <;> rfl
+  | cons node rest ih =>
+    simp only [buildNodeMap, ih, findNode, List.find?_cons]
+    by_cases hcont : m.contains node.typeRaw = true
+    · simp only [hcont, ↓reduceIte]
+      cases hm : m[raw]? with
+      | some v => simp [Option.orElse]
+      | none =>
+        have hne : (node.typeRaw == raw) = false := by
+          by_cases heq : node.typeRaw = raw
+          · subst heq
+            rw [Std.HashMap.contains_eq_isSome_getElem?, hm] at hcont
+            simp at hcont
+          · simp [heq]
+        simp [Option.orElse, hne]
+    · simp only [hcont, Bool.false_eq_true, ↓reduceIte, Std.HashMap.getElem?_insert]
+      cases hm : m[raw]? with
+      | some v =>
+        have hne : (node.typeRaw == raw) = false := by
+          by_cases heq : node.typeRaw = raw
+          · subst heq
+            rw [Std.HashMap.contains_eq_isSome_getElem?, hm] at hcont
+            simp at hcont
+          · simp [heq]
+        simp [Option.orElse, hne]
+      | none =>
+        by_cases heq : (node.typeRaw == raw) = true
+        · simp [Option.orElse, heq]
+        · simp [Option.orElse, heq]
+
+private def resolveBoundFastGo (nodeMap : Std.HashMap Nat TypeNode) (visited : Std.HashSet Nat)
+    (current : Nat) (sawNullable stopAtNullable : Bool) : Nat → Option TypeNode × Bool
+  | 0 => (none, true)
+  | fuel + 1 =>
+    match nodeMap[current]? with
+    | none => (none, true)
+    | some node =>
+      let sawNullable := sawNullable || node.isNullable
+      if node.kind != .typeParam then
+        (some node, sawNullable)
+      else if (stopAtNullable && sawNullable) || visited.contains node.paramSymbol then
+        (none, true)
+      else
+        match node.boundRaw with
+        | none => (none, true)
+        | some bound =>
+          resolveBoundFastGo nodeMap (visited.insert node.paramSymbol) bound sawNullable stopAtNullable fuel
+
+private theorem resolveBoundFastGo_eq (nodes : List TypeNode) (nodeMap : Std.HashMap Nat TypeNode)
+    (hmap : ∀ raw, nodeMap[raw]? = findNode nodes raw)
+    (visited : List Nat) (set : Std.HashSet Nat)
+    (hset : ∀ k, set.contains k = visited.contains k)
+    (current : Nat) (sawNullable stopAtNullable : Bool) (fuel : Nat) :
+    resolveBoundFastGo nodeMap set current sawNullable stopAtNullable fuel =
+      resolveBound nodes visited current sawNullable stopAtNullable fuel := by
+  induction fuel generalizing visited set current sawNullable with
+  | zero => rfl
+  | succ fuel ih =>
+    simp only [resolveBoundFastGo, resolveBound, hmap current]
+    cases findNode nodes current with
+    | none => rfl
+    | some node =>
+      dsimp only
+      by_cases hkind : (node.kind != .typeParam) = true
+      · simp [hkind]
+      · simp only [hkind, Bool.false_eq_true, ↓reduceIte, hset node.paramSymbol]
+        by_cases hstop : ((stopAtNullable && (sawNullable || node.isNullable)) ||
+            visited.contains node.paramSymbol) = true
+        · simp only [Bool.or_eq_true, Bool.and_eq_true, List.contains_iff_mem] at hstop
+          simp [hstop]
+        · simp only [hstop, Bool.false_eq_true, ↓reduceIte]
+          cases node.boundRaw with
+          | none => rfl
+          | some bound =>
+            apply ih (node.paramSymbol :: visited) (set.insert node.paramSymbol)
+            intro k
+            by_cases hk : k = node.paramSymbol <;> simp [hk, Ne.symm, hset k]
+
+private def resolveBoundFast (nodes : List TypeNode) (visited : List Nat) (current : Nat)
+    (sawNullable stopAtNullable : Bool) (fuel : Nat) : Option TypeNode × Bool :=
+  resolveBoundFastGo (buildNodeMap nodes {}) (Std.HashSet.ofList visited)
+    current sawNullable stopAtNullable fuel
+
+@[csimp] private theorem resolveBound_eq_fast : @resolveBound = @resolveBoundFast := by
+  funext nodes visited current sawNullable stopAtNullable fuel
+  symm
+  have hmap : ∀ raw, (buildNodeMap nodes {})[raw]? = findNode nodes raw := by
+    intro raw
+    simpa [Option.orElse] using buildNodeMap_getElem? nodes {} raw
+  exact resolveBoundFastGo_eq nodes (buildNodeMap nodes {}) hmap visited
+    (Std.HashSet.ofList visited) (by simp) current sawNullable stopAtNullable fuel
+
 def acceptsNull (nodes : List TypeNode) (start : Nat) : Bool :=
   (resolveBound nodes [] start false true (nodes.length + 1)).2
 
@@ -602,5 +706,151 @@ def canonicalizeLoop (bytes : List UInt8) (pos : Nat) (state : CanonState) : Nat
 
 def canonicalizeBytes (bytes : List UInt8) : List UInt8 :=
   (canonicalizeLoop bytes 0 ⟨[], [], 0⟩ (bytes.length + 1)).output
+
+private def scanDigitsArr (arr : Array UInt8) (pos finish : Nat) : Nat → Nat
+  | 0 => finish
+  | fuel + 1 =>
+    if pos < finish && isDigit (arr.getD pos 0) then
+      scanDigitsArr arr (pos + 1) finish fuel
+    else
+      pos
+
+private def canonicalizeLoopFast (arr : Array UInt8) (pos : Nat) (out : Array UInt8)
+    (mappings : Std.HashMap (List UInt8) Nat) (nextIndex : Nat) : Nat → Array UInt8
+  | 0 => out
+  | fuel + 1 =>
+    if h : pos < arr.size then
+      let byte := arr[pos]
+      if byte != tByte || pos + 1 ≥ arr.size then
+        canonicalizeLoopFast arr (pos + 1) (out.push byte) mappings nextIndex fuel
+      else
+        let digitStart := if arr.getD (pos + 1) 0 == minusByte then pos + 2 else pos + 1
+        if digitStart ≥ arr.size || !isDigit (arr.getD digitStart 0) then
+          canonicalizeLoopFast arr (pos + 1) (out.push byte) mappings nextIndex fuel
+        else
+          let tokenEnd := scanDigitsArr arr (digitStart + 1) arr.size (arr.size - digitStart)
+          let rawID := (arr.extract (pos + 1) tokenEnd).toList
+          let (canonicalIndex, nextMappings, nextIdx) :=
+            match mappings[rawID]? with
+            | some existing => (existing, mappings, nextIndex)
+            | none => (nextIndex, mappings.insert rawID nextIndex, nextIndex + 1)
+          let nextOut := (decimalDigits canonicalIndex).foldl Array.push (out.push tByte)
+          canonicalizeLoopFast arr tokenEnd nextOut nextMappings nextIdx fuel
+    else
+      out
+
+private def canonicalizeBytesFast (bytes : List UInt8) : List UInt8 :=
+  let arr := bytes.toArray
+  (canonicalizeLoopFast arr 0 #[] {} 0 (arr.size + 1)).toList
+
+private theorem scanDigitsArr_eq (arr : Array UInt8) (pos finish fuel : Nat) :
+    scanDigitsArr arr pos finish fuel = scanDigits arr.toList pos finish fuel := by
+  induction fuel generalizing pos with
+  | zero => rfl
+  | succ fuel ih =>
+    simp only [scanDigitsArr, scanDigits, ih]
+    simp
+
+private theorem lookupMapping_append_none (rawID k : List UInt8) (v : Nat)
+    (ms : List (List UInt8 × Nat)) (hnot : lookupMapping rawID ms = none) :
+    lookupMapping k (ms ++ [(rawID, v)]) =
+      if rawID == k then some v else lookupMapping k ms := by
+  induction ms with
+  | nil =>
+    simp [lookupMapping]
+  | cons entry rest ih =>
+    rcases entry with ⟨key, val⟩
+    simp only [lookupMapping] at hnot
+    by_cases hkr : (key == rawID) = true
+    · simp [hkr] at hnot
+    · simp only [hkr, Bool.false_eq_true, ↓reduceIte] at hnot
+      simp only [List.cons_append, lookupMapping]
+      by_cases hkk : (key == k) = true
+      · have hne : (rawID == k) = false := by
+          have hk1 : key = k := eq_of_beq hkk
+          subst hk1
+          exact Bool.eq_false_iff.mpr (fun heq => hkr (beq_of_eq (eq_of_beq heq).symm))
+        simp [hkk, hne]
+      · simp [hkk, ih hnot]
+
+private theorem canonicalizeLoopFast_eq (arr : Array UInt8) (pos : Nat)
+    (out : Array UInt8) (state : CanonState) (mappings : Std.HashMap (List UInt8) Nat)
+    (fuel : Nat) (hout : out.toList = state.output)
+    (hmap : ∀ k, mappings[k]? = lookupMapping k state.mappings) :
+    (canonicalizeLoopFast arr pos out mappings state.nextIndex fuel).toList =
+      (canonicalizeLoop arr.toList pos state fuel).output := by
+  induction fuel generalizing pos out state mappings with
+  | zero => simpa [canonicalizeLoopFast, canonicalizeLoop] using hout
+  | succ fuel ih =>
+    rw [canonicalizeLoopFast, canonicalizeLoop]
+    by_cases hlt : pos < arr.size
+    · have hlt' : pos < arr.toList.length := by simpa using hlt
+      simp only [hlt, hlt', ↓reduceDIte]
+      have hbyte : arr.toList[pos] = arr[pos] := by simp
+      rw [hbyte]
+      by_cases hskip1 : (arr[pos] != tByte || pos + 1 ≥ arr.size) = true
+      · have hskip1' : (arr[pos] != tByte || pos + 1 ≥ arr.toList.length) = true := by simpa using hskip1
+        simp only [hskip1, hskip1', ↓reduceIte]
+        exact ih (pos + 1) (out.push arr[pos]) { state with output := state.output ++ [arr[pos]] }
+          mappings (by simp [hout]) hmap
+      · have hskip1' : (arr[pos] != tByte || pos + 1 ≥ arr.toList.length) = false := by simpa using hskip1
+        simp only [hskip1, hskip1', Bool.false_eq_true, ↓reduceIte]
+        by_cases hskip2 :
+            ((if arr.getD (pos + 1) 0 == minusByte then pos + 2 else pos + 1) ≥ arr.size ||
+              !isDigit (arr.getD (if arr.getD (pos + 1) 0 == minusByte then pos + 2 else pos + 1) 0)) = true
+        · have hskip2' :
+              ((if arr.toList.getD (pos + 1) 0 == minusByte then pos + 2 else pos + 1) ≥ arr.toList.length ||
+                !isDigit (arr.toList.getD (if arr.toList.getD (pos + 1) 0 == minusByte then pos + 2 else pos + 1) 0)) = true := by
+            simpa using hskip2
+          simp only [hskip2, hskip2', ↓reduceIte]
+          exact ih (pos + 1) (out.push arr[pos]) { state with output := state.output ++ [arr[pos]] }
+            mappings (by simp [hout]) hmap
+        · have hskip2' :
+              ((if arr.toList.getD (pos + 1) 0 == minusByte then pos + 2 else pos + 1) ≥ arr.toList.length ||
+                !isDigit (arr.toList.getD (if arr.toList.getD (pos + 1) 0 == minusByte then pos + 2 else pos + 1) 0)) = false := by
+            simpa using hskip2
+          simp only [hskip2, hskip2', Bool.false_eq_true, ↓reduceIte]
+          have hds_eq : (if arr.toList.getD (pos + 1) 0 == minusByte then pos + 2 else pos + 1) =
+              (if arr.getD (pos + 1) 0 == minusByte then pos + 2 else pos + 1) := by simp
+          simp only [hds_eq]
+          generalize (if arr.getD (pos + 1) 0 == minusByte then pos + 2 else pos + 1) = digitStart
+          have htok : scanDigitsArr arr (digitStart + 1) arr.size (arr.size - digitStart) =
+              scanDigits arr.toList (digitStart + 1) arr.toList.length (arr.toList.length - digitStart) := by
+            simpa using scanDigitsArr_eq arr (digitStart + 1) arr.size (arr.size - digitStart)
+          simp only [← htok]
+          generalize scanDigitsArr arr (digitStart + 1) arr.size (arr.size - digitStart) = tokenEnd
+          have hraw : (arr.extract (pos + 1) tokenEnd).toList =
+              (arr.toList.drop (pos + 1)).take (tokenEnd - pos - 1) := by
+            simp only [Array.toList_extract, List.take_drop,
+              show tokenEnd - (pos + 1) = tokenEnd - pos - 1 by omega]
+          simp only [← hraw]
+          generalize (arr.extract (pos + 1) tokenEnd).toList = rawID
+          rw [hmap rawID]
+          cases hlk : lookupMapping rawID state.mappings with
+          | some existing =>
+            dsimp only
+            exact ih tokenEnd _ { state with output := state.output ++ [tByte] ++ decimalDigits existing }
+              mappings (by simp [hout, List.append_assoc]) hmap
+          | none =>
+            dsimp only
+            exact ih tokenEnd _
+              { output := state.output ++ [tByte] ++ decimalDigits state.nextIndex
+                mappings := state.mappings ++ [(rawID, state.nextIndex)]
+                nextIndex := state.nextIndex + 1 }
+              (mappings.insert rawID state.nextIndex)
+              (by simp [hout, List.append_assoc])
+              (by
+                intro k
+                rw [Std.HashMap.getElem?_insert, hmap k, lookupMapping_append_none _ k _ _ hlk])
+    · simp [hlt, hout]
+
+@[csimp] private theorem canonicalizeBytes_eq_fast :
+    @canonicalizeBytes = @canonicalizeBytesFast := by
+  funext bytes
+  symm
+  unfold canonicalizeBytesFast canonicalizeBytes
+  have h := canonicalizeLoopFast_eq bytes.toArray 0 #[] ⟨[], [], 0⟩ {} (bytes.toArray.size + 1)
+    rfl (by intro k; simp [lookupMapping])
+  simpa using h
 
 end ParserProofs.MangledTypeParameterIDs

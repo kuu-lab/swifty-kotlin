@@ -276,7 +276,7 @@ extension CallTypeChecker {
             return nil
         }
         let isIterableFilterFamilyHOF = [
-            "filter", "filterIndexedTo", "filterIsInstance", "filterIsInstanceTo",
+            "filterIndexedTo", "filterIsInstance", "filterIsInstanceTo",
             "filterNot", "filterNotNullTo", "filterNotTo", "filterTo",
         ].contains(calleeStr)
             && (!isMapReceiver || request.knownNames.mapFilterFamilyHOFNames.contains(request.calleeName))
@@ -285,7 +285,6 @@ extension CallTypeChecker {
                 || isSequenceReceiver
                 || (isIterableFilterFamilyHOF && isIterableReceiver)
                 || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference)
-                || (calleeStr == "none" && isIterableReceiver)
                 || (calleeStr == "asSequence" && isIterableReceiver)
                 || ((calleeStr == "runningReduce" || calleeStr == "runningReduceIndexed") && isIterableReceiver))
             && !(isArrayReceiver && calleeStr == "map")

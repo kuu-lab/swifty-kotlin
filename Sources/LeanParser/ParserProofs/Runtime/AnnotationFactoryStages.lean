@@ -7,24 +7,16 @@ open ParserProofs.AnnotationFactoryStages
 structure ScanInput where
   names : ByteArray
   argumentCount : UInt64
-  phase : UInt8
-  factoryAlreadyExists : UInt8
-  annotationClassExists : UInt8
-  constructionTokensExist : UInt8
-  availableConstructorExists : UInt8
-  typeCheckSucceeded : UInt8
-  runtimeRetention : UInt8
+  phase : Phase
+  factoryAlreadyExists : Bool
+  annotationClassExists : Bool
+  constructionTokensExist : Bool
+  availableConstructorExists : Bool
+  typeCheckSucceeded : Bool
+  runtimeRetention : Bool
 
 structure ScanResult where
-  words : Array UInt64
-
-private def bool (value : UInt8) : Bool := value == 1
-
-private def decodePhase : UInt8 → Option Phase
-  | 0 => some .record
-  | 1 => some .typeCheck
-  | 2 => some .runtimeFactory
-  | _ => none
+  decision : Decision
 
 private def takeDelimited : List UInt8 → List UInt8 × List UInt8 × Bool
   | [] => ([], [], false)
@@ -41,31 +33,23 @@ private def decodeNames (bytes : List UInt8) : Option (List UInt8 × List UInt8 
     some (recordFQName, resolvedFQName, useSiteTarget)
   else none
 
-private def encodeDecision : Decision → UInt64
-  | .skip => 0
-  | .metadata => 1
-  | .dedicatedJSValidation => 2
-  | .resolveConstruction => 3
-  | .continueTypeChecking => 4
-  | .createRuntimeFactory => 5
-
 -- @describe word
 def run (input : ScanInput) : ScanResult :=
-  let decision := match decodeNames input.names.toList, decodePhase input.phase with
-    | some (recordFQName, resolvedFQName, useSiteTarget), some phase => decide {
-        phase := phase
+  let decision := match decodeNames input.names.toList with
+    | some (recordFQName, resolvedFQName, useSiteTarget) => decide {
+        phase := input.phase
         recordFQName := recordFQName
         resolvedFQName := resolvedFQName
         argumentCount := input.argumentCount.toNat
         useSiteTarget := useSiteTarget
-        factoryAlreadyExists := bool input.factoryAlreadyExists
-        annotationClassExists := bool input.annotationClassExists
-        constructionTokensExist := bool input.constructionTokensExist
-        availableConstructorExists := bool input.availableConstructorExists
-        typeCheckSucceeded := bool input.typeCheckSucceeded
-        runtimeRetention := bool input.runtimeRetention
+        factoryAlreadyExists := input.factoryAlreadyExists
+        annotationClassExists := input.annotationClassExists
+        constructionTokensExist := input.constructionTokensExist
+        availableConstructorExists := input.availableConstructorExists
+        typeCheckSucceeded := input.typeCheckSucceeded
+        runtimeRetention := input.runtimeRetention
       }
-    | _, _ => .skip
-  ⟨#[encodeDecision decision]⟩
+    | none => .skip
+  ⟨decision⟩
 
 end ParserProofs.Runtime.AnnotationFactoryStages

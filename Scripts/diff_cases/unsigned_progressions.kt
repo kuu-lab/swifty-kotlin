@@ -95,6 +95,20 @@ private fun case_unsigned_division_uint() {
     println(big % small)
 }
 
+private fun case_unsigned_division_uint_zero_divisor(zero: UInt) {
+    val big = UInt.MAX_VALUE
+    try {
+        println(big / zero)
+    } catch (e: ArithmeticException) {
+        println("uint div: ArithmeticException")
+    }
+    try {
+        println(big % zero)
+    } catch (e: ArithmeticException) {
+        println("uint rem: ArithmeticException")
+    }
+}
+
 fun main() {
     println("[unsigned_division_high_bit]")
     case_unsigned_division_high_bit()
@@ -110,6 +124,8 @@ fun main() {
     case_unsigned_division_zero_divisor()
     println("[unsigned_division_uint]")
     case_unsigned_division_uint()
+    println("[unsigned_division_uint_zero_divisor]")
+    case_unsigned_division_uint_zero_divisor(0u)
     println("[uint_maximum_step_alignment] ${caseUIntMaximumStepAlignment()}")
     println("[ulong_maximum_step_wraparound] ${caseULongMaximumStepWraparound()}")
     println("[unsigned_empty_ranges] ${caseUnsignedEmptyRanges()}")

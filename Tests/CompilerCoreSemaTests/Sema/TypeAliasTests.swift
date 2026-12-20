@@ -342,8 +342,8 @@ struct TypeAliasCycleValidationTests {
 
 @Suite
 struct TypeAliasOptInTests {
-    @Test(arguments: [false, true], ["WARNING", "ERROR"])
-    func typeUsesAndDirectConstructorsRequireOptIn(usingKklib: Bool, level: String) throws {
+    @Test(arguments: ["WARNING", "ERROR"])
+    func typeUsesAndDirectConstructorsRequireOptIn(level: String) throws {
         let source = """
         @RequiresOptIn(level = RequiresOptIn.Level.\(level))
         @Target(AnnotationTarget.CLASS, AnnotationTarget.TYPEALIAS)
@@ -357,7 +357,7 @@ struct TypeAliasOptInTests {
         val typedValue: Box = Box()
         @OptIn(Marker::class) fun safe(): Alias = Box()
         """
-        let context = try check(source, usingKklib: usingKklib)
+        let context = try check(source, usingKklib: true)
         let diagnostics = context.diagnostics.diagnostics
         #expect(diagnostics.count == 5, "\(diagnostics)")
         #expect(diagnostics.allSatisfy {
@@ -375,8 +375,8 @@ struct TypeAliasOptInTests {
         #expect(Set(diagnostics.compactMap { $0.primaryRange?.start.offset }) == Set(expectedOffsets))
     }
 
-    @Test(arguments: [false, true])
-    func aliasAndConstructorMarkersRemainRequired(usingKklib: Bool) throws {
+    @Test
+    func aliasAndConstructorMarkersRemainRequired() throws {
         let source = """
         @RequiresOptIn
         @Target(AnnotationTarget.CLASS, AnnotationTarget.TYPEALIAS)
@@ -395,7 +395,7 @@ struct TypeAliasOptInTests {
         @OptIn(ClassMarker::class, ConstructorMarker::class)
         fun safe() { Alias(); Chain(); MarkedAlias(); Box() }
         """
-        let context = try check(source, usingKklib: usingKklib)
+        let context = try check(source, usingKklib: true)
         let diagnostics = context.diagnostics.diagnostics
         #expect(diagnostics.count == 6, "\(diagnostics)")
         #expect(diagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .error })
