@@ -169,23 +169,7 @@ extension TypeCheckHelpers {
             parseDeprecatedSinceKotlinArguments($0.arguments, stringValue: stringValue)
         }
 
-        let severity: DeprecatedSeverity
-        if let leanSeverity = deprecationSeverityWithLean(level: parsed.level, sinceArguments: sinceArguments) {
-            severity = leanSeverity
-        } else {
-            switch parsed.level {
-            case .error:
-                severity = .error
-            case .hidden:
-                severity = .hidden
-            case .warning:
-                if let sinceArguments {
-                    severity = deprecatedSeverity(for: sinceArguments)
-                } else {
-                    severity = .warning
-                }
-            }
-        }
+        let severity = requireLeanResult(deprecationSeverityWithLean(level: parsed.level, sinceArguments: sinceArguments))
         guard severity != .none else {
             return
         }
@@ -401,22 +385,6 @@ extension TypeCheckHelpers {
         case 3: .hidden
         default: nil
         }
-    }
-
-    private func deprecatedSeverity(for arguments: DeprecatedSinceKotlinArguments) -> DeprecatedSeverity {
-        if let hiddenSince = arguments.hiddenSince, kotlinApiVersion >= hiddenSince {
-            return .hidden
-        }
-        if let errorSince = arguments.errorSince, kotlinApiVersion >= errorSince {
-            return .error
-        }
-        if let warningSince = arguments.warningSince, kotlinApiVersion >= warningSince {
-            return .warning
-        }
-        if arguments.warningSince != nil || arguments.errorSince != nil || arguments.hiddenSince != nil {
-            return .none
-        }
-        return .warning
     }
 
     private func splitNamedArgument(_ argument: String) -> (String, String)? {

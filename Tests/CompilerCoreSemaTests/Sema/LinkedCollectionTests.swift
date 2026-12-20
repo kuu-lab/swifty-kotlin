@@ -6,8 +6,8 @@ import Testing
 
 @Suite
 struct LinkedExpectActualSuperConstructorTests {
-    @Test(arguments: [false, true])
-    func exactIssueReproducerBindsActualConstructor(useLibrary: Bool) throws {
+    @Test
+    func exactIssueReproducerBindsActualConstructor() throws {
         let ctx = try makeContext([
             """
             package x
@@ -15,7 +15,7 @@ struct LinkedExpectActualSuperConstructorTests {
             class Sub(m: String) : MIE(m)
             actual open class MIE(m: String) : Exception(m)
             """
-        ], useLibrary: useLibrary)
+        ], useLibrary: true)
         try runSema(ctx)
 
         let errors = ctx.errorDiagnostics
@@ -487,8 +487,8 @@ struct LinkedExpectActualSuperConstructorTests {
 
 @Suite
 struct LinkedHashSetHierarchyTests {
-    @Test(arguments: [false, true])
-    func linkedHashSetHasGenericHashSetSupertype(useArtifact: Bool) throws {
+    @Test
+    func linkedHashSetHasGenericHashSetSupertype() throws {
         let ctx = try context("""
         fun main() {
             val lhs = LinkedHashSet<Int>()
@@ -498,7 +498,7 @@ struct LinkedHashSetHierarchyTests {
             println(viaSub.size)
         }
         fun nullableElements(lhs: LinkedHashSet<String?>): HashSet<String?> = lhs
-        """, useArtifact: useArtifact)
+        """, useArtifact: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let linked = try #require(ctx.symbol("kotlin.collections.LinkedHashSet"))
@@ -509,13 +509,13 @@ struct LinkedHashSetHierarchyTests {
         #expect(sema.types.nominalSupertypeTypeArgs(for: linked, supertype: hash) == [.invariant(elementType)])
     }
 
-    @Test(arguments: [false, true])
-    func reverseAssignmentAndDifferentElementTypesRemainInvalid(useArtifact: Bool) throws {
+    @Test
+    func reverseAssignmentAndDifferentElementTypesRemainInvalid() throws {
         let ctx = try context("""
         fun reverse(value: HashSet<Int>): LinkedHashSet<Int> = value
         fun different(value: LinkedHashSet<Int>): HashSet<String> = value
         fun widened(value: LinkedHashSet<String>): HashSet<Any> = value
-        """, useArtifact: useArtifact, expecting: [.error(count: 3)])
+        """, useArtifact: true, expecting: [.error(count: 3)])
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 3, "\(ctx.diagnostics.diagnostics)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0469" })

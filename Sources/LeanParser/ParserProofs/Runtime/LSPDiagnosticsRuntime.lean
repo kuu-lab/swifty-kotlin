@@ -37,19 +37,16 @@ theorem promote_iff (hasNotice noticeIsError droppedIsError : Bool) :
   cases hasNotice <;> cases noticeIsError <;> cases droppedIsError <;> decide
 
 structure Input where
-  hasNotice : UInt8
-  noticeIsError : UInt8
-  droppedIsError : UInt8
+  hasNotice : Bool
+  noticeIsError : Bool
+  droppedIsError : Bool
 
 structure Result where
-  action : UInt8
+  action : Action
 
 -- @describe scalar ParserProofs.Runtime.DiagnosticOverflow.run
 def run (input : Input) : Result :=
-  match decideAction (input.hasNotice != 0) (input.noticeIsError != 0) (input.droppedIsError != 0) with
-  | .create => ⟨0⟩
-  | .discard => ⟨1⟩
-  | .promote => ⟨2⟩
+  ⟨decideAction input.hasNotice input.noticeIsError input.droppedIsError⟩
 
 end ParserProofs.Runtime.DiagnosticOverflow
 

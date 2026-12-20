@@ -7,12 +7,6 @@ import Testing
 @Suite("LSP.JSONRPCFrameLeanMigration")
 struct JSONRPCFrameLeanMigrationTests {
 
-    private func plan(
-        _ data: Data, maxBodyBytes: Int = 100, maxHeaderBytes: Int = 100
-    ) -> LeanJSONRPCFrameDecision? {
-        LeanJSONRPCFrame.plan(for: data, maxBodyBytes: maxBodyBytes, maxHeaderBytes: maxHeaderBytes)
-    }
-
     @Test
     func everyHeaderAndBodySplitPreservesConsecutiveFrames() {
         let first = LSPTestSupport.frame(["method": "first"])

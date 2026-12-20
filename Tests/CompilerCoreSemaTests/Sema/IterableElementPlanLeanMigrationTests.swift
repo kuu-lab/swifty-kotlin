@@ -135,6 +135,18 @@ struct IterableElementPlanLeanMigrationTests {
     }
 
     @Test
+    func ordinaryElementAccessRejectsNonIntIndex() throws {
+        let ctx = try Self.makeMinimalFixtureContext(userSources: [
+            """
+            fun invalidList(values: List<Int>) = values.elementAt("index")
+            fun invalidIterable(values: Iterable<Int>) = values.elementAtOrNull("index")
+            """,
+        ])
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.count == 2, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
     func semaRejectsNegativeArityAndReceiverFixtures() throws {
         let bodies = [
             "values.elementAt()",

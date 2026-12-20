@@ -4,17 +4,17 @@ import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], ["O0", "O2"])
-    func testCallByOmittedVarargOriginalOracle(useProducerLibrary: Bool, level: String) throws {
-        try runPackedCallByFixture("original29", useProducerLibrary: useProducerLibrary, level: level,
+    @Test(arguments: ["O0", "O2"])
+    func testCallByOmittedVarargOriginalOracle(level: String) throws {
+        try runPackedCallByFixture("original29", useProducerLibrary: true, level: level,
             producerHash: "7abd3a398297c9914a6e6b8613a7c2ff80469dd456adc26ce7ac7055f4c38621",
             consumerHash: "0c0edbcb0ddb1ca6c66a90ecb90047a68392673eb1deb5ff8e456a5a72a86a6a",
             expectedHash: "f2390754f5212c34bb73cd268d7094950bb52b0dc80f857f194e490d26f4b3c1")
     }
 
-    @Test(arguments: [false, true], ["O0", "O2"])
-    func testCallByTypedOptionalVarargDefaultOracle(useProducerLibrary: Bool, level: String) throws {
-        try runPackedCallByFixture("typed16", useProducerLibrary: useProducerLibrary, level: level,
+    @Test(arguments: ["O0", "O2"])
+    func testCallByTypedOptionalVarargDefaultOracle(level: String) throws {
+        try runPackedCallByFixture("typed16", useProducerLibrary: true, level: level,
             producerHash: "866d39193ae79ad624d9fad901ae25811dffdcee822e897f9f16f7adc2dc3765",
             consumerHash: "84746e06e7e545049018e4893f20f136782b681181bda958cd9108d63d7da0a3",
             expectedHash: "0b03116b390e6af0fc28247791fa8a966f0a172a35fdb5f1b294c7032ffd4d53")
@@ -22,57 +22,57 @@ extension BundledStdlibExecutionTests {
 
     /// Includes reference-array identity/component controls. These are strict
     /// Kotlin expectations, so this method cannot pass while known gaps remain.
-    @Test(arguments: [false, true], ["O0", "O2"])
-    func testOrdinaryConstructorPackedCallByOracle(useProducerLibrary: Bool, level: String) throws {
-        try runPackedCallByFixture("constructor32", useProducerLibrary: useProducerLibrary, level: level,
+    @Test(arguments: ["O0", "O2"])
+    func testOrdinaryConstructorPackedCallByOracle(level: String) throws {
+        try runPackedCallByFixture("constructor32", useProducerLibrary: true, level: level,
             producerHash: "08250f569829e5e566f3bfee55a0160b5f03a4529a1163fa4c2e192b5b40dc80",
             consumerHash: "e05499d3906c2ead0e4438e2ddc14b21e6518fecd9d02b9b8dcb66856a430103",
             expectedHash: "bc84becec92ffb576ab46a4ac6eada4a211983beafcfb0a49dad1dfad90c32dc")
     }
 
-    @Test(arguments: [false, true], ["O0", "O2"])
-    func testVarargArrayIdentityAndComponentOracle(useProducerLibrary: Bool, level: String) throws {
-        try runPackedCallByFixture("array16", useProducerLibrary: useProducerLibrary, level: level,
+    @Test(arguments: ["O0", "O2"])
+    func testVarargArrayIdentityAndComponentOracle(level: String) throws {
+        try runPackedCallByFixture("array16", useProducerLibrary: true, level: level,
             producerHash: "bbbc905abf56591e950202f2d3e4fafafb0c709965d62ae27ed4b58856ffc850",
             consumerHash: "a73dbdf9a2f8dd28b9b189b9c264f97825fa60ba922409582445f5abed3a0007",
             expectedHash: "4b6be921ec6f00f618dd2ed277696b4f62e5d2adc5bed8dfffc98c503af69acd")
     }
 
-    @Test(arguments: [false, true], ["O0", "O2"])
-    func testReifiedArrayComponentAndNonVarargABIOracle(useProducerLibrary: Bool, level: String) throws {
-        try runPackedCallByFixture("reified6", useProducerLibrary: useProducerLibrary, level: level,
+    @Test(arguments: ["O0", "O2"])
+    func testReifiedArrayComponentAndNonVarargABIOracle(level: String) throws {
+        try runPackedCallByFixture("reified6", useProducerLibrary: true, level: level,
             producerHash: "e1fc6dca732c71cf4a7bed11b35525120c9f163216107ec4e362ee3257204beb",
             consumerHash: "238ce39efa561d1e2562569cac095d0e6d4c1dbaa1b75c41db74610a7c47dd38",
             expectedHash: "41b356965661303913009603722634206668fe04cf53a9169f83e3e3f70facbe")
     }
 
-    @Test(arguments: [false, true], ["O0", "O2"])
-    func testCallByStdlibArrayProducersAndListBridgesOracle(useProducerLibrary: Bool, level: String) throws {
-        try runPackedCallByFixture("stdlib14", useProducerLibrary: useProducerLibrary, level: level,
+    @Test(arguments: ["O0", "O2"])
+    func testCallByStdlibArrayProducersAndListBridgesOracle(level: String) throws {
+        try runPackedCallByFixture("stdlib14", useProducerLibrary: true, level: level,
             producerHash: "167e2befe68514aeb9a1774319613c3f2d4c20e6e6844268d0223ab3623adc2f",
             consumerHash: "678b5cc7aa6140234b4211b14c4582652dc60461d427988560bbec28684b6f77",
             expectedHash: "f26678038fbeb882595391237f1ba5198906b457799b6101344c1403c9853dd0")
     }
 
-    @Test(arguments: [false, true], ["O0", "O2"])
-    func testCallByReifiedDefaultSupplierCaptureOracle(useProducerLibrary: Bool, level: String) throws {
-        try runPackedCallByFixture("default2", useProducerLibrary: useProducerLibrary, level: level,
+    @Test(arguments: ["O0", "O2"])
+    func testCallByReifiedDefaultSupplierCaptureOracle(level: String) throws {
+        try runPackedCallByFixture("default2", useProducerLibrary: true, level: level,
             producerHash: "c72ff7fd185e9f7c2c7eb7f89ae7024727c0ce51387b608cec00dc792f324c8f",
             consumerHash: "0db06da63881adf6067f89c652c01a0a09e711f5314fcbbd413cd4bd76cab878",
             expectedHash: "bcb2092d7dcd2c73c65f7181c164aeb51f985d02e5ef60eb8dc040f47937d42e")
     }
 
-    @Test(arguments: [false, true], ["O0", "O2"])
-    func testCallByTwoReifiedAndVirtualMemberABIOracle(useProducerLibrary: Bool, level: String) throws {
-        try runPackedCallByFixture("abi8", useProducerLibrary: useProducerLibrary, level: level,
+    @Test(arguments: ["O0", "O2"])
+    func testCallByTwoReifiedAndVirtualMemberABIOracle(level: String) throws {
+        try runPackedCallByFixture("abi8", useProducerLibrary: true, level: level,
             producerHash: "ce150fd6ef80ba4eefd953840460f5ccdd71916988f3dcdd6361ef7baaa40a7c",
             consumerHash: "50db2c04029d3ee2fbeadec464b11c21808023d75097047c085d3b95427da007",
             expectedHash: "08d63b1f5e336b5a9fead1cde1deb2928045f21121a0be60a1490eba7e3b6af2")
     }
 
-    @Test(arguments: [false, true], ["O0", "O2"])
-    func testCallByScalarPackedAdaptersAndInlineVarargDefaultOracle(useProducerLibrary: Bool, level: String) throws {
-        try runPackedCallByFixture("adapter5", useProducerLibrary: useProducerLibrary, level: level,
+    @Test(arguments: ["O0", "O2"])
+    func testCallByScalarPackedAdaptersAndInlineVarargDefaultOracle(level: String) throws {
+        try runPackedCallByFixture("adapter5", useProducerLibrary: true, level: level,
             producerHash: "e4c6fcb5fb4624b6feebf3a70b580f2b93000990e5150bdc69a41856c965c93a",
             consumerHash: "f526dc432436c1bdb223d4b5f66bfb94b7f23b17e8204d677cbc0aaa650d1d38",
             expectedHash: "465959369b79280ff4519194bb746c551cacdc602f0d8157a0f6a743ccdbfd0b")

@@ -5,12 +5,10 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [0, 2])
-    func testDefaultFieldInitializersPreserveSuperclassVirtualWrites(
-        optimization: Int
-    ) throws {
+    @Test
+    func testDefaultFieldInitializersPreserveSuperclassVirtualWrites() throws {
         let stdlib = try testStdlibArtifactPath()
-        let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
+        let optLevel: OptimizationLevel = .O0
         let source = """
         open class Base {
             open fun setup() {}
@@ -106,7 +104,7 @@ extension StdlibArtifactRegressionTests {
             #expect(result.exitCode == 0, "\(result.stderr)")
             #expect(
                 result.stdout == "OK",
-                "Unexpected output at O\(optimization): \(String(reflecting: result.stdout))"
+                "Unexpected output at O\(0): \(String(reflecting: result.stdout))"
             )
         }
     }

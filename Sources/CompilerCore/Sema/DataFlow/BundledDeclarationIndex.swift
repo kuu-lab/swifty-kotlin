@@ -663,14 +663,8 @@ package struct BundledDeclarationIndex: Sendable {
         interner: StringInterner
     ) -> Bool {
         let ownerFQName = key.ownerFQName.map { interner.resolve($0) }
-        if ownerFQName == ["kotlin", "collections", "List"] {
-            return isRuntimeBackedListSyntheticRetainedOverlap(key, interner: interner)
-        }
         if ownerFQName == ["kotlin", "collections", "Iterable"] {
             return isRuntimeBackedIterableSyntheticRetainedOverlap(key, interner: interner)
-        }
-        if ownerFQName == ["kotlin", "sequences", "Sequence"] {
-            return isRuntimeBackedSequenceSyntheticRetainedOverlap()
         }
         if ownerFQName == ["kotlin", "collections", "MutableSet"] {
             return interner.resolve(key.name) == "addAll" && key.arity == 1
@@ -687,31 +681,16 @@ package struct BundledDeclarationIndex: Sendable {
         return false
     }
 
-    private static func isRuntimeBackedListSyntheticRetainedOverlap(
-        _ key: BundledMemberKey,
-        interner: StringInterner
-    ) -> Bool {
-        switch interner.resolve(key.name) {
-        default:
-            return false
-        }
-    }
-
     private static func isRuntimeBackedIterableSyntheticRetainedOverlap(
         _ key: BundledMemberKey,
         interner: StringInterner
     ) -> Bool {
         switch interner.resolve(key.name) {
-        case "filter",
-             "reduce", "reduceIndexed":
+        case "reduce", "reduceIndexed":
             return key.arity == 1
         default:
             return false
         }
-    }
-
-    private static func isRuntimeBackedSequenceSyntheticRetainedOverlap() -> Bool {
-        return false
     }
 
     private static func isRuntimeBackedComparisonsSyntheticRetainedOverlap(

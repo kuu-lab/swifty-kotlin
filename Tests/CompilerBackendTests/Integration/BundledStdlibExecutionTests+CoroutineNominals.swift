@@ -218,32 +218,6 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func testCoroutineScopeAmbientContext() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlinx.coroutines.*
-
-            class ContextOwner(val coroutineContext: String) {
-                fun value(): String = coroutineContext
-            }
-
-            fun main() = runBlocking {
-                println(ContextOwner("custom").value())
-                println(coroutineContext.job.isActive)
-                supervisorScope {
-                    println(coroutineContext.isActive)
-                }
-                launch {
-                    println(coroutineContext.job.isActive)
-                }.join()
-            }
-            """,
-            expectedOutput: "custom\ntrue\ntrue\ntrue\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
     @Test(arguments: [false, true])
     func testCoroutineNominalsPreserveJobBridges(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(

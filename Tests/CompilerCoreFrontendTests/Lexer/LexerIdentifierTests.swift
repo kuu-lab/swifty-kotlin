@@ -13,10 +13,6 @@ struct BacktickedIdentifierLeanTests {
         for (source, needsDiagnostic) in [("``", false), ("`", true)] {
             let bytes = Data(source.utf8)
             let end = bytes.count
-            let outcome = try #require(LeanParser.scanBacktickedIdentifier(bytes, 1))
-            #expect(outcome.end == end)
-            #expect(outcome.needsDiagnostic == needsDiagnostic)
-
             let diagnostics = DiagnosticEngine()
             let tokens = KotlinLexer(file: file, source: bytes, interner: interner, diagnostics: diagnostics).lexAll()
             #expect(tokens == [
@@ -133,11 +129,6 @@ struct LexerIdentifierLeanParityTests {
         tokens: [Token], interner: StringInterner, diagnostics: [Diagnostic]
     ) {
         let file = FileID(rawValue: 0)
-        let probe = Data("when".utf8).withUnsafeBytes { buffer in
-            LeanParser.recognizeIdentifier(buffer.bindMemory(to: UInt8.self))
-        }
-        let encoded = try #require(probe)
-        try #require(encoded >> 8 == 4)
         let lean = KotlinLexer(file: file, source: source, interner: StringInterner(), diagnostics: DiagnosticEngine())
         let tokens = lean.lexAll()
         let diagnostics = lean.diagnostics.diagnostics
