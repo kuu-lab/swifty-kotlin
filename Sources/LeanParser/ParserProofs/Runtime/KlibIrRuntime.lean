@@ -316,43 +316,43 @@ namespace ParserProofs.Runtime.KlibPropertyLink
 
 structure Input where
   ownerKind : UInt8
-  hasOwner : UInt8
-  hasBackingField : UInt8
-  hasGetter : UInt8
-  hasSetter : UInt8
-  isExtension : UInt8
+  hasOwner : Bool
+  hasBackingField : Bool
+  hasGetter : Bool
+  hasSetter : Bool
+  isExtension : Bool
 
 structure Result where
-  linkBackingField : UInt8
-  setBackingFieldOwner : UInt8
-  registerGetter : UInt8
-  registerSetter : UInt8
-  mapGetter : UInt8
-  mapSetter : UInt8
+  linkBackingField : Bool
+  setBackingFieldOwner : Bool
+  registerGetter : Bool
+  registerSetter : Bool
+  mapGetter : Bool
+  mapSetter : Bool
 
 -- @describe scalar ParserProofs.Runtime.KlibPropertyLink.run
 def run (input : Input) : Result :=
-  let needsAccessorMap := input.ownerKind == 0 || input.ownerKind == 1 || input.isExtension != 0
+  let needsAccessorMap := input.ownerKind == 0 || input.ownerKind == 1 || input.isExtension
   { linkBackingField := input.hasBackingField
-    setBackingFieldOwner := if input.hasOwner != 0 then input.hasBackingField else 0
+    setBackingFieldOwner := input.hasOwner && input.hasBackingField
     registerGetter := input.hasGetter
     registerSetter := input.hasSetter
-    mapGetter := if needsAccessorMap then input.hasGetter else 0
-    mapSetter := if needsAccessorMap then input.hasSetter else 0 }
+    mapGetter := needsAccessorMap && input.hasGetter
+    mapSetter := needsAccessorMap && input.hasSetter }
 
-theorem missingOwnerLeavesFieldUnparented (input : Input) (h : input.hasOwner = 0) :
-    (run input).setBackingFieldOwner = 0 := by
+theorem missingOwnerLeavesFieldUnparented (input : Input) (h : input.hasOwner = false) :
+    (run input).setBackingFieldOwner = false := by
   simp [run, h]
 
 theorem accessorSignatureRegistration (input : Input) :
     ((run input).registerGetter, (run input).registerSetter) = (input.hasGetter, input.hasSetter) := rfl
 
 theorem ordinaryMembersSkipAccessorMaps (input : Input)
-    (owner : input.ownerKind = 2) (receiver : input.isExtension = 0) :
-    ((run input).mapGetter, (run input).mapSetter) = (0, 0) := by
+    (owner : input.ownerKind = 2) (receiver : input.isExtension = false) :
+    ((run input).mapGetter, (run input).mapSetter) = (false, false) := by
   simp [run, owner, receiver]
 
-theorem extensionsMapPresentAccessors (input : Input) (receiver : input.isExtension ≠ 0) :
+theorem extensionsMapPresentAccessors (input : Input) (receiver : input.isExtension = true) :
     ((run input).mapGetter, (run input).mapSetter) = (input.hasGetter, input.hasSetter) := by
   simp [run, receiver]
 
@@ -395,52 +395,44 @@ end ParserProofs.Runtime.KlibPublicSignatureFFI
 
 namespace ParserProofs.Runtime.KlibTypeOp
 
+inductive Action where
+  | invalid | typeTest | checkedCast | safeCast | nullAssert | unit | copy
+  deriving DecidableEq
+
 structure Input where
   operation : UInt8
 
 structure Result where
-  action : UInt8
-  usesSubjectType : UInt8 := 0
-  negatesResult : UInt8 := 0
-  runtimeCallCanThrow : UInt8 := 0
-
-private inductive Action where
-  | invalid | typeTest | checkedCast | safeCast | nullAssert | unit | copy
-
-private def Action.tag : Action → UInt8
-  | .invalid => 0
-  | .typeTest => 1
-  | .checkedCast => 2
-  | .safeCast => 3
-  | .nullAssert => 4
-  | .unit => 5
-  | .copy => 6
+  action : Action
+  usesSubjectType : Bool := false
+  negatesResult : Bool := false
+  runtimeCallCanThrow : Bool := false
 
 -- Tags from Kotlin/Native's IrTypeOperator protobuf enum.
 -- @describe scalar ParserProofs.Runtime.KlibTypeOp.run
 def run (input : Input) : Result :=
   match input.operation with
-  | 1 => { action := Action.checkedCast.tag, runtimeCallCanThrow := 1 }
-  | 3 => { action := Action.nullAssert.tag }
-  | 4 => { action := Action.unit.tag }
-  | 6 => { action := Action.safeCast.tag }
-  | 7 => { action := Action.typeTest.tag, usesSubjectType := 1 }
-  | 8 => { action := Action.typeTest.tag, usesSubjectType := 1, negatesResult := 1 }
-  | 2 | 5 | 9 | 10 | 11 => { action := Action.copy.tag }
-  | _ => { action := Action.invalid.tag }
+  | 1 => { action := .checkedCast, runtimeCallCanThrow := true }
+  | 3 => { action := .nullAssert }
+  | 4 => { action := .unit }
+  | 6 => { action := .safeCast }
+  | 7 => { action := .typeTest, usesSubjectType := true }
+  | 8 => { action := .typeTest, usesSubjectType := true, negatesResult := true }
+  | 2 | 5 | 9 | 10 | 11 => { action := .copy }
+  | _ => { action := .invalid }
 
 theorem tokenUsesSubjectOnlyForTests (input : Input) :
-    (run input).usesSubjectType = 1 ↔ (run input).action = Action.typeTest.tag := by
+    (run input).usesSubjectType = true ↔ (run input).action = .typeTest := by
   unfold run
   split <;> decide
 
 theorem onlyTypeTestsNegate (input : Input) :
-    (run input).negatesResult = 1 → (run input).action = Action.typeTest.tag := by
+    (run input).negatesResult = true → (run input).action = .typeTest := by
   unfold run
   split <;> decide
 
 theorem onlyCheckedCastHasThrowingRuntimeCall (input : Input) :
-    (run input).runtimeCallCanThrow = 1 ↔ (run input).action = Action.checkedCast.tag := by
+    (run input).runtimeCallCanThrow = true ↔ (run input).action = .checkedCast := by
   unfold run
   split <;> decide
 

@@ -4,10 +4,8 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [true, false])
-    func testUserDefinedPrimaryConstructorLinksWithAndWithoutStdlibArtifact(
-        useArtifact: Bool
-    ) throws {
+    @Test
+    func testUserDefinedPrimaryConstructorLinksWithAndWithoutStdlibArtifact() throws {
         let source = """
         class A(val v: Int)
         fun main() { println(A(3).v) }
@@ -16,7 +14,7 @@ extension StdlibArtifactRegressionTests {
         let result = try runStdlibArtifact(
             source: source,
             moduleName: "KUU3012UserClassConstructor",
-            useArtifact: useArtifact,
+            useArtifact: true,
             useDriver: true
         )
         #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")

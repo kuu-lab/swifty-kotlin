@@ -1075,11 +1075,11 @@ extension LeanParser {
     ) -> KlibPropertyLinkResult {
         guard let plan = bindings?.scalars.klibPropertyLink.call(KlibPropertyLinkInput(
             ownerKind: ownerKind.rawValue,
-            hasOwner: hasOwner ? 1 : 0,
-            hasBackingField: hasBackingField ? 1 : 0,
-            hasGetter: hasGetter ? 1 : 0,
-            hasSetter: hasSetter ? 1 : 0,
-            isExtension: isExtension ? 1 : 0
+            hasOwner: hasOwner,
+            hasBackingField: hasBackingField,
+            hasGetter: hasGetter,
+            hasSetter: hasSetter,
+            isExtension: isExtension
         )) else {
             preconditionFailure("Lean KLIB property link planning is unavailable")
         }
