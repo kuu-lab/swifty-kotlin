@@ -67,7 +67,22 @@ private external fun __kkAtomicIntStoreMember(receiver: AtomicInt, newValue: Int
 
 @SinceKotlin("2.1")
 @kotlin.concurrent.atomics.ExperimentalAtomicApi
-public class AtomicLong private constructor()
+public class AtomicLong private constructor() {
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_long_load")
+    public external fun load(): Long
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_long_exchange")
+    public external fun exchange(newValue: Long): Long
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_long_compareAndExchange")
+    public external fun compareAndExchange(expectedValue: Long, newValue: Long): Long
+}
 
 @SinceKotlin("2.1")
 @kotlin.concurrent.atomics.ExperimentalAtomicApi
