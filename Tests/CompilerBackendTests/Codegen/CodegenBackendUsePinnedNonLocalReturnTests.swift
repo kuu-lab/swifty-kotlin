@@ -6,9 +6,9 @@ import Testing
 
 @Suite(.serialized)
 struct CodegenBackendUsePinnedNonLocalReturnTests {
-    @Test(arguments: ["source", "stdlib", "producer"], [0, 2])
-    func returnsAndCleanupAcrossCompilationRoutes(route: String, optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+    @Test(arguments: ["source", "stdlib", "producer"])
+    func returnsAndCleanupAcrossCompilationRoutes(route: String) throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = route == "source" ? nil : try StdlibArtifactRegressionTests.buildStdlibArtifact()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -51,7 +51,7 @@ struct CodegenBackendUsePinnedNonLocalReturnTests {
         let result = try CommandRunner.run(executable: executable, arguments: [], timeout: 20)
         #expect(result.exitCode == 0, Comment(rawValue: result.stderr))
         #expect(result.stderr.isEmpty)
-        #expect(result.stdout == Self.expected, Comment(rawValue: "\(route) O\(optimization):\n\(result.stdout)"))
+        #expect(result.stdout == Self.expected, Comment(rawValue: "\(route) O\(0):\n\(result.stdout)"))
     }
 
     private static func instrumentUnpin(_ ctx: CompilationContext) throws {

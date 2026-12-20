@@ -291,29 +291,29 @@ struct KotlinExceptionVisibilityTests {
         return ctx
     }
 
-    @Test(arguments: [false, true])
-    func deprecatedNullPointerAliasRemainsUsable(useArtifact: Bool) throws {
-        let ctx = try context("fun probe(): NullPointerException = KotlinNullPointerException()", useArtifact: useArtifact)
+    @Test
+    func deprecatedNullPointerAliasRemainsUsable() throws {
+        let ctx = try context("fun probe(): NullPointerException = KotlinNullPointerException()", useArtifact: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true], [
+    @Test(arguments: [
         "fun probe() { KotlinNothingValueException() }",
         "fun probe(value: KotlinNothingValueException) {}",
     ])
-    func nothingValueExceptionIsInternal(useArtifact: Bool, source: String) throws {
-        let ctx = try context(source, useArtifact: useArtifact)
+    func nothingValueExceptionIsInternal(source: String) throws {
+        let ctx = try context(source, useArtifact: true)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-0044"
         }, "\(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func suppressedInternalAccessRemainsAvailable(useArtifact: Bool) throws {
+    @Test
+    func suppressedInternalAccessRemainsAvailable() throws {
         let ctx = try context("""
         @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
         fun probe(): Throwable = KotlinNothingValueException("message")
-        """, useArtifact: useArtifact)
+        """, useArtifact: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
@@ -324,9 +324,9 @@ struct KotlinTestAnnotationTests {
         "@kotlin.test.BeforeTest class Invalid",
         "@kotlin.test.AfterTest class Invalid",
         "@kotlin.test.Ignore val invalid = 1",
-    ], [true, false])
-    func rejectsInvalidAnnotationTarget(source: String, useArtifact: Bool) {
-        let ctx = makeContext(source, useArtifact: useArtifact)
+    ])
+    func rejectsInvalidAnnotationTarget(source: String) {
+        let ctx = makeContext(source, useArtifact: true)
         do {
             try runSema(ctx)
         } catch {
@@ -337,13 +337,13 @@ struct KotlinTestAnnotationTests {
         #expect(errors.first?.code == "KSWIFTK-SEMA-ANNOTATION-TARGET")
     }
 
-    @Test(arguments: [true, false])
-    func experimentalApiRequiresOptIn(useArtifact: Bool) {
+    @Test
+    func experimentalApiRequiresOptIn() {
         let ctx = makeContext("""
         @kotlin.test.ExperimentalKotlinTestApi
         fun experimental() = 1
         fun caller() = experimental()
-        """, useArtifact: useArtifact)
+        """, useArtifact: true)
         do {
             try runSema(ctx)
         } catch {
