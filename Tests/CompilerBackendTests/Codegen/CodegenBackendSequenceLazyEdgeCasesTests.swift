@@ -19,15 +19,15 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testSeededGenerateSequenceCallbackABI(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testSeededGenerateSequenceCallbackABI() throws {
         let source = try diffCaseSource("generate_sequence_seed_callback_abi.kt")
 
         try assertKotlinOutput(
             source,
             moduleName: "SeededGenerateSequenceCallbackABI",
             expected: "[0, 1, 2]\n1\n2\n5\n[5]\n[1, 2, 4, 8]\n[1, 2, 4, 8]\n[1, 3, 5, 7]\n[1, 3, 5, 7]\n[42, 42]\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

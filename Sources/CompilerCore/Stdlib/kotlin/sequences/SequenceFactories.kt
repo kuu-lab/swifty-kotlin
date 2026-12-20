@@ -79,11 +79,6 @@ public fun <T : Any> generateSequence(
 public fun <T : Any> generateSequence(nextFunction: () -> T?): Sequence<T> =
     __kkSequenceGenerateNoArg(nextFunction).constrainOnce()
 
-// Preserve Kotlin's bottom-type inference for a producer that immediately
-// returns null. The generic overload cannot infer its non-null T from null.
-public fun generateSequence(nextFunction: () -> Nothing?): Sequence<Nothing> =
-    __kkSequenceGenerateNoArg(nextFunction).constrainOnce()
-
 // KSP-1338: public sequence/iterator builders stay on the existing runtime
 // suspension bridges. Source declarations replace the synthetic stubs so the
 // Kotlin 2.3.10 signatures resolve through bundled stdlib.

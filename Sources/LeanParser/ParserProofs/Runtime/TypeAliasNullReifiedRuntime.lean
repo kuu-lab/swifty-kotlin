@@ -250,34 +250,24 @@ Record-shaped null assertion decision for the generated scalar binding.
 namespace ParserProofs.Runtime.NullAssertPlan
 
 structure NullAssertScalarInput where
-  probeCannotBeNull : UInt8
-  hasMessage : UInt8
-  hasPrimitiveUnbox : UInt8
-  hasValueClassUnbox : UInt8
+  probeCannotBeNull : Bool
+  hasMessage : Bool
+  hasPrimitiveUnbox : Bool
+  hasValueClassUnbox : Bool
 
 structure NullAssertScalarResult where
-  probeRoute : UInt8
-  resultRoute : UInt8
-
-private def boolOf (tag : UInt8) : Bool := tag != 0
+  probeRoute : ParserProofs.ProbeRoute
+  resultRoute : ParserProofs.NullAssertResultRoute
 
 -- @describe scalar ParserProofs.Runtime.NullAssertPlan.run
 def run (input : NullAssertScalarInput) : NullAssertScalarResult :=
   let semantic : ParserProofs.NullAssertInput := {
-    probeCannotBeNull := boolOf input.probeCannotBeNull
-    hasMessage := boolOf input.hasMessage
-    hasPrimitiveUnbox := boolOf input.hasPrimitiveUnbox
-    hasValueClassUnbox := boolOf input.hasValueClassUnbox
+    probeCannotBeNull := input.probeCannotBeNull
+    hasMessage := input.hasMessage
+    hasPrimitiveUnbox := input.hasPrimitiveUnbox
+    hasValueClassUnbox := input.hasValueClassUnbox
   }
-  let probe : UInt8 := match ParserProofs.probeRoute semantic with
-    | .skipProbe => 0
-    | .notnull => 1
-    | .notnullMsg => 2
-  let result : UInt8 := match ParserProofs.resultRoute semantic with
-    | .copyOperand => 0
-    | .primitiveUnbox => 1
-    | .valueClassUnbox => 2
-  { probeRoute := probe, resultRoute := result }
+  { probeRoute := ParserProofs.probeRoute semantic, resultRoute := ParserProofs.resultRoute semantic }
 
 end ParserProofs.Runtime.NullAssertPlan
 
@@ -462,34 +452,19 @@ structure DecisionInput where
   operation : UInt8
   placeholderOpcode : UInt8
   dimensions : UInt8
-  hasTypeArgument : UInt8
-  typeNullable : UInt8
-  markerNullable : UInt8
-  classCheckSupported : UInt8
-  stackMapHasNull : UInt8
+  hasTypeArgument : Bool
+  typeNullable : Bool
+  markerNullable : Bool
+  classCheckSupported : Bool
+  stackMapHasNull : Bool
 
 structure DecisionResult where
-  action : UInt8
-
-def actionCode : PatchAction → UInt8
-  | .anewarray => 0
-  | .checkcast => 1
-  | .checkcastNotNull => 2
-  | .safeCastHelper => 3
-  | .instanceOf => 4
-  | .isOrNullHelper => 5
-  | .ldcClass => 6
-  | .typeOfHelper => 7
-  | .rejectMissingTypeArgument => 8
-  | .rejectTypeOfArray => 9
-  | .rejectTypeOfNullStackMap => 10
-  | .rejectUnsupportedForm => 11
-  | .rejectUnsupportedClassType => 12
+  action : PatchAction
 
 -- @describe scalar ParserProofs.Runtime.ReifiedPatchPlan.run
 def run (input : DecisionInput) : DecisionResult :=
-  ⟨actionCode (decide ⟨input.operation, input.placeholderOpcode, input.dimensions,
-    input.hasTypeArgument != 0, input.typeNullable != 0, input.markerNullable != 0,
-    input.classCheckSupported != 0, input.stackMapHasNull != 0⟩)⟩
+  ⟨decide ⟨input.operation, input.placeholderOpcode, input.dimensions,
+    input.hasTypeArgument, input.typeNullable, input.markerNullable,
+    input.classCheckSupported, input.stackMapHasNull⟩⟩
 
 end ParserProofs.Runtime.ReifiedPatchPlan

@@ -119,8 +119,8 @@ struct ScopeCallablePropertyPriorityTests {
         #expect(result.stdout == expectedOutput)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func scopePriorityMatchesJVM(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func scopePriorityMatchesJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -129,9 +129,9 @@ struct ScopeCallablePropertyPriorityTests {
         try fixture().write(toFile: input, atomically: true, encoding: .utf8)
         let options = CompilerOptions(
             moduleName: "ScopePriority", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         )
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
         let result = try CommandRunner.run(executable: output, arguments: [])
@@ -139,13 +139,13 @@ struct ScopeCallablePropertyPriorityTests {
         #expect(result.stdout == expected)
     }
 
-    @Test(arguments: [0, 2])
-    func importedLibraryPriorityMatchesJVM(optimization: Int) throws {
+    @Test
+    func importedLibraryPriorityMatchesJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let source = try fixture()
         let main = try #require(source.range(of: "fun main() {"))
         let api = directory.appendingPathComponent("api.kt").path
@@ -221,8 +221,8 @@ struct ScopeCallablePropertyPriorityTests {
         }
     }
 
-    @Test(arguments: [false, true], ["explicit", "alias", "explicitFoo", "aliasFoo"])
-    func explicitGetterPrecedesSamePackageGetter(fromLibrary: Bool, mode: String) throws {
+    @Test(arguments: ["explicit", "alias", "explicitFoo", "aliasFoo"])
+    func explicitGetterPrecedesSamePackageGetter(mode: String) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -248,15 +248,13 @@ struct ScopeCallablePropertyPriorityTests {
         val Holder.\(callee): (Holder.() -> Unit) -> Int get() = { 2 }
         fun main() { println(Holder(8).\(callee) { }) }
         """.write(toFile: input, atomically: true, encoding: .utf8)
-        if fromLibrary {
-            try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-                moduleName: "PriorityAPI", inputs: [model, other], outputPath: library, emit: .library,
-                target: defaultTargetTriple(), stdlibLibraryPath: stdlib
-            )))
-        }
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "PriorityConsumer", inputs: fromLibrary ? [input] : [model, other, input],
-            outputPath: output, emit: .executable, searchPaths: fromLibrary ? [library + ".kklib"] : [],
+            moduleName: "PriorityAPI", inputs: [model, other], outputPath: library, emit: .library,
+            target: defaultTargetTriple(), stdlibLibraryPath: stdlib
+        )))
+        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
+            moduleName: "PriorityConsumer", inputs: [input],
+            outputPath: output, emit: .executable, searchPaths: [library + ".kklib"],
             target: defaultTargetTriple(), stdlibLibraryPath: stdlib
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])

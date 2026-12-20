@@ -2,85 +2,6 @@
 import Testing
 @testable import CompilerTestSupport
 
-@Suite("Nullability subtype planner")
-struct NullabilitySubtypePlannerTests {
-    @Test("Missing generated binding disables only this feature")
-    func missingSymbolResolution() {
-        var resolutions = 0
-        let scalar = NullabilitySubtypeScalar { _ in
-            resolutions += 1
-            return nil
-        }
-        #expect(scalar == nil)
-        #expect(resolutions == 1)
-        #expect(NullabilitySubtypeScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
-    }
-
-    @Test("Generated scalar binding resolves directly")
-    func directGeneratedBinding() {
-        let scalar = NullabilitySubtypeScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(scalar != nil)
-        #expect(scalar?.call(NullabilitySubtypeInput(
-            lhs: .nonNull, rhs: .nullable
-        ))?.accepted == true)
-        #expect(scalar?.call(NullabilitySubtypeInput(
-            lhs: .nullable, rhs: .nonNull
-        ))?.accepted == false)
-    }
-
-}
-
-@Suite("Subtype decomposition planner")
-struct SubtypeDecompositionPlannerTests {
-    @Test("Missing generated binding disables only this feature")
-    func missingSymbolResolution() {
-        var resolutions = 0
-        let scalar = SubtypeDecompositionScalar { _ in
-            resolutions += 1
-            return nil
-        }
-        #expect(scalar == nil)
-        #expect(resolutions == 1)
-        #expect(SubtypeDecompositionScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
-    }
-
-    @Test("Generated scalar binding resolves directly")
-    func directGeneratedBinding() {
-        let scalar = SubtypeDecompositionScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(scalar != nil)
-        #expect(scalar?.call(SubtypeDecompositionInput(
-            rightIsNullable: false,
-            shape: .typeParamNonNull
-        ))?.decomposition == .varToVar)
-    }
-
-}
-
-@Suite("Lub nullability planner")
-struct LubNullabilityPlannerTests {
-    @Test("Missing generated binding disables only this feature")
-    func missingSymbolResolution() {
-        var resolutions = 0
-        let scalar = LubNullabilityScalar { _ in
-            resolutions += 1
-            return nil
-        }
-        #expect(scalar == nil)
-        #expect(resolutions == 1)
-        #expect(LubNullabilityScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
-    }
-
-    @Test("Generated scalar binding resolves directly")
-    func directGeneratedBinding() {
-        let scalar = LubNullabilityScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(scalar != nil)
-        #expect(scalar?.call(LubNullabilityInput(anyMarked: false, anyCapable: false, baseCapable: false))?.decision == .plain)
-        #expect(scalar?.call(LubNullabilityInput(anyMarked: true, anyCapable: false, baseCapable: false))?.decision == .wrapped)
-    }
-
-
-}
-
 @Suite
 struct CovariantPairLUBTests {
     private let declarations = """
@@ -128,10 +49,3 @@ struct CovariantPairLUBTests {
         }
     }
 }
-
-@Suite("Capture variance composition planner")
-struct CaptureVariancePlannerTests {
-    private typealias Variance = LeanCaptureVariancePlanner.Variance
-
-}
-

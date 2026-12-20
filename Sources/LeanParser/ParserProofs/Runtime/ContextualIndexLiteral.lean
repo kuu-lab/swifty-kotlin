@@ -13,12 +13,8 @@ structure ContextualInput where
   isLiteral : Bool
 
 structure ContextualResult where
-  expected : UInt8
+  expected : Option PrimitiveKind
 
-/-- Candidate row word layout: bits 0-7 hold the primitive tag of the
-    non-nullable parameter type at the indexed position (zero when the type
-    is unavailable or not primitive), bit 8 the signature presence flag, and
-    bits 16-63 the declared parameter count. -/
 private def decodeRow (row : UInt64) : CandidateFacts :=
   { hasSignature := ((row >>> 8) &&& 1) == 1
     paramCount := (row >>> 16).toNat
@@ -27,8 +23,6 @@ private def decodeRow (row : UInt64) : CandidateFacts :=
 -- @describe word
 def run (input : ContextualInput) : ContextualResult :=
   let candidates := input.rows.toList.map decodeRow
-  match contextualExpectedType input.isLiteral input.parameterIndex.toNat candidates with
-  | some primitive => ⟨(PrimitiveKind.tag primitive).toUInt8⟩
-  | none => ⟨0⟩
+  ⟨contextualExpectedType input.isLiteral input.parameterIndex.toNat candidates⟩
 
 end ParserProofs.Runtime.ContextualIndexLiteral

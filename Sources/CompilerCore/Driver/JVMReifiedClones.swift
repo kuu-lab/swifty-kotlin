@@ -144,21 +144,7 @@ extension JVMFunctionBuilder {
         }
     }
 
-    private enum ReifiedPatchAction: UInt8 {
-        case anewarray = 0
-        case checkcast = 1
-        case checkcastNotNull = 2
-        case safeCastHelper = 3
-        case instanceOf = 4
-        case isOrNullHelper = 5
-        case ldcClass = 6
-        case typeOfHelper = 7
-        case rejectMissingTypeArgument = 8
-        case rejectTypeOfArray = 9
-        case rejectTypeOfNullStackMap = 10
-        case rejectUnsupportedForm = 11
-        case rejectUnsupportedClassType = 12
-    }
+    private typealias ReifiedPatchAction = LeanBindings.ReifiedPatchPlan.PatchAction
 
     private struct ReifiedPatchFacts {
         let operation: UInt8
@@ -179,11 +165,11 @@ extension JVMFunctionBuilder {
                 operation: operation,
                 placeholderOpcode: placeholderOpcode,
                 dimensions: dimensions,
-                hasTypeArgument: hasTypeArgument ? 1 : 0,
-                typeNullable: typeNullable ? 1 : 0,
-                markerNullable: markerNullable ? 1 : 0,
-                classCheckSupported: classCheckSupported ? 1 : 0,
-                stackMapHasNull: stackMapHasNull ? 1 : 0
+                hasTypeArgument: hasTypeArgument,
+                typeNullable: typeNullable,
+                markerNullable: markerNullable,
+                classCheckSupported: classCheckSupported,
+                stackMapHasNull: stackMapHasNull
             )
         }
     }
@@ -227,8 +213,7 @@ extension JVMFunctionBuilder {
             classCheckSupported: type.map(supportsReifiedClassCheck) ?? false,
             stackMapHasNull: analysis.code.stackMapHasNull
         )
-        let action = requireLeanResult(LeanParser.reifiedPatchPlanAction(facts.leanInput)
-            .flatMap(ReifiedPatchAction.init(rawValue:)))
+        let action = requireLeanResult(LeanParser.reifiedPatchPlanAction(facts.leanInput))
         let nullable = facts.nullable
         func patch(_ operation: JVMReifiedClone.Operation) -> JVMReifiedClone.Patch {
             JVMReifiedClone.Patch(start: site.start, end: site.end, operation: operation)
