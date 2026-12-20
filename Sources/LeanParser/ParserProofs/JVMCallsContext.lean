@@ -523,6 +523,37 @@ def missingDefaultErrorFrom (parameters : List ParameterFacts) (index : Nat) (su
     else
       missingDefaultErrorFrom rest (index + 1) supplied
 
+private def missingDefaultErrorFromFastGo (parameters : List ParameterFacts) (index : Nat)
+    (supplied : Std.HashSet Nat) : Option PlanError :=
+  match parameters with
+  | [] => none
+  | parameter :: rest =>
+    if !supplied.contains index && !parameter.hasDefault then
+      some .missingDefaultExpression
+    else
+      missingDefaultErrorFromFastGo rest (index + 1) supplied
+
+private theorem missingDefaultErrorFromFastGo_eq (parameters : List ParameterFacts) (index : Nat)
+    (supplied : List Nat) (set : Std.HashSet Nat)
+    (hset : ∀ k, set.contains k = supplied.contains k) :
+    missingDefaultErrorFromFastGo parameters index set =
+      missingDefaultErrorFrom parameters index supplied := by
+  induction parameters generalizing index with
+  | nil => rfl
+  | cons parameter rest ih =>
+    simp only [missingDefaultErrorFromFastGo, missingDefaultErrorFrom, hset index, ih]
+
+private def missingDefaultErrorFromFast (parameters : List ParameterFacts) (index : Nat)
+    (supplied : List Nat) : Option PlanError :=
+  missingDefaultErrorFromFastGo parameters index (Std.HashSet.ofList supplied)
+
+@[csimp] private theorem missingDefaultErrorFrom_eq_fast :
+    @missingDefaultErrorFrom = @missingDefaultErrorFromFast := by
+  funext parameters index supplied
+  symm
+  exact missingDefaultErrorFromFastGo_eq parameters index supplied
+    (Std.HashSet.ofList supplied) (by simp)
+
 def defaultStepsFrom (parameters : List ParameterFacts) (index : Nat) (supplied : List Nat) : List DefaultStep :=
   match parameters with
   | [] => []
