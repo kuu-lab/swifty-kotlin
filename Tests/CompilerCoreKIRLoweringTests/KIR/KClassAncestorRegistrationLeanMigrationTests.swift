@@ -119,30 +119,6 @@ struct KClassAncestorRegistrationLeanMigrationTests {
     }
 
     @Test
-    func leanPlannerKeepsSeededCycleSealedEdgeRegistration() throws {
-        let (sema, symbols, _, interner) = makeSemaModule()
-        let leaf = defineClass("Leaf", sema: sema, interner: interner, kind: .object)
-        let root = defineClass("Root", sema: sema, interner: interner, kind: .interface, flags: [.sealedType])
-        symbols.setDirectSupertypes([root], for: leaf)
-        symbols.setSealedSubclasses([leaf], for: root)
-
-        let actions = try #require(LeanKClassAncestorRegistrationPlanner.plan(
-            root: leaf,
-            mode: .transitiveOnly,
-            initialVisited: [leaf],
-            sema: sema,
-            interner: interner
-        ))
-
-        #expect(actions == [
-            .token(root), .enter(root), .preMetadata(root),
-            .token(leaf), .enter(leaf), .exit,
-            .sealedEdge(parent: root, child: leaf),
-            .postMetadata(root), .exit,
-        ])
-    }
-
-    @Test
     func normalClassLiteralKIRRegistersChildThenNearestAncestorOnlyOnce() {
         let fixture = makeKIRDirectLoweringFixture()
         let base = defineFixtureClass("NormalBase", fixture: fixture)

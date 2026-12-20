@@ -255,7 +255,7 @@ public enum LeanIndexedLiteralExpectedTypePlanner {
         ) else {
             preconditionFailure("LeanIndexedLiteralExpectedTypePlanner did not return a valid result")
         }
-        return expected
+        return expected.map { $0.rawValue + 1 } ?? 0
     }
 
     /// Returns the wire tag of the source element primitive the written
@@ -602,22 +602,32 @@ public enum LeanComparableCharCompareToPlanner {
     }
 
     public static func decision(_ input: Input) -> Decision? {
+        let shape: LeanBindings.ComparableCharCompareTo.ReceiverShape = switch input.receiverShape {
+        case .other: .other
+        case .directName: .directName
+        case .nullAssertedName: .nullAssertedName
+        }
         guard let encoded = LeanParser.comparableCharCompareToDecision(
-            singleArgument: input.singleArgument ? 1 : 0,
-            compareToName: input.compareToName ? 1 : 0,
-            knownComparableCallee: input.knownComparableCallee ? 1 : 0,
-            receiverShape: UInt8(input.receiverShape.rawValue),
-            receiverNonEscaping: input.receiverNonEscaping ? 1 : 0,
-            safeCall: input.safeCall ? 1 : 0,
-            receiverNullable: input.receiverNullable ? 1 : 0
-        ), let route = Route(rawValue: UInt64(encoded.route)) else {
+            singleArgument: input.singleArgument,
+            compareToName: input.compareToName,
+            knownComparableCallee: input.knownComparableCallee,
+            receiverShape: shape,
+            receiverNonEscaping: input.receiverNonEscaping,
+            safeCall: input.safeCall,
+            receiverNullable: input.receiverNullable
+        ) else {
             return nil
+        }
+        let route: Route = switch encoded.route {
+        case .fallback: .fallback
+        case .directPrimitiveCompare: .directPrimitiveCompare
+        case .nullMergedPrimitiveCompare: .nullMergedPrimitiveCompare
         }
         return Decision(
             route: route,
-            unwrapsReceiver: encoded.unwrapReceiver != 0,
-            usesNullableResult: encoded.nullableResult != 0,
-            defersArgumentEvaluation: encoded.deferArgument != 0
+            unwrapsReceiver: encoded.unwrapReceiver,
+            usesNullableResult: encoded.nullableResult,
+            defersArgumentEvaluation: encoded.deferArgument
         )
     }
 

@@ -267,21 +267,14 @@ Record-shaped string field index decision for the generated scalar binding.
 namespace ParserProofs.Runtime.PhysicalFieldIndex
 
 structure FieldIndexInput where
-  field : UInt8
+  field : ParserProofs.StringField
 
 structure FieldIndexResult where
   index : UInt8
 
-private def decodeField (tag : UInt8) : ParserProofs.StringField :=
-  match tag.toNat with
-  | 0 => .data
-  | 1 => .length
-  | 2 => .byteCount
-  | _ => .hash
-
 -- @describe scalar ParserProofs.Runtime.PhysicalFieldIndex.run
 def run (input : FieldIndexInput) : FieldIndexResult :=
-  ⟨UInt8.ofNat (ParserProofs.fieldIndex (decodeField input.field))⟩
+  ⟨UInt8.ofNat (ParserProofs.fieldIndex input.field)⟩
 
 end ParserProofs.Runtime.PhysicalFieldIndex
 
@@ -292,16 +285,14 @@ Record-shaped physical representation decision for the generated scalar binding.
 namespace ParserProofs.Runtime.PhysicalRepr
 
 structure ReprInput where
-  isStringStruct : UInt8
+  isStringStruct : Bool
 
 structure ReprResult where
-  repr : UInt8
+  repr : ParserProofs.PhysicalRepr
 
 -- @describe scalar ParserProofs.Runtime.PhysicalRepr.run
 def run (input : ReprInput) : ReprResult :=
-  match ParserProofs.physicalRepr (input.isStringStruct != 0) with
-  | .int64Scalar => ⟨0⟩
-  | .stringStructAggregate => ⟨1⟩
+  ⟨ParserProofs.physicalRepr input.isStringStruct⟩
 
 end ParserProofs.Runtime.PhysicalRepr
 
@@ -827,7 +818,7 @@ namespace ParserProofs.Runtime.StdlibDelegateFactory
 open ParserProofs.StdlibDelegateFactory
 
 structure Input where
-  shape : UInt8
+  shape : Shape
   name : UInt32
   lazyName : UInt32
   observableName : UInt32
@@ -835,14 +826,7 @@ structure Input where
   notNullName : UInt32
 
 structure Result where
-  kind : UInt8
-
-private def decodeShape : UInt8 → Shape
-  | 1 => .bareName
-  | 2 => .bareCall
-  | 3 => .memberCall
-  | 4 => .callOfMember
-  | _ => .other
+  kind : Kind
 
 private def namedKind (input : Input) : Kind :=
   if input.name == input.lazyName then .lazy
@@ -851,16 +835,9 @@ private def namedKind (input : Input) : Kind :=
   else if input.name == input.notNullName then .notNull
   else .custom
 
-private def encodeKind : Kind → UInt8
-  | .custom => 0
-  | .lazy => 1
-  | .observable => 2
-  | .vetoable => 3
-  | .notNull => 4
-
 -- @describe scalar ParserProofs.Runtime.StdlibDelegateFactory.run
 def run (input : Input) : Result :=
-  ⟨encodeKind (select (decodeShape input.shape) (namedKind input))⟩
+  ⟨select input.shape (namedKind input)⟩
 
 end ParserProofs.Runtime.StdlibDelegateFactory
 
@@ -1020,42 +997,34 @@ Record-shaped value class read plan decision for the generated scalar binding.
 namespace ParserProofs.Runtime.ValueClassReadPlan
 
 structure ReadPlanInput where
-  executingConstructorThis : UInt8
-  valueClassReceiver : UInt8
-  nullableUnderlyingReceiver : UInt8
-  nullableUnderlyingRepresentation : UInt8
-  primitivePayloadUnbox : UInt8
-  nullableReferenceBackedReceiver : UInt8
-  nonNullValueClassReceiver : UInt8
-  receiverAlreadyRawPayload : UInt8
+  executingConstructorThis : Bool
+  valueClassReceiver : Bool
+  nullableUnderlyingReceiver : Bool
+  nullableUnderlyingRepresentation : Bool
+  primitivePayloadUnbox : Bool
+  nullableReferenceBackedReceiver : Bool
+  nonNullValueClassReceiver : Bool
+  receiverAlreadyRawPayload : Bool
 
 structure ReadPlanResult where
-  action : UInt8
-  usesZeroClassID : UInt8
-
-private def boolOf (tag : UInt8) : Bool := tag != 0
+  action : ParserProofs.ValueClassReadPlan.ReadAction
+  usesZeroClassID : Bool
 
 -- @describe scalar ParserProofs.Runtime.ValueClassReadPlan.run
 def run (input : ReadPlanInput) : ReadPlanResult :=
   let semantic : ParserProofs.ValueClassReadPlan.Input := {
-    executingConstructorThis := boolOf input.executingConstructorThis
-    valueClassReceiver := boolOf input.valueClassReceiver
-    nullableUnderlyingReceiver := boolOf input.nullableUnderlyingReceiver
-    nullableUnderlyingRepresentation := boolOf input.nullableUnderlyingRepresentation
-    primitivePayloadUnbox := boolOf input.primitivePayloadUnbox
-    nullableReferenceBackedReceiver := boolOf input.nullableReferenceBackedReceiver
-    nonNullValueClassReceiver := boolOf input.nonNullValueClassReceiver
-    receiverAlreadyRawPayload := boolOf input.receiverAlreadyRawPayload
+    executingConstructorThis := input.executingConstructorThis
+    valueClassReceiver := input.valueClassReceiver
+    nullableUnderlyingReceiver := input.nullableUnderlyingReceiver
+    nullableUnderlyingRepresentation := input.nullableUnderlyingRepresentation
+    primitivePayloadUnbox := input.primitivePayloadUnbox
+    nullableReferenceBackedReceiver := input.nullableReferenceBackedReceiver
+    nonNullValueClassReceiver := input.nonNullValueClassReceiver
+    receiverAlreadyRawPayload := input.receiverAlreadyRawPayload
   }
-  let action : UInt8 := match ParserProofs.ValueClassReadPlan.readAction semantic with
-    | .keepRuntimeRead => 0
-    | .copyNullableUnderlyingRawPayload => 1
-    | .normalizePrimitivePayload => 2
-    | .unboxNullableReferenceBox => 3
-    | .copyPayload => 4
   {
-    action := action
-    usesZeroClassID := if ParserProofs.ValueClassReadPlan.usesZeroClassID semantic then 1 else 0
+    action := ParserProofs.ValueClassReadPlan.readAction semantic
+    usesZeroClassID := ParserProofs.ValueClassReadPlan.usesZeroClassID semantic
   }
 
 end ParserProofs.Runtime.ValueClassReadPlan

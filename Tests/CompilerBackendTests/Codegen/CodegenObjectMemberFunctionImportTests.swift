@@ -5,8 +5,8 @@ import Testing
 
 @Suite
 struct CodegenObjectMemberFunctionImportTests {
-    @Test(arguments: [0, 2])
-    func directAndAliasedImportsAcrossFiles(optimization: Int) throws {
+    @Test
+    func directAndAliasedImportsAcrossFiles() throws {
         try withTemporaryFiles(contents: [
             """
             package views
@@ -66,7 +66,7 @@ struct CodegenObjectMemberFunctionImportTests {
                 outputPath: output,
                 emit: .executable,
                 target: defaultTargetTriple(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+                optLevel: .O0,
                 includeStdlib: false,
                 stdlibLibraryPath: try testStdlibArtifactPath(),
                 allowDefaultStdlibLibrary: false

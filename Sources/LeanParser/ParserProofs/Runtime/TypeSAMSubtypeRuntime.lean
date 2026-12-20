@@ -201,14 +201,14 @@ end ParserProofs.Runtime.ErasedBridgeChecks
 namespace ParserProofs.Runtime.ErasedBridgeCastDecision
 
 structure DecisionInput where
-  dispatchIsSubtype : UInt8
+  dispatchIsSubtype : Bool
 
 structure DecisionResult where
-  needsCast : UInt8
+  needsCast : Bool
 
 -- @describe scalar ParserProofs.Runtime.ErasedBridgeCastDecision.run
 def run (input : DecisionInput) : DecisionResult :=
-  if ParserProofs.ErasedBridgeChecks.needsArgumentCast (input.dispatchIsSubtype != 0) then ⟨1⟩ else ⟨0⟩
+  ⟨ParserProofs.ErasedBridgeChecks.needsArgumentCast input.dispatchIsSubtype⟩
 
 end ParserProofs.Runtime.ErasedBridgeCastDecision
 

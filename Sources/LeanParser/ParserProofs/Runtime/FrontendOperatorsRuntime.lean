@@ -169,11 +169,11 @@ structure Input where
   op : UInt8
 
 structure Result where
-  rightAssociative : UInt8
+  rightAssociative : Bool
 
 -- @describe scalar ParserProofs.Runtime.BinaryRightAssociative.run
 def run (input : Input) : Result :=
-  ⟨if input.op.toNat == 16 then 1 else 0⟩
+  ⟨input.op.toNat == 16⟩
 
 end ParserProofs.Runtime.BinaryRightAssociative
 

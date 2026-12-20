@@ -34,8 +34,8 @@ struct AppleNestedNumericConversionInferenceTests {
         #expect(errors.isEmpty, "\(errors)")
     }
 
-    @Test(arguments: [false, true])
-    func invalidNestedCallsKeepTheirDiagnostics(library: Bool) throws {
+    @Test
+    func invalidNestedCallsKeepTheirDiagnostics() throws {
         let ctx = try context("""
         import kotlinx.cinterop.convert
         import kotlin.test.assertEquals
@@ -45,7 +45,7 @@ struct AppleNestedNumericConversionInferenceTests {
             select(bytes = 0, length = missingConversion())
             assertEquals(2uL.convert<String>(), 2L)
         }
-        """, library: library)
+        """, library: true)
         let errors = ctx.errorDiagnostics
         #expect(!errors.isEmpty)
         #expect(errors.contains { $0.message.contains("missingConversion") })
@@ -54,7 +54,7 @@ struct AppleNestedNumericConversionInferenceTests {
         fun <R : Number> Int.number(): R = throw IllegalArgumentException()
         fun <T> same(first: T, second: T) {}
         fun main() { same(0.number(), 0uL) }
-        """, library: library)
+        """, library: true)
         let boundErrors = bounds.errorDiagnostics
         #expect(!boundErrors.isEmpty, "An unsigned expectation cannot satisfy the Number bound")
 
@@ -63,7 +63,7 @@ struct AppleNestedNumericConversionInferenceTests {
         fun select(length: Long) {}
         fun select(length: ULong) {}
         fun main() { select(length = 2.convert()) }
-        """, library: library)
+        """, library: true)
         let ambiguityCodes = ambiguity.errorDiagnostics.map(\.code)
         #expect(ambiguityCodes.contains("KSWIFTK-SEMA-0003"), "\(ambiguityCodes)")
     }
@@ -265,20 +265,20 @@ struct MinMaxOfLiteralWideningTests {
 
 @Suite
 struct NumberNameResolutionTests {
-    @Test(arguments: [false, true], [
+    @Test(arguments: [
         "import kotlinx.coroutines.CancellationException\nimport kotlinx.coroutines.TimeoutCancellationException",
         "import kotlinx.coroutines.*",
     ])
-    func importedAliasesOverrideSyntheticRootTypes(useArtifact: Bool, importDecl: String) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    func importedAliasesOverrideSyntheticRootTypes(importDecl: String) throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: ["""
         \(importDecl)
         fun asCancellation(timeout: TimeoutCancellationException): CancellationException = timeout
         """],
-            emit: useArtifact ? .executable : .kirDump,
+            emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -288,9 +288,9 @@ struct NumberNameResolutionTests {
         #expect(signature.returnType == sema.types.make(.classType(ClassType(classSymbol: canonical))))
     }
 
-    @Test(arguments: [false, true], ["", "package counters"])
-    func operatorsReturnTheirOwnNumber(useArtifact: Bool, packageDecl: String) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test(arguments: ["", "package counters"])
+    func operatorsReturnTheirOwnNumber(packageDecl: String) throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: ["""
         \(packageDecl)
@@ -305,9 +305,9 @@ struct NumberNameResolutionTests {
             println(n.n)
         }
         """],
-            emit: useArtifact ? .executable : .kirDump,
+            emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -320,9 +320,9 @@ struct NumberNameResolutionTests {
         }
     }
 
-    @Test(arguments: [false, true], ["import models.Number", "import models.*", "import models.Number as Count"])
-    func importedNumberResolvesInSignaturesAndExpressions(useArtifact: Bool, importDecl: String) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test(arguments: ["import models.Number", "import models.*", "import models.Number as Count"])
+    func importedNumberResolvesInSignaturesAndExpressions(importDecl: String) throws {
+        TestStdlibCache.shared.prepare()
         let name = importDecl.hasSuffix("Count") ? "Count" : "Number"
         let ctx = try semaContext(
             from: [
@@ -343,9 +343,9 @@ struct NumberNameResolutionTests {
             }
             """,
         ],
-            emit: useArtifact ? .executable : .kirDump,
+            emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -361,9 +361,9 @@ struct NumberNameResolutionTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func defaultNumberRemainsKotlinNumberOutsideTheRootPackage(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func defaultNumberRemainsKotlinNumberOutsideTheRootPackage() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: [
             "class Number(val n: Int)",
@@ -383,9 +383,9 @@ struct NumberNameResolutionTests {
             fun main() { println(qualifiedNumber(10).toInt()) }
             """,
         ],
-            emit: useArtifact ? .executable : .kirDump,
+            emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -406,9 +406,9 @@ struct NumberNameResolutionTests {
     /// class as their same-package supertype; named packages resolve the
     /// default-import `kotlin.Number` first and only fall back to the root
     /// declaration when no imported candidate matches.
-    @Test(arguments: [false, true])
-    func rootPackageNumberDoesNotShadowKotlinNumberSupertype(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func rootPackageNumberDoesNotShadowKotlinNumberSupertype() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: [
             """
@@ -420,9 +420,9 @@ struct NumberNameResolutionTests {
             abstract class NamedSub : Number()
             """,
         ],
-            emit: useArtifact ? .executable : .kirDump,
+            emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)

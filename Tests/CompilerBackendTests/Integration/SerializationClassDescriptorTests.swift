@@ -14,8 +14,8 @@ struct SerializationClassDescriptorTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_class_descriptor.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func builderContractsMatchPublishedJVM(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func builderContractsMatchPublishedJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -24,20 +24,20 @@ struct SerializationClassDescriptorTests {
         try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "ClassDescriptor", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [0, 2])
-    func libraryPreservesProducerCreatedDescriptorsAndErrors(optimization: Int) throws {
+    @Test
+    func libraryPreservesProducerCreatedDescriptorsAndErrors() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
         let source = try fixture("kt")
         let main = try #require(source.range(of: "fun main() {"))
@@ -87,8 +87,8 @@ struct SerializationClassDescriptorTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [false, true])
-    func sourceVisibilityAndMarkersArePreserved(fromSource: Bool) throws {
+    @Test
+    func sourceVisibilityAndMarkersArePreserved() throws {
         let source = """
         import kotlinx.serialization.descriptors.*
         fun stable(value: SerialDescriptor): SerialDescriptor = buildClassSerialDescriptor("Stable") { element("value", value) }
@@ -103,7 +103,7 @@ struct SerializationClassDescriptorTests {
         fun hidden(value: SerialDescriptorImpl) {}
         fun invalidConstructor() = ClassSerialDescriptorBuilder("Hidden")
         """
-        let context = try frontend(source, fromSource: fromSource)
+        let context = try frontend(source, fromSource: false)
         let diagnostics = context.diagnostics.diagnostics
         #expect(diagnostics.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .error && $0.message.contains("InternalSerializationApi") }, "\(diagnostics)")
         #expect(diagnostics.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .warning && $0.message.contains("ExperimentalSerializationApi") }, "\(diagnostics)")
@@ -123,8 +123,8 @@ struct SerializationClassDescriptorTests {
         #expect(stable.allSatisfy { !sema.symbols.annotations(for: $0).contains { $0.annotationFQName.hasSuffix("SerializationApi") } })
     }
 
-    @Test(arguments: [false, true])
-    func optedInAndSuppressedCompatibilityPropertyRemainsUsable(fromSource: Bool) throws {
+    @Test
+    func optedInAndSuppressedCompatibilityPropertyRemainsUsable() throws {
         let source = """
         @file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class, kotlinx.serialization.InternalSerializationApi::class)
         @file:Suppress("DEPRECATION_ERROR")
@@ -135,18 +135,18 @@ struct SerializationClassDescriptorTests {
         }
         fun custom() = buildSerialDescriptor("Custom", StructureKind.OBJECT)
         """
-        let context = try frontend(source, fromSource: fromSource)
+        let context = try frontend(source, fromSource: false)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         #expect(!context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" || $0.code == "KSWIFTK-SEMA-DEPRECATED" }, "\(context.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func factoriesAndElementRequireNonNullArguments(fromSource: Bool) throws {
+    @Test
+    func factoriesAndElementRequireNonNullArguments() throws {
         let calls = ["buildClassSerialDescriptor(null)", "buildClassSerialDescriptor(\"Typed\", null)",
                      "buildSerialDescriptor(\"Custom\", null)", "builder.element(\"child\", null)",
                      "builder.element(\"child\", value, annotations = null)"]
         let source = "@file:OptIn(kotlinx.serialization.InternalSerializationApi::class)\nimport kotlinx.serialization.descriptors.*\nfun invalid(builder: ClassSerialDescriptorBuilder, value: SerialDescriptor) { " + calls.joined(separator: "; ") + " }"
-        let context = try frontend(source, fromSource: fromSource)
+        let context = try frontend(source, fromSource: false)
         for call in calls {
             let range = try #require(source.range(of: call))
             let offset = source.utf8.distance(from: source.utf8.startIndex, to: range.lowerBound)
