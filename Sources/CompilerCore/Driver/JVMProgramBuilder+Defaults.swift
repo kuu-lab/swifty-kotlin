@@ -11,10 +11,10 @@ struct JVMDefaultMethodLayout {
             parameterCount: UInt64(original.count),
             parameterSlots: UInt64(original.reduce(0) { $0 + $1.width }),
             valueParameterCount: UInt64(valueParameterCount),
-            hasReceiver: receiver == nil ? 0 : 1,
-            hasContinuation: isSuspend ? 1 : 0
+            hasReceiver: receiver != nil,
+            hasContinuation: isSuspend
         )])?.first)
-        guard plan.valid != 0 else { return nil }
+        guard plan.valid else { return nil }
 
         originalIndices = Int(plan.parameterStart)..<Int(plan.maskStart)
         maskIndices = Int(plan.maskStart)..<Int(plan.markerIndex)

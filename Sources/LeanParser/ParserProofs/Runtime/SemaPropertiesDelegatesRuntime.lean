@@ -166,28 +166,19 @@ Record-shaped accessor visibility violation check for the generated scalar bindi
 namespace ParserProofs.Runtime.AccessorVisibility
 
 open ParserProofs.DeclarationVisibility
-open ParserProofs.GeneratedEnumCodes
 
 structure Input where
-  property : UInt8
-  getter : UInt8
-  setter : UInt8
+  property : Option Visibility
+  getter : Option Visibility
+  setter : Option Visibility
 
 structure Result where
-  violations : UInt8
-
-def decode (tag : UInt8) : Option Visibility :=
-  if tag.toNat == swiftVisibilityPublic + 1 then some .publicScope
-  else if tag.toNat == swiftVisibilityPrivate + 1 then some .privateScope
-  else if tag.toNat == swiftVisibilityInternal + 1 then some .internalScope
-  else if tag.toNat == swiftVisibilityProtected + 1 then some .protectedScope
-  else none
+  getterMismatch : Bool
+  setterMismatch : Bool
 
 -- @describe scalar ParserProofs.Runtime.AccessorVisibility.run
 def run (input : Input) : Result :=
-  let effective := decode input.property
-  ⟨(if getterMismatch effective (decode input.getter) then 1 else 0) |||
-    (if setterMismatch effective (decode input.setter) then 2 else 0)⟩
+  ⟨getterMismatch input.property input.getter, setterMismatch input.property input.setter⟩
 
 end ParserProofs.Runtime.AccessorVisibility
 
