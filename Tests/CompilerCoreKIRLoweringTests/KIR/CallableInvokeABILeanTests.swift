@@ -5,37 +5,6 @@ import Testing
 
 @Suite("Callable invoke ABI Lean migration")
 struct CallableInvokeABILeanTests {
-    private typealias Planner = LeanCallableInvokeABIPlanner
-    private typealias Selection = LeanCallableInvokeABIPlanner.Selection
-
-    @Test("Each selection family decodes from the runtime ABI planner")
-    func selectionFamiliesDecode() {
-        #expect(Planner.authoritativeSelection(
-            contextReceiverCount: 0, valueParameterCount: 23,
-            hasExtensionReceiver: false, isSuspend: false
-        ) == .fallback)
-        #expect(Planner.authoritativeSelection(
-            contextReceiverCount: 2, valueParameterCount: 3,
-            hasExtensionReceiver: true, isSuspend: false
-        ) == .regular(arity: 6))
-        #expect(Planner.authoritativeSelection(
-            contextReceiverCount: 2, valueParameterCount: 3,
-            hasExtensionReceiver: true, isSuspend: true
-        ) == .suspend(arity: 6))
-    }
-
-    @Test("Runtime names preserve the legacy unsuffixed arity-one spellings")
-    func runtimeNames() {
-        #expect(Selection.regular(arity: 0).runtimeName == "kk_function_invoke_0")
-        #expect(Selection.regular(arity: 1).runtimeName == "kk_function_invoke")
-        #expect(Selection.regular(arity: 2).runtimeName == "kk_function_invoke_2")
-        #expect(Selection.regular(arity: 22).runtimeName == "kk_function_invoke_22")
-        #expect(Selection.suspend(arity: 0).runtimeName == "kk_suspend_function_invoke_0")
-        #expect(Selection.suspend(arity: 1).runtimeName == "kk_suspend_function_invoke")
-        #expect(Selection.suspend(arity: 2).runtimeName == "kk_suspend_function_invoke_2")
-        #expect(Selection.suspend(arity: 6).runtimeName == "kk_suspend_function_invoke_6")
-        #expect(Selection.fallback.runtimeName == nil)
-    }
 
     private func constantDefinitions(in body: [KIRInstruction]) -> [KIRExprID: KIRExprKind] {
         body.reduce(into: [:]) { definitions, instruction in

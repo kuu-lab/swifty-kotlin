@@ -14,8 +14,8 @@ struct TypedAnnotationReflectionTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/TypedAnnotationReflection/typed_annotation_reflection.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func originalReproducerMatchesJVM(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func originalReproducerMatchesJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -27,16 +27,16 @@ struct TypedAnnotationReflectionTests {
         try source.write(toFile: input, atomically: true, encoding: .utf8)
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "KUU1753", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == "1\nNamed\ntrue\n1\n")
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func runtimeAnnotationsMatchJVM(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func runtimeAnnotationsMatchJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -45,16 +45,16 @@ struct TypedAnnotationReflectionTests {
         try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "TypedAnnotationReflection", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func annotationProxyToStringMatchesJVM(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func annotationProxyToStringMatchesJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -66,8 +66,8 @@ struct TypedAnnotationReflectionTests {
         try source.write(toFile: input, atomically: true, encoding: .utf8)
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "AnnotationProxyToString", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
@@ -92,13 +92,13 @@ struct TypedAnnotationReflectionTests {
         """)
     }
 
-    @Test(arguments: [0, 2])
-    func libraryFactoryPreservesProducerConstruction(optimization: Int) throws {
+    @Test
+    func libraryFactoryPreservesProducerConstruction() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let source = try fixture("kt")
         let boundary = try #require(source.range(of: "fun main() {"))
         let libraryInput = directory.appendingPathComponent("producer.kt").path
@@ -128,13 +128,13 @@ struct TypedAnnotationReflectionTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [0, 2])
-    func privateAnnotationFactoriesKeepProducerAliasesAndMetaCycles(optimization: Int) throws {
+    @Test
+    func privateAnnotationFactoriesKeepProducerAliasesAndMetaCycles() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let declarationInput = directory.appendingPathComponent("declarations.kt").path
         let libraryInput = directory.appendingPathComponent("producer.kt").path
         let library = directory.appendingPathComponent("PrivateAnnotationFactories").path

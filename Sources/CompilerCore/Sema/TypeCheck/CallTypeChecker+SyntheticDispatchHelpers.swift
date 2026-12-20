@@ -64,17 +64,17 @@ extension CallTypeChecker {
         // The link query can trigger the lazy imported-metadata loader, so it
         // stays behind the same gates the decision table applies before the
         // link is consulted.
-        let externalLink: UInt64
+        let externalLink: LeanBindings.CoroutineLauncherLambda.LauncherLink
         if linkChecked && kindIsFunction && sourceBacked && originPassed {
             switch ctx.sema.symbols.externalLinkName(for: chosen) {
-            case nil: externalLink = 0
-            case "kk_channel_flow_create": externalLink = 1
-            case "kk_callback_flow_create": externalLink = 2
-            case "kk_test_run_blocking": externalLink = 3
-            default: externalLink = 4
+            case nil: externalLink = .none
+            case "kk_channel_flow_create": externalLink = .channelFlowCreate
+            case "kk_callback_flow_create": externalLink = .callbackFlowCreate
+            case "kk_test_run_blocking": externalLink = .testRunBlocking
+            default: externalLink = .other
             }
         } else {
-            externalLink = 0
+            externalLink = .none
         }
         let fqName = symbol.fqName
         func component(_ index: Int) -> UInt64 {

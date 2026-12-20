@@ -577,6 +577,61 @@ def assignBlocksAux (instructions : List FlowInstruction) (marks : List Bool)
 def blockAssignments (instructions : List FlowInstruction) : List Nat :=
   assignBlocksAux instructions (leaderMarks instructions) 0 0
 
+private def assignBlocksFastGo (instructions : List FlowInstruction) (marks : List Bool)
+    (index current : Nat) (revAcc : List Nat) : List Nat :=
+  match instructions with
+  | [] => revAcc.reverse
+  | _ :: rest =>
+    let (mark, nextMarks) := match marks with
+      | [] => (false, [])
+      | m :: ms => (m, ms)
+    let assigned :=
+      if index = 0 then 0
+      else if mark then current + 1
+      else current
+    assignBlocksFastGo rest nextMarks (index + 1) assigned (assigned :: revAcc)
+
+private def blockAssignmentsFast (instructions : List FlowInstruction) : List Nat :=
+  assignBlocksFastGo instructions (leaderMarks instructions) 0 0 []
+
+private theorem assignBlocksFastGo_eq (instructions : List FlowInstruction) (marks : List Bool)
+    (index current : Nat) (revAcc : List Nat) :
+    assignBlocksFastGo instructions (marks.drop index) index current revAcc =
+      revAcc.reverse ++ assignBlocksAux instructions marks index current := by
+  induction instructions generalizing index current revAcc with
+  | nil => simp [assignBlocksFastGo, assignBlocksAux]
+  | cons _ rest ih =>
+    simp only [assignBlocksFastGo, assignBlocksAux]
+    by_cases hlt : index < marks.length
+    · have hdrop : marks.drop index = marks[index] :: marks.drop (index + 1) :=
+        List.drop_eq_getElem_cons hlt
+      have hget : marks.getD index false = marks[index] := by
+        simp [List.getD_eq_getElem?_getD, hlt]
+      rw [hdrop, hget]
+      dsimp only
+      have h := ih (index + 1)
+        (if index = 0 then 0 else if marks[index] then current + 1 else current)
+        ((if index = 0 then 0 else if marks[index] then current + 1 else current) :: revAcc)
+      simpa [List.reverse_cons, List.append_assoc] using h
+    · have hdrop : marks.drop index = [] := List.drop_eq_nil_of_le (by omega)
+      have hdrop_next : marks.drop (index + 1) = [] := List.drop_eq_nil_of_le (by omega)
+      have hget : marks.getD index false = false := by
+        have hnone : marks[index]? = none := List.getElem?_eq_none (by omega)
+        simp [List.getD_eq_getElem?_getD, hnone]
+      rw [hdrop, hget]
+      dsimp only
+      have h := ih (index + 1)
+        (if index = 0 then 0 else current)
+        ((if index = 0 then 0 else current) :: revAcc)
+      rw [hdrop_next] at h
+      simpa [List.reverse_cons, List.append_assoc] using h
+
+@[csimp] private theorem blockAssignments_eq_fast : @blockAssignments = @blockAssignmentsFast := by
+  funext instructions
+  symm
+  simpa [blockAssignmentsFast, blockAssignments] using
+    assignBlocksFastGo_eq instructions (leaderMarks instructions) 0 0 []
+
 def blockCount (assignments : List Nat) : Nat :=
   match assignments.getLast? with
   | some last => last + 1

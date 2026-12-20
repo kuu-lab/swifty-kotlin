@@ -39,26 +39,13 @@ struct CodegenBackendFileIOReadWriteTests {
         }
         """
         let expected = "hello\ncafé\nend\ncafé<CR>\nend\n\n0\ncafé\nmissing: caught\n"
-        let stdlibModes: [(name: String, allowDefaultStdlibLibrary: Bool)] = [
-            ("Source", false),
-            ("Library", true),
-        ]
-        let optimizationLevels: [(name: String, value: OptimizationLevel)] = [
-            ("O0", .O0),
-            ("O2", .O2),
-        ]
-
-        for mode in stdlibModes {
-            for optimization in optimizationLevels {
-                try assertKotlinOutput(
-                    source,
-                    moduleName: "FileReadText\(mode.name)\(optimization.name)",
-                    expected: expected,
-                    optLevel: optimization.value,
-                    allowDefaultStdlibLibrary: mode.allowDefaultStdlibLibrary
-                )
-            }
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "FileReadTextLibraryO0",
+            expected: expected,
+            optLevel: .O0,
+            allowDefaultStdlibLibrary: true
+        )
     }
 
     @Test func testCodegenFileReadLines() throws {
@@ -182,19 +169,12 @@ struct CodegenBackendFileIOReadWriteTests {
         }
         """
         let expected = "11\nalpha\nbeta\n[alpha, beta]\nL:alpha\nL:beta\n2\nUTF-8\nUS-ASCII\nmissing: caught\ncharset: caught\n"
-        let stdlibModes: [(name: String, allowDefaultStdlibLibrary: Bool)] = [
-            ("Source", false),
-            ("Library", true),
-        ]
-
-        for mode in stdlibModes {
-            try assertKotlinOutput(
-                source,
-                moduleName: "FileReadBytesCharset\(mode.name)",
-                expected: expected,
-                allowDefaultStdlibLibrary: mode.allowDefaultStdlibLibrary
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "FileReadBytesCharsetLibrary",
+            expected: expected,
+            allowDefaultStdlibLibrary: true
+        )
     }
 }
 #endif

@@ -25,8 +25,4 @@ def duplicates (names : Array UInt64) : Array UInt64 := Id.run do
 def run (input : Input) : Result :=
   ⟨duplicates input.names⟩
 
-example : duplicates #[] = #[] := by native_decide
-example : duplicates #[1, 2, 3] = #[] := by native_decide
-example : duplicates #[1, 2, 2, 1, 2] = #[2, 1] := by native_decide
-
 end ParserProofs.Runtime.DuplicateTypeParameterNames

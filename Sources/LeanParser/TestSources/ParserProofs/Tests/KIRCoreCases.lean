@@ -1,0 +1,185 @@
+import ParserProofs.KIRCore
+
+section
+
+/-! ## InterpreterGraph -/
+
+namespace ParserProofs.Tests.InterpreterGraph
+
+open ParserProofs.InterpreterGraph
+
+example : analyze [⟨false, [⟨0,0,0⟩]⟩, ⟨false, [⟨5,0,0⟩]⟩] 0 = success := by decide
+example : analyze [⟨false, [⟨7,2,0⟩]⟩, ⟨false, [⟨7,1,0⟩]⟩] 0 = success :=
+  mutual_recursion_terminates_instance
+example : analyze [⟨false, [⟨7,2,0⟩, ⟨7,3,0⟩]⟩, ⟨false, [⟨5,0,0⟩]⟩,
+    ⟨false, [⟨4,0,77⟩]⟩] 0 = failure 2 0 4 77 :=
+  depth_first_failure_order_instance
+example : analyze [⟨true, []⟩] 0 = failure 0 65535 6 0 := by decide
+
+end ParserProofs.Tests.InterpreterGraph
+
+end
+
+section
+
+/-! ## KIRLabelRelocation -/
+
+namespace ParserProofs.Tests.KIRLabelRelocation
+
+open ParserProofs.KIRLabelRelocation
+
+-- Label sharing: one definition referenced by a jump and a conditional jump
+-- moves all three occurrences to the same fresh id, keeping the sparse
+-- source ids densely packed above the existing maximum.
+def sparseShared : List Row := [
+  ⟨.labelDef, 10000⟩, ⟨.jump, 10000⟩, ⟨.plainTarget, 10007⟩, ⟨.labelDef, 10007⟩, ⟨.jump, 20000⟩
+]
+
+example : relocate sparseShared (some 10007) = [
+  ⟨.labelDef, 10008⟩, ⟨.jump, 10008⟩, ⟨.plainTarget, 10009⟩, ⟨.labelDef, 10009⟩, ⟨.jump, 10010⟩
+] := by native_decide
+
+-- Boundary: the trigger is inclusive, so a lowest id equal to the existing
+-- maximum still relocates.
+example : (relocate sparseShared (some 10000)).head? = some ⟨.labelDef, 10001⟩ := by native_decide
+
+-- One past the boundary the stream already clears the existing maximum and
+-- passes through unchanged.
+example : relocate sparseShared (some 9999) = sparseShared := by native_decide
+
+-- Without an existing maximum there is nothing to collide with.
+example : relocate sparseShared none = sparseShared := by decide
+
+-- External/internal targets: a marker whose decoded target is defined in the
+-- same stream relocates with it and stays a marker; a marker to a target the
+-- stream does not define belongs to an enclosing scope and passes through.
+def mixedMarkers : List Row := [
+  ⟨.jump, -5⟩, ⟨.labelDef, 5⟩, ⟨.jump, -7⟩
+]
+
+example : relocate mixedMarkers (some 5) = [
+  ⟨.jump, -6⟩, ⟨.labelDef, 6⟩, ⟨.jump, -7⟩
+] := by native_decide
+
+-- The marker round-trip holds for the positive labels the lowering pipeline
+-- hands out, which is what keeps an enclosing-loop jump decodable after any
+-- number of relocations.
+example : labelFor (markerFor 10000) = some 10000 := by decide
+
+-- Rows without any label-carrying instruction have an empty id set, so they
+-- never relocate even when the existing stream is saturated.
+example : relocate ([] : List Row) (some 3) = [] := by decide +kernel
+
+-- A stream of only externally-scoped jumps has no local ids either; nothing
+-- is remapped even though the operands are negative markers.
+example : relocate [⟨.jump, -5⟩] (some 10000) = [⟨.jump, -5⟩] := by decide +kernel
+
+end ParserProofs.Tests.KIRLabelRelocation
+
+end
+
+section
+
+/-! ## NormalCompletion -/
+
+namespace ParserProofs.Tests.NormalCompletion
+
+open ParserProofs.NormalCompletion
+
+private abbrev Probe := Query × Nat
+
+private def trace (shape : Shape) (inlined : Bool) (count : Nat) (yes : List Probe) :
+    Bool × List Probe :=
+  (ParserProofs.NormalCompletion.decide shape inlined count fun query index =>
+    (modifyGet fun visited => (yes.contains (query, index), visited ++ [(query, index)])) :
+      StateM (List Probe) Bool).run []
+
+example : trace .ifExpr false 0 [] = (false, [(.isNothing, 0), (.primary, 0)]) := by decide
+
+example : trace .ifExpr false 0 [(.primary, 0), (.secondary, 0)] =
+    (true, [(.isNothing, 0), (.primary, 0), (.secondary, 0)]) := by decide
+
+example : trace .whenExpr false 2 [(.primary, 0)] =
+    (true, [(.isNothing, 0), (.primary, 0), (.isExhaustive, 0)]) := by decide
+
+example : trace .whenExpr false 3 [(.primary, 0), (.isExhaustive, 0), (.alternative, 1)] =
+    (true, [(.isNothing, 0), (.primary, 0), (.isExhaustive, 0), (.alternative, 0),
+      (.alternative, 1)]) := by decide +kernel
+
+example : trace .tryExpr false 2 [(.primary, 0), (.alternative, 0)] =
+    (false, [(.isNothing, 0), (.finallyBody, 0)]) := by decide
+
+example : trace .tryExpr false 2 [(.finallyBody, 0), (.primary, 0)] =
+    (true, [(.isNothing, 0), (.finallyBody, 0), (.primary, 0)]) := by decide
+
+example : trace .tryExpr true 2 [(.finallyBody, 0), (.alternative, 0), (.isNothing, 0)] =
+    (true, [(.finallyBody, 0), (.primary, 0), (.alternative, 0)]) := by decide +kernel
+
+example : trace .block true 2 [(.containsBlockReturn, 1), (.alternative, 0)] =
+    (true, [(.directBlockReturn, 0), (.containsBlockReturn, 0), (.alternative, 0),
+      (.directBlockReturn, 1), (.containsBlockReturn, 1)]) := by decide +kernel
+
+example : trace .block true 2 [(.containsBlockReturn, 1)] =
+    (false, [(.directBlockReturn, 0), (.containsBlockReturn, 0), (.alternative, 0)]) := by decide +kernel
+
+example : trace .returnExpr true 0 [(.returnsThroughLambda, 0), (.hasLambdaReturnTarget, 0)] =
+    (false, [(.returnsThroughLambda, 0)]) := by decide
+
+example : trace .returnExpr true 0 [(.hasLambdaReturnTarget, 0), (.isNothing, 0)] =
+    (true, [(.returnsThroughLambda, 0), (.hasLambdaReturnTarget, 0)]) := by decide
+
+example : trace .indexed false 2 [(.guardedReceiver, 0), (.primary, 0)] =
+    (true, [(.isNothing, 0), (.guardedReceiver, 0), (.primary, 0)]) := by decide
+
+example : trace .call false 2 [(.primary, 0), (.alternative, 0)] =
+    (false, [(.isNothing, 0), (.primary, 0), (.alternative, 0), (.alternative, 1)]) := by decide +kernel
+
+example : trace .call false 2 [(.primary, 0), (.alternative, 0), (.alternative, 1),
+      (.hasInlineSignature, 0)] =
+    (false, [(.isNothing, 0), (.primary, 0), (.alternative, 0), (.alternative, 1),
+      (.hasInlineSignature, 0), (.inlineBodyCompletes, 0)]) := by decide +kernel
+
+end ParserProofs.Tests.NormalCompletion
+
+end
+
+section
+
+/-! ## TailrecPlan -/
+
+set_option warningAsError true
+
+namespace ParserProofs.Tests.TailrecPlan
+
+open ParserProofs.TailrecPlan
+
+private def site : CallSite :=
+  ⟨0, some 12, 3, some 1, some 4, false, []⟩
+
+private def body : Array Instruction :=
+  #[.other, .checkThrown 4 5, .copy 1 2, .jump 6, .other, .rethrow 4, .returnValue 2 false]
+
+example : planCall body 12 13 3 site = some ⟨[0, 1, 2], [0, 1, 2]⟩ := by decide
+
+example : planCall body 12 13 3 { site with callee := some 99 } = none := by decide
+
+example : planCall (body.set! 5 (.rethrow 9)) 12 13 3 site = none := by decide
+
+example : planCall (body.set! 3 (.jump 3)) 12 13 3 site = none := by decide
+
+example : planCall (body.set! 2 .other) 12 13 3 site = none := by decide
+
+example : planCall body 12 13 3 { site with callee := some 13 } = none := by decide
+
+example :
+    planCall body 12 13 3 { site with callee := some 13, defaultMasks := [0, 4294967296] } =
+      none := by decide
+
+example :
+    planCall body 12 13 3
+        { site with callee := some 13, argumentCount := 5, defaultMasks := [0, 0] } =
+      some ⟨[0, 1, 2], [0, 1, 2]⟩ := by decide
+
+end ParserProofs.Tests.TailrecPlan
+
+end
