@@ -237,7 +237,13 @@ struct ComparableCharCompareToLeanMigrationTests {
         })
         #expect(accepted.contains("clean"))
         #expect(!accepted.contains("escaped"))
-        let fallbacks = callIndices(instructions, named: Self.genericCompareToLink, interner: context.interner)
+        let comparable = try #require(sema.types.comparableInterfaceSymbol)
+        let owner = try #require(sema.symbols.symbol(comparable))
+        let generic = try #require(sema.symbols.lookupAll(
+            fqName: owner.fqName + [context.interner.intern("compareTo")]
+        ).first { sema.symbols.functionSignature(for: $0)?.parameterTypes == [sema.types.charType] })
+        let externalName = try #require(sema.symbols.externalLinkName(for: generic))
+        let fallbacks = callIndices(instructions, named: externalName, interner: context.interner)
         #expect(fallbacks.count == 1)
         let fallback = try #require(fallbacks.first)
         let direct = kirCalls(in: instructions).filter { call in

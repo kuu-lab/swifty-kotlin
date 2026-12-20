@@ -35,13 +35,13 @@ expr e@11:79 name(dispatcher) type=kotlinx.coroutines.CoroutineDispatcher ref=go
 expr e@11:109 int(2) type=Int
 expr e@11:79#1 memberCall recv=e@11:79 callee=limitedParallelism args=[_:e@11:109] type=kotlinx.coroutines.CoroutineDispatcher call=kotlinx.coroutines.limitedParallelism[kind=fun;recv=kotlinx.coroutines.CoroutineDispatcher;params=Int,String?;ret=kotlinx.coroutines.CoroutineDispatcher;defaults=[0,1];names=[parallelism,name]]
 expr e@12:70 string(single) type=String
-expr e@12:47 call callee=e@12:47#1 args=[_:e@12:70] type=kotlinx.coroutines.CoroutineDispatcher call=kotlinx.coroutines.newSingleThreadContext[kind=fun;params=String;ret=kotlinx.coroutines.CoroutineDispatcher;names=[name]]
+expr e@12:47 call callee=e@12:47#1 args=[_:e@12:70] type=kotlinx.coroutines.ExecutorCoroutineDispatcher call=kotlinx.coroutines.newSingleThreadContext[kind=fun;params=String;ret=kotlinx.coroutines.ExecutorCoroutineDispatcher;names=[name]]
 expr e@13:72 int(2) type=Int
 expr e@13:75 string(fixed) type=String
-expr e@13:46 call callee=e@13:46#1 args=[_:e@13:72,_:e@13:75] type=kotlinx.coroutines.CoroutineDispatcher call=kotlinx.coroutines.newFixedThreadPoolContext[kind=fun;params=Int,String;ret=kotlinx.coroutines.CoroutineDispatcher;names=[nThreads,name]]
+expr e@13:46 call callee=e@13:46#1 args=[_:e@13:72,_:e@13:75] type=kotlinx.coroutines.ExecutorCoroutineDispatcher call=kotlinx.coroutines.newFixedThreadPoolContext[kind=fun;params=Int,String;ret=kotlinx.coroutines.ExecutorCoroutineDispatcher;names=[nThreads,name]]
 expr e@14:80 int(2) type=Int
 expr e@14:83 string(scheduled) type=String
-expr e@14:50 call callee=e@14:50#1 args=[_:e@14:80,_:e@14:83] type=kotlinx.coroutines.CoroutineDispatcher call=kotlinx.coroutines.newScheduledThreadPoolContext[kind=fun;params=Int,String;ret=kotlinx.coroutines.CoroutineDispatcher;names=[nThreads,name]]
+expr e@14:50 call callee=e@14:50#1 args=[_:e@14:80,_:e@14:83] type=kotlinx.coroutines.ExecutorCoroutineDispatcher call=kotlinx.coroutines.newScheduledThreadPoolContext[kind=fun;params=Int,String;ret=kotlinx.coroutines.ExecutorCoroutineDispatcher;names=[nThreads,name]]
 expr e@15:67 name(executor) type=java.util.concurrent.Executor ref=golden.sema.executorDispatcher.$0.executor[kind=vparam;origin=fixture]
 expr e@15:67#1 memberCall recv=e@15:67 callee=asCoroutineDispatcher args=[] type=kotlinx.coroutines.CoroutineDispatcher call=kotlinx.coroutines.asCoroutineDispatcher[kind=fun;recv=java.util.concurrent.Executor;params=;ret=kotlinx.coroutines.CoroutineDispatcher]
 expr e@16:73 name(executor) type=java.util.concurrent.ExecutorService ref=golden.sema.serviceDispatcher.$2.executor[kind=vparam;origin=fixture]
