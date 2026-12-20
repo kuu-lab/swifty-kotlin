@@ -10,8 +10,8 @@ structure ScanInput where
   words : Array UInt64
 
 structure ScanResult where
-  suppressed : UInt8
-  valid : UInt8
+  suppressed : Bool
+  valid : Bool
 
 private def wordAt (words : Array UInt64) (index : Nat) : UInt64 :=
   words.getD index 0
@@ -30,7 +30,6 @@ def run (input : ScanInput) : ScanResult :=
       (wordAt words (5 + 4 * index + 1)).toNat,
       (wordAt words (5 + 4 * index + 2)).toNat,
       (wordAt words (5 + 4 * index + 3)).toNat⟩ : SuppressionEntry)
-  let verdict := if suppressionApplies entries qfile qstart qend qsev then 1 else 0
-  ⟨verdict, if valid then 1 else 0⟩
+  ⟨suppressionApplies entries qfile qstart qend qsev, valid⟩
 
 end ParserProofs.Runtime.SuppressionRange

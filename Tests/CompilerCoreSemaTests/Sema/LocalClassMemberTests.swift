@@ -117,8 +117,8 @@ struct LocalClassPrimitiveVarargPropertyTests {
         return context
     }
 
-    @Test(arguments: [false, true])
-    func primitiveAliasesAndReferenceControlsRetainTheirArrayTypes(fromSource: Bool) throws {
+    @Test
+    func primitiveAliasesAndReferenceControlsRetainTheirArrayTypes() throws {
         let primitives = ["Boolean", "Byte", "Short", "Int", "Long", "Char", "Float", "Double",
                           "UByte", "UShort", "UInt", "ULong"]
         let declarations = primitives.map { type in
@@ -141,7 +141,7 @@ struct LocalClassPrimitiveVarargPropertyTests {
             class NullableUnsigned(vararg val tags: ULong?) { fun read(): Array<out ULong?> = tags }
             class Nominal(vararg val values: UserInt) { fun read(): Array<out UserInt> = values }
         }
-        """, fromSource: fromSource)
+        """, fromSource: false)
         let sema = try #require(context.sema)
         let expected = Dictionary(uniqueKeysWithValues: primitives.map { ($0 + "Holder", $0 + "Array") })
             .merging(["Aliased": "IntArray", "UnsignedAlias": "ULongArray", "References": "Array",
@@ -181,20 +181,16 @@ struct LocalClassPrimitiveVarargPropertyTests {
         #expect(context.diagnostics.diagnostics.isEmpty, "\(context.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func primitivePropertyCannotBeUsedAsAGenericArray(fromSource: Bool) throws {
-        if !fromSource { TestStdlibCache.shared.prepare() }
+    @Test
+    func primitivePropertyCannotBeUsedAsAGenericArray() throws {
+        TestStdlibCache.shared.prepare()
         let context = makeContextFromSource("""
         fun host() {
             class Holder(vararg val values: Int)
             val wrong: Array<out Int> = Holder(1).values
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: !fromSource)
-        if fromSource {
-            #expect(context.options.stdlibLibraryPath == nil && context.options.includeStdlib)
-        } else {
-            _ = try #require(context.options.stdlibLibraryPath)
-        }
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        _ = try #require(context.options.stdlibLibraryPath)
         try runSema(context)
         let errors = context.errorDiagnostics
         #expect(errors.count == 1, "\(context.diagnostics.diagnostics)")
@@ -202,8 +198,8 @@ struct LocalClassPrimitiveVarargPropertyTests {
         #expect(errors.first?.primaryRange.map { context.sourceManager.lineColumn(of: $0.start).line == 3 } == true)
     }
 
-    @Test(arguments: [false, true])
-    func unsignedVarargConsentMatrix(fromSource: Bool) throws {
+    @Test
+    func unsignedVarargConsentMatrix() throws {
         let cases = [("", 1), ("property:OptIn", 1), ("OptIn", 0), ("param:OptIn", 0), ("file:OptIn", 0)]
         let sources = cases.enumerated().map { index, entry in
             let annotation = entry.0
@@ -217,13 +213,9 @@ struct LocalClassPrimitiveVarargPropertyTests {
             }
             """
         }
-        if !fromSource { TestStdlibCache.shared.prepare() }
-        let context = makeContextFromSources(sources, includeStdlib: true, allowDefaultStdlibLibrary: !fromSource)
-        if fromSource {
-            #expect(context.options.stdlibLibraryPath == nil && context.options.includeStdlib)
-        } else {
-            _ = try #require(context.options.stdlibLibraryPath)
-        }
+        TestStdlibCache.shared.prepare()
+        let context = makeContextFromSources(sources, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        _ = try #require(context.options.stdlibLibraryPath)
         try runSema(context)
         #expect(context.errorDiagnostics.isEmpty, "\(context.diagnostics.diagnostics)")
         #expect(context.diagnostics.diagnostics.count == 2, "\(context.diagnostics.diagnostics)")

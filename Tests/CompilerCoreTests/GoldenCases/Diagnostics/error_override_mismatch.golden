@@ -43,15 +43,15 @@
     {
       "file": "error_override_mismatch.kt",
       "range": {
-        "start": { "line": 26, "character": 0 },
-        "end": { "line": 29, "character": 1 }
+        "start": { "line": 28, "character": 4 },
+        "end": { "line": 28, "character": 55 }
       },
       "severity": 1,
       "severityLabel": "error",
-      "code": "KSWIFTK-SEMA-ABSTRACT",
+      "code": "KSWIFTK-SEMA-OVERRIDE",
       "source": "kswiftk",
-      "message": "Class 'BadImpl' must override abstract member 'interfaceMethod' or be declared abstract.",
-      "codeActions": []
+      "message": "'interfaceMethod' hides member of supertype 'IBase' and needs an 'override' modifier.",
+      "codeActions": [{ "title": "Add 'override' keyword", "kind": "quickfix" }]
     },
     {
       "file": "error_override_mismatch.kt",

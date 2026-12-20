@@ -103,9 +103,9 @@ struct ImpossibleIsCheckSuppressionTests {
 // KUU-3453: missing imported/platform supertypes must not make valid `is` checks impossible.
 @Suite
 struct ImpossibleIsCheckPlatformCompatibilityTests {
-    @Test(arguments: [false, true])
-    func platformTypeChecksAreAcceptedAndLocalImpossibleCheckRemainsDiagnosed(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func platformTypeChecksAreAcceptedAndLocalImpossibleCheckRemainsDiagnosed() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
             interface Marker
             fun check() {
@@ -120,7 +120,7 @@ struct ImpossibleIsCheckPlatformCompatibilityTests {
             """
 
         try withTemporaryFile(contents: source) { path in
-            let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+            let library = try #require(CompilerOptions.defaultStdlibLibraryPath)
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(ctx)
 

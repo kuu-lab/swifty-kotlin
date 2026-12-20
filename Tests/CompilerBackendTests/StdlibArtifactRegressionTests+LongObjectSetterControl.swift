@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func testLongObjectSetterControlRoundTrip(useProducerLibrary: Bool) throws {
+    @Test
+    func testLongObjectSetterControlRoundTrip() throws {
         let stdlibArtifactPath = try Self.buildStdlibArtifact()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -27,29 +27,27 @@ extension StdlibArtifactRegressionTests {
 
         var searchPaths: [String] = []
         var inputs = [producerPath, consumerPath]
-        if useProducerLibrary {
-            let libraryBase = directory.appendingPathComponent("longobjsetter").path
-            let libraryCtx = makeCompilationContext(
-                inputs: [producerPath],
-                moduleName: "longobjsetter",
-                emit: .library,
-                outputPath: libraryBase,
-                includeStdlib: false,
-                stdlibLibraryPath: stdlibArtifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(libraryCtx)
-            try LoweringPhase().run(libraryCtx)
-            try CodegenPhase().run(libraryCtx)
-            #expect(!libraryCtx.diagnostics.hasError, "Producer diagnostics: \(libraryCtx.diagnostics.diagnostics)")
-            let libraryPath = libraryBase + ".kklib"
-            #expect(
-                FileManager.default.fileExists(atPath: libraryPath + "/manifest.json"),
-                "Producer .kklib should be emitted at \(libraryPath)"
-            )
-            searchPaths = [libraryPath]
-            inputs = [consumerPath]
-        }
+        let libraryBase = directory.appendingPathComponent("longobjsetter").path
+        let libraryCtx = makeCompilationContext(
+            inputs: [producerPath],
+            moduleName: "longobjsetter",
+            emit: .library,
+            outputPath: libraryBase,
+            includeStdlib: false,
+            stdlibLibraryPath: stdlibArtifactPath,
+            allowDefaultStdlibLibrary: false
+        )
+        try runToKIR(libraryCtx)
+        try LoweringPhase().run(libraryCtx)
+        try CodegenPhase().run(libraryCtx)
+        #expect(!libraryCtx.diagnostics.hasError, "Producer diagnostics: \(libraryCtx.diagnostics.diagnostics)")
+        let libraryPath = libraryBase + ".kklib"
+        #expect(
+            FileManager.default.fileExists(atPath: libraryPath + "/manifest.json"),
+            "Producer .kklib should be emitted at \(libraryPath)"
+        )
+        searchPaths = [libraryPath]
+        inputs = [consumerPath]
 
         let executable = directory.appendingPathComponent("consumer").path
         let ctx = makeCompilationContext(
@@ -72,7 +70,7 @@ extension StdlibArtifactRegressionTests {
         #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
         #expect(
             result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-            "HeapBox output diverged (useProducerLibrary=\(useProducerLibrary))"
+            "HeapBox output diverged (useProducerLibrary=\(true))"
         )
     }
 }

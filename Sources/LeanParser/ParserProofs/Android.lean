@@ -144,6 +144,53 @@ def aoExtraPackageIndices (libraries : List (Option AOBytes)) (appPackage : AOBy
   let withoutApp := deduplicated.filter fun entry => entry.key != appPackage
   (aoSortedPackageEntries withoutApp).map AOIndexedPackage.index
 
+private def aoDedupFastGo (entries : List AOIndexedPackage) (seen : Std.HashSet AOBytes)
+    (acc : List AOIndexedPackage) : List AOIndexedPackage :=
+  match entries with
+  | [] => acc.reverse
+  | entry :: rest =>
+    if seen.contains entry.key then aoDedupFastGo rest seen acc
+    else aoDedupFastGo rest (seen.insert entry.key) (entry :: acc)
+
+private theorem aoDedupFastGo_eq (entries acc : List AOIndexedPackage)
+    (seen : Std.HashSet AOBytes)
+    (hseen : ∀ k, seen.contains k = acc.any (fun e => e.key == k)) :
+    aoDedupFastGo entries seen acc =
+      List.eraseDupsBy.loop (fun lhs rhs : AOIndexedPackage => lhs == rhs) entries acc := by
+  induction entries generalizing acc seen with
+  | nil => simp [aoDedupFastGo, List.eraseDupsBy.loop]
+  | cons entry rest ih =>
+    rw [aoDedupFastGo, List.eraseDupsBy.loop, hseen entry.key]
+    have hbeq : acc.any (fun rhs => entry == rhs) = acc.any (fun e => e.key == entry.key) := by
+      apply List.any_congr rfl
+      intro e
+      change (entry.key == e.key) = (e.key == entry.key)
+      exact Bool.eq_iff_iff.mpr ⟨fun h => eq_of_beq h |>.symm |> beq_of_eq, fun h => eq_of_beq h |>.symm |> beq_of_eq⟩
+    rw [hbeq]
+    cases hdup : acc.any (fun e => e.key == entry.key)
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      apply ih
+      intro k
+      simp [Std.HashSet.contains_insert, hseen k]
+    · simp only [↓reduceIte]
+      exact ih acc seen hseen
+
+private def aoExtraPackageIndicesFast (libraries : List (Option AOBytes))
+    (appPackage : AOBytes) : List Nat :=
+  let deduplicated := aoDedupFastGo (aoPackagesWithPositions libraries) {} []
+  let withoutApp := deduplicated.filter fun entry => entry.key != appPackage
+  (aoSortedPackageEntries withoutApp).map AOIndexedPackage.index
+
+@[csimp] private theorem aoExtraPackageIndices_eq_fast :
+    @aoExtraPackageIndices = @aoExtraPackageIndicesFast := by
+  funext libraries appPackage
+  simp only [aoExtraPackageIndices, aoExtraPackageIndicesFast]
+  have hdedup : aoDedupFastGo (aoPackagesWithPositions libraries) {} [] =
+      (aoPackagesWithPositions libraries).eraseDups := by
+    have h := aoDedupFastGo_eq (aoPackagesWithPositions libraries) [] {} (by simp)
+    simpa [List.eraseDups, List.eraseDupsBy] using h
+  rw [hdedup]
+
 def aoPlan (libraries : List (Option AOBytes)) (appPackage : AOBytes) (hasAppResources : Bool) : AOPlan :=
   let count := libraries.length
   ⟨aoResourceInputOrder count hasAppResources,

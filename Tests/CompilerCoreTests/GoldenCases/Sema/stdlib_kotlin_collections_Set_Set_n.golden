@@ -10,7 +10,7 @@ expr e@4:16 name(values) type=kotlin.collections.Set<Int?> ref=golden.sema.inspe
 expr e@4:16#1 memberCall recv=e@4:16 callee=size args=[] type=Int ref=kotlin.collections.Set.size[kind=prop;type=Int]
 expr e@4:5 localDecl size mutable=0 type=_ init=e@4:16#1 type=Unit ref=__local_0.size[kind=local;type=Int;origin=fixture]
 expr e@5:17 name(values) type=kotlin.collections.Set<Int?> ref=golden.sema.inspect.$0.values[kind=vparam;origin=fixture]
-expr e@5:17#1 memberCall recv=e@5:17 callee=isEmpty args=[] type=Boolean call=kotlin.collections.Set.isEmpty[kind=fun;recv=kotlin.collections.Set<T0>;params=;ret=Boolean;gen=1;classGen=1]
+expr e@5:17#1 memberCall recv=e@5:17 callee=isEmpty args=[] type=Boolean call=kotlin.collections.Set.isEmpty[kind=fun;recv=kotlin.collections.Set<T0>;params=;ret=Boolean;gen=1;classGen=1] targs=[Int?]
 expr e@5:5 localDecl empty mutable=0 type=_ init=e@5:17#1 type=Unit ref=__local_1.empty[kind=local;type=Boolean;origin=fixture]
 expr e@6:24 name(values) type=kotlin.collections.Set<Int?> ref=golden.sema.inspect.$0.values[kind=vparam;origin=fixture]
 expr e@6:40 name(null) type=Nothing?

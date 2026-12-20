@@ -36,11 +36,12 @@ public enum LeanInlineThrowRoutePlanner {
 
     public static func plan(kinds: [Kind]) -> [Action] {
         let words = [UInt64(kinds.count)] + kinds.map(\.rawValue)
-        if let result = LeanParser.runScan(InlineThrowRouteInput(words: words)),
-           result.valid != 0, result.actions.count == kinds.count {
-            return result.actions.map { Action(rawValue: $0) ?? .pass }
+        guard let result = LeanParser.runScan(InlineThrowRouteInput(words: words)),
+              result.valid != 0, result.actions.count == kinds.count
+        else {
+            preconditionFailure("LeanInlineThrowRoutePlanner did not return a valid result")
         }
-        preconditionFailure("LeanInlineThrowRoutePlanner did not return a valid result")
+        return result.actions.map { requireLeanResult(Action(rawValue: $0)) }
     }
 }
 
@@ -102,10 +103,26 @@ package enum LeanJVMCoroutineMemberPlan {
                 createCoroutineCalleeValid: createCoroutineCalleeValid,
                 isContinuationReceiver: isContinuationReceiver,
                 isResultReceiver: isResultReceiver
-              ),
-              let lowering = Lowering(rawValue: result.lowering),
-              let argumentEvaluation = ArgumentEvaluation(rawValue: result.argumentEvaluation)
+              )
         else { return nil }
+        let lowering: Lowering = switch result.lowering {
+        case .passThrough: .passThrough
+        case .startCoroutine: .startCoroutine
+        case .createCoroutine: .createCoroutine
+        case .unsupportedSuspendFunctionArity: .unsupportedSuspendFunctionArity
+        case .continuationContext: .continuationContext
+        case .continuationResume: .continuationResume
+        case .continuationResumeWithException: .continuationResumeWithException
+        case .resultGetOrThrow: .resultGetOrThrow
+        case .resultIsSuccess: .resultIsSuccess
+        case .resultIsFailure: .resultIsFailure
+        case .resultExceptionOrNull: .resultExceptionOrNull
+        }
+        let argumentEvaluation: ArgumentEvaluation = switch result.argumentEvaluation {
+        case .none: .none
+        case .allSupplied: .allSupplied
+        case .single: .single
+        }
 
         let decision = Decision(
             lowering: lowering,

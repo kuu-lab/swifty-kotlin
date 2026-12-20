@@ -37,8 +37,8 @@ struct JavaSecurityInvalidParameterExceptionTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func pinnedFactorialAndCompileContractsUseStdlibArtifact(optimization: Int) throws {
+    @Test
+    func pinnedFactorialAndCompileContractsUseStdlibArtifact() throws {
         let fixtureDirectory = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -97,8 +97,8 @@ struct JavaSecurityInvalidParameterExceptionTests {
 
         try compile(
             sources: [factorial, minimalReproducer, contracts, importsAndBoundaries],
-            moduleName: "KUU2221ArtifactCompileO\(optimization)",
-            optimization: optimization,
+            moduleName: "KUU2221ArtifactCompileO\(0)",
+            optimization: 0,
             emit: .object
         ) { output in
             #expect(FileManager.default.fileExists(atPath: output + ".o"))

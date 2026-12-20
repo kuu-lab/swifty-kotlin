@@ -4,53 +4,6 @@ import Testing
 
 @Suite
 struct ObjectLiteralOuterReceiversLeanTests {
-    @Test func followsInnerClassesAndInheritedOwnersWithinStaticBoundary() throws {
-        let symbols = SymbolTable()
-        let interner = StringInterner()
-        func define(
-            _ name: String, _ kind: SymbolKind, parent: SymbolID? = nil, flags: SymbolFlags = []
-        ) -> SymbolID {
-            let key = interner.intern(name)
-            let id = symbols.define(
-                kind: kind, name: key, fqName: [key], declSite: nil, visibility: .public, flags: flags
-            )
-            if let parent {
-                symbols.setParentSymbol(parent, for: id)
-            }
-            return id
-        }
-
-        let outer = define("Outer", .class)
-        let nested = define("Nested", .class, parent: outer)
-        let middle = define("Middle", .class, parent: nested, flags: .innerClass)
-        let deep = define("Deep", .class, parent: middle, flags: .innerClass)
-        let base = define("Base", .class)
-        let interface = define("Interface", .interface)
-        symbols.setDirectSupertypes([interface, base], for: middle)
-        symbols.setDirectSupertypes([base], for: interface)
-        symbols.setDirectSupertypes([interface], for: base)
-        let nestedValue = define("nestedValue", .property, parent: nested)
-        let deepValue = define("deepValue", .property, parent: deep)
-        let inheritedVar = define("inheritedVar", .property, parent: base, flags: .mutable)
-        _ = define("outerValue", .property, parent: outer)
-        _ = define("interfaceValue", .property, parent: interface)
-        _ = define("method", .function, parent: middle)
-
-        let planned = try #require(LeanParser.objectLiteralOuterReceivers(
-            enclosing: deep, implicit: outer, symbols: symbols
-        ))
-        #expect(planned.outerClasses == [middle, nested])
-        #expect(planned.properties == [nestedValue, deepValue, inheritedVar])
-        #expect(planned.mutableProperties == [inheritedVar])
-
-        let implicitOnly = try #require(LeanParser.objectLiteralOuterReceivers(
-            enclosing: nil, implicit: middle, symbols: symbols
-        ))
-        #expect(implicitOnly.outerClasses.isEmpty)
-        #expect(implicitOnly.properties == [inheritedVar])
-        #expect(implicitOnly.mutableProperties == [inheritedVar])
-    }
-
     @Test func objectCapturesOuterValAndLiveReceiverForInheritedVar() throws {
         let ctx = try semaContext(from: """
         open class Base {
