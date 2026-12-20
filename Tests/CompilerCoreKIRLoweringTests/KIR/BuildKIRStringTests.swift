@@ -288,7 +288,7 @@ extension BuildKIRRegressionTests {
         fun probe(): Base {
             return Child()
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -331,7 +331,7 @@ extension BuildKIRRegressionTests {
         fun probe(): Base {
             return Base()
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -361,7 +361,7 @@ extension BuildKIRRegressionTests {
         fun probeToString(b: Base): String = b.toString()
         fun probeHashCode(b: Base): Int = b.hashCode()
         fun probeEquals(b: Base, o: Any?): Boolean = b.equals(o)
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!context.diagnostics.hasError)
         let module = try #require(context.kir)
         let interner = context.interner
