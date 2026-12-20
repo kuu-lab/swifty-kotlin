@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject remote GitHub Actions that are not pinned to a full commit SHA."""
+"""Check repository layout and full-SHA pins for remote GitHub Actions."""
 
 from pathlib import Path
 import re
@@ -12,7 +12,30 @@ USES_LINE = re.compile(r"^\s*(?:-\s*)?uses:\s*(.*?)\s*(?:#.*)?$")
 FULL_SHA = re.compile(r"^[0-9a-fA-F]{40}$")
 
 
+def check_lean_layout() -> list[str]:
+    violations: list[str] = []
+    old_tests = ROOT / "Sources/LeanParser/ParserProofs/Tests"
+    if old_tests.exists() or old_tests.is_symlink():
+        violations.append(
+            f"{old_tests.relative_to(ROOT)} must not be recreated. "
+            "Put Lean tests in Sources/LeanParser/TestSources/ParserProofs/Tests/ instead."
+        )
+
+    features = ROOT / "Sources/CompilerCore/Parser/LeanFeatures"
+    for path in sorted(features.glob("LeanParser+*.swift")):
+        violations.append(
+            f"{path.relative_to(ROOT)} uses a retired filename. "
+            "Add the implementation to the appropriate LeanFeatures*.swift domain file instead."
+        )
+    return violations
+
+
 def main() -> int:
+    layout_violations = check_lean_layout()
+    if layout_violations:
+        print("\n".join(layout_violations), file=sys.stderr)
+        return 1
+
     violations: list[str] = []
 
     for path in sorted(GITHUB_DIR.rglob("*.yml")) + sorted(GITHUB_DIR.rglob("*.yaml")):

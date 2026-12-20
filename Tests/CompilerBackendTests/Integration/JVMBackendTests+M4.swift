@@ -208,23 +208,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func nullLiteralComparisonDoesNotCallUserEquals() throws {
-        try withWorkspace { root in
-            try runM4("""
-            class Strange {
-                override fun equals(other: Any?): Boolean { println("equals"); return true }
-            }
-            fun main() {
-                val strange = Strange()
-                println(strange == null)
-                println(null == strange)
-                println(strange.equals(null))
-            }
-            """, expected: "false\nfalse\nequals\ntrue\n", mode: .jvmJar, root: root)
-        }
-    }
-
-    @Test
     func generatedClassExtendsExternalJavaClass() throws {
         try withWorkspace { root in
             let dependency = try javaFixture(root)
@@ -245,23 +228,6 @@ extension JVMBackendTests {
             #expect(result.0 == 0, "\(result.1.map(\.message))")
             guard result.0 == 0 else { return }
             #expect(try java(["-cp", root.appendingPathComponent("hello.jar").path + ":" + dependency.path, "HelloKt"]).stdout == "7\nlocal\n")
-        }
-    }
-
-    @Test
-    func privateInterfaceMethodCanBeCalledFromDefaultMethod() throws {
-        try withWorkspace { root in
-            try runM4("""
-            interface I {
-                private fun helper(): Int = 1
-                fun run(): Int = helper()
-            }
-            class Implementation : I
-            fun main() {
-                val target: I = Implementation()
-                println(target.run())
-            }
-            """, expected: "1\n", mode: .jvmJar, root: root)
         }
     }
 

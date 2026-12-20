@@ -1,3 +1,5 @@
+import Std.Data.HashSet.Lemmas
+
 set_option warningAsError true
 
 namespace ParserProofs.RegularMemberCandidatePlan
@@ -59,6 +61,45 @@ def plan (input : Input) : List Nat :=
       input.candidates ++ additions
     else
       input.candidates.filter fun candidate => !isFloatingRangeCandidate input candidate
+
+private def planFast (input : Input) : List Nat :=
+  match input.adjustment with
+  | .unchanged => input.candidates
+  | .withDefault =>
+    let mutableMapCandidates := input.candidates.filter (isMutableMapCandidate input)
+    if input.receiverIsMutableMap && !mutableMapCandidates.isEmpty then mutableMapCandidates
+    else input.candidates
+  | .coerceIn =>
+    if input.floatingPointRangeArguments.any id then
+      let seen := Std.HashSet.ofList input.candidates
+      let additions := input.genericRangeCandidates.filter fun candidate =>
+        isAppendableFloatingRangeCandidate input candidate
+          && !(seen.contains candidate)
+      input.candidates ++ additions
+    else
+      input.candidates.filter fun candidate => !isFloatingRangeCandidate input candidate
+
+@[csimp] private theorem plan_eq_fast : @plan = @planFast := by
+  funext input
+  unfold plan planFast
+  cases input.adjustment with
+  | unchanged => rfl
+  | withDefault => rfl
+  | coerceIn =>
+    by_cases h : input.floatingPointRangeArguments.any id = true
+    · simp only [h, ↓reduceIte]
+      have hfilter :
+          input.genericRangeCandidates.filter (fun candidate =>
+            isAppendableFloatingRangeCandidate input candidate
+              && !input.candidates.contains candidate) =
+          input.genericRangeCandidates.filter (fun candidate =>
+            isAppendableFloatingRangeCandidate input candidate
+              && !(Std.HashSet.ofList input.candidates).contains candidate) := by
+        apply List.filter_congr
+        intro candidate _
+        simp
+      rw [hfilter]
+    · simp only [h, Bool.false_eq_true, ↓reduceIte]
 
 def readNat (words : Array UInt64) (index : Nat) : Nat :=
   ((words[index]?).getD 0).toNat

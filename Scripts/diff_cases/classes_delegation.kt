@@ -1,3 +1,52 @@
+// KUU-3404: constructor arguments must run before the class companion initializer.
+val logger = StringBuilder()
+
+inline fun <T> logged(message: String, result: () -> T): T {
+    logger.append(message)
+    return result()
+}
+
+class A(val first: String, val second: String) {
+    init { logger.append("A.<init>;") }
+    companion object { init { logger.append("A.<clinit>;") } }
+}
+
+val local = A(logged("args;") { "O" }, "K")
+
+private fun caseCompanionConstructorArgumentInitializationOrder() {
+    println(logger.toString())
+}
+
+// KUU-3812: `KFunctionN.returnType` on a callable reference to a *generic*
+// function needs an ABI-only adapter (erased parameter inputs), but the
+// value still exposes KCallable reflection metadata. Previously the adapter
+// hid KCallable identity, so `.returnType` fell back to an itable dispatch
+// and crashed with KSWIFTK-RUNTIME-0001. The return type renders the literal
+// type variable (`T`, `kotlin.Pair<T, U>`), matching JVM kotlin-reflect.
+fun <T> foo(x: T) = x
+fun <T, U> pair(a: T, b: U): Pair<T, U> = Pair(a, b)
+fun plain(x: Int) = x + 1
+
+private fun caseGenericKFunctionReturnType() {
+    val bar: kotlin.reflect.KFunction1<Int, Int> = ::foo
+    println(bar.returnType.toString())
+    println(bar.parameters[0].type.toString())
+
+    // A different instantiation of the same generic reference still renders
+    // the declared type variable, not the written type argument.
+    val asString: kotlin.reflect.KFunction1<String, String> = ::foo
+    println(asString.returnType.toString())
+
+    // Multi-parameter generic functions render nested type variables.
+    val p: kotlin.reflect.KFunction2<Int, String, Pair<Int, String>> = ::pair
+    println(p.returnType.toString())
+
+    // Non-generic references keep qualified concrete rendering.
+    val q: kotlin.reflect.KFunction1<Int, Int> = ::plain
+    println(q.returnType.toString())
+    println(bar.toString())
+}
+
 private interface TextSource {
     val text: String
     fun render(): String = "[$text]"
@@ -380,7 +429,145 @@ fun case_codegen_kuu_2090_generic_interface_property_setter() {
     println(b.v)
 }
 
+open class DefaultArgumentBase { open fun f(x: Int = 1) = "A$x" }
+class DefaultArgumentDerived : DefaultArgumentBase() { override fun f(x: Int) = "B$x" }
+private fun caseClassOverrideInheritsBaseDefaultArgument() {
+    val a: DefaultArgumentBase = DefaultArgumentDerived()
+    println(a.f())
+    println(a.f(2))
+    println(DefaultArgumentDerived().f())
+    println(DefaultArgumentBase().f())
+}
+
+interface DefaultArgumentInterface { fun m(x: Int = 5): String }
+class DefaultArgumentImpl : DefaultArgumentInterface { override fun m(x: Int) = "IC$x" }
+private fun caseInterfaceOverrideInheritsBaseDefaultArgument() {
+    val i: DefaultArgumentInterface = DefaultArgumentImpl()
+    println(i.m())
+    println(DefaultArgumentImpl().m())
+    println(DefaultArgumentImpl().m(9))
+}
+
+class CapturingIteratorOwner(private val limit: Int) : MutableIterable<Int> {
+    override fun iterator(): MutableIterator<Int> {
+        return object : MutableIterator<Int> {
+            var index = 0
+
+            override fun hasNext(): Boolean = index < limit
+            override fun next(): Int = index++
+            override fun remove() {}
+        }
+    }
+}
+
+private fun caseObjectLiteralCapturesPrimaryConstructorProperty() {
+    val iterator: MutableIterator<Int> = CapturingIteratorOwner(3).iterator()
+    println(iterator.hasNext())
+    println(iterator.next())
+    println(iterator.hasNext())
+    println(iterator.next())
+    println(iterator.hasNext())
+    println(iterator.next())
+    println(iterator.hasNext())
+}
+
+class C { fun f(): Int = 1 }
+
+fun viaCollection(xs: Collection<Any?>): List<String> = xs.filterIsInstance<String>()
+fun viaSet(xs: Set<Any?>): List<Int> = xs.filterIsInstance<Int>()
+fun viaIterable(xs: Iterable<Any?>): List<String> = xs.filterIsInstance<String>()
+
+private fun caseFilterIsInstanceOnCollectionAndSetReceiversLinks() {
+    println(viaCollection(setOf("a", 1, null, "b")))
+    println(viaSet(setOf("a", 1, 2)))
+    println(viaIterable(listOf("x", 3)))
+    println(C::class.members.filterIsInstance<kotlin.reflect.KFunction<*>>().any { it.name == "f" })
+}
+
+open class ParityHashMapSubclassObjectLiteralIndexedAssignmentA : HashMap<String, String>()
+fun box(): String {
+    (object : ParityHashMapSubclassObjectLiteralIndexedAssignmentA() {})["OK"] = "OK"
+    val a = object : ParityHashMapSubclassObjectLiteralIndexedAssignmentA() {}
+    a["OK"] = "OK"
+    return a["OK"]!!
+}
+private fun caseHashMapSubclassObjectLiteralIndexedAssignment() { println(box()) }
+
+private fun caseLinkedHashMapPropertiesPreserveInsertionOrder() {
+    val map: LinkedHashMap<Int, String> = linkedMapOf(3 to "c", 1 to "a", 2 to "b")
+    println(map.size)
+    println(map.keys.joinToString(","))
+    println(map.values.joinToString(","))
+    println(map.entries.size)
+}
+
+private fun caseMapDestructuringUnboxesPrimitiveValues() {
+    val edgeWeights = mapOf("B" to 7.0)
+    for ((vertex, edgeWeight) in edgeWeights) {
+        println("$vertex: ${5.0 + edgeWeight}")
+    }
+}
+
+object Foo {
+    var log = ""
+    var x: Int
+        get() = 0
+        set(value) { log += "s" }
+    fun writeImplicitly(): Int {
+        x = 5
+        return x
+    }
+}
+
+object Delegated {
+    val z: Int by lazy { 7 }
+}
+
+private fun caseNamedObjectImplicitSetterAndLazyDelegateAccess() {
+    println(Foo.writeImplicitly())
+    println(Foo.log)
+    println(Delegated.z)
+    println(Delegated.z)
+}
+
+private fun caseHashMapPropertiesDoNotUseNominalVtable() {
+    val map: HashMap<Int, String> = hashMapOf(1 to "a")
+    println(map.size)
+    println(map.keys.joinToString(","))
+    println(map.values.joinToString(","))
+    println(map.entries.size)
+}
+
+private fun caseMapViewIterationUsesRuntimeLinks() {
+    val m = mapOf("k" to "v")
+    for (e in m.entries) { println("e:${e.key}->${e.value}") }
+    for (k in m.keys) { println("k:$k") }
+    for (v in m.values) { println("v:$v") }
+    val mm = mutableMapOf("a" to 1)
+    for (e in mm.entries) { println("me:${e.key}->${e.value}") }
+}
+
 fun main() {
+    println("[map_view_iteration_uses_runtime_links]")
+    caseMapViewIterationUsesRuntimeLinks()
+    println("[hash_map_properties_do_not_use_nominal_vtable]")
+    caseHashMapPropertiesDoNotUseNominalVtable()
+    println("[filter_is_instance_on_collection_and_set_receivers_links]")
+    caseFilterIsInstanceOnCollectionAndSetReceiversLinks()
+    println("[hash_map_subclass_object_literal_indexed_assignment]")
+    caseHashMapSubclassObjectLiteralIndexedAssignment()
+    println("[linked_hash_map_properties_preserve_insertion_order]")
+    caseLinkedHashMapPropertiesPreserveInsertionOrder()
+    println("[map_destructuring_unboxes_primitive_values]")
+    caseMapDestructuringUnboxesPrimitiveValues()
+    println("[named_object_implicit_setter_and_lazy_delegate_access]")
+    caseNamedObjectImplicitSetterAndLazyDelegateAccess()
+    println("[object_literal_captures_primary_constructor_property]")
+    caseObjectLiteralCapturesPrimaryConstructorProperty()
+    println("[interface_override_inherits_base_default_argument]")
+    caseInterfaceOverrideInheritsBaseDefaultArgument()
+    println("[class_override_inherits_base_default_argument]")
+    caseClassOverrideInheritsBaseDefaultArgument()
     println("[kuu_2914_virtual_call_during_super_init]")
     case_codegen_kuu_2914_virtual_call_during_super_init()
     println("[object_literal_member_nested_interface_delegation] ${case_codegen_object_literal_member_nested_interface_delegation()}")
@@ -401,5 +588,9 @@ fun main() {
     println("[kuu_2960_inline_inner_outer]")
     caseKuu2960InlineInnerOuter()
     println("[kuu_2960_generic_inner_outer]")
+    println("[kuu_3812_generic_kfunction_return_type]")
+    caseGenericKFunctionReturnType()
+    println("[kuu_3404_companion_constructor_argument_init_order]")
+    caseCompanionConstructorArgumentInitializationOrder()
     caseKuu2960GenericInnerOuter()
 }

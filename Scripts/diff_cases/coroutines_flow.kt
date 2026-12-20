@@ -1,12 +1,39 @@
-import kotlinx.coroutines.flow.catch
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.supervisorScope
 
 private suspend fun caseFlowTransformOrder(): String {
     val events = mutableListOf<String>()
@@ -46,7 +73,198 @@ private suspend fun caseReusableBuilderFlows(): String {
     return "$channelRuns|$callbackRuns"
 }
 
+private fun caseFlowOfOnStartPrependsBeforeUpstreamValues() = runBlocking {
+    val f = flowOf(1, 2, 3)
+    println(f.onStart { emit(0) }.toList())
+}
+
+private fun caseFlowOps2DistinctRecollectionAndNulls() = runBlocking {
+    val distinct = flowOf(1, 1, 2, 2, 1).distinctUntilChanged()
+    println(distinct.toList())
+    println(distinct.toList())
+    println(flowOf<Int?>(null, null, 1, 1, null).distinctUntilChanged().toList())
+    println(flowOf(1, 3, 2, 4, 1).distinctUntilChanged { a, b -> a % 2 == b % 2 }.toList())
+    println(flowOf("a", "b", "cc", "dd", "e").distinctUntilChangedBy { it.length }.toList())
+    println(flowOf(1, 2, 3).distinctUntilChangedBy { null }.toList())
+    println(emptyFlow<Int>().distinctUntilChanged().toList())
+}
+
+private fun caseFlowTransformSuspendReceiverAndElementArguments() = runBlocking {
+    flowOf(1, 2).transform<Int, Int> { emit(it) }.collect { println(it) }
+}
+
+private fun caseFlowSingleStopsAtSecondValue() = runBlocking<Unit> {
+    val upstream: Flow<Int> = flow {
+        try {
+            emit(1)
+            emit(2)
+            error("upstream continued after the second value")
+        } finally {
+            println("finally")
+        }
+    }
+    try {
+        upstream.single()
+    } catch (failure: IllegalArgumentException) {
+        println(failure.message)
+    }
+    println(flowOf<String?>(null).single() == null)
+    try {
+        emptyFlow<Int>().single()
+    } catch (failure: NoSuchElementException) {
+        println(failure.message)
+    }
+    val failure = CancellationException("upstream cancelled")
+    try {
+        flow<Int> { emit(1); throw failure }.single()
+    } catch (caught: CancellationException) {
+        println(caught === failure)
+    }
+}
+
+object LeftKey : CoroutineContext.Key<RoutedElement>
+object RightKey : CoroutineContext.Key<RoutedElement>
+object AliasKey : CoroutineContext.Key<RoutedElement>
+object FailingKey : CoroutineContext.Key<RoutedElement>
+object MissingKey : CoroutineContext.Key<RoutedElement>
+
+class RoutedElement(
+    ownKey: CoroutineContext.Key<RoutedElement>,
+    private val failure: IllegalStateException?
+) : AbstractCoroutineContextElement(ownKey) {
+    @Suppress("UNCHECKED_CAST")
+    override fun <E : CoroutineContext.Element> get(key: CoroutineContext.Key<E>): E? {
+        if (key === FailingKey && failure != null) throw failure
+        if (key === AliasKey) return this as E
+        return super.get(key)
+    }
+}
+
+private fun caseCoroutineContextGetQueriesRightmostElementFirst() {
+    val failure = IllegalStateException("lookup failed")
+    val left = RoutedElement(LeftKey, null)
+    val right = RoutedElement(RightKey, failure)
+    val mixed: CoroutineContext = CoroutineName("control") + left + right
+    println(left[AliasKey] === left)
+    println(mixed[AliasKey] === right)
+    println(mixed[LeftKey] === left)
+    println(mixed[RightKey] === right)
+    println(mixed[CoroutineName]?.name)
+    println(mixed[MissingKey] == null)
+    try {
+        println(mixed[FailingKey])
+    } catch (caught: IllegalStateException) {
+        println(caught === failure)
+    }
+}
+
+suspend fun boom(): Int {
+    throw RuntimeException("boom")
+}
+
+private fun caseCollectionAwaitAllAndJoinAllResolveAndRun() = runBlocking {
+    val ds = listOf(async { 1 }, async { 2 }, async { 3 })
+    println(ds.awaitAll().sum())
+
+    var counter = 0
+    val js = listOf(launch { counter += 1 }, launch { counter += 10 })
+    js.joinAll()
+    println(counter)
+
+    try {
+        coroutineScope {
+            listOf(async { 10 }, async { boom() }).awaitAll()
+        }
+    } catch (e: Throwable) {
+        println(e.message)
+    }
+    println("done")
+}
+
+class ContextOwner(val coroutineContext: String) {
+    fun value(): String = coroutineContext
+}
+
+private fun caseCoroutineScopeAmbientContext() = runBlocking {
+    println(ContextOwner("custom").value())
+    println(coroutineContext.job.isActive)
+    supervisorScope {
+        println(coroutineContext.isActive)
+    }
+    launch {
+        println(coroutineContext.job.isActive)
+    }.join()
+}
+
+private fun caseFlowOps2LatestTransforms() = runBlocking {
+    val mapped = flowOf(1, 2, 3).mapLatest { it * 10 }
+    println(mapped.toList())
+    println(mapped.toList())
+    val transformed = flowOf(1, 2, 3).transformLatest<Int, Int> { value ->
+        if (value != 2) {
+            emit(value)
+            emit(value * 10)
+        }
+    }
+    println(transformed.toList())
+    println(transformed.toList())
+    println(flowOf(1).conflate().toList())
+    println(flowOf(1, 2).flatMapLatest { flowOf(it, it * 10) }.toList())
+}
+
+fun runCollect(source: Flow<Int>, action: suspend (Int) -> Unit) = runBlocking {
+    source.collect(action)
+}
+
+private fun caseFlowSuspendCollectorFailureReachesCatchOutsideRunBlockingHelper() {
+    val failure: suspend (Int) -> Unit = { throw IllegalArgumentException("converted") }
+    try { runCollect(flowOf(1), failure) }
+    catch (e: IllegalArgumentException) { println("specific:${e.message}") }
+    catch (e: Throwable) { println("other:${e.message}") }
+}
+
+private fun caseFlowOps2ChannelConsumption() = runBlocking {
+    val channel = Channel<Int>(3)
+    channel.send(1)
+    channel.send(2)
+    channel.close()
+    val received = channel.receiveAsFlow()
+    println(received.toList())
+    println(received.toList())
+    val consumed = Channel<String>(2)
+    consumed.send("a")
+    consumed.send("b")
+    consumed.close()
+    val once = consumed.consumeAsFlow()
+    println(once.toList())
+    try {
+        once.toList()
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+}
+
 fun main() = runBlocking {
+    println("[flow_ops2_channel_consumption]")
+    caseFlowOps2ChannelConsumption()
+    println("[coroutine_context_get_queries_rightmost_element_first]")
+    caseCoroutineContextGetQueriesRightmostElementFirst()
+    println("[collection_await_all_and_join_all_resolve_and_run]")
+    caseCollectionAwaitAllAndJoinAllResolveAndRun()
+    println("[coroutine_scope_ambient_context]")
+    caseCoroutineScopeAmbientContext()
+    println("[flow_ops2_latest_transforms]")
+    caseFlowOps2LatestTransforms()
+    println("[flow_suspend_collector_failure_reaches_catch_outside_run_blocking_helper]")
+    caseFlowSuspendCollectorFailureReachesCatchOutsideRunBlockingHelper()
+    println("[flow_single_stops_at_second_value]")
+    caseFlowSingleStopsAtSecondValue()
+    println("[flow_of_on_start_prepends_before_upstream_values]")
+    caseFlowOfOnStartPrependsBeforeUpstreamValues()
+    println("[flow_ops2_distinct_recollection_and_nulls]")
+    caseFlowOps2DistinctRecollectionAndNulls()
+    println("[flow_transform_suspend_receiver_and_element_arguments]")
+    caseFlowTransformSuspendReceiverAndElementArguments()
     println("[flow_transform_order] ${caseFlowTransformOrder()}")
     println("[flow_exception_recovery] ${caseFlowExceptionRecovery()}")
     println("[reusable_builder_flows] ${caseReusableBuilderFlows()}")

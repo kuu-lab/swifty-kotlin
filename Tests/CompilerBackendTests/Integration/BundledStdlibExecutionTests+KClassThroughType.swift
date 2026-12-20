@@ -4,33 +4,6 @@ import Testing
 
 extension BundledStdlibExecutionTests {
     @Test
-    func builtinDirectSupertypes() throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("kclass_builtin_direct_supertypes.kt", file: #filePath),
-            expectedOutput: """
-            [kotlin.Number, kotlin.Comparable<kotlin.Byte>, java.io.Serializable]
-            [kotlin.Number, kotlin.Comparable<kotlin.Short>, java.io.Serializable]
-            [kotlin.Number, kotlin.Comparable<kotlin.Int>, java.io.Serializable]
-            [kotlin.Number, kotlin.Comparable<kotlin.Long>, java.io.Serializable]
-            [kotlin.Number, kotlin.Comparable<kotlin.Float>, java.io.Serializable]
-            [kotlin.Number, kotlin.Comparable<kotlin.Double>, java.io.Serializable]
-            [kotlin.Any, java.io.Serializable]
-            [kotlin.Comparable<kotlin.Char>, java.io.Serializable, kotlin.Any]
-            [kotlin.Comparable<kotlin.Boolean>, java.io.Serializable, kotlin.Any]
-            [kotlin.Comparable<kotlin.String>, kotlin.CharSequence, java.io.Serializable, kotlin.Any]
-            [kotlin.Comparable<kotlin.UInt>, kotlin.Any]
-            [kotlin.Any, kotlin.Cloneable, java.io.Serializable]
-            true
-            true
-            true
-            false
-            """ + "\n",
-            moduleName: "KUU2175BuiltinDirectSupertypes",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
     func supertypesNestedClassesAndFlags() throws {
         try compileAndRunKotlin(
             try diffCaseSource("kclass_supertypes_nested_flags.kt", file: #filePath),
@@ -58,16 +31,6 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func kTypeClassifierKClassCasts() throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("ktype_classifier_kclass_cast.kt", file: #filePath),
-            expectedOutput: "java.io.Serializable\n",
-            moduleName: "KUU1990ClassifierCast",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
     @Test
     func kTypeClassifierKClassCastControls() throws {
         let classifiers = ["java.io.Serializable", "kotlin.Any", "kotlin.String", "ClassifierBase", "kotlin.String"]

@@ -10,13 +10,13 @@ open ParserProofs
 structure Input where
   tokens : Array UInt64
   startIndex : UInt64
-  allowIncomplete : UInt8
+  allowIncomplete : Bool
 
 structure Result where
   position : UInt64
 
 -- @describe word
 def run (input : Input) : Result :=
-  ⟨UInt64.ofNat (oaScan (input.tokens.toList.map UInt64.toNat) input.startIndex.toNat (input.allowIncomplete != 0))⟩
+  ⟨UInt64.ofNat (oaScan (input.tokens.toList.map UInt64.toNat) input.startIndex.toNat input.allowIncomplete)⟩
 
 end ParserProofs.Runtime.ObjectAccessorScan
