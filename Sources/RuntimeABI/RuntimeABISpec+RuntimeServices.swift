@@ -292,7 +292,7 @@ public extension RuntimeABISpec {
         coroutineABI.nt("kk_coroutine_current_is_active"),
         coroutineABI.nt("kk_coroutine_current_scope"),
         coroutineABI.th("kk_coroutine_check_cancellation", "continuation outThrown"),
-        coroutineABI.th("kk_is_cancellation_exception", "throwableRaw"),
+        coroutineABI.nt("kk_is_cancellation_exception", "throwableRaw"),
         coroutineABI.nt("kk_job_cancel", "jobHandle"),
         coroutineABI.nt("kk_job_cancel_with_cause", "jobHandle cause"),
         coroutineABI.th("kk_context_cancel", "contextRaw causeRaw"),
