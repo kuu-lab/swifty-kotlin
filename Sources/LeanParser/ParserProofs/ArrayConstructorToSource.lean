@@ -168,25 +168,25 @@ private def singleRequest (user source : Candidate) (suppressMatchingCharArraySu
     suppressMatchingCharArraySumOf := suppressMatchingCharArraySumOf }
 
 theorem equal_char_array_sum_of_signature_suppresses_source :
-    collect (singleRequest baseUser baseSource true) = [1] := by native_decide
+    collect (singleRequest baseUser baseSource true) = [1] := rfl
 
 theorem duplicate_symbol_is_suppressed_without_signature_matching :
-    collect (singleRequest baseUser baseUser false) = [1] := by native_decide
+    collect (singleRequest baseUser baseUser false) = [1] := rfl
 
 theorem named_argument_mismatch_keeps_source :
-    collect (singleRequest { baseUser with labelMatches := false } baseSource true) = [1, 2] := by native_decide
+    collect (singleRequest { baseUser with labelMatches := false } baseSource true) = [1, 2] := rfl
 
 theorem vararg_user_candidate_keeps_source :
-    collect (singleRequest { baseUser with hasVararg := true } baseSource true) = [1, 2] := by native_decide
+    collect (singleRequest { baseUser with hasVararg := true } baseSource true) = [1, 2] := rfl
 
 theorem suspend_mismatch_keeps_source :
-    collect (singleRequest { baseUser with isSuspend := true } baseSource true) = [1, 2] := by native_decide
+    collect (singleRequest { baseUser with isSuspend := true } baseSource true) = [1, 2] := rfl
 
 theorem receiver_type_mismatch_keeps_source :
-    collect (singleRequest { baseUser with receiverType := 11 } baseSource true) = [1, 2] := by native_decide
+    collect (singleRequest { baseUser with receiverType := 11 } baseSource true) = [1, 2] := rfl
 
 theorem parameter_type_mismatch_keeps_source :
-    collect (singleRequest { baseUser with parameterTypes := #[21] } baseSource true) = [1, 2] := by native_decide
+    collect (singleRequest { baseUser with parameterTypes := #[21] } baseSource true) = [1, 2] := rfl
 
 end ParserProofs.ArraySourceBackedCandidates
 end

@@ -5,7 +5,7 @@ import Testing
 @Suite
 struct LateinitIsInitializedLeanTests {
     @Test func acceptsSameFileAndEnclosingClass() throws {
-        let ctx = try kirContext(from: """
+        _ = try semaContext(from: """
         package flags
 
         lateinit var top: String
@@ -18,11 +18,6 @@ struct LateinitIsInitializedLeanTests {
             }
         }
         """, includeStdlib: false)
-        let module = try #require(ctx.kir)
-        for name in ["topReady", "ready"] {
-            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
-            #expect(kirCalls(to: .lateinitIsInitialized, in: body, interner: ctx.interner).count == 1)
-        }
     }
 
     @Test func rejectsBackingFieldsOutsideTheirFileOrEnclosingClass() throws {

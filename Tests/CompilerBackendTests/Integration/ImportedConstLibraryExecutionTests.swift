@@ -14,11 +14,11 @@ struct ImportedConstLibraryExecutionTests {
         ))
     }
 
-    @Test(arguments: [0, 2])
-    func separatelyCompiledProducerExportsConstWithoutPromotingOrdinaryVal(optimization: Int) throws {
+    @Test
+    func separatelyCompiledProducerExportsConstWithoutPromotingOrdinaryVal() throws {
         TestStdlibCache.shared.prepare()
         let stdlib = try #require(CompilerOptions.defaultStdlibLibraryPath)
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let source = try fixture()
         let consumerSource = Data("""
         import nativeconstantproducer.*

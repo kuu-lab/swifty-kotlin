@@ -506,21 +506,18 @@ struct CallableRefTypeIdentityTests {
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: mainBody, interner: ctx.interner)
 
-        let tagged = try #require(
-            kirCalls(to: .tagKFunction, in: mainBody, interner: ctx.interner).first?.result,
-            "Generic ::id should materialize through kk_callable_ref_tag_kfunction. Callees: \(callees)"
+        let registration = try #require(
+            kirCalls(to: .kcallableRegister, in: mainBody, interner: ctx.interner).first
         )
-        #expect(
-            kirCalls(to: .kcallableRegister, in: mainBody, interner: ctx.interner).contains {
-                $0.arguments.first == tagged
-            },
-            "Generic ::id should register KCallable metadata on the tagged value. Callees: \(callees)"
-        )
+        let callable = try #require(registration.arguments.first)
+        #expect(kirCalls(in: mainBody).contains {
+            $0.index < registration.index && $0.result == callable
+        }, "The registered metadata belongs to the materialized callable value")
         #expect(
             kirCalls(to: .functionSetDescription, in: mainBody, interner: ctx.interner).contains {
-                $0.arguments.first == tagged
+                $0.arguments.first == callable
             },
-            "Generic ::id should set its description on the tagged value. Callees: \(callees)"
+            "Generic ::id should set its description on the same callable value. Callees: \(callees)"
         )
         #expect(
             kirCalls(to: .callableAdapterSetIdentity, in: mainBody, interner: ctx.interner).isEmpty,

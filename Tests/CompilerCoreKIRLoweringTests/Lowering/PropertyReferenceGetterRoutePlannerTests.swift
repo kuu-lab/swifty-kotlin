@@ -5,8 +5,6 @@ import Testing
 
 @Suite("Property reference getter route planner")
 struct PropertyReferenceGetterRoutePlannerTests {
-    private typealias Route = LeanPropertyReferenceGetterRoutePlanner.Route
-
     @Test("Source property overrides use virtual getter dispatch")
     func sourceOverrideUsesVirtualThunk() throws {
         let ctx = makeContextFromSource("""

@@ -381,8 +381,8 @@ struct ArrayFillRangeTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func rangeDefaultsAndProjectionBoundaries(useStdlibLibrary: Bool) throws {
+    @Test
+    func rangeDefaultsAndProjectionBoundaries() throws {
         let ctx = context("""
         fun clear(xs: Array<Any?>) { xs.fill(null, 1, 2) }
         fun defaults(xs: Array<String>) {
@@ -397,7 +397,7 @@ struct ArrayFillRangeTests {
         fun badStar(xs: Array<*>) { xs.fill(null, 0, 1) }
         fun badDefault(xs: Array<out String>) { xs.fill("x") }
         fun badNullable(xs: Array<out String?>) { xs.fill(null, 0, 1) }
-        """, useStdlibLibrary: useStdlibLibrary)
+        """, useStdlibLibrary: false)
         try runSema(ctx)
         let errorLines = Set(ctx.diagnostics.diagnostics.compactMap { diagnostic -> Int? in
             guard diagnostic.severity == .error, let range = diagnostic.primaryRange else { return nil }

@@ -861,11 +861,7 @@ enum LeanSequenceFlatMapPlanner {
         case expandedCalleeEnvironment = 1
     }
 
-    enum Action: UInt8 {
-        case preserve = 0
-        case unpackPackedFunctionValue = 1
-        case useExpandedCalleeEnvironment = 2
-    }
+    typealias Action = LeanBindings.SequenceFlatMapPlan.Action
 
     struct Plan: Equatable {
         let action: Action
@@ -882,16 +878,13 @@ enum LeanSequenceFlatMapPlanner {
         guard let encoded = LeanParser.sequenceFlatMapPlan(
             operation: operation.rawValue,
             callbackForm: callbackForm.rawValue,
-            receiverIsSequence: receiverIsSequence ? 1 : 0,
-            receiverIsArray: receiverIsArray ? 1 : 0,
-            isSequenceStdlibFunction: isSequenceStdlibFunction ? 1 : 0
-        ),
-              let action = Action(rawValue: encoded.action),
-              encoded.resultIsSequence <= 1
-        else {
+            receiverIsSequence: receiverIsSequence,
+            receiverIsArray: receiverIsArray,
+            isSequenceStdlibFunction: isSequenceStdlibFunction
+        ) else {
             return nil
         }
-        return Plan(action: action, resultIsSequence: encoded.resultIsSequence == 1)
+        return Plan(action: encoded.action, resultIsSequence: encoded.resultIsSequence)
     }
 
     static func authoritativePlan(

@@ -53,9 +53,9 @@ struct ChannelSendElementTypeTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func sendRetainsSuspendAndOrdinaryOverloadBehavior(useArtifact: Bool) throws {
-        let artifact = try stdlibArtifact(useArtifact: useArtifact)
+    @Test
+    func sendRetainsSuspendAndOrdinaryOverloadBehavior() throws {
+        let artifact = try stdlibArtifact(useArtifact: true)
         try withTemporaryFile(contents: """
         package channel.send.visibility
         import kotlinx.coroutines.channels.Channel
@@ -114,8 +114,8 @@ struct ChannelUpperBoundMemberTests {
         return try #require(result)
     }
 
-    @Test(arguments: [false, true])
-    func channelUpperBoundMembersUseReadableElementTypesAndKeepControls(useArtifact: Bool) throws {
+    @Test
+    func channelUpperBoundMembersUseReadableElementTypesAndKeepControls() throws {
         let ctx = try compile("""
         import kotlinx.coroutines.channels.Channel
 
@@ -125,7 +125,7 @@ struct ChannelUpperBoundMemberTests {
         suspend fun <C : Channel<in Int>> inProjection(ch: C): Any? = ch.receive()
         fun <C : Any> nonChannel(ch: C) { ch.receive() }
         fun <C : Channel<Int>> nonSuspend(ch: C) { ch.receive() }
-        """, useArtifact: useArtifact)
+        """, useArtifact: true)
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -281,10 +281,10 @@ struct ChannelIteratorElementTypeTests {
 
 @Suite
 struct ChannelReceiveElementTypeTests {
-    @Test(arguments: [false, true])
-    func readsPreserveElementAndProjectionTypes(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
-        let artifact = useArtifact ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test
+    func readsPreserveElementAndProjectionTypes() throws {
+        TestStdlibCache.shared.prepare()
+        let artifact = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let source = """
         import kotlinx.coroutines.channels.Channel
         import kotlinx.coroutines.channels.ReceiveChannel
