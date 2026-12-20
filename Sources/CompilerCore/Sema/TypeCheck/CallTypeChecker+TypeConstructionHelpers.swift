@@ -67,11 +67,11 @@ extension CallTypeChecker {
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
-        arrayName: String
+        arrayName: InternedString
     ) -> TypeID {
         let arrayFQName: [InternedString] = [
             interner.intern("kotlin"),
-            interner.intern(arrayName),
+            arrayName,
         ]
         guard let arraySymbol = symbols.lookupNominal(fqName: arrayFQName) else {
             return types.anyType
