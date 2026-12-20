@@ -3,6 +3,10 @@ import kotlin.reflect.KCallable
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction1
 import kotlin.reflect.KFunction2
+import kotlin.reflect.KParameter
+import kotlin.reflect.KTypeParameter
+import kotlin.reflect.KVisibility
+import kotlin.reflect.typeOf
 
 class CoercedCallableReceiver { fun target(): String = "" }
 
@@ -484,7 +488,63 @@ private fun caseReferenceVarargArrayHigherOrderFunctions() {
     filterNames(S(), S())
 }
 
+@JvmInline
+value class Meters(val v: Double) {
+    override fun toString(): String = "${v}m"
+}
+
+@JvmInline
+value class Id(val raw: Int) {
+    override fun toString(): String = "#$raw"
+}
+
+private fun caseValueClassDoubleSurvivesErasedMapAndAnyToString() {
+    println(listOf(Meters(1.0)).map { it.v })
+    println(listOf(Meters(1.0)).map { it.v + 1 })
+    println(listOf(Meters(1.0), Meters(2.0)).map { it.v + 1 })
+    println(listOf(Id(2)).map { it.raw + 1 })
+    println(listOf(Meters(1.0)).sumOf { it.v })
+    println(listOf(Meters(1.0)))
+    println(listOf(Id(1)).map { it })
+    val any: Any = Id(3)
+    println(any.toString())
+    println("$any")
+    println(Meters(1.0))
+    println("${Id(4)}")
+}
+
+class UserCallable : KCallable<Int> {
+    override val annotations: List<Annotation>
+        get() = throw IllegalStateException("user annotations")
+    override val name = "user"
+    override val parameters = emptyList<KParameter>()
+    override val returnType = typeOf<Int>()
+    override val typeParameters = emptyList<KTypeParameter>()
+    override val visibility = KVisibility.PRIVATE
+    override val isFinal = false
+    override val isOpen = true
+    override val isAbstract = false
+    override val isSuspend = false
+    override fun call(vararg args: Any?) = 99
+    override fun callBy(args: Map<KParameter, Any?>) = 98
+}
+
+private fun caseUserCallableImplementationsKeepSourceDispatch() {
+    val callable: KCallable<Int> = UserCallable()
+    println(callable.call(1))
+    println(callable.callBy(emptyMap()))
+    println(callable.name)
+    println(callable.parameters.size)
+    println(callable.isOpen)
+    println(callable.visibility)
+    try { callable.annotations } catch (e: IllegalStateException) { println(e.message) }
+}
+
 fun main() {
+    println("[value_class_double_survives_erased_map_and_any_to_string]")
+    caseValueClassDoubleSurvivesErasedMapAndAnyToString()
+    println("[user_callable_implementations_keep_source_dispatch]")
+    caseUserCallableImplementationsKeepSourceDispatch()
     println("[reference_vararg_array_higher_order_functions]")
     caseReferenceVarargArrayHigherOrderFunctions()
     println("[boolean_to_string_sam_reference_uses_boolean_receiver]")

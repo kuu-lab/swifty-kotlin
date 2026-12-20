@@ -538,7 +538,18 @@ private fun caseHashMapPropertiesDoNotUseNominalVtable() {
     println(map.entries.size)
 }
 
+private fun caseMapViewIterationUsesRuntimeLinks() {
+    val m = mapOf("k" to "v")
+    for (e in m.entries) { println("e:${e.key}->${e.value}") }
+    for (k in m.keys) { println("k:$k") }
+    for (v in m.values) { println("v:$v") }
+    val mm = mutableMapOf("a" to 1)
+    for (e in mm.entries) { println("me:${e.key}->${e.value}") }
+}
+
 fun main() {
+    println("[map_view_iteration_uses_runtime_links]")
+    caseMapViewIterationUsesRuntimeLinks()
     println("[hash_map_properties_do_not_use_nominal_vtable]")
     caseHashMapPropertiesDoNotUseNominalVtable()
     println("[filter_is_instance_on_collection_and_set_receivers_links]")
