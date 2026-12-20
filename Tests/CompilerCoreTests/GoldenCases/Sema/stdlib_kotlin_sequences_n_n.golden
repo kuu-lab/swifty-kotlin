@@ -10,8 +10,8 @@ symbol fq=__local_3.single[kind=local;type=kotlin.sequences.Sequence<Int>;origin
 symbol fq=__local_4.generated[kind=local;type=kotlin.sequences.Sequence<Int>;origin=fixture] kind=local vis=private flags=_ type=kotlin.sequences.Sequence<Int>
 symbol fq=__local_5.generatedSeedFn[kind=local;type=kotlin.sequences.Sequence<Int>;origin=fixture] kind=local vis=private flags=_ type=kotlin.sequences.Sequence<Int>
 symbol fq=__local_6.generatedNext[kind=local;type=kotlin.sequences.Sequence<Int>;origin=fixture] kind=local vis=private flags=_ type=kotlin.sequences.Sequence<Int>
-symbol fq=__local_7.built[kind=local;type=kotlin.sequences.Sequence<out Int>;origin=fixture] kind=local vis=private flags=_ type=kotlin.sequences.Sequence<out Int>
-symbol fq=__local_8.iter[kind=local;type=kotlin.collections.Iterator<out Int>;origin=fixture] kind=local vis=private flags=_ type=kotlin.collections.Iterator<out Int>
+symbol fq=__local_7.built[kind=local;type=kotlin.sequences.Sequence<Int>;origin=fixture] kind=local vis=private flags=_ type=kotlin.sequences.Sequence<Int>
+symbol fq=__local_8.iter[kind=local;type=kotlin.collections.Iterator<Int>;origin=fixture] kind=local vis=private flags=_ type=kotlin.collections.Iterator<Int>
 symbol fq=topLevelSequenceFactories.$1.nextFunction[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
 symbol fq=topLevelSequenceFactories.$1.next[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
 symbol fq=topLevelSequenceFactories.$1.seedFunction[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
@@ -65,17 +65,17 @@ expr e@27:18 name(fromIterator) type=kotlin.sequences.Sequence<Int> ref=__local_
 expr e@27:9 call callee=e@27:9#1 args=[_:e@27:18] type=Unit call=kotlin.sequences.SequenceScope.yieldAll[kind=fun;recv=kotlin.sequences.SequenceScope<T0>;params=kotlin.sequences.Sequence<T0>;ret=Unit;susp;gen=1;classGen=1;names=[sequence]] targs=[Int]
 expr e@25:9#2 blockExpr stmts=[e@25:9,e@26:9] trailing=e@27:9 type=Unit
 expr e@24:26 lambda params=[] body=e@25:9#2 label=sequence type=suspend kotlin.sequences.SequenceScope<Int>.() -> Unit
-expr e@24:17 call callee=e@24:17#1 args=[_:e@24:26] type=kotlin.sequences.Sequence<out Int> call=kotlin.sequences.sequence[kind=fun;params=fn{su;r=kotlin.sequences.SequenceScope<T0>;p=;ret=Unit};ret=kotlin.sequences.Sequence<T0>;gen=1;names=[block]]
-expr e@24:5 localDecl built mutable=0 type=_ init=e@24:17 type=Unit ref=__local_7.built[kind=local;type=kotlin.sequences.Sequence<out Int>;origin=fixture]
+expr e@24:17 call callee=e@24:17#1 args=[_:e@24:26] type=kotlin.sequences.Sequence<Int> call=kotlin.sequences.sequence[kind=fun;params=fn{su;r=kotlin.sequences.SequenceScope<T0>;p=;ret=Unit};ret=kotlin.sequences.Sequence<T0>;gen=1;names=[block]] targs=[Int]
+expr e@24:5 localDecl built mutable=0 type=_ init=e@24:17 type=Unit ref=__local_7.built[kind=local;type=kotlin.sequences.Sequence<Int>;origin=fixture]
 expr e@30:15 int(2) type=Int
 expr e@30:9 call callee=e@30:9#1 args=[_:e@30:15] type=Unit call=kotlin.sequences.SequenceScope.yield[kind=fun;recv=kotlin.sequences.SequenceScope<T0>;params=T0;ret=Unit;susp;gen=1;classGen=1;names=[value]] targs=[Int]
 expr e@31:18 name(single) type=kotlin.sequences.Sequence<Int> ref=__local_3.single[kind=local;type=kotlin.sequences.Sequence<Int>;origin=fixture]
 expr e@31:9 call callee=e@31:9#1 args=[_:e@31:18] type=Unit call=kotlin.sequences.SequenceScope.yieldAll[kind=fun;recv=kotlin.sequences.SequenceScope<T0>;params=kotlin.sequences.Sequence<T0>;ret=Unit;susp;gen=1;classGen=1;names=[sequence]] targs=[Int]
 expr e@30:9#2 blockExpr stmts=[e@30:9] trailing=e@31:9 type=Unit
 expr e@29:25 lambda params=[] body=e@30:9#2 label=iterator type=suspend kotlin.sequences.SequenceScope<Int>.() -> Unit
-expr e@29:16 call callee=e@29:16#1 args=[_:e@29:25] type=kotlin.collections.Iterator<out Int> call=kotlin.sequences.iterator[kind=fun;params=fn{su;r=kotlin.sequences.SequenceScope<T0>;p=;ret=Unit};ret=kotlin.collections.Iterator<T0>;gen=1;names=[block]]
-expr e@29:5 localDecl iter mutable=0 type=_ init=e@29:16 type=Unit ref=__local_8.iter[kind=local;type=kotlin.collections.Iterator<out Int>;origin=fixture]
-expr e@33:12 name(built) type=kotlin.sequences.Sequence<out Int> ref=__local_7.built[kind=local;type=kotlin.sequences.Sequence<out Int>;origin=fixture]
+expr e@29:16 call callee=e@29:16#1 args=[_:e@29:25] type=kotlin.collections.Iterator<Int> call=kotlin.sequences.iterator[kind=fun;params=fn{su;r=kotlin.sequences.SequenceScope<T0>;p=;ret=Unit};ret=kotlin.collections.Iterator<T0>;gen=1;names=[block]] targs=[Int]
+expr e@29:5 localDecl iter mutable=0 type=_ init=e@29:16 type=Unit ref=__local_8.iter[kind=local;type=kotlin.collections.Iterator<Int>;origin=fixture]
+expr e@33:12 name(built) type=kotlin.sequences.Sequence<Int> ref=__local_7.built[kind=local;type=kotlin.sequences.Sequence<Int>;origin=fixture]
 expr e@33:20 name(empty) type=kotlin.sequences.Sequence<Int> ref=__local_2.empty[kind=local;type=kotlin.sequences.Sequence<Int>;origin=fixture]
 expr e@33:12#1 binary(add) lhs=e@33:12 rhs=e@33:20 type=kotlin.sequences.Sequence<Int> call=kotlin.sequences.plus[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=kotlin.sequences.Sequence<T0>;ret=kotlin.sequences.Sequence<T0>;gen=1;names=[other]] targs=[Int]
 expr e@33:28 name(single) type=kotlin.sequences.Sequence<Int> ref=__local_3.single[kind=local;type=kotlin.sequences.Sequence<Int>;origin=fixture]
@@ -86,7 +86,7 @@ expr e@33:49 name(generatedSeedFn) type=kotlin.sequences.Sequence<Int> ref=__loc
 expr e@33:12#4 binary(add) lhs=e@33:12#3 rhs=e@33:49 type=kotlin.sequences.Sequence<Int> call=kotlin.sequences.plus[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=kotlin.sequences.Sequence<T0>;ret=kotlin.sequences.Sequence<T0>;gen=1;names=[other]] targs=[Int]
 expr e@33:67 name(generatedNext) type=kotlin.sequences.Sequence<Int> ref=__local_6.generatedNext[kind=local;type=kotlin.sequences.Sequence<Int>;origin=fixture]
 expr e@33:12#5 binary(add) lhs=e@33:12#4 rhs=e@33:67 type=kotlin.sequences.Sequence<Int> call=kotlin.sequences.plus[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=kotlin.sequences.Sequence<T0>;ret=kotlin.sequences.Sequence<T0>;gen=1;names=[other]] targs=[Int]
-expr e@33:83 name(iter) type=kotlin.collections.Iterator<out Int> ref=__local_8.iter[kind=local;type=kotlin.collections.Iterator<out Int>;origin=fixture]
+expr e@33:83 name(iter) type=kotlin.collections.Iterator<Int> ref=__local_8.iter[kind=local;type=kotlin.collections.Iterator<Int>;origin=fixture]
 expr e@33:83#1 memberCall recv=e@33:83 callee=asSequence args=[] type=kotlin.sequences.Sequence<Int> call=kotlin.sequences.asSequence[kind=fun;recv=kotlin.collections.Iterator<T0>;params=;ret=kotlin.sequences.Sequence<T0>;gen=1] targs=[Int]
 expr e@33:12#6 binary(add) lhs=e@33:12#5 rhs=e@33:83#1 type=kotlin.sequences.Sequence<Int> call=kotlin.sequences.plus[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=kotlin.sequences.Sequence<T0>;ret=kotlin.sequences.Sequence<T0>;gen=1;names=[other]] targs=[Int]
 expr e@33:5 return value=e@33:12#6 type=Nothing

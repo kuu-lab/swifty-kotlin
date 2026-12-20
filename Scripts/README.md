@@ -6,6 +6,7 @@
 |---|---|---|
 | `build_lean.sh` | ✓ | Build the Lean parser resource bundled by SwiftPM |
 | `check_lean.sh` | ✓ | Run Lean regression checks declared in `lean_checks.tsv` (via `check_lean.py`) |
+| `resolve_ci_test_sources.py` | ✓ | Select Swift test sources and shared helpers for the PR FFI gate |
 | `swift_test.sh` | ✓ | `swift test` wrapper: parallel defaults, grouped failure summary, golden-update hint, GitHub annotations, crash-signal retry |
 | `swift_build.sh` | – | Thin `swift build` wrapper matching `swift_test.sh` flags |
 | `shard_swift_tests.sh` | ✓ | Split one slow test target across CI jobs (`--mode dynamic` per-test / `--mode static` per-suite) |
@@ -34,6 +35,13 @@ sema	^CompilerCoreSemaTests\.ExampleIntegrationTests/
 ```
 
 `check_lean.py` (invoked by `check_lean.sh`) groups checks that share the same environment (and test module under `swiftbuild`) into a single `swift test --filter` invocation, merging additive oracle variables. `LEANCHECK_DRY_RUN=1` prints the computed groups without running anything.
+
+PR and merge-queue CI build the production targets and the Swift files that
+contain FFI suites or their helpers. `resolve_ci_test_sources.py` reads the
+unfiltered SwiftPM target paths and exclusions and emits the selection as JSON.
+With `KSWIFTK_CI_TEST_SOURCES_JSON` set to that output, the post-build FFI check
+verifies every filter against the discovered test IDs before executing it.
+Leave the variable unset for ordinary local builds and nightly's full suite.
 
 ## swift_test.sh
 

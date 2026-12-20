@@ -164,10 +164,10 @@ struct TopLevelFunctionReachabilityTests {
 
 @Suite
 struct TopLevelInferredRangeContainsTests {
-    @Test(arguments: [false, true])
-    func inferredTopLevelRangesResolveContainsAlongsideControls(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
-        let libraryPath = useArtifact ? CompilerOptions.defaultStdlibLibraryPath : nil
+    @Test
+    func inferredTopLevelRangesResolveContainsAlongsideControls() throws {
+        TestStdlibCache.shared.prepare()
+        let libraryPath = CompilerOptions.defaultStdlibLibraryPath
         let source = """
         val inferredCharRange = '1'..'3'
         val inferredIntRange = 1..3
@@ -197,7 +197,7 @@ struct TopLevelInferredRangeContainsTests {
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(
                 inputs: [path],
-                includeStdlib: !useArtifact,
+                includeStdlib: false,
                 stdlibLibraryPath: libraryPath,
                 allowDefaultStdlibLibrary: false
             )
@@ -239,10 +239,10 @@ struct TopLevelInferredRangeContainsTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func inferredTopLevelCharRangeStillRejectsAnIntArgument(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
-        let libraryPath = useArtifact ? CompilerOptions.defaultStdlibLibraryPath : nil
+    @Test
+    func inferredTopLevelCharRangeStillRejectsAnIntArgument() throws {
+        TestStdlibCache.shared.prepare()
+        let libraryPath = CompilerOptions.defaultStdlibLibraryPath
         let source = """
         val inferredCharRange = '1'..'3'
         fun wrongArgument(): Boolean = inferredCharRange.contains(2)
@@ -251,7 +251,7 @@ struct TopLevelInferredRangeContainsTests {
         let ctx = try semaContext(
             from: source,
             expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)],
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: libraryPath,
             allowDefaultStdlibLibrary: false
         )

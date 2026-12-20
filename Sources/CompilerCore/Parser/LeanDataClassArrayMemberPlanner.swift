@@ -19,15 +19,18 @@ public enum LeanDataClassArrayMemberPlanner {
         let input = DataClassArrayMemberPlanInput(
             candidateReceiverClassSymbols: candidateReceiverClassSymbols.map(symbolWord),
             arrayClassSymbol: symbolWord(arrayClassSymbol),
-            isArrayLike: isArrayLike ? 1 : 0,
-            isAnnotationClass: isAnnotationClass ? 1 : 0
+            isArrayLike: isArrayLike,
+            isAnnotationClass: isAnnotationClass
         )
-        guard let result = LeanParser.runScan(input),
-              let route = Route(rawValue: result.route)
-        else {
+        guard let result = LeanParser.runScan(input) else {
             return nil
         }
-        return Decision(route: route, candidateIndex: result.candidateIndex)
+        let route: Route = switch result.route {
+        case .fallback: .fallback
+        case .contentExtension: .contentExtension
+        case .annotationArray: .annotationArray
+        }
+        return Decision(route: route, candidateIndex: result.candidateIndex ?? .max)
     }
 
     public static func authoritativeDecision(

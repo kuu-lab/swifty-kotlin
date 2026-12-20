@@ -14,18 +14,8 @@ enum LeanAndroidXContextServicePlanner {
         case missingCompatMethod = 5
     }
 
-    enum ReceiverSource: UInt64 {
-        case none = 0
-        case providedValue = 1
-        case expression = 2
-        case implicitExtension = 3
-    }
-
-    enum CallError: UInt64 {
-        case none = 0
-        case missingReceiver = 1
-        case missingReifiedType = 2
-    }
+    typealias ReceiverSource = LeanBindings.AndroidXContextService.ReceiverSource
+    typealias CallError = LeanBindings.AndroidXContextService.CallError
 
     struct EntryIdentity: Equatable {
         let entryShape: Bool
@@ -141,24 +131,19 @@ enum LeanAndroidXContextServicePlanner {
         hasReifiedType: Bool
     ) -> CallPlan {
         let result = requireLeanResult(LeanParser.runWordBatch([AndroidXContextServiceCallPlanInput(
-            hasProvidedValue: hasProvidedValue ? 1 : 0,
-            hasReceiverExpression: hasReceiverExpression ? 1 : 0,
-            hasImplicitExtension: hasImplicitExtension ? 1 : 0,
-            hasReifiedType: hasReifiedType ? 1 : 0
+            hasProvidedValue: hasProvidedValue,
+            hasReceiverExpression: hasReceiverExpression,
+            hasImplicitExtension: hasImplicitExtension,
+            hasReifiedType: hasReifiedType
         )])?.first)
-        guard let error = CallError(rawValue: result.error),
-              let receiverSource = ReceiverSource(rawValue: result.receiverSource)
-        else {
-            preconditionFailure("Lean returned an unknown AndroidX Context service call plan")
-        }
         return CallPlan(
-            apply: result.apply != 0,
-            error: error,
-            receiverSource: receiverSource,
+            apply: result.apply,
+            error: result.error,
+            receiverSource: result.receiverSource,
             argumentCount: result.argumentCount,
-            receiverFirst: result.receiverFirst != 0,
-            classTokenSecond: result.classTokenSecond != 0,
-            usesExpressionType: result.usesExpressionType != 0
+            receiverFirst: result.receiverFirst,
+            classTokenSecond: result.classTokenSecond,
+            usesExpressionType: result.usesExpressionType
         )
     }
 }
