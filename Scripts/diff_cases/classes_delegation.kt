@@ -1,3 +1,52 @@
+// KUU-3404: constructor arguments must run before the class companion initializer.
+val logger = StringBuilder()
+
+inline fun <T> logged(message: String, result: () -> T): T {
+    logger.append(message)
+    return result()
+}
+
+class A(val first: String, val second: String) {
+    init { logger.append("A.<init>;") }
+    companion object { init { logger.append("A.<clinit>;") } }
+}
+
+val local = A(logged("args;") { "O" }, "K")
+
+private fun caseCompanionConstructorArgumentInitializationOrder() {
+    println(logger.toString())
+}
+
+// KUU-3812: `KFunctionN.returnType` on a callable reference to a *generic*
+// function needs an ABI-only adapter (erased parameter inputs), but the
+// value still exposes KCallable reflection metadata. Previously the adapter
+// hid KCallable identity, so `.returnType` fell back to an itable dispatch
+// and crashed with KSWIFTK-RUNTIME-0001. The return type renders the literal
+// type variable (`T`, `kotlin.Pair<T, U>`), matching JVM kotlin-reflect.
+fun <T> foo(x: T) = x
+fun <T, U> pair(a: T, b: U): Pair<T, U> = Pair(a, b)
+fun plain(x: Int) = x + 1
+
+private fun caseGenericKFunctionReturnType() {
+    val bar: kotlin.reflect.KFunction1<Int, Int> = ::foo
+    println(bar.returnType.toString())
+    println(bar.parameters[0].type.toString())
+
+    // A different instantiation of the same generic reference still renders
+    // the declared type variable, not the written type argument.
+    val asString: kotlin.reflect.KFunction1<String, String> = ::foo
+    println(asString.returnType.toString())
+
+    // Multi-parameter generic functions render nested type variables.
+    val p: kotlin.reflect.KFunction2<Int, String, Pair<Int, String>> = ::pair
+    println(p.returnType.toString())
+
+    // Non-generic references keep qualified concrete rendering.
+    val q: kotlin.reflect.KFunction1<Int, Int> = ::plain
+    println(q.returnType.toString())
+    println(bar.toString())
+}
+
 private interface TextSource {
     val text: String
     fun render(): String = "[$text]"
@@ -11,6 +60,102 @@ private class PrefixedText(
 ) : TextSource by delegate {
     override val text: String
         get() = "$prefix:${delegate.text}"
+}
+
+interface ExtensionPropertyContract {
+    val Int.a: String
+    fun Int.foo(): String
+}
+
+class ExtensionPropertyImplementation : ExtensionPropertyContract {
+    override val Int.a: String get() = "interface property"
+    override fun Int.foo(): String = "interface function"
+    val ordinary: String = "member property"
+}
+
+val Int.packageProperty: String get() = "package extension property"
+
+class LocalExtensionProperty {
+    val Int.local: String get() = "class member extension property"
+    fun read(): String = 1.local
+}
+
+fun caseInterfaceMemberExtensionProperty(): String = with(ExtensionPropertyImplementation()) {
+    if (1.foo() == "interface function"
+        && 1.a == "interface property"
+        && 1.packageProperty == "package extension property"
+        && ordinary == "member property"
+        && LocalExtensionProperty().read() == "class member extension property"
+    ) {
+        "OK"
+    } else {
+        "FAIL"
+    }
+}
+
+open class PBase(protected val off: Int)
+
+class PDerived : PBase(10) {
+    val Int.score: Int
+        get() = this + off
+    fun use() { println(2.score) }
+}
+
+class Scores(private val off: Int) {
+    private var stored: Int = 0
+    val Int.score: Int
+        get() = this + this@Scores.off
+    val Int.relay: Int
+        get() = score
+    var Int.total: Int
+        get() = this + stored + off
+        set(value) { stored = value - this - off }
+    val String.label: String
+        get() = this + off
+    fun use() {
+        println(2.score)
+        3.total = 20
+        println(3.total)
+        3.total += 4
+        println(3.total)
+        println(stored)
+        println("score=".label)
+        val n: Int? = 2
+        println(n?.score)
+        val block = { 3.score }
+        println(block())
+        println(4.relay)
+    }
+}
+
+open class VirtualBase {
+    protected var stored: Int = 0
+    open val Int.score: Int get() = this + 10
+    open var Int.total: Int
+        get() = this + stored
+        set(value) { stored = value - this }
+    fun use() {
+        println(2.score)
+        2.total = 42
+        println(2.total)
+        2.total += 4
+        println(2.total)
+        println(stored)
+    }
+}
+
+class VirtualDerived : VirtualBase() {
+    override val Int.score: Int get() = this + 20
+    override var Int.total: Int
+        get() = this + stored + 20
+        set(value) { stored = value - this - 20 }
+}
+
+fun caseMemberExtensionPropertyReceivers() {
+    PDerived().use()
+    Scores(7).use()
+    Scores(11).use()
+    VirtualDerived().use()
 }
 
 fun caseClassDelegation(): String {
@@ -380,7 +525,199 @@ fun case_codegen_kuu_2090_generic_interface_property_setter() {
     println(b.v)
 }
 
+open class DefaultArgumentBase { open fun f(x: Int = 1) = "A$x" }
+class DefaultArgumentDerived : DefaultArgumentBase() { override fun f(x: Int) = "B$x" }
+private fun caseClassOverrideInheritsBaseDefaultArgument() {
+    val a: DefaultArgumentBase = DefaultArgumentDerived()
+    println(a.f())
+    println(a.f(2))
+    println(DefaultArgumentDerived().f())
+    println(DefaultArgumentBase().f())
+}
+
+interface DefaultArgumentInterface { fun m(x: Int = 5): String }
+class DefaultArgumentImpl : DefaultArgumentInterface { override fun m(x: Int) = "IC$x" }
+private fun caseInterfaceOverrideInheritsBaseDefaultArgument() {
+    val i: DefaultArgumentInterface = DefaultArgumentImpl()
+    println(i.m())
+    println(DefaultArgumentImpl().m())
+    println(DefaultArgumentImpl().m(9))
+}
+
+class CapturingIteratorOwner(private val limit: Int) : MutableIterable<Int> {
+    override fun iterator(): MutableIterator<Int> {
+        return object : MutableIterator<Int> {
+            var index = 0
+
+            override fun hasNext(): Boolean = index < limit
+            override fun next(): Int = index++
+            override fun remove() {}
+        }
+    }
+}
+
+private fun caseObjectLiteralCapturesPrimaryConstructorProperty() {
+    val iterator: MutableIterator<Int> = CapturingIteratorOwner(3).iterator()
+    println(iterator.hasNext())
+    println(iterator.next())
+    println(iterator.hasNext())
+    println(iterator.next())
+    println(iterator.hasNext())
+    println(iterator.next())
+    println(iterator.hasNext())
+}
+
+class C { fun f(): Int = 1 }
+
+fun viaCollection(xs: Collection<Any?>): List<String> = xs.filterIsInstance<String>()
+fun viaSet(xs: Set<Any?>): List<Int> = xs.filterIsInstance<Int>()
+fun viaIterable(xs: Iterable<Any?>): List<String> = xs.filterIsInstance<String>()
+
+private fun caseFilterIsInstanceOnCollectionAndSetReceiversLinks() {
+    println(viaCollection(setOf("a", 1, null, "b")))
+    println(viaSet(setOf("a", 1, 2)))
+    println(viaIterable(listOf("x", 3)))
+    println(C::class.members.filterIsInstance<kotlin.reflect.KFunction<*>>().any { it.name == "f" })
+}
+
+open class ParityHashMapSubclassObjectLiteralIndexedAssignmentA : HashMap<String, String>()
+fun box(): String {
+    (object : ParityHashMapSubclassObjectLiteralIndexedAssignmentA() {})["OK"] = "OK"
+    val a = object : ParityHashMapSubclassObjectLiteralIndexedAssignmentA() {}
+    a["OK"] = "OK"
+    return a["OK"]!!
+}
+private fun caseHashMapSubclassObjectLiteralIndexedAssignment() { println(box()) }
+
+private fun caseLinkedHashMapPropertiesPreserveInsertionOrder() {
+    val map: LinkedHashMap<Int, String> = linkedMapOf(3 to "c", 1 to "a", 2 to "b")
+    println(map.size)
+    println(map.keys.joinToString(","))
+    println(map.values.joinToString(","))
+    println(map.entries.size)
+}
+
+private fun caseMapDestructuringUnboxesPrimitiveValues() {
+    val edgeWeights = mapOf("B" to 7.0)
+    for ((vertex, edgeWeight) in edgeWeights) {
+        println("$vertex: ${5.0 + edgeWeight}")
+    }
+}
+
+object Foo {
+    var log = ""
+    var x: Int
+        get() = 0
+        set(value) { log += "s" }
+    fun writeImplicitly(): Int {
+        x = 5
+        return x
+    }
+}
+
+object Delegated {
+    val z: Int by lazy { 7 }
+}
+
+private fun caseNamedObjectImplicitSetterAndLazyDelegateAccess() {
+    println(Foo.writeImplicitly())
+    println(Foo.log)
+    println(Delegated.z)
+    println(Delegated.z)
+}
+
+private fun caseHashMapPropertiesDoNotUseNominalVtable() {
+    val map: HashMap<Int, String> = hashMapOf(1 to "a")
+    println(map.size)
+    println(map.keys.joinToString(","))
+    println(map.values.joinToString(","))
+    println(map.entries.size)
+}
+
+private fun caseMapViewIterationUsesRuntimeLinks() {
+    val m = mapOf("k" to "v")
+    for (e in m.entries) { println("e:${e.key}->${e.value}") }
+    for (k in m.keys) { println("k:$k") }
+    for (v in m.values) { println("v:$v") }
+    val mm = mutableMapOf("a" to 1)
+    for (e in mm.entries) { println("me:${e.key}->${e.value}") }
+}
+
+// KUU-3681: A generic interface override must box value-class return values.
+
+@JvmInline
+value class X(val x: Any)
+
+interface IFoo<T> {
+    fun foo(): T
+}
+
+class T2 : IFoo<X> {
+    override fun foo(): X = X("O")
+}
+
+private fun caseGenericOverrideValueClassReturn() {
+    println("[kuu_3681_generic_override_value_class_return]")
+    val t: IFoo<X> = T2()
+    val r: Any = t.foo()
+    println(r is X)
+    println((r as X).x)
+}
+
+// KUU-3771: an erased-ABI property read (`val i: T`) on a generic value class
+// must claim the unboxed payload, not re-tag the payload as the value class —
+// the KUU-3670 claim checkcast (kk_op_cast against the erased bound) then
+// observes the payload and `IC<T:Int>(42).i` returns 42 instead of throwing
+// a spurious ClassCastException (KUU-3409 recurrence).
+
+@JvmInline
+value class IC<T: Int>(val i: T)
+
+fun <T: IC<Int>> take(t: T) = t.i
+
+private fun caseGenericValueClassErasedRead() {
+    println("[kuu_3771_generic_value_class_erased_read]")
+    val ic = IC(42)
+    println(ic.i)
+    println(IC(7).i)
+    val j: Int = ic.i + 1
+    println(j)
+
+    // The same claim checkcast applies through the erased-ABI edges that can
+    // leave the tagged primitive box in a nominally non-null value-class slot.
+    val icn: IC<Int>? = IC(9)
+    println(icn?.i)
+    println(icn!!.i)
+    val icNull: IC<Int>? = null
+    println(icNull?.i)
+    val a: Any = IC(42)
+    println((a as IC<Int>).i)
+    println(take(IC(11)))
+}
+
 fun main() {
+    println("[map_view_iteration_uses_runtime_links]")
+    caseMapViewIterationUsesRuntimeLinks()
+    println("[hash_map_properties_do_not_use_nominal_vtable]")
+    caseHashMapPropertiesDoNotUseNominalVtable()
+    println("[filter_is_instance_on_collection_and_set_receivers_links]")
+    caseFilterIsInstanceOnCollectionAndSetReceiversLinks()
+    println("[hash_map_subclass_object_literal_indexed_assignment]")
+    caseHashMapSubclassObjectLiteralIndexedAssignment()
+    println("[linked_hash_map_properties_preserve_insertion_order]")
+    caseLinkedHashMapPropertiesPreserveInsertionOrder()
+    println("[map_destructuring_unboxes_primitive_values]")
+    caseMapDestructuringUnboxesPrimitiveValues()
+    println("[named_object_implicit_setter_and_lazy_delegate_access]")
+    caseNamedObjectImplicitSetterAndLazyDelegateAccess()
+    println("[object_literal_captures_primary_constructor_property]")
+    caseObjectLiteralCapturesPrimaryConstructorProperty()
+    println("[interface_override_inherits_base_default_argument]")
+    caseInterfaceOverrideInheritsBaseDefaultArgument()
+    println("[class_override_inherits_base_default_argument]")
+    caseClassOverrideInheritsBaseDefaultArgument()
+    caseGenericOverrideValueClassReturn()
+    caseGenericValueClassErasedRead()
     println("[kuu_2914_virtual_call_during_super_init]")
     case_codegen_kuu_2914_virtual_call_during_super_init()
     println("[object_literal_member_nested_interface_delegation] ${case_codegen_object_literal_member_nested_interface_delegation()}")
@@ -393,6 +730,9 @@ fun main() {
     case_codegen_interface_stored_property_dispatch()
     println("[kuu_2090_generic_interface_property_setter]")
     case_codegen_kuu_2090_generic_interface_property_setter()
+    println("[interface_member_extension_property] ${caseInterfaceMemberExtensionProperty()}")
+    println("[member_extension_property_receivers]")
+    caseMemberExtensionPropertyReceivers()
     println("[class_delegation] ${caseClassDelegation()}")
     println("[local_class_capture] ${caseLocalClassCapture()}")
     println("[local_subclass_inherited_capture] ${caseLocalSubclassInheritedCapture()}")
@@ -401,5 +741,9 @@ fun main() {
     println("[kuu_2960_inline_inner_outer]")
     caseKuu2960InlineInnerOuter()
     println("[kuu_2960_generic_inner_outer]")
+    println("[kuu_3812_generic_kfunction_return_type]")
+    caseGenericKFunctionReturnType()
+    println("[kuu_3404_companion_constructor_argument_init_order]")
+    caseCompanionConstructorArgumentInitializationOrder()
     caseKuu2960GenericInnerOuter()
 }

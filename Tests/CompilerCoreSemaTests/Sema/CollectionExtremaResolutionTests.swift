@@ -27,6 +27,27 @@ struct CollectionExtremaResolutionTests {
     }
 
     @Test
+    func floatingSelectorsResolveWithoutAContextualResultType() throws {
+        _ = try semaContext(
+            from: """
+            fun probe(singles: Iterable<Float>, doubles: Iterable<Double>) {
+                val a = singles.maxOf { it }
+                val b = singles.minOf { it }
+                val c = doubles.maxOfOrNull { it }
+                val d = doubles.minOfOrNull { it }
+                val e = doubles.minOf<Double, Double> { it }
+                val singleMax: Float = a
+                val singleMin: Float = b
+                val doubleMax: Double? = c
+                val doubleMin: Double? = d
+                val explicitGeneric: Double = e
+            }
+            """,
+            includeStdlib: true
+        )
+    }
+
+    @Test
     func comparableReceiversResolveToBundledDeclarations() throws {
         _ = try semaContext(
             from: """

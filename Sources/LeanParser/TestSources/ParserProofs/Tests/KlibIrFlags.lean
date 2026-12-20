@@ -21,7 +21,10 @@ theorem visibility_field_roundtrip (x : UInt64) :
   apply UInt64.eq_of_toBitVec_eq
   ext i hi
   have hi' := congrArg (fun v : UInt64 => v.toBitVec[i]) h
-  simp [mask7_getElem] at hi' ⊢
+  simp only [UInt64.toBitVec_and, UInt64.toBitVec_ofNat, BitVec.getElem_and,
+    mask7_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
+    UInt64.toBitVec_shiftLeft, BitVec.ofNat_eq_ofNat, BitVec.ushiftRight_eq',
+    BitVec.getElem_ushiftRight] at hi' ⊢
   grind
 
 /-- A two-bit field starting at bit 4 exactly recovers modality encodings. -/
@@ -31,7 +34,10 @@ theorem modality_field_roundtrip (x : UInt64) :
   apply UInt64.eq_of_toBitVec_eq
   ext i hi
   have hi' := congrArg (fun v : UInt64 => v.toBitVec[i]) h
-  simp [mask3_getElem] at hi' ⊢
+  simp only [UInt64.toBitVec_and, UInt64.toBitVec_ofNat, BitVec.getElem_and,
+    mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
+    UInt64.toBitVec_shiftLeft, BitVec.ofNat_eq_ofNat, BitVec.ushiftRight_eq',
+    BitVec.getElem_ushiftRight] at hi' ⊢
   grind
 
 /-- A three-bit field starting at bit 6 exactly recovers class-kind encodings. -/
@@ -41,7 +47,10 @@ theorem class_kind_field_roundtrip (x : UInt64) :
   apply UInt64.eq_of_toBitVec_eq
   ext i hi
   have hi' := congrArg (fun v : UInt64 => v.toBitVec[i]) h
-  simp [mask7_getElem] at hi' ⊢
+  simp only [UInt64.toBitVec_and, UInt64.toBitVec_ofNat, BitVec.getElem_and,
+    mask7_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
+    UInt64.toBitVec_shiftLeft, BitVec.ofNat_eq_ofNat, BitVec.ushiftRight_eq',
+    BitVec.getElem_ushiftRight] at hi' ⊢
   grind
 
 /-- A two-bit field starting at bit 6 exactly recovers member-kind encodings. -/
@@ -51,7 +60,10 @@ theorem member_kind_field_roundtrip (x : UInt64) :
   apply UInt64.eq_of_toBitVec_eq
   ext i hi
   have hi' := congrArg (fun v : UInt64 => v.toBitVec[i]) h
-  simp [mask3_getElem] at hi' ⊢
+  simp only [UInt64.toBitVec_and, UInt64.toBitVec_ofNat, BitVec.getElem_and,
+    mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
+    UInt64.toBitVec_shiftLeft, BitVec.ofNat_eq_ofNat, BitVec.ushiftRight_eq',
+    BitVec.getElem_ushiftRight] at hi' ⊢
   grind
 
 /-- A two-bit field starting at bit 1 exactly recovers variance encodings. -/
@@ -61,7 +73,10 @@ theorem variance_field_roundtrip (x : UInt64) :
   apply UInt64.eq_of_toBitVec_eq
   ext i hi
   have hi' := congrArg (fun v : UInt64 => v.toBitVec[i]) h
-  simp [mask3_getElem] at hi' ⊢
+  simp only [UInt64.toBitVec_and, UInt64.toBitVec_ofNat, BitVec.getElem_and,
+    mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
+    UInt64.toBitVec_shiftLeft, BitVec.ofNat_eq_ofNat, BitVec.ushiftRight_eq',
+    BitVec.getElem_ushiftRight] at hi' ⊢
   grind
 
 /-- Neighbouring bits do not leak across the boundaries of the declaration

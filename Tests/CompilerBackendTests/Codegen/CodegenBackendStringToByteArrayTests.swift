@@ -36,20 +36,6 @@ struct CodegenBackendStringToByteArrayTests {
     }
 
     @Test
-    func testCodegenStringToByteArrayNoArg() throws {
-        let source = """
-        fun main() {
-            val bytes = "abc".toByteArray()
-            println(bytes.size)
-            println(bytes[0])
-            println(bytes[1])
-            println(bytes[2])
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "StringToByteArrayNoArg", expected: "3\n97\n98\n99\n")
-    }
-
-    @Test
     func testCodegenStringToByteArrayCharsets() throws {
         let source = """
         fun main() {

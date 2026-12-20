@@ -1021,21 +1021,21 @@ final class CallSupportLowerer {
                         : nil
                     let packedArrayType = primitiveArrayType ?? localReferenceVarargArrayType
                     if (externalLinkName == nil || externalLinkName?.hasPrefix("kk_fn_") == true),
-                       case .functionType = sema.types.kind(of: sema.types.makeNonNullable(signature.parameterTypes[paramIndex]))
+                       case let .functionType(functionType) = sema.types.kind(of: sema.types.makeNonNullable(signature.parameterTypes[paramIndex]))
                     {
                         for argIndex in argIndices {
                             guard sourceArgExprs.indices.contains(argIndex),
-                                  !(argIndex < spreadFlags.count && spreadFlags[argIndex]),
-                                  let materialized = driver.callLowerer.materializeCollectionFactoryFunctionValueElementIfNeeded(
-                                      boxedArguments[argIndex],
-                                      sourceArgExprID: sourceArgExprs[argIndex],
-                                      sema: sema,
-                                      arena: arena,
-                                      interner: interner,
-                                      instructions: &instructions
-                                  )
+                                  !(argIndex < spreadFlags.count && spreadFlags[argIndex])
                             else { continue }
-                            boxedArguments[argIndex] = materialized
+                            boxedArguments[argIndex] = driver.callLowerer.materializeFunctionValueArgument(
+                                loweredArgID: boxedArguments[argIndex],
+                                argExprID: sourceArgExprs[argIndex],
+                                functionType: functionType,
+                                sema: sema,
+                                arena: arena,
+                                interner: interner,
+                                instructions: &instructions
+                            )
                         }
                     }
                     boxNonSpreadVarargArguments(

@@ -1141,7 +1141,7 @@ private def rethrows (body : Array Instruction) (value : UInt64) : Nat → Nat �
 
 /-- Follow the normal edge through copies, unboxing, and transparent joins. -/
 private def reachesReturn (body : Array Instruction) (call : CallSite) :
-    Nat → Nat → List UInt64 → List UInt64 → Bool
+    Nat → Nat → Std.HashSet UInt64 → Std.HashSet UInt64 → Bool
   | 0, _, _, _ => false
   | fuel + 1, index, aliases, units =>
     match body[index]? with
@@ -1149,14 +1149,14 @@ private def reachesReturn (body : Array Instruction) (call : CallSite) :
     | some (.jump target) => reachesReturn body call fuel target aliases units
     | some (.copy source destination) =>
       if aliases.contains source then
-        reachesReturn body call fuel (index + 1) (destination :: aliases) units
+        reachesReturn body call fuel (index + 1) (aliases.insert destination) units
       else if units.contains source then
-        reachesReturn body call fuel (index + 1) aliases (destination :: units)
+        reachesReturn body call fuel (index + 1) aliases (units.insert destination)
       else false
     | some (.unit destination) =>
-      reachesReturn body call fuel (index + 1) aliases (destination :: units)
+      reachesReturn body call fuel (index + 1) aliases (units.insert destination)
     | some (.unbox source destination) =>
-      aliases.contains source && reachesReturn body call fuel (index + 1) (destination :: aliases) units
+      aliases.contains source && reachesReturn body call fuel (index + 1) (aliases.insert destination) units
     | some (.checkThrown value target) =>
       call.thrownResult == some value && rethrows body value body.size target &&
         reachesReturn body call fuel (index + 1) aliases units
@@ -1167,7 +1167,7 @@ private def reachesReturn (body : Array Instruction) (call : CallSite) :
     | _ => false
 
 def isTailContinuation (body : Array Instruction) (call : CallSite) : Bool :=
-  reachesReturn body call body.size (call.index + 1) call.result.toList []
+  reachesReturn body call body.size (call.index + 1) (Std.HashSet.ofList call.result.toList) ∅
 
 def canReenter (function stub : UInt64) (call : CallSite) : Bool :=
   if call.callee == some stub then

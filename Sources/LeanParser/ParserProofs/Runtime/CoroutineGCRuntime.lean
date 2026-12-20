@@ -107,8 +107,8 @@ structure Result where
 private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
   values.getD index 0
 
-private partial def decodeRows (values : Array UInt64) (blockCount cursor : Nat) (graph : Array (List Nat)) : Option (Array (List Nat) × Nat) :=
-  if graph.size >= blockCount then some (graph, cursor) else
+private def decodeRows (values : Array UInt64) (blockCount cursor : Nat) (graph : Array (List Nat)) : Option (Array (List Nat) × Nat) :=
+  if _h : graph.size >= blockCount then some (graph, cursor) else
   if cursor >= values.size then none else
   let count := (inputAt values cursor).toNat
   let cursor := cursor + 1
@@ -123,6 +123,8 @@ private partial def decodeRows (values : Array UInt64) (blockCount cursor : Nat)
   do
     let (row, cursor') ← go count cursor []
     decodeRows values blockCount cursor' (graph.push row.reverse)
+termination_by blockCount - graph.size
+decreasing_by simp; omega
 
 def decodeGraph (values : Array UInt64) : Option CoroutineReachability.Graph := do
   guard (values.size > 0)

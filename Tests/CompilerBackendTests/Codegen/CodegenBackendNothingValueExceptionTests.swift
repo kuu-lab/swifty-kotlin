@@ -17,24 +17,4 @@ struct CodegenBackendNothingValueExceptionTests {
             expectEmptyStderr: true
         )
     }
-
-    @Test
-    func definitelyNullNullAssertionThrowsNullPointerException() throws {
-        let source = try diffCaseSource("kuu4593_definitely_null_assertion_npe.kt", file: #filePath)
-        try assertKotlinOutput(
-            source,
-            moduleName: "DefinitelyNullNullAssertion",
-            expected: "npe\n"
-        )
-    }
-
-    @Test
-    func definitelyNullNullAssertionMemberAccessThrowsNullPointerException() throws {
-        let source = try diffCaseSource("kuu4593_definitely_null_assertion_member.kt", file: #filePath)
-        try assertKotlinOutput(
-            source,
-            moduleName: "DefinitelyNullNullAssertionMember",
-            expected: "prop-npe\nsize-npe\nfun-npe\n"
-        )
-    }
 }

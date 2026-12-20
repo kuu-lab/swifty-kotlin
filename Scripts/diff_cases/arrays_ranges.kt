@@ -1,9 +1,527 @@
+// KUU-3600: a prefix increment with an omitted extension-operator argument
+// must call the default-argument stub even when no postfix increment precedes it.
+class A
+operator fun A.inc(s: String = "OK"): A = this
+
+var defaultCalls = 0
+fun defaultStep(): Int {
+    defaultCalls += 1
+    return 2
+}
+
+class Counter(val value: Int)
+operator fun Counter.inc(step: Int = defaultStep()): Counter = Counter(value + step)
+operator fun Counter.dec(step: Int = defaultStep()): Counter = Counter(value - step)
+
+private fun caseExtensionPrefixIncDefaultArgument() {
+    var a = A()
+    ++a
+    println("OK")
+
+    var counter = Counter(10)
+    ++counter
+    println("prefix statement: ${counter.value}, defaults=$defaultCalls")
+    val prefix = ++counter
+    println("prefix value: ${prefix.value}, current=${counter.value}, defaults=$defaultCalls")
+    val postfix = counter++
+    println("postfix value: ${postfix.value}, current=${counter.value}, defaults=$defaultCalls")
+    val decrement = --counter
+    println("prefix decrement: ${decrement.value}, current=${counter.value}, defaults=$defaultCalls")
+    val postDecrement = counter--
+    println("postfix decrement: ${postDecrement.value}, current=${counter.value}, defaults=$defaultCalls")
+}
+
+// Regression: prefix increment/decrement results must retain their unsigned
+// value and runtime type when returned through Any?.
+private var byteProperty: UByte = 0u
+private var shortProperty: UShort = 0u
+private var intProperty: UInt = 0u
+private var longProperty: ULong = 0uL
+
+fun prefixDecrementUByteLocal(): Any? {
+    var value: UByte = 0u
+    return --value
+}
+
+fun prefixIncrementUByteLocal(): Any? {
+    var value: UByte = 255u
+    return ++value
+}
+
+fun prefixDecrementUShortLocal(): Any? {
+    var value: UShort = 0u
+    return --value
+}
+
+fun prefixIncrementUShortLocal(): Any? {
+    var value: UShort = 65535u
+    return ++value
+}
+
+fun prefixDecrementUIntLocal(): Any? {
+    var value: UInt = 0u
+    return --value
+}
+
+fun prefixIncrementUIntLocal(): Any? {
+    var value: UInt = 4294967295u
+    return ++value
+}
+
+fun prefixDecrementULongLocal(): Any? {
+    var value: ULong = 0uL
+    return --value
+}
+
+fun prefixIncrementULongLocal(): Any? {
+    var value: ULong = 18446744073709551615uL
+    return ++value
+}
+
+fun prefixDecrementUByteProperty(): Any? {
+    byteProperty = 0u
+    return --byteProperty
+}
+
+fun prefixIncrementUByteProperty(): Any? {
+    byteProperty = 0u
+    return ++byteProperty
+}
+
+fun prefixDecrementUShortProperty(): Any? {
+    shortProperty = 0u
+    return --shortProperty
+}
+
+fun prefixIncrementUShortProperty(): Any? {
+    shortProperty = 0u
+    return ++shortProperty
+}
+
+fun prefixDecrementUIntProperty(): Any? {
+    intProperty = 0u
+    return --intProperty
+}
+
+fun prefixIncrementUIntProperty(): Any? {
+    intProperty = 0u
+    return ++intProperty
+}
+
+fun prefixDecrementULongProperty(): Any? {
+    longProperty = 0uL
+    return --longProperty
+}
+
+fun prefixIncrementULongProperty(): Any? {
+    longProperty = 0uL
+    return ++longProperty
+}
+
+private fun matches(value: Any?, expectedValue: String, expectedType: String): Boolean {
+    if (value == null) return false
+    return value.toString() == expectedValue && value::class.simpleName == expectedType
+}
+
+fun unsignedPrefixBox(): String {
+    if (!matches(prefixDecrementUByteLocal(), "255", "UByte")) return "FAIL UByte --"
+    if (!matches(prefixIncrementUByteLocal(), "0", "UByte")) return "FAIL UByte ++"
+    if (!matches(prefixDecrementUShortLocal(), "65535", "UShort")) return "FAIL UShort --"
+    if (!matches(prefixIncrementUShortLocal(), "0", "UShort")) return "FAIL UShort ++"
+    if (!matches(prefixDecrementUIntLocal(), "4294967295", "UInt")) return "FAIL UInt --"
+    if (!matches(prefixIncrementUIntLocal(), "0", "UInt")) return "FAIL UInt ++"
+    if (!matches(prefixDecrementULongLocal(), "18446744073709551615", "ULong")) return "FAIL ULong --"
+    if (!matches(prefixIncrementULongLocal(), "0", "ULong")) return "FAIL ULong ++"
+    if (!matches(prefixDecrementUByteProperty(), "255", "UByte")) return "FAIL UByte property --"
+    if (!matches(prefixIncrementUByteProperty(), "1", "UByte")) return "FAIL UByte property ++"
+    if (!matches(prefixDecrementUShortProperty(), "65535", "UShort")) return "FAIL UShort property --"
+    if (!matches(prefixIncrementUShortProperty(), "1", "UShort")) return "FAIL UShort property ++"
+    if (!matches(prefixDecrementUIntProperty(), "4294967295", "UInt")) return "FAIL UInt property --"
+    if (!matches(prefixIncrementUIntProperty(), "1", "UInt")) return "FAIL UInt property ++"
+    if (!matches(prefixDecrementULongProperty(), "18446744073709551615", "ULong")) return "FAIL ULong property --"
+    if (!matches(prefixIncrementULongProperty(), "1", "ULong")) return "FAIL ULong property ++"
+    return "OK"
+}
+
+private fun caseUnsignedPrefixIncrementDecrementBoxing() {
+    println(unsignedPrefixBox())
+}
+
+// Regression (KUU-3790): `var a: ULong = 0u` keeps the `.uintLiteral` expr kind
+// while the bound type is ULong. Boxing reads of that slot to `Any`/`Any?` must
+// use the ULong narrowULongBox, not `kk_box_uint` — prefix/postfix inc/dec results and
+// plain reads alike — or values above UInt32 truncate to 32 bits.
+fun narrowPrefixDecrementULongLocal(): Any? {
+    var value: ULong = 0u
+    return --value
+}
+
+fun narrowPrefixIncrementULongLocal(): Any? {
+    var value: ULong = 0u
+    ++value
+    --value
+    return --value
+}
+
+fun narrowPostfixDecrementULongLocal(): Any? {
+    var value: ULong = 0u
+    value--
+    return value--
+}
+
+fun narrowPostfixIncrementULongLocal(): Any? {
+    var value: ULong = 0u
+    value++
+    return value++
+}
+
+fun readAfterULongWrite(): Any? {
+    var value: ULong = 0u
+    value = 18446744073709551615uL
+    return value
+}
+
+fun boxedIsCheckULong(): Boolean {
+    var value: ULong = 0u
+    val boxed: Any? = --value
+    return boxed is ULong && boxed !is UInt
+}
+
+private fun matchesNarrowULong(value: Any?, expectedValue: String, expectedType: String): Boolean {
+    if (value == null) return false
+    return value.toString() == expectedValue && value::class.simpleName == expectedType
+}
+
+fun narrowULongBox(): String {
+    if (!matchesNarrowULong(narrowPrefixDecrementULongLocal(), "18446744073709551615", "ULong")) return "FAIL ULong local --"
+    if (!matchesNarrowULong(narrowPrefixIncrementULongLocal(), "18446744073709551615", "ULong")) return "FAIL ULong local ++"
+    if (!matchesNarrowULong(narrowPostfixDecrementULongLocal(), "18446744073709551615", "ULong")) return "FAIL ULong postfix --"
+    if (!matchesNarrowULong(narrowPostfixIncrementULongLocal(), "1", "ULong")) return "FAIL ULong postfix ++"
+    if (!matchesNarrowULong(readAfterULongWrite(), "18446744073709551615", "ULong")) return "FAIL ULong read"
+    if (!boxedIsCheckULong()) return "FAIL ULong is-check"
+    var a: ULong = 0u
+    val r: Any? = --a
+    if (!matchesNarrowULong(r, "18446744073709551615", "ULong")) return "FAIL ULong val Any? --"
+    val rr: Any = r as Any
+    if (!matchesNarrowULong(rr, "18446744073709551615", "ULong")) return "FAIL ULong Any --"
+    val v: ULong = 0u
+    val vv: Any? = v
+    if (!matchesNarrowULong(vv, "0", "ULong")) return "FAIL ULong val direct narrowULongBox"
+    return "OK"
+}
+
+private fun caseULongNarrowLiteralIncDecBoxing() {
+    println(narrowULongBox())
+}
+
 fun caseArrayMutationAndRange(): String {
     val values = IntArray(5) { it + 1 }
     for (index in 1..3) {
         values[index] *= index
     }
     return values[3].toString()
+}
+
+private fun caseArrayJoinToStringDefault() {
+    val arr = arrayOf(1, 2, 3)
+    println(arr.joinToString())
+    println(arr.joinToString { (it * 10).toString() })
+}
+
+private fun caseArrayJoinToStringSeparator() {
+    val arr = arrayOf(1, 2, 3)
+    println(arr.joinToString(" | "))
+    println(arr.joinToString(",") { (it * 10).toString() })
+}
+
+private fun caseArrayJoinToStringPrefixPostfix() {
+    val arr = arrayOf(1, 2, 3)
+    println(arr.joinToString(separator = ":", prefix = "[", postfix = "]"))
+}
+
+private fun caseArrayJoinToStringEmpty() {
+    val empty = emptyArray<Int>()
+    println(empty.joinToString())
+    println(empty.joinToString(prefix = "<", postfix = ">"))
+}
+
+private fun caseListArrayJoinToStringEdgeCases() {
+    val list: List<Int?> = listOf(1, null, 3)
+    val array: Array<Int?> = arrayOf(1, null, 3)
+
+    println(list.joinToString("|", "<", ">", 2, "..."))
+    println(list.joinToString("|", "<", ">", 2, "...") { it.toString() })
+    val listBuffer = StringBuilder("list:")
+    list.joinTo(listBuffer, "|", "<", ">", 2, "...")
+    println(listBuffer.toString())
+
+    println(array.joinToString("|", "<", ">", 2, "..."))
+    println(array.joinToString("|", "<", ">", 2, "...") { it.toString() })
+    val arrayBuffer = StringBuilder("array:")
+    array.joinTo(arrayBuffer, "|", "<", ">", 2, "...")
+    println(arrayBuffer.toString())
+
+    println(emptyList<Int>().joinToString("|", "<", ">", 2, "..."))
+    println(emptyArray<Int>().joinToString("|", "<", ">", 2, "..."))
+}
+
+private fun caseArrayAnyAllNoneCapturingAndEmpty() {
+    val arr = arrayOf(1, 2, 3, 4, 5)
+    val threshold = 3
+    println(arr.any { it == threshold })
+    println(arr.all { it < threshold })
+
+    val empty = arrayOf<Int>()
+    println(empty.any { it > 0 })
+    println(empty.all { it > 0 })
+    println(empty.none { it > 0 })
+}
+
+private fun casePrimitiveArrayFlatMapRangeTransform() {
+    println(intArrayOf(1, 2, 3).flatMap { 1..it })
+    println(arrayOf(1, 2, 3).flatMap { 1..it })
+}
+
+private fun caseCollectionPlusMinusRangeReceiver() {
+    println((1..5).minus(3))
+    println((1..5).plus(6))
+    println((1..5).minus(listOf(1, 2)))
+}
+
+private fun caseArrayContainsSource() {
+    val arr = arrayOf(1, 2, 3)
+    println(arr.contains(2))
+    println(arr.contains(4))
+    println(arr.indexOf(2))
+    println(arr.lastIndexOf(2))
+}
+
+class GenericArrayCastValue(val x: Int)
+
+private fun caseGenericArrayCastFromAny() {
+    val arr: Any = arrayOf("zzz")
+    try {
+        val x = (arr as Array<GenericArrayCastValue>)[0].x
+        println("FAIL: $x")
+    } catch (e: ClassCastException) {
+        println("caught ClassCastException")
+    }
+}
+
+data class GenericArrayCastData(val x: String)
+
+private fun caseGenericArrayCastComponentCheck() {
+    val strings = arrayOf("zzz")
+    try {
+        println((strings as Array<GenericArrayCastData>)[0].x)
+    } catch (e: ClassCastException) {
+        println("caught array cast")
+    }
+
+    val safe = strings as? Array<GenericArrayCastData>
+    if (safe == null) println("safe cast rejected")
+
+    val values = arrayOf(GenericArrayCastData("ok")) as Array<GenericArrayCastData>
+    println(values[0].x)
+
+    val emptyStrings = arrayOf<String>()
+    try {
+        val emptyValues = emptyStrings as Array<GenericArrayCastData>
+        println(emptyValues.size)
+    } catch (e: ClassCastException) {
+        println("caught empty array cast")
+    }
+}
+
+fun arrayBranch(values: Array<out Int>): Int = if (values.isEmpty()) 1 else 2
+fun intArrayBranch(values: IntArray): Int = if (values.isEmpty()) 1 else 2
+fun listBranch(values: List<Int>): Int = if (values.isEmpty()) 1 else 2
+fun collectionBranch(values: Collection<Int>): Int = if (values.isEmpty()) 1 else 2
+
+private fun caseArrayAndCollectionIsEmptyConditions() {
+    println(arrayBranch(arrayOf(1)))
+    println(arrayBranch(emptyArray<Int>()))
+    println(intArrayBranch(intArrayOf(1)))
+    println(intArrayBranch(intArrayOf()))
+    println(listBranch(listOf(1)))
+    println(listBranch(listOf()))
+    println(collectionBranch(listOf(1)))
+    println(collectionBranch(listOf()))
+}
+
+private fun caseByteArrayNegativeSize() {
+    try {
+        val a = ByteArray(-1) { 0 }
+        println("no throw, size=${a.size}")
+    } catch (e: NegativeArraySizeException) {
+        println("threw: ${e.message}")
+    }
+}
+
+private fun caseByteArrayNegativeSizeGenericCatch() {
+    try {
+        val a = ByteArray(-1) { 0 }
+        println("no throw, size=${a.size}")
+    } catch (e: Exception) {
+        println("threw: ${e.message}")
+    }
+}
+
+private fun caseSiblingArrayConstructorsNegativeSize() {
+    try {
+        IntArray(-2) { it }
+        println("no throw")
+    } catch (e: NegativeArraySizeException) {
+        println("int: ${e.message}")
+    }
+
+    try {
+        Array(-3) { "x" }
+        println("no throw")
+    } catch (e: NegativeArraySizeException) {
+        println("generic: ${e.message}")
+    }
+}
+
+private fun caseArrayOfNullsNegativeSize() {
+    try {
+        val a = arrayOfNulls<String>(-1)
+        println("no throw, size=${a.size}")
+    } catch (e: NegativeArraySizeException) {
+        println("threw: ${e.message}")
+    }
+    println(arrayOfNulls<String>(0).size)
+}
+
+private fun caseStringToByteArrayNoArg() {
+    val bytes = "abc".toByteArray()
+    println(bytes.size)
+    println(bytes[0])
+    println(bytes[1])
+    println(bytes[2])
+}
+
+private fun caseCollectionFlatMapRangeTransform() {
+    val values = listOf(1, 2, 3)
+    println(values.flatMap { 1..it })
+    println(values.flatMap { it..it })
+}
+
+private fun caseCollectionFlatMapRangeElementType() {
+    val result: List<Int> = listOf(1, 2, 3).flatMap { 1..it }
+    println(result)
+}
+
+private fun caseCollectionFlatMapToRangeTransform() {
+    val destination = mutableListOf<Int>()
+    println(listOf(1, 2, 3).flatMapTo(destination) { 1..it })
+    println(listOf(1, 2, 3).flatMapTo(mutableListOf<Int>()) { it..it })
+}
+
+private fun caseCollectionFlatMapIndexedRangeTransform() {
+    println(listOf(1, 2, 3).flatMapIndexed { i, v -> v..(v + i) })
+    println(listOf(1, 2, 3).flatMapIndexedTo(mutableListOf<Int>()) { i, v -> v..(v + i) })
+}
+
+fun printSlices(values: List<Int>) {
+    println(values.slice(1..3))
+    println(values.slice(listOf(3, 1, 3)))
+}
+
+private fun caseCollectionSlice() {
+    printSlices(listOf(10, 20, 30, 40, 50))
+    println(listOf("a", "b", "c").slice(0..1))
+    println(listOf("a", "b", "c").slice(listOf(2, 0)))
+}
+
+private fun caseExplicitByteAndShortArrayElements() {
+    val bytes = arrayOf<Byte>(1, 2, -128, +127)
+    val shorts = arrayOf<Short>(1, 2, -32768, +32767)
+    println(bytes.joinToString())
+    println(shorts.joinToString())
+    val byte: Any = bytes[0]
+    val short: Any = shorts[0]
+    println(byte is Byte)
+    println(short is Short)
+    println(byte is Int)
+    println(short is Int)
+    val positiveByte: Any = bytes[3]
+    val positiveShort: Any = shorts[3]
+    println(positiveByte is Byte)
+    println(positiveShort is Short)
+}
+
+private fun casePrimitiveAutoboxingInArrayOf() {
+    // Reported bug: arrayOf(...) stored raw elements instead of boxing them,
+    // unlike listOf(...)/mutableListOf(...). Both construction (toString) and
+    // indexed read-back (arr[i]) must see the concrete boxed type.
+    val ints = arrayOf(1, 2, 3)
+    println(ints.joinToString())
+    println(ints[0])
+    println(ints[1])
+    println(ints[2])
+
+    val chars = arrayOf('a', 'b', 'c')
+    println(chars.joinToString())
+    println(chars[1])
+
+    // Boolean elements must render as true/false, not 0/1.
+    val bools = arrayOf(true, false)
+    println(bools.joinToString())
+    println(bools[0])
+    println(bools[1])
+
+    // Double elements must render as their value, not the raw bit pattern.
+    val doubles = arrayOf(1.5, 2.5)
+    println(doubles.joinToString())
+    println(doubles[0])
+    println(doubles[1])
+
+    // Specialized primitive array factories share arrayOf's "kk_array_of"
+    // external link but must keep storing raw values, not boxed ones.
+    val ia = intArrayOf(10, 20, 30)
+    println(ia.joinToString())
+    println(ia[1])
+
+    // Mixed Array<Any> elements.
+    val mixed = arrayOf<Any>(1, "two", 3.0, true)
+    println(mixed.joinToString())
+}
+
+fun describe(x: Any?): String = when (x) {
+    is Int -> "Int:$x"
+    is Char -> "Char:$x"
+    is Boolean -> "Boolean:$x"
+    is Double -> "Double:$x"
+    is String -> "String:$x"
+    else -> "Other"
+}
+
+private fun caseArrayOfElementIsCheck() {
+    val values = arrayOf<Any>(1, 'a', true, 1.5, "s")
+    println(describe(values[0]))
+    println(describe(values[1]))
+    println(describe(values[2]))
+    println(describe(values[3]))
+    println(describe(values[4]))
+}
+
+private fun caseArrayOfIndexedAssignBoxing() {
+    // arr[i] = value must box a primitive value before storing it, matching
+    // how arrayOf(...) boxes elements at construction — otherwise the array
+    // ends up with a mix of boxed and raw elements and later reads/toString
+    // calls misread the raw slot.
+    val doubles = arrayOf(1.5, 2.5, 3.5)
+    doubles[1] = 9.5
+    println(doubles.joinToString())
+
+    val bools = arrayOf(true, false, true)
+    bools[0] = false
+    println(bools.joinToString())
+
+    val ints = arrayOf(1, 2, 3)
+    ints[2] = 42
+    println(ints.joinToString())
 }
 
 fun caseUnsignedProgressionAndGenericRead(): String {
@@ -24,11 +542,197 @@ private fun case_codegen_bytearray_initializer_indices() {
     println(a.joinToString())
 }
 
+fun caseArrayFirstNotNullOf(): String {
+    val found = arrayOf("x", "3").firstNotNullOf { it.toIntOrNull() }
+    val missing = try {
+        arrayOf<String?>("x", null).firstNotNullOf { it?.toIntOrNull() }.toString()
+    } catch (e: NoSuchElementException) {
+        e.message ?: "no message"
+    }
+    return "$found|$missing"
+}
+
+private fun caseCharArrayConstructorsExecuteWithExpectedContents() {
+    val sized = CharArray(3)
+    println(sized.size)
+    println(sized[0].code)
+
+    val initialized = CharArray(3) { Char(it + 65) }
+    println(initialized[0])
+    println(initialized[2])
+    println(CharArray(0) { 'x' }.size)
+}
+
+private fun casePrintlnCharArrayPrintsContents() {
+    val r = CharArray(10) { 'x' }
+    r[3] = '#'
+    println(r)
+    print(r)
+    println()
+    println(charArrayOf('a', 'b', 'c'))
+    println(CharArray(0) { 'x' })
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayCopyConversions() {
+    println(byteArrayOf(1, -1, 0, 127, -128).toUByteArray().toList())
+    println(shortArrayOf(1, -1, 32767, -32768).toUShortArray().toList())
+    println(longArrayOf(1L, -1L).toULongArray().toList())
+    println(ubyteArrayOf(255.toUByte(), 0.toUByte(), 128.toUByte()).toByteArray().toList())
+    println(ushortArrayOf(65535.toUShort(), 0.toUShort()).toShortArray().toList())
+    println(uintArrayOf(4294967295u, 0u, 2147483648u).toIntArray().toList())
+    println(ulongArrayOf(18446744073709551615uL, 0uL).toLongArray().toList())
+    println(arrayOf(1.toUByte(), 255.toUByte()).toUByteArray().toList())
+    println(arrayOf(1.toUShort(), 65535.toUShort()).toUShortArray().toList())
+    println(arrayOf(1uL, 18446744073709551615uL).toULongArray().toList())
+    val uself = ubyteArrayOf(1.toUByte(), 255.toUByte())
+    val uselfCopy = uself.toUByteArray()
+    uself[0] = 9.toUByte()
+    println(uselfCopy.toList())
+    println(ulongArrayOf(1uL).toULongArray().toList())
+
+    val src = byteArrayOf(5, -5)
+    val dst = src.toUByteArray()
+    src[0] = 9
+    dst[1] = 7.toUByte()
+    println(src.toList())
+    println(dst.toList())
+
+    val usrc = ubyteArrayOf(200.toUByte())
+    val udst = usrc.toByteArray()
+    usrc[0] = 1.toUByte()
+    udst[0] = 100
+    println(usrc.toList())
+    println(udst.toList())
+}
+
+inline fun <reified T : Any> checkReified(a: Array<*>): Boolean = a.isArrayOf<T>()
+
+fun viaWith(a: Array<*>): Boolean = with(a) { isArrayOf<Int>() }
+
+private fun caseArrayIsArrayOfMatchesComponentAssignability() {
+    val ints = arrayOf(1, 2)
+    val strs = arrayOf("a", "b")
+    val anys: Array<Any> = arrayOf<Any>(1, "x")
+    println(ints.isArrayOf<Int>())
+    println(ints.isArrayOf<String>())
+    println(ints.isArrayOf<Number>())
+    println(ints.isArrayOf<CharSequence>())
+    println(ints.isArrayOf<Any>())
+    println(strs.isArrayOf<String>())
+    println(strs.isArrayOf<CharSequence>())
+    println(anys.isArrayOf<Any>())
+    println(anys.isArrayOf<Int>())
+    println(viaWith(ints))
+    println(viaWith(strs))
+    val maybeInts: Array<Int>? = ints
+    val noInts: Array<Int>? = null
+    println(maybeInts?.isArrayOf<Int>())
+    println(noInts?.isArrayOf<Int>())
+    println(checkReified<Int>(ints))
+    println(checkReified<String>(ints))
+    val star: Array<*> = strs
+    println(star.isArrayOf<CharSequence>())
+    println(star.isArrayOf<Int>())
+}
+
+private fun caseListSumOfWithUnsignedSelectorExecutesThroughBundledKotlin() {
+    val values = listOf(1, 2, 3)
+    println(values.sumOf { it.toUInt() })
+    println(values.sumOf { it.toULong() })
+    println(emptyList<Int>().sumOf { it.toUInt() })
+    println(listOf("a").sumOf { UInt.MAX_VALUE })
+}
+
+private fun caseListSumOnNonIntElementTypesExecutesThroughBundledKotlin() {
+    println(listOf(1u, 2u, 3u).sum())
+    println(listOf(1uL, 2uL, 3uL).sum())
+    println(listOf(1L, 2L, 3L).sum())
+    println(listOf(1.0, 2.0).sum())
+
+    val emptyUInt: List<UInt> = listOf()
+    println(emptyUInt.sum())
+
+    val uintOverflow: List<UInt> = listOf(UInt.MAX_VALUE, 1u)
+    println(uintOverflow.sum())
+}
+
 fun main() {
+    println("[array_is_array_of_matches_component_assignability]")
+    caseArrayIsArrayOfMatchesComponentAssignability()
+    println("[list_sum_of_with_unsigned_selector_executes_through_bundled_kotlin]")
+    caseListSumOfWithUnsignedSelectorExecutesThroughBundledKotlin()
+    println("[list_sum_on_non_int_element_types_executes_through_bundled_kotlin]")
+    caseListSumOnNonIntElementTypesExecutesThroughBundledKotlin()
+    println("[unsigned_array_copy_conversions]")
+    caseUnsignedArrayCopyConversions()
+    println("[println_char_array_prints_contents]")
+    casePrintlnCharArrayPrintsContents()
+    println("[char_array_constructors_execute_with_expected_contents]")
+    caseCharArrayConstructorsExecuteWithExpectedContents()
     println("[ulong_progression_for_each] ${case_codegen_ulong_progression_for_each()}")
     println("[bytearray_initializer_indices]")
     case_codegen_bytearray_initializer_indices()
 
+    println("[array_join_to_string_default]")
+    caseArrayJoinToStringDefault()
+    println("[array_join_to_string_separator]")
+    caseArrayJoinToStringSeparator()
+    println("[array_join_to_string_prefix_postfix]")
+    caseArrayJoinToStringPrefixPostfix()
+    println("[array_join_to_string_empty]")
+    caseArrayJoinToStringEmpty()
+    println("[list_array_join_to_string_edge_cases]")
+    caseListArrayJoinToStringEdgeCases()
+    println("[array_any_all_none_capturing_and_empty]")
+    caseArrayAnyAllNoneCapturingAndEmpty()
+    println("[primitive_array_flat_map_range_transform]")
+    casePrimitiveArrayFlatMapRangeTransform()
+    println("[collection_plus_minus_range_receiver]")
+    caseCollectionPlusMinusRangeReceiver()
+    println("[array_contains_source]")
+    caseArrayContainsSource()
+    println("[generic_array_cast_from_any]")
+    caseGenericArrayCastFromAny()
+    println("[generic_array_cast_component_check]")
+    caseGenericArrayCastComponentCheck()
+    println("[array_and_collection_is_empty_conditions]")
+    caseArrayAndCollectionIsEmptyConditions()
+    println("[byte_array_negative_size]")
+    caseByteArrayNegativeSize()
+    println("[byte_array_negative_size_generic_catch]")
+    caseByteArrayNegativeSizeGenericCatch()
+    println("[sibling_array_constructors_negative_size]")
+    caseSiblingArrayConstructorsNegativeSize()
+    println("[array_of_nulls_negative_size]")
+    caseArrayOfNullsNegativeSize()
+    println("[string_to_byte_array_no_arg]")
+    caseStringToByteArrayNoArg()
+    println("[collection_flat_map_range_transform]")
+    caseCollectionFlatMapRangeTransform()
+    println("[collection_flat_map_range_element_type]")
+    caseCollectionFlatMapRangeElementType()
+    println("[collection_flat_map_to_range_transform]")
+    caseCollectionFlatMapToRangeTransform()
+    println("[collection_flat_map_indexed_range_transform]")
+    caseCollectionFlatMapIndexedRangeTransform()
+    println("[collection_slice]")
+    caseCollectionSlice()
+    println("[explicit_byte_and_short_array_elements]")
+    caseExplicitByteAndShortArrayElements()
+    println("[primitive_autoboxing_in_array_of]")
+    casePrimitiveAutoboxingInArrayOf()
+    println("[array_of_element_is_check]")
+    caseArrayOfElementIsCheck()
+    println("[array_of_indexed_assign_boxing]")
+    caseArrayOfIndexedAssignBoxing()
     println("[array_mutation_range] ${caseArrayMutationAndRange()}")
+    println("[kuu_3600_extension_prefix_inc_default_arg]")
+    caseExtensionPrefixIncDefaultArgument()
+    println("[kuu_2917_unsigned_prefix_increment_decrement_boxing]")
+    caseUnsignedPrefixIncrementDecrementBoxing()
+    println("[kuu_3790_ulong_narrow_literal_incdec_boxing]")
+    caseULongNarrowLiteralIncDecBoxing()
     println("[unsigned_progression_generic_read] ${caseUnsignedProgressionAndGenericRead()}")
+    println("[array_first_not_null_of] ${caseArrayFirstNotNullOf()}")
 }

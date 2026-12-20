@@ -203,11 +203,13 @@ struct MutableListDispatchContractTests {
 @Suite
 struct MutableSetBulkDispatchContractTests {
     @Test
-    func iterableAndSequenceAddAllBindToSourceExtensions() throws {
+    func nonCollectionAddAllOverloadsBindToSourceExtensions() throws {
         let ctx = try semaContext(from: """
-        fun probe(set: MutableSet<Int>, iterable: Iterable<Int>, sequence: Sequence<Int>) {
+        fun probe(set: MutableSet<Int>, iterable: Iterable<Int>, sequence: Sequence<Int>, array: Array<Int>, hashSet: HashSet<Int>) {
             set.addAll(iterable)
             set.addAll(sequence)
+            set.addAll(elements = array)
+            hashSet.addAll(array)
         }
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
@@ -227,13 +229,16 @@ struct MutableSetBulkDispatchContractTests {
             #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == nil)
             checked += 1
         }
-        #expect(checked == 2)
+        #expect(checked == 4)
     }
 
     @Test
     func addAllExtensionsRejectWrongElementTypesAndProjections() throws {
         let ctx = try semaContext(from: """
         fun wrongIterable(set: MutableSet<Int>, input: Iterable<String>) { set.addAll(input) }
+        fun wrongArray(set: MutableSet<Int>, input: Array<String>) { set.addAll(input) }
+        fun projectedArray(set: MutableSet<out Int>, input: Array<Int>) { set.addAll(input) }
+        fun wrongLabel(set: MutableSet<Int>, input: Array<Int>) { set.addAll(wrong = input) }
         fun wrongSequence(set: MutableSet<Int>, input: Sequence<String>) { set.addAll(input) }
         fun projected(set: MutableSet<out Int>, input: Iterable<Int>) { set.addAll(input) }
         fun star(set: MutableSet<*>, input: Sequence<Int>) { set.addAll(input) }
@@ -256,7 +261,7 @@ struct MutableSetBulkDispatchContractTests {
             #expect(sema.bindings.exprTypes[ExprID(rawValue: Int32(index))] == sema.types.errorType)
             checked += 1
         }
-        #expect(checked == 9)
+        #expect(checked == 12)
     }
 
     @Test

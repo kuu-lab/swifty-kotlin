@@ -355,6 +355,32 @@ extension CallLowerer {
     }
 
     // swiftlint:disable cyclomatic_complexity
+    /// Sema can type a nullable Any extension call without a chosen symbol.
+    /// Preserve its representation-specific runtime bridge without replacing
+    /// an overload or override resolved by Sema.
+    func unresolvedAnyMemberLinkName(
+        memberName: InternedString,
+        receiverType: TypeID,
+        argumentCount: Int,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> String? {
+        let knownNames = KnownCompilerNames(interner: interner)
+        let linkName: String
+        switch (memberName, argumentCount) {
+        case (knownNames.toString, 0): linkName = "kk_any_member_to_string"
+        case (knownNames.hashCode, 0): linkName = "kk_any_member_hashCode"
+        case (knownNames.equals, 1): linkName = "kk_any_member_equals"
+        default: return nil
+        }
+        let allowsNullableExtension = argumentCount == 0
+            && sema.types.nullability(of: receiverType) == .nullable
+        guard allowsNullableExtension
+            || hasTaggedAnyMemberReceiver(receiverType, sema: sema, interner: interner)
+        else { return nil }
+        return linkName
+    }
+
     func unresolvedSyntheticMemberCallee(
         memberName: InternedString,
         receiverExpr: ExprID,

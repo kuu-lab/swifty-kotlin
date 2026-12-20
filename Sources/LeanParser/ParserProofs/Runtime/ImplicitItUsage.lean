@@ -23,9 +23,9 @@ structure Result where
 private def wordAt (words : Array UInt64) (index : Nat) : Nat :=
   (words.getD index 0).toNat
 
-private partial def decodeRows (words : Array UInt64) (nodeCount cursor : Nat)
+private def decodeRows (words : Array UInt64) (nodeCount cursor : Nat)
     (nodes : ParserProofs.ImplicitItUsage.Graph) : Option (ParserProofs.ImplicitItUsage.Graph × Nat) :=
-  if nodes.size >= nodeCount then
+  if _h : nodes.size >= nodeCount then
     some (nodes, cursor)
   else if cursor + 2 >= words.size then
     none
@@ -49,6 +49,8 @@ private partial def decodeRows (words : Array UInt64) (nodeCount cursor : Nat)
       do
         let (children, cursor') ← readChildren childCount childStart []
         decodeRows words nodeCount cursor' (nodes.push ⟨kind, flags, children.reverse⟩)
+termination_by nodeCount - nodes.size
+decreasing_by simp; omega
 
 private def decode (words : Array UInt64) : Option ParserProofs.ImplicitItUsage.Graph := do
   if words.size == 0 then none

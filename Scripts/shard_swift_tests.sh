@@ -122,6 +122,20 @@ run_filter_chunks() {
     return 0
 }
 
+# Select the zero-based index of each interleaved group of test IDs.
+shard_interleave() {
+    awk -v idx="$1" -v cnt="$2" '(NR - 1) % cnt == idx'
+}
+
+# Keep per-argument lengths below exec() limits by bounding each alternation.
+chunk_alternations() {
+    awk -v size="$1" '
+        { buf = (len == 0) ? $0 : buf "|" $0; len++ }
+        len >= size { print buf; buf = ""; len = 0 }
+        END { if (len > 0) print buf }
+    '
+}
+
 # Appends --filter args for each alternation chunk read from stdin, wrapped as
 # "${prefix}(chunk)${suffix}", into the caller-named array.
 append_filter_chunks() {
@@ -210,9 +224,15 @@ if [[ "$mode" == "dynamic" ]]; then
         exit 0
     fi
 
-    mapfile -t shard_tests < <(
-        printf '%s\n' "${all_tests[@]}" | shard_interleave "$shard_index" "$shard_count"
-    )
+    # Process substitution hides producer failures from mapfile and pipefail.
+    if ! shard_list="$(printf '%s\n' "${all_tests[@]}" | shard_interleave "$shard_index" "$shard_count")"; then
+        echo "shard_swift_tests.sh: could not select dynamic shard tests." >&2
+        exit 1
+    fi
+    declare -a shard_tests=()
+    if [[ -n "$shard_list" ]]; then
+        mapfile -t shard_tests <<< "$shard_list"
+    fi
 
     echo "shard_swift_tests.sh: shard $shard_index/$shard_count selects ${#shard_tests[@]} of $total tests." >&2
 
@@ -235,11 +255,15 @@ if [[ "$mode" == "dynamic" ]]; then
     declare -a filter_args=()
     # Swift Testing may append a runtime case path after the identifier
     # printed by `swift test list`; XCTest ends at the listed identifier.
-    append_filter_chunks "^" "(/|\$)" filter_args < <(
+    if ! chunks="$(
         printf '%s\n' "${shard_tests[@]}" \
             | sed -e 's/[][\\.^$*+?(){}|]/\\&/g' \
             | chunk_alternations "$chunk_size"
-    )
+    )" || [[ -z "$chunks" ]]; then
+        echo "shard_swift_tests.sh: could not generate dynamic test filters." >&2
+        exit 1
+    fi
+    append_filter_chunks "^" "(/|\$)" filter_args <<< "$chunks"
 
     echo "shard_swift_tests.sh: split into $(( ${#filter_args[@]} / 2 )) --filter chunks of up to $chunk_size tests each." >&2
 
@@ -433,9 +457,11 @@ if (( ${#own_types[@]} > 0 )); then
     else
         chunk_size=300
     fi
-    append_filter_chunks "^${target_prefix}\\." "(/|\$)" filter_args < <(
-        printf '%s\n' "${own_types[@]}" | chunk_alternations "$chunk_size"
-    )
+    if ! chunks="$(printf '%s\n' "${own_types[@]}" | chunk_alternations "$chunk_size")" || [[ -z "$chunks" ]]; then
+        echo "shard_swift_tests.sh: could not generate static suite filters." >&2
+        exit 1
+    fi
+    append_filter_chunks "^${target_prefix}\\." "(/|\$)" filter_args <<< "$chunks"
 
     echo "shard_swift_tests.sh: split suite/class filter into $(( ${#filter_args[@]} / 2 )) chunks of up to $chunk_size names each." >&2
 fi

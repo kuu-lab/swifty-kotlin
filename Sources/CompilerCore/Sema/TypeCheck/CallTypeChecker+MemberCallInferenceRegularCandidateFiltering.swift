@@ -70,15 +70,6 @@ extension CallTypeChecker {
         // two viable overloads and produce a false ambiguity.
         let candidateSet = Set(allCandidates)
         let resolvedCandidates = allCandidates.filter { candidate in
-            // The Array bulk mutation is a Kotlin extension on JVM. The native
-            // MutableSet shortcut would otherwise shadow user extensions.
-            if request.sema.requiresResolvedLibraryCalls,
-               let symbol = request.ctx.cachedSymbol(candidate), symbol.flags.contains(.synthetic),
-               symbol.fqName == request.knownNames.kotlinCollectionsMutableSetFQName + [request.knownNames.addAll],
-               let parameter = request.sema.symbols.functionSignature(for: candidate)?.parameterTypes.first,
-               let (_, parameterSymbol) = resolveClassTypeSymbol(parameter, sema: request.sema),
-               parameterSymbol.fqName == request.knownNames.kotlinArrayFQName
-            { return false }
             if request.ctx.cachedSymbol(candidate)?.flags.contains(.localFunction) == true,
                locals[request.calleeName]?.symbol != candidate
             {

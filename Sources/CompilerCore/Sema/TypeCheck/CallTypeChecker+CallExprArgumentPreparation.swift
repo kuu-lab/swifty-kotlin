@@ -255,6 +255,7 @@ extension CallTypeChecker {
         preInferredArgumentTypes: [Int: TypeID] = [:],
         withContextExpectedLambdaType: TypeID?,
         receiverType: TypeID? = nil,
+        isSafeMemberCall: Bool = false,
         expectedTypeOverrides: inout [Int: TypeID],
         lambdaContextOverrides: inout [Int: TypeInferenceContext]
     ) -> Set<Int> {
@@ -444,18 +445,31 @@ extension CallTypeChecker {
                                       })
                               })
                     {
-                        let substitution = [returnTypeVariable: seed]
+                        // A safe-call Elvis branch only constrains the non-null
+                        // result. A legitimately nullable callback may still
+                        // produce null before the outer Elvis selects its RHS.
+                        let callbackSeed = isSafeMemberCall && ctx.isElvisBranchExpectedTypeHint && !hasNonNullBound
+                            ? sema.types.makeNullable(seed) : seed
+                        let substitution = [returnTypeVariable: callbackSeed]
                         guard bounds.allSatisfy({ bound in
                             let substitutedBound = sema.types.substituteTypeParameters(
                                 in: bound, substitution: substitution, typeVarBySymbol: typeVarBySymbol
                             )
                             return ctx.resolver.containsTypeVariable(
                                 substitutedBound, typeVarBySymbol: typeVarBySymbol, typeSystem: sema.types
-                            ) || sema.types.isSubtype(seed, substitutedBound)
+                            ) || sema.types.isSubtype(callbackSeed, substitutedBound)
                         }) else { continue }
                         let callbackExpectedReturn = sema.types.substituteTypeParameters(
                             in: functionType.returnType, substitution: substitution, typeVarBySymbol: typeVarBySymbol
                         )
+                        if isSafeMemberCall,
+                           sema.types.nullability(of: callbackExpectedReturn) == .nullable,
+                           case .lambdaLiteral = ast.arena.expr(args[argumentIndex].expr)
+                        {
+                            var lambdaContext = lambdaContextOverrides[argumentIndex] ?? ctx
+                            lambdaContext.safeCallLambdaReturnUpperBoundExpr = args[argumentIndex].expr
+                            lambdaContextOverrides[argumentIndex] = lambdaContext
+                        }
                         expectedTypeOverrides[argumentIndex] = sema.types.make(.functionType(FunctionType(
                             contextReceivers: functionType.contextReceivers,
                             receiver: functionType.receiver,

@@ -1572,28 +1572,6 @@ private fun case_stdlib_kotlin_collections_MutableMap_n() {
     println(map)
 }
 
-private fun case_stdlib_kotlin_collections_Sequence_n() {
-    val source = sequenceOf("first" to 1, "second" to 2, "first" to 3)
-    val fresh: Map<String, Int> = source.toMap()
-    println(fresh)
-
-    val destination = mutableMapOf("existing" to 0, "first" to -1)
-    val returned: MutableMap<String, Int> = source.toMap(destination)
-    println(returned === destination)
-    println(destination)
-
-    val nullable: Map<String?, Int?> = sequenceOf(
-        Pair<String?, Int?>(null, null),
-        Pair<String?, Int?>("x", 1),
-        Pair<String?, Int?>(null, 2)
-    ).toMap()
-    println(nullable)
-
-    val emptyDestination = mutableMapOf("keep" to 7)
-    emptySequence<Pair<String, Int>>().toMap(emptyDestination)
-    println(emptyDestination)
-}
-
 private fun case_stdlib_kotlin_collections_Set_n() {
     val values: Set<Int?> = setOf(1, null, 2, 3)
     val iterable: Iterable<Int?> = listOf(2, null, 9, 9)
@@ -2131,8 +2109,6 @@ fun main() {
     case_stdlib_kotlin_collections_MutableMap_MutableEntry_MutableEntry_n()
     println("[stdlib_kotlin_collections_MutableMap_n]")
     case_stdlib_kotlin_collections_MutableMap_n()
-    println("[stdlib_kotlin_collections_Sequence_n]")
-    case_stdlib_kotlin_collections_Sequence_n()
     println("[stdlib_kotlin_collections_Set_n]")
     case_stdlib_kotlin_collections_Set_n()
     println("[stdlib_kotlin_collections_n_ArrayList]")

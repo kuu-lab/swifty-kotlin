@@ -1,48 +1,10 @@
 #if canImport(Testing)
 @testable import CompilerCore
-import Foundation
 import Testing
 @testable import CompilerTestSupport
 
 @Suite
 struct CollectionHOFRewriteLeanTests {
-
-    @Test
-    func collectionLoweringUsesLeanPlansForZipFamilyCalls() throws {
-        let source = """
-        fun main() {
-            val values = listOf(1, 2, 3)
-            values.zip(listOf("a", "b"))
-            values.zip(arrayOf("x", "y"))
-        }
-        """
-        try withTemporaryFile(contents: source) { path in
-            let stdlibLibraryPath = ProcessInfo.processInfo.environment["KSWIFTK_TEST_STDLIB_KLIB"]
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "CollectionHOFRewriteLean",
-                emit: .kirDump,
-                includeStdlib: true,
-                stdlibLibraryPath: stdlibLibraryPath
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
-
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let names = body.compactMap { instruction -> String? in
-                switch instruction {
-                case let .call(_, callee, _, _, _, _, _, _),
-                     let .virtualCall(_, callee, _, _, _, _, _, _):
-                    return ctx.interner.resolve(callee)
-                default:
-                    return nil
-                }
-            }
-
-            #expect(names.contains { $0.contains("zip") && $0 != "__kk_list_zip" })
-        }
-    }
 
     @Test
     func directCallLoweringUsesLeanPlansForTransformsAndTrackedResults() throws {

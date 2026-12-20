@@ -129,14 +129,6 @@ extension CallTypeChecker {
             sema: request.sema,
             interner: request.interner
         ) != nil
-        let isULongProgressionFirstLastCall = MemberRuntimeDispatch.rangeReceiverKind(
-            receiverExpr: request.receiverID,
-            receiverType: receiverType,
-            sema: request.sema,
-            interner: request.interner
-        ) == .ulongProgression
-            && request.args.isEmpty
-            && request.knownNames.progressionFirstLastMemberNames.contains(request.calleeName)
         let isActiveCollectionHOFName: Bool = {
             guard request.knownNames.collectionHOFNames.contains(request.calleeName),
                   request.calleeName != request.knownNames.zip
@@ -276,7 +268,7 @@ extension CallTypeChecker {
             return nil
         }
         let isIterableFilterFamilyHOF = [
-            "filterIndexedTo", "filterIsInstance", "filterIsInstanceTo",
+            "filterIndexedTo", "filterIsInstanceTo",
             "filterNotNullTo", "filterNotTo", "filterTo",
         ].contains(calleeStr)
             && (!isMapReceiver || request.knownNames.mapFilterFamilyHOFNames.contains(request.calleeName))
@@ -288,7 +280,7 @@ extension CallTypeChecker {
                 || (calleeStr == "asSequence" && isIterableReceiver)
                 || ((calleeStr == "runningReduce" || calleeStr == "runningReduceIndexed") && isIterableReceiver))
             && !(isArrayReceiver && calleeStr == "map")
-            && !isULongProgressionFirstLastCall
+            && progressionExtremumSourceLookupType(request, receiverType: receiverType) == nil
             && !(calleeStr == "binarySearch"
                 && isArrayReceiver)
             // KUU-1432: every destination HOF takes exactly two arguments
@@ -351,8 +343,6 @@ extension CallTypeChecker {
         if let inferredType = flow.inferAsFlowMemberSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferZipMemberSpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
-        if let inferredType = flow.inferFilterIsInstanceSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferToCollectionSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }

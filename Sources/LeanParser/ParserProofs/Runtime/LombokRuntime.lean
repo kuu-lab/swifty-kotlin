@@ -1,6 +1,6 @@
 import ParserProofs.Lombok
 import Std.Data.HashSet
-import Batteries.Data.List.Basic
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -19,29 +19,35 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-def packChunk (chunk : List UInt8) : UInt64 :=
-  UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
-
-def packOutput (bytes : List UInt8) : Array UInt64 :=
-  let packed := ((bytes.toChunks 8).map packChunk).toArray
-  #[UInt64.ofNat bytes.length] ++ packed
-
-def u64Bytes (value : Nat) : List UInt8 :=
-  List.ofFn fun index : Fin 8 => UInt8.ofNat ((value / 256 ^ index.val) % 256)
-
-def stringFrame (text : String) : List UInt8 :=
-  let bytes := text.toUTF8.toList
-  u64Bytes bytes.length ++ bytes
+private def parseInputBytes (bytes : ByteArray) : Option AccessorInput := do
+  let (propertyName, afterName) ← ParserProofs.Runtime.DescriptionTransport.readString bytes 0
+  let (prefixCount, afterCount) ← ParserProofs.Runtime.DescriptionTransport.readU64 bytes afterName
+  let (prefixes, afterPrefixes) ←
+    ParserProofs.Runtime.DescriptionTransport.readStrings bytes afterCount prefixCount
+  let (isBoolean, afterBoolean) ←
+    ParserProofs.Runtime.DescriptionTransport.readByteBool bytes afterPrefixes
+  let (fluent, afterFluent) ←
+    ParserProofs.Runtime.DescriptionTransport.readByteBool bytes afterBoolean
+  let (noIsPrefix, finish) ←
+    ParserProofs.Runtime.DescriptionTransport.readByteBool bytes afterFluent
+  if finish == bytes.size then
+    some ⟨propertyName, prefixes, isBoolean, fluent, noIsPrefix⟩
+  else
+    none
 
 -- @describe word ParserProofs.Runtime.LombokAccessorNames.run
 def run (input : ScanInput) : ScanResult :=
-  match parseInput input.bytes.toList with
-  | none => ⟨packOutput [0]⟩
+  match parseInputBytes input.bytes with
+  | none => ⟨ParserProofs.Runtime.DescriptionTransport.packByteArray (ByteArray.empty.push 0)⟩
   | some planInput =>
     let baseName := stripPrefixes planInput.propertyName planInput.prefixes
     let getter := makeGetterName baseName planInput.isBoolean planInput.fluent planInput.noIsPrefix
     let setter := makeSetterName baseName planInput.fluent
-    ⟨packOutput ([1] ++ stringFrame baseName ++ stringFrame getter ++ stringFrame setter)⟩
+    let out := ByteArray.empty.push 1
+    let out := ParserProofs.Runtime.DescriptionTransport.pushStringFrame out baseName
+    let out := ParserProofs.Runtime.DescriptionTransport.pushStringFrame out getter
+    let out := ParserProofs.Runtime.DescriptionTransport.pushStringFrame out setter
+    ⟨ParserProofs.Runtime.DescriptionTransport.packByteArray out⟩
 
 end ParserProofs.Runtime.LombokAccessorNames
 
@@ -53,6 +59,8 @@ The output word array is a byte count followed by little-endian packed output by
 namespace ParserProofs.Runtime.LombokConfig
 
 open ParserProofs.LombokConfig
+open ParserProofs.Runtime.DescriptionTransport
+  (readU64 readString readStrings pushU64LE pushStringFrame packByteArray)
 
 structure ScanInput where
   bytes : ByteArray
@@ -60,83 +68,43 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-def packChunk (chunk : List UInt8) : UInt64 :=
-  UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
-
-def packOutput (bytes : List UInt8) : Array UInt64 :=
-  let packed := ((bytes.toChunks 8).map packChunk).toArray
-  #[UInt64.ofNat bytes.length] ++ packed
-
-def u64Bytes (value : Nat) : List UInt8 :=
-  List.ofFn fun index : Fin 8 => UInt8.ofNat ((value / 256 ^ index.val) % 256)
-
-def stringFrame (text : String) : List UInt8 :=
-  let bytes := text.toUTF8.toList
-  u64Bytes bytes.length ++ bytes
-
 def boolByte (value : Bool) : UInt8 :=
   if value then 1 else 0
 
-def encodeConfig (config : Config) : List UInt8 :=
-  [1,
+def encodeConfig (config : Config) : ByteArray :=
+  let out := ByteArray.mk #[
+    1,
     boolByte config.accessorsFluent,
     boolByte config.accessorsChain,
     boolByte config.getterNoIsPrefix,
     boolByte config.toStringIncludeFieldNames,
     boolByte config.toStringOnlyExplicitlyIncluded,
     boolByte config.equalsOnlyExplicitlyIncluded,
-    boolByte config.logFieldIsStatic] ++
-  u64Bytes config.accessorsPrefix.length ++
-  (config.accessorsPrefix.map stringFrame).flatten ++
-  stringFrame config.builderClassName ++
-  stringFrame config.logFieldName
+    boolByte config.logFieldIsStatic
+  ]
+  let out := pushU64LE out config.accessorsPrefix.length
+  let out := config.accessorsPrefix.foldl pushStringFrame out
+  let out := pushStringFrame out config.builderClassName
+  pushStringFrame out config.logFieldName
 
-def byteArrayOf (bytes : List UInt8) : ByteArray :=
-  bytes.toByteArray
-
-def stringOfBytes (bytes : List UInt8) : Option String :=
-  String.fromUTF8? (byteArrayOf bytes)
-
-def readU64 (bytes : List UInt8) (pos : Nat) : Option (Nat × Nat) :=
-  if pos + 8 <= bytes.length then
-    let chunk := (bytes.drop pos).take 8
-    some (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0, pos + 8)
-  else
-    none
-
-def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) := do
-  let (count, afterLength) ← readU64 bytes pos
-  if afterLength + count <= bytes.length then do
-    let text ← stringOfBytes ((bytes.drop afterLength).take count)
-    some (text, afterLength + count)
-  else
-    none
-
-def readLines (bytes : List UInt8) (pos : Nat) : Nat → Option (List String × Nat)
-  | 0 => some ([], pos)
-  | count + 1 => do
-    let (line, next) ← readString bytes pos
-    let (lines, finish) ← readLines bytes next count
-    some (line :: lines, finish)
-
-def readFiles (bytes : List UInt8) (pos : Nat) : Nat → Option (List (List String) × Nat)
+def readFiles (bytes : ByteArray) (pos : Nat) : Nat → Option (List (List String) × Nat)
   | 0 => some ([], pos)
   | count + 1 => do
     let (lineCount, afterCount) ← readU64 bytes pos
-    let (lines, afterLines) ← readLines bytes afterCount lineCount
+    let (lines, afterLines) ← readStrings bytes afterCount lineCount
     let (files, finish) ← readFiles bytes afterLines count
     some (lines :: files, finish)
 
-def parseInput (bytes : List UInt8) : Option (List (List String)) := do
+def parseInput (bytes : ByteArray) : Option (List (List String)) := do
   let (fileCount, afterCount) ← readU64 bytes 0
   let (files, finish) ← readFiles bytes afterCount fileCount
-  if finish == bytes.length then some files else none
+  if finish == bytes.size then some files else none
 
 -- @describe word ParserProofs.Runtime.LombokConfig.run
 def run (input : ScanInput) : ScanResult :=
-  match parseInput input.bytes.toList with
-  | none => ⟨packOutput [0]⟩
-  | some files => ⟨packOutput (encodeConfig (evaluate files))⟩
+  match parseInput input.bytes with
+  | none => ⟨packByteArray (ByteArray.empty.push 0)⟩
+  | some files => ⟨packByteArray (encodeConfig (evaluate files))⟩
 
 end ParserProofs.Runtime.LombokConfig
 

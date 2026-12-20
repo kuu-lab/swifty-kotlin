@@ -143,8 +143,9 @@ extension CallTypeChecker {
         let isUIntRange = rangeKind.isUIntRangeLike
         let isULongRange = rangeKind.isULongRangeLike
 
-        if args.isEmpty,
-           [knownNames.step, knownNames.start, knownNames.end, knownNames.endExclusive].contains(calleeName),
+        if args.isEmpty, !ctx.ast.arena.isExplicitCall(id),
+           [knownNames.step, knownNames.start, knownNames.end, knownNames.endInclusive,
+            knownNames.endExclusive, knownNames.first, knownNames.last].contains(calleeName),
            let propertyResult = driver.helpers.lookupMemberProperty(
                named: calleeName,
                receiverType: sema.types.makeNonNullable(receiverType ?? sema.types.anyType),

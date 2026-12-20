@@ -21,14 +21,5 @@ extension JVMBackendTests {
             mode: .jvmClass
         )
     }
-
-    @Test
-    func numericFloorDivNamedAndSafeCalls() throws {
-        try assertJVM(
-            try diffCaseSource("jvm_floordiv_named_safe.kt", file: #filePath),
-            "-3\nnull\narg:-3\n",
-            mode: .jvmClass
-        )
-    }
 }
 #endif

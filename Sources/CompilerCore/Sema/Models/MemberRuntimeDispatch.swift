@@ -20,6 +20,15 @@ enum MemberDispatchReceiverKind: String, Equatable, Hashable {
     case string
     case charSequence
 
+    var isProgression: Bool {
+        switch self {
+        case .intProgression, .longProgression, .charProgression, .uintProgression, .ulongProgression:
+            true
+        default:
+            false
+        }
+    }
+
     var isCharRangeLike: Bool {
         self == .charRange || self == .charProgression
     }

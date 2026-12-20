@@ -299,16 +299,6 @@ final class DataFlowSemaPhase: CompilerPhase {
             interner: ctx.interner,
             bundledIndex: bundledIndex
         )
-        let kotlinCollectionsPackage = [
-            ctx.interner.intern("kotlin"),
-            ctx.interner.intern("collections"),
-        ]
-        registerMutableCollectionArrayAddAllMembers(
-            symbols: symbols,
-            types: types,
-            interner: ctx.interner,
-            kotlinCollectionsPkg: kotlinCollectionsPackage
-        )
         // KSP-1332: the source declaration spells this as List<KTypeProjection>,
         // while the compiler's residual List model represents covariant uses
         // with an explicit out projection. Reapply that existing KType contract
@@ -338,7 +328,8 @@ final class DataFlowSemaPhase: CompilerPhase {
             symbols: symbols,
             types: types,
             diagnostics: ctx.diagnostics,
-            interner: ctx.interner
+            interner: ctx.interner,
+            sourceManager: ctx.sourceManager
         )
         assignCompilationModuleFQNames(
             symbols: symbols,

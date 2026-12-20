@@ -1972,18 +1972,14 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     }
 
     static func topLevelRecovery(_ parser: KotlinParser, before: Int) -> StatementRecovery? {
-        if let result = lookahead(
+        let result = requireLeanResult(lookahead(
             parser, offset: 0, operation: .topLevelRecovery, argument: UInt(before), reader: readStatementBoundaryToken
-        ) {
-            guard result != 0 else { return nil }
-            let encoded = result - 1
-            let plan = StatementRecovery(skippedCount: encoded >> 1, forceAdvance: encoded & 1 != 0)
-            let count = plan.skippedCount + (plan.forceAdvance ? 1 : 0)
-            if count <= parser.stream.tokens.count - parser.stream.index { return plan }
-            parser.reportUnavailableLeanParser()
-        }
-        guard parser.stream.index == before else { return nil }
-        return StatementRecovery(skippedCount: 0, forceAdvance: !parser.stream.atEOF())
+        ))
+        guard result != 0 else { return nil }
+        let encoded = result - 1
+        let plan = StatementRecovery(skippedCount: encoded >> 1, forceAdvance: encoded & 1 != 0)
+        let count = plan.skippedCount + (plan.forceAdvance ? 1 : 0)
+        return requireLeanResult(count <= parser.stream.tokens.count - parser.stream.index ? plan : nil)
     }
 
     static func qualifiedPathCount(_ parser: KotlinParser, allowImportWildcard: Bool, stopAtAs: Bool) -> Int {
@@ -2657,6 +2653,24 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             break
         }
         return result
+    }
+
+    private static let tailLocalScanScalarBinding = TailLocalScanScalar(resolve: resolveFeatureSymbol)
+
+    static func tailLocalScan(
+        _ token: Token, next: Token, previousKind: TokenKind?,
+        tokenBits: UInt64, nextTokenBits: UInt64, stateBits: UInt64
+    ) -> TailLocalScanResult? {
+        tailLocalScanScalarBinding?.call(TailLocalScanInput(
+            tokenBits: tokenBits,
+            nextTokenBits: nextTokenBits,
+            stateBits: stateBits,
+            boundaryKind: UInt8(statementBoundaryTokenCode(token.kind).rawValue),
+            previousKind: UInt8((previousKind.map(syntaxPolicyTokenCode) ?? .other).rawValue),
+            identifierLike: token.kind.isLabelName,
+            nextAt: next.kind == .symbol(.at),
+            fieldKeyword: token.kind == .softKeyword(.field)
+        ))
     }
 
     private static func statementBoundaryTokenCode(_ kind: TokenKind) -> TokenCode {

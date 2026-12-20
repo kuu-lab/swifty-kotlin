@@ -2,7 +2,7 @@
 
 package golden.sema
 
-import kotlin.concurrent.atomics.AtomicArray
+import kotlin.concurrent.atomics.*
 
 fun atomicArrayFetchAndUpdateAt(
     atomic: AtomicArray<String>,

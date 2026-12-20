@@ -58,8 +58,22 @@ fun caseElvisFallbackShortCircuit(): String {
     return "$first|$second|$fallbackCalls"
 }
 
+private fun caseIndexedCompoundMixedFloating() {
+    val doubles = doubleArrayOf(2.5)
+    val floats = arrayOf(2.5f)
+    val count = 3
+    doubles[0] += count
+    floats[0] *= count.toLong()
+    println(doubles[0])
+    println(floats[0])
+    doubles[0]++
+    println(doubles[0])
+}
+
 fun main() {
     println("[compound_assignment_order] ${caseCompoundAssignmentEvaluationOrder()}")
     println("[custom_getter_setter] ${caseCustomGetterSetterRead()}")
     println("[elvis_fallback_short_circuit] ${caseElvisFallbackShortCircuit()}")
+    println("[indexed_compound_mixed_floating]")
+    caseIndexedCompoundMixedFloating()
 }

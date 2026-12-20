@@ -63,20 +63,5 @@ struct ToCollectionRewriteLeanTests {
         #expect(rewrite(receiver: sequenceSource, destination: setDestination, result: sequenceResult))
     }
 
-    private func plan(
-        receiverList: Bool = false,
-        receiverSequence: Bool = false,
-        destinationList: Bool = false,
-        destinationSet: Bool = false
-    ) -> LeanToCollectionRewritePlanner.Plan {
-        LeanToCollectionRewritePlanner.plan(.init(
-            receiverIsList: receiverList,
-            receiverIsSet: false,
-            receiverIsArray: false,
-            receiverIsSequence: receiverSequence,
-            destinationIsList: destinationList,
-            destinationIsSet: destinationSet
-        ))
-    }
 }
 #endif
