@@ -58,8 +58,8 @@ cp "$REPO_ROOT/Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift" "$fake_rep
 cp "$REPO_ROOT/Sources/CompilerCore/Sema/NameMangler.swift" "$fake_repo/Sources/CompilerCore/Sema/NameMangler.swift"
 cp "$REPO_ROOT/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift" \
   "$fake_repo/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift"
-cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift" \
-  "$fake_repo/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift" \
+  "$fake_repo/Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift"
 cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanEnumModels.swift" \
   "$fake_repo/Sources/CompilerCore/Parser/LeanEnumModels.swift"
 cp "$REPO_ROOT/Sources/CompilerCore/Driver/JVMProgram.swift" \
