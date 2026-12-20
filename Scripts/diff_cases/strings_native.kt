@@ -1087,7 +1087,44 @@ private fun case_string_unsigned_int_radix_boundaries() {
     string_unsigned_int_radix_boundaries_throwing("4294967296", 10)
 }
 
+class ConcatOverrideFoo(val x: Int) {
+    override fun toString(): String = "Foo(" + x + ")"
+}
+private fun caseClassConcatenationAndInterpolationCallOverriddenToString() {
+    val f = ConcatOverrideFoo(1)
+    println("concat=" + f)
+    println("interp=$f")
+}
+
+class NullableConcatFoo(val x: Int) {
+    override fun toString(): String = "Foo(" + x + ")"
+}
+private fun caseNullableClassConcatenationPrintsNullForActualNull() {
+    val nonNull: NullableConcatFoo? = NullableConcatFoo(1)
+    println("a=" + nonNull)
+    val absent: NullableConcatFoo? = null
+    println("b=" + absent)
+}
+
+private fun caseNullableStringPlusAndCompoundAssignRenderNullLiteral() {
+    var local: String? = null
+    local += 42
+    println(local)
+
+    val nullableLeft: String? = null
+    println(nullableLeft + 42)
+
+    val nullableRight: String? = null
+    println("prefix" + nullableRight)
+}
+
 fun main() {
+    println("[nullable_string_plus_and_compound_assign_render_null_literal]")
+    caseNullableStringPlusAndCompoundAssignRenderNullLiteral()
+    println("[nullable_class_concatenation_prints_null_for_actual_null]")
+    caseNullableClassConcatenationPrintsNullForActualNull()
+    println("[class_concatenation_and_interpolation_call_overridden_to_string]")
+    caseClassConcatenationAndInterpolationCallOverriddenToString()
     println("[string_replace_remove_ranges]")
     case_string_replace_remove_ranges()
     println("[string_replace_ignore_case]")

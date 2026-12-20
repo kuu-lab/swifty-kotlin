@@ -303,7 +303,43 @@ fun case_codegen_null_as_generic_type_parameter() {
     }
 }
 
+class NullChecks<T> {
+    fun equal(value: T): Boolean = value == null
+    fun unequal(value: T): Boolean = value != null
+    fun identical(value: T): Boolean = null === value
+    fun distinct(value: T): Boolean = null !== value
+}
+private fun caseGenericNullComparisonsRespectNullableTypeArguments() {
+    val checks = NullChecks<Long?>()
+    println(checks.equal(null))
+    println(checks.unequal(null))
+    println(checks.identical(null))
+    println(checks.distinct(null))
+    println(checks.equal(Long.MIN_VALUE))
+    println(checks.unequal(Long.MIN_VALUE))
+    println(checks.identical(Long.MIN_VALUE))
+    println(checks.distinct(Long.MIN_VALUE))
+    println(NullChecks<String?>().equal(null))
+    println(NullChecks<String?>().equal("a"))
+}
+
+class LocalVarargReceiver {
+    fun f() {
+        fun va(vararg a: String): Array<out String> = a
+        println(va("x", "y").size)
+    }
+}
+private fun caseLocalFunctionVarargArrays() {
+    LocalVarargReceiver().f()
+    fun va(vararg a: String): Array<out String> = a
+    println(va("x", "y").size)
+}
+
 fun main() {
+    println("[local_function_vararg_arrays]")
+    caseLocalFunctionVarargArrays()
+    println("[generic_null_comparisons_respect_nullable_type_arguments]")
+    caseGenericNullComparisonsRespectNullableTypeArguments()
     println("[definitely_nonnull_type_parameter_cast]")
     case_codegen_definitely_nonnull_type_parameter_cast()
     println("[kuu_3171_nullable_generic_as_cast]")
