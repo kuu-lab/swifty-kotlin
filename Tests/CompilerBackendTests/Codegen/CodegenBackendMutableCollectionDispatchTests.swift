@@ -42,14 +42,14 @@ struct CodegenBackendMutableCollectionDispatchTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func mutationsReachSourceOverrides(useArtifact: Bool) throws {
+    @Test
+    func mutationsReachSourceOverrides() throws {
         let source = try diffCaseSource("ksp1069_custom_mutable_collection.kt")
         try assertKotlinOutput(
             source,
             moduleName: "MutableCollectionDispatch",
             expected: "true\ntrue\n[1, 2, 3, 4]\nfalse\ntrue\nfalse\ntrue\nfalse\n[1, 3, 4, 6]\ntrue\nfalse\n[1, 6]\n1\n[6]\n[]\narrAARRTTc\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

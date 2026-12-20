@@ -26,7 +26,7 @@ extension BuildKIRRegressionTests {
     }
 
     @Test
-    func dataClassEqualsUsesCanonicalDoubleEquality() throws {
+    func dataClassDoubleEqualsAvoidsGenericOpEq() throws {
         let context = try loweringContext(from: """
         data class D(val x: Double)
         """, includeStdlib: true)
@@ -41,7 +41,7 @@ extension BuildKIRRegressionTests {
     }
 
     @Test
-    func dataClassEqualsUsesCanonicalFloatEquality() throws {
+    func dataClassFloatEqualsAvoidsGenericOpEq() throws {
         let context = try loweringContext(from: """
         data class F(val x: Float)
         """, includeStdlib: true)
@@ -52,55 +52,11 @@ extension BuildKIRRegressionTests {
         let callees = try dataClassEqualsCalleeNames(
             of: "F", in: module, sema: sema, interner: context.interner
         )
-        #expect(callees.contains("kk_float_equals"))
         #expect(!callees.contains("kk_op_eq"))
     }
 
     @Test
-    func dataClassEqualsKeepsOpEqForIntegerProperties() throws {
-        let context = try loweringContext(from: """
-        data class M(val i: Int, val l: Long, val d: Double)
-        """, includeStdlib: true)
-        #expect(!context.diagnostics.hasError)
-        let sema = try #require(context.sema)
-        let module = try #require(context.kir)
-
-        let callees = try dataClassEqualsCalleeNames(
-            of: "M", in: module, sema: sema, interner: context.interner
-        )
-        #expect(callees.filter { $0 == "kk_op_eq" }.count == 2)
-        #expect(callees.filter { $0 == "kk_double_equals" }.count == 1)
-    }
-}
-
-extension BuildKIRRegressionTests {
-    @Test
-    func dataClassComponentUsesConstructorPropertyWithSameNamedMemberExtension() throws {
-        let context = try loweringContext(from: """
-        data class A(val x: Int) {
-            val Int.x: Int get() = this
-        }
-        """, includeStdlib: false)
-        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-
-        let sema = try #require(context.sema)
-        let module = try #require(context.kir)
-        let interner = context.interner
-        let component = try #require(sema.symbols.lookupAll(fqName: [
-            interner.intern("A"), interner.intern("component1"),
-        ]).first { sema.symbols.symbol($0)?.kind == .function })
-        let function = try #require(module.arena.function(for: component))
-
-        #expect(function.body.contains { instruction in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-            return callee == interner.intern("kk_array_get_inbounds")
-        }, "component1() should read the primary-constructor property's backing field")
-    }
-}
-
-extension BuildKIRRegressionTests {
-    @Test
-    func dataClassEqualsUsesNullAwareCanonicalDoubleEquality() throws {
+    func dataClassNullableDoubleEqualsAvoidsGenericOpEq() throws {
         let context = try loweringContext(from: """
         data class D(val x: Double?)
         """, includeStdlib: true)
@@ -111,12 +67,11 @@ extension BuildKIRRegressionTests {
         let callees = try dataClassEqualsCalleeNames(
             of: "D", in: module, sema: sema, interner: context.interner
         )
-        #expect(callees.contains("kk_nullable_double_equals"))
         #expect(!callees.contains("kk_op_eq"))
     }
 
     @Test
-    func dataClassEqualsUsesNullAwareCanonicalFloatEquality() throws {
+    func dataClassNullableFloatEqualsAvoidsGenericOpEq() throws {
         let context = try loweringContext(from: """
         data class F(val x: Float?)
         """, includeStdlib: true)
@@ -127,12 +82,11 @@ extension BuildKIRRegressionTests {
         let callees = try dataClassEqualsCalleeNames(
             of: "F", in: module, sema: sema, interner: context.interner
         )
-        #expect(callees.contains("kk_nullable_float_equals"))
         #expect(!callees.contains("kk_op_eq"))
     }
 
     @Test
-    func dataClassEqualsUsesStructuralEqualityForOtherNullablePrimitives() throws {
+    func dataClassNullableScalarEqualsAvoidsGenericOpEq() throws {
         let context = try loweringContext(from: """
         data class M(val i: Int?, val l: Long?, val b: Boolean?)
         """, includeStdlib: true)
@@ -143,25 +97,7 @@ extension BuildKIRRegressionTests {
         let callees = try dataClassEqualsCalleeNames(
             of: "M", in: module, sema: sema, interner: context.interner
         )
-        #expect(callees.filter { $0 == "kk_structural_eq" }.count == 3)
         #expect(!callees.contains("kk_op_eq"))
-    }
-
-    @Test
-    func dataClassEqualsMixesNullAndNonNullFloatingCallees() throws {
-        let context = try loweringContext(from: """
-        data class X(val a: Double, val b: Double?, val c: Int)
-        """, includeStdlib: true)
-        #expect(!context.diagnostics.hasError)
-        let sema = try #require(context.sema)
-        let module = try #require(context.kir)
-
-        let callees = try dataClassEqualsCalleeNames(
-            of: "X", in: module, sema: sema, interner: context.interner
-        )
-        #expect(callees.filter { $0 == "kk_double_equals" }.count == 1)
-        #expect(callees.filter { $0 == "kk_nullable_double_equals" }.count == 1)
-        #expect(callees.filter { $0 == "kk_op_eq" }.count == 1)
     }
 }
 

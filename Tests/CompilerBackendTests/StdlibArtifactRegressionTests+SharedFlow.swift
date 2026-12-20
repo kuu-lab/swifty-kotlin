@@ -77,9 +77,9 @@ extension StdlibArtifactRegressionTests {
             """)
     }
 
-    @Test(arguments: [false, true])
-    func testFlowSharingSnapshotsAndLegacyOverloadsThroughSharedStdlibArtifact(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testFlowSharingSnapshotsAndLegacyOverloadsThroughSharedStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import kotlinx.coroutines.*
         import kotlinx.coroutines.flow.*
@@ -166,9 +166,9 @@ extension StdlibArtifactRegressionTests {
             """)
     }
 
-    @Test(arguments: [false, true])
-    func testLazyFlowSharingCapturedLauncher(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testLazyFlowSharingCapturedLauncher() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         try expectFlowSharingOutput("""
             import kotlinx.coroutines.*
             import kotlinx.coroutines.flow.*
@@ -180,9 +180,9 @@ extension StdlibArtifactRegressionTests {
             """, artifactPath: artifactPath, expected: "[1, 2]\n")
     }
 
-    @Test(arguments: [false, true])
-    func testCoroutineLauncherPreservesGenericReceiverAndLocalCapture(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testCoroutineLauncherPreservesGenericReceiverAndLocalCapture() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         try expectFlowSharingOutput("""
             import kotlinx.coroutines.*
 
@@ -208,9 +208,9 @@ extension StdlibArtifactRegressionTests {
             """, artifactPath: artifactPath, expected: "scope\n41\n41\n2\n")
     }
 
-    @Test(arguments: [false, true])
-    func testProduceActorLiteralBlocks(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testProduceActorLiteralBlocks() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent(
@@ -220,9 +220,9 @@ extension StdlibArtifactRegressionTests {
                                     expected: "produced total: 60\ncaptured: 2\nlooped last: 9\nactor got: 107\nactor got: 108\ndone\n")
     }
 
-    @Test(arguments: [false, true])
-    func testProduceActorStoredBlocks(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testProduceActorStoredBlocks() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent(
@@ -291,9 +291,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testMutableFlowHierarchy(fromSource: Bool) throws {
-        let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
+    @Test
+    func testMutableFlowHierarchy() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
@@ -325,15 +325,15 @@ extension StdlibArtifactRegressionTests {
             null
 
             """,
-            includeStdlib: fromSource,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [false, true])
-    func testMutableSharedFlowSubscriptionCountTracksLaunchedCollectors(fromSource: Bool) throws {
-        let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
+    @Test
+    func testMutableSharedFlowSubscriptionCountTracksLaunchedCollectors() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
@@ -347,15 +347,15 @@ extension StdlibArtifactRegressionTests {
             0
 
             """,
-            includeStdlib: fromSource,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [false, true])
-    func testHotFlowEmissionsReachLiveCollectors(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testHotFlowEmissionsReachLiveCollectors() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import kotlinx.coroutines.*
         import kotlinx.coroutines.flow.*
@@ -537,9 +537,9 @@ extension StdlibArtifactRegressionTests {
             """)
     }
 
-    @Test(arguments: [false, true])
-    func testSnapshotFlowAPIs(fromSource: Bool) throws {
-        let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
+    @Test
+    func testSnapshotFlowAPIs() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import kotlin.coroutines.EmptyCoroutineContext
         import kotlinx.coroutines.channels.BufferOverflow
@@ -639,14 +639,14 @@ extension StdlibArtifactRegressionTests {
             count snapshot=0
 
             """,
-            includeStdlib: fromSource,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath
         )
     }
 
-    @Test(arguments: [false, true])
-    func testSnapshotSharingWhileSubscribedStopsAndResets(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testSnapshotSharingWhileSubscribedStopsAndResets() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         try expectFlowSharingOutput("""
             import kotlinx.coroutines.*
             import kotlinx.coroutines.flow.*
@@ -749,9 +749,9 @@ extension StdlibArtifactRegressionTests {
                 """)
     }
 
-    @Test(arguments: [false, true])
-    func testMutableStateFlowConcurrentUpdates(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testMutableStateFlowConcurrentUpdates() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(

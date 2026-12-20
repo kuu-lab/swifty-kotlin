@@ -1,6 +1,5 @@
 import Init
 import Init.Omega
-import Std
 import Std.Data.HashSet
 import ParserProofs.GeneratedEnumCodes
 
@@ -784,6 +783,111 @@ def walk [Monad m] (lookup : Lookup m) (anyType : UInt32) (useReified : Bool)
       | some projection =>
         walk lookup anyType useReified (elementType anyType projection)
           activeTypes activeParameters classifiers fuel
+
+private def walkFastGo [Monad m] (lookup : Lookup m) (anyType : UInt32) (useReified : Bool)
+    (input : UInt32) (activeTypes activeParameters : Std.HashSet UInt32)
+    (classifiers : List UInt32) (fuel : Nat) : m Plan := do
+  let type ← lookup.normalize input
+  match fuel with
+  | 0 => return .unknown
+  | fuel + 1 =>
+    if activeTypes.contains type then return .unknown
+    let activeTypes := activeTypes.insert type
+    if let some parameter ← lookup.parameter type then
+      if useReified then
+        if ← lookup.isReified parameter then
+          return .descriptors (some parameter) classifiers
+      if activeParameters.contains parameter then return .unknown
+      let bound ← lookup.firstBound parameter
+      walkFastGo lookup anyType useReified (bound.getD anyType)
+        activeTypes (activeParameters.insert parameter) classifiers fuel
+    else
+      let classifiers := type :: classifiers
+      match ← lookup.projection type with
+      | none => return .descriptors none classifiers
+      | some projection =>
+        walkFastGo lookup anyType useReified (elementType anyType projection)
+          activeTypes activeParameters classifiers fuel
+
+private def walkFast [Monad m] (lookup : Lookup m) (anyType : UInt32) (useReified : Bool)
+    (input : UInt32) (activeTypes activeParameters classifiers : List UInt32) (fuel : Nat) : m Plan :=
+  walkFastGo lookup anyType useReified input
+    (Std.HashSet.ofList activeTypes) (Std.HashSet.ofList activeParameters) classifiers fuel
+
+private theorem walkFastGo_eq {m : Type → Type} [Monad m] (lookup : Lookup m)
+    (anyType : UInt32) (useReified : Bool)
+    (input : UInt32) (activeTypes activeParameters classifiers : List UInt32)
+    (typesSet paramsSet : Std.HashSet UInt32) (fuel : Nat)
+    (htypes : ∀ k, typesSet.contains k = activeTypes.contains k)
+    (hparams : ∀ k, paramsSet.contains k = activeParameters.contains k) :
+    walkFastGo lookup anyType useReified input typesSet paramsSet classifiers fuel =
+      walk lookup anyType useReified input activeTypes activeParameters classifiers fuel := by
+  induction fuel generalizing input activeTypes activeParameters classifiers typesSet paramsSet with
+  | zero => simp [walkFastGo, walk]
+  | succ fuel ih =>
+    rw [walkFastGo, walk]
+    congr 1
+    funext type
+    simp only [htypes type]
+    by_cases ht : activeTypes.contains type = true
+    · simp [List.contains_iff_mem.mp ht]
+    · simp only [ht, Bool.false_eq_true, ↓reduceIte]
+      have htypes' : ∀ k, (typesSet.insert type).contains k = (type :: activeTypes).contains k := by
+        intro k
+        by_cases hk : k = type <;> simp [hk, Ne.symm, htypes k]
+      congr 1
+      funext mp
+      cases mp with
+      | some parameter =>
+        dsimp only
+        cases useReified with
+        | true =>
+          simp only [↓reduceIte]
+          congr 1
+          funext isReif
+          cases isReif with
+          | true => rfl
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte, hparams parameter]
+            by_cases hp : activeParameters.contains parameter = true
+            · simp [List.contains_iff_mem.mp hp]
+            · simp only [hp, Bool.false_eq_true, ↓reduceIte]
+              have hparams' : ∀ k, (paramsSet.insert parameter).contains k =
+                  (parameter :: activeParameters).contains k := by
+                intro k
+                by_cases hk : k = parameter <;> simp [hk, Ne.symm, hparams k]
+              congr 1
+              funext bound
+              exact ih (bound.getD anyType) (type :: activeTypes) (parameter :: activeParameters)
+                classifiers (typesSet.insert type) (paramsSet.insert parameter) htypes' hparams'
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte, hparams parameter]
+          by_cases hp : activeParameters.contains parameter = true
+          · simp [List.contains_iff_mem.mp hp]
+          · simp only [hp, Bool.false_eq_true, ↓reduceIte]
+            have hparams' : ∀ k, (paramsSet.insert parameter).contains k =
+                (parameter :: activeParameters).contains k := by
+              intro k
+              by_cases hk : k = parameter <;> simp [hk, Ne.symm, hparams k]
+            congr 1
+            funext bound
+            exact ih (bound.getD anyType) (type :: activeTypes) (parameter :: activeParameters)
+              classifiers (typesSet.insert type) (paramsSet.insert parameter) htypes' hparams'
+      | none =>
+        dsimp only
+        congr 1
+        funext proj
+        cases proj with
+        | none => rfl
+        | some projection =>
+          exact ih (elementType anyType projection) (type :: activeTypes) activeParameters
+            (type :: classifiers) (typesSet.insert type) paramsSet htypes' hparams
+
+@[csimp] private theorem walk_eq_fast : @walk = @walkFast := by
+  funext m _ lookup anyType useReified input activeTypes activeParameters classifiers fuel
+  symm
+  exact walkFastGo_eq lookup anyType useReified input activeTypes activeParameters classifiers
+    (Std.HashSet.ofList activeTypes) (Std.HashSet.ofList activeParameters) fuel (by simp) (by simp)
 
 def plan [Monad m] (lookup : Lookup m) (anyType : UInt32) (useReified : Bool)
     (input : UInt32) : m Plan :=

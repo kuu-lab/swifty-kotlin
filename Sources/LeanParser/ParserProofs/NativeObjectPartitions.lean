@@ -1,5 +1,3 @@
-import Std
-
 namespace ParserProofs.NativeObjectPartitions
 
 def positiveCost (value : Int) : Nat :=

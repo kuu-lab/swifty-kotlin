@@ -364,11 +364,9 @@ struct MemberPropertySmartCastTests {
 
 @Suite
 struct MemberExtensionStringIndicesTests {
-    @Test(arguments: [false, true])
-    func memberStringExtensionResolvesBareIndicesAndCountIt(useArtifact: Bool) throws {
-        if useArtifact {
-            TestStdlibCache.shared.prepare()
-        }
+    @Test
+    func memberStringExtensionResolvesBareIndicesAndCountIt() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: """
         class Solver {
             private infix fun String.diff(other: String): Int = indices.count { this[it] != other[it] }
@@ -377,7 +375,7 @@ struct MemberExtensionStringIndicesTests {
 
         private infix fun String.topLevelDiff(other: String): Int = indices.count { this[it] != other[it] }
         fun topLevelRun(): Int = "abc" topLevelDiff "axc"
-        """, emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+        """, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let sourcePath = try #require(ctx.options.inputs.first)

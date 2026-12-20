@@ -159,7 +159,7 @@ struct PhysicalTypeLoweringPlannerTests {
     func directGeneratedBinding() {
         let scalar = PhysicalReprScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
-        #expect(scalar?.call(PhysicalReprInput(isStringStruct: 1))?.repr == 1)
+        #expect(scalar?.call(PhysicalReprInput(isStringStruct: true))?.repr == .stringStructAggregate)
     }
 
 }
