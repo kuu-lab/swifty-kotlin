@@ -1413,6 +1413,73 @@ private fun case_stdlib_kotlin_collections_List_n() {
     }
 }
 
+private fun caseMapGetOrDefaultKeyPresent() {
+    val map = mapOf("a" to 1, "b" to 2)
+    println(map.getOrDefault("a", 99))
+    println(map.getOrDefault("b", 99))
+}
+
+private fun caseMapGetOrDefaultKeyAbsent() {
+    val map = mapOf("a" to 1, "b" to 2)
+    println(map.getOrDefault("z", 99))
+}
+
+private fun caseMapGetOrDefaultEmptyMap() {
+    val empty = emptyMap<String, Int>()
+    println(empty.getOrDefault("key", 42))
+}
+
+private fun caseMapFlatMapTransformsAllEntries() {
+    val map = mapOf("a" to 1, "b" to 2)
+    val result = map.flatMap { listOf("${it.key}:${it.value}") }
+    println(result)
+}
+
+private fun caseMapFlatMapEmptyMap() {
+    val empty = emptyMap<String, Int>()
+    val result = empty.flatMap { listOf("${it.key}:${it.value}") }
+    println(result)
+    println(result.size)
+}
+
+private fun caseMapMapNotNullFiltersNulls() {
+    val map = mapOf("a" to 1, "b" to 2, "c" to 3)
+    val result = map.mapNotNull { if (it.value > 1) "${it.key}:${it.value}" else null }
+    println(result)
+}
+
+private fun caseMapMapNotNullEmptyMap() {
+    val empty = emptyMap<String, Int>()
+    val result = empty.mapNotNull { "${it.key}:${it.value}" }
+    println(result)
+}
+
+private fun caseMapMaxByOrNullEmptyMap() {
+    val empty = emptyMap<String, Int>()
+    val result = empty.maxByOrNull { it.value }
+    println(result)
+}
+
+private fun caseMapMaxByOrNullNonEmpty() {
+    val map = mapOf("a" to 1, "b" to 3, "c" to 2)
+    val entry = map.maxByOrNull { it.value }
+    println(entry?.key)
+    println(entry?.value)
+}
+
+private fun caseMapMinByOrNullEmptyMap() {
+    val empty = emptyMap<String, Int>()
+    val result = empty.minByOrNull { it.value }
+    println(result)
+}
+
+private fun caseMapMinByOrNullNonEmpty() {
+    val map = mapOf("a" to 3, "b" to 1, "c" to 2)
+    val entry = map.minByOrNull { it.value }
+    println(entry?.key)
+    println(entry?.value)
+}
+
 private fun case_stdlib_kotlin_collections_Map_any() {
     val empty = emptyMap<String?, Int?>()
     val nonEmpty = mapOf<String?, Int?>(null to null, "value" to 1)
@@ -2093,6 +2160,28 @@ fun main() {
     case_stdlib_kotlin_collections_Iterable_minus()
     println("[stdlib_kotlin_collections_List_n]")
     case_stdlib_kotlin_collections_List_n()
+    println("[MapGetOrDefaultKeyPresent]")
+    caseMapGetOrDefaultKeyPresent()
+    println("[MapGetOrDefaultKeyAbsent]")
+    caseMapGetOrDefaultKeyAbsent()
+    println("[MapGetOrDefaultEmptyMap]")
+    caseMapGetOrDefaultEmptyMap()
+    println("[MapFlatMapTransformsAllEntries]")
+    caseMapFlatMapTransformsAllEntries()
+    println("[MapFlatMapEmptyMap]")
+    caseMapFlatMapEmptyMap()
+    println("[MapMapNotNullFiltersNulls]")
+    caseMapMapNotNullFiltersNulls()
+    println("[MapMapNotNullEmptyMap]")
+    caseMapMapNotNullEmptyMap()
+    println("[MapMaxByOrNullEmptyMap]")
+    caseMapMaxByOrNullEmptyMap()
+    println("[MapMaxByOrNullNonEmpty]")
+    caseMapMaxByOrNullNonEmpty()
+    println("[MapMinByOrNullEmptyMap]")
+    caseMapMinByOrNullEmptyMap()
+    println("[MapMinByOrNullNonEmpty]")
+    caseMapMinByOrNullNonEmpty()
     println("[stdlib_kotlin_collections_Map_any]")
     case_stdlib_kotlin_collections_Map_any()
     println("[stdlib_kotlin_collections_Map_count]")
