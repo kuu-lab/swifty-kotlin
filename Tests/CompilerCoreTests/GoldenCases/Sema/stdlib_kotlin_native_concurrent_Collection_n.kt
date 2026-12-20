@@ -3,7 +3,7 @@
 
 package golden.sema
 
-import kotlin.native.concurrent.Future
+import kotlin.native.concurrent.*
 
 fun waitForFutureCollection(
     futures: Collection<Future<Int>>

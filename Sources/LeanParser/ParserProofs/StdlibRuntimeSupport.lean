@@ -1,6 +1,5 @@
 import Init
 import Init.Omega
-import Std
 import Std.Data.HashSet
 import ParserProofs.GeneratedEnumCodes
 

@@ -5,105 +5,92 @@ import Testing
 @testable import CompilerTestSupport
 
 extension BuildKIRRegressionTests {
-    private func virtualCallNamesAndCanThrow(
-        from body: [KIRInstruction],
-        interner: StringInterner
-    ) -> [(String, Bool)] {
-        body.compactMap { instruction in
-            guard case let .virtualCall(_, callee, _, _, _, canThrow, _, _) = instruction else {
-                return nil
-            }
-            return (interner.resolve(callee), canThrow)
+    private func expectJavaMethodDispatch(
+        in context: CompilationContext,
+        probe: String,
+        owners: [String],
+        method: String,
+        arity: Int = 0,
+        isVirtual: Bool = true,
+        mustThrow: Bool = true
+    ) throws {
+        let sema = try #require(context.sema)
+        let module = try #require(context.kir)
+        let body = try findKIRFunctionBody(named: probe, in: module, interner: context.interner)
+        let targets = Set(owners.flatMap { owner in
+            sema.symbols.lookupAll(fqName: ["java", "io", owner, method].map(context.interner.intern))
+        }.filter { sema.symbols.functionSignature(for: $0)?.parameterTypes.count == arity })
+        try #require(!targets.isEmpty, "Expected declarations for \(owners).\(method)/\(arity)")
+        let linkedNames = Set(targets.compactMap { sema.symbols.externalLinkName(for: $0) }.map(context.interner.intern))
+        func matches(_ symbol: SymbolID?, _ callee: InternedString) -> Bool {
+            if let symbol { return targets.contains(symbol) }
+            return linkedNames.contains(callee)
+        }
+        let virtual = body.compactMap { instruction -> Bool? in
+            guard case let .virtualCall(symbol, callee, _, _, _, canThrow, _, _) = instruction,
+                  matches(symbol, callee) else { return nil }
+            return canThrow
+        }
+        let direct = body.contains { instruction in
+            guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction else { return false }
+            return matches(symbol, callee)
+        }
+        if isVirtual {
+            #expect(virtual.count == 1, "\(probe) must dispatch \(method) virtually")
+            if mustThrow { #expect(virtual == [true], "\(probe) must propagate throws") }
+            #expect(!direct, "\(probe) must not fall back to a direct call")
+        } else {
+            #expect(direct, "\(probe) must call its own \(method) declaration directly")
+            #expect(virtual.isEmpty)
         }
     }
 
     @Test
     func inputStreamReadOnBaseTypedReceiverDispatchesVirtually() throws {
-        let source = """
+        let context = try kirContext(from: """
         import java.io.InputStream
         fun probe(s: InputStream): Int = s.read()
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
-        let virtuals = virtualCallNamesAndCanThrow(from: body, interner: ctx.interner)
-        #expect(
-            virtuals.contains { $0.0 == "__kk_input_stream_read" && $0.1 },
-            "probe: expected throwing virtual __kk_input_stream_read, virtual=\(virtuals), direct=\(extractCallees(from: body, interner: ctx.interner))"
-        )
+        """, includeStdlib: true)
+        try expectJavaMethodDispatch(in: context, probe: "probe", owners: ["InputStream"], method: "read")
     }
 
     @Test
     func streamBoxNominalReceiverAlsoDispatchesVirtually() throws {
-        let source = """
+        let context = try kirContext(from: """
         import java.io.ByteArrayInputStream
         import java.io.OutputStream
         import java.io.Writer
         fun bytesProbe(s: ByteArrayInputStream): Int = s.read()
         fun outProbe(s: OutputStream) { s.close() }
         fun writerProbe(w: Writer) { w.flush() }
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-        let module = try #require(ctx.kir)
-
-        let bytesBody = try findKIRFunctionBody(named: "bytesProbe", in: module, interner: ctx.interner)
-        #expect(
-            extractVirtualCallees(from: bytesBody, interner: ctx.interner).contains("__kk_input_stream_read"),
-            "bytesProbe: \(extractCallees(from: bytesBody, interner: ctx.interner))"
+        """, includeStdlib: true)
+        try expectJavaMethodDispatch(
+            in: context, probe: "bytesProbe", owners: ["ByteArrayInputStream", "InputStream"],
+            method: "read", mustThrow: false
         )
-
-        let outBody = try findKIRFunctionBody(named: "outProbe", in: module, interner: ctx.interner)
-        #expect(
-            virtualCallNamesAndCanThrow(from: outBody, interner: ctx.interner)
-                .contains { $0.0 == "__kk_output_stream_close_throwing" && $0.1 },
-            "outProbe: \(extractCallees(from: outBody, interner: ctx.interner))"
-        )
-
-        let writerBody = try findKIRFunctionBody(named: "writerProbe", in: module, interner: ctx.interner)
-        #expect(
-            virtualCallNamesAndCanThrow(from: writerBody, interner: ctx.interner)
-                .contains { $0.0 == "__kk_buffered_writer_flush" && $0.1 },
-            "writerProbe: \(extractCallees(from: writerBody, interner: ctx.interner))"
-        )
+        try expectJavaMethodDispatch(in: context, probe: "outProbe", owners: ["OutputStream"], method: "close")
+        try expectJavaMethodDispatch(in: context, probe: "writerProbe", owners: ["Writer"], method: "flush")
     }
 
     @Test
     func writerWriteAndCloseOnBaseTypedReceiverDispatchVirtually() throws {
-        let source = """
+        let context = try kirContext(from: """
         import java.io.Writer
         fun writeProbe(w: Writer, text: String) { w.write(text) }
         fun closeProbe(w: Writer) { w.close() }
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-        let module = try #require(ctx.kir)
-
-        let writeBody = try findKIRFunctionBody(named: "writeProbe", in: module, interner: ctx.interner)
-        #expect(
-            virtualCallNamesAndCanThrow(from: writeBody, interner: ctx.interner)
-                .contains { $0.0 == "__kk_buffered_writer_write" && $0.1 },
-            "writeProbe: \(extractCallees(from: writeBody, interner: ctx.interner))"
-        )
-
-        let closeBody = try findKIRFunctionBody(named: "closeProbe", in: module, interner: ctx.interner)
-        #expect(
-            virtualCallNamesAndCanThrow(from: closeBody, interner: ctx.interner)
-                .contains { $0.0 == "__kk_buffered_writer_close_throwing" && $0.1 },
-            "closeProbe: \(extractCallees(from: closeBody, interner: ctx.interner))"
-        )
+        """, includeStdlib: true)
+        try expectJavaMethodDispatch(in: context, probe: "writeProbe", owners: ["Writer"], method: "write", arity: 1)
+        try expectJavaMethodDispatch(in: context, probe: "closeProbe", owners: ["Writer"], method: "close")
     }
 
     @Test
     func sequenceInputStreamOwnMemberStaysDirect() throws {
-        let source = """
+        let context = try kirContext(from: """
         import java.io.SequenceInputStream
         fun seqProbe(s: SequenceInputStream): Int = s.read()
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "seqProbe", in: module, interner: ctx.interner)
-        #expect(
-            extractCallees(from: body, interner: ctx.interner).contains("__kk_sequence_input_stream_read"),
-            "seqProbe: \(extractVirtualCallees(from: body, interner: ctx.interner))"
+        """, includeStdlib: true)
+        try expectJavaMethodDispatch(
+            in: context, probe: "seqProbe", owners: ["SequenceInputStream"], method: "read", isVirtual: false
         )
     }
 
