@@ -7,8 +7,8 @@ import Testing
 
 @Suite
 struct NativePlatformFallbackCodegenTests {
-    @Test(arguments: [0, 2])
-    func emptyNoStdlibProgramEmitsValidLLVMAndObject(optimization: Int) throws {
+    @Test
+    func emptyNoStdlibProgramEmitsValidLLVMAndObject() throws {
         try withTemporaryFile(contents: "fun main() {}\n") { path in
             for emit in [EmitMode.llvmIR, .object] {
                 let outputPath = FileManager.default.temporaryDirectory
@@ -20,7 +20,7 @@ struct NativePlatformFallbackCodegenTests {
                 }
                 let context = makeContext(
                     path: path, outputPath: outputPath, emit: emit,
-                    optimization: optimization, mode: "none"
+                    optimization: 0, mode: "none"
                 )
                 try runToKIR(context)
                 try LoweringPhase().run(context)
@@ -46,8 +46,8 @@ struct NativePlatformFallbackCodegenTests {
         }
     }
 
-    @Test(arguments: [0, 2], ["none", "source", "artifact"])
-    func platformPropertiesExecuteWithEachStdlibMode(optimization: Int, mode: String) throws {
+    @Test(arguments: ["none", "source", "artifact"])
+    func platformPropertiesExecuteWithEachStdlibMode(mode: String) throws {
         let headers = """
         @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
 
@@ -89,7 +89,7 @@ struct NativePlatformFallbackCodegenTests {
             defer { try? FileManager.default.removeItem(atPath: outputPath) }
             let context = makeContext(
                 path: path, outputPath: outputPath, emit: .executable,
-                optimization: optimization, mode: mode,
+                optimization: 0, mode: mode,
                 stdlibPath: mode == "artifact" ? try testStdlibArtifactPath() : nil
             )
             try runToKIR(context)

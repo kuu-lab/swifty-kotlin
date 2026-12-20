@@ -84,7 +84,7 @@ struct ExternalCalleePlannerTests {
     func directGeneratedBinding() {
         let scalar = ExternalCalleeNamesScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
-        #expect(scalar?.call(ExternalCalleeNamesInput(kind: 2, hasValidResolvedSymbol: 0))?.alias == 1)
+        #expect(scalar?.call(ExternalCalleeNamesInput(kind: .bitwiseAnd, hasValidResolvedSymbol: false))?.alias == .bitwiseAnd)
     }
 
 }

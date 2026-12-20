@@ -655,15 +655,13 @@ public final class IncrementalCompilationCache {
             }
             generations.append((name: entry, mtime: mtime))
         }
-        guard let deletionIndices = LeanParser.artifactGenerationDeletionIndices(
+        let deletionIndices = requireLeanResult(LeanParser.artifactGenerationDeletionIndices(
             modificationTimes: generations.map(\.mtime),
             currentIndex: generations.firstIndex { $0.name == buildHash },
             maxGenerations: Self.maxArtifactGenerations,
             minimumAge: Self.minArtifactGenerationAge,
             now: now
-        ) else {
-            return
-        }
+        ))
         for index in deletionIndices {
             CacheSecurity.removeEntryIfPresent(in: artifactsFD, name: generations[index].name)
         }

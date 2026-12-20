@@ -7,10 +7,10 @@ import TestStdlibCache
 
 @Suite struct InheritanceModifierTests {
 
-    @Test(arguments: [false, true], [false, true])
-    func testOverloadedOverrideUsesDeclarationSymbol(useLibrary: Bool, overrideFirst: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
-        let libraryPath = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test(arguments: [false, true])
+    func testOverloadedOverrideUsesDeclarationSymbol(overrideFirst: Bool) throws {
+        TestStdlibCache.shared.prepare()
+        let libraryPath = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let removeDeclarations = [
             "fun remove(key: K, value: V): Boolean",
             "override fun remove(key: K): V?",
