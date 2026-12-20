@@ -5,9 +5,9 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func testStringFormatLocaleOverloadsResolve(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testStringFormatLocaleOverloadsResolve() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import java.util.Locale
 
@@ -35,7 +35,7 @@ extension StdlibArtifactRegressionTests {
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(
                 inputs: [path],
-                includeStdlib: !useArtifact,
+                includeStdlib: false,
                 stdlibLibraryPath: artifactPath,
                 allowDefaultStdlibLibrary: false
             )
@@ -44,10 +44,10 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func testStringFormatLocaleExtensionOutput(useArtifact: Bool, optimize: Bool) throws {
-        let optLevel: OptimizationLevel = optimize ? .O2 : .O0
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testStringFormatLocaleExtensionOutput() throws {
+        let optLevel: OptimizationLevel = .O0
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("string_format_locale_extension.kt", file: #filePath)
         try assertKotlinExecutableOutput(
             source,

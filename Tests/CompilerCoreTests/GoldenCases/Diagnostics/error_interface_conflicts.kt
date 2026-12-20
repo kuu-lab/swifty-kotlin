@@ -26,7 +26,7 @@ interface PropB {
 }
 
 class PropConflict : PropA, PropB {
-    // Missing override of value — NOT YET DIAGNOSED: kotlinc errors that 'PropConflict' must override 'value'; KSwiftK emits nothing
+    // Missing override of value — KSWIFTK-SEMA-0171 on the class line: 'PropConflict' must override 'value' because it is inherited from multiple interfaces
 }
 
 // ERROR: Diamond inheritance without resolution

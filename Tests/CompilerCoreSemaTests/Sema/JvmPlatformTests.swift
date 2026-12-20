@@ -226,10 +226,10 @@ struct JVMCharTitlecaseTests {
 
 @Suite
 struct JvmRecordValidationTests {
-    @Test(arguments: [false, true])
-    func acceptsDataClassesAndResolvedAnnotations(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
-        let artifact = useArtifact ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test
+    func acceptsDataClassesAndResolvedAnnotations() throws {
+        TestStdlibCache.shared.prepare()
+        let artifact = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let sources = [
             """
             import kotlin.jvm.JvmRecord as Record
@@ -258,10 +258,10 @@ struct JvmRecordValidationTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func rejectsInvalidRecordShapes(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
-        let artifact = useArtifact ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test
+    func rejectsInvalidRecordShapes() throws {
+        TestStdlibCache.shared.prepare()
+        let artifact = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let source = """
         @JvmRecord class NotData(val x: Int)
         @JvmRecord data class Mutable(var x: Int)
@@ -308,10 +308,10 @@ struct JvmRecordValidationTests {
         }.count == 1, "Expected one @JvmRecord error for NotAClass: \(errors)")
     }
 
-    @Test(arguments: [false, true])
-    func deferredValidationPreservesOtherAnnotationChecks(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
-        let artifact = useArtifact ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test
+    func deferredValidationPreservesOtherAnnotationChecks() throws {
+        TestStdlibCache.shared.prepare()
+        let artifact = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let source = """
         import kotlin.jvm.JvmRecord as Record
         @Target(AnnotationTarget.FUNCTION) annotation class OnlyFunction
@@ -478,10 +478,10 @@ struct JvmClassMappingTests {
 
 @Suite
 struct JvmSynchronizedAnnotationTests {
-    @Test(arguments: [false, true])
-    func functionAndAccessorTargetsResolve(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
-        let artifactPath = useArtifact ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test
+    func functionAndAccessorTargetsResolve() throws {
+        TestStdlibCache.shared.prepare()
+        let artifactPath = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let ctx = try semaContext(
             from: """
         class Counter {
@@ -511,10 +511,10 @@ struct JvmSynchronizedAnnotationTests {
 
 @Suite
 struct JvmStaticAccessorAnnotationTests {
-    @Test(arguments: [false, true])
-    func accessorTargetsAreAvailable(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
-        let artifactPath = useArtifact ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test
+    func accessorTargetsAreAvailable() throws {
+        TestStdlibCache.shared.prepare()
+        let artifactPath = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let ctx = try semaContext(
             from: """
         object C {

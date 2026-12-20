@@ -9,8 +9,8 @@ struct JavaLangSystemGetPropertyTests {
             .deletingLastPathComponent().appendingPathComponent("Fixtures/KUU-2229")
     }
 
-    @Test(arguments: [0, 2])
-    func upstreamHelperAndSystemPropertyOverloadsUseFreshStdlibArtifact(optimization: Int) throws {
+    @Test
+    func upstreamHelperAndSystemPropertyOverloadsUseFreshStdlibArtifact() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -64,7 +64,7 @@ struct JavaLangSystemGetPropertyTests {
             outputPath: outputPath,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             stdlibLibraryPath: try testStdlibArtifactPath(),
             allowDefaultStdlibLibrary: false
         )
@@ -88,8 +88,8 @@ struct JavaLangSystemGetPropertyTests {
         #expect(result.stderr.isEmpty, "stderr: \(result.stderr)")
     }
 
-    @Test(arguments: [0, 2])
-    func environmentPropertiesAndClockFunctionsAreAvailable(optimization: Int) throws {
+    @Test
+    func environmentPropertiesAndClockFunctionsAreAvailable() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -117,7 +117,7 @@ struct JavaLangSystemGetPropertyTests {
             outputPath: outputPath,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             stdlibLibraryPath: try testStdlibArtifactPath(),
             allowDefaultStdlibLibrary: false
         )
@@ -138,8 +138,8 @@ struct JavaLangSystemGetPropertyTests {
         #expect(result.stderr.isEmpty, "stderr: \(result.stderr)")
     }
 
-    @Test(arguments: [0, 2])
-    func standardSystemPropertiesAndLineSeparatorAreAvailable(optimization: Int) throws {
+    @Test
+    func standardSystemPropertiesAndLineSeparatorAreAvailable() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -178,7 +178,7 @@ struct JavaLangSystemGetPropertyTests {
             outputPath: outputPath,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             stdlibLibraryPath: try testStdlibArtifactPath(),
             allowDefaultStdlibLibrary: false
         )

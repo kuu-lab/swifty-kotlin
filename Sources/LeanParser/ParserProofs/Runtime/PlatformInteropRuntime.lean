@@ -159,55 +159,17 @@ namespace ParserProofs.Runtime.IntegerNarrowing
 open ParserProofs.IntegerNarrowing
 
 structure Input where
-  operation : UInt8
-  resultKind : UInt8
+  operation : Operation
+  resultKind : ResultKind
 
 structure Result where
-  plan : UInt16
-
-private def decodeOperation : UInt8 → Operation
-  | 1 => .add
-  | 2 => .sub
-  | 3 => .arithmetic
-  | 4 => .inv
-  | 5 => .shl
-  | 6 => .shr
-  | 7 => .ushr
-  | _ => .other
-
-private def decodeResultKind : UInt8 → ResultKind
-  | 1 => .byte
-  | 2 => .short
-  | 3 => .int
-  | 4 => .long
-  | 5 => .ubyte
-  | 6 => .ushort
-  | 7 => .uint
-  | 8 => .ulong
-  | 9 => .char
-  | _ => .other
-
-private def shiftTag : Option ShiftCallee → UInt16
-  | none => 0
-  | some .ishl => 1
-  | some .ishr => 2
-  | some .iushr => 3
-  | some .lshl => 4
-  | some .lshr => 5
-  | some .lushr => 6
-
-private def wrapperTag : Option Wrapper → UInt16
-  | none => 0
-  | some .intNarrow => 1
-  | some .uintNarrow => 2
-  | some .intToUByte => 3
-  | some .intToUShort => 4
-  | some .intToChar => 5
+  shift : Option ShiftCallee
+  wrapper : Option Wrapper
 
 -- @describe scalar ParserProofs.Runtime.IntegerNarrowing.run
 def run (input : Input) : Result :=
-  let plan := selectPlan (decodeOperation input.operation) (decodeResultKind input.resultKind)
-  ⟨shiftTag plan.shift ||| (wrapperTag plan.wrapper <<< 8)⟩
+  let plan := selectPlan input.operation input.resultKind
+  ⟨plan.shift, plan.wrapper⟩
 
 end ParserProofs.Runtime.IntegerNarrowing
 
@@ -323,46 +285,32 @@ namespace ParserProofs.Runtime.JavaPlatformNullReturn
 open ParserProofs.JavaPlatformNullReturningSignatures
 
 structure ReturnInput where
-  kind : UInt8
-  nullable : UInt8
-  isClassParameter : UInt8
+  kind : TypeKind
+  nullable : Bool
+  isClassParameter : Bool
 
 structure ReturnResult where
-  adjustment : UInt8
-
-def decodeKind (tag : UInt8) : TypeKind :=
-  match tag.toNat with
-  | 1 => .typeParameter
-  | 2 => .classType
-  | 3 => .stringOrAny
-  | _ => .other
+  adjustment : ReturnAdjustment
 
 -- @describe scalar ParserProofs.Runtime.JavaPlatformNullReturn.run
 def run (input : ReturnInput) : ReturnResult :=
-  match returnAdjustment (decodeKind input.kind) (input.nullable != 0) (input.isClassParameter != 0) with
-  | .keep => ⟨0⟩
-  | .makePlatform => ⟨1⟩
-  | .makePlatformWithArguments => ⟨2⟩
+  ⟨returnAdjustment input.kind input.nullable input.isClassParameter⟩
 
 end ParserProofs.Runtime.JavaPlatformNullReturn
 
 namespace ParserProofs.Runtime.JavaPlatformNullArgument
 
-open ParserProofs.Runtime.JavaPlatformNullReturn
+open ParserProofs.JavaPlatformNullReturningSignatures
 
 structure ArgumentInput where
-  kind : UInt8
+  kind : TypeKind
 
 structure ArgumentResult where
-  makePlatform : UInt8
+  makePlatform : Bool
 
 -- @describe scalar ParserProofs.Runtime.JavaPlatformNullArgument.run
 def run (input : ArgumentInput) : ArgumentResult :=
-  if ParserProofs.JavaPlatformNullReturningSignatures.adjustArgument
-      (JavaPlatformNullReturn.decodeKind input.kind) then
-    ⟨1⟩
-  else
-    ⟨0⟩
+  ⟨adjustArgument input.kind⟩
 
 end ParserProofs.Runtime.JavaPlatformNullArgument
 
@@ -401,45 +349,23 @@ namespace ParserProofs.Runtime.JsExportDeclarationPlan
 
 open ParserProofs.JsExportDeclarationPlan
 open ParserProofs.OverrideVisibility (Visibility)
-open ParserProofs.GeneratedEnumCodes
 
 structure Input where
-  kind : UInt8
-  isMember : UInt8
-  visibility : UInt8
-  isTopLevel : UInt8
-  fileExported : UInt8
-  explicitlyExported : UInt8
+  kind : Kind
+  isMember : Bool
+  visibility : Visibility
+  isTopLevel : Bool
+  fileExported : Bool
+  explicitlyExported : Bool
 
 structure Result where
-  check : UInt8
-
-private def decodeKind : UInt8 → Kind
-  | 1 => .function
-  | 2 => .property
-  | 3 => .classLike
-  | 4 => .constructor
-  | _ => .other
-
-private def decodeVisibility (tag : UInt8) : Visibility :=
-  if tag.toNat == swiftVisibilityPublic then .publicMember
-  else if tag.toNat == swiftVisibilityInternal then .internalMember
-  else if tag.toNat == swiftVisibilityProtected then .protectedMember
-  else .privateMember
-
-private def encodeCheck : Option Check → UInt8
-  | none => 0
-  | some .function => 1
-  | some .property => 2
-  | some .members => 3
-  | some .constructorParameters => 4
+  check : Option Check
 
 -- @describe scalar ParserProofs.Runtime.JsExportDeclarationPlan.run
 def run (input : Input) : Result :=
-  let site := if input.isMember != 0 then Site.member (decodeVisibility input.visibility)
-              else Site.declaration (input.isTopLevel != 0) (input.fileExported != 0)
-                (input.explicitlyExported != 0)
-  ⟨encodeCheck (declarationCheck (decodeKind input.kind) site)⟩
+  let site := if input.isMember then Site.member input.visibility
+              else Site.declaration input.isTopLevel input.fileExported input.explicitlyExported
+  ⟨declarationCheck input.kind site⟩
 
 end ParserProofs.Runtime.JsExportDeclarationPlan
 
@@ -448,23 +374,17 @@ namespace ParserProofs.Runtime.JsExportFunctionChecks
 open ParserProofs.JsExportDeclarationPlan
 
 structure Input where
-  isSuspend : UInt8
+  isSuspend : Bool
 
 structure Result where
-  first : UInt8
-  second : UInt8
-  third : UInt8
-
-private def encodeCheck : Option FunctionCheck → UInt8
-  | none => 0
-  | some .suspendDiagnostic => 1
-  | some .parameters => 2
-  | some .returnType => 3
+  first : Option FunctionCheck
+  second : Option FunctionCheck
+  third : Option FunctionCheck
 
 -- @describe scalar ParserProofs.Runtime.JsExportFunctionChecks.run
 def run (input : Input) : Result :=
-  let checks := functionChecks (input.isSuspend != 0)
-  ⟨encodeCheck checks[0]?, encodeCheck checks[1]?, encodeCheck checks[2]?⟩
+  let checks := functionChecks input.isSuspend
+  ⟨checks[0]?, checks[1]?, checks[2]?⟩
 
 end ParserProofs.Runtime.JsExportFunctionChecks
 

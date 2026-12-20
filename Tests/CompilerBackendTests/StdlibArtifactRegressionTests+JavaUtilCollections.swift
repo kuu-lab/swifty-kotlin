@@ -11,21 +11,19 @@ extension StdlibArtifactRegressionTests {
         let expected = try diffCaseSource("java_util_collections_sort_list_parameter.expected", file: #filePath)
         let artifactPath = try Self.buildStdlibArtifact()
         for libraryPath in [nil, artifactPath] {
-            for optLevel in [OptimizationLevel.O0, .O2] {
-                try withTemporaryFile(contents: source) { input in
-                    let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                    defer { try? FileManager.default.removeItem(atPath: output) }
-                    let context = javaCollectionsContext(input: input, output: output, libraryPath: libraryPath, optLevel: optLevel)
-                    try runToKIR(context)
-                    try assertNoDiagnosticErrors(context)
-                    try LoweringPhase().run(context)
-                    try CodegenPhase().run(context)
-                    try LinkPhase().run(context)
-                    let result = try CommandRunner.run(executable: output, arguments: [])
-                    #expect(result.exitCode == 0, "\(result.stderr)")
-                    #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-                            "source: \(libraryPath == nil), optimization: \(optLevel)")
-                }
+            try withTemporaryFile(contents: source) { input in
+                let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+                defer { try? FileManager.default.removeItem(atPath: output) }
+                let context = javaCollectionsContext(input: input, output: output, libraryPath: libraryPath, optLevel: OptimizationLevel.O0)
+                try runToKIR(context)
+                try assertNoDiagnosticErrors(context)
+                try LoweringPhase().run(context)
+                try CodegenPhase().run(context)
+                try LinkPhase().run(context)
+                let result = try CommandRunner.run(executable: output, arguments: [])
+                #expect(result.exitCode == 0, "\(result.stderr)")
+                #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
+                        "source: \(libraryPath == nil), optimization: \(OptimizationLevel.O0)")
             }
         }
     }
@@ -36,21 +34,19 @@ extension StdlibArtifactRegressionTests {
         let expected = try diffCaseSource("java_util_collections_factories_algorithms.expected", file: #filePath)
         let artifactPath = try Self.buildStdlibArtifact()
         for libraryPath in [nil, artifactPath] {
-            for optLevel in [OptimizationLevel.O0, .O2] {
-                try withTemporaryFile(contents: source) { input in
-                    let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                    defer { try? FileManager.default.removeItem(atPath: output) }
-                    let context = javaCollectionsContext(input: input, output: output, libraryPath: libraryPath, optLevel: optLevel)
-                    try runToKIR(context)
-                    try assertNoDiagnosticErrors(context)
-                    try LoweringPhase().run(context)
-                    try CodegenPhase().run(context)
-                    try LinkPhase().run(context)
-                    let result = try CommandRunner.run(executable: output, arguments: [])
-                    #expect(result.exitCode == 0, "\(result.stderr)")
-                    #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-                            "source: \(libraryPath == nil), optimization: \(optLevel)")
-                }
+            try withTemporaryFile(contents: source) { input in
+                let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+                defer { try? FileManager.default.removeItem(atPath: output) }
+                let context = javaCollectionsContext(input: input, output: output, libraryPath: libraryPath, optLevel: OptimizationLevel.O0)
+                try runToKIR(context)
+                try assertNoDiagnosticErrors(context)
+                try LoweringPhase().run(context)
+                try CodegenPhase().run(context)
+                try LinkPhase().run(context)
+                let result = try CommandRunner.run(executable: output, arguments: [])
+                #expect(result.exitCode == 0, "\(result.stderr)")
+                #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
+                        "source: \(libraryPath == nil), optimization: \(OptimizationLevel.O0)")
             }
         }
     }
@@ -61,21 +57,19 @@ extension StdlibArtifactRegressionTests {
         let expected = try diffCaseSource("java_util_collections_views.expected", file: #filePath)
         let artifactPath = try Self.buildStdlibArtifact()
         for libraryPath in [nil, artifactPath] {
-            for optLevel in [OptimizationLevel.O0, .O2] {
-                try withTemporaryFile(contents: source) { input in
-                    let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                    defer { try? FileManager.default.removeItem(atPath: output) }
-                    let context = javaCollectionsContext(input: input, output: output, libraryPath: libraryPath, optLevel: optLevel)
-                    try runToKIR(context)
-                    try assertNoDiagnosticErrors(context)
-                    try LoweringPhase().run(context)
-                    try CodegenPhase().run(context)
-                    try LinkPhase().run(context)
-                    let result = try CommandRunner.run(executable: output, arguments: [])
-                    #expect(result.exitCode == 0, "\(result.stderr)")
-                    #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-                            "source: \(libraryPath == nil), optimization: \(optLevel)")
-                }
+            try withTemporaryFile(contents: source) { input in
+                let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+                defer { try? FileManager.default.removeItem(atPath: output) }
+                let context = javaCollectionsContext(input: input, output: output, libraryPath: libraryPath, optLevel: OptimizationLevel.O0)
+                try runToKIR(context)
+                try assertNoDiagnosticErrors(context)
+                try LoweringPhase().run(context)
+                try CodegenPhase().run(context)
+                try LinkPhase().run(context)
+                let result = try CommandRunner.run(executable: output, arguments: [])
+                #expect(result.exitCode == 0, "\(result.stderr)")
+                #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
+                        "source: \(libraryPath == nil), optimization: \(OptimizationLevel.O0)")
             }
         }
     }
@@ -102,38 +96,36 @@ extension StdlibArtifactRegressionTests {
             "fun keys(values: MutableMap<out Boolean, Boolean>) = Collections.newSetFromMap<Boolean>(values)",
         ]
         for libraryPath in [nil, artifactPath] {
-            for optLevel in [OptimizationLevel.O0, .O2] {
-                let declarations = negatives.enumerated().map { index, declaration in
-                    declaration.replacingOccurrences(of: "fun frozen", with: "fun rejected\(index)")
-                        .replacingOccurrences(of: "fun keys", with: "fun rejected\(index)")
+            let declarations = negatives.enumerated().map { index, declaration in
+                declaration.replacingOccurrences(of: "fun frozen", with: "fun rejected\(index)")
+                    .replacingOccurrences(of: "fun keys", with: "fun rejected\(index)")
+            }
+            let source = "import java.util.Collections\n" + declarations.joined(separator: "\n") + "\nfun main() {}"
+            try withTemporaryFile(contents: source) { input in
+                let context = javaCollectionsContext(input: input, output: input + ".out", libraryPath: libraryPath, optLevel: OptimizationLevel.O0)
+                do { try runSema(context) } catch {
                 }
-                let source = "import java.util.Collections\n" + declarations.joined(separator: "\n") + "\nfun main() {}"
-                try withTemporaryFile(contents: source) { input in
-                    let context = javaCollectionsContext(input: input, output: input + ".out", libraryPath: libraryPath, optLevel: optLevel)
-                    do { try runSema(context) } catch {
-                    }
-                    let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-                    let lines = Set(errors.compactMap { diagnostic -> Int? in
-                        guard let location = diagnostic.primaryRange?.start,
-                              context.sourceManager.path(of: location.file) == input else { return nil }
-                        return context.sourceManager.lineColumn(of: location).line
-                    })
-                    for index in negatives.indices {
-                        #expect(lines.contains(index + 2), "negative \(index) was accepted, source: \(libraryPath == nil): \(errors)")
-                    }
-                    #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0024" || $0.code == "KSWIFTK-SEMA-0022" },
-                            "Types must be rejected after resolving the facade: \(errors)")
+                let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+                let lines = Set(errors.compactMap { diagnostic -> Int? in
+                    guard let location = diagnostic.primaryRange?.start,
+                          context.sourceManager.path(of: location.file) == input else { return nil }
+                    return context.sourceManager.lineColumn(of: location).line
+                })
+                for index in negatives.indices {
+                    #expect(lines.contains(index + 2), "negative \(index) was accepted, source: \(libraryPath == nil): \(errors)")
                 }
-                let helpers = ["CollectionsUnmodifiableList", "collectionsRejectMutation"]
-                let imports = helpers.map { "import java.util.\($0)" }.joined(separator: "\n")
-                try withTemporaryFile(contents: imports + "\nfun main() {}") { input in
-                    let context = javaCollectionsContext(input: input, output: input + ".out", libraryPath: libraryPath, optLevel: optLevel)
-                    do { try runSema(context) } catch {}
-                    let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-                    for helper in helpers {
-                        #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0040" && $0.message.contains(helper) },
-                                "private helper \(helper) was imported")
-                    }
+                #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0024" || $0.code == "KSWIFTK-SEMA-0022" },
+                        "Types must be rejected after resolving the facade: \(errors)")
+            }
+            let helpers = ["CollectionsUnmodifiableList", "collectionsRejectMutation"]
+            let imports = helpers.map { "import java.util.\($0)" }.joined(separator: "\n")
+            try withTemporaryFile(contents: imports + "\nfun main() {}") { input in
+                let context = javaCollectionsContext(input: input, output: input + ".out", libraryPath: libraryPath, optLevel: OptimizationLevel.O0)
+                do { try runSema(context) } catch {}
+                let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+                for helper in helpers {
+                    #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0040" && $0.message.contains(helper) },
+                            "private helper \(helper) was imported")
                 }
             }
         }

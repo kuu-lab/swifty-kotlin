@@ -1,5 +1,5 @@
 import Std.Data.HashMap.Lemmas
-import Std.Data.HashSet
+import Std.Data.HashSet.Lemmas
 
 namespace ParserProofs.EffectiveSAM
 
@@ -392,6 +392,110 @@ private def resolveBound (nodes : List TypeNode) (visited : List Nat) (current :
         | none => (none, true)
         | some bound =>
           resolveBound nodes (node.paramSymbol :: visited) bound sawNullable stopAtNullable fuel
+
+private def buildNodeMap : List TypeNode → Std.HashMap Nat TypeNode → Std.HashMap Nat TypeNode
+  | [], m => m
+  | node :: rest, m =>
+    let m' := if m.contains node.typeRaw then m else m.insert node.typeRaw node
+    buildNodeMap rest m'
+
+private theorem buildNodeMap_getElem? (nodes : List TypeNode)
+    (m : Std.HashMap Nat TypeNode) (raw : Nat) :
+    (buildNodeMap nodes m)[raw]? = m[raw]?.orElse (fun _ => findNode nodes raw) := by
+  induction nodes generalizing m with
+  | nil =>
+    simp [buildNodeMap, findNode, Option.orElse]
+    cases m[raw]? <;> rfl
+  | cons node rest ih =>
+    simp only [buildNodeMap, ih, findNode, List.find?_cons]
+    by_cases hcont : m.contains node.typeRaw = true
+    · simp only [hcont, ↓reduceIte]
+      cases hm : m[raw]? with
+      | some v => simp [Option.orElse]
+      | none =>
+        have hne : (node.typeRaw == raw) = false := by
+          by_cases heq : node.typeRaw = raw
+          · subst heq
+            rw [Std.HashMap.contains_eq_isSome_getElem?, hm] at hcont
+            simp at hcont
+          · simp [heq]
+        simp [Option.orElse, hne]
+    · simp only [hcont, Bool.false_eq_true, ↓reduceIte, Std.HashMap.getElem?_insert]
+      cases hm : m[raw]? with
+      | some v =>
+        have hne : (node.typeRaw == raw) = false := by
+          by_cases heq : node.typeRaw = raw
+          · subst heq
+            rw [Std.HashMap.contains_eq_isSome_getElem?, hm] at hcont
+            simp at hcont
+          · simp [heq]
+        simp [Option.orElse, hne]
+      | none =>
+        by_cases heq : (node.typeRaw == raw) = true
+        · simp [Option.orElse, heq]
+        · simp [Option.orElse, heq]
+
+private def resolveBoundFastGo (nodeMap : Std.HashMap Nat TypeNode) (visited : Std.HashSet Nat)
+    (current : Nat) (sawNullable stopAtNullable : Bool) : Nat → Option TypeNode × Bool
+  | 0 => (none, true)
+  | fuel + 1 =>
+    match nodeMap[current]? with
+    | none => (none, true)
+    | some node =>
+      let sawNullable := sawNullable || node.isNullable
+      if node.kind != .typeParam then
+        (some node, sawNullable)
+      else if (stopAtNullable && sawNullable) || visited.contains node.paramSymbol then
+        (none, true)
+      else
+        match node.boundRaw with
+        | none => (none, true)
+        | some bound =>
+          resolveBoundFastGo nodeMap (visited.insert node.paramSymbol) bound sawNullable stopAtNullable fuel
+
+private theorem resolveBoundFastGo_eq (nodes : List TypeNode) (nodeMap : Std.HashMap Nat TypeNode)
+    (hmap : ∀ raw, nodeMap[raw]? = findNode nodes raw)
+    (visited : List Nat) (set : Std.HashSet Nat)
+    (hset : ∀ k, set.contains k = visited.contains k)
+    (current : Nat) (sawNullable stopAtNullable : Bool) (fuel : Nat) :
+    resolveBoundFastGo nodeMap set current sawNullable stopAtNullable fuel =
+      resolveBound nodes visited current sawNullable stopAtNullable fuel := by
+  induction fuel generalizing visited set current sawNullable with
+  | zero => rfl
+  | succ fuel ih =>
+    simp only [resolveBoundFastGo, resolveBound, hmap current]
+    cases findNode nodes current with
+    | none => rfl
+    | some node =>
+      dsimp only
+      by_cases hkind : (node.kind != .typeParam) = true
+      · simp [hkind]
+      · simp only [hkind, Bool.false_eq_true, ↓reduceIte, hset node.paramSymbol]
+        by_cases hstop : ((stopAtNullable && (sawNullable || node.isNullable)) ||
+            visited.contains node.paramSymbol) = true
+        · simp only [Bool.or_eq_true, Bool.and_eq_true, List.contains_iff_mem] at hstop
+          simp [hstop]
+        · simp only [hstop, Bool.false_eq_true, ↓reduceIte]
+          cases node.boundRaw with
+          | none => rfl
+          | some bound =>
+            apply ih (node.paramSymbol :: visited) (set.insert node.paramSymbol)
+            intro k
+            by_cases hk : k = node.paramSymbol <;> simp [hk, Ne.symm, hset k]
+
+private def resolveBoundFast (nodes : List TypeNode) (visited : List Nat) (current : Nat)
+    (sawNullable stopAtNullable : Bool) (fuel : Nat) : Option TypeNode × Bool :=
+  resolveBoundFastGo (buildNodeMap nodes {}) (Std.HashSet.ofList visited)
+    current sawNullable stopAtNullable fuel
+
+@[csimp] private theorem resolveBound_eq_fast : @resolveBound = @resolveBoundFast := by
+  funext nodes visited current sawNullable stopAtNullable fuel
+  symm
+  have hmap : ∀ raw, (buildNodeMap nodes {})[raw]? = findNode nodes raw := by
+    intro raw
+    simpa [Option.orElse] using buildNodeMap_getElem? nodes {} raw
+  exact resolveBoundFastGo_eq nodes (buildNodeMap nodes {}) hmap visited
+    (Std.HashSet.ofList visited) (by simp) current sawNullable stopAtNullable fuel
 
 def acceptsNull (nodes : List TypeNode) (start : Nat) : Bool :=
   (resolveBound nodes [] start false true (nodes.length + 1)).2

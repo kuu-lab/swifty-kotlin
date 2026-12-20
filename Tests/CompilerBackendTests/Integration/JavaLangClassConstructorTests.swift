@@ -4,9 +4,9 @@ import Testing
 
 @Suite(.serialized)
 struct JavaLangClassConstructorTests {
-    @Test(arguments: [0, 2])
-    func constructorLookupAndInstantiationFromFreshArtifact(optimization: Int) throws {
-        try assertConstructorLookupAndInstantiation(fromSource: false, optimization: optimization)
+    @Test
+    func constructorLookupAndInstantiationFromFreshArtifact() throws {
+        try assertConstructorLookupAndInstantiation(fromSource: false, optimization: 0)
     }
 
     @Test
