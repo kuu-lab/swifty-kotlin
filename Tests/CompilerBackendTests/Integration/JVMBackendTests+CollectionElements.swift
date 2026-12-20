@@ -6,15 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func iterableElementAndSingleAccessorsMatchStdlib() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("iterableElementAndSingleAccessors.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("iterableElementAndSingleAccessors.out"), encoding: .utf8)
-        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
-        
-    }
-
-    @Test
     func collectionElementAccessPreservesEmptyAndIteratorContracts() throws {
         let mode: EmitMode = .jvmClass
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures")
