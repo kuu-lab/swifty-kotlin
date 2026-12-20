@@ -513,10 +513,15 @@ extension CallTypeChecker {
             let funcFQName = comparisonsPkg + [calleeName]
             if let chosen = sema.symbols.lookupAll(fqName: funcFQName).first(where: { candidate in
                 guard let sig = sema.symbols.functionSignature(for: candidate),
-                      sema.symbols.isSourceBackedSymbol(candidate)
+                      sema.symbols.isSourceBackedSymbol(candidate),
+                      sig.parameterTypes.count == 2,
+                      !sig.valueParameterIsVararg.contains(true),
+                      let comparatorSymbol,
+                      case let .classType(firstParameter) = sema.types.kind(of: sig.parameterTypes[0]),
+                      firstParameter.classSymbol == comparatorSymbol,
+                      case .functionType = sema.types.kind(of: sig.parameterTypes[1])
                 else { return false }
-                return sig.parameterTypes.count == 2
-                    && !sig.valueParameterIsVararg.contains(true)
+                return true
             }) {
                 sema.bindings.bindCall(
                     id,
