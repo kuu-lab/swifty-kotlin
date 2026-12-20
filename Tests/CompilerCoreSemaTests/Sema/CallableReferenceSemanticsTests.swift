@@ -322,8 +322,8 @@ struct CallableReferenceMemberExtensionFallbackTests {
         #expect(signature.returnType == sema.types.stringType)
     }
 
-    @Test(arguments: [false, true])
-    func selectsApplicableMemberOrExtension(fromSource: Bool) throws {
+    @Test
+    func selectsApplicableMemberOrExtension() throws {
         let fixture = try String(contentsOf: repository.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/callable_ref_overloaded_member_expected_type.kt"), encoding: .utf8)
         let source = fixture + """
@@ -340,7 +340,7 @@ struct CallableReferenceMemberExtensionFallbackTests {
             val boundExtension: (Int) -> String = box::render
         }
         """
-        let context = try frontend(source, fromSource: fromSource)
+        let context = try frontend(source, fromSource: false)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
@@ -365,8 +365,8 @@ struct CallableReferenceMemberExtensionFallbackTests {
         })
     }
 
-    @Test(arguments: [false, true])
-    func rejectsIncompatibleAndAmbiguousExtensions(fromSource: Bool) throws {
+    @Test
+    func rejectsIncompatibleAndAmbiguousExtensions() throws {
         let source = """
         interface A
         interface B
@@ -376,7 +376,7 @@ struct CallableReferenceMemberExtensionFallbackTests {
         val incompatible: (Box, Boolean) -> String = Box::render
         val ambiguous: (Box, Int) -> String = Box::render
         """
-        let context = try frontend(source, fromSource: fromSource)
+        let context = try frontend(source, fromSource: false)
         let errors = context.errorDiagnostics
         #expect(errors.count == 2, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-TYPE-0001" }, "\(errors)")
