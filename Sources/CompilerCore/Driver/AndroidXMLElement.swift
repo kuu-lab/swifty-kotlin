@@ -63,10 +63,17 @@ package final class AndroidXMLElement {
     }
 
     package func serialized() -> String {
-        if let serialized = serializedUsingLean() { return serialized }
-        var output = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
-        write(into: &output, indent: "")
-        return output
+        var payload: [UInt8] = []
+        var eventCount = 0
+        var depthTotal = 0
+        appendSerializationEvents(to: &payload, depth: 0, eventCount: &eventCount, depthTotal: &depthTotal)
+        var input: [UInt8] = []
+        Self.appendUInt64LE(UInt64(eventCount), to: &input)
+        input.append(contentsOf: payload)
+        return requireLeanResult(LeanParser.androidXMLSerializedDocument(
+            events: input,
+            capacityBoost: input.count * 8 + depthTotal * 4 + eventCount * 24 + 128
+        ))
     }
 
     private static func appendUInt64LE(_ value: UInt64, to bytes: inout [UInt8]) {
@@ -108,44 +115,6 @@ package final class AndroidXMLElement {
             Self.appendUInt64LE(UInt64(depth), to: &bytes)
             Self.appendLengthPrefixedUTF8(name, to: &bytes)
         }
-    }
-
-    private func serializedUsingLean() -> String? {
-        var payload: [UInt8] = []
-        var eventCount = 0
-        var depthTotal = 0
-        appendSerializationEvents(to: &payload, depth: 0, eventCount: &eventCount, depthTotal: &depthTotal)
-        var input: [UInt8] = []
-        Self.appendUInt64LE(UInt64(eventCount), to: &input)
-        input.append(contentsOf: payload)
-        return LeanParser.androidXMLSerializedDocument(
-            events: input,
-            capacityBoost: input.count * 8 + depthTotal * 4 + eventCount * 24 + 128
-        )
-    }
-
-    private func write(into output: inout String, indent: String) {
-        output += indent + "<" + name
-        for (key, value) in attributes {
-            output += " \(key)=\"\(Self.escape(value))\""
-        }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if children.isEmpty && trimmed.isEmpty {
-            output += " />\n"
-            return
-        }
-        output += ">"
-        if !trimmed.isEmpty { output += Self.escape(trimmed) }
-        if !children.isEmpty {
-            output += "\n"
-            for child in children { child.write(into: &output, indent: indent + "    ") }
-            output += indent
-        }
-        output += "</\(name)>\n"
-    }
-
-    private static func escape(_ value: String) -> String {
-        requireLeanResult(LeanParser.escapeAndroidXML(value))
     }
 
     /// Elements, attributes, text, comments, CDATA, the XML declaration and

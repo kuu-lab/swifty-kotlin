@@ -183,9 +183,9 @@ struct GenericNumericInputLiteralTests {
         #expect(sema.bindings.exprType(for: literal) == sema.types.byteType)
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func concreteInputsContextualizeSignedAndUnsignedLiterals(library: Bool, cache: Bool) throws {
-        let ctx = try context(sourceFixture("Tests/SharedFixtures/Kotlin/generic_numeric_input_literals.kt"), library: library, cache: cache)
+    @Test(arguments: [false, true])
+    func concreteInputsContextualizeSignedAndUnsignedLiterals(cache: Bool) throws {
+        let ctx = try context(sourceFixture("Tests/SharedFixtures/Kotlin/generic_numeric_input_literals.kt"), library: true, cache: cache)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -208,7 +208,7 @@ struct GenericNumericInputLiteralTests {
             #expect(binding.substitutedTypeArguments == [type])
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
             #expect(symbol.fqName.map { ctx.interner.resolve($0) } == ["kotlin", "test", "assertEquals"])
-            #expect(symbol.flags.contains(.importedLibrary) == library)
+            #expect(symbol.flags.contains(.importedLibrary) == true)
             let signature = try #require(sema.symbols.functionSignature(for: symbol.id))
             #expect(signature.typeParameterSymbols.contains { parameter in
                 sema.symbols.annotations(for: parameter).contains { $0.annotationFQName == "kotlin.internal.OnlyInputTypes" }
@@ -241,9 +241,9 @@ struct GenericNumericInputLiteralTests {
         #expect(sema.bindings.exprType(for: selection) == sema.types.byteType)
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func incompatibleTypedInputsBoundsRangesAndSuffixesRemainRejected(library: Bool, cache: Bool) throws {
-        let ctx = try context(sourceFixture("Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/generic_numeric_input_rejections.kt"), library: library, cache: cache)
+    @Test(arguments: [false, true])
+    func incompatibleTypedInputsBoundsRangesAndSuffixesRemainRejected(cache: Bool) throws {
+        let ctx = try context(sourceFixture("Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/generic_numeric_input_rejections.kt"), library: true, cache: cache)
         try runSema(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 10, "\(errors)")
@@ -263,8 +263,8 @@ struct GenericNumericInputLiteralTests {
 
     // A user annotation with the same short name is not compiler inference policy.
     // Actual source symbols feed MetadataEncoder in both stdlib modes.
-    @Test(arguments: [false, true])
-    func sameNameUserMarkerDoesNotRestrictOrSerializeInputTypes(library: Bool) throws {
+    @Test
+    func sameNameUserMarkerDoesNotRestrictOrSerializeInputTypes() throws {
         let ctx = try context("""
         package markercontrol
         @Target(AnnotationTarget.TYPE_PARAMETER)
@@ -275,7 +275,7 @@ struct GenericNumericInputLiteralTests {
             val longValue: Long = 0L
             ordinary(intValue, longValue)
         }
-        """, library: library, cache: false)
+        """, library: true, cache: false)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)

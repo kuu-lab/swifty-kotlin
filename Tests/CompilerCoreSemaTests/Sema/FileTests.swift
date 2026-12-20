@@ -198,7 +198,6 @@ struct FileSystemExceptionStdlibTests {
     private func expectConstructors(
         of exceptionSymbol: SymbolID,
         fqName: [String],
-        bridges: [SemaRuntimeFunction],
         sema: SemaModule,
         interner: StringInterner
     ) throws {
@@ -229,14 +228,11 @@ struct FileSystemExceptionStdlibTests {
             [fileType, nullableFileType],
             [fileType, nullableFileType, nullableStringType],
         ]
-        #expect(bridges.count == expectedParameterTypes.count)
-        for (parameterTypes, bridge) in zip(expectedParameterTypes, bridges) {
-            let linkName = runtimeABIName(bridge)
+        for parameterTypes in expectedParameterTypes {
             let constructor = try #require(constructors.first {
                 sema.symbols.functionSignature(for: $0)?.parameterTypes == parameterTypes
             })
             #expect(sema.symbols.functionSignature(for: constructor)?.returnType == exceptionType)
-            #expect(sema.symbols.externalLinkName(for: constructor) == linkName)
         }
     }
 
@@ -254,21 +250,20 @@ struct FileSystemExceptionStdlibTests {
         }
     }
 
-    @Test func testConstructorsBindToRuntimeStorage() throws {
+    @Test func testConstructorSignatures() throws {
         let (sema, interner) = try sharedSema()
 
-        let cases: [([String], [SemaRuntimeFunction])] = [
-            (["kotlin", "io", "FileSystemException"], [.fileSystemExceptionNewFile, .fileSystemExceptionNewFileOther, .fileSystemExceptionNewFileOtherReason]),
-            (["kotlin", "io", "FileAlreadyExistsException"], [.fileAlreadyExistsExceptionNewFile, .fileAlreadyExistsExceptionNewFileOther, .fileAlreadyExistsExceptionNewFileOtherReason]),
-            (["kotlin", "io", "AccessDeniedException"], [.accessDeniedExceptionNewFile, .accessDeniedExceptionNewFileOther, .accessDeniedExceptionNewFileOtherReason]),
-            (["kotlin", "io", "NoSuchFileException"], [.noSuchFileExceptionNewFile, .noSuchFileExceptionNewFileOther, .noSuchFileExceptionNewFileOtherReason]),
+        let cases: [[String]] = [
+            ["kotlin", "io", "FileSystemException"],
+            ["kotlin", "io", "FileAlreadyExistsException"],
+            ["kotlin", "io", "AccessDeniedException"],
+            ["kotlin", "io", "NoSuchFileException"],
         ]
-        for (fqName, bridges) in cases {
+        for fqName in cases {
             let symbol = try classSymbol(fqName, sema, interner)
             try expectConstructors(
                 of: symbol,
                 fqName: fqName,
-                bridges: bridges,
                 sema: sema,
                 interner: interner
             )

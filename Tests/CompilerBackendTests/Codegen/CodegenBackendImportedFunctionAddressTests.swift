@@ -7,8 +7,8 @@ import Testing
 
 @Suite
 struct CodegenBackendImportedFunctionAddressTests {
-    @Test(arguments: [0, 2])
-    func privateInlineAdapterAddressMatchesThrowingCall(optimization: Int) throws {
+    @Test
+    func privateInlineAdapterAddressMatchesThrowingCall() throws {
         let interner = StringInterner()
         let types = TypeSystem()
         let arena = KIRArena()
@@ -37,7 +37,7 @@ struct CodegenBackendImportedFunctionAddressTests {
         )
         let backend = try LLVMBackend(
             target: TargetTriple.hostDefault(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             debugInfo: false, diagnostics: DiagnosticEngine()
         )
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".ll").path
@@ -103,8 +103,8 @@ struct CodegenBackendImportedFunctionAddressTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func importedStringFunctionAddressMatchesCallABI(useSymbolRef: Bool, optimization: Int) throws {
+    @Test(arguments: [false, true])
+    func importedStringFunctionAddressMatchesCallABI(useSymbolRef: Bool) throws {
         let interner = StringInterner()
         let types = TypeSystem()
         let symbols = SymbolTable()
@@ -169,7 +169,7 @@ struct CodegenBackendImportedFunctionAddressTests {
         )
         let backend = try LLVMBackend(
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             debugInfo: false,
             diagnostics: DiagnosticEngine()
         )

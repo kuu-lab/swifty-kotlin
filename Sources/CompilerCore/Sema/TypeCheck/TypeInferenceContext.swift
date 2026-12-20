@@ -43,6 +43,7 @@ struct TypeInferenceContext: CustomStringConvertible {
     let interner: StringInterner
     var scope: Scope
     var isElvisBranchExpectedTypeHint = false
+    var safeCallLambdaReturnUpperBoundExpr: ExprID?
     var elvisRhsCallResultTypeHint: TypeID?
     var elvisRhsCallResultTypeHintExpr: ExprID?
     var allowsLiftedCallExpectedTypeHints = true

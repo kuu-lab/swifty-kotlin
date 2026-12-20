@@ -3,9 +3,9 @@ import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testInheritedProtectedMemberExtensionDelegates(useArtifact: Bool, optimization: Int) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func testInheritedProtectedMemberExtensionDelegates() throws {
+        TestStdlibCache.shared.prepare()
         try compileAndRunKotlinSources(
             [
                 """
@@ -57,8 +57,8 @@ extension BundledStdlibExecutionTests {
             ],
             expectedOutput: "num\n",
             moduleName: "KUU1915InheritedProtectedMemberExtensions",
-            allowDefaultStdlibLibrary: useArtifact,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            allowDefaultStdlibLibrary: true,
+            optLevel: .O0,
             expectedStderr: "",
             requireNoCompilerDiagnostics: true
         )

@@ -83,9 +83,8 @@ extension CallTypeChecker {
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
-        // Sequence.zip is source-backed and must validate its argument through
-        // overload resolution; reversed is not available on Sequence at all.
-        if isSequenceReceiver, memberName == knownNames.reversed || memberName == knownNames.zip {
+        // reversed is not available on Sequence at all.
+        if isSequenceReceiver, memberName == knownNames.reversed {
             return false
         }
         // KUU-1413: kotlin.sequences has no reduceRight family (a one-pass
@@ -251,21 +250,19 @@ extension CallTypeChecker {
             knownNames.asReversed, knownNames.sorted,
              knownNames.distinct, knownNames.withIndex,
              knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending, knownNames.filterIsInstance,
-             knownNames.firstOrNull, knownNames.lastOrNull, knownNames.singleOrNull, knownNames.sort,
+             knownNames.firstOrNull, knownNames.lastOrNull, knownNames.sort,
              knownNames.toMutableList, knownNames.sum, knownNames.average,
              knownNames.requireNoNulls:
             return argCount == 0
-        case knownNames.filter:
-            return argCount == 1
         case knownNames.joinToString:
             return (0 ... 4).contains(argCount)
         case knownNames.shuffled:
             return argCount == 0 || argCount == 1
-        case knownNames.filterNotNull, knownNames.unzip, knownNames.eachCount:
+        case knownNames.unzip, knownNames.eachCount:
             return argCount == 0
-        case knownNames.get, knownNames.getOrNull, knownNames.elementAtOrNull,
+        case knownNames.get, knownNames.getOrNull,
              knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast, knownNames.binarySearch,
-             knownNames.sortedBy, knownNames.find, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed, knownNames.take, knownNames.drop, knownNames.zip,
+             knownNames.sortedBy, knownNames.find, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed, knownNames.take, knownNames.drop,
              knownNames.sortedByDescending, knownNames.sortedWith,
              knownNames.sortBy, knownNames.sortByDescending, knownNames.distinctBy,
              knownNames.maxBy, knownNames.minBy, knownNames.maxByOrNull, knownNames.minByOrNull,
@@ -273,7 +270,6 @@ extension CallTypeChecker {
              knownNames.maxOf, knownNames.minOf,
              knownNames.maxWith, knownNames.maxWithOrNull,
              knownNames.minWith, knownNames.minWithOrNull,
-             knownNames.elementAt,
              knownNames.minusElement:
             if memberName == knownNames.binarySearch {
                 return (1...4).contains(argCount)
@@ -317,7 +313,7 @@ extension CallTypeChecker {
             return isMapReceiver && argCount == 1
         case knownNames.minus:
             return (isMapReceiver || isListReceiver || isSetReceiver) && argCount == 1
-        case knownNames.fold, knownNames.foldRight, knownNames.foldIndexed, knownNames.foldRightIndexed, knownNames.scan, knownNames.scanIndexed, knownNames.runningFold, knownNames.runningFoldIndexed, knownNames.subList:
+        case knownNames.foldRight, knownNames.foldIndexed, knownNames.foldRightIndexed, knownNames.scan, knownNames.scanIndexed, knownNames.runningFold, knownNames.runningFoldIndexed, knownNames.subList:
             return argCount == 2
         case knownNames.slice:
             return argCount == 1
@@ -327,8 +323,7 @@ extension CallTypeChecker {
             return argCount == 1 || argCount == 2 || argCount == 3 || argCount == 4
         case knownNames.chunked:
             return argCount == 1 || argCount == 2
-        case knownNames.count, knownNames.first, knownNames.last,
-             knownNames.single:
+        case knownNames.count:
             return argCount == 0 || argCount == 1
         default:
             return true

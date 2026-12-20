@@ -3,6 +3,252 @@
 // string_indent.kt: affix removal, substringAfter family, blankness checks,
 // first / firstOrNull on strings, equals / equalsIgnoreCase, and the
 // replaceFirst / replaceRange family.
+private fun case_compiles_char_compare_to() {
+    println('Z'.compareTo('A'))
+    println('A'.compareTo('Z'))
+    println('A'.compareTo('A'))
+    val erased: Any = 'z'
+    println((erased as Char).code)
+    println((erased as Char).compareTo('a'))
+}
+
+private fun case_char_plus_int() {
+    println(('a' + 1).code)
+    println(('A' + 25).code)
+}
+
+private fun case_char_minus_int() {
+    println(('b' - 1).code)
+    println(('z' - 25).code)
+}
+
+private fun case_char_minus_char() {
+    println('b' - 'a')
+    println('a' - 'b')
+    println('z' - 'a')
+}
+
+private fun case_char_range_for_each_ascending() {
+    ('a'..'e').forEach { c -> println(c.code) }
+}
+
+private fun case_char_range_for_each_empty() {
+    ('e'..'a').forEach { c -> println(c.code) }
+    println("done")
+}
+
+private fun case_char_progression_for_each_descending() {
+    ('e' downTo 'a').forEach { c -> println(c.code) }
+}
+
+private fun case_char_is_java_identifier_part_typical_values() {
+    println('A'.isJavaIdentifierPart())
+    println('5'.isJavaIdentifierPart())
+    println('_'.isJavaIdentifierPart())
+    println('$'.isJavaIdentifierPart())
+    println(' '.isJavaIdentifierPart())
+    println('+'.isJavaIdentifierPart())
+}
+
+private fun case_char_is_java_identifier_part_digit_allowed_but_start_forbids() {
+    println('5'.isJavaIdentifierPart())
+    println('5'.isJavaIdentifierStart())
+}
+
+private fun case_for_loop_char_range_explicit_char_type() {
+    for (c in 'a'..'e') {
+        val x: Char = c
+        println(x.code)
+    }
+}
+
+private fun case_char_predicate_helpers_match_expected_output() {
+    println('A'.isLetter())
+    println('1'.isDigit())
+    println(' '.isWhitespace())
+    println('7'.isLetterOrDigit())
+}
+
+private fun case_char_is_identifier_ignorable_matches_expected_output() {
+    println('\u00AD'.isIdentifierIgnorable())
+    println('A'.isIdentifierIgnorable())
+}
+
+private fun case_char_is_surrogate_matches_expected_output() {
+    println('\uD800'.isSurrogate())
+    println('\uDFFF'.isSurrogate())
+    println('A'.isSurrogate())
+}
+
+private fun case_char_is_title_case_matches_expected_output() {
+    println('\u01C5'.isTitleCase())
+    println('A'.isTitleCase())
+}
+
+private fun case_char_case_conversion_helpers_handle_unicode_mappings() {
+    println('ß'.uppercase())
+    println('ǆ'.titlecase())
+    println('İ'.lowercase())
+}
+
+private fun case_string_get_by_index() {
+    println("hello"[1].code)
+    println("world"[0].code)
+}
+
+private fun case_for_loop_string_iteration_member_call() {
+    for (ch in "abc") {
+        println(ch.digitToIntOrNull(16))
+    }
+}
+
+private fun case_for_loop_string_iteration_explicit_char_type() {
+    for (ch in "abc") {
+        val x: Char = ch
+        println(x.digitToIntOrNull(16))
+    }
+}
+
+private fun case_for_loop_until_range_indexed_string_char_member_call() {
+    val hex = "abc"
+    for (i in 0 until hex.length) {
+        val ch = hex[i]
+        println(ch.digitToIntOrNull(16))
+    }
+}
+
+private fun case_for_loop_until_range_explicit_int_type() {
+    for (i in 0 until 3) {
+        val x: Int = i
+        println(x)
+    }
+}
+
+private fun case_string_capitalize_titlecases_first_char() {
+    println("hello".capitalize())
+    println("world".capitalize())
+    println("abc def".capitalize())
+}
+
+private fun case_string_capitalize_uses_digraph_titlecase() {
+    println("ǆenan".capitalize())
+    println("ǉubǉana".capitalize())
+    println("ǌegoš".capitalize())
+    println("ǳuro".capitalize())
+}
+
+private fun case_string_capitalize_preserves_non_lowercase_first_char() {
+    println("ǅenan".capitalize())
+    println("Ǆenan".capitalize())
+    println("ᾈbc".capitalize())
+    println("1abc".capitalize())
+    println("😀abc".capitalize())
+}
+
+private fun case_string_capitalize_preserves_uppercase_expansions() {
+    println("ßeta".capitalize())
+    println("ﬃle".capitalize())
+    println("ᾀbc".capitalize())
+}
+
+private fun case_string_capitalize_handles_edge_cases() {
+    println("".capitalize())
+    println("Hello".capitalize())
+    println("A".capitalize())
+}
+
+private fun case_string_pure_kotlin_encoding_and_string_builder_operations() {
+    val text = "Hello, Kotlin!"
+    val bytes = text.toByteArray()
+    println(bytes.size)
+    val bytes2 = text.encodeToByteArray()
+    println(bytes2.size)
+
+    val decoded1 = bytes.decodeToString()
+    println(decoded1)
+    val decoded2 = bytes.decodeToString(7, 13)
+    println(decoded2)
+
+    val strFromBytes = String(bytes)
+    println(strFromBytes)
+
+    val sb = StringBuilder("abc")
+    println(sb.toString())
+    sb.clear()
+    println(sb.length)
+    sb.append("def")
+    println(sb.toString())
+}
+
+private fun case_string_index_of_last_uses_runtime_helper() {
+    println("abcabc".indexOfLast { it == 'b' })
+    println("abcabc".indexOfLast { it == 'z' })
+    println("hello".indexOfLast { it == 'l' })
+    println("".indexOfLast { it == 'a' })
+}
+
+private fun case_string_remove_prefix_suffix_surrounding() {
+    // removePrefix
+    println("HelloWorld".removePrefix("Hello"))
+    println("HelloWorld".removePrefix("Goodbye"))
+    println("prefix".removePrefix("prefix"))
+
+    // removeSuffix
+    println("HelloWorld".removeSuffix("World"))
+    println("HelloWorld".removeSuffix("Earth"))
+    println("suffix".removeSuffix("suffix"))
+
+    // removeSurrounding(delimiter) — both ends must match the same delimiter
+    println("***star***".removeSurrounding("***"))
+    println("[bracketed]".removeSurrounding("["))
+    println("ab".removeSurrounding("ab"))
+
+    // removeSurrounding(prefix, suffix) — prefix and suffix can differ
+    println("<div>content</div>".removeSurrounding("<div>", "</div>"))
+    println("[item]".removeSurrounding("[", "]"))
+    println("no-match".removeSurrounding("<", ">"))
+}
+
+private fun case_string_replace_overloads() {
+    println("hello world".replace('l', 'r'))
+    println("Hello World".replace("hello", "Hi", ignoreCase = true))
+    println("Hello World".replace("hello", "Hi", ignoreCase = false))
+    println("Hello World".replace('h', 'J', ignoreCase = true))
+    println("Hello World".replace('H', 'J', ignoreCase = false))
+}
+
+private fun case_string_slice_uses_range_and_iterable_runtime_helpers() {
+    val s = "hello world"
+    println(s.slice(0..4))
+    println(s.slice(6..10))
+    println(s.slice(0 until 5))
+    println(s.slice(listOf(0, 1, 4)))
+
+    val r = 0..4
+    println(s.slice(r))
+
+    println("abcde".slice(1..3))
+    println("abcde".slice(listOf(4, 2, 0)))
+}
+
+private fun case_string_slice_empty_range() {
+    println("hello".slice(0 until 0))
+    println("hello".slice(2..1))
+}
+
+private fun case_string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units() {
+    println("\uD83D".length)
+    println("\uD83D".first().code)
+    println(("\uD83D" + "\uDE00").length)
+    println("x\uD83Dy".length)
+    println("\uDC00".length)
+    println("\uDC00".first().code)
+    println("\uD83D\uDE00".length)
+    println("\uD83D\uDE00" == "😀")
+    println("\uFFFF".first().code)
+    println('\uD83D'.code)
+}
+
 private fun case_string_affixes_replace() {
     println("hello".removePrefix("he"))
     println("hello".removeSuffix("lo"))
@@ -1087,7 +1333,128 @@ private fun case_string_unsigned_int_radix_boundaries() {
     string_unsigned_int_radix_boundaries_throwing("4294967296", 10)
 }
 
+class ConcatOverrideFoo(val x: Int) {
+    override fun toString(): String = "Foo(" + x + ")"
+}
+private fun caseClassConcatenationAndInterpolationCallOverriddenToString() {
+    val f = ConcatOverrideFoo(1)
+    println("concat=" + f)
+    println("interp=$f")
+}
+
+class NullableConcatFoo(val x: Int) {
+    override fun toString(): String = "Foo(" + x + ")"
+}
+private fun caseNullableClassConcatenationPrintsNullForActualNull() {
+    val nonNull: NullableConcatFoo? = NullableConcatFoo(1)
+    println("a=" + nonNull)
+    val absent: NullableConcatFoo? = null
+    println("b=" + absent)
+}
+
+private fun caseNullableStringPlusAndCompoundAssignRenderNullLiteral() {
+    var local: String? = null
+    local += 42
+    println(local)
+
+    val nullableLeft: String? = null
+    println(nullableLeft + 42)
+
+    val nullableRight: String? = null
+    println("prefix" + nullableRight)
+}
+
+open class Base {
+    override fun toString(): String = "Base!"
+}
+class Derived : Base()
+class Foo(val x: Int) {
+    override fun toString(): String = "Foo(" + x + ")"
+}
+private fun caseInheritedAndAnyErasedClassToStringUseOverrides() {
+    val derived: Derived = Derived()
+    println("derived=" + derived)
+    println(derived)
+    val erased: Any = Foo(1)
+    println("any=" + erased)
+    println("method=" + erased.toString())
+}
+
+open class Code(val x: String) {
+    override fun toString() = "$x"
+    fun foo(): String = x
+}
+object K : Code("K")
+object Own {
+    override fun toString(): String = "Own"
+}
+private fun caseInheritedObjectToStringAcrossStringPaths() {
+    println(K)
+    println(K.toString())
+    println("$K")
+    val r = K
+    println(r.toString())
+    println(K.x)
+    println(K.foo())
+    println(Own)
+    println(Own.toString())
+}
+
+private fun caseListOfStringJoinToStringDispatchesCharSequenceLength() {
+    println(listOf("A", "B").joinToString("|"))
+}
+
+open class Animal {
+    override fun toString(): String = "Animal"
+}
+class Dog : Animal() {
+    override fun toString(): String = "Dog"
+}
+private fun casePolymorphicClassToStringUsesVirtualDispatchInConcatAndPrintln() {
+    val a: Animal = Dog()
+    println("poly=" + a)
+    println(a)
+}
+
+private fun caseSortedResultJoinToStringBindsIterableExtension() {
+    println(listOf(0.0, -0.0, 2.0).sorted().joinToString(","))
+    val s = listOf(3.0, 1.0, 2.0).sorted()
+    println(s.joinToString(","))
+    println(listOf("b", "a").sorted().joinToString(","))
+}
+
+private fun caseStringBuilderCodePointMethodsUseUTF16() {
+    val builder = StringBuilder("A\uD83D\uDE00B")
+    println(builder.length)
+    println(builder.codePointAt(0))
+    println(builder.codePointAt(1))
+    println(builder.codePointAt(2))
+    println(builder.codePointBefore(3))
+    println(builder.codePointBefore(4))
+    println(builder.codePointCount(0, 4))
+    println(builder.codePointCount(1, 3))
+    println(builder.codePointCount(1, 2))
+}
+
 fun main() {
+    println("[string_builder_code_point_methods_use_utf16]")
+    caseStringBuilderCodePointMethodsUseUTF16()
+    println("[inherited_and_any_erased_class_to_string_use_overrides]")
+    caseInheritedAndAnyErasedClassToStringUseOverrides()
+    println("[inherited_object_to_string_across_string_paths]")
+    caseInheritedObjectToStringAcrossStringPaths()
+    println("[list_of_string_join_to_string_dispatches_char_sequence_length]")
+    caseListOfStringJoinToStringDispatchesCharSequenceLength()
+    println("[polymorphic_class_to_string_uses_virtual_dispatch_in_concat_and_println]")
+    casePolymorphicClassToStringUsesVirtualDispatchInConcatAndPrintln()
+    println("[sorted_result_join_to_string_binds_iterable_extension]")
+    caseSortedResultJoinToStringBindsIterableExtension()
+    println("[nullable_string_plus_and_compound_assign_render_null_literal]")
+    caseNullableStringPlusAndCompoundAssignRenderNullLiteral()
+    println("[nullable_class_concatenation_prints_null_for_actual_null]")
+    caseNullableClassConcatenationPrintsNullForActualNull()
+    println("[class_concatenation_and_interpolation_call_overridden_to_string]")
+    caseClassConcatenationAndInterpolationCallOverriddenToString()
     println("[string_replace_remove_ranges]")
     case_string_replace_remove_ranges()
     println("[string_replace_ignore_case]")
@@ -1182,4 +1549,68 @@ fun main() {
     case_string_withindex()
     println("[string_zipwithnext_transform]")
     case_string_zipwithnext_transform()
+    println("[compiles_char_compare_to]")
+    case_compiles_char_compare_to()
+    println("[char_plus_int]")
+    case_char_plus_int()
+    println("[char_minus_int]")
+    case_char_minus_int()
+    println("[char_minus_char]")
+    case_char_minus_char()
+    println("[char_range_for_each_ascending]")
+    case_char_range_for_each_ascending()
+    println("[char_range_for_each_empty]")
+    case_char_range_for_each_empty()
+    println("[char_progression_for_each_descending]")
+    case_char_progression_for_each_descending()
+    println("[char_is_java_identifier_part_typical_values]")
+    case_char_is_java_identifier_part_typical_values()
+    println("[char_is_java_identifier_part_digit_allowed_but_start_forbids]")
+    case_char_is_java_identifier_part_digit_allowed_but_start_forbids()
+    println("[for_loop_char_range_explicit_char_type]")
+    case_for_loop_char_range_explicit_char_type()
+    println("[char_predicate_helpers_match_expected_output]")
+    case_char_predicate_helpers_match_expected_output()
+    println("[char_is_identifier_ignorable_matches_expected_output]")
+    case_char_is_identifier_ignorable_matches_expected_output()
+    println("[char_is_surrogate_matches_expected_output]")
+    case_char_is_surrogate_matches_expected_output()
+    println("[char_is_title_case_matches_expected_output]")
+    case_char_is_title_case_matches_expected_output()
+    println("[char_case_conversion_helpers_handle_unicode_mappings]")
+    case_char_case_conversion_helpers_handle_unicode_mappings()
+    println("[string_get_by_index]")
+    case_string_get_by_index()
+    println("[for_loop_string_iteration_member_call]")
+    case_for_loop_string_iteration_member_call()
+    println("[for_loop_string_iteration_explicit_char_type]")
+    case_for_loop_string_iteration_explicit_char_type()
+    println("[for_loop_until_range_indexed_string_char_member_call]")
+    case_for_loop_until_range_indexed_string_char_member_call()
+    println("[for_loop_until_range_explicit_int_type]")
+    case_for_loop_until_range_explicit_int_type()
+    println("[string_capitalize_titlecases_first_char]")
+    case_string_capitalize_titlecases_first_char()
+    println("[string_capitalize_uses_digraph_titlecase]")
+    case_string_capitalize_uses_digraph_titlecase()
+    println("[string_capitalize_preserves_non_lowercase_first_char]")
+    case_string_capitalize_preserves_non_lowercase_first_char()
+    println("[string_capitalize_preserves_uppercase_expansions]")
+    case_string_capitalize_preserves_uppercase_expansions()
+    println("[string_capitalize_handles_edge_cases]")
+    case_string_capitalize_handles_edge_cases()
+    println("[string_pure_kotlin_encoding_and_string_builder_operations]")
+    case_string_pure_kotlin_encoding_and_string_builder_operations()
+    println("[string_index_of_last_uses_runtime_helper]")
+    case_string_index_of_last_uses_runtime_helper()
+    println("[string_remove_prefix_suffix_surrounding]")
+    case_string_remove_prefix_suffix_surrounding()
+    println("[string_replace_overloads]")
+    case_string_replace_overloads()
+    println("[string_slice_uses_range_and_iterable_runtime_helpers]")
+    case_string_slice_uses_range_and_iterable_runtime_helpers()
+    println("[string_slice_empty_range]")
+    case_string_slice_empty_range()
+    println("[string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units]")
+    case_string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units()
 }

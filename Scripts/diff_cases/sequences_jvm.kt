@@ -360,6 +360,11 @@ private fun case_sequence_of_generate() {
     val s4 = generateSequence({ 10 }) { if (it > 1) it / 2 else null }.toList()
     println(s4)
 
+    // A null-only producer still infers the empty sequence without a second overload.
+    println(generateSequence { null }.toList())
+    val empty: Sequence<Nothing> = generateSequence { null }
+    println(empty.toList())
+
     // chained operations on sequenceOf
     val chained = sequenceOf(1, 2, 3, 4, 5)
         .filter { it % 2 != 0 }

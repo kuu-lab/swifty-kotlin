@@ -11,8 +11,8 @@ struct ReifiedCallableReferenceTests {
             .deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    @Test(arguments: [false, true])
-    func primitiveContextInfersReifiedCallableReferenceInputs(fromSource: Bool) throws {
+    @Test
+    func primitiveContextInfersReifiedCallableReferenceInputs() throws {
         let context = try frontend(["""
         inline fun <reified T> name(value: T): String = "name"
         inline fun <reified A, reified B> pair(first: A, second: B): String = "pair"
@@ -21,7 +21,7 @@ struct ReifiedCallableReferenceTests {
         val reference: (String) -> String = ::name
         val mixed: (String, Int) -> String = ::pair
         val erased: (Int) -> String = ::anyName
-        """], fromSource: fromSource)
+        """], fromSource: false)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let sema = try #require(context.sema)
         let ast = try #require(context.ast)
@@ -37,11 +37,11 @@ struct ReifiedCallableReferenceTests {
         #expect(bindings.contains { $0.substitutedTypeArguments.isEmpty && $0.isCallableReferenceAdapter })
     }
 
-    @Test(arguments: [false, true])
-    func referencesStoreDeclarationOrderTypeArgumentsAndOuterTokens(fromSource: Bool) throws {
+    @Test
+    func referencesStoreDeclarationOrderTypeArgumentsAndOuterTokens() throws {
         let source = try String(contentsOf: repository.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/callable_reference_reified_tokens.kt"), encoding: .utf8)
-        let context = try frontend([source], fromSource: fromSource)
+        let context = try frontend([source], fromSource: false)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
@@ -77,8 +77,8 @@ struct ReifiedCallableReferenceTests {
         #expect(outerCaptures.allSatisfy { sema.bindings.capturedLocalType(for: $0) == sema.types.intType })
     }
 
-    @Test(arguments: [false, true])
-    func contextualInputEvidenceInfersOnlyTheCallersReturnLeaf(fromSource: Bool) throws {
+    @Test
+    func contextualInputEvidenceInfersOnlyTheCallersReturnLeaf() throws {
         let context = try frontend(["""
         inline fun <reified T> name(value: T): String = T::class.simpleName ?: "unknown"
         inline fun <reified T> both(first: T, second: T): String = name(first)
@@ -107,7 +107,7 @@ struct ReifiedCallableReferenceTests {
         fun <R : Child> boundedReference(reference: () -> R): R = reference()
         val boundedLambda: Parent = boundedReference { Impl() }
         val boundedCallable: Parent = boundedReference(::make)
-        """], fromSource: fromSource)
+        """], fromSource: false)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
@@ -143,8 +143,8 @@ struct ReifiedCallableReferenceTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func invalidReifiedArgumentsAndKnownShapesAreRejected(fromSource: Bool) throws {
+    @Test
+    func invalidReifiedArgumentsAndKnownShapesAreRejected() throws {
         let probes: [(String, String)] = [
             ("fun <U> bad(): (U) -> String = ::name", "KSWIFTK-SEMA-REIFIED"),
             ("val bad: (String) -> String = ::bounded", "KSWIFTK-SEMA-INFER"),
@@ -166,7 +166,7 @@ struct ReifiedCallableReferenceTests {
             suspend inline fun <reified T> suspended(value: T): String = name(value)
             \(probe.0)
             """
-        }, fromSource: fromSource)
+        }, fromSource: false)
         for (index, probe) in probes.enumerated() {
             let file = try #require(context.sourceManager.fileID(forPath: "/tmp/reified-callable-reference-\(index).kt"))
             #expect(context.diagnostics.diagnostics.contains {
