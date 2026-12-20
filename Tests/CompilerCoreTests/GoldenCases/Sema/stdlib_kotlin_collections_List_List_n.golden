@@ -26,7 +26,7 @@ file fstdlib_kotlin_collections_List_List_n package=golden.sema
 expr e@6:40 name(values) type=kotlin.collections.List<Int> ref=golden.sema.listSize.$5.values[kind=vparam;origin=fixture]
 expr e@6:40#1 memberCall recv=e@6:40 callee=size args=[] type=Int ref=kotlin.collections.List.size[kind=prop;type=Int]
 expr e@8:47 name(values) type=kotlin.collections.List<Int> ref=golden.sema.listIsEmpty.$3.values[kind=vparam;origin=fixture]
-expr e@8:47#1 memberCall recv=e@8:47 callee=isEmpty args=[] type=Boolean call=kotlin.collections.List.isEmpty[kind=fun;recv=kotlin.collections.List<T0>;params=;ret=Boolean;gen=1;classGen=1]
+expr e@8:47#1 memberCall recv=e@8:47 callee=isEmpty args=[] type=Boolean call=kotlin.collections.List.isEmpty[kind=fun;recv=kotlin.collections.List<T0>;params=;ret=Boolean;gen=1;classGen=1] targs=[Int]
 expr e@10:39 name(values) type=kotlin.collections.List<Int> ref=golden.sema.listGet.$1.values[kind=vparam;origin=fixture]
 expr e@10:46 int(1) type=Int
 expr e@10:39#1 indexedAccess receiver=e@10:39 indices=[e@10:46] type=Int call=kotlin.collections.List.get[kind=fun;recv=kotlin.collections.List<T0>;params=Int;ret=T0;gen=1;classGen=1;names=[index]] targs=[Int]

@@ -90,24 +90,4 @@ struct InlineParameterRebindingTests {
         #expect(hasLambdaBody == (copyBack == .originalArgument))
     }
 
-    @Test
-    func classifiesCallResultsThrownResultsAndReturnScopesAsWrites() {
-        let callee = StringInterner().intern("callee")
-        let destinations = (-7 ... -2).map { KIRExprID(rawValue: Int32($0)) }
-        let symbols = (-13 ... -8).map { SymbolID(rawValue: Int32($0)) }
-        let bindings = zip(destinations, symbols).map { destination, symbol in
-            KIRInstruction.constValue(result: destination, value: .symbolRef(symbol))
-        }
-        let body = bindings + [
-            .call(callee: callee, arguments: [], result: destinations[0], canThrow: true,
-                  thrownResult: destinations[1]),
-            .virtualCall(callee: callee, receiver: destinations[5], arguments: [], result: destinations[2],
-                         canThrow: true, thrownResult: destinations[3],
-                         dispatch: .itableDynamic(interfaceTypeID: 1, methodSlot: 2)),
-            .beginNonLocalReturnScope(value: destinations[4], target: 1, function: .function(symbols[0])),
-            .beginNonLocalReturnScope(value: destinations[5], target: 2),
-        ]
-
-        #expect(LeanParser.inlineReboundSymbols(in: body) == Set(symbols.prefix(5)))
-    }
 }

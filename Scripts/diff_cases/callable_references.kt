@@ -1,3 +1,5 @@
+import kotlin.reflect.full.primaryConstructor
+
 private fun combine(value: Int, offset: Int): Int = value + offset
 
 private fun combine(value: String, suffix: String): String = value + suffix
@@ -52,7 +54,21 @@ fun caseCallableReferenceSamConversion(): String {
     ).joinToString("|")
 }
 
+class C(val x: Int) {
+    fun df(a: Int): Int = a + x
+}
+
+private fun caseConstructorReflectionToStringRendersJvmSignature() {
+    println(C::class.primaryConstructor)
+    println(C::class.constructors)
+    println(C::x.toString())
+    println(C::class.constructors.first().name)
+    println(C::df)
+}
+
 fun main() {
+    println("[constructor_reflection_to_string_renders_jvm_signature]")
+    caseConstructorReflectionToStringRendersJvmSignature()
     println("[overloaded_callable_reference] ${caseOverloadedCallableReference()}")
     println("[bound_callable_reference] ${caseBoundCallableReference()}")
     println("[overloaded_member_callable_reference] ${caseOverloadedMemberCallableReference()}")

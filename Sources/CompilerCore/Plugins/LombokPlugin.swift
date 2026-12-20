@@ -124,17 +124,14 @@ struct LombokPlugin: CompilerPlugin {
             let propAccessors = parseAccessors(from: propAnns, defaults: classAccessors)
             let originalPropName = interner.resolve(propSym.name)
             let isBooleanProperty = isBooleanType(propType, types: types)
-            let leanAccessorNames = LeanParser.lombokAccessorNames(
+            let accessorNames = requireLeanResult(LeanParser.lombokAccessorNames(
                 propertyName: originalPropName,
                 prefixes: propAccessors.prefixes,
                 isBoolean: isBooleanProperty,
                 fluent: propAccessors.fluent,
                 noIsPrefix: config.getterNoIsPrefix
-            )
-            let propAccessName = leanAccessorNames?.base ?? stripPrefixes(
-                originalPropName,
-                prefixes: propAccessors.prefixes
-            )
+            ))
+            let propAccessName = accessorNames.base
 
             let propGetterAnn = findAnnotation(propAnns, fqName: getterFQ)
             let effectiveGetterLevel: LombokAccessLevel? = {
@@ -150,12 +147,7 @@ struct LombokPlugin: CompilerPlugin {
                 return nil
             }()
             if let vis = effectiveGetterLevel?.visibility {
-                let getterName = leanAccessorNames?.getter ?? makeGetterName(
-                    baseName: propAccessName,
-                    isBoolean: isBooleanProperty,
-                    fluent: propAccessors.fluent,
-                    noIsPrefix: config.getterNoIsPrefix
-                )
+                let getterName = accessorNames.getter
                 if let methodSym = defineMemberMethodIfAbsent(
                     ownerSymbol: classID,
                     ownerFQName: classSymbol.fqName,
@@ -191,10 +183,7 @@ struct LombokPlugin: CompilerPlugin {
                 return nil
             }()
             if let vis = effectiveSetterLevel?.visibility {
-                let setterName = leanAccessorNames?.setter ?? makeSetterName(
-                    baseName: propAccessName,
-                    fluent: propAccessors.fluent
-                )
+                let setterName = accessorNames.setter
                 let returnsSelf = propAccessors.chain
                 let returnType = returnsSelf ? classType : types.unitType
                 if let methodSym = defineMemberMethodIfAbsent(
@@ -996,64 +985,19 @@ struct LombokPlugin: CompilerPlugin {
             loadedFiles.append(content.components(separatedBy: .newlines))
         }
 
-        if let evaluated = LeanParser.lombokConfig(files: loadedFiles) {
-            return LombokConfigFile(
-                accessorsFluent: evaluated.accessorsFluent,
-                accessorsChain: evaluated.accessorsChain,
-                accessorsPrefix: evaluated.accessorsPrefix,
-                getterNoIsPrefix: evaluated.getterNoIsPrefix,
-                toStringIncludeFieldNames: evaluated.toStringIncludeFieldNames,
-                toStringOnlyExplicitlyIncluded: evaluated.toStringOnlyExplicitlyIncluded,
-                equalsOnlyExplicitlyIncluded: evaluated.equalsOnlyExplicitlyIncluded,
-                builderClassName: evaluated.builderClassName,
-                logFieldName: evaluated.logFieldName,
-                logFieldIsStatic: evaluated.logFieldIsStatic
-            )
-        }
-
-        var config = LombokConfigFile()
-        for lines in loadedFiles {
-            for rawLine in lines {
-                let line = rawLine.trimmingCharacters(in: .whitespaces)
-                if line.isEmpty || line.hasPrefix("#") { continue }
-                if let plusRange = line.range(of: "+=") {
-                    let key = line[..<plusRange.lowerBound].trimmingCharacters(in: .whitespaces)
-                    let value = line[plusRange.upperBound...].trimmingCharacters(in: .whitespaces)
-                    if key == "lombok.accessors.prefix", !value.isEmpty {
-                        config.accessorsPrefix.append(value)
-                    }
-                    continue
-                }
-                guard let eqIdx = line.firstIndex(of: "=") else { continue }
-                let key = line[..<eqIdx].trimmingCharacters(in: .whitespaces)
-                let value = line[line.index(after: eqIdx)...].trimmingCharacters(in: .whitespaces)
-                switch key {
-                case "lombok.accessors.fluent":
-                    config.accessorsFluent = parseBool(value) ?? config.accessorsFluent
-                case "lombok.accessors.chain":
-                    config.accessorsChain = parseBool(value) ?? config.accessorsChain
-                case "lombok.accessors.prefix":
-                    config.accessorsPrefix = value.isEmpty ? [] : [value]
-                case "lombok.getter.noIsPrefix":
-                    config.getterNoIsPrefix = parseBool(value) ?? config.getterNoIsPrefix
-                case "lombok.toString.includeFieldNames":
-                    config.toStringIncludeFieldNames = parseBool(value) ?? config.toStringIncludeFieldNames
-                case "lombok.toString.onlyExplicitlyIncluded":
-                    config.toStringOnlyExplicitlyIncluded = parseBool(value) ?? config.toStringOnlyExplicitlyIncluded
-                case "lombok.equalsAndHashCode.onlyExplicitlyIncluded":
-                    config.equalsOnlyExplicitlyIncluded = parseBool(value) ?? config.equalsOnlyExplicitlyIncluded
-                case "lombok.builder.className":
-                    if !value.isEmpty { config.builderClassName = value }
-                case "lombok.log.fieldName":
-                    if !value.isEmpty { config.logFieldName = value }
-                case "lombok.log.fieldIsStatic":
-                    config.logFieldIsStatic = parseBool(value) ?? config.logFieldIsStatic
-                default:
-                    break
-                }
-            }
-        }
-        return config
+        let evaluated = requireLeanResult(LeanParser.lombokConfig(files: loadedFiles))
+        return LombokConfigFile(
+            accessorsFluent: evaluated.accessorsFluent,
+            accessorsChain: evaluated.accessorsChain,
+            accessorsPrefix: evaluated.accessorsPrefix,
+            getterNoIsPrefix: evaluated.getterNoIsPrefix,
+            toStringIncludeFieldNames: evaluated.toStringIncludeFieldNames,
+            toStringOnlyExplicitlyIncluded: evaluated.toStringOnlyExplicitlyIncluded,
+            equalsOnlyExplicitlyIncluded: evaluated.equalsOnlyExplicitlyIncluded,
+            builderClassName: evaluated.builderClassName,
+            logFieldName: evaluated.logFieldName,
+            logFieldIsStatic: evaluated.logFieldIsStatic
+        )
     }
 
     private static func isLombokAnnotation(_ fqName: String) -> Bool {
@@ -1246,43 +1190,8 @@ struct LombokPlugin: CompilerPlugin {
         return false
     }
 
-    private static func stripPrefixes(_ name: String, prefixes: [String]) -> String {
-        for prefix in prefixes where !prefix.isEmpty && name.hasPrefix(prefix) {
-            let remainder = String(name.dropFirst(prefix.count))
-            guard let first = remainder.first else { continue }
-            if first.isUppercase || prefix.last == "_" || first == "_" {
-                let cleaned = remainder.drop { $0 == "_" }
-                if let firstCleaned = cleaned.first {
-                    return firstCleaned.lowercased() + String(cleaned.dropFirst())
-                }
-            }
-        }
-        return name
-    }
-
     private static func capitalizeFirst(_ s: String) -> String {
         guard let first = s.first else { return s }
         return first.uppercased() + String(s.dropFirst())
-    }
-
-    private static func makeGetterName(
-        baseName: String,
-        isBoolean: Bool,
-        fluent: Bool,
-        noIsPrefix: Bool
-    ) -> String {
-        if fluent { return baseName }
-        if isBoolean && !noIsPrefix {
-            if baseName.hasPrefix("is"), baseName.dropFirst(2).first?.isUppercase == true {
-                return baseName
-            }
-            return "is" + capitalizeFirst(baseName)
-        }
-        return "get" + capitalizeFirst(baseName)
-    }
-
-    private static func makeSetterName(baseName: String, fluent: Bool) -> String {
-        if fluent { return baseName }
-        return "set" + capitalizeFirst(baseName)
     }
 }
