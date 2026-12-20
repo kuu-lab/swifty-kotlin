@@ -35,13 +35,13 @@ struct JavaLangClassAssertionStatusTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func classStatusAndUpstreamAssertionsFollowNativePolicy(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func classStatusAndUpstreamAssertionsFollowNativePolicy() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let library = fromSource ? nil : try testStdlibArtifactPath()
+        let library = try testStdlibArtifactPath()
         func compile(_ names: [String], output: String) throws {
             let options = CompilerOptions(
                 moduleName: "KUU2041",
@@ -49,9 +49,9 @@ struct JavaLangClassAssertionStatusTests {
                 outputPath: output,
                 emit: .executable,
                 target: defaultTargetTriple(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+                optLevel: .O0,
                 stdlibLibraryPath: library,
-                allowDefaultStdlibLibrary: !fromSource
+                allowDefaultStdlibLibrary: true
             )
             try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
         }

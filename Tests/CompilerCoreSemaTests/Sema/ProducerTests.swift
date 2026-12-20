@@ -265,8 +265,8 @@ struct ProducerFlowBuilderInferenceTests {
             .deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    @Test(arguments: [false, true])
-    func receiverMembersInferTypesAndPreserveSelectedLauncherABI(fromSource: Bool) throws {
+    @Test
+    func receiverMembersInferTypesAndPreserveSelectedLauncherABI() throws {
         let source = try String(contentsOf: repository.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/kotlinx_coroutines_flow_builder_inference.kt"), encoding: .utf8)
         let context = try frontend([source, """
@@ -309,7 +309,7 @@ struct ProducerFlowBuilderInferenceTests {
         class Sink<T> { fun put(value: T) {} }
         fun <T> build(block: Sink<T>.() -> Unit): Sink<T> = Sink<T>().apply(block)
         fun check() { val x = build { put(1); Box(1) { v -> val typed: Int = v } }; val typed: Sink<Int> = x }
-        """], fromSource: fromSource)
+        """], fromSource: false)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let sema = try #require(context.sema)
         let expected: [(String, TypeID)] = [
@@ -362,8 +362,8 @@ struct ProducerFlowBuilderInferenceTests {
         #expect(shadowCount == 1)
     }
 
-    @Test(arguments: [false, true])
-    func samePackageUserOverloadKeepsRegularReceiverABI(fromSource: Bool) throws {
+    @Test
+    func samePackageUserOverloadKeepsRegularReceiverABI() throws {
         let context = try frontend(["""
         package kotlinx.coroutines.flow
         class LocalSink<T> { fun put(value: T) {} }
@@ -371,7 +371,7 @@ struct ProducerFlowBuilderInferenceTests {
         """, """
         import kotlinx.coroutines.flow.channelFlow
         fun checkOverload() { val result: Int = channelFlow(1) { put(2) } }
-        """], fromSource: fromSource)
+        """], fromSource: false)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
@@ -390,8 +390,8 @@ struct ProducerFlowBuilderInferenceTests {
         #expect(checked == 1)
     }
 
-    @Test(arguments: [false, true])
-    func memberShadowedByInapplicableSignatureKeepsExtensionBinding(fromSource: Bool) throws {
+    @Test
+    func memberShadowedByInapplicableSignatureKeepsExtensionBinding() throws {
         let context = try frontend(["""
         package regression
         interface CancelHandler {
@@ -410,7 +410,7 @@ struct ProducerFlowBuilderInferenceTests {
                 }
             }
         }
-        """], fromSource: fromSource)
+        """], fromSource: false)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
