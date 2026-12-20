@@ -276,7 +276,7 @@ extension CallTypeChecker {
             return nil
         }
         let isIterableFilterFamilyHOF = [
-            "filter", "filterIndexedTo", "filterIsInstanceTo",
+            "filterIndexedTo", "filterIsInstanceTo",
             "filterNot", "filterNotNullTo", "filterNotTo", "filterTo",
         ].contains(calleeStr)
             && (!isMapReceiver || request.knownNames.mapFilterFamilyHOFNames.contains(request.calleeName))

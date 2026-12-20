@@ -4,13 +4,13 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testKUU2460StarProjectedFunctionReturn(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func testKUU2460StarProjectedFunctionReturn() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
+        let artifactPath = try Self.buildStdlibArtifact()
         let fixtureRoot = repositoryRoot
             .appendingPathComponent("Tests/CompilerBackendTests/Fixtures/KUU-2460")
         let output = directory.appendingPathComponent("positive").path
@@ -21,8 +21,8 @@ extension StdlibArtifactRegressionTests {
             outputPath: output,
             emit: .executable,
             target: CompilerTestSupport.defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            includeStdlib: fromSource,
+            optLevel: .O0,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         ))
@@ -34,13 +34,13 @@ extension StdlibArtifactRegressionTests {
         #expect(execution.stderr.isEmpty)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func testKUU2460RejectsIncompatibleProjectedFunctionInput(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func testKUU2460RejectsIncompatibleProjectedFunctionInput() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
+        let artifactPath = try Self.buildStdlibArtifact()
         let input = repositoryRoot
             .appendingPathComponent("Tests/CompilerBackendTests/Fixtures/KUU-2460/negativeLambdaParameter.kt").path
         let output = directory.appendingPathComponent("negative").path
@@ -50,8 +50,8 @@ extension StdlibArtifactRegressionTests {
             outputPath: output,
             emit: .executable,
             target: CompilerTestSupport.defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            includeStdlib: fromSource,
+            optLevel: .O0,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         ))

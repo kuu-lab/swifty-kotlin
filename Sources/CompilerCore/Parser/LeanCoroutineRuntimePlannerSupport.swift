@@ -72,17 +72,23 @@ public enum LeanCoroutineResumePlanner {
 
     public static func decision(_ input: Input) -> Decision? {
         guard let encoded = LeanParser.coroutineResumeDecision(
-            isFirstBlock: input.isFirstBlock ? 1 : 0, hasTransition: input.hasTransition ? 1 : 0,
-            hasThrownResultSlot: input.hasThrownResultSlot ? 1 : 0, isMutexAcquisition: input.isMutexAcquisition ? 1 : 0,
-            hasOverrideSlot: input.hasOverrideSlot ? 1 : 0, hasPlanSlot: input.hasPlanSlot ? 1 : 0
-        ),
-              let route = ExceptionRoute(rawValue: UInt64(encoded.exceptionRoute)),
-              let source = SlotSource(rawValue: UInt64(encoded.slotSource))
-        else { return nil }
+            isFirstBlock: input.isFirstBlock, hasTransition: input.hasTransition,
+            hasThrownResultSlot: input.hasThrownResultSlot, isMutexAcquisition: input.isMutexAcquisition,
+            hasOverrideSlot: input.hasOverrideSlot, hasPlanSlot: input.hasPlanSlot
+        ) else { return nil }
+        let route: ExceptionRoute = switch encoded.exceptionRoute {
+        case .copyIntoThrownSlot: .copyIntoThrownSlot
+        case .exitContinuationAndRethrow: .exitContinuationAndRethrow
+        }
+        let source: SlotSource = switch encoded.slotSource {
+        case .none: .none
+        case .plan: .plan
+        case .override: .override
+        }
         return Decision(
-            needsDispatcherEntry: encoded.needsDispatcherEntry != 0,
+            needsDispatcherEntry: encoded.needsDispatcherEntry,
             exceptionRoute: route,
-            skipCancellationCheck: encoded.skipCancellationCheck != 0,
+            skipCancellationCheck: encoded.skipCancellationCheck,
             slotSource: source
         )
     }
@@ -411,66 +417,23 @@ public enum LeanTailResultConversionPlanner {
         case forwardDerivedResult = 2
     }
 
-    public static func leanRoute(
+    public static func route(
         forCalleeName name: String,
         isVirtual: Bool,
         hasSymbol: Bool,
         isSuspendCall: Bool,
         hasDerivedArgument: Bool,
         hasResult: Bool
-    ) -> CallRoute? {
-        guard let route = LeanParser.tailResultConversionRoute(
+    ) -> CallRoute {
+        let route = requireLeanResult(LeanParser.tailResultConversionRoute(
             bytes: [UInt8](name.utf8),
             isVirtual: isVirtual,
             hasSymbol: hasSymbol,
             isSuspendCall: isSuspendCall,
             hasDerivedArgument: hasDerivedArgument,
             hasResult: hasResult
-        ) else { return nil }
-        return CallRoute(rawValue: route)
-    }
-
-    public static func fallbackRoute(
-        forCalleeName name: String,
-        isVirtual: Bool,
-        hasSymbol: Bool,
-        isSuspendCall: Bool,
-        hasDerivedArgument: Bool,
-        hasResult: Bool
-    ) -> CallRoute {
-        guard !isVirtual, !hasSymbol, !isSuspendCall else { return .reject }
-        if name == "kk_coroutine_suspended" { return .suspendedToken }
-        let isConversion = name.hasPrefix("kk_op_cast")
-            || name.hasPrefix("kk_unbox")
-            || name.hasPrefix("kk_box")
-            || name.hasPrefix("kk_int_narrow")
-            || name.hasPrefix("kk_long_narrow")
-        return isConversion && hasDerivedArgument && hasResult ? .forwardDerivedResult : .reject
-    }
-
-    public static func routeWithFallback(
-        forCalleeName name: String,
-        isVirtual: Bool,
-        hasSymbol: Bool,
-        isSuspendCall: Bool,
-        hasDerivedArgument: Bool,
-        hasResult: Bool
-    ) -> CallRoute {
-        leanRoute(
-            forCalleeName: name,
-            isVirtual: isVirtual,
-            hasSymbol: hasSymbol,
-            isSuspendCall: isSuspendCall,
-            hasDerivedArgument: hasDerivedArgument,
-            hasResult: hasResult
-        ) ?? fallbackRoute(
-            forCalleeName: name,
-            isVirtual: isVirtual,
-            hasSymbol: hasSymbol,
-            isSuspendCall: isSuspendCall,
-            hasDerivedArgument: hasDerivedArgument,
-            hasResult: hasResult
-        )
+        ))
+        return requireLeanResult(CallRoute(rawValue: route))
     }
 }
 
@@ -482,18 +445,19 @@ public enum LeanThrownChannelPlanner {
     }
 
     public static func plan(hasSlot: Bool, hasResult: Bool, hasCopyTarget: Bool) -> Plan? {
-        guard let code = LeanParser.thrownSlotPlan(
+        guard let plan = LeanParser.thrownSlotPlan(
             hasSlot: hasSlot,
             hasResult: hasResult,
             hasCopyTarget: hasCopyTarget
         ) else {
             preconditionFailure("Lean throw channel planner is unavailable")
         }
-        if code == 0 { return nil }
-        guard let plan = Plan(rawValue: code) else {
-            preconditionFailure("Invalid Lean throw channel plan: \(code)")
+        return switch plan {
+        case .missingSlot: nil
+        case .storeResult: .storeResult
+        case .storeCopyTarget: .storeCopyTarget
+        case .branchOnNonzero: .branchOnNonzero
         }
-        return plan
     }
 }
 

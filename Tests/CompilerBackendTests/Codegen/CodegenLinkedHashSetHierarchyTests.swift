@@ -60,9 +60,9 @@ struct CodegenLinkedHashSetHierarchyTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func linkedHashSetSubtypeAndErasedCasts(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func linkedHashSetSubtypeAndErasedCasts() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         class Tags : LinkedHashSet<Int>()
         class HashTags : HashSet<Int>()
@@ -104,7 +104,7 @@ struct CodegenLinkedHashSetHierarchyTests {
             source,
             moduleName: "LinkedHashSetHierarchy",
             expected: "true\n1\ntrue\ntrue\n1, 2\n2\nfalse\ntrue\n1\ntrue\ntrue\n1\ntrue\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

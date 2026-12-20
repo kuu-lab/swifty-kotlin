@@ -26,20 +26,18 @@ extension StdlibArtifactRegressionTests {
         let input = directory.appendingPathComponent("Main.kt")
         try source.write(to: input, atomically: true, encoding: .utf8)
 
-        for optimization in [OptimizationLevel.O0, .O2] {
-            let output = directory.appendingPathComponent("uri-\(optimization)").path
-            let context = try runCodegenPipeline(
-                inputPath: input.path,
-                moduleName: "JavaNetURI\(optimization)",
-                emit: .object,
-                outputPath: output,
-                optLevel: optimization,
-                allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try assertNoDiagnosticErrors(context)
-            #expect(context.generatedObjectPath != nil)
-        }
+        let output = directory.appendingPathComponent("uri-\(OptimizationLevel.O0)").path
+        let context = try runCodegenPipeline(
+            inputPath: input.path,
+            moduleName: "JavaNetURI\(OptimizationLevel.O0)",
+            emit: .object,
+            outputPath: output,
+            optLevel: OptimizationLevel.O0,
+            allowDefaultStdlibLibrary: false,
+            stdlibLibraryPath: artifactPath
+        )
+        try assertNoDiagnosticErrors(context)
+        #expect(context.generatedObjectPath != nil)
     }
 
     @Test

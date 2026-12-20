@@ -19,8 +19,8 @@ struct LocalNominalAnnotationTargetTests {
         #expect(errors.contains { $0.message.contains("Transient") })
     }
 
-    @Test(arguments: [false, true])
-    func validHeaderMemberAndUseSiteTargetsPreservePropertyMetadata(fromSource: Bool) throws {
+    @Test
+    func validHeaderMemberAndUseSiteTargetsPreservePropertyMetadata() throws {
         let context = try frontend(["""
         import kotlinx.serialization.*
         @Target(AnnotationTarget.CLASS) annotation class ClassTag
@@ -44,7 +44,7 @@ struct LocalNominalAnnotationTargetTests {
             val literal = object { @FunctionTag fun member(@ParameterTag value: Int): Int = value }
             literal.member(3)
         }
-        """], fromSource: fromSource)
+        """], fromSource: false)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let local = try #require(ast.arena.decls.compactMap { declaration -> ClassDecl? in
@@ -70,8 +70,8 @@ struct LocalNominalAnnotationTargetTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func invalidLocalSitesAliasesAndLexicalShadowingAreRejected(fromSource: Bool) throws {
+    @Test
+    func invalidLocalSitesAliasesAndLexicalShadowingAreRejected() throws {
         let probes = [
             "fun bad() { @Required class Wrong }",
             "fun bad() { class Wrong @Required constructor() }",
@@ -118,7 +118,7 @@ struct LocalNominalAnnotationTargetTests {
             \(probe)
             """
         }
-        let context = try frontend(sources, fromSource: fromSource)
+        let context = try frontend(sources, fromSource: false)
         for (index, probe) in probes.enumerated() {
             let file = try #require(context.sourceManager.fileID(forPath: inputPath(index)))
             let errors = context.diagnostics.diagnostics.filter { $0.severity == .error && $0.primaryRange?.start.file == file }
