@@ -93,7 +93,21 @@ extension BundledStdlibExecutionTests {
                 + "M:4:suffixes:VALUE:false:true\n"
                 + "S:0:null:INSTANCE:false:false\n"
                 + "S:1:customName:VALUE:false:false\n"
-                + ">xa, b\n>!a, bx\n>!a, bx\nupdated\n",
+                + ">xa, b\n>!a, bx\n>!a, bx\nupdated\n"
+                + "T:0:INSTANCE:null:MixedReceiverHost:false:false\n"
+                + "T:1:CONTEXT:marker:kotlin.String?:false:false\n"
+                + "T:2:CONTEXT:count:kotlin.Int:false:false\n"
+                + "T:3:EXTENSION_RECEIVER:null:kotlin.Long:false:false\n"
+                + "T:4:VALUE:extra:kotlin.Int?:true:false\n"
+                + "T:5:VALUE:pieces:kotlin.Array<out kotlin.String>:false:true\n"
+                + "host:null:3:17:null:a|b\n"
+                + "host:ctx:5:34:42:\n"
+                + "V:0:INSTANCE:ValueHost\n"
+                + "V:1:CONTEXT:kotlin.String?\n"
+                + "V:2:EXTENSION_RECEIVER:ExtensionCode\n"
+                + "V:3:VALUE:kotlin.String?\n"
+                + "ctx:21:null\n"
+                + "null:34:null\n",
             moduleName: "CallableReflectionParameterPlan",
             allowDefaultStdlibLibrary: false
         )
