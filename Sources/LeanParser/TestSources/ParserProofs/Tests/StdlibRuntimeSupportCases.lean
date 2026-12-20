@@ -1,5 +1,9 @@
 import ParserProofs.StdlibRuntimeSupport
 
+section
+
+/-! ## RuntimeVariant -/
+
 namespace ParserProofs.Tests.RuntimeVariant
 
 open ParserProofs.RuntimeVariant
@@ -24,3 +28,29 @@ example : rvSelect #[variant 1 2 1 1 1, variant 2 1 1 1 1, variant 1 1 3 1 1, va
 example : rvSelect #[variant 1 1 2 2 1, variant 1 1 0 0 1] = some 0 := by decide
 
 end ParserProofs.Tests.RuntimeVariant
+
+end
+
+section
+
+/-! ## ValueClassReadPlan -/
+
+set_option warningAsError true
+
+namespace ParserProofs.ValueClassReadPlan.Tests
+
+def sampleInput : Input :=
+  { executingConstructorThis := false
+    valueClassReceiver := true
+    nullableUnderlyingReceiver := false
+    nullableUnderlyingRepresentation := false
+    primitivePayloadUnbox := true
+    nullableReferenceBackedReceiver := true
+    nonNullValueClassReceiver := true
+    receiverAlreadyRawPayload := false }
+
+#guard usesZeroClassID { sampleInput with receiverAlreadyRawPayload := true } == true
+
+end ParserProofs.ValueClassReadPlan.Tests
+
+end
