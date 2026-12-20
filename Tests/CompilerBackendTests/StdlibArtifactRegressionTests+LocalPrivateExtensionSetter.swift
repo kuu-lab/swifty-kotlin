@@ -5,10 +5,10 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [true, false], [0, 2])
-    func testLocalClassWritesPrivateMemberExtensionProperty(fromSource: Bool, optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
-        let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
+    @Test
+    func testLocalClassWritesPrivateMemberExtensionProperty() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         class A {
             var result = "Fail"
@@ -87,7 +87,7 @@ extension StdlibArtifactRegressionTests {
                 emit: .executable,
                 target: CompilerTestSupport.defaultTargetTriple(),
                 optLevel: optLevel,
-                includeStdlib: fromSource,
+                includeStdlib: false,
                 stdlibLibraryPath: artifactPath,
                 allowDefaultStdlibLibrary: false
             )

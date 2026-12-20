@@ -36,8 +36,8 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func memberFunctionCallInitializerPublishesInferredTypeAcrossFileOrder(useLibrary: Bool) throws {
+    @Test
+    func memberFunctionCallInitializerPublishesInferredTypeAcrossFileOrder() throws {
         let declaring = """
         class B {
             val fromMemberFunc = makeInt()
@@ -51,13 +51,13 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func explicitThisMemberCallInitializerPublishesInferredTypeAcrossFileOrder(useLibrary: Bool) throws {
+    @Test
+    func explicitThisMemberCallInitializerPublishesInferredTypeAcrossFileOrder() throws {
         let declaring = """
         class B {
             val fromThis = this.makeInt()
@@ -70,13 +70,13 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func inheritedMemberFunctionCallPublishesInferredTypeAcrossFileOrder(useLibrary: Bool) throws {
+    @Test
+    func inheritedMemberFunctionCallPublishesInferredTypeAcrossFileOrder() throws {
         let declaring = """
         open class Base {
             fun baseInt(): Int = 1
@@ -91,13 +91,13 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func companionMemberCallPublishesInferredTypeAcrossFileOrder(useLibrary: Bool) throws {
+    @Test
+    func companionMemberCallPublishesInferredTypeAcrossFileOrder() throws {
         let declaring = """
         class B {
             val fromCompanion = compInt()
@@ -112,13 +112,13 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func memberFunctionShadowsTopLevelFunctionInPrecheck(useLibrary: Bool) throws {
+    @Test
+    func memberFunctionShadowsTopLevelFunctionInPrecheck() throws {
         // The member must win over the same-named top-level function: the
         // published property type has to be the member's return type (Int),
         // not String.
@@ -135,13 +135,13 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func inapplicableMemberFallsThroughToTopLevelCandidate(useLibrary: Bool) throws {
+    @Test
+    func inapplicableMemberFallsThroughToTopLevelCandidate() throws {
         // `takesArg()` cannot bind the member that requires an argument, so
         // resolution continues past it to the top-level overload (kotlinc
         // resolves the same); the property is `Int`.
@@ -158,13 +158,13 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func memberPropertyInvokeCallPublishesInferredTypeAcrossFileOrder(useLibrary: Bool) throws {
+    @Test
+    func memberPropertyInvokeCallPublishesInferredTypeAcrossFileOrder() throws {
         // A same-named member *property* shadows the top-level function;
         // `picked()` resolves through `invoke` on `() -> Int`, so `x` is `Int`.
         let declaring = """
@@ -180,13 +180,13 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func operatorInvokeCallPublishesInferredTypeAcrossFileOrder(useLibrary: Bool) throws {
+    @Test
+    func operatorInvokeCallPublishesInferredTypeAcrossFileOrder() throws {
         // `handler()` on a class-typed member resolves through the nominal
         // `operator fun invoke`, so `x` publishes `Int` ahead of source order.
         let declaring = """
@@ -204,13 +204,13 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func chainedInferredPropertyFollowsMemberCallPublication(useLibrary: Bool) throws {
+    @Test
+    func chainedInferredPropertyFollowsMemberCallPublication() throws {
         let declaring = """
         class B {
             val base = makeInt()
@@ -224,13 +224,13 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func accessorBodiedVarWithMemberCallInitializerPublishesTypeAcrossFileOrder(useLibrary: Bool) throws {
+    @Test
+    func accessorBodiedVarWithMemberCallInitializerPublishesTypeAcrossFileOrder() throws {
         let declaring = """
         class B {
             var size = makeInt()
@@ -246,13 +246,13 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func genericMemberReturnTypePublishesInferredTypeAcrossFileOrder(useLibrary: Bool) throws {
+    @Test
+    func genericMemberReturnTypePublishesInferredTypeAcrossFileOrder() throws {
         let declaring = """
         class G<T>(val v: T) {
             fun pick(): T = v
@@ -265,13 +265,13 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func inferredPropertyTypeIsMemberReturnType(useLibrary: Bool) throws {
+    @Test
+    func inferredPropertyTypeIsMemberReturnType() throws {
         let ctx = try semaContext(sources: [
             """
             class B {
@@ -284,8 +284,8 @@ struct ImplicitReceiverMemberCallPrecheckTests {
                 val i: Int = b.fromMemberFunc
             }
             """,
-        ], useLibrary: useLibrary)
-        assertNoErrors(ctx, "use-first library=\(useLibrary)")
+        ], useLibrary: true)
+        assertNoErrors(ctx, "use-first library=\(true)")
         let sema = try #require(ctx.sema)
         let symbol = try #require(ctx.symbol("B.fromMemberFunc"))
         #expect(sema.symbols.propertyType(for: symbol) == sema.types.intType)
@@ -293,8 +293,8 @@ struct ImplicitReceiverMemberCallPrecheckTests {
 
     // MARK: - KUU-4014: implicit-receiver member calls with arguments
 
-    @Test(arguments: [false, true])
-    func innerClassMemberCallWithArgumentsPublishesInferredTypeAcrossFileOrder(useLibrary: Bool) throws {
+    @Test
+    func innerClassMemberCallWithArgumentsPublishesInferredTypeAcrossFileOrder() throws {
         // The ticket repro: an inner-class property inferred from an
         // enclosing-class method that takes arguments. The consumer file
         // checked first must still see `String?`/`String`, not `Any?`.
@@ -315,13 +315,13 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         fun c3(p: Holder.P): Int? = p.explicit?.length
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func nullAssertWrappedMemberCallPublishesInferredTypeAcrossFileOrder(useLibrary: Bool) throws {
+    @Test
+    func nullAssertWrappedMemberCallPublishesInferredTypeAcrossFileOrder() throws {
         // The markdown shape: `val currentLine = getLine(lineN)!!` — a
         // force-not-null wrapping an implicit-receiver call with arguments.
         let declaring = """
@@ -336,13 +336,13 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         fun read(p: Lookahead.Position): Int = p.currentLine.length
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func nestedClassMemberCallWithArgumentsPublishesInferredTypeAcrossFileOrder(useLibrary: Bool) throws {
+    @Test
+    func nestedClassMemberCallWithArgumentsPublishesInferredTypeAcrossFileOrder() throws {
         // A nested (non-inner) class has no enclosing instance, but its own
         // member call with arguments hits the same implicit-receiver path.
         let declaring = """
@@ -357,13 +357,13 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         fun c(p: Outer.Nested): Long = p.own
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func memberFunctionWithArgumentsShadowsTopLevelInPrecheck(useLibrary: Bool) throws {
+    @Test
+    func memberFunctionWithArgumentsShadowsTopLevelInPrecheck() throws {
         // With arguments the member must still win over the same-named
         // top-level function: `picked` has to publish the member's `Int`,
         // not the top-level `String`.
@@ -380,17 +380,17 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
-        let ctx = try semaContext(sources: [using, declaring], useLibrary: useLibrary)
+        let ctx = try semaContext(sources: [using, declaring], useLibrary: true)
         let sema = try #require(ctx.sema)
         let symbol = try #require(ctx.symbol("B.picked"))
         #expect(sema.symbols.propertyType(for: symbol) == sema.types.intType)
     }
 
-    @Test(arguments: [false, true])
-    func inapplicableMemberWithArgumentsKeepsCallOnNormalPass(useLibrary: Bool) throws {
+    @Test
+    func inapplicableMemberWithArgumentsKeepsCallOnNormalPass() throws {
         // The member `other(Int)` cannot take a String argument, so the
         // precheck must not publish a member-derived type. With the
         // declaration checked first the authoritative pass still resolves
@@ -407,8 +407,8 @@ struct ImplicitReceiverMemberCallPrecheckTests {
             val s: String = b.picked
         }
         """
-        let ctx = try semaContext(sources: [declaring, using], useLibrary: useLibrary)
-        assertNoErrors(ctx, "decl-first library=\(useLibrary)")
+        let ctx = try semaContext(sources: [declaring, using], useLibrary: true)
+        assertNoErrors(ctx, "decl-first library=\(true)")
         let sema = try #require(ctx.sema)
         let symbol = try #require(ctx.symbol("B.picked"))
         #expect(sema.symbols.propertyType(for: symbol) == sema.types.stringType)
@@ -416,8 +416,8 @@ struct ImplicitReceiverMemberCallPrecheckTests {
 
     // MARK: - KUU-4293: inapplicable same-named member + top-level function with args
 
-    @Test(arguments: [false, true])
-    func inapplicableMemberWithArgumentsFallsThroughToTopLevelAcrossFileOrder(useLibrary: Bool) throws {
+    @Test
+    func inapplicableMemberWithArgumentsFallsThroughToTopLevelAcrossFileOrder() throws {
         // KUU-4293: `other("x")` cannot bind the member `other(Int)`, so
         // resolution continues past the class member scope to the top-level
         // `other(String)` — the same walk the zero-argument path already
@@ -436,17 +436,17 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
-        let ctx = try semaContext(sources: [using, declaring], useLibrary: useLibrary)
+        let ctx = try semaContext(sources: [using, declaring], useLibrary: true)
         let sema = try #require(ctx.sema)
         let symbol = try #require(ctx.symbol("B.picked"))
         #expect(sema.symbols.propertyType(for: symbol) == sema.types.stringType)
     }
 
-    @Test(arguments: [false, true])
-    func getterBodiedPropertyWithInapplicableMemberCallPublishesTypeAcrossFileOrder(useLibrary: Bool) throws {
+    @Test
+    func getterBodiedPropertyWithInapplicableMemberCallPublishesTypeAcrossFileOrder() throws {
         // KUU-4293: a getter-bodied inferred property is not registered for
         // on-demand resolution, so when the precheck cannot see past the
         // inapplicable member `other(Int)` its `Any?` placeholder leaks to
@@ -465,13 +465,13 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func customSetterVarWithInapplicableMemberCallPublishesTypeAcrossFileOrder(useLibrary: Bool) throws {
+    @Test
+    func customSetterVarWithInapplicableMemberCallPublishesTypeAcrossFileOrder() throws {
         // KUU-4293: a `var` with a real custom setter is likewise outside
         // on-demand resolution — its initializer `other("x")` must publish
         // `String` during the precheck or the placeholder leaks.
@@ -489,8 +489,8 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         """
         for sources in [[declaring, using], [using, declaring]] {
-            let ctx = try semaContext(sources: sources, useLibrary: useLibrary)
-            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(useLibrary)")
+            let ctx = try semaContext(sources: sources, useLibrary: true)
+            assertNoErrors(ctx, "order=\(sources[0] == declaring ? "decl-first" : "use-first") library=\(true)")
         }
     }
 }

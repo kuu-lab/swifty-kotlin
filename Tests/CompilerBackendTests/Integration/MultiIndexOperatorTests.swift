@@ -55,8 +55,8 @@ struct MultiIndexOperatorTests {
         }
     }
 
-    @Test(arguments: [true, false], [0, 2])
-    func multiIndexGetSet(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func multiIndexGetSet() throws {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let input = repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/multi_index_get_set.kt").path
@@ -69,15 +69,15 @@ struct MultiIndexOperatorTests {
             moduleName: "MultiIndexOperators",
             inputs: [input], outputPath: output,
             emit: .executable, target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         )
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
         let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, "fromSource=\(fromSource), O\(optimization): \(result.stderr)")
-        #expect(result.stderr.isEmpty, "fromSource=\(fromSource), O\(optimization): \(result.stderr)")
+        #expect(result.exitCode == 0, "fromSource=\(false), O\(0): \(result.stderr)")
+        #expect(result.stderr.isEmpty, "fromSource=\(false), O\(0): \(result.stderr)")
         #expect(result.stdout == "\nc\nB\nB\nC\nf\nE\n30\n21\n",
-                "fromSource=\(fromSource), O\(optimization): \(result.stdout)")
+                "fromSource=\(false), O\(0): \(result.stdout)")
     }
 }

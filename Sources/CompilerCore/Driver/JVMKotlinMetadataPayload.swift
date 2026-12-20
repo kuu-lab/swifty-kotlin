@@ -474,12 +474,6 @@ struct JVMKotlinMetadataPayload {
         return (try ProtoFields(bytes[cursor.position...]), names)
     }
 
-    private enum MemberSignatureEligibility: UInt8 {
-        case hidden = 0
-        case explicitOnly = 1
-        case explicitOrInferred = 2
-    }
-
     private static let memberSignatureBinding = JVMMetadataMemberSignatureScalar(resolve: LeanParser.resolveFeatureSymbol)
 
     func collidingMemberSourceNames(byteLimit: Int) throws -> [String: String] {
@@ -490,12 +484,12 @@ struct JVMKotlinMetadataPayload {
         for function in try declaration.messages(9) {
             let input = JVMMetadataMemberSignatureInput(
                 flags: UInt32(bitPattern: function.int32(9) ?? 6),
-                hasReceiver: function.has(5) || function.has(8) ? 1 : 0
+                hasReceiver: function.has(5) || function.has(8)
             )
-            guard let result = Self.memberSignatureBinding?.call(input),
-                  let eligibility = MemberSignatureEligibility(rawValue: result.eligibility) else {
+            guard let result = Self.memberSignatureBinding?.call(input) else {
                 throw JVMFrontendError(message: "Unable to run the bundled Lean JVM metadata member signature policy.")
             }
+            let eligibility = result.eligibility
             guard eligibility != .hidden,
                   let name = try names.resolve(function.int32(2)), JVMProgramBuilder.isIdentifier(name) else { continue }
             let signature = try function.message(100)

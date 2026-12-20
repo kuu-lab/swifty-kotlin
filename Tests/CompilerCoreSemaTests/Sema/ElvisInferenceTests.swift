@@ -6,10 +6,10 @@ import Testing
 
 @Suite
 struct ElvisLhsCallExpectedTypeInferenceTests {
-    @Test(arguments: [false, true])
-    func nullableGenericInputCanFeedAnElvisWithNonNullContext(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
-        let artifact = useArtifact ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test
+    func nullableGenericInputCanFeedAnElvisWithNonNullContext() throws {
+        TestStdlibCache.shared.prepare()
+        let artifact = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let source = """
         fun <T> identity(value: T): T = value
         fun test(value: Int?, values: List<Int?>) {

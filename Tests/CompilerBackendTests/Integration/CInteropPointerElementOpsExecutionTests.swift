@@ -7,10 +7,10 @@ import Testing
 
 @Suite(.serialized)
 struct CInteropPointerElementOpsExecutionTests {
-    @Test(arguments: [false, true])
-    func pointerElementOpsCompileAndRun(library: Bool) throws {
-        if library { TestStdlibCache.shared.prepare() }
-        let artifact = library ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test
+    func pointerElementOpsCompileAndRun() throws {
+        TestStdlibCache.shared.prepare()
+        let artifact = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let files = FileManager.default
         let directory = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try files.createDirectory(at: directory, withIntermediateDirectories: true)

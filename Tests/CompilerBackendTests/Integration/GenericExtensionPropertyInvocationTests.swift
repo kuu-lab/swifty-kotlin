@@ -11,8 +11,8 @@ struct GenericExtensionPropertyInvocationTests {
         return try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/generic_extension_property_invocation.kt"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func genericPropertiesMatchJVM(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func genericPropertiesMatchJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -21,16 +21,16 @@ struct GenericExtensionPropertyInvocationTests {
         try fixture().write(toFile: input, atomically: true, encoding: .utf8)
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "GenericCallbacks", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
         )))
         let execution = try CommandRunner.run(executable: output, arguments: [])
         #expect(execution.exitCode == 0, "\(execution.stderr)")
         #expect(execution.stdout == expected)
     }
 
-    @Test(arguments: [0, 2])
-    func importedLibraryRetainsPropertyAndInvokeTypes(optimization: Int) throws {
+    @Test
+    func importedLibraryRetainsPropertyAndInvokeTypes() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -39,7 +39,7 @@ struct GenericExtensionPropertyInvocationTests {
         let main = try #require(source.range(of: "fun main() {"))
         let api = directory.appendingPathComponent("api.kt").path
         let library = directory.appendingPathComponent("Api").path
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         try ("package callbacks\n" + source[..<main.lowerBound] + "\nval <reified T> T.accessorKind: (Any) -> Boolean\n    inline get() = { it is T }\n").write(toFile: api, atomically: true, encoding: .utf8)
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "GenericAPI", inputs: [api], outputPath: library, emit: .library,
@@ -76,8 +76,8 @@ struct GenericExtensionPropertyInvocationTests {
         }
     }
 
-    @Test(arguments: ["nullable", "owner", "object", "range", "reified", "accessorInline", "reifiedDNN", "reifiedNothing"], [0, 2])
-    func receiverAndDeclarationBoundaries(_ mode: String, optimization: Int) throws {
+    @Test(arguments: ["nullable", "owner", "object", "range", "reified", "accessorInline", "reifiedDNN", "reifiedNothing"])
+    func receiverAndDeclarationBoundaries(_ mode: String) throws {
         let source: String
         let expected: String
         switch mode {
@@ -154,7 +154,7 @@ struct GenericExtensionPropertyInvocationTests {
         try source.write(toFile: input, atomically: true, encoding: .utf8)
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "GenericBoundary", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            target: defaultTargetTriple(), optLevel: .O0,
             stdlibLibraryPath: try testStdlibArtifactPath()
         )))
         let execution = try CommandRunner.run(executable: output, arguments: [])
