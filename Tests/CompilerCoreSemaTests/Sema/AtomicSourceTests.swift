@@ -261,17 +261,20 @@ struct AtomicIntSourceMigrationTests {
 @Suite(.serialized)
 struct AtomicLongSourceMigrationTests {
     @Test
-    func testCanonicalAtomicLongLoadAndExchangeUseMembersWithExplicitAliases() throws {
+    func testCanonicalAtomicLongOperationsUseMembersWithExplicitAliases() throws {
         let ctx = try semaContext(from: """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
         import kotlin.concurrent.atomics.AtomicLong
         import kotlin.concurrent.atomics.load as legacyLoad
         import kotlin.concurrent.atomics.exchange as legacyExchange
+        import kotlin.concurrent.atomics.compareAndExchange as legacyCompareAndExchange
 
         fun read(flag: AtomicLong): Long = flag.load()
         fun legacyRead(flag: AtomicLong): Long = flag.legacyLoad()
         fun swap(flag: AtomicLong): Long = flag.exchange(newValue = 6L)
         fun legacySwap(flag: AtomicLong): Long = flag.legacyExchange(newValue = 6L)
+        fun cas(flag: AtomicLong): Long = flag.compareAndExchange(newValue = 6L, expectedValue = 0L)
+        fun legacyCas(flag: AtomicLong): Long = flag.legacyCompareAndExchange(0L, 6L)
         """, includeStdlib: true)
 
         #expect(ctx.errorDiagnostics.isEmpty)
@@ -295,7 +298,10 @@ struct AtomicLongSourceMigrationTests {
             return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
         }
 
-        for (memberName, aliasName) in [("load", "legacyLoad"), ("exchange", "legacyExchange")] {
+        for (memberName, aliasName) in [
+            ("load", "legacyLoad"), ("exchange", "legacyExchange"),
+            ("compareAndExchange", "legacyCompareAndExchange"),
+        ] {
             let member = try chosenCallee(memberName)
             #expect(sema.symbols.parentSymbol(for: member) == atomicLong)
             #expect(sema.symbols.isSourceBackedSymbol(member))
