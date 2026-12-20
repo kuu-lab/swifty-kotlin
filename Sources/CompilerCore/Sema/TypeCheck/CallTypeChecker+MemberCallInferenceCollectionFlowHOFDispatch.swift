@@ -91,7 +91,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
             }
 
-            if ["fold", "foldRight", "foldIndexed", "foldRightIndexed", "scan", "runningFold", "runningFoldIndexed", "scanIndexed"].contains(calleeStr), args.count == 2 {
+            if ["foldRight", "foldIndexed", "foldRightIndexed", "scan", "runningFold", "runningFoldIndexed", "scanIndexed"].contains(calleeStr), args.count == 2 {
                 let initialType = foldAccumulatorType ?? sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
                 if bindBundledListSourceFunction(typeArguments: [collectionElementType, initialType]) {
                     if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
@@ -140,8 +140,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
             if sema.bindings.callBindings[id] == nil,
                !isSequenceReceiver,
-               (isCollectionReceiver || (isIterableReceiver && calleeStr == "none")),
-               ["any", "last", "requireNoNulls", "none"].contains(calleeStr)
+               isCollectionReceiver,
+               ["last", "requireNoNulls"].contains(calleeStr)
             {
                 let iterableSourceTypeArguments = calleeStr == "requireNoNulls"
                     ? [sema.types.makeNonNullable(collectionElementType)]

@@ -389,20 +389,12 @@ struct RuntimeSequenceTests {
         #expect(result == runtimeNullSentinelInt)
     }
 
-    @Test func sortedOrdersSequenceElementsWithRuntimeComparison() {
+    @Test(arguments: [(false, [1, 1, 2, 3]), (true, [3, 2, 1, 1])])
+    func sortedOrdersSequenceElementsWithRuntimeComparison(descending: Bool, expected: [Int]) {
         let source = makeSequence([3, 1, 2, 1])
-        let sorted = kk_sequence_sorted(source)
-
-        #expect(sequenceElements(sorted) == [1, 1, 2, 3])
+        let sorted = descending ? kk_sequence_sortedDescending(source) : kk_sequence_sorted(source)
+        #expect(sequenceElements(sorted) == expected)
     }
-
-    @Test func sortedDescendingOrdersSequenceElementsWithRuntimeComparison() {
-        let source = makeSequence([3, 1, 2, 1])
-        let sorted = kk_sequence_sortedDescending(source)
-
-        #expect(sequenceElements(sorted) == [3, 2, 1, 1])
-    }
-
 
     @Test func lastIndexOfReturnsFinalMatchingIndexOrMinusOne() {
         let seq = makeSequence([1, 2, 3, 2])
@@ -1447,22 +1439,16 @@ struct RuntimeSequenceTests {
 
     // MARK: - Sequence.minus (STDLIB-562)
 
-    @Test func minusRemovesFirstOccurrenceOfElement() {
-        let seq = makeSequence([1, 2, 3, 2, 4])
-        let result = kk_sequence_minus(seq, 2)
-        #expect(sequenceElements(result) == [1, 3, 2, 4])
-    }
-
-    @Test func minusElementNotPresent() {
-        let seq = makeSequence([1, 2, 3])
-        let result = kk_sequence_minus(seq, 99)
-        #expect(sequenceElements(result) == [1, 2, 3])
-    }
-
-    @Test func minusOnEmptySequence() {
-        let seq = makeSequence([])
-        let result = kk_sequence_minus(seq, 1)
-        #expect(sequenceElements(result) == [])
+    @Test func minusRemovesOnlyTheFirstMatchingElement() {
+        let cases: [(input: [Int], element: Int, expected: [Int])] = [
+            ([1, 2, 3, 2, 4], 2, [1, 3, 2, 4]),
+            ([1, 2, 3], 99, [1, 2, 3]),
+            ([], 1, []),
+        ]
+        for (input, element, expected) in cases {
+            let result = kk_sequence_minus(makeSequence(input), element)
+            #expect(sequenceElements(result) == expected, "input: \(input), removing: \(element)")
+        }
     }
 
     @Test func plusResultIsSequence() {
@@ -1517,21 +1503,13 @@ struct RuntimeSequenceTests {
 
     // MARK: - Plus with kk_sequence_of_single as RHS
 
-    @Test func plusWithSingleElementWrappedViaOfSingle() {
-        // Verifies the ABI pattern the compiler emits for `seq + element`:
-        // the element is wrapped via kk_sequence_of_single before being
-        // passed to kk_sequence_plus.
-        let seq = makeSequence([1, 2, 3])
-        let wrappedElement = kk_sequence_of_single(42)
+    @Test(arguments: [([1, 2, 3], 42, [1, 2, 3, 42]), ([Int](), 99, [99])])
+    func plusWithSingleElementWrappedViaOfSingle(lhs: [Int], element: Int, expected: [Int]) {
+        // The compiler wraps an element with kk_sequence_of_single before kk_sequence_plus.
+        let seq = makeSequence(lhs)
+        let wrappedElement = kk_sequence_of_single(element)
         let combined = kk_sequence_plus(seq, wrappedElement)
-        #expect(sequenceElements(combined) == [1, 2, 3, 42])
-    }
-
-    @Test func plusWithSingleElementWrappedViaOfSingleEmptyLHS() {
-        let seq = makeSequence([])
-        let wrappedElement = kk_sequence_of_single(99)
-        let combined = kk_sequence_plus(seq, wrappedElement)
-        #expect(sequenceElements(combined) == [99])
+        #expect(sequenceElements(combined) == expected)
     }
 
     @Test func plusElementAppendsSingleElement() {

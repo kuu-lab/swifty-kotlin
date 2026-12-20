@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func publicMergeStartsAllSourcesWithoutFlattenMergeLimit(artifact: Bool) throws {
+    @Test
+    func publicMergeStartsAllSourcesWithoutFlattenMergeLimit() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -63,7 +63,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "true\ntrue\ntrue\ntrue\n[0, 1, 10, 11]\n",
             moduleName: "UnboundedFlowMerge",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

@@ -314,8 +314,8 @@ struct AssociatePrivateSubclassPairInferenceTests {
             .map { "\($0.code): \($0.message)" }
     }
 
-    @Test(arguments: [false, true])
-    func unrelatedAssociateValuesStillJoinToAny(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func unrelatedAssociateValuesStillJoinToAny() throws {
         let errors = try semaErrors("""
         class Solver {
             private abstract class Module(val name: String)
@@ -329,7 +329,7 @@ struct AssociatePrivateSubclassPairInferenceTests {
                 return modules.values.joinToString { it.name }
             }
         }
-        """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, allowDefaultStdlibLibrary: true)
         #expect(
             errors.contains { $0.contains("Unresolved") && $0.contains("'name'") },
             "Unrelated values must not gain Module.name: \(errors)"

@@ -14,54 +14,44 @@ namespace ParserProofs.Runtime.AndroidXActivityViewModelCallPlan
 open ParserProofs.AndroidXActivityViewModel
 
 structure Input where
-  hasProvidedValue : UInt8
-  hasReceiverExpression : UInt8
-  hasImplicitExtension : UInt8
-  hasReifiedType : UInt8
-  hasFactoryArgument : UInt8
+  hasProvidedValue : Bool
+  hasReceiverExpression : Bool
+  hasImplicitExtension : Bool
+  hasReifiedType : Bool
+  hasFactoryArgument : Bool
 
 structure Result where
-  apply : UInt8
-  error : UInt64
-  receiverSource : UInt64
-  copyProvidedFactory : UInt8
-  nullCheckFactory : UInt8
+  apply : Bool
+  error : CallError
+  receiverSource : ReceiverSource
+  copyProvidedFactory : Bool
+  nullCheckFactory : Bool
   storeArgumentCount : UInt64
   lazyArgumentCount : UInt64
-  receiverConversionFirst : UInt8
-  fallbackBeforeToken : UInt8
-  storeBeforeLazy : UInt8
-
-def errorTag : CallError → UInt64
-  | .none => 0
-  | .missingReceiverOrReifiedType => 1
-
-def receiverTag : ReceiverSource → UInt64
-  | .none => 0
-  | .providedValue => 1
-  | .expression => 2
-  | .implicitExtension => 3
+  receiverConversionFirst : Bool
+  fallbackBeforeToken : Bool
+  storeBeforeLazy : Bool
 
 def encode (plan : CallPlan) : Result :=
-  ⟨if plan.error == .none then 1 else 0,
-   errorTag plan.error,
-   receiverTag plan.receiverSource,
-   if plan.copyProvidedFactory then 1 else 0,
-   if plan.nullCheckFactory then 1 else 0,
+  ⟨plan.error == .none,
+   plan.error,
+   plan.receiverSource,
+   plan.copyProvidedFactory,
+   plan.nullCheckFactory,
    UInt64.ofNat plan.storeArgumentCount,
    UInt64.ofNat plan.lazyArgumentCount,
-   if plan.receiverConversionFirst then 1 else 0,
-   if plan.fallbackBeforeToken then 1 else 0,
-   if plan.storeBeforeLazy then 1 else 0⟩
+   plan.receiverConversionFirst,
+   plan.fallbackBeforeToken,
+   plan.storeBeforeLazy⟩
 
 -- @describe word ParserProofs.Runtime.AndroidXActivityViewModelCallPlan.run
 def run (input : Input) : Result :=
   encode (planCall {
-    hasProvidedValue := input.hasProvidedValue != 0
-    hasReceiverExpression := input.hasReceiverExpression != 0
-    hasImplicitExtension := input.hasImplicitExtension != 0
-    hasReifiedType := input.hasReifiedType != 0
-    hasFactoryArgument := input.hasFactoryArgument != 0
+    hasProvidedValue := input.hasProvidedValue
+    hasReceiverExpression := input.hasReceiverExpression
+    hasImplicitExtension := input.hasImplicitExtension
+    hasReifiedType := input.hasReifiedType
+    hasFactoryArgument := input.hasFactoryArgument
   })
 
 end ParserProofs.Runtime.AndroidXActivityViewModelCallPlan
@@ -210,47 +200,36 @@ namespace ParserProofs.Runtime.AndroidXContextServiceCallPlan
 open ParserProofs.AndroidXContextService
 
 structure Input where
-  hasProvidedValue : UInt8
-  hasReceiverExpression : UInt8
-  hasImplicitExtension : UInt8
-  hasReifiedType : UInt8
+  hasProvidedValue : Bool
+  hasReceiverExpression : Bool
+  hasImplicitExtension : Bool
+  hasReifiedType : Bool
 
 structure Result where
-  apply : UInt8
-  error : UInt64
-  receiverSource : UInt64
+  apply : Bool
+  error : CallError
+  receiverSource : ReceiverSource
   argumentCount : UInt64
-  receiverFirst : UInt8
-  classTokenSecond : UInt8
-  usesExpressionType : UInt8
-
-def errorTag : CallError → UInt64
-  | .none => 0
-  | .missingReceiver => 1
-  | .missingReifiedType => 2
-
-def receiverTag : ReceiverSource → UInt64
-  | .none => 0
-  | .providedValue => 1
-  | .expression => 2
-  | .implicitExtension => 3
+  receiverFirst : Bool
+  classTokenSecond : Bool
+  usesExpressionType : Bool
 
 def encode (plan : CallPlan) : Result :=
-  ⟨if plan.error == .none then 1 else 0,
-   errorTag plan.error,
-   receiverTag plan.receiverSource,
+  ⟨plan.error == .none,
+   plan.error,
+   plan.receiverSource,
    UInt64.ofNat plan.argumentCount,
-   if plan.receiverFirst then 1 else 0,
-   if plan.classTokenSecond then 1 else 0,
-   if plan.usesExpressionType then 1 else 0⟩
+   plan.receiverFirst,
+   plan.classTokenSecond,
+   plan.usesExpressionType⟩
 
 -- @describe word ParserProofs.Runtime.AndroidXContextServiceCallPlan.run
 def run (input : Input) : Result :=
   encode (planCall {
-    hasProvidedValue := input.hasProvidedValue != 0
-    hasReceiverExpression := input.hasReceiverExpression != 0
-    hasImplicitExtension := input.hasImplicitExtension != 0
-    hasReifiedType := input.hasReifiedType != 0
+    hasProvidedValue := input.hasProvidedValue
+    hasReceiverExpression := input.hasReceiverExpression
+    hasImplicitExtension := input.hasImplicitExtension
+    hasReifiedType := input.hasReifiedType
   })
 
 end ParserProofs.Runtime.AndroidXContextServiceCallPlan

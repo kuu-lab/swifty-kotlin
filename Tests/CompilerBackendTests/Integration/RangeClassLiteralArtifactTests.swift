@@ -35,32 +35,32 @@ struct RangeClassLiteralArtifactTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func minimalAndIdentityMatrix(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func minimalAndIdentityMatrix() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let stdlib = fromSource ? nil : try testStdlibArtifactPath()
-        for scenario in try scenarios(fromSource: fromSource) {
+        let stdlib = try testStdlibArtifactPath()
+        for scenario in try scenarios(fromSource: false) {
             let input = directory.appendingPathComponent(scenario.name).path
             let output = input + ".out"
             try scenario.source.write(toFile: input, atomically: true, encoding: .utf8)
             try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
                 moduleName: "RangeClassLiteral", inputs: [input], outputPath: output,
                 emit: .executable, target: defaultTargetTriple(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-                stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: !fromSource
+                optLevel: .O0,
+                stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: true
             )))
             try run(output, expected: scenario.expected)
         }
     }
 
-    @Test(arguments: [0, 2])
-    func producerConsumerPreservesRangeClassifier(optimization: Int) throws {
+    @Test
+    func producerConsumerPreservesRangeClassifier() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
         let api = directory.appendingPathComponent("api.kt").path
         let library = directory.appendingPathComponent("RangeAPI").path

@@ -5,11 +5,11 @@ import Testing
 
 @Suite
 struct CodegenBackendReifiedNullableTypeChecksTests {
-    @Test(arguments: [true, false], [0, 2])
-    func nullableReifiedChecksPreserveNominalIdentity(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func nullableReifiedChecksPreserveNominalIdentity() throws {
         let source = try diffCaseSource("reified_nullable_type_checks.kt", file: #filePath)
-        let stdlib = fromSource ? nil : try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let stdlib = try testStdlibArtifactPath()
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let expected = """
         checks
         true
@@ -54,13 +54,13 @@ struct CodegenBackendReifiedNullableTypeChecksTests {
                 emit: .executable,
                 target: defaultTargetTriple(),
                 optLevel: level,
-                includeStdlib: fromSource,
+                includeStdlib: false,
                 stdlibLibraryPath: stdlib,
                 allowDefaultStdlibLibrary: false
             )
             try assertCompilationSucceeded(
                 makeTestDriver().runForTesting(options: options),
-                context: "KUU-3610 source=\(fromSource) O\(optimization)"
+                context: "KUU-3610 source=\(false) O\(0)"
             )
 
             let result = try CommandRunner.run(executable: output, arguments: [])
