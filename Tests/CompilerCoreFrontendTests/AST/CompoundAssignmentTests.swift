@@ -3,7 +3,7 @@
 import Testing
 
 @Suite
-struct CompoundAssignmentLeanMigrationTests {
+struct CompoundAssignmentTests {
 
     @Test
     func indexedAssignmentPreservesLHSAndRHSBoundaries() throws {
