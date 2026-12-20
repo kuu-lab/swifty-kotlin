@@ -241,7 +241,7 @@ public func kk_foundation_date_to_kotlin_instant(_ dateRaw: Int) -> Int {
     guard let jsDate = runtimeJSDateBox(from: dateRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_foundation_date_to_kotlin_instant received invalid NSDate handle")
     }
-    return registerRuntimeObject(runtimeInstantFromEpochMilliseconds(jsDate.epochMilliseconds))
+    return registerRuntimeInstantBox(runtimeInstantFromEpochMilliseconds(jsDate.epochMilliseconds))
 }
 
 public func kk_clock_gettime_monotonic_ns() -> Int {
@@ -276,7 +276,7 @@ public func kk_instant_to_epoch_millis(_ instantRaw: Int) -> Int {
 
 @_cdecl("kk_instant_from_epoch_seconds")
 public func kk_instant_from_epoch_seconds(_ epochSeconds: Int, _ nanoOfSecond: Int) -> Int {
-    return registerRuntimeObject(
+    return registerRuntimeInstantBox(
         RuntimeInstantBox(epochSeconds: Int64(epochSeconds), nanoOfSecond: Int32(nanoOfSecond))
     )
 }
