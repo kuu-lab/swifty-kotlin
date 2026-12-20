@@ -1199,6 +1199,61 @@ private fun case_kuu_753_fqn_kotlin_members() {
     println("hello".toByteArray(kotlin.text.Charsets.UTF_8).size)
 }
 
+private fun caseIntOverflowArithmetic() {
+    println(Int.MAX_VALUE + 1)
+    println(Int.MIN_VALUE - 1)
+    println(Int.MAX_VALUE * 2)
+    println(100000 * 100000)
+    println(-Int.MIN_VALUE)
+    println(Int.MIN_VALUE / -1)
+    println(Int.MIN_VALUE % -1)
+}
+
+fun edgeIntOverflowAddOne(x: Int): Int = x + 1
+fun edgeIntOverflowSquare(x: Int): Int = x * x
+fun edgeIntOverflowNegate(x: Int): Int = -x
+
+private fun caseIntOverflowRuntime() {
+    println(edgeIntOverflowAddOne(Int.MAX_VALUE))
+    println(edgeIntOverflowSquare(100000))
+    println(edgeIntOverflowNegate(Int.MIN_VALUE))
+    var acc = 1
+    for (i in 0 until 31) {
+        acc *= 2
+    }
+    println(acc)
+}
+
+private fun caseIntShiftSemantics() {
+    println(1 shl 31)
+    println(1 shl 32)
+    println(1 shl 33)
+    println(-1 ushr 28)
+    println(-1 ushr 0)
+    println(-8 shr 1)
+    println(256 shr 4)
+    println(Int.MIN_VALUE shr 31)
+    println(Int.MIN_VALUE ushr 31)
+}
+
+private fun caseIntBitwiseSemantics() {
+    println(0xFF and 0x0F)
+    println(0xF0 or 0x0F)
+    println(0b1010 xor 0b0110)
+    println(0.inv())
+    println(255.inv())
+}
+
+private fun caseLongArithmetic64Bit() {
+    println(2147483647L + 1L)
+    println(1000000000L * 1000000000L)
+    println(1L shl 40)
+    println(Long.MAX_VALUE)
+    val i = 2000000000
+    val l = 3000000000L
+    println(i + l)
+}
+
 private fun case_kuu_819_long_range_boundary_iteration() {
     // KUU-819: signed range iteration must terminate at the inclusive
     // endpoint instead of wrapping to the opposite boundary.
@@ -1488,6 +1543,16 @@ fun main() {
     case_kuu_601_reversed_for_in()
     println("[kuu_753_fqn_kotlin_members]")
     case_kuu_753_fqn_kotlin_members()
+    println("[int_overflow_arithmetic]")
+    caseIntOverflowArithmetic()
+    println("[int_overflow_runtime]")
+    caseIntOverflowRuntime()
+    println("[int_shift_semantics]")
+    caseIntShiftSemantics()
+    println("[int_bitwise_semantics]")
+    caseIntBitwiseSemantics()
+    println("[long_arithmetic64_bit]")
+    caseLongArithmetic64Bit()
     println("[kuu_819_long_range_boundary_iteration]")
     case_kuu_819_long_range_boundary_iteration()
     println("[kuu_965_fqn_comparisons_minof]")
