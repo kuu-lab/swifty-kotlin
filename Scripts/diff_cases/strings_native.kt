@@ -1527,6 +1527,7 @@ fun main() {
     case_string_replace_first_char_char_sequence()
     println("[string_replace_first_range]")
     case_string_replace_first_range()
+    caseBigDecimalIntegerNarrowing()
     println("[string_sequence_bool]")
     case_string_sequence_bool()
     println("[string_single_predicate_early_exit]")
@@ -1613,4 +1614,32 @@ fun main() {
     case_string_slice_empty_range()
     println("[string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units]")
     case_string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units()
+}
+
+private fun printConcrete(decimal: java.math.BigDecimal) {
+    println(decimal.toInt())
+    println(decimal.toShort())
+    println(decimal.toByte())
+}
+
+private fun printErased(value: Number) {
+    println(value.toInt())
+    println(value.toShort())
+    println(value.toByte())
+}
+
+private fun caseBigDecimalIntegerNarrowing() {
+    println("[bigdecimal_narrowing]")
+    for (text in listOf(
+        "127.999", "128.25", "-128.25", "-129.999",
+        "32767.99", "32768.01", "-32768.01", "-32769.99",
+        "2147483647.5", "2147483648.5", "-2147483648.5", "-2147483649.5",
+        "18446744073709551745.999", "-18446744073709551745.999",
+        "1.23E+19", "-9.876E+123", "4.56E-18", "-0.01"
+    )) {
+        println(text)
+        val decimal = java.math.BigDecimal(text)
+        printConcrete(decimal)
+        printErased(decimal)
+    }
 }
