@@ -214,6 +214,51 @@ private fun caseULongNarrowLiteralIncDecBoxing() {
     println(narrowULongBox())
 }
 
+private fun case_range_int_map_indexed() {
+    println((1..4).mapIndexed { index, value -> index + value })
+    println((1..1).mapIndexed { index, value -> index + value })
+    println((1..0).mapIndexed { index, value -> index + value })
+}
+
+private fun case_range_int_map_not_null() {
+    println((1..5).mapNotNull { if (it % 2 == 0) null else it })
+    println((2..2).mapNotNull { if (it % 2 == 0) null else it })
+    println((1..0).mapNotNull { if (it % 2 == 0) null else it })
+}
+
+private fun case_range_int_filter_indexed() {
+    println((1..4).filterIndexed { index, _ -> index % 2 == 0 })
+    println((10..13).filterIndexed { index, value -> index == 0 || value > 11 })
+    println((1..0).filterIndexed { index, _ -> index % 2 == 0 })
+}
+
+private fun case_range_int_find_last() {
+    println((1..6).findLast { it % 2 == 0 })
+    println((1..5).findLast { it > 10 })
+    println((1..0).findLast { it % 2 == 0 })
+    println((3..3).findLast { it == 3 })
+}
+
+private fun case_range_int_reduce_indexed() {
+    println((1..4).reduceIndexed { index, acc, value -> acc + index + value })
+    println((5..5).reduceIndexed { index, acc, value -> acc + index + value })
+}
+
+private fun case_range_int_reduce() {
+    println((1..4).reduce { acc, v -> acc + v })
+}
+
+private fun case_range_int_declining_map_indexed() {
+    println((5 downTo 3).mapIndexed { index, value -> index + value })
+}
+
+private fun case_range_long_min_erased_iteration() {
+    val boundary = Long.MIN_VALUE + 1L downTo Long.MIN_VALUE
+    println(boundary.toList())
+    println(boundary.filter { true })
+    println(boundary.find { true })
+}
+
 fun caseArrayMutationAndRange(): String {
     val values = IntArray(5) { it + 1 }
     for (index in 1..3) {
@@ -726,6 +771,22 @@ fun main() {
     caseArrayOfElementIsCheck()
     println("[array_of_indexed_assign_boxing]")
     caseArrayOfIndexedAssignBoxing()
+    println("[range_int_map_indexed]")
+    case_range_int_map_indexed()
+    println("[range_int_map_not_null]")
+    case_range_int_map_not_null()
+    println("[range_int_filter_indexed]")
+    case_range_int_filter_indexed()
+    println("[range_int_find_last]")
+    case_range_int_find_last()
+    println("[range_int_reduce_indexed]")
+    case_range_int_reduce_indexed()
+    println("[range_int_reduce]")
+    case_range_int_reduce()
+    println("[range_int_declining_map_indexed]")
+    case_range_int_declining_map_indexed()
+    println("[range_long_min_erased_iteration]")
+    case_range_long_min_erased_iteration()
     println("[array_mutation_range] ${caseArrayMutationAndRange()}")
     println("[kuu_3600_extension_prefix_inc_default_arg]")
     caseExtensionPrefixIncDefaultArgument()
