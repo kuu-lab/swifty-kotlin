@@ -657,7 +657,25 @@ private fun caseListSumOnNonIntElementTypesExecutesThroughBundledKotlin() {
     println(uintOverflow.sum())
 }
 
+private fun caseCollectionMemberRewriteRanges() {
+    val empty = 4..1
+    val nonEmpty = 1..4
+    val unsignedEmpty = 4uL..1uL
+    val unsignedNonEmpty = 1uL..4uL
+
+    println(empty.isEmpty())
+    println(nonEmpty.isEmpty())
+    println(empty.count())
+    println(nonEmpty.count())
+    println(unsignedEmpty.isEmpty())
+    println(unsignedNonEmpty.isEmpty())
+    println(unsignedEmpty.count())
+    println(unsignedNonEmpty.count())
+}
+
 fun main() {
+    println("[collection_member_rewrite_ranges]")
+    caseCollectionMemberRewriteRanges()
     println("[array_is_array_of_matches_component_assignability]")
     caseArrayIsArrayOfMatchesComponentAssignability()
     println("[list_sum_of_with_unsigned_selector_executes_through_bundled_kotlin]")
