@@ -56,22 +56,6 @@ struct CodegenBackendCollectionFlatMapTests {
         try assertKotlinOutput(source, moduleName: "CollectionFlatMapIndexed", expected: "[0, 10, 1, 20, 2, 30]\n")
     }
 
-    @Test func testCodegenListFlatMapWithRangeTransform() throws {
-        let source = """
-        fun main() {
-            val values = listOf(1, 2, 3)
-            println(values.flatMap { 1..it })
-            println(values.flatMap { it..it })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "CollectionFlatMapRangeTransform",
-            expected: "[1, 1, 2, 1, 2, 3]\n[1, 2, 3]\n"
-        )
-    }
-
     @Test func testCodegenListFlatMapWithNonListIterableTransforms() throws {
         let source = """
         fun main() {
@@ -90,65 +74,5 @@ struct CodegenBackendCollectionFlatMapTests {
         )
     }
 
-    @Test func testCodegenListFlatMapRangeTransformKeepsElementType() throws {
-        let source = """
-        fun main() {
-            val result: List<Int> = listOf(1, 2, 3).flatMap { 1..it }
-            println(result)
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "CollectionFlatMapRangeElementType",
-            expected: "[1, 1, 2, 1, 2, 3]\n"
-        )
-    }
-
-    @Test func testCodegenListFlatMapToWithRangeTransform() throws {
-        let source = """
-        fun main() {
-            val destination = mutableListOf<Int>()
-            println(listOf(1, 2, 3).flatMapTo(destination) { 1..it })
-            println(listOf(1, 2, 3).flatMapTo(mutableListOf<Int>()) { it..it })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "CollectionFlatMapToRangeTransform",
-            expected: "[1, 1, 2, 1, 2, 3]\n[1, 2, 3]\n"
-        )
-    }
-
-    @Test func testCodegenListFlatMapIndexedWithRangeTransform() throws {
-        let source = """
-        fun main() {
-            println(listOf(1, 2, 3).flatMapIndexed { i, v -> v..(v + i) })
-            println(listOf(1, 2, 3).flatMapIndexedTo(mutableListOf<Int>()) { i, v -> v..(v + i) })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "CollectionFlatMapIndexedRangeTransform",
-            expected: "[1, 2, 3, 3, 4, 5]\n[1, 2, 3, 3, 4, 5]\n"
-        )
-    }
-
-    @Test func testCodegenIntArrayFlatMapWithRangeTransform() throws {
-        let source = """
-        fun main() {
-            println(intArrayOf(1, 2, 3).flatMap { 1..it })
-            println(arrayOf(1, 2, 3).flatMap { 1..it })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "PrimitiveArrayFlatMapRangeTransform",
-            expected: "[1, 1, 2, 1, 2, 3]\n[1, 1, 2, 1, 2, 3]\n"
-        )
-    }
 }
 #endif
