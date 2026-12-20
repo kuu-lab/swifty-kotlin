@@ -13,7 +13,12 @@ import kotlin.internal.KsSymbolName
 
 @SinceKotlin("2.1")
 @kotlin.concurrent.atomics.ExperimentalAtomicApi
-public class AtomicBoolean private constructor()
+public class AtomicBoolean private constructor() {
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_bool_load")
+    public external fun load(): Boolean
+}
 
 @SinceKotlin("2.1")
 @kotlin.concurrent.atomics.ExperimentalAtomicApi

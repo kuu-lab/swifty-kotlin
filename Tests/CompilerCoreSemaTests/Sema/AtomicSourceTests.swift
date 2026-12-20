@@ -5,6 +5,51 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite(.serialized)
+struct AtomicBooleanSourceMigrationTests {
+    @Test
+    func testCanonicalAtomicBooleanLoadUsesMemberAndKeepsExplicitAlias() throws {
+        let ctx = try semaContext(from: """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import kotlin.concurrent.atomics.AtomicBoolean
+        import kotlin.concurrent.atomics.load as legacyLoad
+
+        fun read(flag: AtomicBoolean): Boolean = flag.load()
+        fun legacyRead(flag: AtomicBoolean): Boolean = flag.legacyLoad()
+        """, includeStdlib: true)
+
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let package = ["kotlin", "concurrent", "atomics"].map(ctx.interner.intern)
+        let atomicBoolean = try #require(sema.symbols.lookupAll(
+            fqName: package + [ctx.interner.intern("AtomicBoolean")]
+        ).first { sema.symbols.symbol($0)?.kind == .class })
+
+        func chosenCallee(_ name: String) throws -> SymbolID {
+            let calleeName = ctx.interner.intern(name)
+            let call = ast.arena.exprs.indices.lazy.compactMap { index -> ExprID? in
+                let expr = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(expr),
+                      ctx.sourceManager.origin(of: range.start.file) == .user,
+                      callee == calleeName
+                else { return nil }
+                return expr
+            }.first
+            return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
+        }
+
+        let member = try chosenCallee("load")
+        #expect(sema.symbols.parentSymbol(for: member) == atomicBoolean)
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.booleanType)
+
+        let alias = try chosenCallee("legacyLoad")
+        #expect(alias != member)
+        #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern("load")])
+    }
+}
+
+@Suite(.serialized)
 struct AtomicIntSourceMigrationTests {
     @Test
     func testCanonicalAtomicIntOperationsUseMembersWithoutExtensionImports() throws {
