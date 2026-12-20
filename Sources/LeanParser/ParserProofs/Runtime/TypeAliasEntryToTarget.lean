@@ -14,14 +14,11 @@ structure Input where
   limit : UInt32
 
 structure Result where
-  decision : UInt8
+  decision : TypeAliasExpansion.EntryDecision
 
 -- @describe word ParserProofs.Runtime.TypeAliasEntry.run
 def run (input : Input) : Result :=
-  match TypeAliasExpansion.enter input.symbol input.visited input.depth.toNat input.limit.toNat with
-  | .substitute => ⟨0⟩
-  | .cycle => ⟨1⟩
-  | .depthLimit => ⟨2⟩
+  ⟨TypeAliasExpansion.enter input.symbol input.visited input.depth.toNat input.limit.toNat⟩
 
 end ParserProofs.Runtime.TypeAliasEntry
 end

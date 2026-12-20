@@ -439,6 +439,11 @@ extension JVMClasspathIndex {
             package java.util
             open class Locale {
                 val language: String get() = null!!
+                val country: String get() = null!!
+                external fun getLanguage(): String
+                external fun getCountry(): String
+                external fun getDisplayName(displayLocale: Locale): String
+                external fun toLanguageTag(): String
                 companion object {
                     val ROOT: Locale get() = null!!
                     val US: Locale get() = null!!
@@ -451,6 +456,9 @@ extension JVMClasspathIndex {
             }
             """, 0x0001, "java/lang/Object", [
                 method("java/util/Locale", "getLanguage", [], .string),
+                method("java/util/Locale", "getCountry", [], .string),
+                method("java/util/Locale", "getDisplayName", [.reference("java/util/Locale", nullable: false)], .string),
+                method("java/util/Locale", "toLanguageTag", [], .string),
                 method("java/util/Locale", "getDefault", [], .reference("java/util/Locale", nullable: false), staticMember: true),
                 method("java/util/Locale", "forLanguageTag", [.string], .reference("java/util/Locale", nullable: false), staticMember: true),
             ]),
