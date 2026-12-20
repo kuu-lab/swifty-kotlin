@@ -52,6 +52,8 @@ public class AtomicInt private constructor() {
     @ExperimentalAtomicApi
     @SinceKotlin("2.1")
     public fun addAndFetch(delta: Int): Int = this.fetchAndAdd(delta) + delta
+
+    public override fun toString(): String = this.load().toString()
 }
 
 // The native store ABI returns an Int; the Kotlin member API returns Unit.

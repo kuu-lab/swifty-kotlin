@@ -17,6 +17,7 @@ struct AtomicIntSourceMigrationTests {
         import kotlin.concurrent.atomics.compareAndExchange as legacyCompareAndExchange
         import kotlin.concurrent.atomics.fetchAndAdd as legacyFetchAndAdd
         import kotlin.concurrent.atomics.addAndFetch as legacyAddAndFetch
+        import kotlin.concurrent.atomics.toString as legacyToString
 
         fun useAtomic(value: AtomicInt) {
             val read: Int = value.load()
@@ -32,6 +33,8 @@ struct AtomicIntSourceMigrationTests {
             value.legacyCompareAndExchange(2, 3)
             value.legacyFetchAndAdd(4)
             value.legacyAddAndFetch(-3)
+            val rendered: String = value.toString()
+            val legacyRendered: String = value.legacyToString()
         }
         """, includeStdlib: true)
 
@@ -53,7 +56,7 @@ struct AtomicIntSourceMigrationTests {
             return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
         }
 
-        for name in ["load", "store", "exchange", "compareAndSet", "compareAndExchange", "fetchAndAdd", "addAndFetch"] {
+        for name in ["load", "store", "exchange", "compareAndSet", "compareAndExchange", "fetchAndAdd", "addAndFetch", "toString"] {
             let member = try chosenCallee(name)
             #expect(sema.symbols.parentSymbol(for: member) == atomicInt, "Expected nominal member for \(name)")
             #expect(sema.symbols.isSourceBackedSymbol(member))
@@ -62,6 +65,7 @@ struct AtomicIntSourceMigrationTests {
             ("legacyLoad", "load"), ("legacyStore", "store"), ("legacyExchange", "exchange"),
             ("legacyCompareAndExchange", "compareAndExchange"),
             ("legacyFetchAndAdd", "fetchAndAdd"), ("legacyAddAndFetch", "addAndFetch"),
+            ("legacyToString", "toString"),
         ] {
             let extensionSymbol = try chosenCallee(alias)
             let member = try chosenCallee(name)
