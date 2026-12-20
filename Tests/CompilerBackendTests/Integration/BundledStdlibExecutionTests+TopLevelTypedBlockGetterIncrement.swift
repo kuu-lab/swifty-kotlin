@@ -1,10 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testTopLevelTypedBlockGetterIncrementEvaluatesReceiverOnce(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testTopLevelTypedBlockGetterIncrementEvaluatesReceiverOnce() throws {
         try compileAndRunKotlin(
             """
             var holder = ""
@@ -44,7 +42,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "OK\n",
             moduleName: "KUU2390TypedGetterIncrement",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

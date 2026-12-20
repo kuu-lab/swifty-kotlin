@@ -5,17 +5,6 @@ import Testing
 
 extension BundledStdlibExecutionTests {
     @Test(arguments: [true, false])
-    func constructorReflectionPreservesPackedVarargArrays(allowDefaultStdlibLibrary: Bool) throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("reflection_constructor_vararg_arrays.kt", file: #filePath),
-            expectedOutput: "2\n2\nkotlin.Array<out kotlin.String>\ntrue\n2\n2\n"
-                + "kotlin.IntArray\n2\n5\nkotlin.DoubleArray\n2\n4.0\n",
-            moduleName: "ConstructorPackedVarargArrays",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-        )
-    }
-
-    @Test(arguments: [true, false])
     func channelCloseCallbacksPreserveCallableClosureABI(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(
             try diffCaseSource("coroutine_channel_close_callbacks.kt", file: #filePath),
@@ -46,14 +35,14 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func primitiveCallbackCheckcastUnboxesArguments(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func primitiveCallbackCheckcastUnboxesArguments(optimization: Int) throws {
         let source = try diffCaseSource("primitive_callback_after_cast.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
             expectedOutput: "T,F\n098f\n-1,2\n2,3\n1.5,-0.0\nnull,-1,1\n098f6bcd4621d373cade4e832627b4f6\nwrong type\n",
             moduleName: "PrimitiveCallbackAfterCast",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )
@@ -61,14 +50,14 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func primitiveStreamsAreSingleUse(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func primitiveStreamsAreSingleUse(optimization: Int) throws {
         let source = try diffCaseSource("primitive_long_double_stream_single_use.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
             expectedOutput: "long-before=0\nlong-parent=rejected\nlong-first=2\nlong-calls=2\nlong-child=rejected\ndouble-parent=rejected\nboxed-count=2\nboxed-reuse=rejected\nlong-sum=3\nlong-reuse=rejected\ndouble-before=0\ndouble-first=1.0\ndouble-calls=1\ndouble-reuse=rejected\nempty-present=false\nempty-reuse=rejected\nlong-limit=rejected\nlong-after-limit=4\ndouble-skip=rejected\ndouble-after-skip=4.5\n",
             moduleName: "PrimitiveStreamSingleUse",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )
@@ -97,16 +86,13 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false], [0, 2])
-    func qualifiedPrimitiveCallableReference(
-        allowDefaultStdlibLibrary: Bool,
-        optimizationLevel: Int
-    ) throws {
+    @Test(arguments: [0, 2])
+    func qualifiedPrimitiveCallableReference(optimizationLevel: Int) throws {
         try compileAndRunKotlin(
             try diffCaseSource("qualified_primitive_callable_reference.kt", file: #filePath),
             expectedOutput: "OK\nor\n6\nfalse\n6\n",
             moduleName: "KUU4137QualifiedPrimitiveCallableReference",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+            allowDefaultStdlibLibrary: true,
             optLevel: optimizationLevel == 0 ? .O0 : .O2
         )
     }

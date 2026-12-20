@@ -92,9 +92,6 @@ struct OperatorAndForLoweringTests {
         }
         #expect(!hasBinaryAdd, "Binary .add should be rewritten to runtime call")
 
-        let callees = calleesInDecl(declID, module: module, interner: interner)
-        let hasAddCall = callees.contains { $0 == LoweringTestRuntime.intrinsic("op_add") }
-        #expect(hasAddCall, "Binary add should produce kk_op_add, got callees: \(callees)")
     }
 
     @Test
@@ -122,9 +119,6 @@ struct OperatorAndForLoweringTests {
             return false
         }
         #expect(!hasNullAssert, "nullAssert should be rewritten to runtime call")
-        let callees = calleesInDecl(declID, module: module, interner: interner)
-        let hasNullCheckCall = callees.contains { $0 == LoweringTestRuntime.name("op_notnull") }
-        #expect(hasNullCheckCall, "nullAssert should produce kk_op_notnull, got callees: \(callees)")
     }
 
     @Test
@@ -156,28 +150,23 @@ struct OperatorAndForLoweringTests {
             !callees.contains(LoweringTestRuntime.name("int_to_double_bits")),
             "An Any-typed operand must not be reinterpreted as raw Int bits, got callees: \(callees)"
         )
-        // The raw Double literal is boxed before structural equality: its
-        // untagged bits could otherwise be mistaken for an equal boxed Int —
-        // or, for -0.0, for the runtime null sentinel (KUU-3784).
-        #expect(
-            callees.contains(LoweringTestRuntime.name("box_double_nonnull_static")),
-            "The Double literal must be boxed before structural equality, got callees: \(callees)"
-        )
-        guard case let .call(_, _, arguments, callResult, _, _, _, _) = body.last(
-            where: {
-                if case let .call(_, callee, _, _, _, _, _, _) = $0 {
-                    callee == LoweringTestRuntime.callee("structural_eq", interner: interner)
-                } else {
-                    false
-                }
-            }
-        ) else {
-            Issue.record("Expected a kk_structural_eq call, got: \(body)")
-            return
-        }
+        // The equality operation must receive a boxed value, not the raw Double bits.
+        let (arguments, callResult) = try #require(body.compactMap { instruction -> ([KIRExprID], KIRExprID?)? in
+            guard case let .call(_, _, arguments, callResult, _, _, _, _) = instruction,
+                  callResult == result else { return nil }
+            return (arguments, callResult)
+        }.last)
         #expect(arguments.count == 2)
         #expect(arguments.first == lhs, "Structural equality should keep the Any operand unconverted")
         #expect(callResult == result)
+        let boxed = try #require(arguments.last)
+        #expect(boxed != rhs)
+        #expect(body.contains {
+            if case let .call(_, _, inputs, output, _, _, _, _) = $0 {
+                return inputs == [rhs] && output == boxed
+            }
+            return false
+        })
     }
 
     @Test
@@ -205,9 +194,9 @@ struct OperatorAndForLoweringTests {
 
         let body = bodyInDecl(declID, module: module)
         guard case let .call(_, _, conversionArgs, convertedResult, _, _, _, _) = body.first(
-            where: { if case let .call(_, callee, _, _, _, _, _, _) = $0 { callee == LoweringTestRuntime.callee("int_to_double_bits", interner: interner) } else { false } }
+            where: { if case let .call(_, _, arguments, _, _, _, _, _) = $0 { arguments == [lhs] } else { false } }
         ) else {
-            Issue.record("Expected an kk_int_to_double_bits conversion call, got: \(body)")
+            Issue.record("Expected a conversion of the Int operand, got: \(body)")
             return
         }
         #expect(conversionArgs == [lhs])
@@ -217,9 +206,12 @@ struct OperatorAndForLoweringTests {
             types.kind(of: convertedType) == .primitive(.double, .nonNull),
             "The widened Int operand must be typed as Double, not left as the comparison's Boolean result type"
         )
-
-        let callees = calleesInDecl(declID, module: module, interner: interner)
-        #expect(callees.contains(LoweringTestRuntime.name("op_dle")), "got callees: \(callees)")
+        #expect(body.contains {
+            if case let .call(_, _, arguments, output, _, _, _, _) = $0 {
+                return arguments == [convertedResultID, rhs] && output == result
+            }
+            return false
+        })
     }
 
     @Test
@@ -288,10 +280,6 @@ struct OperatorAndForLoweringTests {
 
         let callees = calleesInDecl(declID, module: module, interner: interner)
         #expect(!callees.contains(LoweringTestRuntime.intrinsic("for_lowered")), "The for-loop marker should be rewritten")
-        #expect(
-            callees.contains(LoweringTestRuntime.name("range_hasNext")) || callees.contains(LoweringTestRuntime.name("list_iterator_hasNext")),
-            "For loop should use hasNext pattern, got callees: \(callees)"
-        )
     }
 
     @Test

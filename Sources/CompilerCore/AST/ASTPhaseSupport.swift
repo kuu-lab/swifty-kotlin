@@ -105,12 +105,20 @@ enum LeanDeclarationVisibility {
     static func accessorViolations(
         property: Visibility?, getter: Visibility?, setter: Visibility?
     ) -> (getter: Bool, setter: Bool) {
-        let flags = LeanParser.accessorVisibilityViolations(encode(property), encode(getter), encode(setter))
-        return (getter: flags & 1 != 0, setter: flags & 2 != 0)
+        let result = LeanParser.accessorVisibilityViolations(
+            encodeVisibility(property), encodeVisibility(getter), encodeVisibility(setter)
+        )
+        return (getter: result.getterMismatch, setter: result.setterMismatch)
     }
 
-    private static func encode(_ visibility: Visibility?) -> UInt8 {
-        visibility.map { UInt8($0.rawValue + 1) } ?? 0
+    private static func encodeVisibility(_ visibility: Visibility?) -> LeanBindings.DeclarationVisibility.Visibility? {
+        switch visibility {
+        case nil: nil
+        case .public: .publicScope
+        case .private: .privateScope
+        case .internal: .internalScope
+        case .protected: .protectedScope
+        }
     }
 
     private static func decode(_ code: UInt8) -> Visibility {
@@ -129,31 +137,5 @@ private extension Visibility {
         case .internal: (.internal, "internal")
         case .protected: (.protected, "protected")
         }
-    }
-}
-
-public protocol RawInt32ID: Hashable, Sendable, Codable {
-    var rawValue: Int32 { get }
-    init(rawValue: Int32)
-}
-
-private enum RawInt32IDCodingKeys: String, CodingKey {
-    case rawValue
-}
-
-extension RawInt32ID {
-    public init(from decoder: Decoder) throws {
-        if let value = try? decoder.singleValueContainer().decode(Int32.self) {
-            self.init(rawValue: value)
-        } else {
-            // Legacy cache format: {"rawValue": N}.
-            let container = try decoder.container(keyedBy: RawInt32IDCodingKeys.self)
-            self.init(rawValue: try container.decode(Int32.self, forKey: .rawValue))
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
     }
 }

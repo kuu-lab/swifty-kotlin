@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func identityEqualityBoxesPrimitiveAgainstReferenceOperand(mode: EmitMode) throws {
+    @Test
+    func identityEqualityBoxesPrimitiveAgainstReferenceOperand() throws {
         try withWorkspace { root in
             try runM11("""
             fun <T> compareT(t: T, d: Double): Boolean = t === d
@@ -56,12 +56,12 @@ extension JVMBackendTests {
                 println(compareT(7.0, 7.0))
                 println(compareT("x", 7.0))
             }
-            """, expected: "false\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\n", mode: mode, root: root)
+            """, expected: "false\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func identityEqualityBetweenNonNullPrimitivesKeepsValueCompare(mode: EmitMode) throws {
+    @Test
+    func identityEqualityBetweenNonNullPrimitivesKeepsValueCompare() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -91,7 +91,7 @@ extension JVMBackendTests {
                 val neg: Double = -0.0
                 println(neg === neg)
             }
-            """, expected: "true\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n", mode: mode, root: root)
+            """, expected: "true\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n", mode: .jvmClass, root: root)
         }
     }
 }

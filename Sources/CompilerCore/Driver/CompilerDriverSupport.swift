@@ -489,30 +489,20 @@ enum LeanSafeMemberExpressionPlanner {
         branchCompletesNormally: Bool
     ) -> Plan {
         let input = SafeMemberExpressionPlanInput(
-            receiverIsPrimitive: receiverIsPrimitive ? 1 : 0,
-            receiverIsBoxedPrimitive: receiverIsBoxedPrimitive ? 1 : 0,
-            resultIsVoidUnit: resultIsVoidUnit ? 1 : 0,
-            resultIsUnitReference: resultIsUnitReference ? 1 : 0,
-            discarded: discarded ? 1 : 0,
-            branchCompletesNormally: branchCompletesNormally ? 1 : 0
+            receiverIsPrimitive: receiverIsPrimitive,
+            receiverIsBoxedPrimitive: receiverIsBoxedPrimitive,
+            resultIsVoidUnit: resultIsVoidUnit,
+            resultIsUnitReference: resultIsUnitReference,
+            discarded: discarded,
+            branchCompletesNormally: branchCompletesNormally
         )
         let result = requireLeanResult(LeanParser.safeMemberExpressionPlan(input))
-        let flags = [
-            result.usesSafeDispatch,
-            result.restoresPrimitiveReceiver,
-            result.allocatesResultSlot,
-            result.materializesNull,
-            result.materializesUnitFallback,
-        ]
-        guard flags.allSatisfy({ $0 <= 1 }) else {
-            preconditionFailure("Lean safe member expression plan returned an invalid flag.")
-        }
         return Plan(
-            usesSafeDispatch: result.usesSafeDispatch != 0,
-            restoresPrimitiveReceiver: result.restoresPrimitiveReceiver != 0,
-            allocatesResultSlot: result.allocatesResultSlot != 0,
-            materializesNull: result.materializesNull != 0,
-            materializesUnitFallback: result.materializesUnitFallback != 0
+            usesSafeDispatch: result.usesSafeDispatch,
+            restoresPrimitiveReceiver: result.restoresPrimitiveReceiver,
+            allocatesResultSlot: result.allocatesResultSlot,
+            materializesNull: result.materializesNull,
+            materializesUnitFallback: result.materializesUnitFallback
         )
     }
 }
@@ -559,10 +549,10 @@ public enum LeanSuppressionRangePlanner {
             input.append(UInt64(bitPattern: Int64(entry.endOffset)))
             input.append(entry.severityConstraint)
         }
-        guard let result = LeanParser.runScan(SuppressionRangeInput(words: input)), result.valid != 0 else {
+        guard let result = LeanParser.runScan(SuppressionRangeInput(words: input)), result.valid else {
             preconditionFailure("LeanSuppressionRangePlanner did not return a valid result")
         }
-        return result.suppressed != 0
+        return result.suppressed
     }
 
 }
@@ -641,81 +631,6 @@ package enum CompilerPipelineError: Error {
     case loadError
     case invalidInput(String)
     case outputUnavailable
-}
-
-public struct TokenID: RawInt32ID {
-    public let rawValue: Int32
-
-    public init(rawValue: Int32 = -1) {
-        self.rawValue = rawValue
-    }
-}
-
-public struct NodeID: RawInt32ID {
-    public let rawValue: Int32
-
-    public init(rawValue: Int32 = -1) {
-        self.rawValue = rawValue
-    }
-}
-
-public struct DeclID: RawInt32ID {
-    public let rawValue: Int32
-
-    public static let invalid = DeclID(rawValue: -1)
-
-    public init(rawValue: Int32 = -1) {
-        self.rawValue = rawValue
-    }
-}
-
-public struct FileID: RawInt32ID {
-    public let rawValue: Int32
-
-    public static let invalid = FileID(rawValue: -1)
-
-    public init(rawValue: Int32 = -1) {
-        self.rawValue = rawValue
-    }
-
-    public init(rawValue: Int) {
-        self.rawValue = Int32(rawValue)
-    }
-}
-
-public struct SourceLocation: Hashable, Sendable, Codable {
-    public let file: FileID
-    public let offset: Int
-
-    public init(file: FileID, offset: Int) {
-        self.file = file
-        self.offset = offset
-    }
-}
-
-public struct SourceRange: Hashable, Sendable, Codable {
-    public let start: SourceLocation
-    public let end: SourceLocation
-
-    public init(start: SourceLocation, end: SourceLocation) {
-        self.start = start
-        self.end = end
-    }
-
-    public func contains(_ other: SourceRange) -> Bool {
-        guard start.file == other.start.file else { return false }
-        return start.offset <= other.start.offset && other.end.offset <= end.offset
-    }
-}
-
-public struct LineColumn: Equatable, Sendable {
-    public let line: Int
-    public let column: Int
-
-    public init(line: Int, column: Int) {
-        self.line = line
-        self.column = column
-    }
 }
 
 public enum StdlibProfile: String, CaseIterable, Sendable {

@@ -49,10 +49,3 @@ struct CovariantPairLUBTests {
         }
     }
 }
-
-@Suite("Capture variance composition planner")
-struct CaptureVariancePlannerTests {
-    private typealias Variance = LeanCaptureVariancePlanner.Variance
-
-}
-

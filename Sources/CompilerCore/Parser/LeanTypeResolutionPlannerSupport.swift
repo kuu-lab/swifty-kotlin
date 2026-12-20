@@ -8,9 +8,19 @@ public enum LeanCaptureVariancePlanner {
     }
 
     public static func compose(_ outer: Variance, with inner: Variance) -> Variance {
-        if let tag = LeanParser.captureVarianceComposition(outer: UInt8(outer.rawValue), inner: UInt8(inner.rawValue)),
-           let variance = Variance(rawValue: UInt64(tag)) {
-            return variance
+        func map(_ variance: Variance) -> LeanBindings.CaptureVariance {
+            switch variance {
+            case .invariant: .invariant
+            case .out: .out
+            case .in: .input
+            }
+        }
+        if let variance = LeanParser.captureVarianceComposition(outer: map(outer), inner: map(inner)) {
+            return switch variance {
+            case .invariant: .invariant
+            case .out: .out
+            case .input: .in
+            }
         }
         preconditionFailure("LeanCaptureVariancePlanner did not return a valid result")
     }
@@ -80,11 +90,17 @@ public enum LeanGlbPlanner {
         containsNullableNothing: Bool,
         nullableNothingSubsumesAll: Bool
     ) -> Result {
-        if let tag = LeanParser.glbSelection(
-            isEmpty: isEmpty ? 1 : 0, allEqual: allEqual ? 1 : 0, containsNothing: containsNothing ? 1 : 0,
-            containsNullableNothing: containsNullableNothing ? 1 : 0, nullableNothingSubsumesAll: nullableNothingSubsumesAll ? 1 : 0
-        ), let result = Result(rawValue: UInt64(tag)) {
-            return result
+        if let decision = LeanParser.glbSelection(
+            isEmpty: isEmpty, allEqual: allEqual, containsNothing: containsNothing,
+            containsNullableNothing: containsNullableNothing, nullableNothingSubsumesAll: nullableNothingSubsumesAll
+        ) {
+            return switch decision {
+            case .errorType: .errorType
+            case .singleType: .singleType
+            case .nullableNothing: .nullableNothing
+            case .nothing: .nothing
+            case .intersection: .intersection
+            }
         }
         preconditionFailure("LeanGlbPlanner did not return a valid result")
     }
@@ -93,8 +109,8 @@ public enum LeanGlbPlanner {
 public enum LeanLubNullabilityPlanner {
     public static func shouldWrap(anyMarked: Bool, anyCapable: Bool, baseCapable: Bool) -> Bool {
         return requireLeanResult(LeanParser.lubNullabilityDecision(
-            anyMarked: anyMarked ? 1 : 0, anyCapable: anyCapable ? 1 : 0, baseCapable: baseCapable ? 1 : 0
-        )) == 1
+            anyMarked: anyMarked, anyCapable: anyCapable, baseCapable: baseCapable
+        )) == .wrapped
     }
 }
 
@@ -359,10 +375,14 @@ public enum LeanNominalAlignmentPlanner {
     }
 
     public static func decide(nullabilityOk: Bool, sameSymbol: Bool, reachable: Bool) -> Decision {
-        if let tag = LeanParser.nominalAlignmentDecision(
-            nullabilityOk: nullabilityOk ? 1 : 0, sameSymbol: sameSymbol ? 1 : 0, reachable: reachable ? 1 : 0
-        ), let decision = Decision(rawValue: UInt64(tag)) {
-            return decision
+        if let alignment = LeanParser.nominalAlignmentDecision(
+            nullabilityOk: nullabilityOk, sameSymbol: sameSymbol, reachable: reachable
+        ) {
+            return switch alignment {
+            case .reject: .reject
+            case .direct: .direct
+            case .lifted: .lifted
+            }
         }
         preconditionFailure("LeanNominalAlignmentPlanner did not return a valid result")
     }

@@ -950,12 +950,12 @@ structure Input where
   oracleBits : UInt64
 
 structure Result where
-  encoded : UInt64
+  action : PTSAction
 
--- @describe word ParserProofs.Runtime.TailScan.run
+-- @describe scalar ParserProofs.Runtime.TailScan.run
 def run (input : Input) : Result :=
   let decoded := ptsDecodeInput input.tokenBits.toNat input.nextTokenBits.toNat input.stateBits.toNat input.oracleBits.toNat
-  ⟨UInt64.ofNat (ptsEncodeAction (ptsDecision input.mode.toNat decoded))⟩
+  ⟨ptsDecision input.mode.toNat decoded⟩
 
 end ParserProofs.Runtime.TailScan
 
@@ -969,20 +969,16 @@ namespace ParserProofs.Runtime.ThrownChannelPlan
 open ParserProofs.ThrownChannelPlan
 
 structure Input where
-  hasSlot : UInt8
-  hasResult : UInt8
-  hasCopyTarget : UInt8
+  hasSlot : Bool
+  hasResult : Bool
+  hasCopyTarget : Bool
 
 structure Result where
-  planCode : UInt8
+  plan : Plan
 
 -- @describe scalar ParserProofs.Runtime.ThrownChannelPlan.run
 def run (input : Input) : Result :=
-  ⟨match plan (input.hasSlot != 0) (input.hasResult != 0) (input.hasCopyTarget != 0) with
-  | .missingSlot => 0
-  | .storeResult => 1
-  | .storeCopyTarget => 2
-  | .branchOnNonzero => 3⟩
+  ⟨plan input.hasSlot input.hasResult input.hasCopyTarget⟩
 
 end ParserProofs.Runtime.ThrownChannelPlan
 

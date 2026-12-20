@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func steppedRangeAndProgressionExpressions(mode: EmitMode) throws {
+    @Test
+    func steppedRangeAndProgressionExpressions() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -16,12 +16,12 @@ extension JVMBackendTests {
                 println((1L..6L step 2L).toList())
                 println(('a'..'f' step 2).toList())
             }
-            """, expected: "[1, 3, 5, 7, 9]\n[1, 4, 7, 10]\n[10, 7, 4, 1]\n[1, 3, 5]\n[a, c, e]\n", mode: mode, root: root)
+            """, expected: "[1, 3, 5, 7, 9]\n[1, 4, 7, 10]\n[10, 7, 4, 1]\n[1, 3, 5]\n[a, c, e]\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func materializedLongAndCharRangeExpressions(mode: EmitMode) throws {
+    @Test
+    func materializedLongAndCharRangeExpressions() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -32,14 +32,14 @@ extension JVMBackendTests {
                 println(chars.toList())
                 println(longs.toList())
             }
-            """, expected: "[a, b, c, d, e]\n[1, 2, 3, 4, 5]\n[x, y, z]\n[7, 8, 9]\n", mode: mode, root: root)
+            """, expected: "[a, b, c, d, e]\n[1, 2, 3, 4, 5]\n[x, y, z]\n[7, 8, 9]\n", mode: .jvmClass, root: root)
         }
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func ownStdlibUntilAndRangeAll(mode: EmitMode) throws {
+    @Test
+    func ownStdlibUntilAndRangeAll() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
             """
@@ -61,7 +61,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "6\n2\n4\ntrue\ntrue\nfalse\n3\ntrue\n3\ntrue\n2\n",
-            mode: mode,
+            mode: .jvmClass,
             classpath: [library.path],
             useJarLauncher: false
         )

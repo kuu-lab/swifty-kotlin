@@ -68,20 +68,6 @@ struct BlockCommentScanLeanTests {
 }
 
 @Suite
-struct LexerTriviaLeanParityTests {
-
-    private func lex(_ source: Data) -> (tokens: [Token], names: [String], diagnostics: [Diagnostic]) {
-        let interner = StringInterner()
-        let diagnostics = DiagnosticEngine()
-        let tokens = KotlinLexer(
-            file: FileID(rawValue: 0), source: source, interner: interner, diagnostics: diagnostics,
-            triviaScanner: LeanParser.scanTrivia
-        ).lexAll()
-        return (tokens, interner.snapshotValues(), diagnostics.diagnostics)
-    }
-}
-
-@Suite
 struct UnicodeByteScanLeanTests {
 
     @Test

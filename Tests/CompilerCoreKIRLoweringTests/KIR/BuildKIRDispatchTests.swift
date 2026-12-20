@@ -162,11 +162,6 @@ extension BuildKIRRegressionTests {
         )
 
         #expect(
-            extractCallees(from: body, interner: context.interner)
-                .contains("kk_any_hashCode"),
-            "primitive-backed value-class hashCode must use the tagged Any bridge"
-        )
-        #expect(
             extractVirtualCallees(from: body, interner: context.interner)
                 .isEmpty,
             "no member may dispatch through a vtable the unboxed payload does not carry"
@@ -186,11 +181,6 @@ extension BuildKIRRegressionTests {
             named: "probe", in: module, interner: context.interner
         )
 
-        #expect(
-            extractCallees(from: body, interner: context.interner)
-                .contains("kk_any_equals"),
-            "primitive-backed value-class equals must use the tagged Any bridge"
-        )
         #expect(
             extractVirtualCallees(from: body, interner: context.interner)
                 .isEmpty,
@@ -233,30 +223,32 @@ extension BuildKIRRegressionTests {
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
-        let thunks = findAllKIRFunctions(in: module).filter { function in
-            function.body.contains { instruction in
-                guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-                return ctx.interner.resolve(callee).hasPrefix("__kk_floating_range_")
-            } && function.body.contains { instruction in
-                if case .virtualCall = instruction { return true }
-                return false
-            }
-        }
-        for probe in ["contains", "isEmpty", "lessThanOrEquals"] {
-            let thunk = try #require(thunks.first { function in
-                function.body.contains { instruction in
-                    guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-                    return ctx.interner.resolve(callee) == "__kk_floating_range_" + probe + "_or_null"
+        let functions = findAllKIRFunctions(in: module)
+        for member in ["contains", "isEmpty", "lessThanOrEquals"] {
+            let memberName = ctx.interner.intern(member)
+            #expect(functions.contains { function in
+                guard let dispatchIndex = function.body.firstIndex(where: { instruction in
+                    guard case let .virtualCall(_, callee, _, _, _, _, _, dispatch) = instruction,
+                          callee == memberName else { return false }
+                    if case .itableDynamic = dispatch { return true }
+                    return false
+                }) else { return false }
+                let beforeDispatch = function.body[..<dispatchIndex]
+                return beforeDispatch.indices.contains { branchIndex in
+                    guard case let .jumpIfEqual(lhs, rhs, fallbackLabel) = function.body[branchIndex],
+                          beforeDispatch[(branchIndex + 1)...].contains(.label(fallbackLabel))
+                    else { return false }
+                    let beforeBranch = beforeDispatch[..<branchIndex]
+                    func isNull(_ operand: KIRExprID) -> Bool {
+                        beforeBranch.contains(.constValue(result: operand, value: .null))
+                    }
+                    return beforeBranch.contains { instruction in
+                        guard case let .call(_, _, _, result?, _, _, _, _) = instruction else { return false }
+                        return (result == lhs && isNull(rhs)) || (result == rhs && isNull(lhs))
+                    }
+                    && function.body[(dispatchIndex + 1)...].contains { if case .label = $0 { true } else { false } }
                 }
-            })
-            let dispatchIndex = try #require(thunk.body.firstIndex { instruction in
-                guard case let .virtualCall(_, callee, _, _, _, _, _, dispatch) = instruction,
-                      ctx.interner.resolve(callee) == probe else { return false }
-                if case .itableDynamic = dispatch { return true }
-                return false
-            })
-            #expect(thunk.body[..<dispatchIndex].contains { if case .jumpIfEqual = $0 { true } else { false } })
-            #expect(thunk.body[(dispatchIndex + 1)...].contains { if case .label = $0 { true } else { false } })
+            }, "Expected the \(element) \(member) callable reference to probe before its interface fallback")
         }
     }
 

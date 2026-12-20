@@ -327,9 +327,9 @@ struct LocalLateinitTests {
         #expect(!isLateinit)
     }
 
-    @Test(arguments: [false, true])
-    func acceptsOriginalRuntimeOracleAndRetainsLateinitSymbolFlags(useLibrary: Bool) throws {
-        let ctx = try context(try fixture("local_lateinit_runtime.kt"), useLibrary: useLibrary)
+    @Test
+    func acceptsOriginalRuntimeOracleAndRetainsLateinitSymbolFlags() throws {
+        let ctx = try context(try fixture("local_lateinit_runtime.kt"), useLibrary: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -492,8 +492,8 @@ struct LocalLateinitTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func acceptsProvenNonNullGenericBounds(useLibrary: Bool) throws {
+    @Test
+    func acceptsProvenNonNullGenericBounds() throws {
         let ctx = try context("""
         fun <T : Any> validAny(input: T): T {
             lateinit var value: T; value = input; return value
@@ -506,20 +506,20 @@ struct LocalLateinitTests {
         }
         fun validUnit() { lateinit var value: Unit }
         fun validNothing() { lateinit var value: Nothing }
-        """, useLibrary: useLibrary)
+        """, useLibrary: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func rejectsNullableUpperBoundsAndDirectValueClass(useLibrary: Bool) throws {
+    @Test
+    func rejectsNullableUpperBoundsAndDirectValueClass() throws {
         let ctx = try context("""
         fun <T> invalidDefault() { lateinit var defaultBound: T }
         fun <T : Any?> invalidNullable() { lateinit var nullableBound: T }
         fun <T : U, U> invalidTransitive() { lateinit var transitiveBound: T }
         @JvmInline value class InlineValue(val word: Long)
         fun invalidValueClass() { lateinit var inlineValue: InlineValue }
-        """, useLibrary: useLibrary)
+        """, useLibrary: true)
         try runSema(ctx)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)

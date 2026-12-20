@@ -2,6 +2,38 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
+    @Test(arguments: [false, true])
+    func testWorkerCompanionMembersNeedOnlyTheWorkerImport(useArtifact: Bool) throws {
+        try compileAndRunKotlin(
+            """
+            @file:OptIn(
+                kotlin.native.concurrent.ObsoleteWorkersApi::class,
+                kotlin.ExperimentalStdlibApi::class,
+                kotlinx.cinterop.ExperimentalForeignApi::class
+            )
+            import kotlin.native.concurrent.Worker
+
+            fun main() {
+                val companion: Worker.Companion = Worker.Companion
+                println(Worker.Companion.current.id == Worker.current.id)
+                println(Worker.Companion.activeWorkers.size == Worker.activeWorkers.size)
+                val worker = Worker.Companion.start(name = "explicit-companion")
+                try {
+                    val pointer = worker.asCPointer()
+                    println(worker.name)
+                    println(companion.fromCPointer(pointer).id == worker.id)
+                    println(Worker.Companion.fromCPointer(pointer).id == Worker.fromCPointer(pointer).id)
+                } finally {
+                    val termination: kotlin.native.concurrent.Future<*> = worker.requestTermination()
+                    termination.result
+                }
+            }
+            """,
+            expectedOutput: "true\ntrue\nexplicit-companion\ntrue\ntrue\n",
+            allowDefaultStdlibLibrary: useArtifact
+        )
+    }
+
     @Test
     func testFutureConsumeSourceStdlibO0() throws {
         try checkFutureConsumeCallbacks(optLevel: .O0)
@@ -45,10 +77,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testWithWorkerWithoutQueuedJobsCompletesNormally(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testWithWorkerWithoutQueuedJobsCompletesNormally() throws {
         try compileAndRunKotlin(
             """
             @file:Suppress("DEPRECATION_ERROR")
@@ -61,14 +91,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "inside\nafter\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func testWorkerReceiverFunctionValueAndExecuteThreadContract(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testWorkerReceiverFunctionValueAndExecuteThreadContract() throws {
         try compileAndRunKotlin(
             """
             @file:Suppress("DEPRECATION_ERROR")
@@ -104,7 +132,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "true\n42\n42\n42\n42\ntrue\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

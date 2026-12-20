@@ -59,24 +59,24 @@ final class LocalVariableStabilityAnalyzer {
                   let parameterIndex = binding.parameterMapping[site.argument]
             else { return 0 }
             let parameter = inPlaceParameterEvidence(parameterIndex, function: binding.chosenCallee, sema: sema)
-            return UInt64(parameter.hasParameter) << 2
-                | UInt64(parameter.isInline) << 3
-                | UInt64(parameter.allowsNonLocalReturn) << 4
-                | UInt64(parameter.hasCallsInPlaceEffect) << 5
+            return UInt64(parameter.hasParameter ? 1 : 0) << 2
+                | UInt64(parameter.isInline ? 1 : 0) << 3
+                | UInt64(parameter.allowsNonLocalReturn ? 1 : 0) << 4
+                | UInt64(parameter.hasCallsInPlaceEffect ? 1 : 0) << 5
         }
-        return requireLeanResult(LeanParser.runScan(DeferredMutationInput(words: words))).isDeferred != 0
+        return requireLeanResult(LeanParser.runScan(DeferredMutationInput(words: words))).isDeferred
     }
 
     func isInPlaceParameter(_ index: Int, function: SymbolID, sema: SemaModule) -> Bool {
         let input = inPlaceParameterEvidence(index, function: function, sema: sema)
-        return requireLeanResult(LeanParser.bindings?.scalars.inPlaceParameter.call(input)).isInPlace != 0
+        return requireLeanResult(LeanParser.bindings?.scalars.inPlaceParameter.call(input)).isInPlace
     }
 
     private func inPlaceParameterEvidence(_ index: Int, function: SymbolID, sema: SemaModule) -> InPlaceParameterInput {
         guard let signature = sema.symbols.functionSignature(for: function),
               signature.valueParameterSymbols.indices.contains(index)
         else {
-            return InPlaceParameterInput(hasParameter: 0, isInline: 0, allowsNonLocalReturn: 0, hasCallsInPlaceEffect: 0)
+            return InPlaceParameterInput(hasParameter: false, isInline: false, allowsNonLocalReturn: false, hasCallsInPlaceEffect: false)
         }
         let isInline = sema.symbols.symbol(function)?.flags.contains(.inlineFunction) == true
         let allowsNonLocalReturn = signature.valueParameterAllowsNonLocalReturn.indices.contains(index)
@@ -85,8 +85,8 @@ final class LocalVariableStabilityAnalyzer {
         let hasCallsInPlaceEffect = sema.symbols.contractCallsInPlaceEffects(for: function)
             .contains { $0.parameterSymbol == parameter }
         return InPlaceParameterInput(
-            hasParameter: 1, isInline: isInline ? 1 : 0, allowsNonLocalReturn: allowsNonLocalReturn ? 1 : 0,
-            hasCallsInPlaceEffect: hasCallsInPlaceEffect ? 1 : 0
+            hasParameter: true, isInline: isInline, allowsNonLocalReturn: allowsNonLocalReturn,
+            hasCallsInPlaceEffect: hasCallsInPlaceEffect
         )
     }
 

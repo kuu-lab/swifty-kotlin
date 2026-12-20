@@ -6,7 +6,7 @@ file freified_type package=golden.sema
   decl golden.sema.useReified[kind=fun;params=;ret=String;origin=fixture] fun useReified sym=golden.sema.useReified[kind=fun;params=;ret=String;origin=fixture]
 expr e@3:47 name(T) type=Any ref=golden.sema.typeNameOf.$0.T[kind=tparam;origin=fixture]
 expr e@3:47#1 callableRef recv=e@3:47 member=class type=KClass<golden.sema.typeNameOf.$0.T>
-expr e@3:47#2 memberCall recv=e@3:47#1 callee=simpleName args=[] type=String? call=kotlin.reflect.simpleName.$get[kind=fun;recv=kotlin.reflect.KClass<*>;params=;ret=String?]
+expr e@3:47#2 memberCall recv=e@3:47#1 callee=simpleName args=[] type=String? ref=kotlin.reflect.KClass.simpleName[kind=prop;type=String?]
 expr e@3:70 string(unknown) type=String
 expr e@3:47#3 binary(elvis) lhs=e@3:47#2 rhs=e@3:70 type=String
 expr e@5:28 call callee=e@5:28#1 args=[] type=String call=golden.sema.typeNameOf[kind=fun;params=;ret=String;gen=1;reified=[0];origin=fixture] targs=[Int]

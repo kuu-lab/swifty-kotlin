@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m22SortedCollectionRangeMethods(mode: EmitMode) throws {
+    @Test
+    func m22SortedCollectionRangeMethods() throws {
+        let mode: EmitMode = .jvmClass
         let source = #"""
         fun main() {
             val set: java.util.SortedSet<Int> = java.util.TreeSet<Int>()
@@ -81,7 +82,7 @@ extension JVMBackendTests {
                 root: root,
                 sources: [("SortedRanges.kt", source)],
                 name: mode == .jvmJar ? "sorted-ranges.jar" : "sorted-ranges-classes",
-                mode: mode,
+                mode: .jvmClass,
                 classpath: runtime.components(separatedBy: ":")
             )
             try #require(

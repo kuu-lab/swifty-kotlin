@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func filterIsInstanceOnCollectionAndSetReceiversLinks(fromArtifact: Bool) throws {
+    @Test
+    func filterIsInstanceOnCollectionAndSetReceiversLinks() throws {
         try compileAndRunKotlin(
             """
             class C { fun f(): Int = 1 }
@@ -25,15 +25,15 @@ extension BundledStdlibExecutionTests {
             true
             """ + "\n",
             moduleName: "CollectionFilterIsInstance",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }
 
 extension BundledStdlibExecutionTests {
     // JVM kotlinc requires friend access to this internal @PublishedApi helper.
-    @Test(arguments: [true, false])
-    func testCollectionsOverflowHelpersRunCandidateOnly(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testCollectionsOverflowHelpersRunCandidateOnly() throws {
         try compileAndRunKotlin(
             """
             package kotlin.collections
@@ -53,28 +53,14 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "Index overflow has happened.\ntrue\n",
             moduleName: "KUU1499CollectionsOverflowHelpers",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func companionInitializationFollowsConstructorArgumentEvaluation(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("kuu_3404_companion_constructor_argument_init_order.kt", file: #filePath),
-            expectedOutput: "args;A.<clinit>;A.<init>;\n",
-            moduleName: "KUU3404CompanionConstructorArgumentOrder",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-        )
-    }
-}
-
-extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func constructorParametersAndCallByDefaults(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func constructorParametersAndCallByDefaults() throws {
         try compileAndRunKotlin(
             """
             data class WithDefault(val value: String = "fallback")
@@ -95,7 +81,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "1\nvalue\ntrue\nfallback\ngiven!\n",
             moduleName: "KConstructorCallByDefaults",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

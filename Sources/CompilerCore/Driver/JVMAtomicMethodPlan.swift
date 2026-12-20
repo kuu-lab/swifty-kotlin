@@ -21,12 +21,22 @@ struct JVMAtomicMethodPlan: Equatable {
         guard let output = LeanParser.runScan(input) else {
             preconditionFailure("Lean JVM atomic method planning is unavailable")
         }
-        guard output.hasMethod else { return nil }
+        guard let resultCarrier = output.resultCarrier else { return nil }
         precondition(output.words.count > arity, "Missing JVM atomic method name")
         // The accepted arity determines where the carrier tags end and the UTF-8 name starts.
         let name = String(decoding: output.words.dropFirst(arity).map(UInt8.init), as: UTF8.self)
         let parameters = output.words.prefix(arity).map(carrier)
-        return Self(owner: owner, name: name, parameters: parameters, result: carrier(UInt64(output.resultCarrier)))
+        return Self(owner: owner, name: name, parameters: parameters, result: carrier(resultCarrier))
+    }
+
+    private static func carrier(_ value: LeanBindings.JVMAtomicMethod.Carrier) -> JVMValueType {
+        switch value {
+        case .unit: .unit
+        case .boolean: .boolean
+        case .int: .int
+        case .long: .long
+        case .object: .reference("java/lang/Object", nullable: true)
+        }
     }
 
     private static func carrier(_ code: UInt64) -> JVMValueType {

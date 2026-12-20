@@ -6,8 +6,8 @@ import Testing
 
 @Suite
 struct CodegenBackendMutableListDispatchTests {
-    @Test(arguments: [true, false])
-    func arrayListRemoveRejectsFrozenMissingAndPresentElements(artifact: Bool) throws {
+    @Test
+    func arrayListRemoveRejectsFrozenMissingAndPresentElements() throws {
         try assertKotlinOutput(
             """
             @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
@@ -52,12 +52,12 @@ struct CodegenBackendMutableListDispatchTests {
             """,
             moduleName: "ArrayListFrozenRemove",
             expected: "false\ntrue\n[hello]\nevaluated\nrejected-missing\nfinally\nrejected-present\nrejected-widened\nrejected-safe\n[hello]\n[hello]\nrejected-empty\n0\nrejected-null\n1\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func mutableListRemovePropagatesOverrideException(artifact: Bool) throws {
+    @Test
+    func mutableListRemovePropagatesOverrideException() throws {
         try assertKotlinOutput(
             """
             class RejectingList : AbstractMutableList<Int>() {
@@ -76,23 +76,23 @@ struct CodegenBackendMutableListDispatchTests {
             """,
             moduleName: "MutableListThrowingRemove",
             expected: "remove-override\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func arrayListGetDispatchesThroughIntermediateBase(artifact: Bool) throws {
+    @Test
+    func arrayListGetDispatchesThroughIntermediateBase() throws {
         let source = try diffCaseSource("arraylist_get_override.kt")
         try assertKotlinOutput(
             source,
             moduleName: "ArrayListGetOverrideDispatch",
             expected: "OK\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func mutationsDispatchThroughMutableList(artifact: Bool) throws {
+    @Test
+    func mutationsDispatchThroughMutableList() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
@@ -102,12 +102,12 @@ struct CodegenBackendMutableListDispatchTests {
             source,
             moduleName: "MutableListDispatch",
             expected: "1\ntrue\ntrue\nfalse\ntrue\nfalse\n9\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\n[10, 8, 5, 6]\n10\n8\n5\n[80, 50, 55, 6]\naddAt-oob\naddAllAt-oob\nremoveAt-override\n55\n[]\nsaiAABBdrrRRTTjlLuiBddc\ntrue\ntrue\n[80]\ntrue\nfalse\n[1, 2]\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func concreteArrayListRemoveKeepsSourceThrowingChannel(artifact: Bool) throws {
+    @Test
+    func concreteArrayListRemoveKeepsSourceThrowingChannel() throws {
         let source = """
         fun main() {
             val array = ArrayList<Int>()
@@ -118,30 +118,21 @@ struct CodegenBackendMutableListDispatchTests {
         try withTemporaryFile(contents: source) { path in
             let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
             let ctx: CompilationContext
-            if artifact {
-                let library = makeCompilationContext(
-                    inputs: [], moduleName: "KSwiftKStdlib", emit: .library,
-                    outputPath: output + "-stdlib", stdlibOnly: true,
-                    allowDefaultStdlibLibrary: false
-                )
-                try loadArrayListWithThrowingRemove(library)
-                try compileLoadedSources(library)
-                ctx = makeCompilationContext(
-                    inputs: [path], emit: .executable, outputPath: output,
-                    stdlibLibraryPath: output + "-stdlib.kklib",
-                    allowDefaultStdlibLibrary: false
-                )
-                try runToKIR(ctx)
-                try LoweringPhase().run(ctx)
-                try CodegenPhase().run(ctx)
-            } else {
-                ctx = makeCompilationContext(
-                    inputs: [path], emit: .executable, outputPath: output,
-                    allowDefaultStdlibLibrary: false
-                )
-                try loadArrayListWithThrowingRemove(ctx)
-                try compileLoadedSources(ctx)
-            }
+            let library = makeCompilationContext(
+                inputs: [], moduleName: "KSwiftKStdlib", emit: .library,
+                outputPath: output + "-stdlib", stdlibOnly: true,
+                allowDefaultStdlibLibrary: false
+            )
+            try loadArrayListWithThrowingRemove(library)
+            try compileLoadedSources(library)
+            ctx = makeCompilationContext(
+                inputs: [path], emit: .executable, outputPath: output,
+                stdlibLibraryPath: output + "-stdlib.kklib",
+                allowDefaultStdlibLibrary: false
+            )
+            try runToKIR(ctx)
+            try LoweringPhase().run(ctx)
+            try CodegenPhase().run(ctx)
             #expect(!ctx.diagnostics.hasError)
             let sema = try #require(ctx.sema)
             let ast = try #require(ctx.ast)

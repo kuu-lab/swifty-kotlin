@@ -14,9 +14,9 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testStackTraceRecoverableSignatureAndOptIn(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func testStackTraceRecoverableSignatureAndOptIn() throws {
+        let artifactPath = try testStdlibArtifactPath()
         let context = try semaContext(
             from: """
             import kotlin.coroutines.debug.StackTraceRecoverable
@@ -31,7 +31,7 @@ extension BundledStdlibExecutionTests {
                     count: 2
                 )
             ],
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath
         )
 
@@ -57,14 +57,14 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func storedPrimitiveLambdasCheckErasedArguments(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func storedPrimitiveLambdasCheckErasedArguments(optimization: Int) throws {
         let source = try diffCaseSource("stored_primitive_lambda_checkcast.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
             expectedOutput: "TF\nflag cast\n5\nnumber cast\n8\nnull,4\n3.5\n",
             moduleName: "StoredPrimitiveLambdaCheckcast",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )

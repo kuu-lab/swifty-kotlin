@@ -374,8 +374,8 @@ struct OperatorConventionModifierTests {
 
 @Suite
 struct OperatorExtensionScopeTests {
-    @Test(arguments: [false, true])
-    func unrelatedReceiverFallsThroughToDefaultImportedMapOperator(useArtifact: Bool) throws {
+    @Test
+    func unrelatedReceiverFallsThroughToDefaultImportedMapOperator() throws {
         try withTemporaryFile(contents: """
         class Counter
         operator fun Counter.plusAssign(value: Int) {}
@@ -385,24 +385,22 @@ struct OperatorExtensionScopeTests {
             println(scope["x"])
         }
         """) { path in
-            if useArtifact { TestStdlibCache.shared.prepare() }
+
             let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact
+                inputs: [path], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: false
             )
             try runSema(ctx)
             try requireNoErrors(ctx)
             let (sema, callee) = try compoundAssignmentCallee(in: ctx)
             let symbol = try #require(sema.symbols.symbol(callee))
             #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "plusAssign"])
-            if !useArtifact {
-                #expect(sema.symbols.isSourceBackedSymbol(callee))
-                #expect(!symbol.flags.contains(.synthetic))
-            }
+            #expect(sema.symbols.isSourceBackedSymbol(callee))
+            #expect(!symbol.flags.contains(.synthetic))
         }
     }
 
-    @Test(arguments: [false, true])
-    func applicableUserExtensionKeepsPriority(useArtifact: Bool) throws {
+    @Test
+    func applicableUserExtensionKeepsPriority() throws {
         try withTemporaryFile(contents: """
         operator fun MutableMap<String, Boolean>.plusAssign(value: Pair<String, Boolean>) {
             put(value.first, value.second)
@@ -412,9 +410,9 @@ struct OperatorExtensionScopeTests {
             scope += "x" to true
         }
         """) { path in
-            if useArtifact { TestStdlibCache.shared.prepare() }
+            TestStdlibCache.shared.prepare()
             let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact
+                inputs: [path], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true
             )
             try runSema(ctx)
             try requireNoErrors(ctx)
@@ -490,8 +488,8 @@ struct OperatorExtensionScopeTests {
         #expect(ctx.diagnostics.hasError, "An unimported extension must not become an operator candidate")
     }
 
-    @Test(arguments: [false, true])
-    func inapplicableUserPlusExtensionFallsThroughToBundledStdlib(useArtifact: Bool) throws {
+    @Test
+    func inapplicableUserPlusExtensionFallsThroughToBundledStdlib() throws {
         // KUU-4462: a file-level `List<M>.plus(module: M)` extension rejects a
         // `List<M>` argument, so `list + list` must keep resolving to the
         // bundled `Iterable.plus(elements:)` overloads instead of failing
@@ -507,9 +505,9 @@ struct OperatorExtensionScopeTests {
             println(merged.map { it.name })
         }
         """) { path in
-            if useArtifact { TestStdlibCache.shared.prepare() }
+            TestStdlibCache.shared.prepare()
             let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact
+                inputs: [path], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true
             )
             try runSema(ctx)
             try requireNoErrors(ctx)

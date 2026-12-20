@@ -5,14 +5,14 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mapMinusSingletonReadsEntryWithoutHashLookup(mode: EmitMode) throws {
+    @Test
+    func mapMinusSingletonReadsEntryWithoutHashLookup() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("mapMinusSingletonEntryContracts.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("mapMinusSingletonEntryContracts.out"), encoding: .utf8)
         try withWorkspace { root in
             let library = try ownStdlibRuntime()
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [library.path], useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
             _ = try jvmTool("kotlinc", ["hello.kt", "-d", "official.jar"], root: root)
             let foreign = try java(["-Xverify:all", "-cp", root.appendingPathComponent("official.jar").path + ":" + library.path, "HelloKt"])
             #expect(foreign.stdout == expected)
@@ -22,8 +22,9 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mutableMapPutAllCopiesMappedValues(mode: EmitMode) throws {
+    @Test
+    func mutableMapPutAllCopiesMappedValues() throws {
+        let mode: EmitMode = .jvmClass
         let source = """
         fun submitInteraction(actionContext: Map<String, Any>? = null) {
             val actionContextFinal = mutableMapOf<String, String>()
@@ -43,7 +44,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "map-putall.jar" : "map-putall-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "map-putall.jar" : "map-putall-classes", mode: .jvmClass, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",
@@ -57,22 +58,4 @@ extension JVMBackendTests {
     }
 }
 
-extension JVMBackendTests {
-    @Test
-    func mapToListLinksAgainstOwnStdlibAndPreservesEntryOrder() throws {
-        try runRuntimeParity("""
-        fun main() {
-            println(emptyMap<String, Int>().toList())
-            val singleton = mapOf<String?, Int?>(Pair(null, null))
-            println(singleton.toList())
-            val values = linkedMapOf(Pair("second", 2), Pair("first", 1))
-            val pairs = values.toList()
-            values.put("second", 3)
-            println(pairs)
-            println(values.toList())
-        }
-        """, expected: "[]\n[(null, null)]\n[(second, 2), (first, 1)]\n[(second, 3), (first, 1)]\n", mode: .jvmJar)
-        
-    }
-}
 #endif

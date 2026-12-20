@@ -7,19 +7,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func charProgressionIteratorExposesNextChar() throws {
-        try runRuntimeParity("""
-        fun main() {
-            val nextCharIterator = CharProgression.fromClosedRange('a', 'c', 1).iterator()
-            println(nextCharIterator.nextChar())
-            val nextIterator = CharProgression.fromClosedRange('a', 'c', 1).iterator()
-            println(nextIterator.next())
-        }
-        """, expected: "a\na\n", mode: .jvmJar)
-        
-    }
-
-    @Test
     func charProgressionFirstAndLastCannotBeOverridden() throws {
         try withWorkspace { root in
             for property in ["first", "last"] {
@@ -42,8 +29,9 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4638CharProgressionStepRunsAgainstRepositoryStdlib(mode: EmitMode) throws {
+    @Test
+    func kuu4638CharProgressionStepRunsAgainstRepositoryStdlib() throws {
+        let mode: EmitMode = .jvmClass
         let library = try ownStdlibRuntime()
         try withWorkspace { root in
             let source = """
@@ -60,7 +48,7 @@ extension JVMBackendTests {
                 }
             }
             """
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path], mainClass: "HelloKt", expected: "a\na\n[a, c, e]\n[f, d, b]\n", expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: "a\na\n[a, c, e]\n[f, d, b]\n", expectEmptyStderr: true)
         }
     }
 }

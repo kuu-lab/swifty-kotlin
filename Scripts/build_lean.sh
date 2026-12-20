@@ -63,7 +63,7 @@ source_fingerprint() {
             Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift \
             Sources/CompilerCore/Sema/NameMangler.swift \
             Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift \
-            Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift \
+            Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift \
             Sources/CompilerCore/Parser/LeanEnumModels.swift \
             Sources/CompilerCore/Driver/JVMProgram.swift \
             Sources/CompilerCore/AST/ASTExprModels.swift || return
@@ -200,7 +200,7 @@ generate_enum_codes() {
         "$PWD/Sources/CompilerCore/AST/ASTModels.swift" \
         "$PWD/Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift" \
         "$PWD/Sources/CompilerCore/Sema/NameMangler.swift" \
-        "$PWD/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift" \
+        "$PWD/Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift" \
         "$PWD/Sources/CompilerCore/Parser/LeanEnumModels.swift" \
         "$PWD/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift" \
         "$PWD/Sources/CompilerCore/Driver/JVMProgram.swift" \

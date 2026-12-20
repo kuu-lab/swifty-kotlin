@@ -1871,7 +1871,146 @@ private fun case_stdlib_kotlin_collections_n_on() {
     println(mapIndexedResult === map)
 }
 
+// Preserves source regression list_chunked_invalid_size.kt.
+fun case_codegen_list_chunked_invalid_size() {
+    val list = listOf(1, 2, 3)
+    try {
+        list.chunked(0)
+        println("list-zero:missing")
+    } catch (e: IllegalArgumentException) {
+        println("list-zero:ok")
+    }
+    try {
+        list.chunked(-2)
+        println("list-negative:missing")
+    } catch (e: IllegalArgumentException) {
+        println("list-negative:ok")
+    }
+
+    val iterable: Iterable<Int> = list
+    try {
+        iterable.chunked(0)
+        println("iterable-zero:missing")
+    } catch (e: IllegalArgumentException) {
+        println("iterable-zero:ok")
+    }
+    try {
+        iterable.chunked(-2)
+        println("iterable-negative:missing")
+    } catch (e: IllegalArgumentException) {
+        println("iterable-negative:ok")
+    }
+
+    val array: Iterable<Int> = arrayOf(1, 2, 3).toList()
+    try {
+        array.chunked(0)
+        println("array-iterable-zero:missing")
+    } catch (e: IllegalArgumentException) {
+        println("array-iterable-zero:ok")
+    }
+    try {
+        array.chunked(-2)
+        println("array-iterable-negative:missing")
+    } catch (e: IllegalArgumentException) {
+        println("array-iterable-negative:ok")
+    }
+
+    try {
+        list.chunked(0) { chunk -> chunk.sum() }
+        println("transform-zero:missing")
+    } catch (e: IllegalArgumentException) {
+        println("transform-zero:ok")
+    }
+    try {
+        list.chunked(-2) { chunk -> chunk.sum() }
+        println("transform-negative:missing")
+    } catch (e: IllegalArgumentException) {
+        println("transform-negative:ok")
+    }
+}
+
+private fun case_codegen_list_index_of_first_duplicate() {
+    val values = listOf(10, 20, 10)
+    println(values.indexOf(10))
+    println(values.indexOf(20))
+    println(values.indexOf(30))
+}
+
+private fun case_codegen_list_char_index_operator() {
+    val chars = listOf('h', 'i')
+    println(chars[0])
+    println(chars[1])
+    // A List<Char> obtained via String.toList() must behave the same.
+    println("hi".toList()[0])
+    // The member forms already worked and must keep working alongside the operator.
+    println(chars.get(0))
+    println(chars.first())
+    println(chars.last())
+}
+
+private fun case_codegen_list_slice_take_drop_family() {
+    val list = listOf(1, 2, 3, 4, 5)
+    println(list.take(3))
+    println(list.drop(2))
+    println(list.takeLast(2))
+    println(list.dropLast(2))
+    println(list.takeWhile { it < 3 })
+    println(list.dropWhile { it < 3 })
+    println(list.takeLastWhile { it > 3 })
+    println(list.dropLastWhile { it > 3 })
+    println(list.slice(1..3))
+    println(list.slice(listOf(0, 2, 4)))
+    println(list.subList(1, 4))
+}
+
+private fun case_codegen_list_sublist_exception_kinds() {
+    val list = listOf(1, 2, 3, 4, 5)
+    try {
+        list.subList(3, 2)
+        println("no-throw")
+    } catch (e: IllegalArgumentException) {
+        println("IAE")
+    } catch (e: IndexOutOfBoundsException) {
+        println("IOOBE")
+    }
+    try {
+        list.subList(6, 4)
+        println("no-throw")
+    } catch (e: IllegalArgumentException) {
+        println("IAE")
+    } catch (e: IndexOutOfBoundsException) {
+        println("IOOBE")
+    }
+    try {
+        list.subList(-1, 2)
+        println("no-throw")
+    } catch (e: IllegalArgumentException) {
+        println("IAE")
+    } catch (e: IndexOutOfBoundsException) {
+        println("IOOBE")
+    }
+    try {
+        list.subList(0, 6)
+        println("no-throw")
+    } catch (e: IllegalArgumentException) {
+        println("IAE")
+    } catch (e: IndexOutOfBoundsException) {
+        println("IOOBE")
+    }
+}
+
 fun main() {
+    println("[list_chunked_invalid_size]")
+    case_codegen_list_chunked_invalid_size()
+    println("[list_index_of_first_duplicate]")
+    case_codegen_list_index_of_first_duplicate()
+    println("[list_char_index_operator]")
+    case_codegen_list_char_index_operator()
+    println("[list_slice_take_drop_family]")
+    case_codegen_list_slice_take_drop_family()
+    println("[list_sublist_exception_kinds]")
+    case_codegen_list_sublist_exception_kinds()
+
     println("[builder_mutation] ${caseBuilderMutation()}")
     println("[generic_collection_hof] ${caseGenericCollectionHof()}")
     println("[user_comparable_sorting] ${caseUserComparableSorting()}")

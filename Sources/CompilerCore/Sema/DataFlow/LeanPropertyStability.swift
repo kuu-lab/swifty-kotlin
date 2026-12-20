@@ -1,9 +1,5 @@
 enum LeanPropertyStability {
-    enum Query: UInt8 {
-        case memberSymbol = 0
-        case topLevel = 1
-        case memberDeclaration = 2
-    }
+    typealias Query = LeanBindings.Runtime.PropertyStability.Query
 
     struct Facts: OptionSet {
         let rawValue: UInt16
@@ -24,12 +20,10 @@ enum LeanPropertyStability {
     }
 
     static func accepts(_ query: Query, facts: Facts) -> Bool {
-        guard let result = binding?.call(PropertyStabilityInput(query: query.rawValue, facts: facts.rawValue)),
-              result.stable <= 1
-        else {
+        guard let result = binding?.call(PropertyStabilityInput(query: query, facts: facts.rawValue)) else {
             preconditionFailure("Lean property stability is unavailable")
         }
-        return result.stable != 0
+        return result.stable
     }
 
     private static let binding = PropertyStabilityScalar(resolve: LeanParser.resolveFeatureSymbol)
