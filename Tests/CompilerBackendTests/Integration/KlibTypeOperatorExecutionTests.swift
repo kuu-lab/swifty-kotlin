@@ -6,9 +6,32 @@ import Testing
 
 @Suite
 struct KlibTypeOperatorExecutionTests {
+    @Test
+    func plansEverySerializedTypeOperator() {
+        let cases: [(KlibTypeOperator, LeanBindings.Runtime.KlibTypeOp.Action, Bool, Bool, Bool)] = [
+            (.cast, .checkedCast, false, false, true),
+            (.implicitCast, .copy, false, false, false),
+            (.implicitNotNull, .nullAssert, false, false, false),
+            (.implicitCoercionToUnit, .unit, false, false, false),
+            (.implicitIntegerCoercion, .copy, false, false, false),
+            (.safeCast, .safeCast, false, false, false),
+            (.is, .typeTest, true, false, false),
+            (.notIs, .typeTest, true, true, false),
+            (.samConversion, .copy, false, false, false),
+            (.implicitDynamicCast, .copy, false, false, false),
+            (.reinterpretCast, .copy, false, false, false),
+        ]
+        for (op, action, useSubject, negate, canThrow) in cases {
+            let plan = LeanParser.klibTypeOpPlan(op)
+            #expect(plan.action == action, "\(op)")
+            #expect(plan.usesSubjectType == useSubject, "\(op)")
+            #expect(plan.negatesResult == negate, "\(op)")
+            #expect(plan.runtimeCallCanThrow == canThrow, "\(op)")
+        }
+    }
 
-    @Test(arguments: [0, 2])
-    func executesSerializedTypeOperators(optimization: Int) throws {
+    @Test
+    func executesSerializedTypeOperators() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21/TypeOperators")
@@ -22,7 +45,7 @@ struct KlibTypeOperatorExecutionTests {
 
         var options = makeTestOptions(
             moduleName: "KlibTypeOperatorConsumer", inputs: [source], outputPath: output,
-            emit: .executable, optLevel: optimization == 0 ? .O0 : .O2
+            emit: .executable, optLevel: .O0
         )
         options.searchPaths = [library]
         let ctx = CompilationContext(

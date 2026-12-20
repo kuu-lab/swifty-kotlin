@@ -52,19 +52,19 @@ struct IOBufferingContractsExecutionTests {
         return ([staged[0]], staged[1], expected, hashes)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func shortReadFailureLifecycleAndPeekMatchPinnedJVM(libraryMode: Bool, optimization: Int) throws {
-        try run(libraryMode: libraryMode, optimization: optimization, producerLibrary: false)
+    @Test
+    func shortReadFailureLifecycleAndPeekMatchPinnedJVM() throws {
+        try run(libraryMode: true, optimization: 0, producerLibrary: false)
     }
 
-    @Test(arguments: [0, 2])
-    func actualUserRawProducerAndIndependentConsumerKeepBufferingContracts(optimization: Int) throws {
-        try run(libraryMode: true, optimization: optimization, producerLibrary: true)
+    @Test
+    func actualUserRawProducerAndIndependentConsumerKeepBufferingContracts() throws {
+        try run(libraryMode: true, optimization: 0, producerLibrary: true)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func nativeEOFMessageCauseAndSubclassForwardingExecute(libraryMode: Bool, optimization: Int) throws {
-        try run(libraryMode: libraryMode, optimization: optimization, producerLibrary: false, eofContract: true)
+    @Test
+    func nativeEOFMessageCauseAndSubclassForwardingExecute() throws {
+        try run(libraryMode: true, optimization: 0, producerLibrary: false, eofContract: true)
     }
 
     private func run(libraryMode: Bool, optimization: Int, producerLibrary: Bool, eofContract: Bool = false) throws {

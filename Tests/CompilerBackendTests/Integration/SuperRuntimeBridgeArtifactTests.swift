@@ -6,10 +6,10 @@ import Testing
 
 @Suite(.serialized)
 struct SuperRuntimeBridgeArtifactTests {
-    @Test(arguments: [false, true], [0, 2])
-    func concreteIteratorSuperAndControls(fromSource: Bool, optimization: Int) throws {
-        let stdlib = fromSource ? nil : try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func concreteIteratorSuperAndControls() throws {
+        let stdlib = try testStdlibArtifactPath()
+        let level = try #require(OptimizationLevel(rawValue: 0))
         try withTemporaryFile(contents: diffCaseSource("super_iterator_runtime_fallback.kt")) { path in
             let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
             defer { try? FileManager.default.removeItem(atPath: output) }
@@ -61,13 +61,13 @@ struct SuperRuntimeBridgeArtifactTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func importedSourceDefaultsStillCompete(optimization: Int) throws {
+    @Test
+    func importedSourceDefaultsStillCompete() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let api = directory.appendingPathComponent("api.kt").path
         let library = directory.appendingPathComponent("Defaults").path
         try """

@@ -7,6 +7,18 @@ import Testing
 struct GCRootFramePlannerTests {
 
     @Test
+    func invalidInstructionShapeIsRejected() {
+        var words: [UInt64] = [0]
+        #expect(LeanGCRootFramePlanner.appendInstruction(
+            .binary,
+            expressionIDs: [1, 2],
+            rootEligible: [true, true],
+            to: &words
+        ))
+        #expect(LeanGCRootFramePlanner.plan(parameterIndices: [], instructionWords: words) == nil)
+    }
+
+    @Test
     func emittedCallFrameIncludesArgumentsResultAndThrownResult() throws {
         let interner = StringInterner()
         let types = TypeSystem()

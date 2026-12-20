@@ -1007,6 +1007,68 @@ extension LeanParser {
     }
 }
 
+// MARK: - LocalKClassCastName
+
+extension LeanParser {
+    static func localKClassCastOwner(
+        for target: SemanticSymbol,
+        range: SourceRange,
+        anonymous: Bool,
+        symbols: SymbolTable
+    ) -> (id: SymbolID, ordinal: UInt64)? {
+        var words: [UInt64] = [0]
+        func appendDeclaration(
+            _ id: SymbolID, parent: SymbolID, range: SourceRange, callable: Bool, anonymous: Bool
+        ) {
+            words.append(UInt64(bitPattern: Int64(id.rawValue)))
+            words.append(UInt64(bitPattern: Int64(parent.rawValue)))
+            words.append(UInt64(bitPattern: Int64(range.start.file.rawValue)))
+            words.append(UInt64(bitPattern: Int64(range.start.offset)))
+            words.append(UInt64(bitPattern: Int64(range.end.offset)))
+            words.append(callable ? 1 : 0)
+            words.append(anonymous ? 1 : 0)
+        }
+
+        appendDeclaration(target.id, parent: .invalid, range: range, callable: false, anonymous: anonymous)
+        for candidate in symbols.allSymbols() {
+            guard let candidateRange = candidate.declSite,
+                  candidateRange.start.file == range.start.file else {
+                continue
+            }
+            let callable = candidate.kind == .function || candidate.kind == .constructor
+            let anonymousSibling = anonymous && symbols.isObjectLiteralSynthetic(candidate.id)
+            guard callable || anonymousSibling else { continue }
+            appendDeclaration(
+                candidate.id,
+                parent: callable ? symbols.parentSymbol(for: candidate.id) ?? .invalid : .invalid,
+                range: candidateRange,
+                callable: callable,
+                anonymous: anonymousSibling
+            )
+        }
+
+        let output = requireLeanResult(runScan(LocalKClassCastNameInput(words: words))).output
+        if output == [1] { return nil }
+        precondition(output.count == 3 && output[0] == 0, "Invalid Lean KClass cast owner")
+        return (SymbolID(rawValue: Int32(Int64(bitPattern: output[1]))), output[2])
+    }
+
+    static func renderLocalKClassCastName(owner: [String], name: String, ordinal: UInt64) -> String? {
+        var words: [UInt64] = [1, ordinal, UInt64(owner.count)]
+        for component in owner {
+            words.append(UInt64(component.utf8.count))
+            words.append(contentsOf: component.utf8.lazy.map(UInt64.init))
+        }
+        words.append(UInt64(name.utf8.count))
+        words.append(contentsOf: name.utf8.lazy.map(UInt64.init))
+
+        let output = requireLeanResult(runScan(LocalKClassCastNameInput(words: words))).output
+        if output == [1] { return nil }
+        precondition(output.first == 0, "Invalid Lean KClass cast name")
+        return String(decoding: output.dropFirst().map(UInt8.init), as: UTF8.self)
+    }
+}
+
 // MARK: - VirtualCallABI
 
 extension LeanParser {
@@ -1713,11 +1775,7 @@ extension LeanParser {
         case concatenate(Int)
     }
 
-    enum StringTemplateConversion: UInt64 {
-        case identity
-        case nullableString
-        case runtime
-    }
+    typealias StringTemplateConversion = LeanBindings.StringTemplateLowering.Conversion
 
     static func stringTemplatePlan(_ parts: [StringTemplatePart]) -> [StringTemplateStep]? {
         let kinds: [UInt8] = parts.map {
@@ -1757,23 +1815,14 @@ extension LeanParser {
             stringBase: valueType.map { types.makeNonNullable($0) == stringType } ?? false,
             nullable: valueType.map { types.nullability(of: $0) != .nonNull } ?? false
         )
-        guard let result = runWordBatch([input])?.first else { return nil }
-        return StringTemplateConversion(rawValue: result.kind)
+        return runWordBatch([input])?.first?.kind
     }
 }
 
+
 // MARK: - InterpreterCallee
 
-enum InterpreterCalleeKind: UInt64 {
-    case unsupported = 0
-    case user = 1
-    case builtin = 2
-    case stdlibInit = 3
-    case print = 4
-    case printString = 5
-    case println = 6
-    case printlnString = 7
-}
+typealias InterpreterCalleeKind = LeanBindings.InterpreterCallee.Callee
 
 extension LeanParser {
     static func interpreterCallee(
@@ -1787,22 +1836,21 @@ extension LeanParser {
         var bytes = linkName.map { $0.asciiValue ?? 0 }
         let linkNameLength = bytes.count
         bytes.append(contentsOf: symbolName.joined(separator: ".").map { $0.asciiValue ?? 0 })
-        let result = runScan(InterpreterCalleeInput(
+        return runScan(InterpreterCalleeInput(
             bytes: bytes,
             linkNameLength: UInt64(linkNameLength),
             namePartCount: UInt64(symbolName.count),
-            hasBody: hasBody ? 1 : 0,
-            hasSignature: signature == nil ? 0 : 1,
-            hasReceiver: signature?.receiverType == nil ? 0 : 1,
+            hasBody: hasBody,
+            hasSignature: signature != nil,
+            hasReceiver: signature?.receiverType != nil,
             contextReceiverCount: UInt64(signature?.contextReceiverTypes.count ?? 0),
             parameterCount: UInt64(signature?.parameterTypes.count ?? 0),
             firstParameterType: UInt64(UInt32(bitPattern: signature?.parameterTypes.first?.rawValue ?? 0)),
             stringType: UInt64(UInt32(bitPattern: stringType.rawValue))
-        ))
-        guard let result else { return nil }
-        return InterpreterCalleeKind(rawValue: result.kind)
+        ))?.kind
     }
 }
+
 
 // MARK: - ConsolePrintPrimitive
 
@@ -1838,20 +1886,20 @@ extension LeanParser {
             preconditionFailure("Lean console print primitive inference is unavailable")
         }
         switch result.primitive {
-        case 0: return nil
-        case 1: return .boolean
-        case 2: return .char
-        case 3: return .int
-        case 4: return .long
-        case 5: return .float
-        case 6: return .double
-        case 7: return .ulong
-        case 8: return .byte
-        case 9: return .short
-        default: preconditionFailure("Lean returned an invalid console print primitive")
+        case nil: return nil
+        case .boolean: return .boolean
+        case .char: return .char
+        case .int: return .int
+        case .long: return .long
+        case .float: return .float
+        case .double: return .double
+        case .ulong: return .ulong
+        case .byte: return .byte
+        case .short: return .short
         }
     }
 }
+
 
 // MARK: - SyntheticSymbolScheme
 

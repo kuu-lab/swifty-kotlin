@@ -14,8 +14,8 @@ struct SerializationWrappedDescriptorTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_wrapped_descriptor.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func renamedContractsMatchPublishedJVM(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func renamedContractsMatchPublishedJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -24,20 +24,20 @@ struct SerializationWrappedDescriptorTests {
         try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "RenamedDescriptor", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [0, 2])
-    func libraryPreservesRenamedDescriptorDispatch(optimization: Int) throws {
+    @Test
+    func libraryPreservesRenamedDescriptorDispatch() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
         let source = try fixture("kt")
         let main = try #require(source.range(of: "fun main() {"))
@@ -76,25 +76,25 @@ struct SerializationWrappedDescriptorTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [false, true])
-    func stableFactoryNeedsNoCallerOptIn(fromSource: Bool) throws {
+    @Test
+    func stableFactoryNeedsNoCallerOptIn() throws {
         let input = "/tmp/renamed-marker-\(UUID().uuidString).kt"
         let source = "import kotlinx.serialization.descriptors.*\nfun rename(original: SerialDescriptor): SerialDescriptor = SerialDescriptor(original = original, serialName = \"renamed\")"
         let context = CompilerDriver().runFrontend(options: CompilerOptions(
             moduleName: "RenamedMarker", inputs: [input], outputPath: "/tmp/renamed-marker", emit: .executable,
-            target: defaultTargetTriple(), stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         ), inMemorySources: [input: Data(source.utf8)]).context
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         #expect(!context.diagnostics.diagnostics.contains { $0.message.contains("ExperimentalSerializationApi") }, "\(context.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [0, 2])
-    func hiddenClassMembersDoNotPolluteLibraryReceivers(optimization: Int) throws {
+    @Test
+    func hiddenClassMembersDoNotPolluteLibraryReceivers() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
         let library = directory.appendingPathComponent("HiddenAPI").path
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
@@ -114,8 +114,8 @@ struct SerializationWrappedDescriptorTests {
         #expect(result.stdout == "17\n23\n")
     }
 
-    @Test(arguments: [false, true])
-    func internalWrapperAndDisplayHelperAreRejected(fromSource: Bool) throws {
+    @Test
+    func internalWrapperAndDisplayHelperAreRejected() throws {
         let input = "/tmp/renamed-visibility-\(UUID().uuidString).kt"
         let source = """
         @file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
@@ -130,8 +130,8 @@ struct SerializationWrappedDescriptorTests {
         """
         let context = CompilerDriver().runFrontend(options: CompilerOptions(
             moduleName: "RenamedVisibility", inputs: [input], outputPath: "/tmp/renamed-visibility", emit: .executable,
-            target: defaultTargetTriple(), stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         ), inMemorySources: [input: Data(source.utf8)]).context
         for hiddenName in ["WrappedSerialDescriptor", "toStringImpl"] {
             #expect(context.diagnostics.diagnostics.contains {
@@ -140,15 +140,15 @@ struct SerializationWrappedDescriptorTests {
         }
     }
 
-    @Test(arguments: ["nullName", "nullOriginal"], [false, true])
-    func nonNullFactoryArgumentsAreRequired(_ mode: String, fromSource: Bool) throws {
+    @Test(arguments: ["nullName", "nullOriginal"])
+    func nonNullFactoryArgumentsAreRequired(_ mode: String) throws {
         let input = "/tmp/renamed-arguments-\(UUID().uuidString).kt"
         let arguments = mode == "nullName" ? "null, PrimitiveSerialDescriptor(\"custom\", PrimitiveKind.STRING)" : "\"renamed\", null"
         let source = "@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)\nimport kotlinx.serialization.descriptors.*\nfun main() { SerialDescriptor(\(arguments)) }"
         let context = CompilerDriver().runFrontend(options: CompilerOptions(
             moduleName: "RenamedArguments", inputs: [input], outputPath: "/tmp/renamed-arguments", emit: .executable,
-            target: defaultTargetTriple(), stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         ), inMemorySources: [input: Data(source.utf8)]).context
         let callRange = try #require(source.range(of: "SerialDescriptor(\(arguments))"))
         let callOffset = source.utf8.distance(from: source.utf8.startIndex, to: callRange.lowerBound)

@@ -143,5 +143,16 @@ struct PhysicalTypeLoweringPlannerTests {
 
         #expect(ir.contains("ret i64 42") || ir.contains("i64 42"))
     }
+    @Test("Missing generated binding disables only this feature")
+    func missingSymbolResolution() {
+        var resolutions = 0
+        let scalar = PhysicalReprScalar { _ in
+            resolutions += 1
+            return nil
+        }
+        #expect(scalar == nil)
+        #expect(resolutions == 1)
+        #expect(PhysicalReprScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
+    }
 
 }

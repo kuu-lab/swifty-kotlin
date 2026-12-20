@@ -7,11 +7,11 @@ extension LeanParser {
 
     static func isEnumEntriesRewriteEligible(isProperty: Bool, hasEntriesName: Bool, isSynthetic: Bool) -> Bool {
         let input = EnumEntriesRewriteInput(
-            isProperty: isProperty ? 1 : 0,
-            hasEntriesName: hasEntriesName ? 1 : 0,
-            isSynthetic: isSynthetic ? 1 : 0
+            isProperty: isProperty,
+            hasEntriesName: hasEntriesName,
+            isSynthetic: isSynthetic
         )
-        return requireLeanResult(enumEntriesRewriteBinding?.call(input)).eligible == 1
+        return requireLeanResult(enumEntriesRewriteBinding?.call(input)).eligible
     }
 }
 
@@ -131,6 +131,14 @@ extension LeanParser {
             insertions.append((index, SymbolID(rawValue: Int32(bitPattern: initializer))))
         }
         return insertions
+    }
+}
+
+extension LeanParser {
+    private static let enumHashCodeBinding = EnumHashCodeScalar(resolve: resolveFeatureSymbol)
+
+    static func shouldEmitEnumHashCode(_ input: EnumHashCodeInput) -> Bool {
+        requireLeanResult(enumHashCodeBinding?.call(input)).emit == 1
     }
 }
 

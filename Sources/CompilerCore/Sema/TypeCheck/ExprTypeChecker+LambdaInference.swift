@@ -616,7 +616,11 @@ extension ExprTypeChecker {
                 sema.bindings.bindExprType(id, type: functionType)
                 return functionType
             }
-            let optimizedReturnType = expectedTypeIsHintOnly
+            let preservesSafeCallReturnPrecision = ctx.safeCallLambdaReturnUpperBoundExpr == id
+                && !lambdaUsesUnitCoercion
+                && sourceLevelInferredBodyType != sema.types.errorType
+                && sema.types.isSubtype(sourceLevelInferredBodyType, inferenceReturnType)
+            let optimizedReturnType = expectedTypeIsHintOnly || preservesSafeCallReturnPrecision
                 ? sourceLevelInferredBodyType
                 : inferOptimizedReturnType(
                     inferredBodyType: sourceLevelInferredBodyType,
@@ -702,6 +706,7 @@ extension ExprTypeChecker {
                     actual != expected && typeMentionsTypeParameter(expected, sema: sema)
                 }
             let shouldReturnResolvedFunctionType = expectedTypeIsHintOnly
+                || preservesSafeCallReturnPrecision
                 || expectedReturnIsTypeParam
                 || expectedReturnHasUnresolvedOutputTypeParameter
                 || expectedReturnIsErasedNonHOFPlaceholder

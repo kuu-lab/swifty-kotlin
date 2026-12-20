@@ -212,7 +212,7 @@ extension KotlinParser {
         into children: inout [SyntaxChild],
         range: inout RangeAccumulator
     ) {
-        let skippedCount = LeanParser.recoverySkipCount(self, inBlock: inBlock) ?? 0
+        let skippedCount = requireLeanResult(LeanParser.recoverySkipCount(self, inBlock: inBlock))
         consumeSkippedTokens(skippedCount, into: &children, range: &range)
     }
 
@@ -230,7 +230,7 @@ extension KotlinParser {
     }
 
     func endsWithPendingInfixOperator(_ children: [SyntaxChild]) -> Bool {
-        LeanParser.pendingInfixScan(self, children: children)?.accepted ?? false
+        requireLeanResult(LeanParser.pendingInfixScan(self, children: children)).accepted
     }
 
     static func endsWithPendingInfixOperator<C: BidirectionalCollection>(
@@ -238,7 +238,7 @@ extension KotlinParser {
     ) -> Bool
         where C.Element == Token
     {
-        LeanParser.pendingInfixScan(tokens, diagnostics: diagnostics)?.accepted ?? false
+        requireLeanResult(LeanParser.pendingInfixScan(tokens, diagnostics: diagnostics)).accepted
     }
 
     func endsWithControlFlowCondition(_ children: [SyntaxChild]) -> Bool {

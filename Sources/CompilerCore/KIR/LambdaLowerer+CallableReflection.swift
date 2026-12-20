@@ -14,6 +14,7 @@ extension LambdaLowerer {
         receiverCount: Int,
         contextParameterCount: Int = 0,
         packedConstructorVarargs: Bool = false,
+        parameterTypesPackVarargs: Bool = false,
         unboundMemberFunction: Bool = false,
         setterSymbol: SymbolID? = nil,
         includeInvocation: Bool = true,
@@ -38,6 +39,10 @@ extension LambdaLowerer {
             makeReflectionArgumentList(elements, sema: sema, arena: arena, interner: interner, instructions: &instructions)
         }
         let signature = targetSymbol.flatMap { sema.symbols.functionSignature(for: $0) }
+        let argumentLayout = CallableReflectionArgumentLayout(
+            parameterCount: parameterTypes.count, receiverCount: receiverCount,
+            contextParameterCount: contextParameterCount, unboundMemberFunction: unboundMemberFunction
+        )
         let packedPublicParameters: Bool = {
             guard let signature, signature.valueParameterIsVararg.contains(true) else { return false }
             if packedConstructorVarargs { return true }
@@ -53,7 +58,10 @@ extension LambdaLowerer {
                 allowScalarVarargAdaptation: false, sema: sema
             ) != nil
         }()
-        func parameters(_ types: [TypeID], reflectedTypes: [TypeID]? = nil, isSetter: Bool = false) -> KIRExprID {
+        func parameters(
+            _ types: [TypeID], layout: CallableReflectionArgumentLayout,
+            reflectedTypes: [TypeID]? = nil, isSetter: Bool = false
+        ) -> KIRExprID {
             // KUU-4091 — the setter's value parameter keeps its declared name
             // on the JVM (`set(v)` renders "parameter #N v"), while a
             // synthesized accessor's parameter has no name at all (renders
@@ -99,7 +107,9 @@ extension LambdaLowerer {
                 return interner.resolve(symbol.name)
             }
             var elements: [KIRExprID] = []
-            for (index, type) in types.enumerated() {
+            for slot in layout.publicOrder {
+                let index = slot.abiIndex
+                let type = types[index]
                 let plan = plans[index]
                 let name: String? = switch plan.nameSource {
                 case .none:
@@ -117,21 +127,25 @@ extension LambdaLowerer {
                         signature?.parameterTypes.indices.contains(valueIndex) == true
                             ? signature?.parameterTypes[valueIndex] : nil
                     } : nil
-                let reflectedType = plan.isVararg && packedPublicParameters && type != declarationType ? type : callableReflectionParameterType(
+                let hasPackedParameterType = plan.isVararg
+                    && (parameterTypesPackVarargs || (packedPublicParameters && type != declarationType))
+                let reflectedType = hasPackedParameterType ? type : callableReflectionParameterType(
                     type, isVararg: plan.isVararg, declarationType: declarationType, sema: sema, interner: interner
                 )
-                let metadataType = reflectedTypes?.indices.contains(index) == true
-                    ? reflectedTypes![index] : type
-                let metadataReflectedType = plan.isVararg
-                    ? callableReflectionParameterType(
-                        metadataType, isVararg: true, declarationType: metadataType,
+                let metadataReflectedType: TypeID
+                if let reflectedTypes, reflectedTypes.indices.contains(index) {
+                    let metadataType = reflectedTypes[index]
+                    metadataReflectedType = callableReflectionParameterType(
+                        metadataType, isVararg: plan.isVararg, declarationType: metadataType,
                         sema: sema, interner: interner
                     )
-                    : metadataType
+                } else {
+                    metadataReflectedType = reflectedType
+                }
                 let reflectedTypeName = sema.types.renderDisplayName(
                     of: metadataReflectedType, symbols: sema.symbols, interner: interner, reflectionModule: sema
                 )
-                let args = [integer(index), name.map(string) ?? {
+                let args = [integer(slot.publicIndex), name.map(string) ?? {
                     let null = arena.appendExpr(.null, type: sema.types.nullableAnyType)
                     instructions.append(.constValue(result: null, value: .null))
                     return null
@@ -188,8 +202,7 @@ extension LambdaLowerer {
                 callableSymbol: packedConstructorWrapper?.symbol ?? callableSymbol,
                 callableName: packedConstructorWrapper?.name ?? callableName, targetSymbol: targetSymbol,
                 parameterTypes: parameterTypes, captureTypes: captureTypes, returnType: returnType,
-                receiverCount: receiverCount,
-                contextParameterCount: contextParameterCount,
+                argumentLayout: argumentLayout, receiverCount: receiverCount,
                 packedConstructorVarargs: packedConstructorVarargs || packedConstructorWrapper != nil,
                 unboundMemberFunction: unboundMemberFunction,
                 sema: sema, arena: arena, interner: interner
@@ -200,7 +213,7 @@ extension LambdaLowerer {
         } else {
             invoker = integer(0)
         }
-        let parameterList = parameters(parameterTypes, reflectedTypes: reflectedParameterTypes)
+        let parameterList = parameters(parameterTypes, layout: argumentLayout, reflectedTypes: reflectedParameterTypes)
         var typeParameterValues: [KIRExprID] = []
         if let signature,
            let factory = sema.symbols.lookup(fqName: ["kotlin", "reflect", "callableTypeParameter"].map(interner.intern)) {
@@ -245,16 +258,23 @@ extension LambdaLowerer {
         let setter: KIRExprID
         let setterParameters: KIRExprID
         if let setterSymbol {
+            let setterTypes = parameterTypes + [returnType]
+            let setterLayout = CallableReflectionArgumentLayout(
+                parameterCount: setterTypes.count, receiverCount: receiverCount,
+                contextParameterCount: contextParameterCount, unboundMemberFunction: false
+            )
             setter = callableReflectionInvoker(
                 callableSymbol: setterSymbol, callableName: interner.intern("set"), targetSymbol: nil,
-                parameterTypes: parameterTypes + [returnType], captureTypes: captureTypes, returnType: sema.types.unitType,
+                parameterTypes: setterTypes, captureTypes: captureTypes, returnType: sema.types.unitType,
+                argumentLayout: setterLayout, receiverCount: receiverCount,
+                packedConstructorVarargs: false, unboundMemberFunction: false,
                 sema: sema, arena: arena, interner: interner
             )
             if let reference = arena.expr(setter) {
                 instructions.append(.constValue(result: setter, value: reference))
             }
             setterParameters = parameters(
-                parameterTypes + [returnType],
+                setterTypes, layout: setterLayout,
                 reflectedTypes: (reflectedParameterTypes ?? parameterTypes) + [reflectedReturnType ?? returnType],
                 isSetter: true
             )
@@ -362,8 +382,8 @@ extension LambdaLowerer {
     private func callableReflectionInvoker(
         callableSymbol: SymbolID, callableName: InternedString, targetSymbol: SymbolID?,
         parameterTypes: [TypeID], captureTypes: [TypeID], returnType: TypeID,
-        receiverCount: Int = 0, contextParameterCount: Int = 0, packedConstructorVarargs: Bool = false,
-        unboundMemberFunction: Bool = false,
+        argumentLayout: CallableReflectionArgumentLayout, receiverCount: Int,
+        packedConstructorVarargs: Bool, unboundMemberFunction: Bool,
         sema: SemaModule, arena: KIRArena, interner: StringInterner
     ) -> KIRExprID {
         let name = interner.intern("kk_reflect_invoke_\(callableSymbol.rawValue)_\(arena.declarations.count)")
@@ -396,18 +416,21 @@ extension LambdaLowerer {
         let packsValueVarargs = packedConstructorVarargs || packedFunctionTarget != nil
         func unpack(_ list: KIRExprID, types: [TypeID], valueParameters: Bool = false) -> [KIRExprID] {
             types.enumerated().map { index, type in
-                let offset = arena.appendExpr(.intLiteral(Int64(index)), type: sema.types.intType)
-                body.append(.constValue(result: offset, value: .intLiteral(Int64(index))))
+                let slot = valueParameters ? argumentLayout.abiOrder[index] : nil
+                let publicIndex = slot?.publicIndex ?? index
+                let offset = arena.appendExpr(.intLiteral(Int64(publicIndex)), type: sema.types.intType)
+                body.append(.constValue(result: offset, value: .intLiteral(Int64(publicIndex))))
                 let raw = arena.appendTemporary(type: sema.types.anyType)
                 body.append(.call(callee: interner.intern("__kk_list_get"), arguments: [list, offset],
                                   result: raw, canThrow: true))
-                let valueIndex = index - receiverCount - contextParameterCount
-                let isVararg = valueParameters && packsValueVarargs
-                    && signature?.valueParameterIsVararg.indices.contains(valueIndex) == true
-                    && signature?.valueParameterIsVararg[valueIndex] == true
+                let valueIndex = slot?.valueParameterIndex
+                let isVararg = packsValueVarargs && valueIndex.map {
+                    signature?.valueParameterIsVararg.indices.contains($0) == true
+                        && signature?.valueParameterIsVararg[$0] == true
+                } == true
                 let storageType: TypeID
                 let keepsArray: Bool
-                if isVararg, let signature {
+                if isVararg, let signature, let valueIndex {
                     let declarationType = signature.parameterTypes[valueIndex]
                     if targetSymbol.flatMap({ sema.symbols.symbol($0) })?.flags.contains(.localFunction) == true {
                         storageType = primitiveVarargArrayType(elementType: declarationType, sema: sema, interner: interner)
@@ -439,10 +462,10 @@ extension LambdaLowerer {
                 }
                 // callBy places zero in an omitted optional slot. In
                 // particular, do not array-to-List or unbox that placeholder.
-                let isOptional = valueParameters && packsValueVarargs && valueIndex >= 0 && valueIndex < 30
-                    && signature?.valueParameterHasDefaultValues.indices.contains(valueIndex) == true
-                    && signature?.valueParameterHasDefaultValues[valueIndex] == true
-                guard isOptional else { return normalizedValue() }
+                guard packsValueVarargs, let valueIndex, valueIndex < 30,
+                      signature?.valueParameterHasDefaultValues.indices.contains(valueIndex) == true,
+                      signature?.valueParameterHasDefaultValues[valueIndex] == true
+                else { return normalizedValue() }
                 func integer(_ value: Int64) -> KIRExprID {
                     let expr = arena.appendExpr(.intLiteral(value), type: sema.types.intType)
                     body.append(.constValue(result: expr, value: .intLiteral(value)))

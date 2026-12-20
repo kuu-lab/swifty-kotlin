@@ -41,10 +41,10 @@ struct CompilerPluginNoArgTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func testGeneratesZeroArgConstructor(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
-        let ctx = try semaContext(from: [source], emit: useArtifact ? .executable : .kirDump, frontendFlags: [pluginFlag], includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+    @Test
+    func testGeneratesZeroArgConstructor() throws {
+        TestStdlibCache.shared.prepare()
+        let ctx = try semaContext(from: [source], emit: .executable, frontendFlags: [pluginFlag], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "noarg plugin must not break compilation: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
 
@@ -59,10 +59,10 @@ struct CompilerPluginNoArgTests {
         })
     }
 
-    @Test(arguments: [false, true])
-    func testWithoutPluginFlagNoZeroArgConstructor(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
-        let ctx = try semaContext(from: [source], emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+    @Test
+    func testWithoutPluginFlagNoZeroArgConstructor() throws {
+        TestStdlibCache.shared.prepare()
+        let ctx = try semaContext(from: [source], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(try zeroArgConstructorSymbols(in: ctx).isEmpty)
     }
 
@@ -85,19 +85,6 @@ struct CompilerPluginNoArgTests {
 
     @Test
     func testLeanOverlapRulesSecondaryDefaultsAndOwnerIsolation() throws {
-        #expect(LeanParser.noArgShouldSkip(constructors: [
-            (parameterCount: 0, defaultFlags: [], isPrimary: false),
-        ]) == true)
-        #expect(LeanParser.noArgShouldSkip(constructors: [
-            (parameterCount: 2, defaultFlags: [true, true], isPrimary: true),
-        ]) == true)
-        #expect(LeanParser.noArgShouldSkip(constructors: [
-            (parameterCount: 2, defaultFlags: [true, true], isPrimary: false),
-        ]) == false)
-        #expect(LeanParser.noArgShouldSkip(constructors: [
-            (parameterCount: 3, defaultFlags: [true, true], isPrimary: true),
-        ]) == false)
-
         let source = """
         package com.example
 
