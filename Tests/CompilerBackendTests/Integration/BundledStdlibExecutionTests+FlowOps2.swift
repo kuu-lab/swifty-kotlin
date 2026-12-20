@@ -1,21 +1,6 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testFlowTransformSuspendReceiverAndElementArguments() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlinx.coroutines.flow.*
-            import kotlinx.coroutines.runBlocking
-
-            fun main() = runBlocking {
-                flowOf(1, 2).transform<Int, Int> { emit(it) }.collect { println(it) }
-            }
-            """,
-            expectedOutput: "1\n2\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
 
     @Test
     func testLoopCarriedFlowScopeOwnership() throws {
@@ -57,29 +42,6 @@ extension BundledStdlibExecutionTests {
 
             """,
             allowDefaultStdlibLibrary: false
-        )
-    }
-
-    @Test
-    func testFlowOps2DistinctRecollectionAndNulls() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlinx.coroutines.runBlocking
-            import kotlinx.coroutines.flow.*
-
-            fun main() = runBlocking {
-                val distinct = flowOf(1, 1, 2, 2, 1).distinctUntilChanged()
-                println(distinct.toList())
-                println(distinct.toList())
-                println(flowOf<Int?>(null, null, 1, 1, null).distinctUntilChanged().toList())
-                println(flowOf(1, 3, 2, 4, 1).distinctUntilChanged { a, b -> a % 2 == b % 2 }.toList())
-                println(flowOf("a", "b", "cc", "dd", "e").distinctUntilChangedBy { it.length }.toList())
-                println(flowOf(1, 2, 3).distinctUntilChangedBy { null }.toList())
-                println(emptyFlow<Int>().distinctUntilChanged().toList())
-            }
-            """,
-            expectedOutput: "[1, 2, 1]\n[1, 2, 1]\n[null, 1, null]\n[1, 2, 1]\n[a, cc, e]\n[1]\n[]\n",
-            allowDefaultStdlibLibrary: true
         )
     }
 

@@ -251,7 +251,19 @@ private fun caseCharArrayConstructorsExecuteWithExpectedContents() {
     println(CharArray(0) { 'x' }.size)
 }
 
+private fun casePrintlnCharArrayPrintsContents() {
+    val r = CharArray(10) { 'x' }
+    r[3] = '#'
+    println(r)
+    print(r)
+    println()
+    println(charArrayOf('a', 'b', 'c'))
+    println(CharArray(0) { 'x' })
+}
+
 fun main() {
+    println("[println_char_array_prints_contents]")
+    casePrintlnCharArrayPrintsContents()
     println("[char_array_constructors_execute_with_expected_contents]")
     caseCharArrayConstructorsExecuteWithExpectedContents()
     println("[ulong_progression_for_each] ${case_codegen_ulong_progression_for_each()}")

@@ -1,3 +1,5 @@
+import kotlin.reflect.*
+import kotlin.reflect.KCallable
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction1
 import kotlin.reflect.KFunction2
@@ -335,7 +337,149 @@ private fun caseLocalFunctionVarargArrays() {
     println(va("x", "y").size)
 }
 
+fun interface Converter {
+    fun convert(value: Boolean): String
+}
+
+private fun caseBooleanToStringSamReferenceUsesBooleanReceiver() {
+    val converter = Converter(Boolean::toString)
+    println(converter.convert(true))
+    println(converter.convert(false))
+}
+
+class C { fun t() = 1 }
+private fun caseBoundMemberFunctionReferenceWithTemporaryReceiverLinks() {
+    val r = C()::t
+    println(r())
+}
+
+fun String.tag(): String = "ext:$this"
+
+private fun caseCapturedExtensionFunctionReferenceMaterializesWithItsTargetName() {
+    val ref = with("s") { ::tag }
+    println(ref.name)
+    println(ref.call())
+}
+
+data class WithDefault(val value: String = "fallback")
+class WithRequiredAndDefault(val required: String, val suffix: String = "!")
+
+private fun caseConstructorParametersAndCallByDefaults() {
+    val constructor = WithDefault::class.constructors.single()
+    println(constructor.parameters.size)
+    val parameter = constructor.parameters.single()
+    println(parameter.name)
+    println(parameter.isOptional)
+    println((constructor.callBy(emptyMap()) as WithDefault).value)
+
+    val mixed = WithRequiredAndDefault::class.constructors.single()
+    val instance = mixed.callBy(mapOf(mixed.parameters[0] to "given")) as WithRequiredAndDefault
+    println(instance.required + instance.suffix)
+}
+
+data class Point(val name: String, var age: Int)
+data class Single(val e: Int)
+class Regular(val x: Int) {
+    fun f(): Int = x
+}
+
+private fun caseDataClassCopyAppearsInClassMembers() {
+    println(Point::class.members.map { it.name }.sorted())
+    println(Single::class.members.map { it.name }.sorted())
+    println(Regular::class.members.map { it.name }.sorted())
+    println(Point::class.members.first { it.name == "copy" }.returnType)
+}
+
+fun add(a: Int, b: Int) = a + b
+private fun hidden() = 1
+suspend fun suspended() = 2
+private fun caseFunctionReferenceCallableMembers() {
+    val r = ::add
+    println(r.parameters.size)
+    println(r.callBy(mapOf(r.parameters[0] to 1, r.parameters[1] to 2)))
+    println(r.returnType)
+    println(r.isSuspend)
+    println(r.annotations)
+    println(r.visibility)
+    val callable: KCallable<Int> = r
+    println(callable.parameters.size)
+    println(callable.callBy(mapOf(callable.parameters[1] to 4, callable.parameters[0] to 3)))
+    println(callable.returnType)
+    println(callable.isSuspend)
+    println(callable.annotations)
+    println(callable.visibility)
+    println(::hidden.visibility)
+    println(::suspended.isSuspend)
+}
+
+class Box<T>(val t: T)
+fun <Q> gen(q: Q): Q = q
+private fun caseGenericCallableReferenceConformedToKFunctionNExposesKCallableMembers() {
+    val ref: kotlin.reflect.KFunction1<Int, Box<Int>> = ::Box
+    println(ref.parameters.size)
+    println(ref(7).t)
+    println(ref.call(8).t)
+    val ref2: kotlin.reflect.KFunction1<Int, Int> = ::gen
+    println(ref2.parameters.size)
+    println(ref2.name)
+    println(ref2(42))
+}
+
+fun interface KSupplier<out R> { fun get(): R }
+
+val ks1: (() -> String) -> KSupplier<String> = ::KSupplier
+val ks2: (() -> String) -> KSupplier<String> = ::KSupplier
+
+private fun caseIdenticalFunInterfaceConstructorReferencesCompareEqual() {
+    println(ks1 == ks2)
+    println(ks1.hashCode() == ks2.hashCode())
+}
+
+open class Parent<T>(val value: T)
+class Child<T>(value: T) : Parent<T>(value)
+private fun caseInheritedGenericPropertyReferenceReadsStoredValue() {
+    val ref = Child<Int>::value
+    println(ref.get(Child(42)))
+}
+
+private fun casePrimitiveToStringReferencesInSequences() {
+    println(listOf(true, false).asSequence().map(Boolean::toString).toList())
+    println(listOf('A', 'B').asSequence().map(Char::toString).toList())
+}
+
+fun sum(vararg values: Long): Long = values.sum()
+fun collect(vararg values: String): Int = values.size
+
+private fun caseVarargKParameterTypesUseCorrespondingArrayTypes() {
+    val primitive = ::sum.parameters.single()
+    val reference = ::collect.parameters.single()
+    println("${primitive.name}:${primitive.type}:${primitive.isVararg}")
+    println("${reference.name}:${reference.type}:${reference.isVararg}")
+}
+
 fun main() {
+    println("[boolean_to_string_sam_reference_uses_boolean_receiver]")
+    caseBooleanToStringSamReferenceUsesBooleanReceiver()
+    println("[bound_member_function_reference_with_temporary_receiver_links]")
+    caseBoundMemberFunctionReferenceWithTemporaryReceiverLinks()
+    println("[captured_extension_function_reference_materializes_with_its_target_name]")
+    caseCapturedExtensionFunctionReferenceMaterializesWithItsTargetName()
+    println("[constructor_parameters_and_call_by_defaults]")
+    caseConstructorParametersAndCallByDefaults()
+    println("[data_class_copy_appears_in_class_members]")
+    caseDataClassCopyAppearsInClassMembers()
+    println("[function_reference_callable_members]")
+    caseFunctionReferenceCallableMembers()
+    println("[generic_callable_reference_conformed_to_k_function_n_exposes_k_callable_members]")
+    caseGenericCallableReferenceConformedToKFunctionNExposesKCallableMembers()
+    println("[identical_fun_interface_constructor_references_compare_equal]")
+    caseIdenticalFunInterfaceConstructorReferencesCompareEqual()
+    println("[inherited_generic_property_reference_reads_stored_value]")
+    caseInheritedGenericPropertyReferenceReadsStoredValue()
+    println("[primitive_to_string_references_in_sequences]")
+    casePrimitiveToStringReferencesInSequences()
+    println("[vararg_k_parameter_types_use_corresponding_array_types]")
+    caseVarargKParameterTypesUseCorrespondingArrayTypes()
     println("[local_function_vararg_arrays]")
     caseLocalFunctionVarargArrays()
     println("[generic_null_comparisons_respect_nullable_type_arguments]")

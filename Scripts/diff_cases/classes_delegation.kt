@@ -471,7 +471,76 @@ private fun caseObjectLiteralCapturesPrimaryConstructorProperty() {
     println(iterator.hasNext())
 }
 
+class C { fun f(): Int = 1 }
+
+fun viaCollection(xs: Collection<Any?>): List<String> = xs.filterIsInstance<String>()
+fun viaSet(xs: Set<Any?>): List<Int> = xs.filterIsInstance<Int>()
+fun viaIterable(xs: Iterable<Any?>): List<String> = xs.filterIsInstance<String>()
+
+private fun caseFilterIsInstanceOnCollectionAndSetReceiversLinks() {
+    println(viaCollection(setOf("a", 1, null, "b")))
+    println(viaSet(setOf("a", 1, 2)))
+    println(viaIterable(listOf("x", 3)))
+    println(C::class.members.filterIsInstance<kotlin.reflect.KFunction<*>>().any { it.name == "f" })
+}
+
+open class ParityHashMapSubclassObjectLiteralIndexedAssignmentA : HashMap<String, String>()
+fun box(): String {
+    (object : ParityHashMapSubclassObjectLiteralIndexedAssignmentA() {})["OK"] = "OK"
+    val a = object : ParityHashMapSubclassObjectLiteralIndexedAssignmentA() {}
+    a["OK"] = "OK"
+    return a["OK"]!!
+}
+private fun caseHashMapSubclassObjectLiteralIndexedAssignment() { println(box()) }
+
+private fun caseLinkedHashMapPropertiesPreserveInsertionOrder() {
+    val map: LinkedHashMap<Int, String> = linkedMapOf(3 to "c", 1 to "a", 2 to "b")
+    println(map.size)
+    println(map.keys.joinToString(","))
+    println(map.values.joinToString(","))
+    println(map.entries.size)
+}
+
+private fun caseMapDestructuringUnboxesPrimitiveValues() {
+    val edgeWeights = mapOf("B" to 7.0)
+    for ((vertex, edgeWeight) in edgeWeights) {
+        println("$vertex: ${5.0 + edgeWeight}")
+    }
+}
+
+object Foo {
+    var log = ""
+    var x: Int
+        get() = 0
+        set(value) { log += "s" }
+    fun writeImplicitly(): Int {
+        x = 5
+        return x
+    }
+}
+
+object Delegated {
+    val z: Int by lazy { 7 }
+}
+
+private fun caseNamedObjectImplicitSetterAndLazyDelegateAccess() {
+    println(Foo.writeImplicitly())
+    println(Foo.log)
+    println(Delegated.z)
+    println(Delegated.z)
+}
+
 fun main() {
+    println("[filter_is_instance_on_collection_and_set_receivers_links]")
+    caseFilterIsInstanceOnCollectionAndSetReceiversLinks()
+    println("[hash_map_subclass_object_literal_indexed_assignment]")
+    caseHashMapSubclassObjectLiteralIndexedAssignment()
+    println("[linked_hash_map_properties_preserve_insertion_order]")
+    caseLinkedHashMapPropertiesPreserveInsertionOrder()
+    println("[map_destructuring_unboxes_primitive_values]")
+    caseMapDestructuringUnboxesPrimitiveValues()
+    println("[named_object_implicit_setter_and_lazy_delegate_access]")
+    caseNamedObjectImplicitSetterAndLazyDelegateAccess()
     println("[object_literal_captures_primary_constructor_property]")
     caseObjectLiteralCapturesPrimaryConstructorProperty()
     println("[interface_override_inherits_base_default_argument]")
