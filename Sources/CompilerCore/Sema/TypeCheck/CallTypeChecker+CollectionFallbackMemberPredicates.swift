@@ -250,7 +250,7 @@ extension CallTypeChecker {
             knownNames.asReversed, knownNames.sorted,
              knownNames.distinct, knownNames.withIndex,
              knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending,
-             knownNames.firstOrNull, knownNames.lastOrNull, knownNames.singleOrNull, knownNames.sort,
+             knownNames.firstOrNull, knownNames.lastOrNull, knownNames.sort,
              knownNames.toMutableList, knownNames.sum, knownNames.average,
              knownNames.requireNoNulls:
             return argCount == 0
@@ -260,7 +260,7 @@ extension CallTypeChecker {
             return argCount == 0 || argCount == 1
         case knownNames.unzip, knownNames.eachCount:
             return argCount == 0
-        case knownNames.get, knownNames.getOrNull, knownNames.elementAtOrNull,
+        case knownNames.get, knownNames.getOrNull,
              knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast, knownNames.binarySearch,
              knownNames.sortedBy, knownNames.find, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed, knownNames.take, knownNames.drop,
              knownNames.sortedByDescending, knownNames.sortedWith,
@@ -270,7 +270,6 @@ extension CallTypeChecker {
              knownNames.maxOf, knownNames.minOf,
              knownNames.maxWith, knownNames.maxWithOrNull,
              knownNames.minWith, knownNames.minWithOrNull,
-             knownNames.elementAt,
              knownNames.minusElement:
             if memberName == knownNames.binarySearch {
                 return (1...4).contains(argCount)
@@ -324,8 +323,7 @@ extension CallTypeChecker {
             return argCount == 1 || argCount == 2 || argCount == 3 || argCount == 4
         case knownNames.chunked:
             return argCount == 1 || argCount == 2
-        case knownNames.count, knownNames.first, knownNames.last,
-             knownNames.single:
+        case knownNames.count:
             return argCount == 0 || argCount == 1
         default:
             return true

@@ -3,4 +3,4 @@ file fstdlib_kotlin_n_Nothing package=golden.sema
   decl golden.sema.nothingClassSimpleName[kind=fun;params=;ret=String?;origin=fixture] fun nothingClassSimpleName sym=golden.sema.nothingClassSimpleName[kind=fun;params=;ret=String?;origin=fixture]
 expr e@3:41 name(Nothing) type=Any ref=kotlin.Nothing[kind=class]
 expr e@3:41#1 callableRef recv=e@3:41 member=class type=KClass<kotlin.Nothing>
-expr e@3:41#2 memberCall recv=e@3:41#1 callee=simpleName args=[] type=String? call=kotlin.reflect.simpleName.$get[kind=fun;recv=kotlin.reflect.KClass<*>;params=;ret=String?]
+expr e@3:41#2 memberCall recv=e@3:41#1 callee=simpleName args=[] type=String? ref=kotlin.reflect.KClass.simpleName[kind=prop;type=String?]

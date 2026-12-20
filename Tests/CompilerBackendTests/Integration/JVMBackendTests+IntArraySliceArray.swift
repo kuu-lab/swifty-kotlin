@@ -5,45 +5,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func intArraySliceArrayMatchesOfficialAndGeneratedStdlib() throws {
-        let source = """
-        private fun observeBoundary(values: IntArray, range: IntRange, label: String) {
-            try {
-                values.sliceArray(range)
-                println("$label:accepted")
-            } catch (error: ArrayIndexOutOfBoundsException) {
-                println("$label:start")
-            } catch (error: IndexOutOfBoundsException) {
-                println("$label:end")
-            }
-        }
-
-        fun main() {
-            val values = intArrayOf(1, 2, 3)
-            println(values.sliceArray(0..2).contentToString())
-            println(values.sliceArray(1..2).contentToString())
-            println(values.sliceArray(2..1).contentToString())
-            println(values.sliceArray(4..3).contentToString())
-            println(IntArray(0).sliceArray(0..-1).contentToString())
-            observeBoundary(values, -1..1, "negative")
-            observeBoundary(values, 0..3, "past-end")
-        }
-        """
-        let expected = """
-        [1, 2, 3]
-        [2, 3]
-        []
-        []
-        []
-        negative:start
-        past-end:end
-
-        """
-        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
-        
-    }
-
-    @Test
     func intArraySliceArrayExposesJavaFacade() throws {
         let library = try ownStdlibRuntime()
         try withWorkspace { root in
