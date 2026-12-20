@@ -766,6 +766,23 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner
         )
+        let localeFQName = ["java", "util", "Locale"].map(interner.intern)
+        guard let localeSymbol = symbols.lookupAll(fqName: localeFQName).first(where: { symbols.symbol($0)?.kind == .class }) else { return }
+        let localeType = types.make(.classType(ClassType(
+            classSymbol: localeSymbol,
+            args: [],
+            nullability: .nullable
+        )))
+        registerStringCompanionFormatMember(
+            companionSymbol: companionSymbol,
+            companionFQName: companionInfo.fqName,
+            parameterTypes: [localeType, types.stringType, types.nullableAnyType],
+            valueParameterIsVararg: [false, false, true],
+            companionType: companionType,
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
     }
 
     private func registerStringCompanionFormatMember(

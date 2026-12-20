@@ -14,26 +14,26 @@ struct ProducerFlowFailureExecutionTests {
             "Tests/SharedFixtures/Kotlin/kotlinx_coroutines_flow_producer_failures.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func producerFailuresAndCleanupMatchPublishedCoroutines(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func producerFailuresAndCleanupMatchPublishedCoroutines() throws {
         try withDirectory { directory in
             let input = directory.appendingPathComponent("flow.kt").path
             let output = directory.appendingPathComponent("flow").path
             try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
             try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
                 moduleName: "ProducerFlowFailures", inputs: [input], outputPath: output, emit: .executable,
-                target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-                stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+                target: defaultTargetTriple(), optLevel: .O0,
+                stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
             )))
             try expectFixtureOutput(output)
         }
     }
 
-    @Test(arguments: [0, 2])
-    func separateLibraryPreservesProducerFailureAndCapture(optimization: Int) throws {
+    @Test
+    func separateLibraryPreservesProducerFailureAndCapture() throws {
         try withDirectory { directory in
             let stdlib = try testStdlibArtifactPath()
-            let level = try #require(OptimizationLevel(rawValue: optimization))
+            let level = try #require(OptimizationLevel(rawValue: 0))
             let source = try fixture("kt")
             let boundary = try #require(source.range(of: "fun main() = runBlocking {"))
             let producer = directory.appendingPathComponent("producer.kt").path

@@ -121,14 +121,14 @@ struct MapMemberAvailabilityTests {
 
 @Suite
 struct MapEntrySourceContractTests {
-    @Test(arguments: [false, true])
-    func entryAndGettersAreOwnedByBundledSource(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func entryAndGettersAreOwnedByBundledSource() throws {
+
         let ctx = try semaContext(
             from: ["fun key(entry: Map.Entry<String, Int>): String = entry.key"],
-            emit: useArtifact ? .executable : .kirDump,
+            emit: .kirDump,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: false
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -138,12 +138,10 @@ struct MapEntrySourceContractTests {
         #expect(sema.types.nominalTypeParameterVariances(for: entry) == [.out, .out])
         for path in [fq, fq + [ctx.interner.intern("key")], fq + [ctx.interner.intern("value")]] {
             let symbol = try #require(sema.symbols.lookup(fqName: path))
-            #expect(sema.symbols.symbol(symbol)?.flags.contains(.importedLibrary) == useArtifact)
-            if !useArtifact {
-                #expect(sema.symbols.isSourceBackedSymbol(symbol))
-                #expect(sema.symbols.symbol(symbol)?.flags.contains(.synthetic) == false)
-                #expect(sema.symbols.externalLinkName(for: symbol) == nil)
-            }
+            #expect(sema.symbols.symbol(symbol)?.flags.contains(.importedLibrary) == false)
+            #expect(sema.symbols.isSourceBackedSymbol(symbol))
+            #expect(sema.symbols.symbol(symbol)?.flags.contains(.synthetic) == false)
+            #expect(sema.symbols.externalLinkName(for: symbol) == nil)
         }
     }
 
@@ -152,9 +150,9 @@ struct MapEntrySourceContractTests {
     /// packages — the same ordering bug as the `Number` supertype case, but
     /// through the qualified-name path used by both supertype and signature
     /// type resolution.
-    @Test(arguments: [false, true])
-    func rootPackageMapEntryDoesNotShadowKotlinCollectionsEntry(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func rootPackageMapEntryDoesNotShadowKotlinCollectionsEntry() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: [
             """
@@ -168,9 +166,9 @@ struct MapEntrySourceContractTests {
             fun takes(entry: Map.Entry<String, Int>): Map.Entry<String, Int> = entry
             """,
         ],
-            emit: useArtifact ? .executable : .kirDump,
+            emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)

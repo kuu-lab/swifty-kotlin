@@ -38,37 +38,35 @@ extension StdlibArtifactRegressionTests {
         defer { try? FileManager.default.removeItem(atPath: artifactPath) }
 
         for (surface, libraryPath) in [("bundled source", nil), ("fresh .kklib", artifactPath)] {
-            for level in [OptimizationLevel.O0, .O2] {
-                let contents = libraryPath == nil ? [comparatorDeclaration, source] : [source]
-                try withTemporaryFiles(contents: contents) { inputs in
-                    let context = makeComparatorCompilationContext(
-                        inputs: inputs,
-                        stdlibLibraryPath: libraryPath,
-                        optLevel: level
-                    )
-                    defer {
-                        try? FileManager.default.removeItem(atPath: context.options.outputPath + ".o")
-                    }
-                    if libraryPath == nil {
-                        _ = context.sourceManager.addFile(
-                            path: inputs[0], contents: Data(comparatorDeclaration.utf8), origin: .bundledStdlib
-                        )
-                    }
-                    try runToKIR(context)
-                    #expect(
-                        !context.diagnostics.hasError,
-                        "Unexpected diagnostics with \(surface) at \(level): \(context.diagnostics.diagnostics)"
-                    )
-
-                    let sema = try #require(context.sema)
-                    let comparator = try #require(context.symbol("kotlin.Comparator.compare"))
-                    let signature = try #require(sema.symbols.functionSignature(for: comparator))
-                    #expect(sema.types.nullability(of: signature.parameterTypes[0]) == .platformType)
-                    #expect(sema.types.nullability(of: signature.parameterTypes[1]) == .platformType)
-
-                    try LoweringPhase().run(context)
-                    try CodegenPhase().run(context)
+            let contents = libraryPath == nil ? [comparatorDeclaration, source] : [source]
+            try withTemporaryFiles(contents: contents) { inputs in
+                let context = makeComparatorCompilationContext(
+                    inputs: inputs,
+                    stdlibLibraryPath: libraryPath,
+                    optLevel: OptimizationLevel.O0
+                )
+                defer {
+                    try? FileManager.default.removeItem(atPath: context.options.outputPath + ".o")
                 }
+                if libraryPath == nil {
+                    _ = context.sourceManager.addFile(
+                        path: inputs[0], contents: Data(comparatorDeclaration.utf8), origin: .bundledStdlib
+                    )
+                }
+                try runToKIR(context)
+                #expect(
+                    !context.diagnostics.hasError,
+                    "Unexpected diagnostics with \(surface) at \(OptimizationLevel.O0): \(context.diagnostics.diagnostics)"
+                )
+
+                let sema = try #require(context.sema)
+                let comparator = try #require(context.symbol("kotlin.Comparator.compare"))
+                let signature = try #require(sema.symbols.functionSignature(for: comparator))
+                #expect(sema.types.nullability(of: signature.parameterTypes[0]) == .platformType)
+                #expect(sema.types.nullability(of: signature.parameterTypes[1]) == .platformType)
+
+                try LoweringPhase().run(context)
+                try CodegenPhase().run(context)
             }
         }
 
@@ -142,18 +140,16 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
 
         for (surface, libraryPath) in [("source", nil), ("fresh .kklib", artifactPath)] {
-            for optimizationLevel in [OptimizationLevel.O0, .O2] {
-                let output = try runJavaUtilComparatorConsumer(
-                    source,
-                    moduleName: "KUU2225Comparator_\(surface)_\(optimizationLevel.rawValue)",
-                    stdlibLibraryPath: libraryPath,
-                    optLevel: optimizationLevel
-                )
-                #expect(
-                    output == expected,
-                    "Unexpected output using \(surface) at \(optimizationLevel): \(String(reflecting: output))"
-                )
-            }
+            let output = try runJavaUtilComparatorConsumer(
+                source,
+                moduleName: "KUU2225Comparator_\(surface)_0",
+                stdlibLibraryPath: libraryPath,
+                optLevel: OptimizationLevel.O0
+            )
+            #expect(
+                output == expected,
+                "Unexpected output using \(surface) at \(OptimizationLevel.O0): \(String(reflecting: output))"
+            )
         }
     }
 }

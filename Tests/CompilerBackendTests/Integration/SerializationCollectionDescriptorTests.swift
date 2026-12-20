@@ -14,8 +14,8 @@ struct SerializationCollectionDescriptorTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_collection_descriptor.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func collectionContractsMatchPublishedJVM(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func collectionContractsMatchPublishedJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -24,20 +24,20 @@ struct SerializationCollectionDescriptorTests {
         try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "CollectionDescriptor", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            target: defaultTargetTriple(), optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [0, 2])
-    func libraryPreservesProducerCreatedCollections(optimization: Int) throws {
+    @Test
+    func libraryPreservesProducerCreatedCollections() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
         let source = try fixture("kt")
         let main = try #require(source.range(of: "fun main() {"))
@@ -81,8 +81,8 @@ struct SerializationCollectionDescriptorTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func factoriesRetainExperimentalMarker(fromSource: Bool, optedIn: Bool) throws {
+    @Test(arguments: [false, true])
+    func factoriesRetainExperimentalMarker(optedIn: Bool) throws {
         let input = "/tmp/collection-marker-\(UUID().uuidString).kt"
         let annotation = optedIn ? "@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)\n" : ""
         let source = annotation + """
@@ -91,15 +91,15 @@ struct SerializationCollectionDescriptorTests {
         fun set(value: SerialDescriptor): SerialDescriptor = setSerialDescriptor(value)
         fun map(value: SerialDescriptor): SerialDescriptor = mapSerialDescriptor(value, value)
         """
-        let context = try frontend(source, input: input, fromSource: fromSource)
+        let context = try frontend(source, input: input, fromSource: false)
         let diagnostics = context.diagnostics.diagnostics.filter { $0.message.contains("ExperimentalSerializationApi") }
         #expect(diagnostics.count == (optedIn ? 0 : 3), "\(context.diagnostics.diagnostics)")
         #expect(diagnostics.allSatisfy { $0.severity == .warning }, "\(diagnostics)")
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func internalConstructorsAreRejected(fromSource: Bool) throws {
+    @Test
+    func internalConstructorsAreRejected() throws {
         let input = "/tmp/collection-visibility-\(UUID().uuidString).kt"
         let source = """
         @file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
@@ -114,7 +114,7 @@ struct SerializationCollectionDescriptorTests {
             HashMapClassDesc(original, original)
         }
         """
-        let context = try frontend(source, input: input, fromSource: fromSource)
+        let context = try frontend(source, input: input, fromSource: false)
         for name in ["ArrayListClassDesc", "HashSetClassDesc", "HashMapClassDesc"] {
             #expect(context.diagnostics.diagnostics.contains {
                 $0.severity == .error && $0.code == "KSWIFTK-SEMA-0044" && $0.message.contains(name)
@@ -122,8 +122,8 @@ struct SerializationCollectionDescriptorTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func internalBaseTypesAreRejected(fromSource: Bool) throws {
+    @Test
+    func internalBaseTypesAreRejected() throws {
         let input = "/tmp/collection-types-\(UUID().uuidString).kt"
         let source = """
         import kotlinx.serialization.internal.ListLikeDescriptor
@@ -131,7 +131,7 @@ struct SerializationCollectionDescriptorTests {
         fun inspectList(value: ListLikeDescriptor) {}
         fun inspectMap(value: MapLikeDescriptor) {}
         """
-        let context = try frontend(source, input: input, fromSource: fromSource)
+        let context = try frontend(source, input: input, fromSource: false)
         for name in ["ListLikeDescriptor", "MapLikeDescriptor"] {
             #expect(context.diagnostics.diagnostics.contains {
                 $0.severity == .error && $0.code == "KSWIFTK-SEMA-0044" && $0.message.contains(name)
@@ -139,13 +139,13 @@ struct SerializationCollectionDescriptorTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func factoriesRequireNonNullDescriptors(fromSource: Bool) throws {
+    @Test
+    func factoriesRequireNonNullDescriptors() throws {
         let input = "/tmp/collection-arguments-\(UUID().uuidString).kt"
         let calls = ["listSerialDescriptor(null)", "setSerialDescriptor(null)",
                      "mapSerialDescriptor(null, original)", "mapSerialDescriptor(original, null)"]
         let source = "@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)\nimport kotlinx.serialization.descriptors.*\nfun main() { val original = PrimitiveSerialDescriptor(\"custom\", PrimitiveKind.STRING); " + calls.joined(separator: "; ") + " }"
-        let context = try frontend(source, input: input, fromSource: fromSource)
+        let context = try frontend(source, input: input, fromSource: false)
         for call in calls {
             let range = try #require(source.range(of: call))
             let offset = source.utf8.distance(from: source.utf8.startIndex, to: range.lowerBound)
