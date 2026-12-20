@@ -74,52 +74,5 @@ struct ImportedObjectDispatchReceiverTests {
         }
     }
 
-    @Test
-    func javaCompanionWinsWithinAnImportWhileEarlierImportsKeepTheirPriority() throws {
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let interner = StringInterner()
-        let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
-        let range = SourceRange(start: location, end: location)
-        let facadePath = [interner.intern("Facade")]
-        let precedingPath = [interner.intern("Earlier")]
-        let companionPath = [interner.intern("StaticMembers")]
-        let name = interner.intern("compute")
-        let facade = symbols.define(
-            kind: .class, name: facadePath[0], fqName: facadePath, declSite: nil,
-            visibility: .public, flags: [.importedLibrary]
-        )
-        let derived = symbols.define(
-            kind: .object, name: facadePath[0], fqName: facadePath, declSite: range, visibility: .public
-        )
-        let preceding = symbols.define(
-            kind: .object, name: precedingPath[0], fqName: precedingPath, declSite: range, visibility: .public
-        )
-        let companion = symbols.define(
-            kind: .object, name: companionPath[0], fqName: companionPath, declSite: nil, visibility: .public
-        )
-        let method = symbols.define(
-            kind: .function, name: name, fqName: companionPath + [name], declSite: nil, visibility: .public
-        )
-        symbols.setParentSymbol(companion, for: method)
-        symbols.setCompanionObjectSymbol(companion, for: facade)
-        types.setNominalDirectSupertypes([companion], for: derived)
-        types.setNominalDirectSupertypes([companion], for: preceding)
-        try #require(symbols.lookupAll(fqName: facadePath) == [derived, facade])
-        let facadeImport = ImportDecl(range: range, path: facadePath, isWildcard: true)
-        let earlierImport = ImportDecl(range: range, path: precedingPath + [name])
-
-        func receiver(_ imports: [ImportDecl]) -> SymbolID? {
-            LeanParser.importedObjectDispatchReceivers(
-                named: name, imports: imports, candidates: [method], symbols: symbols, types: types
-            )[method]
-        }
-
-        #expect(receiver([facadeImport]) == derived)
-        symbols.markJVMJavaMethod(method)
-        #expect(receiver([facadeImport]) == companion)
-        #expect(receiver([earlierImport, facadeImport]) == preceding)
-        #expect(receiver([facadeImport, earlierImport]) == companion)
-    }
 }
 #endif

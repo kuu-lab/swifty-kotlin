@@ -26,6 +26,44 @@ struct SafeCallLambdaSmartCastTests {
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
+    @Test(arguments: [
+        ("box?.transform { it.value }", false),
+        ("box?.transform { it.value } ?: -1", false),
+        ("box?.transform { if (it.value > 0) it.value else null }", true),
+        ("box?.transform { if (it.value > 0) it.value else null } ?: -1", true),
+    ])
+    func safeCallDoesNotWidenTheGenericLambdaResult(expression: String, nullableBody: Bool) throws {
+        let resultType = expression.contains("?:") ? "Int" : "Int?"
+        let ctx = try semaContext(from: """
+        class Box(val value: Int)
+        fun <R> Box.transform(block: (Box) -> R): R = block(this)
+        fun probe(box: Box?): \(resultType) = \(expression)
+        """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calleeName = ctx.interner.intern("transform")
+        let callID = try #require(firstExprID(in: ast) { _, expr in
+            if case let .safeMemberCall(_, name, _, _, _) = expr { return name == calleeName }
+            return false
+        })
+        guard case let .safeMemberCall(_, _, _, arguments, _) = ast.arena.expr(callID) else {
+            Issue.record("Expected a safe extension call")
+            return
+        }
+        let binding = try #require(sema.bindings.callBinding(for: callID))
+        let lambda = try #require(arguments.first?.expr)
+        let lambdaType = try #require(sema.bindings.exprType(for: lambda))
+        let nullableInt = sema.types.makeNullable(sema.types.intType)
+        let inferredR = nullableBody ? nullableInt : sema.types.intType
+        guard case let .functionType(function) = sema.types.kind(of: lambdaType) else {
+            Issue.record("Expected a typed lambda argument")
+            return
+        }
+        #expect(function.returnType == inferredR)
+        #expect(binding.substitutedTypeArguments == [inferredR])
+        #expect(sema.bindings.exprType(for: callID) == nullableInt)
+    }
+
     @Test func narrowsNullableLocalValInsideArguments() throws {
         let ctx = try semaContext(from: """
         fun test(flag: Boolean) {
