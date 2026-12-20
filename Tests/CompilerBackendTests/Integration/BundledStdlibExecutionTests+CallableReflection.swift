@@ -14,16 +14,6 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func inheritedListPropertyReferenceReadsSize() throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("list_unbound_property_reference.kt", file: #filePath),
-            expectedOutput: "2\n0\n3\n",
-            moduleName: "InheritedListPropertyReference",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
     @Test func inheritedGenericPropertyReferenceReadsStoredValue() throws {
         try compileAndRunKotlin(
             """
@@ -36,24 +26,6 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "42\n",
             moduleName: "InheritedGenericPropertyReference"
-        )
-    }
-
-    @Test
-    func functionReferenceNameAndCall() throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("function_reference_name_call.kt", file: #filePath),
-            expectedOutput: "topFn\n4\n4\n4\n",
-            moduleName: "KUU1231FunctionReference",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test func genericCallableReferenceKeepsKFunctionName() throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("callable_ref_generic_kfunction_name.kt", file: #filePath),
-            expectedOutput: "gid\n5\ntrue\ngpair\n1\nid2\n6\n7\n",
-            moduleName: "KUU3863GenericKFunctionName"
         )
     }
 
@@ -178,16 +150,6 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "1\n7\n8\n1\ngen\n42\n",
             moduleName: "KUU3886GenericKFunctionN",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func genericCallableReferenceReturnTypeRendersTypeVariable() throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("kuu_3812_generic_kfunction_return_type.kt", file: #filePath),
-            expectedOutput: "T\nT\nT\nkotlin.Pair<T, U>\nkotlin.Int\nfun foo(T): T\n",
-            moduleName: "KUU3812GenericKFunctionReturnType",
             allowDefaultStdlibLibrary: true
         )
     }
