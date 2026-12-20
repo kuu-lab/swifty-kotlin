@@ -575,7 +575,135 @@ private fun caseGenericExtensionLambdaBridgeCast() {
     }
 }
 
+class FunctionProperty1Holder(val f: (Int) -> Int)
+private fun caseFunctionTypedPropertyInvocation() {
+    val h = FunctionProperty1Holder({ x -> if (x > 0) x else -x })
+    println(h.f(3))
+    println(h.f(-5))
+}
+
+class FunctionProperty2Box(val value: (String) -> Unit)
+private fun caseFunctionTypedPropertyUnitReturn() {
+    val box = FunctionProperty2Box({ s -> println(s) })
+    box.value("x")
+}
+
+class FunctionProperty3Holder(val f: (Int, Int) -> Int)
+private fun caseFunctionTypedPropertyTwoParams() {
+    val h = FunctionProperty3Holder({ a, b -> a * 10 + b })
+    println(h.f(3, 4))
+}
+
+class FunctionProperty4Holder(val f: (Int) -> Int)
+private fun caseFunctionTypedPropertyReadThenInvoke() {
+    val h = FunctionProperty4Holder({ x -> if (x > 0) x else -x })
+    val g = h.f
+    println(g(3))
+}
+
+class FunctionProperty5Holder {
+    private val impl: (Int) -> Int = { x -> x + 1 }
+    val f: (Int) -> Int
+        get() = impl
+}
+private fun caseFunctionTypedPropertyGetter() {
+    println(FunctionProperty5Holder().f(3))
+}
+
+interface FunctionProperty6HasF { val f: (Int) -> Int }
+class FunctionProperty6Impl : FunctionProperty6HasF {
+    override val f: (Int) -> Int = { x -> x * 2 }
+}
+private fun caseFunctionTypedInterfaceProperty() {
+    val h: FunctionProperty6HasF = FunctionProperty6Impl()
+    println(h.f(3))
+}
+
+class FunctionProperty8Holder(val f: (Int) -> Int)
+private fun caseFunctionTypedPropertySafeCall() {
+    val h: FunctionProperty8Holder? = FunctionProperty8Holder({ x -> x + 1 })
+    val n: FunctionProperty8Holder? = null
+    println(h?.f(3))
+    println(n?.f(3))
+}
+
+object FunctionProperty9Holder {
+    val f: (Int) -> Int = { x -> x + 1 }
+}
+private fun caseFunctionTypedObjectMember() {
+    println(FunctionProperty9Holder.f(3))
+    println(FunctionProperty9Holder.f.invoke(3))
+}
+
+private fun caseFunctionTypedObjectLiteralProperty() {
+    val o = object {
+        val f: (Int) -> Int = { x -> x + 1 }
+        val g: () -> Int = { 7 }
+    }
+    println(o.f(3))
+    println(o.g())
+}
+
+class FunctionProperty11Holder(val f: () -> Int)
+private fun caseFunctionTypedPropertyZeroParams() {
+    val h = FunctionProperty11Holder({ 42 })
+    val n: FunctionProperty11Holder? = FunctionProperty11Holder({ 7 })
+    println(h.f())
+    println(n?.f())
+}
+
+class FunctionProperty12Holder(val f: (Int) -> Int)
+private fun caseFunctionTypedPropertyExplicitInvoke() {
+    val h = FunctionProperty12Holder({ x -> x + 1 })
+    println(h.f.invoke(3))
+    val g: (Int) -> Int = { x -> x + 1 }
+    println(g.invoke(3))
+}
+
+class FunctionProperty13Holder(val f: ((Int) -> Int)?)
+private fun caseNullableFunctionTypedPropertyInvoke() {
+    val h = FunctionProperty13Holder({ x -> x + 1 })
+    println(h.f?.invoke(3))
+    val n: FunctionProperty13Holder? = FunctionProperty13Holder({ x -> x + 1 })
+    println(n?.f?.invoke(3))
+    val e = FunctionProperty13Holder(null)
+    println(e.f?.invoke(3))
+}
+
+private fun caseNullableFunctionTypedLocalInvoke() {
+    val g: ((Int) -> Int)? = { x -> x + 1 }
+    println(g?.invoke(3))
+    val z: ((Int) -> Int)? = null
+    println(z?.invoke(3))
+}
+
 fun main() {
+    println("[function_typed_property_invocation]")
+    caseFunctionTypedPropertyInvocation()
+    println("[function_typed_property_unit_return]")
+    caseFunctionTypedPropertyUnitReturn()
+    println("[function_typed_property_two_params]")
+    caseFunctionTypedPropertyTwoParams()
+    println("[function_typed_property_read_then_invoke]")
+    caseFunctionTypedPropertyReadThenInvoke()
+    println("[function_typed_property_getter]")
+    caseFunctionTypedPropertyGetter()
+    println("[function_typed_interface_property]")
+    caseFunctionTypedInterfaceProperty()
+    println("[function_typed_property_safe_call]")
+    caseFunctionTypedPropertySafeCall()
+    println("[function_typed_object_member]")
+    caseFunctionTypedObjectMember()
+    println("[function_typed_object_literal_property]")
+    caseFunctionTypedObjectLiteralProperty()
+    println("[function_typed_property_zero_params]")
+    caseFunctionTypedPropertyZeroParams()
+    println("[function_typed_property_explicit_invoke]")
+    caseFunctionTypedPropertyExplicitInvoke()
+    println("[nullable_function_typed_property_invoke]")
+    caseNullableFunctionTypedPropertyInvoke()
+    println("[nullable_function_typed_local_invoke]")
+    caseNullableFunctionTypedLocalInvoke()
     println("[value_class_double_survives_erased_map_and_any_to_string]")
     caseValueClassDoubleSurvivesErasedMapAndAnyToString()
     println("[user_callable_implementations_keep_source_dispatch]")
