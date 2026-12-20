@@ -1189,6 +1189,96 @@ private fun case_string_decimal_parsing_short() {
     try { " 1000 ".toShort() } catch (e: Throwable) { println("whitespace") }
 }
 
+private fun case_numeric_boundary_conversion_truncation() {
+    println(200.toByte())
+    println(255.toByte())
+    println(256.toByte())
+    println(1000.toByte())
+    println(40000.toShort())
+    println(70000.toShort())
+    println(65536.toShort())
+    println(4294967296L.toInt())
+    println(4294967297L.toInt())
+    println(Long.MAX_VALUE.toInt())
+    println(Long.MIN_VALUE.toInt())
+    println((-1).toLong())
+    println(Int.MIN_VALUE.toLong())
+    val b: Byte = -1
+    println(b.toInt())
+    val s: Short = -1
+    println(s.toInt())
+}
+
+private fun case_numeric_boundary_char_numeric_conversions_preserve_code_unit_semantics() {
+    val high = '\uD800'
+    val max = '\uFFFF'
+    println(high.toByte())
+    println(high.toShort())
+    println(high.toInt())
+    println(high.toLong())
+    println(max.code)
+    println(max.code.toUInt())
+    println(max.code.toULong())
+}
+
+private fun case_numeric_boundary_float_to_int() {
+    println(Double.NaN.toInt())
+    println(Double.POSITIVE_INFINITY.toInt())
+    println(Double.NEGATIVE_INFINITY.toInt())
+    println(1e20.toInt())
+    println((-1e20).toInt())
+    println(3.99.toInt())
+    println((-3.99).toInt())
+    println(Double.NaN.toLong())
+    println(Double.POSITIVE_INFINITY.toLong())
+    println(Double.NEGATIVE_INFINITY.toLong())
+    println(1e30.toLong())
+    println((-1e30).toLong())
+    println(Float.NaN.toInt())
+    println(Float.POSITIVE_INFINITY.toInt())
+    println(1e20f.toInt())
+}
+
+@Suppress("DEPRECATION", "DEPRECATION_ERROR")
+private fun case_numeric_boundary_float_double_bundled_conversions() {
+    println(Double.NaN.toInt())
+    println(Double.POSITIVE_INFINITY.toLong())
+    println((-0.5).toInt())
+    println(Float.NaN.toInt())
+    println(Float.POSITIVE_INFINITY.toLong())
+    println(3.99f.toDouble())
+    println(65536.0.toChar().code)
+    println(65536.0f.toChar().code)
+}
+
+private fun case_numeric_boundary_int_source_backed_conversions() {
+    val value: Int = 16777217
+    println(value.toDouble() == 16777217.0)
+    println(value.toChar().code)
+    println((-1).toUInt())
+    println(Int.MIN_VALUE.toShort())
+    val nullable: Int? = value
+    println(nullable?.toDouble())
+    println(nullable?.toChar()?.code)
+}
+
+@Suppress("DEPRECATION", "DEPRECATION_ERROR")
+private fun case_numeric_boundary_byte_short_suppressed_to_char() {
+    println(65.toByte().toChar())
+    println(66.toShort().toChar())
+}
+
+private fun case_numeric_boundary_char_arithmetic_basics() {
+    println('A'.code)
+    println('0'.code)
+    println('Z' + 1)
+    println('B' - 1)
+    println('Z' - 'A')
+    println('9' - '0')
+    println(65.toChar())
+    println(65.toChar().code)
+}
+
 private fun case_string_decimal_parsing_long() {
     println("9999999999".toLong())
     println("-9999999999".toLong())
@@ -1465,6 +1555,20 @@ fun main() {
     case_string_decimal_parsing_byte()
     println("[string_decimal_parsing_short]")
     case_string_decimal_parsing_short()
+    println("[numeric_boundary_conversion_truncation]")
+    case_numeric_boundary_conversion_truncation()
+    println("[numeric_boundary_char_numeric_conversions_preserve_code_unit_semantics]")
+    case_numeric_boundary_char_numeric_conversions_preserve_code_unit_semantics()
+    println("[numeric_boundary_float_to_int]")
+    case_numeric_boundary_float_to_int()
+    println("[numeric_boundary_float_double_bundled_conversions]")
+    case_numeric_boundary_float_double_bundled_conversions()
+    println("[numeric_boundary_int_source_backed_conversions]")
+    case_numeric_boundary_int_source_backed_conversions()
+    println("[numeric_boundary_byte_short_suppressed_to_char]")
+    case_numeric_boundary_byte_short_suppressed_to_char()
+    println("[numeric_boundary_char_arithmetic_basics]")
+    case_numeric_boundary_char_arithmetic_basics()
     println("[string_decimal_parsing_long]")
     case_string_decimal_parsing_long()
     println("[string_decimal_parsing_unsigned]")
