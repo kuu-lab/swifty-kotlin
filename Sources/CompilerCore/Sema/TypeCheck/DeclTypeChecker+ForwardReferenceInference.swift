@@ -1602,12 +1602,8 @@ extension DeclTypeChecker {
         else {
             return nil
         }
-        switch ctx.interner.resolve(name) {
-        case "size":
-            return sema.types.intType
-        default:
-            return nil
-        }
+        let knownNames = KnownCompilerNames(interner: ctx.interner)
+        return name == knownNames.size ? sema.types.intType : nil
     }
 
     private func safePrecheckQualifiedEnumEntryType(
