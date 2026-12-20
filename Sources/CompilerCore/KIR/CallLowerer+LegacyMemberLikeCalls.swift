@@ -488,21 +488,6 @@ extension CallLowerer {
             return lowered
         }
 
-        if let lowered = lowerLegacyRangeMemberRead(
-            exprID,
-            receiverExpr: receiverExpr,
-            calleeName: calleeName,
-            args: args,
-            ast: ast,
-            sema: sema,
-            interner: interner,
-            loweredReceiverID: loweredReceiverID,
-            result: result,
-            instructions: &instructions
-        ) {
-            return lowered
-        }
-
         if let storedObjectProperty = tryLowerObjectLiteralStoredPropertyRead(
             exprID,
             loweredReceiverID: loweredReceiverID,
@@ -534,7 +519,9 @@ extension CallLowerer {
             exprID,
             loweredReceiverID: loweredReceiverID,
             receiverExpr: receiverExpr,
+            calleeName: calleeName,
             args: args,
+            ast: ast,
             sema: sema,
             arena: arena,
             interner: interner,
@@ -556,19 +543,6 @@ extension CallLowerer {
             instructions: &instructions
         ) {
             return storedMemberProperty
-        }
-
-        if let lowered = lowerLegacyRangeStepMember(
-            receiverExpr: receiverExpr,
-            calleeName: calleeName,
-            args: args,
-            sema: sema,
-            interner: interner,
-            loweredReceiverID: loweredReceiverID,
-            result: result,
-            instructions: &instructions
-        ) {
-            return lowered
         }
 
         if let lowered = lowerLegacyPrimitiveMemberOperatorCall(
@@ -905,7 +879,8 @@ extension CallLowerer {
             sourceArgumentIDs: loweredArgIDs,
             sourceArgExprs: args.map(\.expr),
             sourceArgLabels: args.map(\.label),
-            callExprID: exprID
+            callExprID: exprID,
+            ast: ast
         )
         return result
     }
