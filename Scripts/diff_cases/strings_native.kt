@@ -3,6 +3,46 @@
 // string_indent.kt: affix removal, substringAfter family, blankness checks,
 // first / firstOrNull on strings, equals / equalsIgnoreCase, and the
 // replaceFirst / replaceRange family.
+private fun case_negative_zero_double_member_render() {
+    println((-0.0).toString())
+    val z: Double = -0.0
+    println(z.toString())
+}
+
+private fun case_negative_zero_float_member_render() {
+    println((-0.0f).toString())
+    val z: Float = -0.0f
+    println(z.toString())
+}
+
+private fun case_tagged_any_sentinel_equality() {
+    val minusZero: Double = -0.0
+    val minLong: Long = Long.MIN_VALUE
+    val topBit: ULong = 1UL shl 63
+    val erasedDouble: Any = minusZero
+    val erasedLong: Any = minLong
+    val erasedULong: Any = topBit
+    println(minusZero.equals(minusZero))
+    println(erasedDouble.equals(minusZero))
+    println(erasedDouble.equals(0.0))
+    println(minLong.equals(minLong))
+    println(erasedLong.equals(minLong))
+    println(erasedLong.equals(null))
+    println(topBit.equals(topBit))
+    println(erasedULong.equals(topBit))
+    println(erasedULong.equals(null))
+    println(minusZero.hashCode())
+    println(minLong.hashCode())
+    println(topBit.hashCode())
+}
+
+fun migrationAnyNegZeroDouble(): Double = -0.0
+fun migrationAnyNegZeroFloat(): Float = -0.0f
+private fun case_negative_zero_return_value() {
+    println(migrationAnyNegZeroDouble())
+    println(migrationAnyNegZeroFloat())
+}
+
 private fun case_compiles_char_compare_to() {
     println('Z'.compareTo('A'))
     println('A'.compareTo('Z'))
@@ -1613,4 +1653,12 @@ fun main() {
     case_string_slice_empty_range()
     println("[string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units]")
     case_string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units()
+    println("[negative_zero_double_member_render]")
+    case_negative_zero_double_member_render()
+    println("[negative_zero_float_member_render]")
+    case_negative_zero_float_member_render()
+    println("[tagged_any_sentinel_equality]")
+    case_tagged_any_sentinel_equality()
+    println("[negative_zero_return_value]")
+    case_negative_zero_return_value()
 }
