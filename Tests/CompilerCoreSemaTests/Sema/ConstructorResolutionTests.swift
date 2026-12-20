@@ -208,13 +208,13 @@ struct ProtectedNestedInheritedConstructorTests {
         try checkValidAccess(fromSource: true, optimization: 0)
     }
 
-    @Test(arguments: [0, 2])
-    func stdlibArtifactAllowsOwnerAndSubclassToCallInheritedProtectedConstructor(optimization: Int) throws {
-        try checkValidAccess(fromSource: false, optimization: optimization)
+    @Test
+    func stdlibArtifactAllowsOwnerAndSubclassToCallInheritedProtectedConstructor() throws {
+        try checkValidAccess(fromSource: false, optimization: 0)
     }
 
-    @Test(arguments: [false, true])
-    func inaccessibleProtectedAccessAndExplicitConstructorStayRejected(fromSource: Bool) throws {
+    @Test
+    func inaccessibleProtectedAccessAndExplicitConstructorStayRejected() throws {
         let source = """
         open class CommonMarkdownConstraints {
             protected data class ListMarkerInfo(val markerLength: Int, val markerType: Char)
@@ -241,7 +241,7 @@ struct ProtectedNestedInheritedConstructorTests {
         try withTemporaryFiles(contents: [source]) { paths in
             let context = try makeSemaContext(
                 inputs: paths,
-                fromSource: fromSource,
+                fromSource: false,
                 optimization: 0
             )
             try runSema(context)

@@ -272,13 +272,13 @@ extension DataFlowSemaPhase {
                 hasSetter: property.setter != nil,
                 isExtension: symbols.hasExtensionPropertyReceiver(propertySymbol)
             )
-            if plan.linkBackingField != 0, let fieldSymbol {
+            if plan.linkBackingField, let fieldSymbol {
                 symbols.setBackingFieldSymbol(fieldSymbol, for: propertySymbol)
-                if plan.setBackingFieldOwner != 0, let owner {
+                if plan.setBackingFieldOwner, let owner {
                     symbols.setParentSymbol(owner, for: fieldSymbol)
                 }
             }
-            if plan.registerGetter != 0, let getter = property.getter {
+            if plan.registerGetter, let getter = property.getter {
                 let getterSymbol = SyntheticSymbolScheme.propertyGetterAccessorSymbol(
                     for: propertySymbol
                 )
@@ -287,11 +287,11 @@ extension DataFlowSemaPhase {
                     signatureIndex: getter.base.base.symbol.signatureIndex
                 )] = getterSymbol
                 symbols.setPropertyHasCustomGetter(true, for: propertySymbol)
-                if plan.mapGetter != 0 {
+                if plan.mapGetter {
                     symbols.setExtensionPropertyGetterAccessor(getterSymbol, for: propertySymbol)
                 }
             }
-            if plan.registerSetter != 0, let setter = property.setter {
+            if plan.registerSetter, let setter = property.setter {
                 let setterSymbol = SyntheticSymbolScheme.propertySetterAccessorSymbol(
                     for: propertySymbol
                 )
@@ -302,7 +302,7 @@ extension DataFlowSemaPhase {
                 if setter.base.bodyIndex != nil {
                     symbols.markKlibPropertySetterBody(for: propertySymbol)
                 }
-                if plan.mapSetter != 0 {
+                if plan.mapSetter {
                     symbols.setExtensionPropertySetterAccessor(setterSymbol, for: propertySymbol)
                 }
             }

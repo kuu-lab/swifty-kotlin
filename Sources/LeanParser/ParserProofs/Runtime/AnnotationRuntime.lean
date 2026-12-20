@@ -351,44 +351,14 @@ namespace ParserProofs.Runtime.AnnotationUseSiteTarget
 open ParserProofs.AnnotationUseSiteTarget
 
 structure Input where
-  category : UInt8
-  target : UInt8
+  category : Category
+  target : Target
 
 structure Result where
-  site : UInt8
-
-def decodeCategory : UInt8 → Option Category
-  | code =>
-    if code.toNat == ParserProofs.GeneratedEnumCodes.annotationDeclCategoryClassLike then some .classLike
-    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationDeclCategoryFunction then some .function
-    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationDeclCategoryProperty then some .property
-    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationDeclCategoryTypeAlias then some .typeAlias
-    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationDeclCategoryEnumEntry then some .enumEntry
-    else none
-
-def decodeTarget : UInt8 → Target
-  | code =>
-    if code.toNat == ParserProofs.GeneratedEnumCodes.annotationUseSiteTargetProperty then .property
-    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationUseSiteTargetField then .field
-    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationUseSiteTargetDelegate then .delegate
-    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationUseSiteTargetGetter then .get
-    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationUseSiteTargetSetter then .set
-    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationUseSiteTargetReceiver then .receiver
-    else .unsupported
-
-def encodeSite : Option Site → UInt8
-  | none => 0
-  | some .property => UInt8.ofNat ParserProofs.GeneratedEnumCodes.annotationUseSiteProperty
-  | some .field => UInt8.ofNat ParserProofs.GeneratedEnumCodes.annotationUseSiteField
-  | some .delegate => UInt8.ofNat ParserProofs.GeneratedEnumCodes.annotationUseSiteDelegate
-  | some .getter => UInt8.ofNat ParserProofs.GeneratedEnumCodes.annotationUseSiteGetter
-  | some .setter => UInt8.ofNat ParserProofs.GeneratedEnumCodes.annotationUseSiteSetter
-  | some .extensionReceiver => UInt8.ofNat ParserProofs.GeneratedEnumCodes.annotationUseSiteExtensionReceiver
+  site : Option Site
 
 -- @describe scalar ParserProofs.Runtime.AnnotationUseSiteTarget.run
 def run (input : Input) : Result :=
-  match decodeCategory input.category with
-  | some category => ⟨encodeSite (resolve category (decodeTarget input.target))⟩
-  | none => ⟨255⟩
+  ⟨resolve input.category input.target⟩
 
 end ParserProofs.Runtime.AnnotationUseSiteTarget
