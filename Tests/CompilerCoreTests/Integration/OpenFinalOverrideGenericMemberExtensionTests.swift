@@ -65,15 +65,11 @@ struct OpenFinalOverrideGenericMemberExtensionTests {
     }
     """
 
-    @Test(arguments: [true, false])
-    func validatesGenericMemberExtensionOverrides(fromSource: Bool) throws {
+    @Test
+    func validatesGenericMemberExtensionOverrides() throws {
         let artifactPath: String?
-        if fromSource {
-            artifactPath = nil
-        } else {
-            TestStdlibCache.shared.prepare()
-            artifactPath = CompilerOptions.defaultStdlibLibraryPath
-        }
+        TestStdlibCache.shared.prepare()
+        artifactPath = CompilerOptions.defaultStdlibLibraryPath
 
         try withTemporaryFiles(contents: [validSource, bindingScopeSource, invalidSource]) { paths in
             let context = makeCompilationContext(

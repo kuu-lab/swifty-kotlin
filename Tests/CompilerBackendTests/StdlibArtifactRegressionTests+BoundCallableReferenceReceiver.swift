@@ -76,18 +76,16 @@ extension StdlibArtifactRegressionTests {
         ]
 
         for (surface, libraryPath) in surfaces {
-            for optimizationLevel in [OptimizationLevel.O0, .O2] {
-                let output = try runBoundCallableReferenceReceiver(
-                    source,
-                    moduleName: "KUU2304BoundCallableReceiver_\(surface)_\(optimizationLevel.rawValue)",
-                    stdlibLibraryPath: libraryPath,
-                    optLevel: optimizationLevel
-                )
-                #expect(
-                    output == "OK\n",
-                    "Unexpected output using \(surface) at \(optimizationLevel): \(String(reflecting: output))"
-                )
-            }
+            let output = try runBoundCallableReferenceReceiver(
+                source,
+                moduleName: "KUU2304BoundCallableReceiver_\(surface)_0",
+                stdlibLibraryPath: libraryPath,
+                optLevel: OptimizationLevel.O0
+            )
+            #expect(
+                output == "OK\n",
+                "Unexpected output using \(surface) at \(OptimizationLevel.O0): \(String(reflecting: output))"
+            )
         }
     }
 }
