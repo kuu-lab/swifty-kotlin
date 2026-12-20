@@ -83,7 +83,7 @@ bash Scripts/diff_kotlinc.sh Scripts/diff_cases
 
 このリポジトリのゲートは人間の待ち時間より長いので、完了を待ってブロックしない。
 
-- **長時間ゲートはサブエージェントに出す。** `bash Scripts/swift_test.sh` の全テストは、サブエージェントに渡してその間に別の作業を進める。kotlinc diff corpus は 24 実行スイートと 10 個の compile-reject 入力に整理した。脱線や文脈不足が見えたら介入する。
+- **長時間ゲートはサブエージェントに出す。** `bash Scripts/swift_test.sh` の全テストは、サブエージェントに渡してその間に別の作業を進める。kotlinc diff は対応するドメインスイートだけを指定し、テスト追加や移行では既存の 24 ドメインスイートへの統合を優先する。10 個の compile-reject 入力は単独の拒否ケースとして保つ。実行契約や Swift 側のフィクスチャ参照の都合で分離が必要なケースは、[差分テストの方針](Scripts/diff_cases/README.md#standalone-exceptions)に理由を記録する。脱線や文脈不足が見えたら介入する。
 - **ただし同じ worktree で `swift build` / `swift test` を重ねない。** 同一 worktree での `swift build` と `swift test --skip-build` の同時実行は 0 CPU で停止し、重量 `swift test` を 2 本同時に起動すると `.outputUnavailable` の偽フレークが出る実績がある。並行させるなら別 worktree か、ビルドを伴わない作業にする。
 - **仕様準拠の判定は新しい文脈のサブエージェントに任せる。** RF 系ゲートやゴールデン更新が妥当かは、自己批評よりも、変更の意図を知らないサブエージェントに「[`docs/spec.md`](docs/spec.md) / ゴールデン差分と実装が一致しているか」を検証させた方が精度が高い。差分が大きい更新では、まとめて最後に見るのではなく途中で一度挟む。
 
