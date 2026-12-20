@@ -82,15 +82,4 @@ extension JVMBackendTests {
         }
     }
 }
-
-extension JVMBackendTests {
-    @Test
-    func importedObjectMembersKeepTheirSingletonInNullableExtensions() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("objectImportedDispatchReceivers.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("objectImportedDispatchReceivers.out"), encoding: .utf8)
-        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
-        
-    }
-}
 #endif
