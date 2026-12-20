@@ -17,11 +17,7 @@ enum LeanComposeLoweringPlanner {
         }
     }
 
-    enum ComposerSource: UInt8 {
-        case injected = 1
-        case explicit = 2
-        case null = 3
-    }
+    typealias ComposerSource = LeanBindings.ComposeLoweringPlan.ComposerSource
 
     enum Rewrite: UInt64 {
         case keep = 0
@@ -44,12 +40,11 @@ enum LeanComposeLoweringPlanner {
         )) else {
             preconditionFailure("Lean Compose lowering planner did not return a result")
         }
-        if result.composer == 0 {
+        guard let composer = result.composer else {
             precondition(result.preambleIndex == 0 && result.rewrites.isEmpty)
             return nil
         }
-        guard let composer = ComposerSource(rawValue: result.composer),
-              result.preambleIndex <= UInt64(instructions.count),
+        guard result.preambleIndex <= UInt64(instructions.count),
               result.rewrites.count == instructions.count
         else {
             preconditionFailure("Invalid Lean Compose lowering plan")

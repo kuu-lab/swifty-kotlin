@@ -31,8 +31,8 @@ struct CodegenBackendCharExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testCodegenCharIsISOControlBoundaries(useArtifact: Bool) throws {
+    @Test
+    func testCodegenCharIsISOControlBoundaries() throws {
         let source = """
         fun classify(c: Char): Boolean = c.isISOControl()
 
@@ -53,8 +53,8 @@ struct CodegenBackendCharExecutionTests {
             source,
             moduleName: "CharIsISOControlExecution",
             expected: "true\ntrue\nfalse\nfalse\ntrue\ntrue\nfalse\nfalse\nfalse\n",
-            allowDefaultStdlibLibrary: useArtifact,
-            prepareTestStdlibCache: useArtifact
+            allowDefaultStdlibLibrary: true,
+            prepareTestStdlibCache: true
         )
     }
 

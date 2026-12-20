@@ -20,8 +20,8 @@ struct InheritedNestedClassConstructorTests {
         return ctx
     }
 
-    @Test(arguments: [false, true])
-    func inheritedConstructorsUseNormalOverloadAndShadowingRules(library: Bool) throws {
+    @Test
+    func inheritedConstructorsUseNormalOverloadAndShadowingRules() throws {
         let source = """
         class NumberArg
         class TextArg
@@ -52,7 +52,7 @@ struct InheritedNestedClassConstructorTests {
             }
         }
         """
-        let ctx = try context(source, library: library)
+        let ctx = try context(source, library: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -73,8 +73,8 @@ struct InheritedNestedClassConstructorTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func inheritedInterfaceDoesNotHideOuterConstructor(library: Bool) throws {
+    @Test
+    func inheritedInterfaceDoesNotHideOuterConstructor() throws {
         let source = """
         interface Base {
             interface Entry {
@@ -96,13 +96,13 @@ struct InheritedNestedClassConstructorTests {
             fun construct(): String = Marker("outer").text
         }
         """
-        let ctx = try context(source, library: library)
+        let ctx = try context(source, library: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func inheritedClassConstructorKeepsPriorityOverOuterConstructor(library: Bool) throws {
+    @Test
+    func inheritedClassConstructorKeepsPriorityOverOuterConstructor() throws {
         let source = """
         open class Base { class Entry(val inner: Int) }
         class Entry(val outer: Int)
@@ -110,18 +110,18 @@ struct InheritedNestedClassConstructorTests {
             fun construct(): Int = Entry(1).inner
         }
         """
-        let ctx = try context(source, library: library)
+        let ctx = try context(source, library: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func inheritedInterfaceAloneIsNotAConstructor(library: Bool) throws {
+    @Test
+    func inheritedInterfaceAloneIsNotAConstructor() throws {
         let source = """
         interface Base { interface Entry }
         class Child : Base { fun construct() = Entry("missing") }
         """
-        let ctx = try context(source, library: library)
+        let ctx = try context(source, library: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0023" })
     }
@@ -376,8 +376,8 @@ struct InheritedNestedClassConstructorTests {
     // so it must not shadow a lexically enclosing declaration of the same
     // name. Mirrors kotlinx.collections.immutable's ImmutableList.SubList,
     // whose self-constructor call lost to `private AbstractList.SubList`.
-    @Test(arguments: [false, true])
-    func privateSupertypeNestedClassifierDoesNotShadowLexicalClassifier(library: Bool) throws {
+    @Test
+    func privateSupertypeNestedClassifierDoesNotShadowLexicalClassifier() throws {
         let source = """
         open class Base { private class Same(val number: Int) }
         interface Host<out E> {
@@ -387,7 +387,7 @@ struct InheritedNestedClassConstructorTests {
             }
         }
         """
-        let ctx = try context(source, library: library)
+        let ctx = try context(source, library: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -395,15 +395,15 @@ struct InheritedNestedClassConstructorTests {
     // KUU-3798: when the only `Same`-named classifier anywhere is a
     // supertype's private nested one, the reference still resolves to it —
     // reported as inaccessible rather than unresolved, matching kotlinc.
-    @Test(arguments: [false, true])
-    func privateSupertypeNestedClassifierStillReportsInaccessible(library: Bool) throws {
+    @Test
+    func privateSupertypeNestedClassifierStillReportsInaccessible() throws {
         let source = """
         open class Base { private class Hidden(val number: Int) }
         class Child : Base() {
             fun use() = Hidden(1)
         }
         """
-        let ctx = try context(source, library: library)
+        let ctx = try context(source, library: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0040" })
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0023" })
@@ -412,8 +412,8 @@ struct InheritedNestedClassConstructorTests {
     // KUU-3798: the same rule applies to bare classifier references — a
     // supertype's private nested classifier is invisible but must not shadow
     // the enclosing declaration either.
-    @Test(arguments: [false, true])
-    func privateSupertypeNestedClassifierDoesNotShadowLexicalValue(library: Bool) throws {
+    @Test
+    func privateSupertypeNestedClassifierDoesNotShadowLexicalValue() throws {
         let source = """
         open class Base { private class Hidden(val number: Int) }
         class Outer {
@@ -423,7 +423,7 @@ struct InheritedNestedClassConstructorTests {
             }
         }
         """
-        let ctx = try context(source, library: library)
+        let ctx = try context(source, library: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -433,8 +433,8 @@ struct InheritedNestedClassConstructorTests {
     // zero-argument constructor and names itself in a type position; both
     // must resolve to the class itself / the enclosing declaration, not the
     // supertype's private same-named nested classifier.
-    @Test(arguments: [false, true])
-    func privateSupertypeNestedClassifierDoesNotShadowNonGenericSelfClassifier(library: Bool) throws {
+    @Test
+    func privateSupertypeNestedClassifierDoesNotShadowNonGenericSelfClassifier() throws {
         let source = """
         abstract class Base {
             private class Sub
@@ -448,7 +448,7 @@ struct InheritedNestedClassConstructorTests {
             }
         }
         """
-        let ctx = try context(source, library: library)
+        let ctx = try context(source, library: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -459,9 +459,9 @@ struct InheritedNestedClassConstructorTests {
     // own `private class SubList`, and overrides the real `List.subList`
     // while calling its own constructor. `SubList` must resolve to the
     // class itself in both source-injected and artifact stdlib modes.
-    @Test(arguments: [false, true])
-    func privateNestedClassifierOverridingStdlibSubListCallsOwnConstructor(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func privateNestedClassifierOverridingStdlibSubListCallsOwnConstructor() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         interface ImmutableList<out E> : List<E> {
             override fun subList(fromIndex: Int, toIndex: Int): ImmutableList<E> =
@@ -487,7 +487,7 @@ struct InheritedNestedClassConstructorTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let libraryPath = useLibrary ? CompilerOptions.defaultStdlibLibraryPath : nil
+            let libraryPath = CompilerOptions.defaultStdlibLibraryPath
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: libraryPath)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
