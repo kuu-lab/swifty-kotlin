@@ -168,6 +168,53 @@ extension CallTypeChecker {
         )
     }
 
+    /// A no-argument extrema call on a concrete progression belongs to its
+    /// Kotlin extension, not the earlier collection HOF shortcut. Keep
+    /// property access, inherited concrete ranges and predicate overloads
+    /// on their usual routes.
+    func progressionExtremumSourceLookupType(
+        _ request: MemberCallInferenceRequest,
+        receiverType: TypeID
+    ) -> TypeID? {
+        guard request.args.isEmpty,
+              request.ast.arena.isExplicitCall(request.id),
+              request.knownNames.progressionFirstLastMemberNames.contains(request.calleeName)
+        else { return nil }
+
+        let resolution = leanRangeSourceMemberResolution(
+            receiverExpr: request.receiverID,
+            receiverType: receiverType,
+            sema: request.sema,
+            interner: request.interner,
+            allowSyntacticRangeExpression: false
+        )
+        switch resolution.receiverKind {
+        case .intProgression, .longProgression, .charProgression, .uintProgression, .ulongProgression:
+            break
+        default:
+            return nil
+        }
+        guard let lookupType = sourceLevelRangeMemberLookupType(
+            receiverExpr: request.receiverID,
+            receiverType: receiverType,
+            sema: request.sema,
+            interner: request.interner
+        ) else { return nil }
+
+        let candidates = collectRangeSourceExtensionCandidates(
+            named: request.calleeName,
+            receiverType: lookupType,
+            sema: request.sema,
+            interner: request.interner
+        )
+        return candidates.contains { candidate in
+            guard isBundledRangePackageExtension(candidate, sema: request.sema),
+                  let signature = request.sema.symbols.functionSignature(for: candidate)
+            else { return false }
+            return signature.receiverType == lookupType && signature.parameterTypes.isEmpty
+        } ? lookupType : nil
+    }
+
     func collectRangeSourceExtensionCandidates(
         named calleeName: InternedString,
         receiverType: TypeID,
