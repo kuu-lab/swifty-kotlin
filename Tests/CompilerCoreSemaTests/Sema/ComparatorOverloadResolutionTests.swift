@@ -65,8 +65,9 @@ struct ComparatorOverloadResolutionTests {
         let ast = try #require(ctx.ast)
         let names = KnownCompilerNames(interner: ctx.interner)
         #expect(!ctx.diagnostics.hasError)
-        let callID = try #require(firstExprID(in: ast) { _, expr in
-            guard case let .call(callee, _, _, _) = expr,
+        let callID = try #require(firstExprID(in: ast) { id, expr in
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .call(callee, _, _, _) = expr,
                   case let .nameRef(name, _) = ast.arena.expr(callee)
             else { return false }
             return name == names.compareBy
@@ -741,8 +742,9 @@ struct ComparatorOverloadResolutionTests {
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let names = KnownCompilerNames(interner: ctx.interner)
-        let compareByCall = try #require(firstExprID(in: ast) { _, expr in
-            guard case let .call(callee, _, _, _) = expr,
+        let compareByCall = try #require(firstExprID(in: ast) { id, expr in
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .call(callee, _, _, _) = expr,
                   case let .nameRef(name, _) = ast.arena.expr(callee)
             else { return false }
             return name == names.compareBy
