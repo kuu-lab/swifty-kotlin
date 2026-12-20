@@ -22,7 +22,7 @@ struct CoroutineScopeSourceMigrationTests {
                 }
             }
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(ctx.options.stdlibLibraryPath != nil)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
