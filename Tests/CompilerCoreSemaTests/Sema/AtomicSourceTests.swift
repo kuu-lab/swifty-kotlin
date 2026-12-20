@@ -15,6 +15,8 @@ struct AtomicIntSourceMigrationTests {
         import kotlin.concurrent.atomics.store as legacyStore
         import kotlin.concurrent.atomics.exchange as legacyExchange
         import kotlin.concurrent.atomics.compareAndExchange as legacyCompareAndExchange
+        import kotlin.concurrent.atomics.fetchAndAdd as legacyFetchAndAdd
+        import kotlin.concurrent.atomics.addAndFetch as legacyAddAndFetch
 
         fun useAtomic(value: AtomicInt) {
             val read: Int = value.load()
@@ -22,10 +24,14 @@ struct AtomicIntSourceMigrationTests {
             val previous: Int = value.exchange(newValue = 7)
             val swapped: Boolean = value.compareAndSet(expect = 7, update = 11)
             val observed: Int = value.compareAndExchange(newValue = 99, expectedValue = 11)
+            val fetched: Int = value.fetchAndAdd(delta = 4)
+            val added: Int = value.addAndFetch(delta = -3)
             value.legacyLoad()
             value.legacyStore(value = 1)
             value.legacyExchange(2)
             value.legacyCompareAndExchange(2, 3)
+            value.legacyFetchAndAdd(4)
+            value.legacyAddAndFetch(-3)
         }
         """, includeStdlib: true)
 
@@ -47,7 +53,7 @@ struct AtomicIntSourceMigrationTests {
             return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
         }
 
-        for name in ["load", "exchange", "compareAndExchange"] {
+        for name in ["load", "exchange", "compareAndExchange", "fetchAndAdd", "addAndFetch"] {
             let member = try chosenCallee(name)
             #expect(sema.symbols.parentSymbol(for: member) == atomicInt, "Expected nominal member for \(name)")
             #expect(sema.symbols.isSourceBackedSymbol(member))
@@ -55,6 +61,7 @@ struct AtomicIntSourceMigrationTests {
         for (alias, name) in [
             ("legacyLoad", "load"), ("legacyExchange", "exchange"),
             ("legacyCompareAndExchange", "compareAndExchange"),
+            ("legacyFetchAndAdd", "fetchAndAdd"), ("legacyAddAndFetch", "addAndFetch"),
         ] {
             let extensionSymbol = try chosenCallee(alias)
             let member = try chosenCallee(name)
