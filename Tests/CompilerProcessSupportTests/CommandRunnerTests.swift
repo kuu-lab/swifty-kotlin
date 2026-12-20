@@ -1,5 +1,5 @@
 #if canImport(Testing)
-@testable import CompilerCore
+@testable import CompilerProcessSupport
 import Dispatch
 import Foundation
 import Testing
