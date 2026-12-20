@@ -191,6 +191,149 @@ private fun case_list_binary_search_comparator() {
     println(descending.binarySearch(6, reversed, fromIndex = 1))
 }
 
+private fun caseCompareByStringSelector() {
+    val words = listOf("bb", "ccc", "a")
+    println(words.sortedWith(compareBy { it.length }))
+    println(words.sortedWith(compareBy<String> { it.length }))
+    val cmp = compareBy<String> { it.length }
+    println(cmp.compare("bb", "ccc"))
+    println(cmp.compare("ccc", "a"))
+    println(cmp.compare("bb", "zz"))
+}
+
+private fun caseCompareBySelectorExceptions() {
+    val message = "selector failed"
+    val cmp = compareBy<String> {
+        if (it == "bad") throw IllegalArgumentException(message)
+        it.length
+    }
+    try {
+        println(cmp.compare("bad", "a"))
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    try {
+        println(cmp.compare("a", "bad"))
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    println(cmp.compare("bb", "a"))
+}
+
+private fun caseCompareByVarargSelectors() {
+    val cmp = compareBy<Int>({ it / 100 }, { it % 100 / 10 }, { it % 10 }, { -it })
+    println(listOf(231, 132, 121, 221).sortedWith(cmp))
+}
+
+private fun caseCompareByFixedTwoSelectors() {
+    val cmp = compareBy<Int>({ it / 100 }, { it % 100 / 10 })
+    println(listOf(231, 132, 121, 221).sortedWith(cmp))
+}
+
+private fun caseCompareByFixedThreeSelectors() {
+    val cmp = compareBy<Int>({ it / 100 }, { it % 100 / 10 }, { it % 10 })
+    println(listOf(231, 132, 121, 221).sortedWith(cmp))
+}
+
+private fun caseCompareValuesByVarargSelectors() {
+    println(compareValuesBy(231, 132, { it / 100 }, { it % 100 / 10 }, { it % 10 }, { -it }))
+}
+
+private fun caseCompareValuesByFixedOneSelectorCapturingVariable() {
+    val mul = 10
+    val off = 1
+    val selector: (Int) -> Int = { x -> x % mul + off }
+    println(compareValuesBy(13, 25, selector))
+}
+
+private fun caseComparatorThenByComparatorSelector() {
+    val primary = compareBy<Int> { it % 10 }
+    val secondary = compareBy<Int> { it }
+    val cmp = primary.thenBy(secondary) { it / 10 }
+    println(listOf(23, 15, 13).sortedWith(cmp))
+}
+
+private fun caseCompareValuesByComparatorSelector() {
+    val ascending = compareBy<Int> { it }
+    println(compareValuesBy(13, 25, ascending) { it % 10 })
+}
+
+private fun caseComparatorThenByDescendingComparatorSelector() {
+    val primary = compareBy<Int> { it % 10 }
+    val secondary = compareBy<Int> { it }
+    val cmp = primary.thenByDescending(secondary) { it / 10 }
+    println(listOf(23, 15, 13).sortedWith(cmp))
+}
+
+private fun caseCompareByDescendingComparatorSelector() {
+    val byLength = compareByDescending<String, Int>(compareBy<Int> { it }) { it.length }
+    println(listOf("pear", "fig", "apple").sortedWith(byLength))
+}
+
+private fun caseCompareByComparatorSelector() {
+    val byLength = compareBy<String, Int>(compareBy<Int> { it }) { it.length }
+    println(listOf("pear", "fig", "apple").sortedWith(byLength))
+}
+
+private data class Entry(val group: Int, val score: Int)
+
+private fun caseComparatorThenByDescendingSelector() {
+    val values = listOf(
+        Entry(1, 30),
+        Entry(1, 20),
+        Entry(2, 10),
+        Entry(2, 40),
+    )
+    // thenByDescending { selector }: group ascending, then score descending.
+    val cmp = compareBy<Entry> { it.group }
+        .thenByDescending { it.score }
+    println(values.sortedWith(cmp).map { "${it.group}:${it.score}" })
+}
+
+private fun caseComparatorThenComparator() {
+    val values = listOf(
+        Entry(1, 30),
+        Entry(1, 20),
+        Entry(2, 10),
+        Entry(2, 40),
+    )
+    // thenComparator { a, b -> ... }: the comparison fn is used as-is for the tie-break,
+    // so an ascending score comparison keeps the tie-break ascending.
+    val cmp = compareBy<Entry> { it.group }
+        .thenComparator { a, b -> a.score - b.score }
+    println(values.sortedWith(cmp).map { "${it.group}:${it.score}" })
+}
+
+private fun caseCompareByVarargMultiCaptureSelector() {
+    val hundredsDiv: Int = 100
+    val tensBonus: Int = 3
+    val cmp = compareBy<Int>(
+        { x -> x / hundredsDiv + tensBonus },
+        { x -> x % 100 / 10 },
+        { x -> x % 10 },
+        { x -> -x }
+    )
+    println(listOf(231, 132, 121, 221).sortedWith(cmp))
+}
+
+private fun caseCompareValuesByVarargMultiCaptureSelector() {
+    val hundredsDiv: Int = 100
+    val tensBonus: Int = 3
+    println(compareValuesBy(231, 132,
+        { x -> x / hundredsDiv + tensBonus },
+        { x -> x % 100 / 10 },
+        { x -> x % 10 },
+        { x -> -x }
+    ))
+}
+
+private fun caseCompareValuesByComparatorMultiCaptureSelector() {
+    val mul: Int = 10
+    val off: Int = 1
+    val ascending = compareBy<Int> { it }
+    println(compareValuesBy(13, 25, ascending) { x -> x % mul + off })
+}
+
 private fun case_list_comparator_consumers() {
     val values = listOf("a", "bb", "ccc", "dddd")
     val comparator: Comparator<Any> = Comparator { left, right ->
@@ -2005,6 +2148,40 @@ fun main() {
     case_list_binary_search()
     println("[list_binary_search_comparator]")
     case_list_binary_search_comparator()
+    println("[CompareByStringSelector]")
+    caseCompareByStringSelector()
+    println("[CompareBySelectorExceptions]")
+    caseCompareBySelectorExceptions()
+    println("[CompareByVarargSelectors]")
+    caseCompareByVarargSelectors()
+    println("[CompareByFixedTwoSelectors]")
+    caseCompareByFixedTwoSelectors()
+    println("[CompareByFixedThreeSelectors]")
+    caseCompareByFixedThreeSelectors()
+    println("[CompareValuesByVarargSelectors]")
+    caseCompareValuesByVarargSelectors()
+    println("[CompareValuesByFixedOneSelectorCapturingVariable]")
+    caseCompareValuesByFixedOneSelectorCapturingVariable()
+    println("[ComparatorThenByComparatorSelector]")
+    caseComparatorThenByComparatorSelector()
+    println("[CompareValuesByComparatorSelector]")
+    caseCompareValuesByComparatorSelector()
+    println("[ComparatorThenByDescendingComparatorSelector]")
+    caseComparatorThenByDescendingComparatorSelector()
+    println("[CompareByDescendingComparatorSelector]")
+    caseCompareByDescendingComparatorSelector()
+    println("[CompareByComparatorSelector]")
+    caseCompareByComparatorSelector()
+    println("[ComparatorThenByDescendingSelector]")
+    caseComparatorThenByDescendingSelector()
+    println("[ComparatorThenComparator]")
+    caseComparatorThenComparator()
+    println("[CompareByVarargMultiCaptureSelector]")
+    caseCompareByVarargMultiCaptureSelector()
+    println("[CompareValuesByVarargMultiCaptureSelector]")
+    caseCompareValuesByVarargMultiCaptureSelector()
+    println("[CompareValuesByComparatorMultiCaptureSelector]")
+    caseCompareValuesByComparatorMultiCaptureSelector()
     println("[list_comparator_consumers]")
     case_list_comparator_consumers()
     println("[list_contains_all]")
