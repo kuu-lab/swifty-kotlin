@@ -167,8 +167,6 @@ public extension RuntimeABISpec {
         abiParity.th("__kk_range_drop", "rangeRaw n outThrown"),
         abiParity.nt("__kk_range_sorted", "rangeRaw"),
         abiParity.th("__kk_range_take", "rangeRaw n outThrown"),
-        abiParity.th("kk_regex_matches_flat", "regexRaw data:nullableConstUInt8Pointer length byteCount hash"),
-
         abiParity.th("__kk_sequence_input_stream_new", "firstRaw secondRaw"),
         abiParity.th("__kk_sequence_input_stream_read", "streamRaw outThrown"),
         abiParity.nt("kk_stable_ref_create", "objectRaw"),
