@@ -34,3 +34,24 @@ dependencies. Both compilers' artifacts run against both official
 and self-hosted stdlib, with zero exit status, empty stderr and exact stdout
 parity required. Keep fixed case contracts as Kotlin assertions and do not use
 `XFAIL` for this mode. Ordinary JVM suites keep their existing runner path.
+
+### Sharing Nightly reference results
+
+Generate ordinary reference results once for the union of the native, JVM,
+and Wasm lanes (using the same pinned Kotlin and Java as Nightly):
+
+```sh
+DIFF_WRITE_ORACLE_DIR=/tmp/kotlinc-oracles \
+  DIFF_COMPILE_TIMEOUT=600 DIFF_RUN_TIMEOUT=60 \
+  bash Scripts/diff_kotlinc.sh Scripts/diff_cases
+DIFF_READ_ORACLE_DIR=/tmp/kotlinc-oracles \
+  bash Scripts/diff_kotlinc.sh Scripts/diff_cases
+```
+
+Use a fresh directory for generation. Reading requires a matching result for
+every selected ordinary case, rather than falling back to a different Kotlin
+installation. The producer does not invoke `kswiftc`. The reference artifact
+holds only data, not executable JARs. The opt-in JVM runtime-parity cases
+still compare all four producer/runtime combinations in the JVM lane; these
+require the Kotlin compiler and use no shared reference artifact. For custom
+`KOTLINC_CLASSPATH`, use the usual direct comparison without an oracle.

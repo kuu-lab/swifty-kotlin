@@ -14,6 +14,12 @@ import tempfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MANIFEST = REPO_ROOT / "Scripts" / "lean_checks.tsv"
 MODULE_RE = re.compile(r"^\^([A-Za-z_][A-Za-z0-9_]*)\\\.")
+SCOPES = ("all", "ffi", "sema", "nightly")
+# Keep aligned with verify-core's --list-exclude in nightly-full.yml.
+NIGHTLY_EXCLUSIVE_FILTERS = {
+    r"^CompilerCoreFrontendTests\.TypeArgumentsLeanParityTests/",
+    r"^CompilerCoreTests\.JVMReifiedClonesTests/",
+}
 ORACLE_IMPORT_RE = re.compile(r"^import\s+(ParserProofs\.\S+)", re.MULTILINE)
 
 
@@ -113,12 +119,18 @@ def select_checks(
     modules: set[str] | None = None,
     shard: tuple[int, int] | None = None,
 ) -> list[LeanCheck]:
-    if scope not in ("all", "ffi", "sema"):
-        raise ValueError(f"LEAN_CHECK_SCOPE must be all, ffi, or sema (got: {scope}).")
+    if scope not in SCOPES:
+        raise ValueError(f"LEAN_CHECK_SCOPE must be one of {', '.join(SCOPES)} (got: {scope}).")
     seen: set[tuple[str, tuple[tuple[str, str], ...], tuple[tuple[str, str], ...]]] = set()
     selected: list[LeanCheck] = []
     for check in checks:
-        if scope != "all" and check.scope != scope:
+        if scope == "nightly":
+            # Ordinary Swift shards already exercise the plain checks. Preserve checks
+            # needing an external oracle or a different environment, and the suite
+            # explicitly excluded from the ordinary Swift frontend shard.
+            if not (check.oracles or check.env or check.test_filter in NIGHTLY_EXCLUSIVE_FILTERS):
+                continue
+        elif scope != "all" and check.scope != scope:
             continue
         if modules is not None and check.module not in modules:
             continue
@@ -134,13 +146,17 @@ def select_checks(
     return selected
 
 
-def group_checks(checks: list[LeanCheck], *, per_module: bool) -> list[CheckGroup]:
+def group_checks(
+    checks: list[LeanCheck], *, per_module: bool, separate_oracles: bool = False,
+) -> list[CheckGroup]:
     groups: list[tuple[str, tuple[tuple[str, str], ...], dict[str, str], list[str]]] = []
     for check in checks:
         target_module = check.module if per_module else ""
         placed = False
         for mod, env_pairs, oracle_map, filters in groups:
             if mod != target_module or env_pairs != check.env:
+                continue
+            if separate_oracles and bool(oracle_map) != bool(check.oracles):
                 continue
             if any(var in oracle_map and oracle_map[var] != fname for fname, var in check.oracles):
                 continue
@@ -249,7 +265,7 @@ def verify_discovered_filters(
     checks: list[LeanCheck], *, args: list[str], repo_root: Path, env: dict[str, str]
 ) -> bool:
     # A combined filter can pass while an individual filter matches no tests.
-    # Verify each original filter against the actual pruned test bundle.
+    # Verify each original filter against the actual test bundle.
     proc = subprocess.run(
         ["bash", "Scripts/swift_test.sh", *args, "--list-tests"],
         cwd=repo_root,
@@ -267,7 +283,7 @@ def verify_discovered_filters(
         if not any(pattern.search(test) for test in tests):
             missing.append(check.test_filter)
     if missing:
-        print("error: PR test bundle does not cover these Lean FFI filters:", file=sys.stderr)
+        print("error: compiled test bundle does not cover these Lean check filters:", file=sys.stderr)
         for test_filter in missing:
             print(f"  {test_filter}", file=sys.stderr)
         return False
@@ -291,8 +307,8 @@ def main(argv: list[str] | None = None) -> int:
             env.get("LEAN_CHECK_SHARD_INDEX", ""),
             env.get("LEAN_CHECK_SHARD_COUNT", ""),
         )
-        if scope not in ("all", "ffi", "sema"):
-            raise ValueError(f"LEAN_CHECK_SCOPE must be all, ffi, or sema (got: {scope}).")
+        if scope not in SCOPES:
+            raise ValueError(f"LEAN_CHECK_SCOPE must be one of {', '.join(SCOPES)} (got: {scope}).")
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -307,7 +323,14 @@ def main(argv: list[str] | None = None) -> int:
     modules = {m.strip() for m in modules_raw.split(",") if m.strip()} if modules_raw else None
     selected = select_checks(checks, scope=scope, modules=modules, shard=shard)
     per_module = use_swiftbuild_product(env)
-    groups = group_checks(selected, per_module=per_module)
+    if scope == "nightly":
+        missing = NIGHTLY_EXCLUSIVE_FILTERS - {check.test_filter for check in checks}
+        if missing:
+            print("error: Nightly-exclusive filters missing in the Lean manifest:", file=sys.stderr)
+            for test_filter in sorted(missing):
+                print(f"  {test_filter}", file=sys.stderr)
+            return 1
+    groups = group_checks(selected, per_module=per_module, separate_oracles=scope == "nightly")
 
     if dry_run:
         for group in groups:
@@ -322,9 +345,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     skip_build = "--skip-build" in args
-    if scope == "ffi" and skip_build and "KSWIFTK_CI_TEST_SOURCES_JSON" in env:
+    status = 0
+    if skip_build and (scope == "nightly" or
+                       (scope == "ffi" and "KSWIFTK_CI_TEST_SOURCES_JSON" in env)):
         if not verify_discovered_filters(selected, args=args, repo_root=repo_root, env=env):
-            return 1
+            if scope != "nightly":
+                return 1
+            status = 1
     needed_oracles = {fname for group in groups for fname, _ in group.oracles}
     oracle_output = env.get("LEAN_CHECK_WRITE_ORACLES")
     oracle_input = env.get("LEAN_CHECK_READ_ORACLES")
@@ -352,6 +379,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     with tempfile.TemporaryDirectory(prefix="kswiftk-lean-tests.") as tmp:
+        oracle_data_valid = True
         if oracle_input:
             directory = Path(oracle_input).resolve()
             oracle_paths = {fname: directory / f"{Path(fname).stem}.json" for fname in needed_oracles}
@@ -363,7 +391,11 @@ def main(argv: list[str] | None = None) -> int:
                         raise ValueError(f"missing or empty Lean oracle: {path}")
             except (OSError, ValueError) as exc:
                 print(f"error: {exc}", file=sys.stderr)
-                return 1
+                if scope != "nightly":
+                    return 1
+                # Continue non-oracle checks on a bad artifact, but fail Nightly.
+                oracle_data_valid = False
+                status = 1
         else:
             oracle_paths = generate_oracles(
                 needed_oracles,
@@ -374,6 +406,8 @@ def main(argv: list[str] | None = None) -> int:
                 base_env=env,
             )
         for group in groups:
+            if group.oracles and not oracle_data_valid:
+                continue
             label = f"{group.module or 'all'} ({len(group.filters)} checks)"
             print(f"check_lean: {label}", file=sys.stderr)
             run_env = env.copy()
@@ -393,8 +427,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"check_lean: PASS {label}", file=sys.stderr)
             else:
                 print(f"check_lean: FAIL {label}", file=sys.stderr)
-                return proc.returncode
-    return 0
+                if scope != "nightly":
+                    return proc.returncode
+                if status == 0:
+                    status = proc.returncode
+    return status
 
 
 if __name__ == "__main__":

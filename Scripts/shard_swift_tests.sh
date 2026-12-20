@@ -11,6 +11,7 @@ Usage:
   shard_swift_tests.sh --mode dynamic --list-filter <regex> \
       [--list-exclude <regex>] \
       [--target-prefix <SwiftPM-test-product>] \
+      [--list-only] [--require-matches] \
       --shard-index N --shard-count N [-- swift_test.sh-args...]
 
   shard_swift_tests.sh --mode static --tests-dir <path> --target-prefix <Module> \
@@ -49,6 +50,9 @@ Options:
                              sharding; the full matched set still runs
                              through this shard, chunked into --filter
                              batches to stay under exec() argument limits)
+  --list-only              (dynamic) print the selected identifiers, without execution
+  --require-matches        (dynamic) fail if the target regex matches no tests
+  --continue-on-failure    run all filter chunks, then return the first failure
   -h, --help                Show this help
 
 Remaining args (after `--`, or any unrecognized args) are forwarded to
@@ -63,6 +67,9 @@ tests_dir=""
 target_prefix=""
 shard_index=0
 shard_count=1
+list_only=0
+require_matches=0
+continue_on_failure=0
 declare -a passthrough=()
 
 while [[ $# -gt 0 ]]; do
@@ -81,6 +88,12 @@ while [[ $# -gt 0 ]]; do
             shard_index="$2"; shift 2 ;;
         --shard-count)
             shard_count="$2"; shift 2 ;;
+        --list-only)
+            list_only=1; shift ;;
+        --require-matches)
+            require_matches=1; shift ;;
+        --continue-on-failure)
+            continue_on_failure=1; shift ;;
         -h|--help)
             usage; exit 0 ;;
         --)
@@ -91,6 +104,12 @@ while [[ $# -gt 0 ]]; do
             passthrough+=("$1"); shift ;;
     esac
 done
+
+if ! [[ "$shard_count" =~ ^[1-9][0-9]*$ && "$shard_index" =~ ^(0|[1-9][0-9]*)$ ]] ||
+    (( shard_index >= shard_count )); then
+    echo "shard_swift_tests.sh: expected 0 <= shard-index < shard-count." >&2
+    exit 1
+fi
 
 run_swift_test() {
     # swiftbuild creates per-test-target products; `swift test` needs to know
@@ -105,7 +124,7 @@ run_swift_test() {
 run_filter_chunks() {
     local total=$(( $# / 2 ))
     local chunk=1
-    local flag pattern
+    local flag pattern status=0 result
 
     while (( $# > 0 )); do
         flag="$1"
@@ -115,11 +134,35 @@ run_filter_chunks() {
         # SwiftPM 6.2 does not reliably combine repeated --filter flags,
         # so each chunk must run as its own swift test invocation.
         echo "shard_swift_tests.sh: running filter chunk ${chunk}/${total}." >&2
-        run_swift_test "$flag" "$pattern" || return $?
+        if run_swift_test "$flag" "$pattern"; then
+            :
+        else
+            result=$?
+            if (( ! continue_on_failure )); then
+                return "$result"
+            fi
+            if (( status == 0 )); then
+                status=$result
+            fi
+        fi
         chunk=$(( chunk + 1 ))
     done
 
-    return 0
+    return "$status"
+}
+
+# Select the zero-based index of each interleaved group of test IDs.
+shard_interleave() {
+    awk -v idx="$1" -v cnt="$2" '(NR - 1) % cnt == idx'
+}
+
+# Keep per-argument lengths below exec() limits by bounding each alternation.
+chunk_alternations() {
+    awk -v size="$1" '
+        { buf = (len == 0) ? $0 : buf "|" $0; len++ }
+        len >= size { print buf; buf = ""; len = 0 }
+        END { if (len > 0) print buf }
+    '
 }
 
 # Appends --filter args for each alternation chunk read from stdin, wrapped as
@@ -138,6 +181,10 @@ case "$mode" in
         [[ -n "$list_filter" ]] || { echo "shard_swift_tests.sh: --list-filter is required for --mode dynamic" >&2; exit 1; }
         ;;
     static)
+        if (( list_only || require_matches )); then
+            echo "shard_swift_tests.sh: --list-only and --require-matches require --mode dynamic." >&2
+            exit 1
+        fi
         [[ -n "$tests_dir" && -n "$target_prefix" ]] || { echo "shard_swift_tests.sh: --tests-dir and --target-prefix are required for --mode static" >&2; exit 1; }
         ;;
     *)
@@ -191,9 +238,10 @@ if [[ "$mode" == "dynamic" ]]; then
     test_list=""
     if ! test_list="$(
         swift test list --skip-build "${fast_build_list_args[@]}" "${list_product_arg[@]}" "${build_system_arg[@]}" \
-            | awk -v filter="$list_filter" -v exclude="$list_exclude" \
-                '$0 ~ filter && (exclude == "" || $0 !~ exclude) { print }' \
-            | sort
+            | FILTER="$list_filter" EXCLUDE="$list_exclude" awk \
+                'BEGIN { filter=ENVIRON["FILTER"]; exclude=ENVIRON["EXCLUDE"] }
+                 $0 ~ filter && (exclude == "" || $0 !~ exclude) { print }' \
+            | LC_ALL=C sort -u
     )"; then
         echo "shard_swift_tests.sh: test discovery failed." >&2
         exit 1
@@ -206,18 +254,33 @@ if [[ "$mode" == "dynamic" ]]; then
 
     total="${#all_tests[@]}"
     if (( total == 0 )); then
+        if (( require_matches )); then
+            echo "shard_swift_tests.sh: no tests matched required regex '$list_filter'." >&2
+            exit 1
+        fi
         echo "shard_swift_tests.sh: no tests matched '$list_filter'; nothing to run." >&2
         exit 0
     fi
 
-    mapfile -t shard_tests < <(
-        printf '%s\n' "${all_tests[@]}" | shard_interleave "$shard_index" "$shard_count"
-    )
+    # Process substitution hides producer failures from mapfile and pipefail.
+    if ! shard_list="$(printf '%s\n' "${all_tests[@]}" | shard_interleave "$shard_index" "$shard_count")"; then
+        echo "shard_swift_tests.sh: could not select dynamic shard tests." >&2
+        exit 1
+    fi
+    declare -a shard_tests=()
+    if [[ -n "$shard_list" ]]; then
+        mapfile -t shard_tests <<< "$shard_list"
+    fi
 
     echo "shard_swift_tests.sh: shard $shard_index/$shard_count selects ${#shard_tests[@]} of $total tests." >&2
 
     if (( ${#shard_tests[@]} == 0 )); then
         echo "shard_swift_tests.sh: shard $shard_index has no tests; skipping." >&2
+        exit 0
+    fi
+
+    if (( list_only )); then
+        printf '%s\n' "${shard_tests[@]}"
         exit 0
     fi
 
@@ -235,11 +298,15 @@ if [[ "$mode" == "dynamic" ]]; then
     declare -a filter_args=()
     # Swift Testing may append a runtime case path after the identifier
     # printed by `swift test list`; XCTest ends at the listed identifier.
-    append_filter_chunks "^" "(/|\$)" filter_args < <(
+    if ! chunks="$(
         printf '%s\n' "${shard_tests[@]}" \
             | sed -e 's/[][\\.^$*+?(){}|]/\\&/g' \
             | chunk_alternations "$chunk_size"
-    )
+    )" || [[ -z "$chunks" ]]; then
+        echo "shard_swift_tests.sh: could not generate dynamic test filters." >&2
+        exit 1
+    fi
+    append_filter_chunks "^" "(/|\$)" filter_args <<< "$chunks"
 
     echo "shard_swift_tests.sh: split into $(( ${#filter_args[@]} / 2 )) --filter chunks of up to $chunk_size tests each." >&2
 
@@ -433,9 +500,11 @@ if (( ${#own_types[@]} > 0 )); then
     else
         chunk_size=300
     fi
-    append_filter_chunks "^${target_prefix}\\." "(/|\$)" filter_args < <(
-        printf '%s\n' "${own_types[@]}" | chunk_alternations "$chunk_size"
-    )
+    if ! chunks="$(printf '%s\n' "${own_types[@]}" | chunk_alternations "$chunk_size")" || [[ -z "$chunks" ]]; then
+        echo "shard_swift_tests.sh: could not generate static suite filters." >&2
+        exit 1
+    fi
+    append_filter_chunks "^${target_prefix}\\." "(/|\$)" filter_args <<< "$chunks"
 
     echo "shard_swift_tests.sh: split suite/class filter into $(( ${#filter_args[@]} / 2 )) chunks of up to $chunk_size names each." >&2
 fi

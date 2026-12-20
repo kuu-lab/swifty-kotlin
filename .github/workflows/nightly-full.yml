@@ -2,7 +2,7 @@ name: Nightly Full Verification
 
 # Nightly batch, run once every morning (04:00 JST) against master.
 # Pull requests and the merge queue only run the minimal gate in ci.yml
-# (repository checks + debug build of every target + SmokeTests); every other
+# (repository checks, Lean proofs, and FFI regression tests); every other
 # batch job is consolidated here: CompilerCore/Backend/Runtime/CLI/LSP tests,
 # and the kotlinc diff corpus at -O0 and -O2 plus its JVM/WASM backend lanes.
 # Use workflow_dispatch with a branch ref to run the full suite against a pull request before merging.
@@ -25,14 +25,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lean-proofs:
-    name: Verify Lean proofs
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/verify-lean-proofs
-
   build-debug-tests:
     name: Build debug Swift test bundle once
     runs-on: ubuntu-latest
@@ -43,6 +35,10 @@ jobs:
     # serial work to this job.
     timeout-minutes: 90
     outputs:
+      repository-checks: ${{ steps.repository-checks.outcome }}
+      script-tests: ${{ steps.script-tests.outcome }}
+      lean-proofs: ${{ steps.lean-proofs.outcome }}
+      lean-oracles: ${{ steps.lean-oracles.outcome }}
       bundle: ${{ steps.package.outputs.bundle }}
     env:
       KSWIFTK_CI_FAST_BUILD: "1"
@@ -53,12 +49,20 @@ jobs:
       SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Repository checks
+        id: repository-checks
+        continue-on-error: true
+        run: python3 Scripts/check_action_pins.py
       - name: Setup Swift
         uses: ./.github/actions/setup-swift
         with:
           swift-version: "6.3"
       # Downstream test shards must resolve the same libLLVM for the packaged
       # test stdlib artifact's cache key to match.
+      - name: Run script regression tests
+        id: script-tests
+        continue-on-error: true
+        run: bash Scripts/test_all.sh
       - name: Setup LLVM
         uses: ./.github/actions/setup-llvm
       - uses: ./.github/actions/setup-lean
@@ -67,11 +71,28 @@ jobs:
         with:
           save: ${{ github.ref == 'refs/heads/master' }}
       - name: Build bundled Lean parser
-        run: bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
+        run: |
+          bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
+          # Generated enum codes are not part of the restored parser cache.
+          bash Scripts/build_lean.sh --generate-enum-codes
+      - name: Build Lean proof and test modules
+        id: lean-proofs
+        continue-on-error: true
+        working-directory: Sources/LeanParser
+        run: lake build ParserProofs ParserProofsTests
+      - name: Generate dedicated Nightly Lean oracle data
+        id: lean-oracles
+        continue-on-error: true
+        env:
+          LEAN_CHECK_SCOPE: nightly
+          LEAN_CHECK_WRITE_ORACLES: ${{ runner.temp }}/nightly-lean-oracles
+        run: bash Scripts/check_lean.sh --skip-build
       - name: Show toolchain versions
         run: swift --version
       - name: Check Runtime ABI snapshots and link fixture
         run: bash Scripts/check_runtime_abi_snapshot.sh
+      # Validation failures are reported by verify-core after its tests, so
+      # cache post-save can still complete and other shards are not skipped.
       - name: Setup SwiftPM build cache
         uses: ./.github/actions/setup-swiftpm-cache
         with:
@@ -99,6 +120,14 @@ jobs:
         id: package
         if: always() && steps.build.outcome == 'success'
         run: |
+          # Bundle oracle data with the matching commit, but do not add it to
+          # the SwiftPM incremental cache saved at the end of this job.
+          oracle_bundle=".build/nightly-lean-oracles"
+          rm -rf "$oracle_bundle"
+          trap 'rm -rf "$oracle_bundle"' EXIT
+          if [[ "${{ steps.lean-oracles.outcome }}" == success ]]; then
+            cp -R "$RUNNER_TEMP/nightly-lean-oracles" "$oracle_bundle"
+          fi
           archive_name="swift-debug-tests.tar.zst"
           archive_path="$RUNNER_TEMP/$archive_name"
           tar -I 'zstd -T0 -1'             --exclude='.build/out/CompilationCache.noindex'             -cf "$archive_path" .build
@@ -138,14 +167,14 @@ jobs:
           publish: "true"
 
   verify-core:
-    name: Verification 1/5 (CompilerCore and Smoke, shard ${{ matrix.shard_label }}/8)
+    name: Verification 1/5 (CompilerCore and Smoke, shard ${{ matrix.shard_label }}/4)
     needs: build-debug-tests
     if: always() && needs.build-debug-tests.outputs.bundle == 'ready'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 4
       matrix:
         include:
           - shard_index: 0
@@ -156,14 +185,6 @@ jobs:
             shard_label: 3
           - shard_index: 3
             shard_label: 4
-          - shard_index: 4
-            shard_label: 5
-          - shard_index: 5
-            shard_label: 6
-          - shard_index: 6
-            shard_label: 7
-          - shard_index: 7
-            shard_label: 8
     env:
       KSWIFTK_CI_FAST_BUILD: "1"
       SWIFT_BUILD_SYSTEM: native
@@ -217,93 +238,129 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "CompilerCore parallelization width: $test_width"
       - name: Run smoke tests with strict concurrency warnings
+        id: smoke
         if: matrix.shard_index == 0
-        run: bash Scripts/swift_test.sh --skip-build --filter SmokeTests $SWIFT_XSWIFTC_FLAGS
+        continue-on-error: true
+        run: bash Scripts/swift_test.sh --skip-build --filter '^CompilerCoreTests\.SmokeTests/' $SWIFT_XSWIFTC_FLAGS
       - name: Run CompilerCoreTests method shard with strict concurrency warnings
+        id: core-methods
+        continue-on-error: true
         run: |
           bash Scripts/shard_swift_tests.sh \
-            --mode dynamic --list-filter '^CompilerCore(Frontend|Sema|KIRLowering)?Tests\.' \
-            --list-exclude '^CompilerCoreFrontendTests\.TypeArgumentsLeanParityTests/|^CompilerCoreTests\.(FrontendParallelBenchmarkTests|GoldenDiagnosticsGoldenTests|GoldenHarnessInventoryTests|GoldenLexerGoldenTests|GoldenParserGoldenTests|GoldenSemaGoldenTests|SmokeTests)/' \
+            --mode dynamic --require-matches --continue-on-failure \
+            --list-filter '^CompilerCore(Frontend|Sema|KIRLowering)?Tests\.' \
+            --list-exclude '^CompilerCoreFrontendTests\.TypeArgumentsLeanParityTests/|^CompilerCoreTests\.(FrontendParallelBenchmarkTests|GoldenDiagnosticsGoldenTests|GoldenHarnessMetadataContractTests|GoldenLexerGoldenTests|GoldenParserGoldenTests|GoldenSemaGoldenTests|JVMReifiedClonesTests|SmokeTests)/' \
             --target-prefix CompilerCoreTests \
-            --shard-index "${{ matrix.shard_index }}" --shard-count 8 \
+            --shard-index "${{ matrix.shard_index }}" --shard-count 4 \
             -- $SWIFT_XSWIFTC_FLAGS
-      - name: Run GoldenHarness full inventory gate
-        if: matrix.shard_index == 0
+      # GoldenHarnessStaticCases preflights the full corpus in the batch step.
+      # The old GoldenHarnessInventoryTests name no longer exists.
+      - name: Run GoldenHarness metadata inventory checks
+        id: golden-inventory
+        if: matrix.shard_index == 1
+        continue-on-error: true
         run: |
           bash Scripts/swift_test.sh --skip-build --no-parallel \
-            --filter '^CompilerCoreTests\.GoldenHarnessInventoryTests/' \
+            --filter '^CompilerCoreTests\.GoldenHarnessMetadataContractTests/' \
             $SWIFT_XSWIFTC_FLAGS
       - name: Run CompilerCore golden batch shard
+        id: golden-batch
+        continue-on-error: true
         env:
           KSWIFTK_GOLDEN_SHARD_INDEX: ${{ matrix.shard_index }}
-          KSWIFTK_GOLDEN_SHARD_COUNT: 8
+          KSWIFTK_GOLDEN_SHARD_COUNT: 4
         run: |
           bash Scripts/swift_test.sh --skip-build \
             --filter '^CompilerCoreTests\.Golden(Diagnostics|Lexer|Parser|Sema)GoldenTests/' \
             $SWIFT_XSWIFTC_FLAGS
       - name: Run CompilerCore frontend benchmarks separately
+        id: frontend-benchmark
         if: matrix.shard_index == 0
+        continue-on-error: true
         run: |
           bash Scripts/swift_test.sh --skip-build --no-parallel \
             --filter '^CompilerCoreTests\.FrontendParallelBenchmarkTests/' \
             $SWIFT_XSWIFTC_FLAGS
-      - uses: ./.github/actions/setup-lean
-        id: setup-lean-oracle
-        if: ${{ !cancelled() && matrix.shard_index == 0 && steps.extract-debug-tests.outcome == 'success' }}
-      - name: Compare the Lean parser and run Sema regressions
-        if: ${{ !cancelled() && steps.setup-lean-oracle.outcome == 'success' }}
-        run: LEAN_CHECK_SCOPE=all bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS
+      - name: Run Lean oracle and dedicated parity checks
+        id: lean-checks
+        if: matrix.shard_index == 3
+        continue-on-error: true
+        env:
+          LEAN_CHECK_SCOPE: nightly
+          LEAN_CHECK_READ_ORACLES: ${{ github.workspace }}/.build/nightly-lean-oracles
+        run: bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS
+      - name: Report verification results
+        if: ${{ !cancelled() && steps.extract-debug-tests.outcome == 'success' }}
+        env:
+          SMOKE: ${{ steps.smoke.outcome }}
+          CORE_METHODS: ${{ steps.core-methods.outcome }}
+          GOLDEN_INVENTORY: ${{ steps.golden-inventory.outcome }}
+          GOLDEN_BATCH: ${{ steps.golden-batch.outcome }}
+          FRONTEND_BENCHMARK: ${{ steps.frontend-benchmark.outcome }}
+          LEAN_CHECKS: ${{ steps.lean-checks.outcome }}
+          REPOSITORY_CHECKS: ${{ needs.build-debug-tests.outputs.repository-checks }}
+          SCRIPT_TESTS: ${{ needs.build-debug-tests.outputs.script-tests }}
+          LEAN_PROOFS: ${{ needs.build-debug-tests.outputs.lean-proofs }}
+          LEAN_ORACLES: ${{ needs.build-debug-tests.outputs.lean-oracles }}
+        run: |
+          failed=0
+          for check in SMOKE CORE_METHODS GOLDEN_INVENTORY GOLDEN_BATCH FRONTEND_BENCHMARK LEAN_CHECKS; do
+            if [[ "${!check}" == failure ]]; then
+              echo "::error::$check failed"
+              failed=1
+            fi
+          done
+          if [[ "${{ matrix.shard_index }}" == 3 ]]; then
+            for check in REPOSITORY_CHECKS SCRIPT_TESTS LEAN_PROOFS LEAN_ORACLES; do
+              if [[ "${!check}" != success ]]; then
+                echo "::error::build-debug-tests validation $check did not succeed"
+                failed=1
+              fi
+            done
+          fi
+          exit "$failed"
       - name: Reproduce hints
         if: always()
         run: |
           {
-            echo "## Verification 1/5 reproduce (shard ${{ matrix.shard_label }}/8)"
+            echo "## Verification 1/5 reproduce (shard ${{ matrix.shard_label }}/4)"
             echo '```bash'
-            echo "worker_count=\"\$(sysctl -n hw.logicalcpu 2>/dev/null || getconf _NPROCESSORS_ONLN)\""
             echo 'bash Scripts/build_lean.sh'
-            echo "KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=native SWIFT_ENABLE_COMPILE_CACHE=1 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/build_swift_tests.sh -j \"\$worker_count\" $SWIFT_XSWIFTC_FLAGS"
-            if [[ "${{ matrix.shard_index }}" == "0" ]]; then
-              echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=2 bash Scripts/swift_test.sh --skip-build --filter SmokeTests $SWIFT_XSWIFTC_FLAGS"
-              echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --no-parallel --filter '^CompilerCoreTests\\.FrontendParallelBenchmarkTests/' $SWIFT_XSWIFTC_FLAGS"
-            fi
-            echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=2 bash Scripts/shard_swift_tests.sh --mode dynamic --list-filter '^CompilerCore(Frontend|Sema|KIRLowering)?Tests\\.' --list-exclude '^CompilerCoreFrontendTests\\.TypeArgumentsLeanParityTests/|^CompilerCoreTests\\.(FrontendParallelBenchmarkTests|GoldenDiagnosticsGoldenTests|GoldenHarnessInventoryTests|GoldenLexerGoldenTests|GoldenParserGoldenTests|GoldenSemaGoldenTests|SmokeTests)/' --target-prefix CompilerCoreTests --shard-index ${{ matrix.shard_index }} --shard-count 8 -- $SWIFT_XSWIFTC_FLAGS"
-            if [[ "${{ matrix.shard_index }}" == "0" ]]; then
-              echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --no-parallel --filter '^CompilerCoreTests\\.GoldenHarnessInventoryTests/' $SWIFT_XSWIFTC_FLAGS"
-            fi
-            echo "KSWIFTK_GOLDEN_SHARD_INDEX=${{ matrix.shard_index }} KSWIFTK_GOLDEN_SHARD_COUNT=8 SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 bash Scripts/swift_test.sh --skip-build --filter '^CompilerCoreTests\\.Golden(Diagnostics|Lexer|Parser|Sema)GoldenTests/' $SWIFT_XSWIFTC_FLAGS"
-            if [[ "${{ matrix.shard_index }}" == "0" ]]; then
-              echo "LEAN_CHECK_SCOPE=all SWIFT_BUILD_SYSTEM=native bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS"
-            fi
+            echo 'export KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2'
+            echo 'export KSWIFTK_OPTIMIZE_COMPILER_CORE=1 SWIFT_ENABLE_COMPILE_CACHE=1'
+            echo "bash Scripts/build_swift_tests.sh $SWIFT_XSWIFTC_FLAGS"
+            echo "bash Scripts/shard_swift_tests.sh --mode dynamic --require-matches --continue-on-failure --list-filter '^CompilerCore(Frontend|Sema|KIRLowering)?Tests\\.' --list-exclude '^CompilerCoreFrontendTests\\.TypeArgumentsLeanParityTests/|^CompilerCoreTests\\.(FrontendParallelBenchmarkTests|GoldenDiagnosticsGoldenTests|GoldenHarnessMetadataContractTests|GoldenLexerGoldenTests|GoldenParserGoldenTests|GoldenSemaGoldenTests|JVMReifiedClonesTests|SmokeTests)/' --target-prefix CompilerCoreTests --shard-index ${{ matrix.shard_index }} --shard-count 4 -- $SWIFT_XSWIFTC_FLAGS"
+            echo "KSWIFTK_GOLDEN_SHARD_INDEX=${{ matrix.shard_index }} KSWIFTK_GOLDEN_SHARD_COUNT=4 bash Scripts/swift_test.sh --skip-build --filter '^CompilerCoreTests\\.Golden(Diagnostics|Lexer|Parser|Sema)GoldenTests/' $SWIFT_XSWIFTC_FLAGS"
+            case "${{ matrix.shard_index }}" in
+              0)
+                echo "bash Scripts/swift_test.sh --skip-build --filter '^CompilerCoreTests\\.SmokeTests/' $SWIFT_XSWIFTC_FLAGS"
+                echo "bash Scripts/swift_test.sh --skip-build --no-parallel --filter '^CompilerCoreTests\\.FrontendParallelBenchmarkTests/' $SWIFT_XSWIFTC_FLAGS"
+                ;;
+              1)
+                echo "bash Scripts/swift_test.sh --skip-build --no-parallel --filter '^CompilerCoreTests\\.GoldenHarnessMetadataContractTests/' $SWIFT_XSWIFTC_FLAGS"
+                ;;
+              3)
+                echo "LEAN_CHECK_SCOPE=nightly bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS"
+                ;;
+            esac
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
   verify-self-hosted:
-    name: Verification 2-3/5 (Backend, Runtime, CLI, and LSP, shard ${{ matrix.shard_label }}/8)
+    name: Verification 2-3/5 (Backend, Runtime, CLI, and LSP, shard ${{ matrix.shard_label }}/2)
     needs: build-debug-tests
     if: always() && needs.build-debug-tests.outputs.bundle == 'ready'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 2
       matrix:
         include:
           - shard_index: 0
             shard_label: 1
           - shard_index: 1
             shard_label: 2
-          - shard_index: 2
-            shard_label: 3
-          - shard_index: 3
-            shard_label: 4
-          - shard_index: 4
-            shard_label: 5
-          - shard_index: 5
-            shard_label: 6
-          - shard_index: 6
-            shard_label: 7
-          - shard_index: 7
-            shard_label: 8
     env:
       KSWIFTK_CI_FAST_BUILD: "1"
       SWIFT_BUILD_SYSTEM: native
@@ -328,6 +385,7 @@ jobs:
           name: swift-debug-tests-${{ github.run_id }}
           path: ${{ runner.temp }}/swift-debug-tests-artifact
       - name: Verify and extract debug test bundle
+        id: extract-debug-tests
         run: |
           artifact_dir="$RUNNER_TEMP/swift-debug-tests-artifact"
           archive_path="$RUNNER_TEMP/swift-debug-tests.tar.zst"
@@ -356,47 +414,94 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "Backend parallelization width: $test_width"
       - name: Setup Java for JVM backend tests
+        if: matrix.shard_index == 0
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: "21"
       - name: Install Kotlin for JVM interoperability tests
-        uses: ./.github/actions/setup-kotlinc
-      - name: Run CompilerBackendTests shard with strict concurrency warnings
-        run: |
-          bash Scripts/shard_swift_tests.sh \
-            --mode static --tests-dir Tests/CompilerBackendTests --target-prefix CompilerBackendTests \
-            --shard-index "${{ matrix.shard_index }}" --shard-count 8 \
-            -- $SWIFT_XSWIFTC_FLAGS
-      - name: Run RuntimeTests (serialized, chunked) with strict concurrency warnings
         if: matrix.shard_index == 0
+        uses: ./.github/actions/setup-kotlinc
+      - name: Run CompilerBackendTests with strict concurrency warnings
+        id: backend
+        if: matrix.shard_index == 0
+        continue-on-error: true
         run: |
           bash Scripts/shard_swift_tests.sh \
-            --mode static --tests-dir Tests/RuntimeTests --target-prefix RuntimeTests \
+            --mode dynamic --require-matches --continue-on-failure \
+            --list-filter '^CompilerBackendTests\.' --target-prefix CompilerBackendTests \
+            -- $SWIFT_XSWIFTC_FLAGS
+      # These CLI tests launch Java; run them on the JVM-enabled shard.
+      - name: Run JVM CLI tests
+        id: cli-jvm
+        if: matrix.shard_index == 0
+        continue-on-error: true
+        run: |
+          bash Scripts/swift_test.sh --skip-build \
+            --filter '^KSwiftKCLITests\.JVMIncludeRuntimeTests/' $SWIFT_XSWIFTC_FLAGS
+      - name: Run RuntimeTests (serialized, chunked) with strict concurrency warnings
+        id: runtime
+        if: matrix.shard_index == 1
+        continue-on-error: true
+        run: |
+          bash Scripts/shard_swift_tests.sh \
+            --mode dynamic --require-matches --continue-on-failure \
+            --list-filter '^RuntimeTests\.' --target-prefix RuntimeTests \
             -- --no-parallel $SWIFT_XSWIFTC_FLAGS
       - name: Run RuntimeTestsParallel with strict concurrency warnings
-        if: matrix.shard_index == 0
+        id: runtime-parallel
+        if: matrix.shard_index == 1
+        continue-on-error: true
         run: bash Scripts/swift_test.sh --skip-build --filter '^RuntimeTestsParallel\.' $SWIFT_XSWIFTC_FLAGS
       - name: Run KSwiftKCLITests with strict concurrency warnings
-        if: matrix.shard_index == 0
-        run: bash Scripts/swift_test.sh --skip-build --filter '^KSwiftKCLITests\.' $SWIFT_XSWIFTC_FLAGS
+        id: cli
+        if: matrix.shard_index == 1
+        continue-on-error: true
+        run: |
+          bash Scripts/swift_test.sh --skip-build \
+            --filter '^KSwiftKCLITests\.(?!JVMIncludeRuntimeTests/)' $SWIFT_XSWIFTC_FLAGS
       - name: Run LSPServerTests with strict concurrency warnings
-        if: matrix.shard_index == 0
+        id: lsp
+        if: matrix.shard_index == 1
+        continue-on-error: true
         run: bash Scripts/swift_test.sh --skip-build --filter '^LSPServerTests\.' $SWIFT_XSWIFTC_FLAGS
+      - name: Report verification results
+        if: ${{ !cancelled() && steps.extract-debug-tests.outcome == 'success' }}
+        env:
+          BACKEND: ${{ steps.backend.outcome }}
+          CLI_JVM: ${{ steps.cli-jvm.outcome }}
+          RUNTIME: ${{ steps.runtime.outcome }}
+          RUNTIME_PARALLEL: ${{ steps.runtime-parallel.outcome }}
+          CLI: ${{ steps.cli.outcome }}
+          LSP: ${{ steps.lsp.outcome }}
+        run: |
+          failed=0
+          for check in BACKEND CLI_JVM RUNTIME RUNTIME_PARALLEL CLI LSP; do
+            if [[ "${!check}" == failure ]]; then
+              echo "::error::$check failed"
+              failed=1
+            fi
+          done
+          exit "$failed"
       - name: Reproduce hints
         if: always()
         run: |
           {
-            echo "## Verification 2-3/5 reproduce (shard ${{ matrix.shard_label }}/8)"
+            echo "## Verification 2-3/5 reproduce (shard ${{ matrix.shard_label }}/2)"
             echo '```bash'
-            echo "worker_count=\"\$(sysctl -n hw.logicalcpu 2>/dev/null || getconf _NPROCESSORS_ONLN)\""
-            echo 'KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=native SWIFT_ENABLE_COMPILE_CACHE=1 bash Scripts/build_swift_tests.sh -j "$worker_count" $SWIFT_XSWIFTC_FLAGS'
-            echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/shard_swift_tests.sh --mode static --tests-dir Tests/CompilerBackendTests --target-prefix CompilerBackendTests --shard-index ${{ matrix.shard_index }} --shard-count 8 -- $SWIFT_XSWIFTC_FLAGS"
+            echo 'bash Scripts/build_lean.sh'
+            echo 'export KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2'
+            echo 'export KSWIFTK_OPTIMIZE_COMPILER_CORE=1 SWIFT_ENABLE_COMPILE_CACHE=1'
+            echo "bash Scripts/build_swift_tests.sh $SWIFT_XSWIFTC_FLAGS"
             if [[ "${{ matrix.shard_index }}" == "0" ]]; then
-              echo 'SWIFT_BUILD_SYSTEM=native SWIFT_TEST_BUILD_JOBS="$worker_count" bash Scripts/shard_swift_tests.sh --mode static --tests-dir Tests/RuntimeTests --target-prefix RuntimeTests -- --no-parallel $SWIFT_XSWIFTC_FLAGS'
-              echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --filter '^RuntimeTestsParallel\\.' $SWIFT_XSWIFTC_FLAGS"
-              echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --filter '^KSwiftKCLITests\\.' $SWIFT_XSWIFTC_FLAGS"
-              echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --filter '^LSPServerTests\\.' $SWIFT_XSWIFTC_FLAGS"
+              echo '# Use Java 21 and the pinned kotlinc before running this shard.'
+              echo "bash Scripts/shard_swift_tests.sh --mode dynamic --require-matches --continue-on-failure --list-filter '^CompilerBackendTests\\.' --target-prefix CompilerBackendTests -- $SWIFT_XSWIFTC_FLAGS"
+              echo "bash Scripts/swift_test.sh --skip-build --filter '^KSwiftKCLITests\\.JVMIncludeRuntimeTests/' $SWIFT_XSWIFTC_FLAGS"
+            else
+              echo "bash Scripts/shard_swift_tests.sh --mode dynamic --require-matches --continue-on-failure --list-filter '^RuntimeTests\\.' --target-prefix RuntimeTests -- --no-parallel $SWIFT_XSWIFTC_FLAGS"
+              echo "bash Scripts/swift_test.sh --skip-build --filter '^RuntimeTestsParallel\\.' $SWIFT_XSWIFTC_FLAGS"
+              echo "bash Scripts/swift_test.sh --skip-build --filter '^KSwiftKCLITests\\.(?!JVMIncludeRuntimeTests/)' $SWIFT_XSWIFTC_FLAGS"
+              echo "bash Scripts/swift_test.sh --skip-build --filter '^LSPServerTests\\.' $SWIFT_XSWIFTC_FLAGS"
             fi
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -471,9 +576,51 @@ jobs:
           retention-days: 30
           compression-level: 0
 
+  build-kotlinc-oracles:
+    name: Generate shared kotlinc reference results
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      KOTLIN_VERSION: "2.4.20"
+      KOTLIN_COMPILER_SHA256: "59e9ca74c7904ef2c122b12114937673ccce68de820a663f0ed66ccf8799e0b7"
+      KOTLINX_COROUTINES_VERSION: "1.11.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Cache pinned Kotlin tools
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/kotlin-compiler-cache/kotlin-compiler-${{ env.KOTLIN_VERSION }}.zip
+            ${{ runner.temp }}/kotlin-tools
+          key: kotlin-tools-${{ env.KOTLIN_VERSION }}-${{ env.KOTLIN_COMPILER_SHA256 }}-coroutines-${{ env.KOTLINX_COROUTINES_VERSION }}
+      - name: Setup Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install Kotlin compiler
+        uses: ./.github/actions/setup-kotlinc
+        with:
+          kotlin-version: ${{ env.KOTLIN_VERSION }}
+          kotlin-compiler-sha256: ${{ env.KOTLIN_COMPILER_SHA256 }}
+      - name: Generate repository-wide kotlinc reference outputs
+        env:
+          DIFF_WRITE_ORACLE_DIR: ${{ runner.temp }}/kotlinc-oracles
+          DIFF_COMPILE_TIMEOUT: "600"
+          DIFF_RUN_TIMEOUT: "60"
+          KOTLINC_COROUTINES_JAR: ${{ runner.temp }}/kotlin-tools/kotlinx-coroutines-core-jvm-1.11.0.jar
+        run: bash Scripts/diff_kotlinc.sh Scripts/diff_cases
+      - name: Upload reference outputs for all five lanes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kotlinc-oracles-${{ github.run_id }}
+          path: ${{ runner.temp }}/kotlinc-oracles
+          if-no-files-found: error
+          retention-days: 7
+
   verify-diff:
     name: kotlinc Diff (${{ matrix.optimization }})
-    needs: build-release-kswiftc
+    needs: [build-release-kswiftc, build-kotlinc-oracles]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -485,10 +632,6 @@ jobs:
             optimization_flags: ""
           - optimization: O2
             optimization_flags: "-O2"
-    env:
-      KOTLIN_VERSION: "2.4.20"
-      KOTLIN_COMPILER_SHA256: "59e9ca74c7904ef2c122b12114937673ccce68de820a663f0ed66ccf8799e0b7"
-      KOTLINX_COROUTINES_VERSION: "1.11.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Swift
@@ -517,34 +660,17 @@ jobs:
           test -f "$install_dir/KSwiftKStdlib.kklib/manifest.json"
           echo "KSWIFTC=$install_dir/kswiftc" >> "$GITHUB_ENV"
           echo "DIFF_STDLIB_LIBRARY=$install_dir/KSwiftKStdlib.kklib" >> "$GITHUB_ENV"
-      - name: Cache pinned Kotlin compiler archive
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - name: Download shared kotlinc reference outputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: |
-            ${{ runner.temp }}/kotlin-compiler-cache/kotlin-compiler-${{ env.KOTLIN_VERSION }}.zip
-            ${{ runner.temp }}/kotlin-tools
-          key: kotlin-tools-${{ env.KOTLIN_VERSION }}-${{ env.KOTLIN_COMPILER_SHA256 }}-coroutines-${{ env.KOTLINX_COROUTINES_VERSION }}
-      - name: Setup Java
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
-        with:
-          distribution: temurin
-          java-version: "21"
-      - name: Install Kotlin compiler
-        uses: ./.github/actions/setup-kotlinc
-        with:
-          kotlin-version: ${{ env.KOTLIN_VERSION }}
-          kotlin-compiler-sha256: ${{ env.KOTLIN_COMPILER_SHA256 }}
-      - name: Verify prerequisites
-        run: |
-          java -version
-          kotlinc -version
-          "$KSWIFTC" --version || true
+          name: kotlinc-oracles-${{ github.run_id }}
+          path: ${{ runner.temp }}/kotlinc-oracles
       - name: Run kotlinc E2E diff
         env:
+          DIFF_READ_ORACLE_DIR: ${{ runner.temp }}/kotlinc-oracles
           DIFF_COMPILE_TIMEOUT: "300"
           DIFF_STDLIB_COMPILE_TIMEOUT: "1800"
           DIFF_RUN_TIMEOUT: "30"
-          KOTLINC_COROUTINES_JAR: ${{ runner.temp }}/kotlin-tools/kotlinx-coroutines-core-jvm-1.11.0.jar
           KSWIFTK_KIR_VERIFY: "1"
           DIFF_KSWIFTC_FLAGS: "${{ matrix.optimization_flags }} --no-incremental"
         run: bash Scripts/diff_kotlinc.sh Scripts/diff_cases
@@ -555,7 +681,7 @@ jobs:
   # see DIFF_BACKEND in Scripts/diff_kotlinc.sh.
   verify-jvm-diff:
     name: kotlinc Diff (JVM backend)
-    needs: build-release-kswiftc
+    needs: [build-release-kswiftc, build-kotlinc-oracles]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -607,6 +733,11 @@ jobs:
           java -version
           kotlinc -version
           "$KSWIFTC" --version || true
+      - name: Download shared kotlinc reference outputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kotlinc-oracles-${{ github.run_id }}
+          path: ${{ runner.temp }}/kotlinc-oracles
       - name: Build and statically validate the JVM stdlib jar
         run: |
           mkdir -p "$RUNNER_TEMP/jvm-stdlib"
@@ -615,6 +746,7 @@ jobs:
           python3 Scripts/tests/test_validate_jvm_stdlib.py
       - name: Run kotlinc E2E diff through the JVM backend
         env:
+          DIFF_READ_ORACLE_DIR: ${{ runner.temp }}/kotlinc-oracles
           DIFF_BACKEND: jvm
           DIFF_JVM_STDLIB_JAR: ${{ runner.temp }}/jvm-stdlib/kswiftk-stdlib.jar
           DIFF_COMPILE_TIMEOUT: "300"
@@ -626,7 +758,7 @@ jobs:
   # (node:wasi and wasmtime), still diffed against the kotlinc/JVM reference.
   verify-wasm:
     name: kotlinc Diff (WASM backend, ${{ matrix.engine }})
-    needs: build-release-kswiftc
+    needs: [build-release-kswiftc, build-kotlinc-oracles]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -634,8 +766,6 @@ jobs:
       matrix:
         engine: [node, wasmtime]
     env:
-      KOTLIN_VERSION: "2.4.20"
-      KOTLIN_COMPILER_SHA256: "59e9ca74c7904ef2c122b12114937673ccce68de820a663f0ed66ccf8799e0b7"
       WASMTIME_VERSION: "49.0.6"
       WASMTIME_SHA256: "15625b129e54534793dc77965d6912a5307db8e8e90ee114f52ef62ce6e4f918"
     steps:
@@ -664,28 +794,11 @@ jobs:
           test -f "$install_dir/wasm-stdlib/KSwiftKStdlib.kklib/manifest.json"
           echo "KSWIFTC=$install_dir/kswiftc" >> "$GITHUB_ENV"
           echo "DIFF_WASM_STDLIB=$install_dir/wasm-stdlib/KSwiftKStdlib.kklib" >> "$GITHUB_ENV"
-      - name: Cache pinned Kotlin compiler archive
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - name: Download shared kotlinc reference outputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: |
-            ${{ runner.temp }}/kotlin-compiler-cache/kotlin-compiler-${{ env.KOTLIN_VERSION }}.zip
-            ${{ runner.temp }}/kotlin-tools
-          key: kotlin-tools-${{ env.KOTLIN_VERSION }}-${{ env.KOTLIN_COMPILER_SHA256 }}
-      - name: Setup Java
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
-        with:
-          distribution: temurin
-          java-version: "21"
-      - name: Install Kotlin compiler
-        uses: ./.github/actions/setup-kotlinc
-        with:
-          kotlin-version: ${{ env.KOTLIN_VERSION }}
-          kotlin-compiler-sha256: ${{ env.KOTLIN_COMPILER_SHA256 }}
-      - name: Verify prerequisites
-        run: |
-          java -version
-          kotlinc -version
-          "$KSWIFTC" --version || true
+          name: kotlinc-oracles-${{ github.run_id }}
+          path: ${{ runner.temp }}/kotlinc-oracles
       - name: Setup Node.js
         if: matrix.engine == 'node'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -708,6 +821,7 @@ jobs:
           "$RUNNER_TEMP/wasmtime/wasmtime" --version
       - name: Run kotlinc E2E diff through the WASM backend
         env:
+          DIFF_READ_ORACLE_DIR: ${{ runner.temp }}/kotlinc-oracles
           DIFF_BACKEND: wasm
           DIFF_ENGINE: ${{ matrix.engine }}
           DIFF_COMPILE_TIMEOUT: "600"

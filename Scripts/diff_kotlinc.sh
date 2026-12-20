@@ -13,6 +13,9 @@ DIFF_ENGINE="${DIFF_ENGINE:-node}"
 DIFF_KSWIFTC_FLAGS="${DIFF_KSWIFTC_FLAGS:-}"
 KOTLINC_CLASSPATH="${KOTLINC_CLASSPATH:-}"
 BUILD_DIR="$ROOT_DIR/.build/diff-kotlinc"
+ORACLE_WRITE="${DIFF_WRITE_ORACLE_DIR:-}"
+ORACLE_READ="${DIFF_READ_ORACLE_DIR:-}"
+ORACLE_TOOL="$SCRIPT_DIR/diff_kotlinc_oracle.py"
 COROUTINES_VERSION="1.11.0"
 COROUTINES_SHA256="d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa"
 
@@ -27,7 +30,13 @@ Environment: KSWIFTC, KOTLINC, JAVA_BIN, DIFF_BACKEND (native|jvm|wasm),
 DIFF_ENGINE (node|wasmtime), DIFF_STDLIB_LIBRARY, DIFF_JVM_STDLIB_JAR,
 DIFF_WASM_STDLIB, DIFF_KSWIFTC_FLAGS, DIFF_STDLIB_COMPILE_TIMEOUT,
 DIFF_COMPILE_TIMEOUT, DIFF_RUN_TIMEOUT, KOTLINC_CLASSPATH,
-KOTLINC_COROUTINES_JAR.
+KOTLINC_COROUTINES_JAR, DIFF_WRITE_ORACLE_DIR, DIFF_READ_ORACLE_DIR.
+
+Write mode records the union of ordinary reference cases, without running
+kswiftc. Read mode requires matching data for every selected ordinary case.
+Strict JVM runtime parity cases still run live in the JVM lane, because they
+execute the official producer's bytecode against the candidate runtime.
+Custom KOTLINC_CLASSPATH is supported by the ordinary (non-oracle) mode.
 USAGE
 }
 
@@ -37,13 +46,33 @@ TARGET="$1"
 if [[ ! -f "$TARGET" && ! -d "$TARGET" ]]; then echo "Target does not exist: $TARGET" >&2; exit 1; fi
 case "$DIFF_BACKEND" in native|jvm|wasm) ;; *) echo "Invalid DIFF_BACKEND: $DIFF_BACKEND" >&2; exit 1 ;; esac
 
-for tool in "$KSWIFTC" "$KOTLINC" "$JAVA_BIN"; do
+if [[ -n "$ORACLE_WRITE" && -n "$ORACLE_READ" ]]; then
+  echo "DIFF_WRITE_ORACLE_DIR and DIFF_READ_ORACLE_DIR are mutually exclusive" >&2
+  exit 1
+fi
+if [[ -n "$ORACLE_WRITE$ORACLE_READ" ]]; then
+  [[ -z "$KOTLINC_CLASSPATH" ]] ||
+    { echo "Custom KOTLINC_CLASSPATH is not supported by shared oracles" >&2; exit 1; }
+  [[ "$COMPILE_TIMEOUT" =~ ^[0-9]+$ && "$RUN_TIMEOUT" =~ ^[0-9]+$ ]] ||
+    { echo "Shared oracle timeouts must be integer seconds" >&2; exit 1; }
+fi
+
+require_tool() {
+  local tool="$1"
   if [[ "$tool" == */* ]]; then
-    [[ -x "$tool" ]] || { echo "Command not found: $tool" >&2; exit 1; }
+    [[ -x "$tool" ]] || { echo "Command not found: $tool" >&2; return 1; }
   else
-    command -v "$tool" >/dev/null || { echo "Command not found: $tool" >&2; exit 1; }
+    command -v "$tool" >/dev/null || { echo "Command not found: $tool" >&2; return 1; }
   fi
-done
+}
+
+if [[ -z "$ORACLE_WRITE" ]]; then require_tool "$KSWIFTC"; fi
+if [[ -z "$ORACLE_READ" ]]; then
+  require_tool "$KOTLINC"
+  require_tool "$JAVA_BIN"
+elif [[ "$DIFF_BACKEND" == jvm ]]; then
+  require_tool "$JAVA_BIN"
+fi
 
 TIMEOUT_BIN=""
 if command -v timeout >/dev/null 2>&1; then TIMEOUT_BIN="$(command -v timeout)"
@@ -59,21 +88,45 @@ else while IFS= read -r file; do CASES+=("$file"); done < <(find "$TARGET" -type
 if [[ ${#CASES[@]} -eq 0 ]]; then echo "No .kt files found: $TARGET" >&2; exit 1; fi
 
 backend_case() {
-  local file="$1"
-  if [[ "$file" == */compile_fail/*.kt && "$DIFF_BACKEND" != native ]]; then return 1; fi
-  if [[ "$DIFF_BACKEND" == native ]]; then
+  local file="$1" backend="${2:-$DIFF_BACKEND}"
+  if [[ "$file" == */compile_fail/*.kt && "$backend" != native ]]; then return 1; fi
+  if [[ "$backend" == native ]]; then
     ! grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_SKIP_NATIVE([[:space:]:]|$)' "$file"
   else
     local marker
-    marker="$(printf '%s' "$DIFF_BACKEND" | tr '[:lower:]' '[:upper:]')"
+    marker="$(printf '%s' "$backend" | tr '[:lower:]' '[:upper:]')"
     grep -Eq "^[[:space:]]*//[[:space:]]*DIFF_${marker}([[:space:]:]|$)" "$file"
   fi
 }
 
+strict_jvm_parity() {
+  grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$1"
+}
+
+ordinary_reference_case() {
+  local file="$1"
+  backend_case "$file" native ||
+    backend_case "$file" wasm ||
+    { backend_case "$file" jvm && ! strict_jvm_parity "$file"; }
+}
+
+needs_coroutines() {
+  grep -q 'kotlinx[.]coroutines' "$1"
+}
+
+# Use the pinned dependency only for cases referencing it. A lane-wide
+# classpath would give common cases differing reference commands depending on
+# whether a separate coroutine case was selected in that lane.
 requires_coroutines=0
-for file in "${CASES[@]}"; do
-  if backend_case "$file" && grep -Eq '^[[:space:]]*import[[:space:]]+kotlinx\.coroutines' "$file"; then requires_coroutines=1; break; fi
-done
+COROUTINES_JAR=""
+if [[ -z "$ORACLE_READ" ]]; then
+  for file in "${CASES[@]}"; do
+    if [[ -n "$ORACLE_WRITE" ]]; then ordinary_reference_case "$file" || continue
+    else backend_case "$file" || continue
+    fi
+    if needs_coroutines "$file"; then requires_coroutines=1; break; fi
+  done
+fi
 if [[ $requires_coroutines -eq 1 && -z "$KOTLINC_CLASSPATH" ]]; then
   COROUTINES_JAR="${KOTLINC_COROUTINES_JAR:-$BUILD_DIR/kotlinx-coroutines-core-jvm-$COROUTINES_VERSION.jar}"
   if [[ ! -s "$COROUTINES_JAR" ]]; then
@@ -84,9 +137,18 @@ if [[ $requires_coroutines -eq 1 && -z "$KOTLINC_CLASSPATH" ]]; then
   if command -v shasum >/dev/null 2>&1; then actual_sha="$(shasum -a 256 "$COROUTINES_JAR" | awk '{print $1}')"
   else actual_sha="$(sha256sum "$COROUTINES_JAR" | awk '{print $1}')"; fi
   [[ "$actual_sha" == "$COROUTINES_SHA256" ]] || { echo "Coroutines jar checksum mismatch: $COROUTINES_JAR" >&2; exit 1; }
-  KOTLINC_CLASSPATH="$COROUTINES_JAR"
 fi
 
+if [[ -n "$ORACLE_WRITE" ]]; then
+  mkdir -p "$ORACLE_WRITE"
+  [[ -d "$ORACLE_WRITE" && ! -L "$ORACLE_WRITE" && -z "$(ls -A "$ORACLE_WRITE")" ]] ||
+    { echo "Oracle output directory must be a new or empty real directory: $ORACLE_WRITE" >&2; exit 1; }
+elif [[ -n "$ORACLE_READ" ]]; then
+  [[ -d "$ORACLE_READ" && ! -L "$ORACLE_READ" ]] ||
+    { echo "Oracle input directory not found: $ORACLE_READ" >&2; exit 1; }
+fi
+
+if [[ -z "$ORACLE_WRITE" ]]; then
 mkdir -p "$BUILD_DIR"
 case "$DIFF_BACKEND" in
   native)
@@ -119,6 +181,7 @@ case "$DIFF_BACKEND" in
     esac
     ;;
 esac
+fi
 
 declare -a CANDIDATE_FLAGS=()
 if [[ -n "$DIFF_KSWIFTC_FLAGS" ]]; then read -r -a CANDIDATE_FLAGS <<< "$DIFF_KSWIFTC_FLAGS"; fi
@@ -188,27 +251,76 @@ run_jvm_runtime_parity() {
   echo "PASS $file (JVM runtime parity, $mode)"
 }
 
+# Timing output is only captured by the producer. A reader preserves its own
+# shorter reference timeout, even when the producer has a larger budget.
+reference_command() {
+  local timer="$1" out="$2" err="$3"; shift 3
+  local TIMEFORMAT='%R'
+  if [[ -n "$ORACLE_WRITE" ]]; then
+    { time run_with_timeout "$@" >"$out" 2>"$err"; } 2>"$timer"
+  else
+    run_with_timeout "$@" >"$out" 2>"$err"
+  fi
+}
+
+reference_profile() {
+  if needs_coroutines "$1"; then printf 'coroutines:%s:%s\n' "$COROUTINES_VERSION" "$COROUTINES_SHA256"
+  else printf 'stdlib\n'
+  fi
+}
+
+run_reference() {
+  local file="$1" dir="$2" ref_jar="$2/reference.jar"
+  local cp_value="$KOTLINC_CLASSPATH" ref_main
+  local cp_args=()
+  if [[ -z "$cp_value" ]] && needs_coroutines "$file"; then cp_value="$COROUTINES_JAR"; fi
+  [[ -z "$cp_value" ]] || cp_args=(-classpath "$cp_value")
+  ref_compile=0 ref_run=0
+  : >"$dir/reference.stdout"
+  : >"$dir/reference.err"
+  printf '0\n' >"$dir/reference.run.seconds"
+  reference_command "$dir/reference.compile.seconds" "$dir/reference-compile.out" "$dir/reference-compile.err" \
+    "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "${cp_args[@]}" "$file" -include-runtime -d "$ref_jar" || ref_compile=$?
+  if [[ "$file" != */compile_fail/*.kt && $ref_compile -eq 0 ]]; then
+    ref_main="$(main_class "$ref_jar")" || return 1
+    if [[ -z "$ref_main" ]]; then echo "FAIL $file (kotlinc jar has no Main-Class)"; return 1; fi
+    reference_command "$dir/reference.run.seconds" "$dir/reference.stdout" "$dir/reference.err" \
+      "$RUN_TIMEOUT" "$JAVA_BIN" -cp "$ref_jar${cp_value:+:$cp_value}" "$ref_main" || ref_run=$?
+  fi
+}
+
+write_reference() {
+  local file="$1" dir="$TEMP_DIR/$2" ref_compile ref_run
+  mkdir -p "$dir" || return 1
+  run_reference "$file" "$dir" || return 1
+  python3 "$ORACLE_TOOL" write "$ORACLE_WRITE" "$file" "$dir" "$(reference_profile "$file")" \
+    "$COMPILE_TIMEOUT" "$RUN_TIMEOUT" "$ref_compile" "$ref_run" || return 1
+  echo "RECORDED $file"
+}
+
 run_case() {
   local file="$1" index="$2"
   local dir="$TEMP_DIR/$index"
-  mkdir -p "$dir"
+  mkdir -p "$dir" || return 1
   local ref_compile=0 candidate_compile=0 ref_run=0 candidate_run=0
-  local ref_jar="$dir/reference.jar" candidate_out="$dir/candidate"
-  local classpath_args=()
+  local candidate_out="$dir/candidate"
   local xfail_reason
   xfail_reason="$(sed -n '1,8{s#^[[:space:]]*//[[:space:]]*XFAIL:[[:space:]]*##p;}' "$file" | head -n 1)"
-  if [[ "$DIFF_BACKEND" == jvm ]] &&
-     grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file"; then
+  if [[ "$DIFF_BACKEND" == jvm ]] && strict_jvm_parity "$file"; then
     local parity_mode
     parity_mode="$(sed -n '1,8{s#^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:[[:space:]]*##p;}' "$file" | head -n 1)"
     if [[ -n "$xfail_reason" ]]; then echo "FAIL $file (strict JVM runtime parity cannot use XFAIL)"; return 1; fi
     run_jvm_runtime_parity "$file" "$dir" "$parity_mode"
     return $?
   fi
-  [[ -z "$KOTLINC_CLASSPATH" ]] || classpath_args=(-classpath "$KOTLINC_CLASSPATH")
-
-  run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "${classpath_args[@]}" "$file" -include-runtime -d "$ref_jar" \
-    >"$dir/reference-compile.out" 2>"$dir/reference-compile.err" || ref_compile=$?
+  if [[ -n "$ORACLE_READ" ]]; then
+    local codes
+    codes="$(python3 "$ORACLE_TOOL" read "$ORACLE_READ" "$file" "$dir" "$(reference_profile "$file")" \
+      "$COMPILE_TIMEOUT" "$RUN_TIMEOUT")" || { echo "FAIL $file (shared oracle invalid)"; return 1; }
+    read -r ref_compile ref_run <<<"$codes"
+  else
+    run_reference "$file" "$dir" || return 1
+  fi
 
   if [[ "$file" == */compile_fail/*.kt ]]; then
     run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
@@ -217,14 +329,6 @@ run_case() {
     echo "FAIL $file (compile acceptance: kotlinc=$ref_compile kswiftc=$candidate_compile)"
     sed -n '1,80p' "$dir/reference-compile.err" "$dir/candidate-compile.err"
     return 1
-  fi
-
-  if [[ $ref_compile -eq 0 ]]; then
-    local ref_main
-    ref_main="$(main_class "$ref_jar")"
-    if [[ -z "$ref_main" ]]; then echo "FAIL $file (kotlinc jar has no Main-Class)"; return 1; fi
-    run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -cp "$ref_jar${KOTLINC_CLASSPATH:+:$KOTLINC_CLASSPATH}" "$ref_main" \
-      >"$dir/reference.stdout" 2>"$dir/reference.err" || ref_run=$?
   fi
 
   case "$DIFF_BACKEND" in
@@ -286,6 +390,19 @@ run_case() {
   fi
   return 1
 }
+
+if [[ -n "$ORACLE_WRITE" ]]; then
+  written=0
+  for file in "${CASES[@]}"; do
+    if ordinary_reference_case "$file"; then
+      written=$((written + 1))
+      write_reference "$file" "$written" || exit 1
+    fi
+  done
+  if [[ $written -eq 0 ]]; then echo "No shareable reference cases found: $TARGET" >&2; exit 1; fi
+  echo "Shared kotlinc references recorded: $written"
+  exit 0
+fi
 
 total=0 failed=0 skipped=0 xfailed=0
 for file in "${CASES[@]}"; do
