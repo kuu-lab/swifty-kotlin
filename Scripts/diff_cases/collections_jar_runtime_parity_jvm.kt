@@ -226,7 +226,22 @@ private fun caseSetBuilderFreezesResult() {
     check(rejected)
 }
 
+private fun caseNestedArrayFlatten() {
+    val results = listOf(
+        arrayOf(arrayOf(1, 2), arrayOf(3)).flatten().toString(),
+        arrayOf(arrayOf(1), arrayOf(2, 3), arrayOf(4, 5, 6)).flatten().toString(),
+        arrayOf(arrayOf("a", "b"), arrayOf("c")).flatten().toString(),
+        arrayOf<Array<Int>>().flatten().toString(),
+        arrayOf(arrayOf<Int>(), arrayOf(1)).flatten().toString(),
+        arrayOf(arrayOf(1, 2), arrayOf<Int>(), arrayOf(3)).flatten().toString(),
+    )
+    check(results == listOf("[1, 2, 3]", "[1, 2, 3, 4, 5, 6]", "[a, b, c]", "[]", "[1]", "[1, 2, 3]"))
+    for (result in results) println(result)
+}
+
 fun main() {
+    println("[nested_array_flatten]")
+    caseNestedArrayFlatten()
     println("[grouping_each_count_to]")
     caseGroupingEachCountTo()
     println("[collection_to_boolean_array]")
