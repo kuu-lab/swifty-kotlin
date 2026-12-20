@@ -15,17 +15,8 @@ enum LeanAndroidXActivityViewModelPlanner {
         case missingLazyConstructor = 5
     }
 
-    enum ReceiverSource: UInt64 {
-        case none = 0
-        case providedValue = 1
-        case expression = 2
-        case implicitExtension = 3
-    }
-
-    enum CallError: UInt64 {
-        case none = 0
-        case missingReceiverOrReifiedType = 1
-    }
+    typealias ReceiverSource = LeanBindings.AndroidXActivityViewModel.ReceiverSource
+    typealias CallError = LeanBindings.AndroidXActivityViewModel.CallError
 
     struct EntryIdentity: Equatable {
         let entryShape: Bool
@@ -138,28 +129,23 @@ enum LeanAndroidXActivityViewModelPlanner {
         hasFactoryArgument: Bool
     ) -> CallPlan {
         let result = requireLeanResult(LeanParser.runWordBatch([AndroidXActivityViewModelCallPlanInput(
-            hasProvidedValue: hasProvidedValue ? 1 : 0,
-            hasReceiverExpression: hasReceiverExpression ? 1 : 0,
-            hasImplicitExtension: hasImplicitExtension ? 1 : 0,
-            hasReifiedType: hasReifiedType ? 1 : 0,
-            hasFactoryArgument: hasFactoryArgument ? 1 : 0
+            hasProvidedValue: hasProvidedValue,
+            hasReceiverExpression: hasReceiverExpression,
+            hasImplicitExtension: hasImplicitExtension,
+            hasReifiedType: hasReifiedType,
+            hasFactoryArgument: hasFactoryArgument
         )])?.first)
-        guard let error = CallError(rawValue: result.error),
-              let receiverSource = ReceiverSource(rawValue: result.receiverSource)
-        else {
-            preconditionFailure("Lean returned an unknown AndroidX activity viewModels call plan")
-        }
         return CallPlan(
-            apply: result.apply != 0,
-            error: error,
-            receiverSource: receiverSource,
-            copyProvidedFactory: result.copyProvidedFactory != 0,
-            nullCheckFactory: result.nullCheckFactory != 0,
+            apply: result.apply,
+            error: result.error,
+            receiverSource: result.receiverSource,
+            copyProvidedFactory: result.copyProvidedFactory,
+            nullCheckFactory: result.nullCheckFactory,
             storeArgumentCount: result.storeArgumentCount,
             lazyArgumentCount: result.lazyArgumentCount,
-            receiverConversionFirst: result.receiverConversionFirst != 0,
-            fallbackBeforeToken: result.fallbackBeforeToken != 0,
-            storeBeforeLazy: result.storeBeforeLazy != 0
+            receiverConversionFirst: result.receiverConversionFirst,
+            fallbackBeforeToken: result.fallbackBeforeToken,
+            storeBeforeLazy: result.storeBeforeLazy
         )
     }
 }

@@ -748,11 +748,10 @@ namespace ParserProofs.IterableElementPlan
 
 private def utf8 (text : String) : List UInt8 := text.toUTF8.toList
 
-/-- The Iterable element-access family recognized by the collection fast path. -/
+/-- The remaining Iterable element-access shortcut. Ordinary resolution owns
+    `elementAt` and `elementAtOrNull`. -/
 inductive CalleeKind where
-  | elementAt
   | elementAtOrElse
-  | elementAtOrNull
   | other
   deriving DecidableEq
 
@@ -788,13 +787,10 @@ structure Plan where
   unmarkHOFArgumentsAfterBind : Bool
 
 def calleeKind (bytes : List UInt8) : CalleeKind :=
-  if bytes == utf8 "elementAt" then .elementAt
-  else if bytes == utf8 "elementAtOrElse" then .elementAtOrElse
-  else if bytes == utf8 "elementAtOrNull" then .elementAtOrNull
-  else .other
+  if bytes == utf8 "elementAtOrElse" then .elementAtOrElse else .other
 
 def isFamilyCallee : CalleeKind → Bool
-  | .elementAt | .elementAtOrElse | .elementAtOrNull => true
+  | .elementAtOrElse => true
   | .other => false
 
 def receiverEligible (facts : ReceiverFacts) : Bool :=
@@ -802,17 +798,11 @@ def receiverEligible (facts : ReceiverFacts) : Bool :=
 
 def expectedArgumentCount : CalleeKind → Nat
   | .elementAtOrElse => 2
-  | .elementAt | .elementAtOrNull => 1
   | .other => 0
 
 def defaultLambdaShape : CalleeKind → DefaultLambdaShape
   | .elementAtOrElse => .intToElement
   | _ => .none
-
-def nullableElementResult (kind : CalleeKind) : Bool :=
-  match kind with
-  | .elementAtOrNull => true
-  | _ => false
 
 def selectPlan (kind : CalleeKind) (facts : ReceiverFacts) : Plan :=
   let applies := isFamilyCallee kind && receiverEligible facts
@@ -821,29 +811,16 @@ def selectPlan (kind : CalleeKind) (facts : ReceiverFacts) : Plan :=
     arityAccepted := applies && facts.argumentCount == expectedArgumentCount kind
     expectedArgumentCount := expectedArgumentCount kind
     defaultLambdaShape := defaultLambdaShape kind
-    nullableElementResult := nullableElementResult kind
+    nullableElementResult := false
     wrapResultForSafeCall := applies && facts.safeCall
     sourceBindPolicy := if applies then .listThenIterable else .none
     unmarkHOFArgumentsAfterBind := applies
   }
 
-theorem exact_family_spellings_are_recognized (bytes : List UInt8) :
-    (bytes = utf8 "elementAt" → calleeKind bytes = .elementAt) ∧
-    (bytes = utf8 "elementAtOrElse" → calleeKind bytes = .elementAtOrElse) ∧
-    (bytes = utf8 "elementAtOrNull" → calleeKind bytes = .elementAtOrNull) ∧
-    (bytes ≠ utf8 "elementAt" → bytes ≠ utf8 "elementAtOrElse" → bytes ≠ utf8 "elementAtOrNull" →
-      calleeKind bytes = .other) := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · intro h; simp [calleeKind, h]
-  · intro h
-    have hNe : utf8 "elementAtOrElse" ≠ utf8 "elementAt" := by native_decide
-    simp [calleeKind, h, hNe]
-  · intro h
-    have hNe1 : utf8 "elementAtOrNull" ≠ utf8 "elementAt" := by native_decide
-    have hNe2 : utf8 "elementAtOrNull" ≠ utf8 "elementAtOrElse" := by native_decide
-    simp [calleeKind, h, hNe1, hNe2]
-  · intro h1 h2 h3
-    simp [calleeKind, h1, h2, h3]
+theorem only_or_else_uses_element_access_shortcut (bytes : List UInt8) :
+    calleeKind bytes = .elementAtOrElse ↔ bytes = utf8 "elementAtOrElse" := by
+  unfold calleeKind
+  split <;> simp_all
 
 theorem applies_iff_family_and_receiver_eligible (kind : CalleeKind) (facts : ReceiverFacts) :
     (selectPlan kind facts).applies = true ↔
@@ -863,7 +840,6 @@ theorem family_arities (kind : CalleeKind) :
     expectedArgumentCount kind =
       match kind with
       | .elementAtOrElse => 2
-      | .elementAt | .elementAtOrNull => 1
       | .other => 0 := by
   cases kind <;> rfl
 
@@ -876,10 +852,6 @@ theorem arity_acceptance_requires_applicable_exact_count (kind : CalleeKind) (fa
 theorem int_to_element_default_only_for_or_else (kind : CalleeKind) :
     defaultLambdaShape kind = .intToElement ↔ kind = .elementAtOrElse := by
   cases kind <;> simp [defaultLambdaShape]
-
-theorem nullable_element_result_only_for_or_null (kind : CalleeKind) :
-    nullableElementResult kind = true ↔ kind = .elementAtOrNull := by
-  cases kind <;> simp [nullableElementResult]
 
 theorem safe_call_wraps_only_applicable_calls (kind : CalleeKind) (facts : ReceiverFacts) :
     (selectPlan kind facts).wrapResultForSafeCall = true ↔

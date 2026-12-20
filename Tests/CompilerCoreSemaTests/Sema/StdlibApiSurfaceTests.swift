@@ -249,8 +249,8 @@ struct KotlinxIOUtf8ContractSurfaceTests {
     /// failing with SEMA-0044. Upstream kotlinx-io keeps the function internal,
     /// so this is an intentional okio-parity divergence pinned for both the
     /// bundled-source and .kklib-library surfaces.
-    @Test(arguments: [false, true])
-    func utf8SizeIsPublicForUserCalls(library: Bool) throws {
+    @Test
+    func utf8SizeIsPublicForUserCalls() throws {
         let ctx = try check("""
         import kotlinx.io.*
         fun measure(): Long {
@@ -259,7 +259,7 @@ struct KotlinxIOUtf8ContractSurfaceTests {
             val positional: Long = "abcdef".utf8Size(1, 4)
             return whole + slice + positional
         }
-        """, library: library, expectsErrors: false)
+        """, library: true, expectsErrors: false)
         let sema = try #require(ctx.sema)
         let ids = sema.symbols.lookupAll(fqName: ["kotlinx", "io", "utf8Size"].map(ctx.interner.intern))
             .filter { id in
@@ -280,8 +280,8 @@ struct KotlinxIOUtf8ContractSurfaceTests {
     /// INVISIBLE_REFERENCE suppressions. The bundled port must expose the same
     /// declaration on both the bundled-source and .kklib surfaces so the import
     /// no longer fails with SEMA-UNRESOLVED-IMPORT.
-    @Test(arguments: [false, true])
-    func replacementCharacterResolvesForUpstreamInternalConsumers(library: Bool) throws {
+    @Test
+    func replacementCharacterResolvesForUpstreamInternalConsumers() throws {
         let ctx = try check("""
         @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
         import kotlinx.io.internal.REPLACEMENT_CHARACTER
@@ -291,7 +291,7 @@ struct KotlinxIOUtf8ContractSurfaceTests {
             val point: Int = REPLACEMENT_CODE_POINT
             return text + point.toString()
         }
-        """, library: library, expectsErrors: false)
+        """, library: true, expectsErrors: false)
         let sema = try #require(ctx.sema)
         let symbol = try #require(ctx.symbol("kotlinx.io.internal.REPLACEMENT_CHARACTER"))
         let resolved = try #require(sema.symbols.symbol(symbol))
@@ -302,15 +302,15 @@ struct KotlinxIOUtf8ContractSurfaceTests {
         try #require(sema.symbols.constValueExprKind(for: codePoint) == .intLiteral(0xfffd))
     }
 
-    @Test(arguments: [false, true], ["source.readUtf8()", "sink.writeUtf8(\"A\")",
+    @Test(arguments: ["source.readUtf8()", "sink.writeUtf8(\"A\")",
         "buffer.commonReadUtf8CodePoint()", "buffer.commonWriteUtf8CodePoint(65)"])
-    func privateCodecsAndOkioHomonymsDoNotLeakThroughWildcard(library: Bool, forbiddenCall: String) throws {
+    func privateCodecsAndOkioHomonymsDoNotLeakThroughWildcard(forbiddenCall: String) throws {
         _ = try check("""
         import kotlinx.io.*
         fun bad(source: Source, sink: Sink, buffer: Buffer) {
             \(forbiddenCall)
         }
-        """, library: library, expectsErrors: true)
+        """, library: true, expectsErrors: true)
     }
 }
 

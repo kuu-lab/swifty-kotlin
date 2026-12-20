@@ -9,7 +9,7 @@ structure Input where
   nodeCount : Nat
 
 structure Result where
-  primitive : UInt8
+  primitive : Option Primitive
 
 private def decode (words : Array UInt64) (nodeCount : Nat) :
     Option (Array (Nat × Producer)) := do
@@ -38,17 +38,6 @@ private def decode (words : Array UInt64) (nodeCount : Nat) :
 
 -- @describe word
 def run (input : Input) : Result :=
-  let primitive := (decode input.words input.nodeCount).bind (infer input.nodeCount 0)
-  ⟨match primitive with
-    | none => 0
-    | some .boolean => 1
-    | some .char => 2
-    | some .int => 3
-    | some .long => 4
-    | some .float => 5
-    | some .double => 6
-    | some .ulong => 7
-    | some .byte => 8
-    | some .short => 9⟩
+  ⟨(decode input.words input.nodeCount).bind (infer input.nodeCount 0)⟩
 
 end ParserProofs.Runtime.ConsolePrintPrimitive
