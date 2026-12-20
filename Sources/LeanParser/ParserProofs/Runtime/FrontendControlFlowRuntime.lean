@@ -959,6 +959,62 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.TailScan
 
+/- Local prefix only. Swift still owns CST mutation and supplies the genuine
+declaration, block, delegation and suffix-sensitive oracles when needed. -/
+namespace ParserProofs.Runtime.TailLocalScan
+
+open ParserProofs TypeArguments.FFI
+
+structure Input where
+  tokenBits : UInt64
+  nextTokenBits : UInt64
+  stateBits : UInt64
+  boundaryKind : UInt8
+  previousKind : UInt8
+  identifierLike : Bool
+  nextAt : Bool
+  fieldKeyword : Bool
+
+structure Result where
+  canStartTypeName : Bool
+  stops : Bool
+  backingField : Bool
+  action : Option PTSAction
+  postAction : Option PTSAction
+
+-- @describe scalar ParserProofs.Runtime.TailLocalScan.run
+def run (input : Input) : Result :=
+  let i := ptsDecodeInput input.tokenBits.toNat input.nextTokenBits.toNat input.stateBits.toNat 0
+  let localTokens : TypeArguments.FFI.Input := {
+    count := 2
+    read := fun index =>
+      if index = 0 then { identifierLike := input.identifierLike, fieldKeyword := input.fieldKeyword }
+      else if index = 1 then {
+        kind := if input.nextAt then .at else if i.nextAssign then .assign else if i.nextColon then .colon else .eof
+      }
+      else {}
+  }
+  let typeName := i.stopsAtFunctionDelegation && canStartTypeNameAfter (decodeKind input.previousKind)
+  let stops := i.atTopLevel && !(labelStartsAt localTokens 0) &&
+    shouldStopStatementBefore i.inBlock i.tokLeadingNewline (decodeKind input.boundaryKind)
+  let backing := explicitBackingFieldAt localTokens 0
+  let resolved := { i with
+    canStartTypeName := typeName
+    expectsTypeName := i.functionTypeNameAfterAnnotation || typeName
+    shouldStop := stops
+    explicitBackingFieldStart := backing
+  }
+  let needsSwift := stops || (i.atTopLevel && i.tokAt)
+    || (!i.inBlock && i.childrenNonEmpty && i.atTopLevel && i.tokLeadingNewline && i.tokThis)
+    || (i.tokLBrace && i.atTopLevel &&
+        ((i.allowClassDelegation && i.sawSupertypeColon) || (i.allowPropertyDelegation && i.sawAssignment)))
+  let postKnown := i.inBlock || !i.nextLeadingNewline || (i.tokSemicolon && i.atTopLevel)
+  ⟨typeName, stops, backing,
+    if needsSwift then none else some (ptsPreAction resolved),
+    if postKnown then some (ptsPostAction resolved) else none⟩
+
+end ParserProofs.Runtime.TailLocalScan
+
 -- Original module: ParserProofs.Runtime.ThrownChannelPlan
 /-
 Record-shaped thrown channel slot plan for the generated scalar binding.

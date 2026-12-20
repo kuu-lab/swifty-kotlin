@@ -249,7 +249,7 @@ extension CallTypeChecker {
              knownNames.toList, knownNames.toTypedArray, knownNames.reversed,
             knownNames.asReversed, knownNames.sorted,
              knownNames.distinct, knownNames.withIndex,
-             knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending, knownNames.filterIsInstance,
+             knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending,
              knownNames.firstOrNull, knownNames.lastOrNull, knownNames.sort,
              knownNames.toMutableList, knownNames.sum, knownNames.average,
              knownNames.requireNoNulls:
@@ -262,7 +262,7 @@ extension CallTypeChecker {
             return argCount == 0
         case knownNames.get, knownNames.getOrNull,
              knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast, knownNames.binarySearch,
-             knownNames.sortedBy, knownNames.find, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed, knownNames.take, knownNames.drop,
+             knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed, knownNames.take, knownNames.drop,
              knownNames.sortedByDescending, knownNames.sortedWith,
              knownNames.sortBy, knownNames.sortByDescending, knownNames.distinctBy,
              knownNames.maxBy, knownNames.minBy, knownNames.maxByOrNull, knownNames.minByOrNull,

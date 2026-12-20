@@ -1115,6 +1115,25 @@ extension CallTypeChecker {
         case .resolveViableContextually:
             return resolve(viableSymbols, expectedType: contextualExpectedType)
         case .ambiguous:
+            // Identical unconstrained () -> T parameters contribute no relative
+            // specificity. Distinguish the candidates by the ordinary argument
+            // shape without selecting a different lambda return contract.
+            if !hasRefinementAnnotation, !blockedLambdaRefinement,
+               lambdaLiteralIndices.count == 1,
+               let lambdaIndex, inputOnlyLambdaIndices.contains(lambdaIndex),
+               let winner = ctx.resolver.mostSpecificCandidateWithEquivalentRefinedLambdaResults(
+                   candidates: viableSymbols,
+                   call: call,
+                   lambdaArgumentIndex: lambdaIndex,
+                   implicitReceiverType: implicitReceiverType,
+                   candidateArgumentTypes: candidateArgumentTypes,
+                   resultIsDiscarded: ctx.isCallResultDiscarded,
+                   requiresUnconstrainedNullaryGenericLambda: true,
+                   ctx: ctx.sema
+               )
+            {
+                return resolve([winner], expectedType: nil)
+            }
             return ambiguousCallResult(range: range, candidateSymbols: viableSymbols, sema: ctx.sema)
         case .refine:
             guard let lambdaIndex else {

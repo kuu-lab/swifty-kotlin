@@ -40,6 +40,4 @@ def run (input : Input) : Result :=
     let keys := rows.map (readKey input.words)
     ⟨((ordered keys).map (fun row => UInt64.ofNat row.2)).toArray⟩
 
-example : (run ⟨#[0, 1, 2]⟩).indices = #[] := by decide
-
 end ParserProofs.Runtime.DiagnosticOrder

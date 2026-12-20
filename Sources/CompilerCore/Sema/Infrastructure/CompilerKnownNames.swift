@@ -332,7 +332,6 @@ package struct KnownCompilerNames {
     let elementAtOrNull: InternedString
     let filter: InternedString
     let filterIndexed: InternedString
-    let filterIsInstance: InternedString
     let filterIsInstanceTo: InternedString
     let filterNotNull: InternedString
     let filterNotNullTo: InternedString
@@ -629,7 +628,6 @@ package struct KnownCompilerNames {
     let oneParamMembers: Set<InternedString>
     let setReturningCollectionBinaryMembers: Set<InternedString>
     let bundledRangeSourceMemberNames: Set<InternedString>
-    let rangeMigrationMemberNames: Set<InternedString>
     let progressionFirstLastMemberNames: Set<InternedString>
     let instantValueSemanticsMemberNames: Set<InternedString>
     let collectionHOFNames: Set<InternedString>
@@ -962,7 +960,6 @@ package struct KnownCompilerNames {
         elementAtOrNull = interner.intern("elementAtOrNull")
         filter = interner.intern("filter")
         filterIndexed = interner.intern("filterIndexed")
-        filterIsInstance = interner.intern("filterIsInstance")
         filterIsInstanceTo = interner.intern("filterIsInstanceTo")
         filterNotNull = interner.intern("filterNotNull")
         filterNotNullTo = interner.intern("filterNotNullTo")
@@ -1315,7 +1312,6 @@ package struct KnownCompilerNames {
             "runningReduce",
             "runningReduceIndexed",
             "sortedBy",
-            "find",
             "unzip",
             "withIndex",
             "min",
@@ -1353,7 +1349,6 @@ package struct KnownCompilerNames {
             "sortedDescending",
             "sortedByDescending",
             "sortedWith",
-            "filterIsInstance",
             "joinToString",
             "toMutableList",
             "sum",
@@ -1444,7 +1439,6 @@ package struct KnownCompilerNames {
             "sortedDescending",
             "sortedByDescending",
             "sortedWith",
-            "filterIsInstance",
             "toCollection",
             "subList",
             "slice",
@@ -1495,14 +1489,12 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         boolOneParamMembers = Set([
             "count",
-            "find",
             "indexOfFirst",
             "indexOfLast",
         ].map { interner.intern($0) })
         oneParamMembers = Set([
             "sortedBy",
             "count",
-            "find",
             "sortedByDescending",
             "sortBy",
             "sortByDescending",
@@ -1542,14 +1534,6 @@ package struct KnownCompilerNames {
             "plus",
             "minus",
         ].map { interner.intern($0) })
-        rangeMigrationMemberNames = Set([
-            "iterator",
-            "step",
-            "take",
-            "drop",
-            "chunked",
-            "windowed",
-        ].map { interner.intern($0) })
         progressionFirstLastMemberNames = Set([
             "first",
             "firstOrNull",
@@ -1587,7 +1571,6 @@ package struct KnownCompilerNames {
             "runningReduceIndexed",
             "sortedBy",
             "count",
-            "find",
             "associateBy",
             "associateWith",
             "associate",

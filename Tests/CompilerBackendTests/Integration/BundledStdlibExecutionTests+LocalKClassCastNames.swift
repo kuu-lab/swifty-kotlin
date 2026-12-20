@@ -19,7 +19,7 @@ extension BundledStdlibExecutionTests {
                     val local = value as Local
                     println(local)
                 } catch (e: ClassCastException) {
-                    println(e.message!!.endsWith(".inner$Local"))
+                    println(e.message!!.endsWith(".inner\$Local"))
                 }
 
                 val first = object {}
@@ -57,7 +57,7 @@ extension BundledStdlibExecutionTests {
                 val local = value as Local
                 println(local)
             } catch (e: ClassCastException) {
-                println(e.message!!.endsWith("sample.elsewhere$Local"))
+                println(e.message!!.endsWith("sample.elsewhere\$Local"))
             }
         }
         """#

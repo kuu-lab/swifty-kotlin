@@ -463,6 +463,93 @@ struct CodegenBackendRangeHOFTests {
     }
 
     @Test
+    func rangePropertyReadsAndExplicitExtremaHaveDistinctSemantics() throws {
+        let source = """
+        private fun IntRange.endExclusive(): Int = 99
+
+        private fun printFailure(operation: () -> Unit) {
+            try {
+                operation()
+            } catch (e: NoSuchElementException) {
+                println(e.message)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+        }
+
+        fun main() {
+            val range = 2..5
+            println(range.start)
+            println(range.endInclusive)
+            println(range.endExclusive)
+            println(range.endExclusive())
+            println(range.first)
+            println(range.last)
+            println(range.step)
+            val ulongRange = 9223372036854775808uL..9223372036854775810uL
+            println(ulongRange.endInclusive)
+            println(ulongRange.endExclusive)
+            printFailure { println((ULong.MAX_VALUE..ULong.MAX_VALUE).endExclusive) }
+
+            val ints: IntProgression = 5 downTo 1 step 2
+            val longs: LongProgression = 1L..10000000000L step 4294967299L
+            val chars: CharProgression = 'f' downTo 'a' step 2
+            val uints: UIntProgression = 6u downTo 0u step 3
+            val ulongs: ULongProgression = 10000000000uL downTo 1uL step 4294967299L
+            println(ints.step)
+            println(longs.step)
+            println(chars.step)
+            println(uints.step)
+            println(ulongs.step)
+            println(longs.first())
+            println(chars.last())
+
+            val empty: IntProgression = 1 downTo 2
+            printFailure { println(empty.first()) }
+            printFailure { println(empty.last()) }
+            val emptyLongs: LongProgression = 1L downTo 2L
+            printFailure { println(emptyLongs.last()) }
+            val emptyChars: CharProgression = 'a' downTo 'b'
+            printFailure { println(emptyChars.first()) }
+            val emptyUInts: UIntProgression = 1u downTo 2u
+            printFailure { println(emptyUInts.last()) }
+            val emptyULongs: ULongProgression = 1uL downTo 2uL
+            printFailure { println(emptyULongs.first()) }
+        }
+        """
+
+        try assertKotlinOutput(
+            source,
+            moduleName: "RangePropertyReadsAndExplicitExtrema",
+            expected: """
+            2
+            5
+            6
+            99
+            2
+            5
+            1
+            9223372036854775810
+            9223372036854775811
+            Cannot return the exclusive upper bound of a range that includes MAX_VALUE.
+            -2
+            4294967299
+            -2
+            -3
+            -4294967299
+            1
+            b
+            Progression 1 downTo 2 step 1 is empty.
+            Progression 1 downTo 2 step 1 is empty.
+            Progression 1 downTo 2 step 1 is empty.
+            Progression a downTo b step 1 is empty.
+            Progression 1 downTo 2 step 1 is empty.
+            Progression 1 downTo 2 step 1 is empty.
+            """ + "\n"
+        )
+    }
+
+    @Test
     func testCodegenEmptyRangeFirstLastThrowNoSuchElementException() throws {
         let source = """
         fun firstOf(range: IntRange): Int = range.first()

@@ -13,7 +13,12 @@ import kotlin.internal.KsSymbolName
 
 @SinceKotlin("2.1")
 @kotlin.concurrent.atomics.ExperimentalAtomicApi
-public class AtomicBoolean private constructor()
+public class AtomicBoolean private constructor() {
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_bool_load")
+    public external fun load(): Boolean
+}
 
 @SinceKotlin("2.1")
 @kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -22,11 +27,62 @@ public class AtomicInt private constructor() {
     @SinceKotlin("2.1")
     @KsSymbolName("__kk_atomic_int_load")
     public external fun load(): Int
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    public fun store(newValue: Int): Unit {
+        __kkAtomicIntStoreMember(this, newValue)
+    }
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_int_exchange")
+    public external fun exchange(newValue: Int): Int
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("kk_atomic_int_compareAndSet")
+    public external fun compareAndSet(expectedValue: Int, newValue: Int): Boolean
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_int_compareAndExchange")
+    public external fun compareAndExchange(expectedValue: Int, newValue: Int): Int
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_int_fetchAndAdd")
+    public external fun fetchAndAdd(delta: Int): Int
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    public fun addAndFetch(delta: Int): Int = this.fetchAndAdd(delta) + delta
+
+    public override fun toString(): String = this.load().toString()
 }
+
+// The native store ABI returns an Int; the Kotlin member API returns Unit.
+@KsSymbolName("__kk_atomic_int_store")
+private external fun __kkAtomicIntStoreMember(receiver: AtomicInt, newValue: Int): Int
 
 @SinceKotlin("2.1")
 @kotlin.concurrent.atomics.ExperimentalAtomicApi
-public class AtomicLong private constructor()
+public class AtomicLong private constructor() {
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_long_load")
+    public external fun load(): Long
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_long_exchange")
+    public external fun exchange(newValue: Long): Long
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_long_compareAndExchange")
+    public external fun compareAndExchange(expectedValue: Long, newValue: Long): Long
+}
 
 @SinceKotlin("2.1")
 @kotlin.concurrent.atomics.ExperimentalAtomicApi

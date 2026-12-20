@@ -65,8 +65,8 @@ public fun AtomicInt.load(): Int =
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
-public fun AtomicInt.store(value: Int): Unit {
-    __kkAtomicIntStore(value)
+public fun AtomicInt.store(newValue: Int): Unit {
+    __kkAtomicIntStore(newValue)
 }
 
 @ExperimentalAtomicApi

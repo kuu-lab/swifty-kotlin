@@ -22,8 +22,7 @@ extension CallTypeChecker {
             explicitTypeArgs: explicitTypeArgs,
             expectedType: expectedType,
             locals: locals,
-            ctx: ctx,
-            knownNames: knownNames
+            ctx: ctx
         )
         // A visible source-backed top-level function with the same name and applicable
         // arity owns the overload. For one-argument primitive arrays, compare
@@ -87,8 +86,9 @@ extension CallTypeChecker {
             }
             let initializerIndex = indices[1] ?? 1
             let intType = sema.types.intType
-            let arrayName = arrayConstructorTarget.name
-            let calleeNameStr = interner.resolve(arrayName)
+            let arrayKind = arrayConstructorTarget.kind
+            let arrayName = arrayKind.internedName(using: knownNames)
+            let isKotlinArray = arrayKind == .array
             if let arraySymbol = sema.symbols.lookup(
                 fqName: [interner.intern("kotlin"), arrayName]
             ) {
@@ -117,10 +117,10 @@ extension CallTypeChecker {
             )
             if args.count == 1 {
                 sema.bindings.markStdlibSpecialCallExpr(id, kind: .arrayConstructor)
-                if calleeNameStr == "Array" {
+                if isKotlinArray {
                     sema.bindings.markCollectionExpr(id)
                 }
-                let resultType: TypeID = if calleeNameStr == "Array" {
+                let resultType: TypeID = if isKotlinArray {
                     makeSyntheticArrayType(
                         symbols: sema.symbols,
                         types: sema.types,
@@ -151,7 +151,7 @@ extension CallTypeChecker {
                         symbols: sema.symbols,
                         types: sema.types,
                         interner: interner,
-                        arrayName: calleeNameStr
+                        arrayName: arrayName
                     )
                 }
                 sema.bindings.bindExprType(id, type: resultType)
@@ -162,7 +162,6 @@ extension CallTypeChecker {
                 interner.intern("Array"),
             ]
             let kotlinArraySymbol = sema.symbols.lookup(fqName: arrayFQName)
-            let isKotlinArray = calleeNameStr == "Array"
             let elementReturnType: TypeID
             if isKotlinArray,
                let aliasElementType = arrayConstructorTarget.elementType
@@ -204,19 +203,19 @@ extension CallTypeChecker {
                 let inferred = bodyType ?? sema.types.anyType
                 elementReturnType = (inferred != sema.types.errorType) ? inferred : sema.types.anyType
             } else {
-                elementReturnType = switch calleeNameStr {
-                case "IntArray": sema.types.intType
-                case "LongArray": sema.types.longType
-                case "ShortArray": sema.types.shortType
-                case "ByteArray": sema.types.byteType
-                case "UByteArray": sema.types.ubyteType
-                case "UShortArray": sema.types.ushortType
-                case "UIntArray": sema.types.uintType
-                case "DoubleArray": sema.types.make(.primitive(.double, .nonNull))
-                case "FloatArray": sema.types.make(.primitive(.float, .nonNull))
-                case "BooleanArray": sema.types.booleanType
-                case "CharArray": sema.types.make(.primitive(.char, .nonNull))
-                default: sema.types.anyType
+                elementReturnType = switch arrayKind {
+                case .intArray: sema.types.intType
+                case .longArray: sema.types.longType
+                case .shortArray: sema.types.shortType
+                case .byteArray: sema.types.byteType
+                case .ubyteArray: sema.types.ubyteType
+                case .ushortArray: sema.types.ushortType
+                case .uintArray: sema.types.uintType
+                case .doubleArray: sema.types.make(.primitive(.double, .nonNull))
+                case .floatArray: sema.types.make(.primitive(.float, .nonNull))
+                case .booleanArray: sema.types.booleanType
+                case .charArray: sema.types.make(.primitive(.char, .nonNull))
+                case .array, .ulongArray: sema.types.anyType
                 }
             }
             let initExpectedType = sema.types.make(.functionType(FunctionType(
@@ -233,11 +232,11 @@ extension CallTypeChecker {
                 expectedType: initExpectedType
             )
             sema.bindings.markStdlibSpecialCallExpr(id, kind: .arrayConstructor)
-            if calleeNameStr == "Array" {
+            if isKotlinArray {
                 sema.bindings.markCollectionExpr(id)
             }
             let resultType: TypeID
-            if calleeNameStr == "Array" {
+            if isKotlinArray {
                 resultType = makeSyntheticArrayType(
                     symbols: sema.symbols,
                     types: sema.types,
@@ -249,7 +248,7 @@ extension CallTypeChecker {
                     symbols: sema.symbols,
                     types: sema.types,
                     interner: interner,
-                    arrayName: calleeNameStr
+                    arrayName: arrayName
                 )
             }
             sema.bindings.bindExprType(id, type: resultType)
@@ -263,9 +262,8 @@ extension CallTypeChecker {
         explicitTypeArgs: [TypeID],
         expectedType: TypeID?,
         locals: LocalBindings,
-        ctx: TypeInferenceContext,
-        knownNames: KnownCompilerNames
-    ) -> (name: InternedString, elementType: TypeID?)? {
+        ctx: TypeInferenceContext
+    ) -> (kind: LeanArrayConstructorTargetPlanner.ArrayKind, elementType: TypeID?)? {
         guard let calleeName, locals[calleeName] == nil else { return nil }
         let sema = ctx.sema
         let interner = ctx.interner
@@ -294,7 +292,7 @@ extension CallTypeChecker {
         case .noMatch:
             return nil
         case let .builtin(arrayKind):
-            return (arrayKind.internedName(using: knownNames), nil)
+            return (arrayKind, nil)
         case .aliases:
             break
         }
@@ -385,7 +383,7 @@ extension CallTypeChecker {
                 }
                 elementType = expandedElementType
             }
-            return (aliasPlan.arrayKind.internedName(using: knownNames), elementType)
+            return (aliasPlan.arrayKind, elementType)
         }
         return nil
     }

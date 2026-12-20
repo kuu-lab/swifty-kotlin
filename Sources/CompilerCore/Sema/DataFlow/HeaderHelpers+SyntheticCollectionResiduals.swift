@@ -114,12 +114,6 @@ extension DataFlowSemaPhase {
             bundledIndex: bundledIndex
         )
 
-        registerMutableCollectionArrayAddAllMembers(
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            kotlinCollectionsPkg: kotlinCollectionsPkg
-        )
 
         _ = registerSyntheticSequenceStub(
             packageFQName: [interner.intern("kotlin"), interner.intern("sequences")],

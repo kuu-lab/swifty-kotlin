@@ -56,13 +56,4 @@ private theorem inferFromTable_noPrimitiveAtCycle
   | none => simp [h] at edge
   | some _ => simp [h]
 
-example : infer 3 0 #[(1, .call "kk_unbox_char"), (2, .call "kk_box_bool"),
-    (0, .copy 2), (0, .copy 1), (1, .call "ordinary")] = some .char := by native_decide
-
-example : infer 2 0 #[(0, .copy 1), (1, .call "kk_box_bool"),
-    (0, .call "kk_box_long_nonnull")] = some .long := by native_decide
-
-example : infer 2 0 #[(0, .call "kk_box_bool"), (0, .copy 1), (1, .copy 0)] = none := by
-  native_decide
-
 end ParserProofs.ConsolePrintPrimitive

@@ -2,6 +2,7 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
@@ -33,6 +34,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.supervisorScope
 
 private suspend fun caseFlowTransformOrder(): String {
@@ -244,7 +246,56 @@ private fun caseFlowOps2ChannelConsumption() = runBlocking {
     }
 }
 
-fun main() = runBlocking {
+private fun caseCoroutineYieldFifoOrder() = runBlocking {
+    launch { println("A1"); yield(); println("A2") }
+    launch { println("B1"); yield(); println("B2") }
+    println("M"); yield(); println("M2"); yield(); println("M3")
+}
+
+private fun caseAsyncWaitsForNestedChildren() = runBlocking {
+    async {
+        println("outer async first")
+        launch {
+            println("nested launch first")
+            yield()
+            println("nested launch second")
+        }
+        async {
+            println("nested async first")
+            yield()
+            println("nested async second")
+        }
+        yield()
+        println("outer async second")
+    }
+    launch {
+        println("sibling launch first")
+        yield()
+        println("sibling launch second")
+    }
+    yield()
+    println("nested parent")
+}
+
+private fun caseCoroutineStartUndispatched() = runBlocking {
+    val job = launch(start = CoroutineStart.UNDISPATCHED) {
+        println("undispatched1")
+        yield()
+        println("undispatched2")
+    }
+    println("after launch")
+    job.join()
+}
+
+private fun caseCoroutineStartDefault() = runBlocking {
+    val job = launch(start = CoroutineStart.DEFAULT) { println("default body") }
+    println("after launch")
+    yield()
+    println("completed without join: ${job.isCompleted}")
+    job.join()
+}
+
+private fun runFlowCases() = runBlocking {
     println("[flow_ops2_channel_consumption]")
     caseFlowOps2ChannelConsumption()
     println("[coroutine_context_get_queries_rightmost_element_first]")
@@ -268,4 +319,16 @@ fun main() = runBlocking {
     println("[flow_transform_order] ${caseFlowTransformOrder()}")
     println("[flow_exception_recovery] ${caseFlowExceptionRecovery()}")
     println("[reusable_builder_flows] ${caseReusableBuilderFlows()}")
+}
+
+fun main() {
+    runFlowCases()
+    println("[coroutine_yield_fifo_order]")
+    caseCoroutineYieldFifoOrder()
+    println("[async_waits_for_nested_children]")
+    caseAsyncWaitsForNestedChildren()
+    println("[coroutine_start_undispatched]")
+    caseCoroutineStartUndispatched()
+    println("[coroutine_start_default]")
+    caseCoroutineStartDefault()
 }

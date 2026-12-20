@@ -1233,30 +1233,10 @@ public func __kk_double_ulp(_ value: Int) -> Int {
     return kk_double_to_bits(raw.isInfinite ? Double.infinity : raw.ulp)
 }
 
-@_cdecl("__kk_double_nextUp")
-public func __kk_double_nextUp(_ value: Int) -> Int {
-    kk_double_to_bits(kk_bits_to_double(value).nextUp)
-}
-
-@_cdecl("__kk_double_nextDown")
-public func __kk_double_nextDown(_ value: Int) -> Int {
-    kk_double_to_bits(kk_bits_to_double(value).nextDown)
-}
-
 @_cdecl("__kk_float_ulp")
 public func __kk_float_ulp(_ value: Int) -> Int {
     let raw = kk_bits_to_float(value)
     return kk_float_to_bits(raw.isInfinite ? Float.infinity : raw.ulp)
-}
-
-@_cdecl("__kk_float_nextUp")
-public func __kk_float_nextUp(_ value: Int) -> Int {
-    kk_float_to_bits(kk_bits_to_float(value).nextUp)
-}
-
-@_cdecl("__kk_float_nextDown")
-public func __kk_float_nextDown(_ value: Int) -> Int {
-    kk_float_to_bits(kk_bits_to_float(value).nextDown)
 }
 
 @_cdecl("__kk_double_toBits")

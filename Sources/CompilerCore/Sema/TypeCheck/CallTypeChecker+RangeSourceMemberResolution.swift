@@ -168,6 +168,53 @@ extension CallTypeChecker {
         )
     }
 
+    /// A no-argument extrema call on a concrete progression belongs to its
+    /// Kotlin extension, not the earlier collection HOF shortcut. Keep
+    /// property access, inherited concrete ranges and predicate overloads
+    /// on their usual routes.
+    func progressionExtremumSourceLookupType(
+        _ request: MemberCallInferenceRequest,
+        receiverType: TypeID
+    ) -> TypeID? {
+        guard request.args.isEmpty,
+              request.ast.arena.isExplicitCall(request.id),
+              request.knownNames.progressionFirstLastMemberNames.contains(request.calleeName)
+        else { return nil }
+
+        let resolution = leanRangeSourceMemberResolution(
+            receiverExpr: request.receiverID,
+            receiverType: receiverType,
+            sema: request.sema,
+            interner: request.interner,
+            allowSyntacticRangeExpression: false
+        )
+        switch resolution.receiverKind {
+        case .intProgression, .longProgression, .charProgression, .uintProgression, .ulongProgression:
+            break
+        default:
+            return nil
+        }
+        guard let lookupType = sourceLevelRangeMemberLookupType(
+            receiverExpr: request.receiverID,
+            receiverType: receiverType,
+            sema: request.sema,
+            interner: request.interner
+        ) else { return nil }
+
+        let candidates = collectRangeSourceExtensionCandidates(
+            named: request.calleeName,
+            receiverType: lookupType,
+            sema: request.sema,
+            interner: request.interner
+        )
+        return candidates.contains { candidate in
+            guard isBundledRangePackageExtension(candidate, sema: request.sema),
+                  let signature = request.sema.symbols.functionSignature(for: candidate)
+            else { return false }
+            return signature.receiverType == lookupType && signature.parameterTypes.isEmpty
+        } ? lookupType : nil
+    }
+
     func collectRangeSourceExtensionCandidates(
         named calleeName: InternedString,
         receiverType: TypeID,
@@ -180,38 +227,13 @@ extension CallTypeChecker {
             return []
         }
         let nonNullReceiver = sema.types.makeNonNullable(receiverType)
-        let isUIntRangeReceiver: Bool = {
-            guard let (_, symbol) = resolveClassTypeSymbol(nonNullReceiver, sema: sema) else {
-                return false
-            }
-            return symbol.name == knownNames.uintRange || symbol.name == knownNames.uintProgression
-        }()
-        let isUIntRangeMigrationMember = isUIntRangeReceiver
-            && knownNames.rangeMigrationMemberNames.contains(calleeName)
-        let isULongRangeReceiver: Bool = {
-            guard let (_, symbol) = resolveClassTypeSymbol(nonNullReceiver, sema: sema) else {
-                return false
-            }
-            return symbol.name == knownNames.ulongRange || symbol.name == knownNames.ulongProgression
-        }()
-        let isULongRangeMigrationMember = isULongRangeReceiver
-            && knownNames.rangeMigrationMemberNames.contains(calleeName)
-        let isULongProgressionReceiver: Bool = {
-            guard let (_, symbol) = resolveClassTypeSymbol(nonNullReceiver, sema: sema) else {
-                return false
-            }
-            return symbol.name == knownNames.ulongProgression
-        }()
-        let isULongProgressionFirstLastMember = isULongProgressionReceiver
-            && knownNames.progressionFirstLastMemberNames.contains(calleeName)
         return sema.symbols.lookupAll(fqName: rangesFQName + [calleeName])
             .filter { candidate in
                 guard let symbol = sema.symbols.symbol(candidate),
                       symbol.kind == .function,
                       (!symbol.flags.contains(.synthetic) || sema.symbols.isSourceBackedSymbol(candidate)),
                       (sema.symbols.parentSymbol(for: candidate) == rangesPackageSymbol
-                          || ((isUIntRangeMigrationMember || isULongProgressionFirstLastMember || isULongRangeMigrationMember)
-                              && sema.symbols.isSourceBackedSymbol(candidate))),
+                          || isBundledRangePackageExtension(candidate, sema: sema)),
                       let signature = sema.symbols.functionSignature(for: candidate),
                       let declaredReceiver = signature.receiverType
                 else {
@@ -224,6 +246,21 @@ extension CallTypeChecker {
                 )
             }
             .sorted { $0.rawValue < $1.rawValue }
+    }
+
+    // Header collection and library import can attach a top-level extension
+    // to its receiver. Its declaration still has the exact kotlin.ranges FQN
+    // looked up above, independent of the semantic parent link.
+    private func isBundledRangePackageExtension(_ candidate: SymbolID, sema: SemaModule) -> Bool {
+        if sema.symbols.isImportedStdlibSymbol(candidate) {
+            return !sema.symbols.isSyntheticStubSymbol(candidate)
+        }
+        guard let file = sema.symbols.sourceFileID(for: candidate)
+            ?? sema.symbols.symbol(candidate)?.declSite?.start.file
+        else {
+            return false
+        }
+        return driver.sourceManager?.origin(of: file)?.isBundledStdlib == true
     }
 
     func collectScopedRangeUserExtensionCandidates(

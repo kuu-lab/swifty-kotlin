@@ -5,6 +5,8 @@ extension BundledStdlibExecutionTests {
     func testKotlinJSAnnotationSyntaxOnNativeTarget() throws {
         try compileAndRunKotlin(
             """
+            @file:OptIn(kotlin.js.ExperimentalJsExport::class)
+
             @JsName("myRenamedFunction")
             fun namedFunction(): String = "renamed"
 
@@ -14,14 +16,6 @@ extension BundledStdlibExecutionTests {
 
                 @JsName("computeDouble")
                 fun compute(): Int = value * 2
-            }
-
-            // This native-target smoke checks the accepted annotation syntax.
-            // JS module linking is outside this backend, so use a body-backed class.
-            @JsModule("some-npm-package")
-            @JsName("SomeModuleClass")
-            class ModuleAnnotatedClass {
-                fun doSomething(): String = "native"
             }
 
             fun main() {

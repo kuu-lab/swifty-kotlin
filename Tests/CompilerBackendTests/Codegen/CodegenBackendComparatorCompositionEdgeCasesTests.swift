@@ -7,6 +7,25 @@ import Testing
 @Suite
 struct CodegenBackendComparatorCompositionEdgeCasesTests {
 
+    @Test
+    func testCompareBySpreadUsesTheVarargSelectorOverload() throws {
+        try assertKotlinOutput("""
+            fun main() {
+                val values = listOf(13, 21, 12, 11)
+                val tens: (Int) -> Comparable<*>? = { it / 10 }
+                val units: (Int) -> Comparable<*>? = { it % 10 }
+                val decreasingUnits: (Int) -> Comparable<*>? = { -(it % 10) }
+                println(values.sortedWith(compareBy<Int>(*arrayOf(tens))))
+                println(values.sortedWith(compareBy<Int>(*arrayOf(tens, units))))
+                println(values.sortedWith(compareBy<Int>(*arrayOf(tens, units, decreasingUnits))))
+            }
+            """,
+            moduleName: "CompareBySpreadSelectors",
+            expected: "[13, 12, 11, 21]\n[11, 12, 13, 21]\n[11, 12, 13, 21]\n",
+            allowDefaultStdlibLibrary: true
+        )
+    }
+
     @Test(arguments: [0, 2])
     func testBundledComparatorFactoriesPreserveFunctionCaptures(optimization: Int) throws {
         let repoRoot = URL(fileURLWithPath: #filePath)

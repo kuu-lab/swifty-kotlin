@@ -39,4 +39,24 @@ theorem findsFirstMatchWithOnlyNecessaryQueries :
     ] := by
   native_decide
 
+-- A mutual bound cycle may not hide the first matching sibling or prevent a
+-- completed no-match traversal. The same symbol also appears as a captured type.
+private def cyclicQueries : Queries Id where
+  readableCapture := pure
+  inspect := fun type => match type with
+    | 0 => .intersection [1, 2, 5, 6]
+    | 1 => .parameter 10 none
+    | 2 => .parameter 10 (some 9)
+    | 3 => .parameter 11 none
+    | 4 => .nominal 40 14
+    | 5 => .nominal 50 15
+    | 6 => .nominal 60 16
+    | 9 => .nominal 90 17
+    | _ => .terminal
+  declaredBounds := fun symbol => if symbol == 10 then [3] else [1, 4]
+  matchesNominal := fun symbol => symbol == 15 || symbol == 16 || symbol == 17
+
+#guard (firstMatchingNominal cyclicQueries [0] {}).run == some 50
+#guard (firstMatchingNominal cyclicQueries [1, 2] {}).run == none
+
 end ParserProofs.Tests.TypeGraph

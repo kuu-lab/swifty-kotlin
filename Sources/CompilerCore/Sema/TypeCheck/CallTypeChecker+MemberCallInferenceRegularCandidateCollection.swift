@@ -88,7 +88,7 @@ extension CallTypeChecker {
         lookupReceiverType: TypeID,
         memberLookupType: TypeID,
         rangeSourceMemberLookupType: TypeID?,
-        isULongProgressionFirstLastMember: Bool,
+        isSourceBackedProgressionExtremum: Bool,
         isLongRangeLiteralContainsCall: Bool,
         callableReferenceFunctionType: TypeID?,
         locals: LocalBindings,
@@ -388,7 +388,7 @@ extension CallTypeChecker {
             let allowedOwnerSymbols = isSuperCall && !supertypeSymbols.isEmpty ?
                 supertypeSymbols : nil
             let hasScopedExactRangeExtension = rangeSourceMemberLookupType.map { sourceReceiverType in
-                guard isULongProgressionFirstLastMember,
+                guard isSourceBackedProgressionExtremum,
                       let sourceReceiverSymbol = driver.helpers.nominalSymbol(
                     of: request.sema.types.makeNonNullable(sourceReceiverType),
                     types: request.sema.types
@@ -522,7 +522,7 @@ extension CallTypeChecker {
                 sema: request.sema,
                 interner: request.interner
             )
-            let instantValueSemanticsCandidates = collectInstantValueSemanticsCandidates(
+            let legacyInstantCandidates = collectLegacyImportedInstantValueSemanticsCandidates(
                 named: request.calleeName,
                 receiverType: memberLookupType,
                 sema: request.sema,
@@ -601,12 +601,8 @@ extension CallTypeChecker {
                 standardMemberCandidates = scopedRangeUserCandidates
             } else if !rangeSourceCandidates.isEmpty {
                 standardMemberCandidates = rangeSourceCandidates
-            } else if !instantValueSemanticsCandidates.isEmpty {
-                // Instant's source-backed value-semantics extensions intentionally
-                // replace inherited Any members for a statically typed Instant.
-                // Without this preference, the nominal source shell makes
-                // Any.equals/hashCode/toString win before extension fallback.
-                standardMemberCandidates = instantValueSemanticsCandidates
+            } else if !legacyInstantCandidates.isEmpty {
+                standardMemberCandidates = legacyInstantCandidates
             } else if !bundledStdlibCandidates.isEmpty {
                 standardMemberCandidates = bundledStdlibCandidates
             } else {

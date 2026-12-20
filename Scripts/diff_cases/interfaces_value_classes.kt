@@ -45,8 +45,116 @@ fun caseErasedComparableDispatch(): String {
     return "${maxOfTwo(bronze, gold).rank}|${bronze < gold}|${gold <= bronze}"
 }
 
+interface EnumIfacePropListOfHasCode { val code: Int }
+enum class EnumIfacePropListOfSt(override val code: Int) : EnumIfacePropListOfHasCode { OK(200), NF(404) }
+
+private fun caseEnumInterfacePropertyList(): String {
+    val codes: List<EnumIfacePropListOfHasCode> = listOf(EnumIfacePropListOfSt.OK, EnumIfacePropListOfSt.NF)
+    return codes.map { it.code }.toString()
+}
+
+interface EnumIfaceEntryOverrideShape { fun label(): String }
+enum class EnumIfaceEntryOverrideSq : EnumIfaceEntryOverrideShape {
+    A { override fun label() = "a!" },
+    B;
+    override fun label(): String = "base"
+}
+
+private fun caseEnumInterfaceEntryOverride() {
+    val shapes: List<EnumIfaceEntryOverrideShape> = listOf(EnumIfaceEntryOverrideSq.A, EnumIfaceEntryOverrideSq.B)
+    println(shapes.map { it.label() })
+    val direct: EnumIfaceEntryOverrideShape = EnumIfaceEntryOverrideSq.A
+    println(direct.label())
+}
+
+interface EnumIfaceEntryPropertyOverrideHasValue { val value: String }
+interface EnumIfaceEntryPropertyOverrideMutableValue { var value: String }
+enum class EnumIfaceEntryPropertyOverrideInferred : EnumIfaceEntryPropertyOverrideHasValue {
+    A { override val value = "inferred" }
+}
+enum class EnumIfaceEntryPropertyOverrideExplicit : EnumIfaceEntryPropertyOverrideHasValue {
+    A { override val value: String = "explicit" }
+}
+enum class EnumIfaceEntryPropertyOverrideCustom : EnumIfaceEntryPropertyOverrideHasValue {
+    A { override val value: String get() = "custom" }
+}
+enum class EnumIfaceEntryPropertyOverrideMutable : EnumIfaceEntryPropertyOverrideMutableValue {
+    A { override var value = "before" }
+}
+
+private fun caseEnumInterfaceEntryProperties() {
+    println(EnumIfaceEntryPropertyOverrideInferred.A.value)
+    println(EnumIfaceEntryPropertyOverrideExplicit.A.value)
+    println(EnumIfaceEntryPropertyOverrideCustom.A.value)
+    val widened: EnumIfaceEntryPropertyOverrideHasValue = EnumIfaceEntryPropertyOverrideInferred.A
+    println(widened.value)
+    val mutable = EnumIfaceEntryPropertyOverrideMutable.A
+    mutable.value = "after"
+    println(mutable.value)
+    val mutableInterface: EnumIfaceEntryPropertyOverrideMutableValue = EnumIfaceEntryPropertyOverrideMutable.A
+    mutableInterface.value = "interface"
+    println(mutableInterface.value)
+}
+
+interface EnumInterfaceMethodDispatchI { fun f(): Int }
+enum class EnumInterfaceMethodDispatchE : EnumInterfaceMethodDispatchI { A { override fun f() = 1 }, B { override fun f() = 2 } }
+enum class EnumInterfaceMethodDispatchF(val k: Int) : EnumInterfaceMethodDispatchI { X(5); override fun f() = k + 1 }
+enum class EnumInterfaceMethodDispatchG(val k: Int) : EnumInterfaceMethodDispatchI { P(5) { override fun f() = k + 10 }; override fun f() = -1 }
+private fun caseEnumEntryAndTypeMethodDispatch() {
+    val i: EnumInterfaceMethodDispatchI = EnumInterfaceMethodDispatchE.B
+    println(i.f())
+    val j: EnumInterfaceMethodDispatchI = EnumInterfaceMethodDispatchF.X
+    println(j.f())
+    println(listOf<EnumInterfaceMethodDispatchI>(EnumInterfaceMethodDispatchE.A, EnumInterfaceMethodDispatchG.P).map { it.f() })
+}
+
+interface EnumAbstractOverrideEntriesT { fun f(): String }
+enum class EnumAbstractOverrideEntriesE : EnumAbstractOverrideEntriesT {
+    ENTRY { override fun f() = "entry" },
+    OTHER { override fun f() = "other" };
+    abstract override fun f(): String
+}
+private fun caseEnumAbstractOverrideEntries() {
+    println(EnumAbstractOverrideEntriesE.ENTRY.f())
+    println(EnumAbstractOverrideEntriesE.OTHER.f())
+}
+
+interface EnumInterfaceDefaultsLambdasRefsJ {
+    fun g(x: Int): String
+    fun h(): String = "h:" + g(0)
+}
+enum class EnumInterfaceDefaultsLambdasRefsG(val k: Int) : EnumInterfaceDefaultsLambdasRefsJ {
+    P(5), Q(9) { override fun h() = "Q-h" };
+    override fun g(x: Int) = "$name:${k + x}"
+}
+fun enumInterfaceDefaultsLambdasRefsCall(fn: (EnumInterfaceDefaultsLambdasRefsJ) -> String, x: EnumInterfaceDefaultsLambdasRefsJ) = fn(x)
+private fun caseEnumInterfaceDefaultAndCallableReference() {
+    val p: EnumInterfaceDefaultsLambdasRefsJ = EnumInterfaceDefaultsLambdasRefsG.P
+    println(p.h())
+    val q: EnumInterfaceDefaultsLambdasRefsJ = EnumInterfaceDefaultsLambdasRefsG.Q
+    println(q.h())
+    println(EnumInterfaceDefaultsLambdasRefsG.P.h())
+    val lambda: (EnumInterfaceDefaultsLambdasRefsJ) -> String = { it.g(1) }
+    println(lambda(EnumInterfaceDefaultsLambdasRefsG.Q))
+    println(enumInterfaceDefaultsLambdasRefsCall(lambda, EnumInterfaceDefaultsLambdasRefsG.P))
+    val ref: (EnumInterfaceDefaultsLambdasRefsJ) -> String = EnumInterfaceDefaultsLambdasRefsJ::h
+    println(ref(EnumInterfaceDefaultsLambdasRefsG.P))
+}
+
 fun main() {
     println("[interface_default_dispatch] ${caseInterfaceDefaultDispatch()}")
     println("[value_class_generic_dispatch] ${caseValueClassGenericDispatch()}")
     println("[erased_comparable_dispatch] ${caseErasedComparableDispatch()}")
+
+    println("[enum_interface_property_list] ${caseEnumInterfacePropertyList()}")
+    println("[enum_interface_entry_override]")
+    caseEnumInterfaceEntryOverride()
+    println("[enum_interface_entry_properties]")
+    caseEnumInterfaceEntryProperties()
+    println("[enum_entry_and_type_method_dispatch]")
+    caseEnumEntryAndTypeMethodDispatch()
+    println("[enum_abstract_override_entries]")
+    caseEnumAbstractOverrideEntries()
+    println("[enum_interface_default_and_callable_reference]")
+    caseEnumInterfaceDefaultAndCallableReference()
 }
