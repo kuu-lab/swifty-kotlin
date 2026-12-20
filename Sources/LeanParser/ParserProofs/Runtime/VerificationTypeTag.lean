@@ -6,22 +6,14 @@ import ParserProofs.VerificationTypeTag
 namespace ParserProofs.Runtime.VerificationTypeTag
 
 structure Input where
-  isHandlerSlot : UInt8
-  uninitializedCell : UInt64
-  isThis : UInt8
-  kindCell : UInt64
+  isHandlerSlot : Bool
+  uninitializedCell : Option UInt64
+  isThis : Bool
+  kind : ParserProofs.StackTypeKind
 
 structure Result where
   tag : UInt64
   aux : UInt64
-
-def decodeKind (cell : UInt64) : ParserProofs.StackTypeKind :=
-  match cell with
-  | 0 => .intLike
-  | 1 => .floatLike
-  | 2 => .doubleLike
-  | 3 => .longLike
-  | _ => .referenceLike
 
 def encodeTag (tag : ParserProofs.VerificationTag) : UInt64 × UInt64 :=
   match tag with
@@ -36,8 +28,8 @@ def encodeTag (tag : ParserProofs.VerificationTag) : UInt64 × UInt64 :=
 
 -- @describe word
 def run (input : Input) : Result :=
-  let uninitialized := if input.uninitializedCell == (18446744073709551615 : UInt64) then none else some input.uninitializedCell.toNat
-  let tag := ParserProofs.verificationTag (input.isHandlerSlot != 0) uninitialized (input.isThis != 0) (decodeKind input.kindCell)
+  let uninitialized := input.uninitializedCell.map UInt64.toNat
+  let tag := ParserProofs.verificationTag input.isHandlerSlot uninitialized input.isThis input.kind
   let encoded := encodeTag tag
   ⟨encoded.1, encoded.2⟩
 

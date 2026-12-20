@@ -113,7 +113,7 @@ extension DataFlowSemaPhase {
             }
             if classDecl.modifiers.contains(.annotationClass) {
                 validateAnnotationParameterTypes(
-                    classDecl, ownerPath: ownerPath, file: file,
+                    classDecl, ownerPath: declPath, file: file,
                     ast: ast, symbols: symbols, types: types,
                     diagnostics: diagnostics, interner: interner
                 )

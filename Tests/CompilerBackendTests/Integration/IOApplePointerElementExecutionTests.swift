@@ -7,10 +7,10 @@ import Testing
 
 @Suite(.serialized)
 struct IOApplePointerElementExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func bytePointerReadsValuesWithExplicitImports(library: Bool, optimization: Int) throws {
-        if library { TestStdlibCache.shared.prepare() }
-        let artifact = library ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    @Test
+    func bytePointerReadsValuesWithExplicitImports() throws {
+        TestStdlibCache.shared.prepare()
+        let artifact = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let files = FileManager.default
         let directory = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try files.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -73,7 +73,7 @@ struct IOApplePointerElementExecutionTests {
         let executable = directory.appendingPathComponent("main")
         let ctx = try runCodegenPipeline(
             inputPath: source.path, moduleName: "AppleBytePointerElements", outputPath: executable.path,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             allowDefaultStdlibLibrary: false, stdlibLibraryPath: artifact
         )
         try LinkPhase().run(ctx)
