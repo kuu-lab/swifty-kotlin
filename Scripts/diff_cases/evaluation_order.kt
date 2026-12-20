@@ -1,3 +1,49 @@
+private fun caseBitwiseOperatorCallDerivedOperand() {
+    val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    val value = alphabet.indexOf('Z') // 25, only knowable at runtime
+
+    println(0 or value)
+    println(value or 0)
+    println(63 and value)
+    println(value and 63)
+    println(0 xor value)
+    println(value xor 0)
+    println(1 shl (value and 4))
+    println(1024 shr (value and 4))
+    println(-1 ushr (value and 4))
+
+    val valueL = value.toLong()
+    println(0L or valueL)
+    println(valueL or 0L)
+    println(63L and valueL)
+    println(valueL and 63L)
+    println(0L xor valueL)
+    println(valueL xor 0L)
+}
+
+private fun caseBitwiseOrAccumulatorLoop() {
+    val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    val source = "SGVsbG8="
+    var buffer = 0
+    var bitsCollected = 0
+    var i = 0
+    while (i < source.length) {
+        val c = source[i]
+        if (c == '=') {
+            i += 1
+            continue
+        }
+        val value = alphabet.indexOf(c)
+        buffer = (buffer shl 6) or value
+        bitsCollected += 6
+        if (bitsCollected >= 8) {
+            bitsCollected -= 8
+            println((buffer shr bitsCollected) and 0xFF)
+        }
+        i += 1
+    }
+}
+
 private class EvaluationBox(initial: Int) {
     val events = mutableListOf<String>()
     var value = initial
@@ -71,6 +117,10 @@ private fun caseIndexedCompoundMixedFloating() {
 }
 
 fun main() {
+    println("[bitwise_operator_call_derived_operand]")
+    caseBitwiseOperatorCallDerivedOperand()
+    println("[bitwise_or_accumulator_loop]")
+    caseBitwiseOrAccumulatorLoop()
     println("[compound_assignment_order] ${caseCompoundAssignmentEvaluationOrder()}")
     println("[custom_getter_setter] ${caseCustomGetterSetterRead()}")
     println("[elvis_fallback_short_circuit] ${caseElvisFallbackShortCircuit()}")
