@@ -72,6 +72,16 @@ public class AtomicLong private constructor() {
     @SinceKotlin("2.1")
     @KsSymbolName("__kk_atomic_long_load")
     public external fun load(): Long
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_long_exchange")
+    public external fun exchange(newValue: Long): Long
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_long_compareAndExchange")
+    public external fun compareAndExchange(expectedValue: Long, newValue: Long): Long
 }
 
 @SinceKotlin("2.1")

@@ -21,7 +21,7 @@ expr e@10:18 long(11) type=Long
 expr e@10:5#1 memberCall recv=e@10:5 callee=store args=[_:e@10:18] type=Unit call=kotlin.concurrent.atomics.store[kind=fun;recv=kotlin.concurrent.atomics.AtomicLong;params=Long;ret=Unit;names=[value]]
 expr e@11:21 name(atomic) type=kotlin.concurrent.atomics.AtomicLong ref=__local_0.atomic[kind=local;type=kotlin.concurrent.atomics.AtomicLong;origin=fixture]
 expr e@11:37 long(12) type=Long
-expr e@11:21#1 memberCall recv=e@11:21 callee=exchange args=[_:e@11:37] type=Long call=kotlin.concurrent.atomics.exchange[kind=fun;recv=kotlin.concurrent.atomics.AtomicLong;params=Long;ret=Long;names=[newValue]]
+expr e@11:21#1 memberCall recv=e@11:21 callee=exchange args=[_:e@11:37] type=Long call=kotlin.concurrent.atomics.AtomicLong.exchange[kind=fun;recv=kotlin.concurrent.atomics.AtomicLong;params=Long;ret=Long;names=[newValue]]
 expr e@11:5 localDecl exchanged mutable=0 type=_ init=e@11:21#1 type=Unit ref=__local_2.exchanged[kind=local;type=Long;origin=fixture]
 expr e@12:17 name(atomic) type=kotlin.concurrent.atomics.AtomicLong ref=__local_0.atomic[kind=local;type=kotlin.concurrent.atomics.AtomicLong;origin=fixture]
 expr e@12:36 long(3) type=Long
@@ -40,7 +40,7 @@ expr e@15:5 localDecl oldDecrement mutable=0 type=_ init=e@15:24#1 type=Unit ref
 expr e@16:20 name(atomic) type=kotlin.concurrent.atomics.AtomicLong ref=__local_0.atomic[kind=local;type=kotlin.concurrent.atomics.AtomicLong;origin=fixture]
 expr e@16:46 long(15) type=Long
 expr e@16:51 long(16) type=Long
-expr e@16:20#1 memberCall recv=e@16:20 callee=compareAndExchange args=[_:e@16:46,_:e@16:51] type=Long call=kotlin.concurrent.atomics.compareAndExchange[kind=fun;recv=kotlin.concurrent.atomics.AtomicLong;params=Long,Long;ret=Long;names=[expectedValue,newValue]]
+expr e@16:20#1 memberCall recv=e@16:20 callee=compareAndExchange args=[_:e@16:46,_:e@16:51] type=Long call=kotlin.concurrent.atomics.AtomicLong.compareAndExchange[kind=fun;recv=kotlin.concurrent.atomics.AtomicLong;params=Long,Long;ret=Long;names=[expectedValue,newValue]]
 expr e@16:5 localDecl compared mutable=0 type=_ init=e@16:20#1 type=Unit ref=__local_7.compared[kind=local;type=Long;origin=fixture]
 expr e@17:19 name(atomic) type=kotlin.concurrent.atomics.AtomicLong ref=__local_0.atomic[kind=local;type=kotlin.concurrent.atomics.AtomicLong;origin=fixture]
 expr e@17:19#1 memberCall recv=e@17:19 callee=load args=[] type=Long call=kotlin.concurrent.atomics.AtomicLong.load[kind=fun;recv=kotlin.concurrent.atomics.AtomicLong;params=;ret=Long]
