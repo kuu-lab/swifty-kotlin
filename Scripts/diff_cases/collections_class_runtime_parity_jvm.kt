@@ -220,6 +220,95 @@ private fun caseIntArraySliceArrayBoundaries() {
     check(observeBoundary(values, 0..3, "past-end") == "end")
 }
 
+private fun <T> renderArrayWithIndexEntries(entries: Iterable<IndexedValue<T>>): String {
+    val result = StringBuilder()
+    for ((index, value) in entries) result.append("$index:$value ")
+    return result.toString().trimEnd()
+}
+
+private fun <T> checkArrayWithIndexResult(actual: T, expected: T) {
+    check(actual == expected)
+    println(actual)
+}
+
+private fun <T> printArrayWithIndexDirect(array: Array<out T>, expected: List<String>) {
+    var count = 0
+    for ((index, value) in array.withIndex()) {
+        checkArrayWithIndexResult("$index:$value", expected[count])
+        count++
+    }
+    check(count == expected.size)
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseArrayWithIndex() {
+    val objects = arrayOf<String?>(null, "before")
+    printArrayWithIndexDirect(objects, listOf("0:null", "1:before"))
+    val indexedObjects: Iterable<IndexedValue<String?>> = objects.withIndex()
+    objects[1] = "after"
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(indexedObjects), "0:null 1:after")
+
+    val ints = intArrayOf(10, 20, 30)
+    var directCount = 0
+    val directExpected = listOf(10, 21, 32)
+    for ((index, value) in ints.withIndex()) {
+        checkArrayWithIndexResult(index + value, directExpected[directCount])
+        directCount++
+    }
+    check(directCount == directExpected.size)
+    val indexedInts: Iterable<IndexedValue<Int>> = ints.withIndex()
+    val cursor = indexedInts.iterator()
+    checkArrayWithIndexResult(cursor.hasNext(), true)
+    ints[0] = 9
+    val first = cursor.next()
+    checkArrayWithIndexResult("${first.index}:${first.value}", "0:9")
+    ints[1] = 8
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(indexedInts), "0:9 1:8 2:30")
+    val second = cursor.next()
+    checkArrayWithIndexResult("${second.index}:${second.value}", "1:8")
+
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(byteArrayOf(-128, 127).withIndex()), "0:-128 1:127")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(shortArrayOf(-32768, 32767).withIndex()), "0:-32768 1:32767")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(longArrayOf(2147483648L, -1L).withIndex()), "0:2147483648 1:-1")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(floatArrayOf(1.5f, -2.0f).withIndex()), "0:1.5 1:-2.0")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(doubleArrayOf(2.5, -3.0).withIndex()), "0:2.5 1:-3.0")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(booleanArrayOf(true, false).withIndex()), "0:true 1:false")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(charArrayOf('a', 'z').withIndex()), "0:a 1:z")
+
+    var uintCount = 0
+    val uintExpected = listOf("0:4294967295", "1:1")
+    for ((index, value) in uintArrayOf(4294967295u, 1u).withIndex()) {
+        checkArrayWithIndexResult("$index:$value", uintExpected[uintCount])
+        uintCount++
+    }
+    check(uintCount == uintExpected.size)
+    var ulongCount = 0
+    for ((index, value) in ulongArrayOf(18446744073709551615uL).withIndex()) {
+        checkArrayWithIndexResult("$index:$value", "0:18446744073709551615")
+        ulongCount++
+    }
+    check(ulongCount == 1)
+    val uints = uintArrayOf(1u, 2u)
+    val indexedUInts: Iterable<IndexedValue<UInt>> = uints.withIndex()
+    uints[0] = 4294967295u
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(indexedUInts), "0:4294967295 1:2")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(ulongArrayOf(18446744073709551615uL, 3uL).withIndex()), "0:18446744073709551615 1:3")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(ubyteArrayOf(255u, 4u).withIndex()), "0:255 1:4")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(ushortArrayOf(65535u, 5u).withIndex()), "0:65535 1:5")
+
+    for ((index, value) in intArrayOf().withIndex()) error("unexpected $index:$value")
+    checkArrayWithIndexResult(emptyArray<String>().withIndex().iterator().hasNext(), false)
+    checkArrayWithIndexResult(uintArrayOf().withIndex().iterator().hasNext(), false)
+    val empty = intArrayOf().withIndex().iterator()
+    checkArrayWithIndexResult(empty.hasNext(), false)
+    try {
+        empty.next()
+        error("unexpected element")
+    } catch (e: NoSuchElementException) {
+        println("exhausted")
+    }
+}
+
 fun main() {
     println("[grouping_aggregate]")
     caseGroupingAggregate()
@@ -235,4 +324,6 @@ fun main() {
     caseHashMapFactoryOrderAfterGrowth()
     println("[int_array_slice_array_boundaries]")
     caseIntArraySliceArrayBoundaries()
+    println("[array_with_index]")
+    caseArrayWithIndex()
 }
