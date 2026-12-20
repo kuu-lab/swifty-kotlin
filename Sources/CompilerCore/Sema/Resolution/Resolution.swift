@@ -102,6 +102,7 @@ extension OverloadResolver {
         implicitReceiverType: TypeID?,
         candidateArgumentTypes: [SymbolID: [Int: TypeID]],
         resultIsDiscarded: Bool,
+        requiresUnconstrainedNullaryGenericLambda: Bool = false,
         ctx: SemaModule
     ) -> SymbolID? {
         let (viable, failures) = evaluateCandidates(
@@ -114,6 +115,14 @@ extension OverloadResolver {
             resultIsDiscarded: resultIsDiscarded,
             ctx: ctx
         )
+        if requiresUnconstrainedNullaryGenericLambda,
+           !viable.allSatisfy({ candidate in
+               hasUnconstrainedNullaryGenericLambda(
+                   candidate, at: lambdaArgumentIndex, types: ctx.types, symbols: ctx.symbols
+               )
+           }) {
+            return nil
+        }
         let selectorResults = viable.compactMap { candidate -> TypeID? in
             guard let parameterIndex = candidate.parameterMapping[lambdaArgumentIndex],
                   candidate.instantiatedParameterTypes.indices.contains(parameterIndex),
@@ -135,6 +144,34 @@ extension OverloadResolver {
             preserveMemberExtensionAmbiguity: false,
             preferInferredArguments: true
         ).chosenCallee
+    }
+
+    private func hasUnconstrainedNullaryGenericLambda(
+        _ candidate: ViableCandidate,
+        at lambdaArgumentIndex: Int,
+        types: TypeSystem,
+        symbols: SymbolTable
+    ) -> Bool {
+        let signature = candidate.signature
+        guard signature.receiverType == nil, signature.contextParameterTypes.isEmpty,
+              signature.typeParameterSymbols.count == 1, signature.classTypeParameterCount == 0,
+              let typeParameter = signature.typeParameterSymbols.first,
+              let parameterIndex = candidate.parameterMapping[lambdaArgumentIndex],
+              signature.parameterTypes.indices.contains(parameterIndex),
+              !candidate.usesVararg,
+              case let .functionType(lambda) = types.kind(of: signature.parameterTypes[parameterIndex]),
+              lambda.receiver == nil, lambda.contextReceivers.isEmpty, lambda.params.isEmpty,
+              lambda.nullability == .nonNull, !lambda.isSuspend, !lambda.isCallableReference,
+              lambda.throws.isEmpty,
+              case let .typeParam(result) = types.kind(of: lambda.returnType),
+              result.symbol == typeParameter, result.capture == nil, result.nullability == .nonNull
+        else { return false }
+        let bounds = signature.typeParameterUpperBoundsList.flatMap { $0 }
+            + symbols.typeParameterUpperBounds(for: typeParameter)
+        return bounds.allSatisfy { $0 == types.makeNullable(types.anyType) }
+            && !signature.parameterTypes.enumerated().contains { index, type in
+                index != parameterIndex && types.typeContainsTypeParam(type, symbol: typeParameter)
+            }
     }
 
     /// Derives a partial type-variable substitution for `signature`'s type
