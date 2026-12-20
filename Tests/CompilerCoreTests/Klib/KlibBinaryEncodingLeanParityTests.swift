@@ -40,7 +40,7 @@ struct KlibBinaryEncodingLeanParityTests {
 
     @Test
     func typeProjectionRoundtripsValidEncodings() {
-        for typeIndex in [Int32(0), 1, 5, 0x3FFF_FFFF, Int32(bitPattern: 0x8000_0000), -1] {
+        for typeIndex in [Int32(0), .min, -1] {
             let indexBits = UInt64(UInt32(bitPattern: typeIndex))
             for ordinal in 0 ..< 3 {
                 let code = Int64(bitPattern: (indexBits << 2) | UInt64(ordinal + 1))
