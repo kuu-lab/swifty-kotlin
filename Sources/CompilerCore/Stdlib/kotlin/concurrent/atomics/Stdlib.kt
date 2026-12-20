@@ -25,8 +25,19 @@ public class AtomicInt private constructor() {
 
     @ExperimentalAtomicApi
     @SinceKotlin("2.1")
+    public fun store(newValue: Int): Unit {
+        __kkAtomicIntStoreMember(this, newValue)
+    }
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
     @KsSymbolName("__kk_atomic_int_exchange")
     public external fun exchange(newValue: Int): Int
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("kk_atomic_int_compareAndSet")
+    public external fun compareAndSet(expectedValue: Int, newValue: Int): Boolean
 
     @ExperimentalAtomicApi
     @SinceKotlin("2.1")
@@ -42,6 +53,10 @@ public class AtomicInt private constructor() {
     @SinceKotlin("2.1")
     public fun addAndFetch(delta: Int): Int = this.fetchAndAdd(delta) + delta
 }
+
+// The native store ABI returns an Int; the Kotlin member API returns Unit.
+@KsSymbolName("__kk_atomic_int_store")
+private external fun __kkAtomicIntStoreMember(receiver: AtomicInt, newValue: Int): Int
 
 @SinceKotlin("2.1")
 @kotlin.concurrent.atomics.ExperimentalAtomicApi
