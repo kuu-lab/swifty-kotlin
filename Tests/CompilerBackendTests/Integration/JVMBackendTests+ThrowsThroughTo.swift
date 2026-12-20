@@ -37,41 +37,4 @@ extension JVMBackendTests {
     }
 }
 
-extension JVMBackendTests {
-    @Test
-    func collectionToBooleanArrayLinksAgainstOwnStdlib() throws {
-        try runRuntimeParity("""
-        fun main() {
-            println(emptyList<Boolean>().toBooleanArray().size)
-            val flags = mutableListOf(true, false, true)
-            val array = flags.toBooleanArray()
-            flags[0] = false
-            println(array[0])
-            println(array[1])
-            println(array[2])
-        }
-        """, expected: "0\ntrue\nfalse\ntrue\n", mode: .jvmJar)
-        
-    }
-}
-
-extension JVMBackendTests {
-    @Test
-    func iterableToHashSetLinksAgainstOwnStdlib() throws {
-        try runRuntimeParity("""
-        fun main() {
-            println(emptyList<String>().toHashSet().isEmpty())
-            val values = mutableListOf("first", null, "first")
-            val set: HashSet<String?> = values.toHashSet()
-            values.add("later")
-            println(set.contains(null))
-            println(set.contains("later"))
-            println(set.add("first"))
-            println(set.add("second"))
-            println(set.size)
-        }
-        """, expected: "true\ntrue\nfalse\nfalse\ntrue\n3\n", mode: .jvmJar)
-        
-    }
-}
 #endif

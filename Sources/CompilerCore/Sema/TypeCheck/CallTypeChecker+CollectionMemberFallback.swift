@@ -368,9 +368,7 @@ extension CallTypeChecker {
             )
         }
 
-        if memberName == knownNames.elementAt
-            || memberName == knownNames.single
-        {
+        if memberName == knownNames.single {
             return receiverElementType
         }
 
