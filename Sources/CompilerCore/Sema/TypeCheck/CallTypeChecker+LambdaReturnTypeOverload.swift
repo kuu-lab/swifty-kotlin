@@ -261,6 +261,7 @@ extension CallTypeChecker {
         receiverType: TypeID? = nil,
         boundObjectDispatchReceiverCandidates: Set<SymbolID> = [],
         lambdaContextOverrides: [Int: TypeInferenceContext] = [:],
+        isSafeMemberCall: Bool = false,
         ctx: TypeInferenceContext,
         locals: inout LocalBindings
     ) -> PreparedCallArguments {
@@ -305,6 +306,7 @@ extension CallTypeChecker {
         var hasUnresolvableImplicitLambdaParameter = false
         var contextualArgExpectedTypes = [TypeID?](repeating: nil, count: args.count)
         var contextualArgExpectedTypeCandidates = [Int: [TypeID]]()
+        var safeCallLambdaReturnUpperBounds: Set<Int> = []
         var discardedExpectedTypeHintIndices: Set<Int> = []
         var argumentCtx = ctx
 
@@ -663,6 +665,19 @@ extension CallTypeChecker {
                         sema: sema
                     )
                     contextualArgExpectedTypes[index] = contextualLambdaType
+                    // A nullable expectation for the safe-call expression is an
+                    // upper bound, not the inferred return of a generic callback.
+                    // Its body still needs this expectation (e.g. for nested calls).
+                    if isSafeMemberCall,
+                       let expected = expectation.type,
+                       case let .functionType(template) = sema.types.kind(of: expected),
+                       case .typeParam = sema.types.kind(of: template.returnType),
+                       let contextualLambdaType,
+                       case let .functionType(contextual) = sema.types.kind(of: contextualLambdaType),
+                       sema.types.nullability(of: contextual.returnType) == .nullable
+                    {
+                        safeCallLambdaReturnUpperBounds.insert(index)
+                    }
                     if let contextualLambdaType, expectedTypeCandidates.count == 1,
                        let candidate = expectedTypeCandidates.first,
                        let signature = sema.symbols.functionSignature(for: candidate)
@@ -737,6 +752,9 @@ extension CallTypeChecker {
             if !perCandidateExpectedTypes.isEmpty {
                 var perCandidateContext = lambdaContextOverrides[index] ?? ctx
                 perCandidateContext.callArgumentExprBeingInferred = argument.expr
+                if safeCallLambdaReturnUpperBounds.contains(index) {
+                    perCandidateContext.safeCallLambdaReturnUpperBoundExpr = argument.expr
+                }
                 if expectedTypeHintIndices.contains(index) {
                     perCandidateContext.validatesLiftedHintCollectionArguments = true
                 }
@@ -784,6 +802,9 @@ extension CallTypeChecker {
             } else if let contextualExpectedType = contextualArgExpectedTypes[index] {
                 var inferenceContext = lambdaContextOverrides[index] ?? ctx
                 inferenceContext.callArgumentExprBeingInferred = argument.expr
+                if safeCallLambdaReturnUpperBounds.contains(index) {
+                    inferenceContext.safeCallLambdaReturnUpperBoundExpr = argument.expr
+                }
                 let isCallableReferenceArgument: Bool = {
                     if case .callableRef = ast.arena.expr(argument.expr) { return true }
                     return ast.arena.isAnonymousFunction(argument.expr)
@@ -1130,6 +1151,20 @@ extension CallTypeChecker {
                     !hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: $0, sema: ctx.sema)
                 }
                 guard !unannotatedCandidates.isEmpty else {
+                    // Both a concrete selector and an inferred generic selector
+                    // may end up with the same result type. They are applicable,
+                    // but still have to be compared by ordinary specificity.
+                    if let winner = ctx.resolver.mostSpecificCandidateWithEquivalentRefinedLambdaResults(
+                        candidates: refinedCandidates,
+                        call: call,
+                        lambdaArgumentIndex: lambdaIndex,
+                        implicitReceiverType: implicitReceiverType,
+                        candidateArgumentTypes: candidateArgumentTypes,
+                        resultIsDiscarded: ctx.isCallResultDiscarded,
+                        ctx: ctx.sema
+                    ) {
+                        return resolve([winner], expectedType: nil)
+                    }
                     return ambiguousCallResult(range: range, candidateSymbols: refinedCandidates, sema: ctx.sema)
                 }
                 let ordinarySelection = resolve(refinedCandidates, expectedType: nil)

@@ -71,7 +71,7 @@ expr e@27:5 call callee=e@27:5#1 args=[_:e@27:13#1] type=Unit call=kotlin.io.pri
 expr e@28:36 call callee=e@28:36#1 args=[] type=kotlin.collections.HashMap<Int, Int>
 expr e@28:5 localDecl empty mutable=0 type=HashMap<Int,Int> init=e@28:36 type=Unit ref=__local_3.empty[kind=local;type=kotlin.collections.HashMap<Int,Int>;origin=fixture]
 expr e@29:13 name(empty) type=kotlin.collections.HashMap<Int, Int> ref=__local_3.empty[kind=local;type=kotlin.collections.HashMap<Int,Int>;origin=fixture]
-expr e@29:13#1 memberCall recv=e@29:13 callee=isEmpty args=[] type=Boolean call=kotlin.collections.HashMap.isEmpty[kind=fun;recv=kotlin.collections.HashMap<T0,T1>;params=;ret=Boolean;gen=2;classGen=2]
+expr e@29:13#1 memberCall recv=e@29:13 callee=isEmpty args=[] type=Boolean call=kotlin.collections.HashMap.isEmpty[kind=fun;recv=kotlin.collections.HashMap<T0,T1>;params=;ret=Boolean;gen=2;classGen=2] targs=[Int,Int]
 expr e@29:5 call callee=e@29:5#1 args=[_:e@29:13#1] type=Unit call=kotlin.io.println[kind=fun;params=Boolean;ret=Unit;names=[message]]
 expr e@31:16 name(hm) type=kotlin.collections.HashMap<String, Int> ref=__local_0.hm[kind=local;type=kotlin.collections.HashMap<String,Int>;origin=fixture]
 expr e@31:5 call callee=e@31:5#1 args=[_:e@31:16] type=Unit call=processMap[kind=fun;params=kotlin.collections.HashMap<String,Int>;ret=Unit;names=[map];origin=fixture]

@@ -92,6 +92,51 @@ extension OverloadResolver {
         )
     }
 
+    /// If refinement made the selector return types equivalent, reapply ordinary
+    /// specificity. Do not prefer one merely compatible selector result over a
+    /// different one: e.g. an instantiated `() -> Int` versus `() -> Any`.
+    func mostSpecificCandidateWithEquivalentRefinedLambdaResults(
+        candidates: [SymbolID],
+        call: CallExpr,
+        lambdaArgumentIndex: Int,
+        implicitReceiverType: TypeID?,
+        candidateArgumentTypes: [SymbolID: [Int: TypeID]],
+        resultIsDiscarded: Bool,
+        ctx: SemaModule
+    ) -> SymbolID? {
+        let (viable, failures) = evaluateCandidates(
+            candidates,
+            call: call,
+            expectedType: nil,
+            implicitReceiverType: implicitReceiverType,
+            candidateArgumentTypes: candidateArgumentTypes,
+            ignoredLambdaReturnTypeArgumentIndices: [],
+            resultIsDiscarded: resultIsDiscarded,
+            ctx: ctx
+        )
+        let selectorResults = viable.compactMap { candidate -> TypeID? in
+            guard let parameterIndex = candidate.parameterMapping[lambdaArgumentIndex],
+                  candidate.instantiatedParameterTypes.indices.contains(parameterIndex),
+                  case let .functionType(selector) = ctx.types.kind(
+                      of: candidate.instantiatedParameterTypes[parameterIndex]
+                  )
+            else { return nil }
+            return selector.returnType
+        }
+        guard selectorResults.count == candidates.count,
+              let resultType = selectorResults.first,
+              selectorResults.dropFirst().allSatisfy({ $0 == resultType })
+        else { return nil }
+        return selectResult(
+            from: viable,
+            call: call,
+            typeSystem: ctx.types,
+            candidateFailures: failures,
+            preserveMemberExtensionAmbiguity: false,
+            preferInferredArguments: true
+        ).chosenCallee
+    }
+
     /// Derives a partial type-variable substitution for `signature`'s type
     /// parameters from known argument types and explicitly typed lambda inputs.
     /// Used to seed a lambda argument's expected type before the lambda literal

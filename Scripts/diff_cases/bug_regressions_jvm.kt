@@ -908,6 +908,43 @@ class JvmM4Counter(var count: Int): JvmM4Base(count), JvmM4Named {
     fun privateCall(): Int = secret()
 }
 fun JvmM4Show(x: JvmM4Named): String = x.label()
+// A literal null check must not dispatch to the user-defined equals.
+private fun case_jvm_m4_null_literal_comparison() {
+    class Strange {
+        var calls = 0
+        override fun equals(other: Any?): Boolean {
+            calls++
+            println("equals")
+            return true
+        }
+
+        override fun hashCode(): Int = 0
+    }
+    val strange = Strange()
+    val left = strange == null
+    val right = null == strange
+    println(left)
+    println(right)
+    check(!left && !right && strange.calls == 0)
+    val explicit = strange.equals(null)
+    println(explicit)
+    check(explicit && strange.calls == 1)
+}
+
+private interface M4PrivateHelper {
+    private fun helper(): Int = 1
+    fun run(): Int = helper()
+}
+
+private class M4PrivateHelperImplementation : M4PrivateHelper
+
+private fun case_jvm_m4_private_interface_method() {
+    val target: M4PrivateHelper = M4PrivateHelperImplementation()
+    val result = target.run()
+    check(result == 1)
+    println(result)
+}
+
 private fun case_jvm_m4_class_dispatch() {
     val c = JvmM4Counter()
     println(c.count)
@@ -1057,6 +1094,10 @@ fun main() {
     caseJvmFloorDivNamedSafe()
     caseJvmRuntimeNumericMod()
     println("[jvm_m4_class_dispatch]"); case_jvm_m4_class_dispatch()
+    println("[jvm_m4_null_literal_comparison]")
+    case_jvm_m4_null_literal_comparison()
+    println("[jvm_m4_private_interface_method]")
+    case_jvm_m4_private_interface_method()
     println("[jvm_m4_initialization_order]"); case_jvm_m4_initialization_order()
     println("[jvm_m4_covariant_super]"); case_jvm_m4_covariant_super()
     println("[kuu1082_iterator_builder_next]")
