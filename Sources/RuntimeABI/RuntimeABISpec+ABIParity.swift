@@ -14,7 +14,6 @@ public extension RuntimeABISpec {
         abiParity.nt("__kk_kclass_java_primitive_type", "kclassRaw"),
         abiParity.nt("__kk_kclass_java_object_type", "kclassRaw"),
         abiParity.nt("__kk_any_javaClass", "receiverRaw"),
-        abiParity.nt("__kk_class_get_name", "classRaw"),
         abiParity.nt("__kk_class_get_enclosing_class", "classRaw"),
         abiParity.nt("__kk_class_get_enclosing_constructor", "classRaw"),
         abiParity.nt("__kk_class_get_enclosing_method", "classRaw"),
