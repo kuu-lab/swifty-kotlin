@@ -20,14 +20,14 @@ struct AtomicIntSourceMigrationTests {
 
         fun useAtomic(value: AtomicInt) {
             val read: Int = value.load()
-            val stored: Unit = value.store(value = 24)
+            val stored: Unit = value.store(newValue = 24)
             val previous: Int = value.exchange(newValue = 7)
-            val swapped: Boolean = value.compareAndSet(expect = 7, update = 11)
+            val swapped: Boolean = value.compareAndSet(newValue = 11, expectedValue = 7)
             val observed: Int = value.compareAndExchange(newValue = 99, expectedValue = 11)
             val fetched: Int = value.fetchAndAdd(delta = 4)
             val added: Int = value.addAndFetch(delta = -3)
             value.legacyLoad()
-            value.legacyStore(value = 1)
+            value.legacyStore(newValue = 1)
             value.legacyExchange(2)
             value.legacyCompareAndExchange(2, 3)
             value.legacyFetchAndAdd(4)
@@ -53,13 +53,13 @@ struct AtomicIntSourceMigrationTests {
             return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
         }
 
-        for name in ["load", "exchange", "compareAndExchange", "fetchAndAdd", "addAndFetch"] {
+        for name in ["load", "store", "exchange", "compareAndSet", "compareAndExchange", "fetchAndAdd", "addAndFetch"] {
             let member = try chosenCallee(name)
             #expect(sema.symbols.parentSymbol(for: member) == atomicInt, "Expected nominal member for \(name)")
             #expect(sema.symbols.isSourceBackedSymbol(member))
         }
         for (alias, name) in [
-            ("legacyLoad", "load"), ("legacyExchange", "exchange"),
+            ("legacyLoad", "load"), ("legacyStore", "store"), ("legacyExchange", "exchange"),
             ("legacyCompareAndExchange", "compareAndExchange"),
             ("legacyFetchAndAdd", "fetchAndAdd"), ("legacyAddAndFetch", "addAndFetch"),
         ] {

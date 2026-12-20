@@ -18,7 +18,7 @@ expr e@9:18#1 memberCall recv=e@9:18 callee=load args=[] type=Int call=kotlin.co
 expr e@9:5 localDecl loaded mutable=0 type=_ init=e@9:18#1 type=Unit ref=__local_1.loaded[kind=local;type=Int;origin=fixture]
 expr e@10:5 name(atomic) type=kotlin.concurrent.atomics.AtomicInt ref=__local_0.atomic[kind=local;type=kotlin.concurrent.atomics.AtomicInt;origin=fixture]
 expr e@10:18 int(11) type=Int
-expr e@10:5#1 memberCall recv=e@10:5 callee=store args=[_:e@10:18] type=Unit call=kotlin.concurrent.atomics.store[kind=fun;recv=kotlin.concurrent.atomics.AtomicInt;params=Int;ret=Unit;names=[value]]
+expr e@10:5#1 memberCall recv=e@10:5 callee=store args=[_:e@10:18] type=Unit call=kotlin.concurrent.atomics.AtomicInt.store[kind=fun;recv=kotlin.concurrent.atomics.AtomicInt;params=Int;ret=Unit;names=[newValue]]
 expr e@11:21 name(atomic) type=kotlin.concurrent.atomics.AtomicInt ref=__local_0.atomic[kind=local;type=kotlin.concurrent.atomics.AtomicInt;origin=fixture]
 expr e@11:37 int(12) type=Int
 expr e@11:21#1 memberCall recv=e@11:21 callee=exchange args=[_:e@11:37] type=Int call=kotlin.concurrent.atomics.AtomicInt.exchange[kind=fun;recv=kotlin.concurrent.atomics.AtomicInt;params=Int;ret=Int;names=[newValue]]
