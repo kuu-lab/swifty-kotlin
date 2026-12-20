@@ -7,13 +7,26 @@ import Testing
 @Suite(.serialized)
 struct AtomicIntSourceMigrationTests {
     @Test
-    func testCanonicalLoadUsesMemberWithoutExtensionImport() throws {
+    func testCanonicalAtomicIntOperationsUseMembersWithoutExtensionImports() throws {
         let ctx = try semaContext(from: """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
         import kotlin.concurrent.atomics.AtomicInt
         import kotlin.concurrent.atomics.load as legacyLoad
+        import kotlin.concurrent.atomics.store as legacyStore
+        import kotlin.concurrent.atomics.exchange as legacyExchange
+        import kotlin.concurrent.atomics.compareAndExchange as legacyCompareAndExchange
 
-        fun read(value: AtomicInt): Int = value.load() + value.legacyLoad()
+        fun useAtomic(value: AtomicInt) {
+            val read: Int = value.load()
+            val stored: Unit = value.store(value = 24)
+            val previous: Int = value.exchange(newValue = 7)
+            val swapped: Boolean = value.compareAndSet(expect = 7, update = 11)
+            val observed: Int = value.compareAndExchange(newValue = 99, expectedValue = 11)
+            value.legacyLoad()
+            value.legacyStore(value = 1)
+            value.legacyExchange(2)
+            value.legacyCompareAndExchange(2, 3)
+        }
         """, includeStdlib: true)
 
         #expect(ctx.errorDiagnostics.isEmpty)
@@ -34,13 +47,21 @@ struct AtomicIntSourceMigrationTests {
             return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
         }
 
-        let member = try chosenCallee("load")
-        #expect(sema.symbols.parentSymbol(for: member) == atomicInt)
-        #expect(sema.symbols.isSourceBackedSymbol(member))
-        let extensionSymbol = try chosenCallee("legacyLoad")
-        #expect(extensionSymbol != member)
-        #expect(sema.symbols.symbol(extensionSymbol)?.fqName ==
-            ["kotlin", "concurrent", "atomics", "load"].map(ctx.interner.intern))
+        for name in ["load", "exchange", "compareAndExchange"] {
+            let member = try chosenCallee(name)
+            #expect(sema.symbols.parentSymbol(for: member) == atomicInt, "Expected nominal member for \(name)")
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+        }
+        for (alias, name) in [
+            ("legacyLoad", "load"), ("legacyExchange", "exchange"),
+            ("legacyCompareAndExchange", "compareAndExchange"),
+        ] {
+            let extensionSymbol = try chosenCallee(alias)
+            let member = try chosenCallee(name)
+            #expect(extensionSymbol != member)
+            #expect(sema.symbols.symbol(extensionSymbol)?.fqName ==
+                ["kotlin", "concurrent", "atomics", name].map(ctx.interner.intern))
+        }
     }
 
     @Test

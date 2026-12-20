@@ -22,6 +22,16 @@ public class AtomicInt private constructor() {
     @SinceKotlin("2.1")
     @KsSymbolName("__kk_atomic_int_load")
     public external fun load(): Int
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_int_exchange")
+    public external fun exchange(newValue: Int): Int
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_int_compareAndExchange")
+    public external fun compareAndExchange(expectedValue: Int, newValue: Int): Int
 }
 
 @SinceKotlin("2.1")
