@@ -77,15 +77,11 @@ structure Input where
   nullable : Bool
 
 structure Result where
-  kind : UInt64
+  kind : Conversion
 
 -- @describe word ParserProofs.Runtime.StringTemplateConversion.run
-def run (input : Input) : Result := ⟨
-  match conversion input.hasType input.exactString input.stringBase input.nullable with
-  | .identity => 0
-  | .nullableString => 1
-  | .runtime => 2
-⟩
+def run (input : Input) : Result :=
+  ⟨conversion input.hasType input.exactString input.stringBase input.nullable⟩
 
 end ParserProofs.Runtime.StringTemplateConversion
 end

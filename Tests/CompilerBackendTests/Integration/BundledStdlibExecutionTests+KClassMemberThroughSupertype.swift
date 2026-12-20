@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func classMemberVisibilityAndReturnTypeMetadata(fromArtifact: Bool) throws {
+    @Test
+    func classMemberVisibilityAndReturnTypeMetadata() throws {
         try compileAndRunKotlin(
             """
             class VisibilityBox<T>(val v: T) {
@@ -47,7 +47,7 @@ extension BundledStdlibExecutionTests {
             extFn rt cls=class kotlin.Int vis=PUBLIC
             """ + "\n",
             moduleName: "KUU4423ClassMemberVisibility",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

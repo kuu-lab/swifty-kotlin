@@ -979,7 +979,7 @@ extension LeanParser {
             reportUnavailable(diagnostics, at: token.range)
             return false
         }
-        return result == 1
+        return result
     }
 }
 

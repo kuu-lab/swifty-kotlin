@@ -531,8 +531,11 @@ extension LeanParser {
         CaptureVarianceScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func captureVarianceComposition(outer: UInt8, inner: UInt8) -> UInt8? {
-        captureVarianceScalarBinding?.call(CaptureVarianceInput(outer: outer, inner: inner))?.tag
+    static func captureVarianceComposition(
+        outer: LeanBindings.CaptureVariance,
+        inner: LeanBindings.CaptureVariance
+    ) -> LeanBindings.CaptureVariance? {
+        captureVarianceScalarBinding?.call(CaptureVarianceInput(outer: outer, inner: inner))?.variance
     }
 }
 
@@ -1063,7 +1066,7 @@ extension LeanParser {
         FlatStringReturnScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func flatStringReturnMode(resultIsAggregate: UInt8, bridgeable: UInt8) -> UInt8? {
+    static func flatStringReturnMode(resultIsAggregate: Bool, bridgeable: Bool) -> LeanBindings.RestoreMode? {
         flatStringReturnScalarBinding?.call(FlatStringReturnInput(resultIsAggregate: resultIsAggregate, bridgeable: bridgeable))?.mode
     }
 }
@@ -1085,8 +1088,14 @@ extension LeanParser {
         GlbDecisionScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func glbSelection(isEmpty: UInt8, allEqual: UInt8, containsNothing: UInt8, containsNullableNothing: UInt8, nullableNothingSubsumesAll: UInt8) -> UInt8? {
-        glbDecisionScalarBinding?.call(GlbDecisionInput(isEmpty: isEmpty, allEqual: allEqual, containsNothing: containsNothing, containsNullableNothing: containsNullableNothing, nullableNothingSubsumesAll: nullableNothingSubsumesAll))?.tag
+    static func glbSelection(
+        isEmpty: Bool, allEqual: Bool, containsNothing: Bool,
+        containsNullableNothing: Bool, nullableNothingSubsumesAll: Bool
+    ) -> LeanBindings.GlbResult? {
+        glbDecisionScalarBinding?.call(GlbDecisionInput(
+            isEmpty: isEmpty, allEqual: allEqual, containsNothing: containsNothing,
+            containsNullableNothing: containsNullableNothing, nullableNothingSubsumesAll: nullableNothingSubsumesAll
+        ))?.decision
     }
 }
 
@@ -1159,8 +1168,8 @@ extension LeanParser {
         NominalAlignmentScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func nominalAlignmentDecision(nullabilityOk: UInt8, sameSymbol: UInt8, reachable: UInt8) -> UInt8? {
-        nominalAlignmentScalarBinding?.call(NominalAlignmentInput(nullabilityOk: nullabilityOk, sameSymbol: sameSymbol, reachable: reachable))?.tag
+    static func nominalAlignmentDecision(nullabilityOk: Bool, sameSymbol: Bool, reachable: Bool) -> LeanBindings.Alignment? {
+        nominalAlignmentScalarBinding?.call(NominalAlignmentInput(nullabilityOk: nullabilityOk, sameSymbol: sameSymbol, reachable: reachable))?.alignment
     }
 }
 
@@ -1172,7 +1181,7 @@ extension LeanParser {
     }()
 
     static func nullAssertDecision(
-        probeCannotBeNull: UInt8, hasMessage: UInt8, hasPrimitiveUnbox: UInt8, hasValueClassUnbox: UInt8
+        probeCannotBeNull: Bool, hasMessage: Bool, hasPrimitiveUnbox: Bool, hasValueClassUnbox: Bool
     ) -> NullAssertPlanResult? {
         nullAssertPlanScalarBinding?.call(
             NullAssertPlanInput(
@@ -1194,11 +1203,11 @@ extension LeanParser {
         PhysicalFieldIndexScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func physicalReprTag(isStringStruct: UInt8) -> UInt8? {
+    static func physicalReprTag(isStringStruct: Bool) -> LeanBindings.PhysicalRepr? {
         physicalReprScalarBinding?.call(PhysicalReprInput(isStringStruct: isStringStruct))?.repr
     }
 
-    static func physicalFieldIndexTag(field: UInt8) -> UInt8? {
+    static func physicalFieldIndexTag(field: LeanBindings.StringField) -> UInt8? {
         physicalFieldIndexScalarBinding?.call(PhysicalFieldIndexInput(field: field))?.index
     }
 }
@@ -1259,10 +1268,10 @@ extension LeanParser {
         ThrownChannelPlanScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func thrownSlotPlan(hasSlot: Bool, hasResult: Bool, hasCopyTarget: Bool) -> UInt8? {
+    static func thrownSlotPlan(hasSlot: Bool, hasResult: Bool, hasCopyTarget: Bool) -> LeanBindings.ThrownChannelPlan.Plan? {
         thrownChannelPlanScalarBinding?.call(ThrownChannelPlanInput(
-            hasSlot: hasSlot ? 1 : 0, hasResult: hasResult ? 1 : 0, hasCopyTarget: hasCopyTarget ? 1 : 0
-        ))?.planCode
+            hasSlot: hasSlot, hasResult: hasResult, hasCopyTarget: hasCopyTarget
+        ))?.plan
     }
 }
 
@@ -1274,9 +1283,9 @@ extension LeanParser {
     }()
 
     static func valueClassReadPlan(
-        executingConstructorThis: UInt8, valueClassReceiver: UInt8, nullableUnderlyingReceiver: UInt8,
-        nullableUnderlyingRepresentation: UInt8, primitivePayloadUnbox: UInt8,
-        nullableReferenceBackedReceiver: UInt8, nonNullValueClassReceiver: UInt8, receiverAlreadyRawPayload: UInt8
+        executingConstructorThis: Bool, valueClassReceiver: Bool, nullableUnderlyingReceiver: Bool,
+        nullableUnderlyingRepresentation: Bool, primitivePayloadUnbox: Bool,
+        nullableReferenceBackedReceiver: Bool, nonNullValueClassReceiver: Bool, receiverAlreadyRawPayload: Bool
     ) -> ValueClassReadPlanResult? {
         valueClassReadPlanScalarBinding?.call(
             ValueClassReadPlanInput(
