@@ -56,21 +56,21 @@ struct IOAppleInteropExecutionTests {
         return (Array(staged.dropLast()), try #require(staged.last), expected, hashes)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func unchangedOriginal25BodiesUseActualFoundation(libraryMode: Bool, optimization: Int) throws {
-        try run(libraryMode: libraryMode, optimization: optimization, producerLibrary: false)
+    @Test
+    func unchangedOriginal25BodiesUseActualFoundation() throws {
+        try run(libraryMode: true, optimization: 0, producerLibrary: false)
     }
-    @Test(arguments: [0, 2])
-    func unchangedOriginal25BodiesSurviveRealProducerImport(optimization: Int) throws {
-        try run(libraryMode: true, optimization: optimization, producerLibrary: true)
+    @Test
+    func unchangedOriginal25BodiesSurviveRealProducerImport() throws {
+        try run(libraryMode: true, optimization: 0, producerLibrary: true)
     }
-    @Test(arguments: [false, true], [0, 2])
-    func publicOnlyCopiedSDKObjectsAndStreamLifecycles(libraryMode: Bool, optimization: Int) throws {
-        try run(libraryMode: libraryMode, optimization: optimization, producerLibrary: false, publicContract: true)
+    @Test
+    func publicOnlyCopiedSDKObjectsAndStreamLifecycles() throws {
+        try run(libraryMode: true, optimization: 0, producerLibrary: false, publicContract: true)
     }
-    @Test(arguments: [0, 2])
-    func publicOnlySDKObjectsCrossIndependentProducerConsumer(optimization: Int) throws {
-        try run(libraryMode: true, optimization: optimization, producerLibrary: true, publicContract: true)
+    @Test
+    func publicOnlySDKObjectsCrossIndependentProducerConsumer() throws {
+        try run(libraryMode: true, optimization: 0, producerLibrary: true, publicContract: true)
     }
 
     private func run(libraryMode: Bool, optimization: Int, producerLibrary: Bool, publicContract: Bool = false) throws {

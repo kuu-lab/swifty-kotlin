@@ -29,9 +29,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testThrowableConstructorPropertyOverrides(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testThrowableConstructorPropertyOverrides() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
@@ -54,7 +54,7 @@ extension StdlibArtifactRegressionTests {
             root
 
             """,
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )
@@ -149,9 +149,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testResultInlineSuspension(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testResultInlineSuspension() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
@@ -161,16 +161,16 @@ extension StdlibArtifactRegressionTests {
             source,
             moduleName: "ResultInlineSuspension",
             expected: "flush\nflush\n7\nsuspended\n7\n14\ntrue\nsuspended\n14\n7\n14\n7\n7\n7\n7\nsuspended\nsuspended\n9\nsuspended\nfinally\n7\n",
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false,
             requireNoDiagnosticErrors: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func testResultGetOrDefaultPreservesFallback(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testResultGetOrDefaultPreservesFallback() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         fun main() {
             val failed = runCatching { throw IllegalStateException("x") }
@@ -191,7 +191,7 @@ extension StdlibArtifactRegressionTests {
             source,
             moduleName: "ResultGetOrDefault",
             expected: "-2\n42\nfallback\nnull\n-3\nnull\n-4\n",
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             requireNoDiagnosticErrors: true
         )

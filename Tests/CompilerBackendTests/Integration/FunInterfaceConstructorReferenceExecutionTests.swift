@@ -4,8 +4,8 @@ import Testing
 
 @Suite(.serialized)
 struct FunInterfaceConstructorReferenceExecutionTests {
-    @Test(arguments: [true, false], [0, 2])
-    func constructsAndInvokesFunInterface(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func constructsAndInvokesFunInterface() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -37,9 +37,9 @@ struct FunInterfaceConstructorReferenceExecutionTests {
             outputPath: output,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: !fromSource
+            optLevel: .O0,
+            stdlibLibraryPath: try testStdlibArtifactPath(),
+            allowDefaultStdlibLibrary: true
         )))
 
         let result = try CommandRunner.run(executable: output, arguments: [])

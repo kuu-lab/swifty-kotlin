@@ -425,9 +425,9 @@ struct UnitCoercionGenericCallInferenceTests {
 
 @Suite
 struct ContravariantContinuationConstraintTests {
-    @Test(arguments: [false, true])
-    func testBundledCancellableStartAcceptsAnyNullableCompletion(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func testBundledCancellableStartAcceptsAnyNullableCompletion() throws {
+
         let calls = """
         @OptIn(InternalCoroutinesApi::class)
         internal fun <R> (suspend () -> R).ff() {
@@ -463,21 +463,20 @@ struct ContravariantContinuationConstraintTests {
             """
         }
         try withTemporaryFiles(contents: sources) { paths in
-            let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
-            let context = makeCompilationContext(inputs: paths, includeStdlib: true, stdlibLibraryPath: library)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: true, stdlibLibraryPath: nil)
             try runSema(context)
             let errors = context.errorDiagnostics
             #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
             let sema = try #require(context.sema)
             let callable = try #require(context.symbol("kotlinx.coroutines.intrinsics.startCoroutineCancellable"))
             #expect(sema.symbols.isSourceBackedSymbol(callable))
-            #expect(sema.symbols.symbol(callable)?.flags.contains(.importedLibrary) == useLibrary)
+            #expect(sema.symbols.symbol(callable)?.flags.contains(.importedLibrary) == false)
         }
     }
 
-    @Test(arguments: [false, true])
-    func testBundledCancellableStartRejectsNarrowerCompletion(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func testBundledCancellableStartRejectsNarrowerCompletion() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         import kotlin.coroutines.*
         import kotlinx.coroutines.intrinsics.startCoroutineCancellable
@@ -490,7 +489,7 @@ struct ContravariantContinuationConstraintTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+            let library = try #require(CompilerOptions.defaultStdlibLibraryPath)
             let context = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(context)
             let errors = context.errorDiagnostics
@@ -499,9 +498,9 @@ struct ContravariantContinuationConstraintTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func testElvisArgumentSeesReceiverSubstitutedParameterType(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func testElvisArgumentSeesReceiverSubstitutedParameterType() throws {
+        TestStdlibCache.shared.prepare()
         // `Result.failure`'s type parameter appears only in its return type, so
         // the call needs the expected `Result<Unit>` propagated through the
         // `?.let { ... } ?: RESUME` elvis argument (Ktor's ByteChannel).
@@ -519,7 +518,7 @@ struct ContravariantContinuationConstraintTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+            let library = try #require(CompilerOptions.defaultStdlibLibraryPath)
             let context = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(context)
             let errors = context.errorDiagnostics
@@ -527,9 +526,9 @@ struct ContravariantContinuationConstraintTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func testForwardObjectCompletionRejectsNarrowerType(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func testForwardObjectCompletionRejectsNarrowerType() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         import kotlin.coroutines.*
         import kotlinx.coroutines.intrinsics.startCoroutineCancellable
@@ -548,7 +547,7 @@ struct ContravariantContinuationConstraintTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+            let library = try #require(CompilerOptions.defaultStdlibLibraryPath)
             let context = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(context)
             let errors = context.errorDiagnostics

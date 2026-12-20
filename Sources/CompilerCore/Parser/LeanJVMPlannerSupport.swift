@@ -97,35 +97,40 @@ package enum LeanJVMNullableFloatingEquality {
         case nullableIEEE(primitive: JVMValueType, inverted: Bool)
     }
 
-    private static func shapeTag(_ type: JVMValueType) -> UInt8 {
-        if type == .float { return 0 }
-        if type == .double { return 1 }
+    private static func shapeTag(_ type: JVMValueType) -> LeanBindings.JVMNullableFloatingEquality.OperandShape {
+        if type == .float { return .primitiveFloat }
+        if type == .double { return .primitiveDouble }
         switch type.referenceName {
-        case "java/lang/Float": return 2
-        case "java/lang/Double": return 3
-        case nil: return 4
-        default: return 5
+        case "java/lang/Float": return .floatWrapper
+        case "java/lang/Double": return .doubleWrapper
+        case nil: return .otherPrimitive
+        default: return .otherReference
         }
     }
 
     package static func plan(op: BinaryOp, left: JVMValueType, right: JVMValueType) -> Plan? {
+        let equalityOp: LeanBindings.JVMNullableFloatingEquality.EqualityOperator = switch op {
+        case .equal: .equal
+        case .notEqual: .notEqual
+        default: .nonEquality
+        }
         guard let result = LeanParser.jvmNullableFloatingEquality(
-            operatorCode: op.leanCode,
+            equalityOperator: equalityOp,
             leftShape: shapeTag(left),
             rightShape: shapeTag(right)
-        ), result.inverted <= 1 else { return nil }
+        ) else { return nil }
 
-        if result.route == 0, result.floatingTag == UInt8.max, result.inverted == 0 {
+        switch result.route {
+        case .fallback:
             return .fallback
+        case .nullableIEEE:
+            guard let kind = result.floatingKind else { return nil }
+            let primitive: JVMValueType = switch kind {
+            case .float: .float
+            case .double: .double
+            }
+            return .nullableIEEE(primitive: primitive, inverted: result.inverted)
         }
-        guard result.route == 1 else { return nil }
-        let primitive: JVMValueType
-        switch result.floatingTag {
-        case 0: primitive = .float
-        case 1: primitive = .double
-        default: return nil
-        }
-        return .nullableIEEE(primitive: primitive, inverted: result.inverted == 1)
     }
 }
 

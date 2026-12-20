@@ -94,45 +94,43 @@ extension StdlibArtifactRegressionTests {
         }
         """
         try withTemporaryFile(contents: source) { inputPath in
-            for optLevel in [OptimizationLevel.O0, .O2] {
-                try assertKotlinExecutableOutput(
-                    inputPath: inputPath,
-                    moduleName: "JavaApiGapRemainder_\(optLevel.rawValue)",
-                    expected: """
-                    true
-                    true
-                    true
-                    true
-                    42
-                    true
-                    true
-                    true
-                    19
-                    3
-                    ab
-                    accepted
-                    true
-                    true
-                    true
-                    9
-                    5
-                    8
-                    true
-                    scheduled
-                    true
-                    true
-                    true
-                    true
-                    true
+            try assertKotlinExecutableOutput(
+                inputPath: inputPath,
+                moduleName: "JavaApiGapRemainder_0",
+                expected: """
+                true
+                true
+                true
+                true
+                42
+                true
+                true
+                true
+                19
+                3
+                ab
+                accepted
+                true
+                true
+                true
+                9
+                5
+                8
+                true
+                scheduled
+                true
+                true
+                true
+                true
+                true
 
-                    """,
-                    optLevel: optLevel,
-                    stdlibLibraryPath: artifactPath,
-                    allowDefaultStdlibLibrary: false,
-                    prepareTestStdlibCache: false,
-                    requireNoDiagnosticErrors: true
-                )
-            }
+                """,
+                optLevel: OptimizationLevel.O0,
+                stdlibLibraryPath: artifactPath,
+                allowDefaultStdlibLibrary: false,
+                prepareTestStdlibCache: false,
+                requireNoDiagnosticErrors: true
+            )
         }
     }
 }

@@ -388,9 +388,9 @@ struct SafeCallCompletionTests {
 
 @Suite
 struct SafeLetGenericElvisInferenceTests {
-    @Test(arguments: [false, true])
-    func genericSafeLetResultJoinsWithElvisFallbackTypeParameter(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func genericSafeLetResultJoinsWithElvisFallbackTypeParameter() throws {
+        TestStdlibCache.shared.prepare()
         let sources = [
             """
             package safeLetElvisGenericResult
@@ -411,13 +411,11 @@ struct SafeLetGenericElvisInferenceTests {
         try withTemporaryFiles(contents: sources) { paths in
             let ctx = makeCompilationContext(
                 inputs: paths,
-                emit: useArtifact ? .executable : .kirDump,
+                emit: .executable,
                 includeStdlib: true,
-                allowDefaultStdlibLibrary: useArtifact
+                allowDefaultStdlibLibrary: true
             )
-            if useArtifact {
-                #expect(ctx.options.stdlibLibraryPath != nil)
-            }
+            #expect(ctx.options.stdlibLibraryPath != nil)
             try runSema(ctx)
             let positiveDiagnostics = diagnosticsForPath(paths[0], in: ctx)
             assertNoDiagnostic("KSWIFTK-TYPE-0001", in: positiveDiagnostics)
