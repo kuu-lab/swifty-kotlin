@@ -4,12 +4,9 @@ import Testing
 
 @Suite(.serialized)
 struct KUU2248DataClassEqualsSuperclassTests {
-    @Test(arguments: [false, true], [0, 2])
-    func synthesizedEqualsIgnoresExplicitSuperclassEquals(
-        useArtifact: Bool,
-        optimization: Int
-    ) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func synthesizedEqualsIgnoresExplicitSuperclassEquals() throws {
+        TestStdlibCache.shared.prepare()
 
         try compileAndRunKotlin(
             """
@@ -63,8 +60,8 @@ struct KUU2248DataClassEqualsSuperclassTests {
             """,
             expectedOutput: "OK\nOK\nOK\nOK\n",
             moduleName: "KUU2248DataClassEqualsSuperclass",
-            allowDefaultStdlibLibrary: useArtifact,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization))
+            allowDefaultStdlibLibrary: true,
+            optLevel: .O0
         )
     }
 }

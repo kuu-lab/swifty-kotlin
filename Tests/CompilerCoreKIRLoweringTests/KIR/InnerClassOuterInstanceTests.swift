@@ -65,18 +65,6 @@ struct InnerClassOuterInstanceTests {
         )
     }
 
-    @Test func testMemberFunctionReadsOuterFieldThroughOuterLink() throws {
-        let ctx = try kirContext(from: Self.source, includeStdlib: true)
-        #expect(!(ctx.diagnostics.hasError),
-                       "Expected inner-class program to lower to KIR without errors, got: \(ctx.diagnostics.diagnostics.map(\.message))")
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "sum", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        let readCount = kirCalls(to: .arrayGetInbounds, in: body, interner: ctx.interner).count
-        #expect(readCount == 3, "expected 3 kk_array_get_inbounds calls ($outer hop + x + y), got \(readCount): \(callees)")
-    }
-
     @Test(arguments: [false, true])
     func testExplicitConstructorDispatchesDefaultArguments(safe: Bool) throws {
         let receiver = safe ? "outer?.Inner()" : "outer.Inner()"

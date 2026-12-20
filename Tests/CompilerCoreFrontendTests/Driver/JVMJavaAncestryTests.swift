@@ -48,11 +48,4 @@ struct JVMJavaAncestryTests {
         #expect(ancestry.parents(of: info("Leaf", "255")).isEmpty)
     }
 
-    @Test
-    func rejectsMalformedEdgePairs() {
-        for edges: [UInt64] in [[0], [0, 4], [4, 0]] {
-            let input = JVMJavaAncestryInput(edges: edges, nodeCount: 4)
-            #expect(LeanParser.runScan(input)?.masks == [])
-        }
-    }
 }

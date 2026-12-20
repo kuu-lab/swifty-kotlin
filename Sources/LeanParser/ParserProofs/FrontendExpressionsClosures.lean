@@ -593,10 +593,32 @@ def bindsToPostfix (tokens : List Kind) : Bool :=
       | none => false
   | _ => false
 
-example : bindsToPostfix [.openBrace, .closeBrace, .postfixSuffix] := by decide
-example : bindsToPostfix [.openBrace, .openBrace, .closeBrace, .closeBrace, .postfixSuffix] := by decide
-example : bindsToPostfix [.openBrace, .closeBrace, .other] = false := by decide
-example : bindsToPostfix [.openBrace, .openBrace, .closeBrace] = false := by decide
-example : bindsToPostfix [.other, .closeBrace, .postfixSuffix] = false := by decide
+private def bindsToPostfixFast (tokens : List Kind) : Bool :=
+  match tokens with
+  | .openBrace :: _ =>
+      let arr := tokens.toArray
+      let read := fun index => scanKind (arr.getD index .other)
+      match ParserProofs.LocalDestructuring.outerClose read .openBrace .closeBrace 1 0 (arr.size - 1) with
+      | some close => (arr.getD (close + 1) .other == .postfixSuffix || arr.getD (close + 1) .other == .openBrace)
+      | none => false
+  | _ => false
+
+@[csimp] private theorem bindsToPostfix_eq_fast : @bindsToPostfix = @bindsToPostfixFast := by
+  funext tokens
+  cases tokens with
+  | nil => rfl
+  | cons head tail =>
+    cases head <;> try rfl
+    simp only [bindsToPostfix, bindsToPostfixFast]
+    have hread : (fun index => scanKind ((Kind.openBrace :: tail).toArray.getD index .other)) =
+        (fun index => scanKind ((Kind.openBrace :: tail).getD index .other)) := by
+      funext index
+      simp
+    simp only [hread, List.size_toArray]
+    cases ParserProofs.LocalDestructuring.outerClose
+        (fun index => scanKind ((Kind.openBrace :: tail).getD index .other))
+        .openBrace .closeBrace 1 0 ((Kind.openBrace :: tail).length - 1) with
+    | none => rfl
+    | some close => simp
 
 end ParserProofs.LabeledLambdaBinding

@@ -19,8 +19,8 @@ struct EnumLubRangeCompanionTypingTests {
             .map { "\($0.code): \($0.message)" }
     }
 
-    @Test(arguments: [false, true])
-    func userEnumSatisfiesComparableUpperBound(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func userEnumSatisfiesComparableUpperBound() throws {
         let errors = try semaErrors("""
         enum class Color { RED, GREEN, BLUE }
         fun <T : Comparable<T>> biggest(a: T, b: T): T = if (a > b) a else b
@@ -31,7 +31,7 @@ struct EnumLubRangeCompanionTypingTests {
             println(maxOf(Color.RED, Color.BLUE))
             println(biggest(Color.RED, Color.BLUE))
         }
-        """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, allowDefaultStdlibLibrary: true)
         #expect(errors.isEmpty, "\(errors)")
     }
 

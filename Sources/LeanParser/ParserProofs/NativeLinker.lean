@@ -710,10 +710,16 @@ private def asciiBytes (s : String) : NMBytes :=
 private def decimalBytes (n : Nat) : NMBytes :=
   asciiBytes (Nat.repr n)
 
-private def nmJoin (separator : UInt8) : List NMBytes → NMBytes
-  | [] => []
-  | [part] => part
-  | part :: rest => part ++ [separator] ++ nmJoin separator rest
+private def nmJoinGo (separator : UInt8) (parts : List NMBytes) (out : Array UInt8) : Array UInt8 :=
+  match parts with
+  | [] => out
+  | [part] => part.foldl Array.push out
+  | part :: rest =>
+    let out := part.foldl Array.push out
+    nmJoinGo separator rest (out.push separator)
+
+private def nmJoin (separator : UInt8) (parts : List NMBytes) : NMBytes :=
+  (nmJoinGo separator parts #[]).toList
 
 private def nmEncodeComponent (component : NMComponent) : NMBytes :=
   decimalBytes component.characterCount ++ component.bytes
