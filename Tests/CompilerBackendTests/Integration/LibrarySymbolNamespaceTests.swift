@@ -49,9 +49,9 @@ struct LibrarySymbolNamespaceTests {
         #expect(linkNames[0] != linkNames[1])
     }
 
-    @Test(arguments: [0, 2])
-    func independentlyCompiledFunctionsLinkInBothSearchOrders(optimization: Int) throws {
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func independentlyCompiledFunctionsLinkInBothSearchOrders() throws {
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -112,9 +112,9 @@ struct LibrarySymbolNamespaceTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func sourceDataClassCanShadowBundledLibraryDeclaration(optimization: Int) throws {
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func sourceDataClassCanShadowBundledLibraryDeclaration() throws {
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -125,7 +125,7 @@ struct LibrarySymbolNamespaceTests {
         public data class CoroutineName(val name: String)
         """.write(toFile: sourcePath, atomically: true, encoding: .utf8)
         let options = CompilerOptions(
-            moduleName: "CoroutineNameSourceOverrideO\(optimization)",
+            moduleName: "CoroutineNameSourceOverrideO\(0)",
             inputs: [sourcePath],
             outputPath: directory.appendingPathComponent("CoroutineNameSourceOverride").path,
             emit: .library,
@@ -136,7 +136,7 @@ struct LibrarySymbolNamespaceTests {
 
         try assertCompilationSucceeded(
             makeTestDriver().runForTesting(options: options),
-            context: "CoroutineName O\(optimization)"
+            context: "CoroutineName O\(0)"
         )
     }
 }

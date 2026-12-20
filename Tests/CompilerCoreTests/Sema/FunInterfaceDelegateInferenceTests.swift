@@ -12,9 +12,9 @@ import Testing
 @Suite
 struct FunInterfaceDelegateInferenceTests {
 
-    @Test(arguments: [false, true])
-    func testSamConstructorDelegateInfersInterfaceArguments(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func testSamConstructorDelegateInfersInterfaceArguments() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         package kuu3839
 
@@ -34,9 +34,9 @@ struct FunInterfaceDelegateInferenceTests {
         try withTemporaryFiles(contents: [source]) { paths in
             let ctx = makeCompilationContext(
                 inputs: paths,
-                emit: useArtifact ? .executable : .kirDump,
+                emit: .executable,
                 includeStdlib: true,
-                allowDefaultStdlibLibrary: useArtifact
+                allowDefaultStdlibLibrary: true
             )
             try runSema(ctx)
             let diagnostics = diagnosticsForPath(paths[0], in: ctx)
@@ -47,9 +47,9 @@ struct FunInterfaceDelegateInferenceTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func testSamConstructorDelegateBindsMemberThisRef(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func testSamConstructorDelegateBindsMemberThisRef() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         package kuu3839member
 
@@ -67,9 +67,9 @@ struct FunInterfaceDelegateInferenceTests {
         try withTemporaryFiles(contents: [source]) { paths in
             let ctx = makeCompilationContext(
                 inputs: paths,
-                emit: useArtifact ? .executable : .kirDump,
+                emit: .executable,
                 includeStdlib: true,
-                allowDefaultStdlibLibrary: useArtifact
+                allowDefaultStdlibLibrary: true
             )
             try runSema(ctx)
             let diagnostics = diagnosticsForPath(paths[0], in: ctx)

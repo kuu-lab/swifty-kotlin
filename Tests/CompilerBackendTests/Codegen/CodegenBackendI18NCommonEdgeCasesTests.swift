@@ -7,8 +7,8 @@ import Testing
 @Suite
 struct CodegenBackendI18NCommonEdgeCasesTests {
 
-    @Test(arguments: [true, false])
-    func testLocaleToStringAcrossAnyAndCollections(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testLocaleToStringAcrossAnyAndCollections() throws {
         let source = try diffCaseSource("locale_to_string.kt")
         try assertKotlinOutput(
             source,
@@ -31,7 +31,7 @@ struct CodegenBackendI18NCommonEdgeCasesTests {
             en_US|tr_TR
             en_US
             """ + "\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

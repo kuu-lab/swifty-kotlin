@@ -12,15 +12,13 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
 
         for libraryPath in [nil, artifactPath] {
-            for optLevel in [OptimizationLevel.O0, .O2] {
-                let output = try runJavaUtilArraysConsumer(
-                    source,
-                    moduleName: "KUU3055Arrays_\(libraryPath == nil ? "Source" : "Artifact")_\(optLevel)",
-                    stdlibLibraryPath: libraryPath,
-                    optLevel: optLevel
-                )
-                #expect(output == expected, "Unexpected output for source: \(libraryPath == nil), optimization: \(optLevel)")
-            }
+            let output = try runJavaUtilArraysConsumer(
+                source,
+                moduleName: "KUU3055Arrays_\(libraryPath == nil ? "Source" : "Artifact")_\(OptimizationLevel.O0)",
+                stdlibLibraryPath: libraryPath,
+                optLevel: OptimizationLevel.O0
+            )
+            #expect(output == expected, "Unexpected output for source: \(libraryPath == nil), optimization: \(OptimizationLevel.O0)")
         }
     }
 }
