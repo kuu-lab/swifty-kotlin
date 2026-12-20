@@ -686,6 +686,66 @@ private fun case_list_scan_reduce() {
     println(cumSum == runResult)  // true
 }
 
+private fun caseKUU539_MAP_TO_EMPTY_MUTABLE_LIST() {
+    val dest: MutableList<Int> = listOf(1, 2).mapTo(mutableListOf()) { it * 2 }
+    println(dest)
+}
+
+private fun caseKUU539_MAP_TO_EMPTY_MUTABLE_LIST_UNDECLARED() {
+    val dest = listOf(1, 2).mapTo(mutableListOf()) { it * 2 }
+    println(dest)
+}
+
+private fun caseKUU539_FILTER_TO_EMPTY_MUTABLE_LIST() {
+    val dest = listOf(1, 2, 3).filterTo(mutableListOf()) { it > 1 }
+    println(dest)
+}
+
+private fun caseKUU539_ASSOCIATE_TO_EMPTY_MUTABLE_MAP() {
+    val dest = listOf(1, 2).associateTo(mutableMapOf()) { it to it * 3 }
+    println(dest)
+}
+
+fun <T, C : MutableCollection<in T>> collectInto(dest: C, value: T): C {
+    dest.add(value)
+    return dest
+}
+private fun caseKUU539_GENERIC_DESTINATION() {
+    val result = collectInto(mutableListOf(), 1)
+    println(result)
+}
+
+fun <T, C : MutableCollection<in T>> List<T>.drainInto(dest: C): C {
+    for (item in this) dest.add(item)
+    return dest
+}
+private fun caseKUU539_DESTINATION_EXTENSION() {
+    val result = listOf(1, 2).drainInto(mutableListOf())
+    println(result)
+}
+
+private fun caseKUU539_MAP_TO_EMPTY_MUTABLE_SET() {
+    val dest = listOf(1, 2).mapTo(mutableSetOf()) { it * 2 }
+    println(dest)
+}
+
+private fun caseCollectionPlusAssignEdgeCases() {
+    val list = mutableListOf(1)
+    list += 2
+    list += listOf(3, 4)
+    println(list)
+
+    val set = mutableSetOf("a")
+    set += "b"
+    set += setOf("b", "c")
+    println(set)
+
+    val map = mutableMapOf("a" to 1)
+    map += ("b" to 2)
+    map += mapOf("a" to 9, "c" to 3)
+    println(map)
+}
+
 private fun case_list_search_predicates() {
     val nums = listOf(2, 4, 3, 4, 5)
 
@@ -2048,6 +2108,22 @@ fun main() {
     case_list_reversed_asreversed()
     println("[list_scan_reduce]")
     case_list_scan_reduce()
+    println("[KUU539_MAP_TO_EMPTY_MUTABLE_LIST]")
+    caseKUU539_MAP_TO_EMPTY_MUTABLE_LIST()
+    println("[KUU539_MAP_TO_EMPTY_MUTABLE_LIST_UNDECLARED]")
+    caseKUU539_MAP_TO_EMPTY_MUTABLE_LIST_UNDECLARED()
+    println("[KUU539_FILTER_TO_EMPTY_MUTABLE_LIST]")
+    caseKUU539_FILTER_TO_EMPTY_MUTABLE_LIST()
+    println("[KUU539_ASSOCIATE_TO_EMPTY_MUTABLE_MAP]")
+    caseKUU539_ASSOCIATE_TO_EMPTY_MUTABLE_MAP()
+    println("[KUU539_GENERIC_DESTINATION]")
+    caseKUU539_GENERIC_DESTINATION()
+    println("[KUU539_DESTINATION_EXTENSION]")
+    caseKUU539_DESTINATION_EXTENSION()
+    println("[KUU539_MAP_TO_EMPTY_MUTABLE_SET]")
+    caseKUU539_MAP_TO_EMPTY_MUTABLE_SET()
+    println("[CollectionPlusAssignEdgeCases]")
+    caseCollectionPlusAssignEdgeCases()
     println("[list_search_predicates]")
     case_list_search_predicates()
     println("[list_slice]")
