@@ -290,9 +290,6 @@ public extension RuntimeABISpec {
     static let mapMapKeysSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("mapKeys", arity: 1, fallback: "kk_map_mapKeys"), "mapRaw fnPtr closureRaw outThrown")
     static let mapMapKeysToSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("mapKeysTo", arity: 2, fallback: "kk_map_mapKeysTo"), "mapRaw destRaw fnPtr closureRaw outThrown")
     static let mapMapValuesToSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("mapValuesTo", arity: 2, fallback: "kk_map_mapValuesTo"), "mapRaw destRaw fnPtr closureRaw outThrown")
-    static let mapCountSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("count", arity: 1, fallback: "kk_map_count"), "mapRaw fnPtr closureRaw outThrown")
-    static let mapAnySpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("any", arity: 1, fallback: "kk_map_any"), "mapRaw fnPtr closureRaw outThrown")
-    static let mapAllSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("all", arity: 1, fallback: "kk_map_all"), "mapRaw fnPtr closureRaw outThrown")
     static let mapNoneSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("none", arity: 1, fallback: "kk_map_none"), "mapRaw fnPtr closureRaw outThrown")
     static let mapPlusSpec: RuntimeABIFunctionSpec = collectionMapABI.nt("kk_map_plus", "mapRaw pairRaw")
     static let mapMinusSpec: RuntimeABIFunctionSpec = collectionMapABI.nt("kk_map_minus", "mapRaw key")
@@ -339,9 +336,6 @@ public extension RuntimeABISpec {
         collectionMapABI.nt("__kk_map_entries", "mapRaw"),
         collectionMapABI.nt("__kk_map_keys", "mapRaw"),
         collectionMapABI.nt("__kk_map_values", "mapRaw"),
-        mapCountSpec,
-        mapAnySpec,
-        mapAllSpec,
         mapNoneSpec,
         mapPlusSpec,
         mapMinusSpec,
