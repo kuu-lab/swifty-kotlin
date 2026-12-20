@@ -294,7 +294,6 @@ public extension RuntimeABISpec {
     static let mapAnySpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("any", arity: 1, fallback: "kk_map_any"), "mapRaw fnPtr closureRaw outThrown")
     static let mapAllSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("all", arity: 1, fallback: "kk_map_all"), "mapRaw fnPtr closureRaw outThrown")
     static let mapNoneSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("none", arity: 1, fallback: "kk_map_none"), "mapRaw fnPtr closureRaw outThrown")
-    static let mapPlusSpec: RuntimeABIFunctionSpec = collectionMapABI.nt("kk_map_plus", "mapRaw pairRaw")
     static let mapMinusSpec: RuntimeABIFunctionSpec = collectionMapABI.nt("kk_map_minus", "mapRaw key")
     static let bridgeMapIteratorNextSpec: RuntimeABIFunctionSpec = collectionMapABI.th("__kk_map_iterator_next", "iterRaw outThrown")
     static let bridgeMutableMapIteratorNextSpec: RuntimeABIFunctionSpec = collectionMapABI.th("__kk_mutable_map_iterator_next", "iterRaw outThrown")
@@ -343,7 +342,6 @@ public extension RuntimeABISpec {
         mapAnySpec,
         mapAllSpec,
         mapNoneSpec,
-        mapPlusSpec,
         mapMinusSpec,
         collectionMapABI.nt("__kk_map_iterator", "mapRaw"),
         collectionMapABI.nt("__kk_map_iterator_hasNext", "iterRaw"),
