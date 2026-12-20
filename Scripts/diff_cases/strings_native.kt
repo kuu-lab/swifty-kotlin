@@ -1118,7 +1118,76 @@ private fun caseNullableStringPlusAndCompoundAssignRenderNullLiteral() {
     println("prefix" + nullableRight)
 }
 
+open class Base {
+    override fun toString(): String = "Base!"
+}
+class Derived : Base()
+class Foo(val x: Int) {
+    override fun toString(): String = "Foo(" + x + ")"
+}
+private fun caseInheritedAndAnyErasedClassToStringUseOverrides() {
+    val derived: Derived = Derived()
+    println("derived=" + derived)
+    println(derived)
+    val erased: Any = Foo(1)
+    println("any=" + erased)
+    println("method=" + erased.toString())
+}
+
+open class Code(val x: String) {
+    override fun toString() = "$x"
+    fun foo(): String = x
+}
+object K : Code("K")
+object Own {
+    override fun toString(): String = "Own"
+}
+private fun caseInheritedObjectToStringAcrossStringPaths() {
+    println(K)
+    println(K.toString())
+    println("$K")
+    val r = K
+    println(r.toString())
+    println(K.x)
+    println(K.foo())
+    println(Own)
+    println(Own.toString())
+}
+
+private fun caseListOfStringJoinToStringDispatchesCharSequenceLength() {
+    println(listOf("A", "B").joinToString("|"))
+}
+
+open class Animal {
+    override fun toString(): String = "Animal"
+}
+class Dog : Animal() {
+    override fun toString(): String = "Dog"
+}
+private fun casePolymorphicClassToStringUsesVirtualDispatchInConcatAndPrintln() {
+    val a: Animal = Dog()
+    println("poly=" + a)
+    println(a)
+}
+
+private fun caseSortedResultJoinToStringBindsIterableExtension() {
+    println(listOf(0.0, -0.0, 2.0).sorted().joinToString(","))
+    val s = listOf(3.0, 1.0, 2.0).sorted()
+    println(s.joinToString(","))
+    println(listOf("b", "a").sorted().joinToString(","))
+}
+
 fun main() {
+    println("[inherited_and_any_erased_class_to_string_use_overrides]")
+    caseInheritedAndAnyErasedClassToStringUseOverrides()
+    println("[inherited_object_to_string_across_string_paths]")
+    caseInheritedObjectToStringAcrossStringPaths()
+    println("[list_of_string_join_to_string_dispatches_char_sequence_length]")
+    caseListOfStringJoinToStringDispatchesCharSequenceLength()
+    println("[polymorphic_class_to_string_uses_virtual_dispatch_in_concat_and_println]")
+    casePolymorphicClassToStringUsesVirtualDispatchInConcatAndPrintln()
+    println("[sorted_result_join_to_string_binds_iterable_extension]")
+    caseSortedResultJoinToStringBindsIterableExtension()
     println("[nullable_string_plus_and_compound_assign_render_null_literal]")
     caseNullableStringPlusAndCompoundAssignRenderNullLiteral()
     println("[nullable_class_concatenation_prints_null_for_actual_null]")

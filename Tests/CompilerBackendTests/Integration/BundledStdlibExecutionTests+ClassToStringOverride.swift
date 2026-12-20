@@ -76,50 +76,6 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func testPolymorphicClassToStringUsesVirtualDispatchInConcatAndPrintln() throws {
-        try compileAndRunKotlin(
-            """
-            open class Animal {
-                override fun toString(): String = "Animal"
-            }
-            class Dog : Animal() {
-                override fun toString(): String = "Dog"
-            }
-            fun main() {
-                val a: Animal = Dog()
-                println("poly=" + a)
-                println(a)
-            }
-            """,
-            expectedOutput: "poly=Dog\nDog\n"
-        )
-    }
-
-    @Test
-    func testInheritedAndAnyErasedClassToStringUseOverrides() throws {
-        try compileAndRunKotlin(
-            """
-            open class Base {
-                override fun toString(): String = "Base!"
-            }
-            class Derived : Base()
-            class Foo(val x: Int) {
-                override fun toString(): String = "Foo(" + x + ")"
-            }
-            fun main() {
-                val derived: Derived = Derived()
-                println("derived=" + derived)
-                println(derived)
-                val erased: Any = Foo(1)
-                println("any=" + erased)
-                println("method=" + erased.toString())
-            }
-            """,
-            expectedOutput: "derived=Base!\nBase!\nany=Foo(1)\nmethod=Foo(1)\n"
-        )
-    }
-
     @Test(arguments: [true, false])
     func testInheritedToStringVirtualCallUsesFlatStringABI(allowDefaultStdlibLibrary: Bool) throws {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
@@ -183,35 +139,6 @@ extension BundledStdlibExecutionTests {
             expectedOutput: "OK\nK\nS\nC\nP\n",
             moduleName: "KUU3197ObjectSuperCtor",
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-        )
-    }
-
-    @Test
-    func testInheritedObjectToStringAcrossStringPaths() throws {
-        try compileAndRunKotlin(
-            """
-            open class Code(val x: String) {
-                override fun toString() = "$x"
-                fun foo(): String = x
-            }
-            object K : Code("K")
-            object Own {
-                override fun toString(): String = "Own"
-            }
-            fun main() {
-                println(K)
-                println(K.toString())
-                println("$K")
-                val r = K
-                println(r.toString())
-                println(K.x)
-                println(K.foo())
-                println(Own)
-                println(Own.toString())
-            }
-            """,
-            expectedOutput: "K\nK\nK\nK\nK\nK\nOwn\nOwn\n",
-            moduleName: "KUU3507InheritedObjectToString"
         )
     }
 }
