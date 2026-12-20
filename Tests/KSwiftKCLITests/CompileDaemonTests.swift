@@ -105,28 +105,38 @@ struct CompileDaemonTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let (socketPath, socketDirectory) = try makeTemporarySocketPath()
         defer { try? FileManager.default.removeItem(at: socketDirectory) }
-        let server = CompileDaemonServer(socketPath: socketPath)
-        try server.start()
-        let serverStopped = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async {
-            server.serveUntilStopped()
-            serverStopped.signal()
-        }
+        let compiler = try compilerExecutable()
+        // The daemon captures process-wide stdio. Running it in this test
+        // process would also capture concurrent Swift Testing event output.
+        let daemonProcess = Process()
+        daemonProcess.executableURL = URL(fileURLWithPath: compiler)
+        daemonProcess.arguments = ["--daemon"]
+        daemonProcess.environment = ProcessInfo.processInfo.environment.merging(
+            ["KSWIFTK_DAEMON_SOCKET": socketPath]
+        ) { _, testSocket in testSocket }
+        daemonProcess.standardOutput = FileHandle.nullDevice
+        daemonProcess.standardError = FileHandle.nullDevice
+        try CommandRunner.withProcessLaunchLock { try daemonProcess.run() }
         defer {
-            server.stop()
-            _ = serverStopped.wait(timeout: .now() + 5)
+            if daemonProcess.isRunning { daemonProcess.terminate() }
+            daemonProcess.waitUntilExit()
         }
 
         let source = root.appendingPathComponent("output.kt")
         try "fun main() {}\n".write(to: source, atomically: true, encoding: .utf8)
         let output = root.appendingPathComponent("program").path
         let arguments = ["--emit", "kir", "--no-stdlib", "-o", output, source.path]
-        let direct = CLIOutputCapture.run {
-            CLICompilerService.shared.run(args: arguments)
-        }
+        let direct = try runDirectCompilation(compiler, arguments: arguments, root: root)
         let directArtifact = try Data(contentsOf: URL(fileURLWithPath: output + ".kir"))
 
-        let daemon = try #require(CompileDaemonClient.request(arguments: arguments, socketPath: socketPath))
+        let startupDeadline = Date(timeIntervalSinceNow: 10)
+        var response: CompileDaemonResponse?
+        while daemonProcess.isRunning && Date() < startupDeadline {
+            response = CompileDaemonClient.request(arguments: arguments, socketPath: socketPath)
+            if response != nil { break }
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        let daemon = try #require(response, "Expected the isolated compile daemon to answer on its test socket")
         let daemonArtifact = try Data(contentsOf: URL(fileURLWithPath: output + ".kir"))
         #expect(daemon.exitCode == direct.exitCode)
         #expect(daemon.stdout == direct.stdout)
@@ -148,9 +158,7 @@ struct CompileDaemonTests {
             arguments: consumerArguments,
             socketPath: socketPath
         ))
-        let isolatedConsumer = CLIOutputCapture.run {
-            CLICompilerService.shared.run(args: consumerArguments)
-        }
+        let isolatedConsumer = try runDirectCompilation(compiler, arguments: consumerArguments, root: root)
         #expect(daemonConsumer.exitCode != 0)
         #expect(daemonConsumer.exitCode == isolatedConsumer.exitCode)
         #expect(daemonConsumer.stderr == isolatedConsumer.stderr)
@@ -198,6 +206,30 @@ struct CompileDaemonTests {
         )
         #expect(exitCode == 0)
         #expect(FileManager.default.fileExists(atPath: output + ".kir"))
+    }
+
+    private func compilerExecutable() throws -> String {
+        #if os(macOS)
+        let products = Bundle(for: CompileDaemonTestBundle.self).bundleURL.deletingLastPathComponent()
+        #else
+        let products = try #require(Bundle.main.executableURL).deletingLastPathComponent()
+        #endif
+        let compiler = products.appendingPathComponent("kswiftc").path
+        try #require(FileManager.default.isExecutableFile(atPath: compiler), "Expected SwiftPM's compiler at \(compiler)")
+        return compiler
+    }
+
+    private func runDirectCompilation(_ compiler: String, arguments: [String], root: URL) throws -> CommandResult {
+        do {
+            return try CommandRunner.run(
+                executable: compiler,
+                arguments: arguments,
+                environmentOverrides: ["KSWIFTK_DAEMON_SOCKET": root.appendingPathComponent("direct.sock").path],
+                timeout: 30
+            )
+        } catch let CommandRunnerError.nonZeroExit(result) {
+            return result
+        }
     }
 
     private func makeTemporaryDirectory() throws -> URL {
@@ -263,3 +295,7 @@ private final class DaemonResponseBox: @unchecked Sendable {
         return values[index] ?? nil
     }
 }
+
+#if os(macOS)
+private final class CompileDaemonTestBundle: NSObject {}
+#endif
