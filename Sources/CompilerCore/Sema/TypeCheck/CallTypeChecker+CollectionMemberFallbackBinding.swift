@@ -572,19 +572,8 @@ extension CallTypeChecker {
         guard let parameterID else {
             return nil
         }
-        // Non-Collection arguments (Array, Sequence, Iterable) must bind the
-        // source extension overloads, which materialize the argument into a
-        // Collection before it reaches the native List/Set bridge (that bridge
-        // only accepts a Collection). MutableSet.addAll(Array) is the exception:
-        // it has a dedicated synthetic bridge, so keep it off the source path.
-        guard sema.requiresResolvedLibraryCalls
-                || !isMutableSetReceiver
-                || memberName != knownNames.addAll
-                || parameterID != knownNames.array
-        else {
-            return nil
-        }
-
+        // The Collection overload remains a member; other bulk argument
+        // shapes use the bundled MutableCollection extension declarations.
         let sourceFQName = knownNames.kotlinCollectionsPackage + [memberName]
         let candidate = sema.symbols.lookupAll(fqName: sourceFQName).first { candidate in
             guard let symbol = sema.symbols.symbol(candidate),
@@ -614,7 +603,10 @@ extension CallTypeChecker {
         guard let signature = sema.symbols.functionSignature(for: candidate) else {
             return nil
         }
-        if sema.requiresResolvedLibraryCalls, let label = args[0].label,
+        let checkArgumentLabel = sema.requiresResolvedLibraryCalls
+            || (isMutableSetReceiver && memberName == knownNames.addAll && parameterID == knownNames.array)
+        if checkArgumentLabel,
+           let label = args[0].label,
            signature.valueParameterSymbols.first.flatMap({ sema.symbols.symbol($0)?.name }) != label
         {
             sema.diagnostics.error(
