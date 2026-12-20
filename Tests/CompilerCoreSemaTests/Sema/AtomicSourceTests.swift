@@ -261,6 +261,48 @@ struct AtomicIntSourceMigrationTests {
 @Suite(.serialized)
 struct AtomicLongSourceMigrationTests {
     @Test
+    func testCanonicalAtomicLongLoadUsesMemberAndKeepsExplicitAlias() throws {
+        let ctx = try semaContext(from: """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import kotlin.concurrent.atomics.AtomicLong
+        import kotlin.concurrent.atomics.load as legacyLoad
+
+        fun read(flag: AtomicLong): Long = flag.load()
+        fun legacyRead(flag: AtomicLong): Long = flag.legacyLoad()
+        """, includeStdlib: true)
+
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let package = ["kotlin", "concurrent", "atomics"].map(ctx.interner.intern)
+        let atomicLong = try #require(sema.symbols.lookupAll(
+            fqName: package + [ctx.interner.intern("AtomicLong")]
+        ).first { sema.symbols.symbol($0)?.kind == .class })
+
+        func chosenCallee(_ name: String) throws -> SymbolID {
+            let calleeName = ctx.interner.intern(name)
+            let call = ast.arena.exprs.indices.lazy.compactMap { index -> ExprID? in
+                let expr = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(expr),
+                      ctx.sourceManager.origin(of: range.start.file) == .user,
+                      callee == calleeName
+                else { return nil }
+                return expr
+            }.first
+            return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
+        }
+
+        let member = try chosenCallee("load")
+        #expect(sema.symbols.parentSymbol(for: member) == atomicLong)
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.longType)
+
+        let alias = try chosenCallee("legacyLoad")
+        #expect(alias != member)
+        #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern("load")])
+    }
+
+    @Test
     func testConstructorIsSourceBackedAndKeepsTheRuntimeLink() throws {
         let ctx = try semaContext(from: """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
