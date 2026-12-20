@@ -2,7 +2,6 @@
 # Format: <scope>\t<filter>[\t<oracle=File.lean:ENV_VAR | env=KEY=VALUE>]
 # Scopes: ffi (PR gate + nightly), sema (nightly / LEAN_CHECK_SCOPE=all|sema)
 ffi	^CompilerBackendTests\.(GCRootFramePlannerTests|GCShadowFrameCodegenTests)/
-ffi	^CompilerBackendTests\.BundledStdlibExecutionTests/localKClassCastNamesAcrossFiles
 ffi	^CompilerBackendTests\.ChannelReceiveCallPlanTests/
 ffi	^CompilerBackendTests\.CodegenBackendIncrementExpressionPositionTests/testOperatorCallPlanMatchesArgumentLayoutAndDispatch
 ffi	^CompilerBackendTests\.CodegenPhaseTimingTests/reflectionUsesUpdatedSignaturesAndLegacyFallback
@@ -50,6 +49,7 @@ ffi	^CompilerBackendTests\.JVMMethodParametersTests/
 ffi	^CompilerBackendTests\.JVMScalarDivisionPlanTests/
 ffi	^CompilerBackendTests\.JVMUnsignedConversionPolicyTests/
 ffi	^CompilerBackendTests\.LinkPhaseIntegrationTests/(testLinkPhaseUsesCompatiblePrelinkedStdlibAndFallsBackWhenStale|testLinkPhaseUsesDirectoryObjectsWhenManifestHasNoUsableObjects|testLinkPhaseLinksPrelinkedStdlibWithoutAddingRuntimeObjects)
+ffi	^CompilerBackendTests\.LocalKClassCastNameTests/localKClassCastNamesAcrossFiles
 ffi	^CompilerBackendTests\.MacOSLinkerPlanTests/(extractsForceLoadedPathsAndRejectsUnmodelledShapes|linkArgumentsCanDropForceLoadPairs)
 ffi	^CompilerBackendTests\.MacOSLinkerPlanTests/decodesQuotedArgumentsWithoutShellExpansion
 ffi	^CompilerBackendTests\.NameManglerTests/
