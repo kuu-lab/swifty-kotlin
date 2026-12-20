@@ -96,7 +96,7 @@ struct CallableReflectionParameterPlanTests {
     }
 
     @Test
-    func memberExtensionReflectionRegistrationUsesTheTwoReceiverPlan() throws {
+    func memberExtensionReflectionRegistrationPlacesContextBeforeExtensionReceiver() throws {
         let ctx = try kirContext(from: """
         class MemberExtensionHost {
             context(suffix: String)
@@ -126,8 +126,8 @@ struct CallableReflectionParameterPlanTests {
         }
 
         #expect(rows.contains([0, 0, 0]))
-        #expect(rows.contains([1, 0, 1]))
-        #expect(rows.contains([2, 0, 3]))
+        #expect(rows.contains([1, 0, 3]))
+        #expect(rows.contains([2, 0, 1]))
         #expect(rows.contains([3, 1, 2]))
         #expect(rows.contains([4, 2, 2]))
     }
