@@ -1,4 +1,5 @@
 import kotlin.reflect.full.primaryConstructor
+import kotlin.reflect.typeOf
 
 private fun combine(value: Int, offset: Int): Int = value + offset
 
@@ -66,6 +67,17 @@ private fun caseConstructorReflectionToStringRendersJvmSignature() {
     println(C::df)
 }
 
+private class CapturedTokenBox<T>
+private inline fun <reified U> matchesCapturedStringArgument(): Boolean =
+    typeOf<U>().arguments.single().type == typeOf<String>()
+private fun <T> invokeCapturedTokenLambda(block: () -> T): T = block()
+private inline fun <reified T> throughCapturedTokenLambda(): Boolean =
+    invokeCapturedTokenLambda { matchesCapturedStringArgument<CapturedTokenBox<T>>() }
+
+private fun caseReifiedTokenThroughLambda() {
+    println("[reified_token_through_lambda] ${throughCapturedTokenLambda<String>()}:${throughCapturedTokenLambda<Int>()}")
+}
+
 fun main() {
     println("[constructor_reflection_to_string_renders_jvm_signature]")
     caseConstructorReflectionToStringRendersJvmSignature()
@@ -73,4 +85,5 @@ fun main() {
     println("[bound_callable_reference] ${caseBoundCallableReference()}")
     println("[overloaded_member_callable_reference] ${caseOverloadedMemberCallableReference()}")
     println("[callable_reference_sam_conversion] ${caseCallableReferenceSamConversion()}")
+    caseReifiedTokenThroughLambda()
 }
