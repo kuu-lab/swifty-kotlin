@@ -19,7 +19,6 @@ permissions:
 # Other events get a unique group per run and are never cancelled.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.event_name == 'merge_group' && format('merge-queue-{0}', github.event.merge_group.base_ref) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
   gate:
