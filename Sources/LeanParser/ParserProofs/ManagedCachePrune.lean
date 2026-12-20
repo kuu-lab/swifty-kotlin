@@ -1,5 +1,3 @@
-import Std
-
 namespace ParserProofs.ManagedCachePrune
 
 structure Candidate where

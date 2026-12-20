@@ -541,9 +541,35 @@ extension CallLowerer {
         sourceArgumentIDs: [KIRExprID] = [],
         sourceArgExprs: [ExprID] = [],
         sourceArgLabels: [InternedString?] = [],
-        callExprID: ExprID? = nil
+        callExprID: ExprID? = nil,
+        ast: ASTModule? = nil
     ) {
         let knownNames = KnownCompilerNames(interner: interner)
+        // An explicit range extremum is a throwing operation, even when
+        // Sema left it unbound or selected the similarly named property.
+        // Progression functions retain their Kotlin body and exception text.
+        if sourceArgExprs.isEmpty,
+           calleeName == knownNames.first || calleeName == knownNames.last,
+           let callExprID, ast?.arena.isExplicitCall(callExprID) == true,
+           chosenCallee.map({ callee in
+               guard let symbol = sema.symbols.symbol(callee) else { return false }
+               return symbol.fqName.starts(with: knownNames.kotlinRangesPackageFQName)
+           }) ?? true,
+           let kind = MemberRuntimeDispatch.rangeReceiverKind(
+               receiverExpr: receiver.expr, receiverType: receiver.type(in: sema) ?? sema.types.anyType,
+               sema: sema, interner: interner
+           ),
+           !kind.isProgression
+        {
+            let runtime = MemberRuntimeDispatch.rangeFirstLastOrThrowLinkName(
+                kind: kind, wantLast: calleeName == knownNames.last
+            )
+            instructions.append(.call(
+                callee: interner.intern(runtime),
+                arguments: [receiver.loweredID], result: result, canThrow: true
+            ))
+            return
+        }
         var finalArguments = arguments
         let memberExtensionDispatchReceiver = chosenCallee.flatMap {
             self.memberExtensionDispatchReceiver(

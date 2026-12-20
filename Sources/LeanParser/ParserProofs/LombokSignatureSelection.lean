@@ -1,5 +1,3 @@
-import Std
-
 namespace ParserProofs.LombokSignatureSelection
 
 inductive Kind where
