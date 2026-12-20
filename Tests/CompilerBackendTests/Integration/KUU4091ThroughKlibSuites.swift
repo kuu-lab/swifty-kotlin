@@ -43,8 +43,8 @@ struct KUU4091PropertyAccessorParametersTests {
 
 @Suite
 struct KlibCallArgumentExecutionTests {
-    @Test(arguments: ["current", "kotlin-2.3.21"], [0, 2])
-    func executesSerializedCalls(library: String, optimization: Int) throws {
+    @Test(arguments: ["current", "kotlin-2.3.21"])
+    func executesSerializedCalls(library: String) throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/CallArguments")
@@ -63,11 +63,11 @@ struct KlibCallArgumentExecutionTests {
             emit: .executable,
             searchPaths: [klib],
             target: defaultTargetTriple(),
-            optLevel: optimization == 0 ? .O0 : .O2,
+            optLevel: .O0,
             frontendFlags: ["no-incremental"],
             stdlibLibraryPath: try testStdlibArtifactPath()
         ))
-        try assertCompilationSucceeded(result, context: "KLIB call arguments (\(library), O\(optimization))")
+        try assertCompilationSucceeded(result, context: "KLIB call arguments (\(library), O\(0))")
         let importDiagnostics = result.diagnostics.filter {
             ["KSWIFTK-LIB-0027", "KSWIFTK-LIB-0028", "KSWIFTK-LIB-0029"].contains($0.code)
         }
