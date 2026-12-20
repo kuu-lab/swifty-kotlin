@@ -32,6 +32,12 @@ fun main() {
         extension.parameters[2] to arrayOf("a", "b")
     )))
     println(memberExtension.call(MemberExtensionHost(), "x", "!", ">", arrayOf("a", "b")))
+    println(memberExtension.callBy(mapOf(
+        memberExtension.parameters[0] to MemberExtensionHost(),
+        memberExtension.parameters[1] to "x",
+        memberExtension.parameters[2] to "!",
+        memberExtension.parameters[4] to arrayOf("a", "b")
+    )))
     val receiver = ParameterHost()
     setter.call(receiver, "updated")
     println(receiver.text)

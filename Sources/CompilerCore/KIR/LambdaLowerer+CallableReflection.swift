@@ -38,6 +38,26 @@ extension LambdaLowerer {
             makeReflectionArgumentList(elements, sema: sema, arena: arena, interner: interner, instructions: &instructions)
         }
         let signature = targetSymbol.flatMap { sema.symbols.functionSignature(for: $0) }
+        // A member extension's native ABI takes the extension receiver before
+        // its context parameters. Kotlin reflection exposes the context
+        // parameters first. Keep the ABI and Lean parameter plan unchanged and
+        // translate both the public descriptor list and incoming arguments.
+        let publicParameterOrder: [Int]? = if unboundMemberFunction,
+                                             receiverCount == 2,
+                                             contextParameterCount > 0
+        {
+            [0] + Array(2 ..< 2 + contextParameterCount) + [1]
+                + Array(parameterTypes.indices.dropFirst(2 + contextParameterCount))
+        } else {
+            nil
+        }
+        let publicIndexByABIIndex = publicParameterOrder.map { order in
+            var indices = order
+            for (publicIndex, abiIndex) in order.enumerated() {
+                indices[abiIndex] = publicIndex
+            }
+            return indices
+        }
         let packedPublicParameters: Bool = {
             guard let signature, signature.valueParameterIsVararg.contains(true) else { return false }
             if packedConstructorVarargs { return true }
@@ -99,7 +119,9 @@ extension LambdaLowerer {
                 return interner.resolve(symbol.name)
             }
             var elements: [KIRExprID] = []
-            for (index, type) in types.enumerated() {
+            let order = (!isSetter ? publicParameterOrder : nil) ?? Array(types.indices)
+            for (publicIndex, index) in order.enumerated() {
+                let type = types[index]
                 let plan = plans[index]
                 let name: String? = switch plan.nameSource {
                 case .none:
@@ -131,7 +153,7 @@ extension LambdaLowerer {
                 let reflectedTypeName = sema.types.renderDisplayName(
                     of: metadataReflectedType, symbols: sema.symbols, interner: interner, reflectionModule: sema
                 )
-                let args = [integer(index), name.map(string) ?? {
+                let args = [integer(publicIndex), name.map(string) ?? {
                     let null = arena.appendExpr(.null, type: sema.types.nullableAnyType)
                     instructions.append(.constValue(result: null, value: .null))
                     return null
@@ -192,6 +214,7 @@ extension LambdaLowerer {
                 contextParameterCount: contextParameterCount,
                 packedConstructorVarargs: packedConstructorVarargs || packedConstructorWrapper != nil,
                 unboundMemberFunction: unboundMemberFunction,
+                publicIndexByABIIndex: publicIndexByABIIndex,
                 sema: sema, arena: arena, interner: interner
             )
             if let reference = arena.expr(invoker) {
@@ -364,6 +387,7 @@ extension LambdaLowerer {
         parameterTypes: [TypeID], captureTypes: [TypeID], returnType: TypeID,
         receiverCount: Int = 0, contextParameterCount: Int = 0, packedConstructorVarargs: Bool = false,
         unboundMemberFunction: Bool = false,
+        publicIndexByABIIndex: [Int]? = nil,
         sema: SemaModule, arena: KIRArena, interner: StringInterner
     ) -> KIRExprID {
         let name = interner.intern("kk_reflect_invoke_\(callableSymbol.rawValue)_\(arena.declarations.count)")
@@ -396,8 +420,9 @@ extension LambdaLowerer {
         let packsValueVarargs = packedConstructorVarargs || packedFunctionTarget != nil
         func unpack(_ list: KIRExprID, types: [TypeID], valueParameters: Bool = false) -> [KIRExprID] {
             types.enumerated().map { index, type in
-                let offset = arena.appendExpr(.intLiteral(Int64(index)), type: sema.types.intType)
-                body.append(.constValue(result: offset, value: .intLiteral(Int64(index))))
+                let publicIndex = valueParameters ? (publicIndexByABIIndex?[index] ?? index) : index
+                let offset = arena.appendExpr(.intLiteral(Int64(publicIndex)), type: sema.types.intType)
+                body.append(.constValue(result: offset, value: .intLiteral(Int64(publicIndex))))
                 let raw = arena.appendTemporary(type: sema.types.anyType)
                 body.append(.call(callee: interner.intern("__kk_list_get"), arguments: [list, offset],
                                   result: raw, canThrow: true))
