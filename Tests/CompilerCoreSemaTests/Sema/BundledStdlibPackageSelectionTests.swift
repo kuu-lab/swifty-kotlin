@@ -3,8 +3,8 @@ import Foundation
 import Testing
 @testable import CompilerTestSupport
 
-@Suite("Sema.BundledStdlibPackageSelectionLeanMigration")
-struct BundledStdlibPackageSelectionLeanMigrationTests {
+@Suite("Sema.BundledStdlibPackageSelection")
+struct BundledStdlibPackageSelectionTests {
     @Test
     func bundledAliasMemberCallRemainsValid() throws {
         let sources = [
