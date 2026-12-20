@@ -750,7 +750,49 @@ private fun caseGenericValueClassErasedRead() {
     println(take(IC(11)))
 }
 
+class ReceiverStorageDelegate(private var current: Int) {
+    operator fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>): Int = current
+    operator fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: Int) { current = value }
+}
+
+var receiverStorageTopLevelValue: Int by ReceiverStorageDelegate(1)
+
+object ReceiverStorageSingleton {
+    var value: Int by ReceiverStorageDelegate(2)
+}
+
+class ReceiverStorageHolder(initial: Int) {
+    var value: Int by ReceiverStorageDelegate(initial)
+}
+
+private fun caseDelegateHandleReceiverStorage() {
+    val first = ReceiverStorageHolder(3)
+    val second = ReceiverStorageHolder(4)
+    first.value = 5
+    second.value = 6
+    println(first.value)
+    println(second.value)
+
+    receiverStorageTopLevelValue = 7
+    println(receiverStorageTopLevelValue)
+    ReceiverStorageSingleton.value = 8
+    println(ReceiverStorageSingleton.value)
+
+    val firstObject = object {
+        var value: Int by ReceiverStorageDelegate(9)
+    }
+    val secondObject = object {
+        var value: Int by ReceiverStorageDelegate(10)
+    }
+    firstObject.value = 11
+    secondObject.value = 12
+    println(firstObject.value)
+    println(secondObject.value)
+}
+
 fun main() {
+    println("[delegate_handle_receiver_storage]")
+    caseDelegateHandleReceiverStorage()
     println("[map_view_iteration_uses_runtime_links]")
     caseMapViewIterationUsesRuntimeLinks()
     println("[hash_map_properties_do_not_use_nominal_vtable]")
