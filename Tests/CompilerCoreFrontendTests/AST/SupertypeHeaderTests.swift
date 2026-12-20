@@ -4,7 +4,7 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct SupertypeHeaderLeanMigrationTests {
+struct SupertypeHeaderTests {
     @Test
     func nestedDelegateObjectCommasAndBracesStayInsideItsEntry() throws {
         let (ast, ctx) = try buildASTModule(from: """
