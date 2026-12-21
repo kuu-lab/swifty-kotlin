@@ -161,5 +161,21 @@ fun main() {
     println("[inline_function_internal_catch_lambda_exception]")
     caseInlineFunctionInternalCatchLambdaException()
     println("[caught_exception_class] ${caseCaughtExceptionClass()}")
+    println("[inline_function_try_catch_with_sequential_catch_body_calls_runs_all_statements]")
+    caseInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements()
     println("[catch_finally_order] ${caseCatchAndFinallyOrder()}")
+}
+
+private inline fun <reified T> castOrNullLogged(value: Any?): T? {
+    return try {
+        value as T
+    } catch (e: Exception) {
+        println("a")
+        println("b")
+        null
+    }
+}
+
+private fun caseInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements() {
+    println(castOrNullLogged<String>(42))
 }
