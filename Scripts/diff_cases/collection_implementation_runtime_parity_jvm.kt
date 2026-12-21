@@ -81,6 +81,65 @@ private fun caseHashCollectionStress() {
     )
 }
 
+private val resultsAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers = mutableListOf<String>()
+private fun observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers(value: Any?) {
+    val text = value.toString()
+    resultsAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers.add(text)
+    println(text)
+}
+
+private class ReadonlyParityProbeSet<E>(private val elements: List<E>): AbstractSet<E>() {
+    override val size: Int get() = elements.size
+    override fun iterator(): Iterator<E> = elements.iterator()
+}
+private fun caseAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers() {
+    val ordered = ReadonlyParityProbeSet(listOf(1, 2, 3))
+    val reordered = ReadonlyParityProbeSet(listOf(3, 1, 2))
+    val differentSize = ReadonlyParityProbeSet(listOf(1, 2))
+    val differentElements = ReadonlyParityProbeSet(listOf(1, 2, 4))
+    val withNull = ReadonlyParityProbeSet(listOf<String?>(null, "a"))
+    observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers(ordered == reordered); observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers(ordered.equals(reordered))
+    observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers(ordered == differentSize); observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers(ordered == differentElements)
+    observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers((ordered as Any) == listOf(1, 2, 3)); observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers(ordered.equals(null))
+    observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers(ordered.hashCode() == reordered.hashCode())
+    observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers(withNull.hashCode() == "a".hashCode())
+    val set: Set<Int> = ordered
+    observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers(set.size); observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers(set.contains(2)); observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers(set.toList().size)
+    val erased: Any = ordered
+    observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers(erased is Set<*>); observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers(erased is Collection<*>)
+    observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers(erased is MutableSet<*>); observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers((erased as? MutableSet<Int>) == null)
+    try { erased as MutableSet<Int>; observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers("bad") }
+    catch (failure: ClassCastException) { observeAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers("readonly") }
+}
+
+private val resultsAbstractSetContainsAllUsesInheritedAndOverriddenImplementations = mutableListOf<String>()
+private fun observeAbstractSetContainsAllUsesInheritedAndOverriddenImplementations(value: Any?) {
+    val text = value.toString()
+    resultsAbstractSetContainsAllUsesInheritedAndOverriddenImplementations.add(text)
+    println(text)
+}
+
+private open class ContainsAllParityProbeSet(private val elements: List<Int>): AbstractSet<Int>() {
+    override val size: Int get() = elements.size
+    override fun iterator(): Iterator<Int> = elements.iterator()
+    fun containsTwoViaImplicitReceiver(): Boolean = containsAll(listOf(2))
+}
+private class ContainsAllParityRejectingSet: ContainsAllParityProbeSet(listOf(1, 2, 3)) {
+    override fun containsAll(elements: Collection<Int>): Boolean = false
+}
+private fun caseAbstractSetContainsAllUsesInheritedAndOverriddenImplementations() {
+    val concrete = ContainsAllParityProbeSet(listOf(1, 2, 3))
+    val erased: AbstractSet<Int> = concrete
+    val interfaceView: Set<Int> = concrete
+    val overridden: AbstractSet<Int> = ContainsAllParityRejectingSet()
+    observeAbstractSetContainsAllUsesInheritedAndOverriddenImplementations(concrete.containsAll(listOf(2, 2)))
+    observeAbstractSetContainsAllUsesInheritedAndOverriddenImplementations(erased.containsAll(listOf(4)))
+    observeAbstractSetContainsAllUsesInheritedAndOverriddenImplementations(interfaceView.containsAll(emptyList<Int>()))
+    observeAbstractSetContainsAllUsesInheritedAndOverriddenImplementations(overridden.containsAll(listOf(2)))
+    observeAbstractSetContainsAllUsesInheritedAndOverriddenImplementations(concrete.containsTwoViaImplicitReceiver())
+    observeAbstractSetContainsAllUsesInheritedAndOverriddenImplementations((overridden as ContainsAllParityRejectingSet).containsTwoViaImplicitReceiver())
+}
+
 private fun caseCollectionMemberDispatch() {
     collectionAccessorOutput = StringBuilder()
     observeAccessorLine(listOf(1, 2, 3).reduce { a, b -> a + b })
@@ -138,6 +197,22 @@ fun main() {
     caseImplicitCollectionReceiver()
     println("[hash_collection_stress]")
     caseHashCollectionStress()
+    println("[abstract_sets_retain_set_inheritance_equality_and_read_only_markers]")
+    resultsAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers.clear()
+    caseAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers()
+    check(resultsAbstractSetsRetainSetInheritanceEqualityAndReadOnlyMarkers == listOf(
+        "true", "true", "false", "false", "false",
+        "false", "true", "true", "3", "true",
+        "3", "true", "true", "false", "true",
+        "readonly"
+    ))
+    println("[abstract_set_contains_all_uses_inherited_and_overridden_implementations]")
+    resultsAbstractSetContainsAllUsesInheritedAndOverriddenImplementations.clear()
+    caseAbstractSetContainsAllUsesInheritedAndOverriddenImplementations()
+    check(resultsAbstractSetContainsAllUsesInheritedAndOverriddenImplementations == listOf(
+        "true", "false", "true", "false", "true",
+        "false"
+    ))
     println("[collection_member_dispatch]")
     caseCollectionMemberDispatch()
 }
