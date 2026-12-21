@@ -120,6 +120,14 @@ private fun caseKuu4734UserTextExtensionReferenceIsNotRedirected() {
     observeLanguageJarOfficial(listOf(" a").map(String::trimIndent))
 }
 
+private fun caseCollectionTransformsResolveAndRunOnJVM() {
+    observeLanguageJarOfficial(listOf(listOf(1, 2), listOf(3)).flatMap { it })
+    observeLanguageJarOfficial(listOf(1, 2, 3).mapNotNull { if (it > 1) it else null })
+    observeLanguageJarOfficial(listOf(1, null, 3).filterNotNull())
+    observeLanguageJarOfficial(listOf(1, 2, 3).distinctBy { it % 2 })
+    observeLanguageJarOfficial(listOf(1, 2, 3).mapIndexed { i, v -> i * v })
+}
+
 fun main() {
     println("[annotatedCatchParameterPreservesExceptionBinding]")
     officialLanguageJarResults.clear()
@@ -153,4 +161,8 @@ fun main() {
     check(officialLanguageJarResults == listOf(
         "[mine: a]"
     ))
+    println("[collection_transforms_resolve_and_run_on_j_v_m]")
+    officialLanguageJarResults.clear()
+    caseCollectionTransformsResolveAndRunOnJVM()
+    check(officialLanguageJarResults == listOf("[1, 2, 3]", "[2, 3]", "[1, 3]", "[1, 2]", "[0, 2, 6]"))
 }
