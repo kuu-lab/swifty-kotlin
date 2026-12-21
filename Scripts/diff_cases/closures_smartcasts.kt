@@ -340,6 +340,17 @@ class InnerCapture6ConstGetter(val value: Int) : InnerCapture6Getter<Int> {
 }
 private fun caseAnonymousObjectOuterReceiverCall() = println(InnerCapture6ConstGetter(7).call())
 
+// KUU-2110: object property initializers must read the enclosing extension receiver.
+interface Kuu2110ExtensionReceiverValue { val bar: String }
+
+fun String.kuu2110ExtensionReceiverObject() = object : Kuu2110ExtensionReceiverValue {
+    override val bar = length.toString()
+}
+
+private fun caseKuu2110ExtensionReceiverObjectPropertyInitializer() {
+    println("Hello".kuu2110ExtensionReceiverObject().bar)
+}
+
 class InnerCapture7A(val x: String) {
     fun value(): String {
         return object {
@@ -536,6 +547,8 @@ fun main() {
     caseQualifiedThisWhenInnerExtendsOuter()
     println("[anonymous_object_outer_receiver_call]")
     caseAnonymousObjectOuterReceiverCall()
+    println("[kuu2110_extension_receiver_object_property_initializer]")
+    caseKuu2110ExtensionReceiverObjectPropertyInitializer()
     println("[inner_class_inside_anonymous_object_outer_capture]")
     caseInnerClassInsideAnonymousObjectOuterCapture()
     println("[kuu3556_nested_inner_class_generic_capture]")
