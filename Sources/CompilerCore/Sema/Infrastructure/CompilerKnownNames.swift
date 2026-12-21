@@ -362,6 +362,11 @@ package struct KnownCompilerNames {
     let joinToString: InternedString
     let last: InternedString
     let lastIndexOf: InternedString
+    let lastIndex: InternedString
+    let indices: InternedString
+    let code: InternedString
+    let category: InternedString
+    let directionality: InternedString
     let lastOrNull: InternedString
     let maxBy: InternedString
     let maxByOrNull: InternedString
@@ -1204,7 +1209,12 @@ package struct KnownCompilerNames {
         kotlinTextPlusFQName = ["kotlin", "text", "plus"].map(interner.intern)
         kotlinTextCharsetFQName = ["kotlin", "text", "Charset"].map(interner.intern)
         kotlinTextCharsetsFQName = ["kotlin", "text", "Charsets"].map(interner.intern)
-        kotlinTextCodeFQName = ["kotlin", "text", "code"].map(interner.intern)
+        lastIndex = interner.intern("lastIndex")
+        indices = interner.intern("indices")
+        code = interner.intern("code")
+        category = interner.intern("category")
+        directionality = interner.intern("directionality")
+        kotlinTextCodeFQName = kotlinTextPackage + [code]
         kotlinCollectionsSizeGetFQName = ["kotlin", "collections", "size", "$get"].map(interner.intern)
         kotlinLengthGetFQName = ["kotlin", "length", "$get"].map(interner.intern)
         kotlinTextRegexCompanionFQName = [kotlin, kotlinText, regex, interner.intern("Companion")]
