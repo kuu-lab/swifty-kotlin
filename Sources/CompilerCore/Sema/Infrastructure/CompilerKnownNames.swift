@@ -1267,6 +1267,7 @@ package struct KnownCompilerNames {
             ["kotlin", "time", "TimeSource"],
             ["kotlin", "time", "TimedValue"],
             ["kotlin", "native", "concurrent", "Future"],
+            ["kotlin", "native", "concurrent", "Worker"],
             ["kotlin", "text", "CharCategory"],
             ["kotlin", "text", "CharDirectionality"],
             ["kotlinx", "coroutines", "CoroutineStart"],
@@ -1547,7 +1548,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         collectionHOFNames = Set([
             "map",
-            "filterNot",
             "mapNotNull",
             "forEach",
             "flatMap",
@@ -1643,7 +1643,6 @@ package struct KnownCompilerNames {
             "mapNotNullTo",
             "mapKeysTo",
             "mapValuesTo",
-            "filterNot",
             "filterKeys",
             "filterValues",
             "filterTo",
@@ -1672,7 +1671,6 @@ package struct KnownCompilerNames {
             "minOfWithOrNull",
         ].map { interner.intern($0) })
         mapFilterFamilyHOFNames = Set([
-            "filterNot",
             "filterTo",
             "filterNotTo",
         ].map { interner.intern($0) })
@@ -1724,9 +1722,7 @@ package struct KnownCompilerNames {
             "mapKeysTo",
             "mapValuesTo",
         ].map { interner.intern($0) })
-        sourceBackedListFilterNames = Set([
-            "filterNot",
-        ].map { interner.intern($0) })
+        sourceBackedListFilterNames = []
         iterableSourceHOFNames = Set([
             "reduce",
             "reduceIndexed",

@@ -130,6 +130,112 @@ fun caseGenericOverload(): String {
     return "${selectLabel(mapped.value)}|${selectLabel(fallback)}"
 }
 
+fun <T1> genericStoredFunction1InvokeFromPair(pair: Pair<(T1) -> Unit, T1>) {
+    val f = pair.first
+    f(pair.second)
+}
+
+private fun caseGenericFunctionValuePairFieldString() {
+    val block: (String) -> Unit = { p -> print("val=$p;") }
+    val pair = Pair(block, "hello")
+    genericStoredFunction1InvokeFromPair<String>(pair)
+    println("done")
+}
+
+fun <T1> genericStoredFunction2InvokeFromPair(pair: Pair<(T1) -> Unit, T1>) {
+    val f = pair.first
+    f(pair.second)
+}
+
+private fun caseGenericFunctionValuePairFieldInt() {
+    val block: (Int) -> Unit = { p -> print("val=$p;") }
+    val pair = Pair(block, 42)
+    genericStoredFunction2InvokeFromPair<Int>(pair)
+    println("done")
+}
+
+fun <T1> genericStoredFunction3InvokeFromTriple(t: Triple<(T1) -> Unit, T1, Int>) {
+    val f = t.first
+    f(t.second)
+}
+
+private fun caseGenericFunctionValueTripleField() {
+    val block: (String) -> Unit = { p -> print("val=$p;") }
+    val t = Triple(block, "triple-hello", 7)
+    genericStoredFunction3InvokeFromTriple<String>(t)
+    println("done")
+}
+
+class GenericStoredFunction4Box<T>(val value: T)
+
+private fun caseGenericFunctionValueUserDefinedClassField() {
+    val block: (String) -> Unit = { p -> print("val=$p;") }
+    val box: GenericStoredFunction4Box<(String) -> Unit> = GenericStoredFunction4Box(block)
+    val f = box.value
+    f("direct-call")
+    println("done")
+}
+
+class GenericStoredFunction5Box<T>(val value: T)
+
+fun <T1> genericStoredFunction5InvokeFromBox(box: GenericStoredFunction5Box<(T1) -> Unit>, arg: T1) {
+    val function = box.value
+    function(arg)
+}
+
+private fun caseNestedGenericFunctionTypeConstraint() {
+    val block: (String) -> Unit = { value -> print("val=$value;") }
+    val box = GenericStoredFunction5Box<(String) -> Unit>(block)
+    genericStoredFunction5InvokeFromBox<String>(box, "explicit")
+    genericStoredFunction5InvokeFromBox(box, "inferred")
+    println("done")
+}
+
+private fun caseGenericFunctionValueListOf() {
+    val block: (String) -> Unit = { p -> print("val=$p;") }
+    val list = listOf(block)
+    list[0]("list-hello")
+    println("done")
+}
+
+private fun caseGenericFunctionValueSetOf() {
+    val block: (String) -> Unit = { p -> print("val=$p;") }
+    val s = setOf(block)
+    s.first()("set-hello")
+    println("done")
+}
+
+private fun caseGenericFunctionValueListOfMultipleElements() {
+    val blockA: (String) -> Unit = { p -> print("A=$p;") }
+    val blockB: (String) -> Unit = { p -> print("B=$p;") }
+    val list = listOf(blockA, blockB)
+    list[0]("x")
+    list[1]("y")
+    println("done")
+}
+
+private fun caseGenericFunctionValueArrayOf() {
+    val block: (String) -> Unit = { p -> print("val=$p;") }
+    val arr = arrayOf(block)
+    arr[0]("array-hello")
+    println("done")
+}
+
+private fun caseArrayOfOrdinaryElements() {
+    val arr = arrayOf(1, 2, 3)
+    println(arr[0] + arr[1] + arr[2])
+    val strs = arrayOf("a", "b", "c")
+    println(strs.joinToString(","))
+}
+
+private fun caseGenericFunctionValueMutableListAdd() {
+    val block: (String) -> Unit = { p -> print("val=$p;") }
+    val l = mutableListOf<(String) -> Unit>()
+    l.add(block)
+    l[0]("mutlist-hello")
+    println("done")
+}
+
 fun caseVarargUpcast(): String {
     val values = copyValues<Any?>(1, null, "x")
     return values.joinToString("|") { it?.toString() ?: "null" }
@@ -575,7 +681,135 @@ private fun caseGenericExtensionLambdaBridgeCast() {
     }
 }
 
+class FunctionProperty1Holder(val f: (Int) -> Int)
+private fun caseFunctionTypedPropertyInvocation() {
+    val h = FunctionProperty1Holder({ x -> if (x > 0) x else -x })
+    println(h.f(3))
+    println(h.f(-5))
+}
+
+class FunctionProperty2Box(val value: (String) -> Unit)
+private fun caseFunctionTypedPropertyUnitReturn() {
+    val box = FunctionProperty2Box({ s -> println(s) })
+    box.value("x")
+}
+
+class FunctionProperty3Holder(val f: (Int, Int) -> Int)
+private fun caseFunctionTypedPropertyTwoParams() {
+    val h = FunctionProperty3Holder({ a, b -> a * 10 + b })
+    println(h.f(3, 4))
+}
+
+class FunctionProperty4Holder(val f: (Int) -> Int)
+private fun caseFunctionTypedPropertyReadThenInvoke() {
+    val h = FunctionProperty4Holder({ x -> if (x > 0) x else -x })
+    val g = h.f
+    println(g(3))
+}
+
+class FunctionProperty5Holder {
+    private val impl: (Int) -> Int = { x -> x + 1 }
+    val f: (Int) -> Int
+        get() = impl
+}
+private fun caseFunctionTypedPropertyGetter() {
+    println(FunctionProperty5Holder().f(3))
+}
+
+interface FunctionProperty6HasF { val f: (Int) -> Int }
+class FunctionProperty6Impl : FunctionProperty6HasF {
+    override val f: (Int) -> Int = { x -> x * 2 }
+}
+private fun caseFunctionTypedInterfaceProperty() {
+    val h: FunctionProperty6HasF = FunctionProperty6Impl()
+    println(h.f(3))
+}
+
+class FunctionProperty8Holder(val f: (Int) -> Int)
+private fun caseFunctionTypedPropertySafeCall() {
+    val h: FunctionProperty8Holder? = FunctionProperty8Holder({ x -> x + 1 })
+    val n: FunctionProperty8Holder? = null
+    println(h?.f(3))
+    println(n?.f(3))
+}
+
+object FunctionProperty9Holder {
+    val f: (Int) -> Int = { x -> x + 1 }
+}
+private fun caseFunctionTypedObjectMember() {
+    println(FunctionProperty9Holder.f(3))
+    println(FunctionProperty9Holder.f.invoke(3))
+}
+
+private fun caseFunctionTypedObjectLiteralProperty() {
+    val o = object {
+        val f: (Int) -> Int = { x -> x + 1 }
+        val g: () -> Int = { 7 }
+    }
+    println(o.f(3))
+    println(o.g())
+}
+
+class FunctionProperty11Holder(val f: () -> Int)
+private fun caseFunctionTypedPropertyZeroParams() {
+    val h = FunctionProperty11Holder({ 42 })
+    val n: FunctionProperty11Holder? = FunctionProperty11Holder({ 7 })
+    println(h.f())
+    println(n?.f())
+}
+
+class FunctionProperty12Holder(val f: (Int) -> Int)
+private fun caseFunctionTypedPropertyExplicitInvoke() {
+    val h = FunctionProperty12Holder({ x -> x + 1 })
+    println(h.f.invoke(3))
+    val g: (Int) -> Int = { x -> x + 1 }
+    println(g.invoke(3))
+}
+
+class FunctionProperty13Holder(val f: ((Int) -> Int)?)
+private fun caseNullableFunctionTypedPropertyInvoke() {
+    val h = FunctionProperty13Holder({ x -> x + 1 })
+    println(h.f?.invoke(3))
+    val n: FunctionProperty13Holder? = FunctionProperty13Holder({ x -> x + 1 })
+    println(n?.f?.invoke(3))
+    val e = FunctionProperty13Holder(null)
+    println(e.f?.invoke(3))
+}
+
+private fun caseNullableFunctionTypedLocalInvoke() {
+    val g: ((Int) -> Int)? = { x -> x + 1 }
+    println(g?.invoke(3))
+    val z: ((Int) -> Int)? = null
+    println(z?.invoke(3))
+}
+
 fun main() {
+    println("[function_typed_property_invocation]")
+    caseFunctionTypedPropertyInvocation()
+    println("[function_typed_property_unit_return]")
+    caseFunctionTypedPropertyUnitReturn()
+    println("[function_typed_property_two_params]")
+    caseFunctionTypedPropertyTwoParams()
+    println("[function_typed_property_read_then_invoke]")
+    caseFunctionTypedPropertyReadThenInvoke()
+    println("[function_typed_property_getter]")
+    caseFunctionTypedPropertyGetter()
+    println("[function_typed_interface_property]")
+    caseFunctionTypedInterfaceProperty()
+    println("[function_typed_property_safe_call]")
+    caseFunctionTypedPropertySafeCall()
+    println("[function_typed_object_member]")
+    caseFunctionTypedObjectMember()
+    println("[function_typed_object_literal_property]")
+    caseFunctionTypedObjectLiteralProperty()
+    println("[function_typed_property_zero_params]")
+    caseFunctionTypedPropertyZeroParams()
+    println("[function_typed_property_explicit_invoke]")
+    caseFunctionTypedPropertyExplicitInvoke()
+    println("[nullable_function_typed_property_invoke]")
+    caseNullableFunctionTypedPropertyInvoke()
+    println("[nullable_function_typed_local_invoke]")
+    caseNullableFunctionTypedLocalInvoke()
     println("[value_class_double_survives_erased_map_and_any_to_string]")
     caseValueClassDoubleSurvivesErasedMapAndAnyToString()
     println("[user_callable_implementations_keep_source_dispatch]")
@@ -617,6 +851,28 @@ fun main() {
     println("[null_as_generic_type_parameter]")
     case_codegen_null_as_generic_type_parameter()
     println("[generic_overload] ${caseGenericOverload()}")
+    println("[generic_function_value_pair_field_string]")
+    caseGenericFunctionValuePairFieldString()
+    println("[generic_function_value_pair_field_int]")
+    caseGenericFunctionValuePairFieldInt()
+    println("[generic_function_value_triple_field]")
+    caseGenericFunctionValueTripleField()
+    println("[generic_function_value_user_defined_class_field]")
+    caseGenericFunctionValueUserDefinedClassField()
+    println("[nested_generic_function_type_constraint]")
+    caseNestedGenericFunctionTypeConstraint()
+    println("[generic_function_value_list_of]")
+    caseGenericFunctionValueListOf()
+    println("[generic_function_value_set_of]")
+    caseGenericFunctionValueSetOf()
+    println("[generic_function_value_list_of_multiple_elements]")
+    caseGenericFunctionValueListOfMultipleElements()
+    println("[generic_function_value_array_of]")
+    caseGenericFunctionValueArrayOf()
+    println("[array_of_ordinary_elements]")
+    caseArrayOfOrdinaryElements()
+    println("[generic_function_value_mutable_list_add]")
+    caseGenericFunctionValueMutableListAdd()
     println("[vararg_upcast] ${caseVarargUpcast()}")
     println("[elvis_generic_inference] ${caseElvisGenericInference()}")
     println("[callable_reference_equality_coercion_to_unit]")

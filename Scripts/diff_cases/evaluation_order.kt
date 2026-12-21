@@ -126,4 +126,54 @@ fun main() {
     println("[elvis_fallback_short_circuit] ${caseElvisFallbackShortCircuit()}")
     println("[indexed_compound_mixed_floating]")
     caseIndexedCompoundMixedFloating()
+    caseIndexedMixedArithmetic()
+}
+
+private class LoweredSlots(private val trace: MutableList<String>) {
+    private var value = 2.5
+    operator fun get(index: Int): Double {
+        trace.add("get:$index")
+        return value
+    }
+    operator fun set(index: Int, updated: Double) {
+        trace.add("set:$index:$updated")
+        value = updated
+    }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseIndexedMixedArithmetic() {
+    val trace = mutableListOf<String>()
+    val slots = LoweredSlots(trace)
+    fun receiver(): LoweredSlots {
+        trace.add("receiver")
+        return slots
+    }
+    fun index(): Int {
+        trace.add("index")
+        return 3
+    }
+    fun operand(): Float {
+        trace.add("operand")
+        return 1.5f
+    }
+    receiver()[index()] *= operand()
+    println("[indexed_custom_multiply] ${trace.joinToString(",")}")
+
+    val doubles = doubleArrayOf(2.5)
+    val floats = arrayOf(1.5f)
+    val int = 3
+    val long = 5L
+    doubles[0] += int
+    floats[0] *= long
+    val previousDouble = doubles[0]++
+    println("[indexed_mixed_arrays] $previousDouble:${doubles[0]}:${floats[0]}")
+
+    val unsigned = uintArrayOf(UInt.MAX_VALUE)
+    val bytes = byteArrayOf(Byte.MAX_VALUE)
+    unsigned[0] /= 2u
+    val quotient = unsigned[0]
+    unsigned[0] %= 3u
+    val previousByte = bytes[0]++
+    println("[indexed_unsigned_and_byte] $quotient:${unsigned[0]}:$previousByte:${bytes[0]}")
 }

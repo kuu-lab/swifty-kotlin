@@ -3,6 +3,46 @@
 // string_indent.kt: affix removal, substringAfter family, blankness checks,
 // first / firstOrNull on strings, equals / equalsIgnoreCase, and the
 // replaceFirst / replaceRange family.
+private fun case_negative_zero_double_member_render() {
+    println((-0.0).toString())
+    val z: Double = -0.0
+    println(z.toString())
+}
+
+private fun case_negative_zero_float_member_render() {
+    println((-0.0f).toString())
+    val z: Float = -0.0f
+    println(z.toString())
+}
+
+private fun case_tagged_any_sentinel_equality() {
+    val minusZero: Double = -0.0
+    val minLong: Long = Long.MIN_VALUE
+    val topBit: ULong = 1UL shl 63
+    val erasedDouble: Any = minusZero
+    val erasedLong: Any = minLong
+    val erasedULong: Any = topBit
+    println(minusZero.equals(minusZero))
+    println(erasedDouble.equals(minusZero))
+    println(erasedDouble.equals(0.0))
+    println(minLong.equals(minLong))
+    println(erasedLong.equals(minLong))
+    println(erasedLong.equals(null))
+    println(topBit.equals(topBit))
+    println(erasedULong.equals(topBit))
+    println(erasedULong.equals(null))
+    println(minusZero.hashCode())
+    println(minLong.hashCode())
+    println(topBit.hashCode())
+}
+
+fun migrationAnyNegZeroDouble(): Double = -0.0
+fun migrationAnyNegZeroFloat(): Float = -0.0f
+private fun case_negative_zero_return_value() {
+    println(migrationAnyNegZeroDouble())
+    println(migrationAnyNegZeroFloat())
+}
+
 private fun case_compiles_char_compare_to() {
     println('Z'.compareTo('A'))
     println('A'.compareTo('Z'))
@@ -452,6 +492,49 @@ private fun case_string_decode_to_string() {
     } catch (e: Throwable) {
         println("bounds")
     }
+}
+
+private fun case_match_group_index() {
+    val r = Regex("(\\w+)-(\\w+)")
+    val m = r.find("hello-world")
+    println(m?.groups?.get(0)?.value)
+    println(m?.groups?.get(1)?.value)
+    println(m?.groups?.get(2)?.value)
+}
+
+private fun case_match_group_named() {
+    val r = Regex("(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})")
+    val m = r.find("2025-06-09")
+    println(m?.groups?.get("year")?.value)
+    println(m?.groups?.get("month")?.value)
+    println(m?.groups?.get("day")?.value)
+    try {
+        println(m?.groups?.get("missing"))
+    } catch (e: IllegalArgumentException) {
+        println("invalid-name")
+    }
+}
+
+private fun case_match_group_size() {
+    val r = Regex("(\\w+)-(\\w+)-(\\w+)")
+    val m = r.find("a-b-c")
+    println(m?.groups?.size)
+    val r2 = Regex("\\w+")
+    val m2 = r2.find("hello")
+    println(m2?.groups?.size)
+}
+
+private fun case_match_group_regex_constructor() {
+    val r = Regex("\\w+")
+    println(r.containsMatchIn("hello world"))
+    println(r.matches("hello"))
+}
+
+private fun case_match_group_value_range() {
+    val group = MatchGroup("capture", 2..5)
+    println(group.value)
+    println(group.range.first)
+    println(group.range.last)
 }
 
 private fun case_string_encode_charset() {
@@ -982,6 +1065,25 @@ private fun case_string_tobytearray() {
     println(long.size)
 }
 
+private fun case_string_to_list_receivers() {
+    // String literal receiver
+    println("hello".toList())
+
+    // empty string yields an empty list
+    println("".toList())
+
+    // CharSequence receiver resolves to the same conversion
+    val cs: CharSequence = "abc"
+    println(cs.toList())
+}
+
+private fun case_string_to_list_list_operations() {
+    val chars = "hi".toList()
+    println(chars.size)
+    println(chars.first())
+    println(chars.last())
+}
+
 private fun case_string_tobytearray_charset() {
     // No-arg toByteArray (UTF-8 default)
     val utf8Bytes = "abc".toByteArray()
@@ -1011,6 +1113,7 @@ private fun case_string_tobytearray_charset() {
     val utf8NonASCII = "é".toByteArray(Charsets.UTF_8)
     println(utf8NonASCII.contentToString())
     println(utf8NonASCII[0])
+    println(utf8NonASCII[0].toInt())
 
     val latin1NonASCII = "é".toByteArray(Charsets.ISO_8859_1)
     println(latin1NonASCII.contentToString())
@@ -1159,6 +1262,76 @@ private fun case_string_replace_first_kotlin_char_folding() {
     println("${surrogate[0].code},${surrogate[1].code},${surrogate[2].code},${surrogate[3].code}")
 }
 
+class MigrationNumberMoney0(private val cents: Int) : Number() {
+    override fun toDouble(): Double = cents / 100.0
+    override fun toFloat(): Float = (cents / 100.0).toFloat()
+    override fun toLong(): Long = (cents / 100).toLong()
+    override fun toInt(): Int = cents / 100
+    override fun toShort(): Short = (cents / 100).toShort()
+    override fun toByte(): Byte = (cents / 100).toByte()
+}
+
+fun migrationNumberDescribe(n: Number): Double = n.toDouble()
+
+private fun case_number_coexist() {
+    val n: Number = 42
+    println(n.toInt())
+
+    val m: Number = MigrationNumberMoney0(750)
+    println(migrationNumberDescribe(m))
+}
+
+@Suppress("DEPRECATION", "DEPRECATION_ERROR")
+private fun case_number_primitive_char() {
+    val n: Number = 65
+    println(n.toChar())
+    val d: Number = 65.9
+    println(d.toChar())
+    val l: Number = 66L
+    println(l.toChar())
+    val f: Number = 67.5f
+    println(f.toChar())
+    val b: Number = (-1).toByte()
+    println(b.toChar().code)
+    val s: Number = (-1).toShort()
+    println(s.toChar().code)
+}
+
+@Suppress("DEPRECATION", "DEPRECATION_ERROR")
+fun <T : Number> migrationNumberFirstChar(a: T, b: T): Char = if (a.toInt() >= b.toInt()) a.toChar() else b.toChar()
+
+private fun case_number_generic_char() {
+    println(migrationNumberFirstChar(66, 65))
+}
+
+class MigrationNumberMoney3(private val cents: Int) : Number() {
+    override fun toDouble(): Double = cents / 100.0
+    override fun toFloat(): Float = (cents / 100.0).toFloat()
+    override fun toLong(): Long = (cents / 100).toLong()
+    override fun toInt(): Int = cents / 100
+    override fun toShort(): Short = (cents / 100).toShort()
+    override fun toByte(): Byte = (cents / 100).toByte()
+}
+
+@Suppress("DEPRECATION", "DEPRECATION_ERROR")
+private fun case_number_subclass_default_char() {
+    val n: Number = 66
+    println(n.toChar())
+    val m: Number = MigrationNumberMoney3(6700)
+    println(m.toChar())
+}
+
+fun <T : Number?> migrationNullableNumberConvert(value: T): Int? = value?.toInt()
+fun <T : Number?> migrationNullableNumberConvertAfterNullCheck(value: T): Int? =
+    if (value == null) null else value.toInt()
+
+private fun case_number_nullable_generic() {
+    println(migrationNullableNumberConvert<Int?>(null))
+    println(migrationNullableNumberConvert<Int?>(42))
+    println(migrationNullableNumberConvertAfterNullCheck<Int?>(null))
+    println(migrationNullableNumberConvertAfterNullCheck<Int?>(42))
+}
+
 private fun case_string_decimal_parsing_byte() {
     println("42".toByte())
     println("-42".toByte())
@@ -1187,6 +1360,96 @@ private fun case_string_decimal_parsing_short() {
     try { "40000".toShort() } catch (e: Throwable) { println("overflow") }
     try { "abc".toShort() } catch (e: Throwable) { println("invalid") }
     try { " 1000 ".toShort() } catch (e: Throwable) { println("whitespace") }
+}
+
+private fun case_numeric_boundary_conversion_truncation() {
+    println(200.toByte())
+    println(255.toByte())
+    println(256.toByte())
+    println(1000.toByte())
+    println(40000.toShort())
+    println(70000.toShort())
+    println(65536.toShort())
+    println(4294967296L.toInt())
+    println(4294967297L.toInt())
+    println(Long.MAX_VALUE.toInt())
+    println(Long.MIN_VALUE.toInt())
+    println((-1).toLong())
+    println(Int.MIN_VALUE.toLong())
+    val b: Byte = -1
+    println(b.toInt())
+    val s: Short = -1
+    println(s.toInt())
+}
+
+private fun case_numeric_boundary_char_numeric_conversions_preserve_code_unit_semantics() {
+    val high = '\uD800'
+    val max = '\uFFFF'
+    println(high.toByte())
+    println(high.toShort())
+    println(high.toInt())
+    println(high.toLong())
+    println(max.code)
+    println(max.code.toUInt())
+    println(max.code.toULong())
+}
+
+private fun case_numeric_boundary_float_to_int() {
+    println(Double.NaN.toInt())
+    println(Double.POSITIVE_INFINITY.toInt())
+    println(Double.NEGATIVE_INFINITY.toInt())
+    println(1e20.toInt())
+    println((-1e20).toInt())
+    println(3.99.toInt())
+    println((-3.99).toInt())
+    println(Double.NaN.toLong())
+    println(Double.POSITIVE_INFINITY.toLong())
+    println(Double.NEGATIVE_INFINITY.toLong())
+    println(1e30.toLong())
+    println((-1e30).toLong())
+    println(Float.NaN.toInt())
+    println(Float.POSITIVE_INFINITY.toInt())
+    println(1e20f.toInt())
+}
+
+@Suppress("DEPRECATION", "DEPRECATION_ERROR")
+private fun case_numeric_boundary_float_double_bundled_conversions() {
+    println(Double.NaN.toInt())
+    println(Double.POSITIVE_INFINITY.toLong())
+    println((-0.5).toInt())
+    println(Float.NaN.toInt())
+    println(Float.POSITIVE_INFINITY.toLong())
+    println(3.99f.toDouble())
+    println(65536.0.toChar().code)
+    println(65536.0f.toChar().code)
+}
+
+private fun case_numeric_boundary_int_source_backed_conversions() {
+    val value: Int = 16777217
+    println(value.toDouble() == 16777217.0)
+    println(value.toChar().code)
+    println((-1).toUInt())
+    println(Int.MIN_VALUE.toShort())
+    val nullable: Int? = value
+    println(nullable?.toDouble())
+    println(nullable?.toChar()?.code)
+}
+
+@Suppress("DEPRECATION", "DEPRECATION_ERROR")
+private fun case_numeric_boundary_byte_short_suppressed_to_char() {
+    println(65.toByte().toChar())
+    println(66.toShort().toChar())
+}
+
+private fun case_numeric_boundary_char_arithmetic_basics() {
+    println('A'.code)
+    println('0'.code)
+    println('Z' + 1)
+    println('B' - 1)
+    println('Z' - 'A')
+    println('9' - '0')
+    println(65.toChar())
+    println(65.toChar().code)
 }
 
 private fun case_string_decimal_parsing_long() {
@@ -1436,7 +1699,28 @@ private fun caseStringBuilderCodePointMethodsUseUTF16() {
     println(builder.codePointCount(1, 2))
 }
 
+// End-to-end coverage of source-level dispatch, independent of KIR callee names.
+private fun parseDecimal(text: String): Double = text.toDouble()
+private fun parseDecimalOrNull(text: String): Double? = text.toDoubleOrNull()
+private fun matchesPattern(text: String, pattern: Regex): Boolean = text.matches(pattern)
+
+private fun caseStringDispatch() {
+    println(parseDecimal("-1.25"))
+    try {
+        println(parseDecimal("invalid"))
+    } catch (_: NumberFormatException) {
+        println("NumberFormatException")
+    }
+    println(parseDecimalOrNull("2.5"))
+    println(parseDecimalOrNull("invalid"))
+    val pattern = Regex("[a-z]+")
+    println(matchesPattern("abc", pattern))
+    println(matchesPattern("abc1", pattern))
+}
+
 fun main() {
+    println("[string_dispatch]")
+    caseStringDispatch()
     println("[string_builder_code_point_methods_use_utf16]")
     caseStringBuilderCodePointMethodsUseUTF16()
     println("[inherited_and_any_erased_class_to_string_use_overrides]")
@@ -1461,10 +1745,34 @@ fun main() {
     case_string_replace_ignore_case()
     println("[string_replace_first_kotlin_char_folding]")
     case_string_replace_first_kotlin_char_folding()
+    println("[number_coexist]")
+    case_number_coexist()
+    println("[number_primitive_char]")
+    case_number_primitive_char()
+    println("[number_generic_char]")
+    case_number_generic_char()
+    println("[number_subclass_default_char]")
+    case_number_subclass_default_char()
+    println("[number_nullable_generic]")
+    case_number_nullable_generic()
     println("[string_decimal_parsing_byte]")
     case_string_decimal_parsing_byte()
     println("[string_decimal_parsing_short]")
     case_string_decimal_parsing_short()
+    println("[numeric_boundary_conversion_truncation]")
+    case_numeric_boundary_conversion_truncation()
+    println("[numeric_boundary_char_numeric_conversions_preserve_code_unit_semantics]")
+    case_numeric_boundary_char_numeric_conversions_preserve_code_unit_semantics()
+    println("[numeric_boundary_float_to_int]")
+    case_numeric_boundary_float_to_int()
+    println("[numeric_boundary_float_double_bundled_conversions]")
+    case_numeric_boundary_float_double_bundled_conversions()
+    println("[numeric_boundary_int_source_backed_conversions]")
+    case_numeric_boundary_int_source_backed_conversions()
+    println("[numeric_boundary_byte_short_suppressed_to_char]")
+    case_numeric_boundary_byte_short_suppressed_to_char()
+    println("[numeric_boundary_char_arithmetic_basics]")
+    case_numeric_boundary_char_arithmetic_basics()
     println("[string_decimal_parsing_long]")
     case_string_decimal_parsing_long()
     println("[string_decimal_parsing_unsigned]")
@@ -1495,6 +1803,16 @@ fun main() {
     case_string_collection_conversions()
     println("[string_decode_to_string]")
     case_string_decode_to_string()
+    println("[match_group_index]")
+    case_match_group_index()
+    println("[match_group_named]")
+    case_match_group_named()
+    println("[match_group_size]")
+    case_match_group_size()
+    println("[match_group_regex_constructor]")
+    case_match_group_regex_constructor()
+    println("[match_group_value_range]")
+    case_match_group_value_range()
     println("[string_encode_charset]")
     case_string_encode_charset()
     println("[string_encoding]")
@@ -1527,6 +1845,7 @@ fun main() {
     case_string_replace_first_char_char_sequence()
     println("[string_replace_first_range]")
     case_string_replace_first_range()
+    caseBigDecimalIntegerNarrowing()
     println("[string_sequence_bool]")
     case_string_sequence_bool()
     println("[string_single_predicate_early_exit]")
@@ -1537,6 +1856,10 @@ fun main() {
     case_string_substring_slice_range()
     println("[string_tobytearray]")
     case_string_tobytearray()
+    println("[string_to_list_receivers]")
+    case_string_to_list_receivers()
+    println("[string_to_list_list_operations]")
+    case_string_to_list_list_operations()
     println("[string_tobytearray_charset]")
     case_string_tobytearray_charset()
     println("[string_trimstart_trimend_predicate]")
@@ -1613,4 +1936,40 @@ fun main() {
     case_string_slice_empty_range()
     println("[string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units]")
     case_string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units()
+    println("[negative_zero_double_member_render]")
+    case_negative_zero_double_member_render()
+    println("[negative_zero_float_member_render]")
+    case_negative_zero_float_member_render()
+    println("[tagged_any_sentinel_equality]")
+    case_tagged_any_sentinel_equality()
+    println("[negative_zero_return_value]")
+    case_negative_zero_return_value()
+}
+
+private fun printConcrete(decimal: java.math.BigDecimal) {
+    println(decimal.toInt())
+    println(decimal.toShort())
+    println(decimal.toByte())
+}
+
+private fun printErased(value: Number) {
+    println(value.toInt())
+    println(value.toShort())
+    println(value.toByte())
+}
+
+private fun caseBigDecimalIntegerNarrowing() {
+    println("[bigdecimal_narrowing]")
+    for (text in listOf(
+        "127.999", "128.25", "-128.25", "-129.999",
+        "32767.99", "32768.01", "-32768.01", "-32769.99",
+        "2147483647.5", "2147483648.5", "-2147483648.5", "-2147483649.5",
+        "18446744073709551745.999", "-18446744073709551745.999",
+        "1.23E+19", "-9.876E+123", "4.56E-18", "-0.01"
+    )) {
+        println(text)
+        val decimal = java.math.BigDecimal(text)
+        printConcrete(decimal)
+        printErased(decimal)
+    }
 }

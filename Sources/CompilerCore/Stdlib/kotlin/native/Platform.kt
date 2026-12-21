@@ -112,7 +112,7 @@ public object Platform {
     @KsSymbolName("kk_platform_cpuArchitecture")
     private external fun __cpuArchitecture(): CpuArchitecture
 
-    @KsSymbolName("kk_platform_isDebugBinary")
+    @KsSymbolName("__kk_platform_isDebugBinary")
     private external fun __isDebugBinary(): Int
 
     @KsSymbolName("kk_platform_programName")

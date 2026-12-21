@@ -943,7 +943,7 @@ extension CallTypeChecker {
 
     func isStdlibContextHelper(
         _ candidate: SymbolID,
-        named name: String,
+        named name: InternedString,
         ctx: TypeInferenceContext,
         interner: StringInterner
     ) -> Bool {
@@ -951,12 +951,12 @@ extension CallTypeChecker {
         let knownNames = KnownCompilerNames(interner: interner)
         return symbol.fqName.count == 2
             && symbol.fqName[0] == knownNames.kotlin
-            && interner.resolve(symbol.fqName[1]) == name
+            && symbol.fqName[1] == name
     }
 
     func shadowsStdlibContextHelper(
         _ candidate: SymbolID,
-        named name: String,
+        named name: InternedString,
         argumentCount: Int,
         explicitTypeArgumentCount: Int,
         ctx: TypeInferenceContext,

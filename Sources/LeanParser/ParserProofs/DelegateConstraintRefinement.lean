@@ -44,9 +44,9 @@ theorem stops_at_round_limit (solved : Array Bool) (edges : Array Edge) (round :
 
 theorem preserves_edge_order_and_multiplicity :
     next #[true, false, true] #[⟨1, 2⟩, ⟨0, 1⟩, ⟨0, 2⟩, ⟨0, 1⟩] 0 =
-      #[(0, .upper), (1, .lower), (3, .lower)] := by native_decide
+      #[(0, .upper), (1, .lower), (3, .lower)] := by decide +kernel
 
 theorem unbound_cycle_has_no_action :
-    next #[false, false] #[⟨0, 1⟩, ⟨1, 0⟩] 0 = #[] := by native_decide
+    next #[false, false] #[⟨0, 1⟩, ⟨1, 0⟩] 0 = #[] := by decide +kernel
 
 end ParserProofs.DelegateConstraintRefinement

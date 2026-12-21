@@ -73,20 +73,20 @@ private def ordinary : Input := {
 
 theorem metadata_is_handled_before_construction_resolution :
     decide { ordinary with phase := .record, recordFQName := utf8 "kotlin.Metadata" } = .metadata := by
-  native_decide
+  decide +kernel
 
 theorem existing_factory_skips_repeated_type_check :
     decide { ordinary with factoryAlreadyExists := true } = .skip := by
-  native_decide
+  decide +kernel
 
 theorem js_export_arguments_use_dedicated_validation :
     decide { ordinary with resolvedFQName := utf8 "kotlin.js.JsExport", argumentCount := 1 } =
       .dedicatedJSValidation := by
-  native_decide
+  decide +kernel
 
 theorem js_file_name_is_always_dedicated :
     decide { ordinary with resolvedFQName := utf8 "kotlin.js.JsFileName" } = .dedicatedJSValidation := by
-  native_decide
+  decide +kernel
 
 theorem experimental_js_file_name_is_dedicated_only_on_file :
     decide { ordinary with
@@ -97,11 +97,11 @@ theorem experimental_js_file_name_is_dedicated_only_on_file :
       resolvedFQName := utf8 "kotlin.js.ExperimentalJsFileName"
       argumentCount := 1
       useSiteTarget := utf8 "class" } = .continueTypeChecking := by
-  native_decide
+  decide +kernel
 
 theorem eligible_ordinary_annotation_continues_type_checking :
     decide ordinary = .continueTypeChecking := by
-  native_decide
+  decide +kernel
 
 theorem runtime_factory_requires_success_and_runtime_retention :
     decide { ordinary with
@@ -121,6 +121,6 @@ theorem runtime_factory_requires_success_and_runtime_retention :
       factoryAlreadyExists := true
       typeCheckSucceeded := true
       runtimeRetention := true } = .skip := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.AnnotationFactoryStages

@@ -90,7 +90,7 @@ struct GenericFunctionValueOverloadResolutionTests {
             val got: Int = at(prop)
         }
         """
-        let ctx = try semaContext(from: source, allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)

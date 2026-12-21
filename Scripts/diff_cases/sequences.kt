@@ -185,6 +185,14 @@ fun caseSequenceShortCircuit(): String {
     return "$first|${visited.joinToString(",")}"
 }
 
+private fun caseSequenceFirstPredicate(): String {
+    val values = generateSequence(0) { if (it < 4) it + 1 else null }
+    val implicit: Int = values.first { it > 2 }
+    val explicit: Int = values.first { value -> value > 2 }
+    val missing: Int? = values.firstOrNull { it > 4 }
+    return "$implicit|$explicit|$missing"
+}
+
 fun caseYieldAllLaziness(): String {
     val events = mutableListOf<String>()
     val inner = sequence {
@@ -671,6 +679,7 @@ fun main() {
 
     println("[sequence_capture_laziness] ${caseSequenceCaptureAndLaziness()}")
     println("[sequence_short_circuit] ${caseSequenceShortCircuit()}")
+    println("[sequence_first_predicate] ${caseSequenceFirstPredicate()}")
     println("[yield_all_laziness] ${caseYieldAllLaziness()}")
 
     println("[sequence_destination_to]")

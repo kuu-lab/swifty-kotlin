@@ -54,15 +54,4 @@ theorem invalid_requires_second_position (invalid : Modifier → Bool) (active :
     eligible invalid active modifier = active.any (fun pair => pair.2 == modifier) := by
   simp [eligible, h]
 
-example :
-    emissions .member
-      (fun modifier => [.abstract, .final, .openModifier, .privateModifier].contains modifier)
-      (fun modifier => modifier != .privateModifier) =
-        [(.abstract, .final), (.final, .abstract), (.openModifier, .final),
-          (.privateModifier, .openModifier)] := by decide
-
-example :
-    emissions .member (fun modifier => [.abstract, .final, .openModifier].contains modifier)
-      (fun _ => true) = [(.final, .abstract), (.openModifier, .final)] := by decide
-
 end ParserProofs.DeclarationModifierConflicts

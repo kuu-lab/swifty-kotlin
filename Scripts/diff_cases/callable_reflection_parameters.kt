@@ -1,3 +1,4 @@
+import kotlin.reflect.*
 import kotlin.reflect.full.memberExtensionFunctions
 
 fun String.decorate(prefix: String = ">", vararg suffixes: String): String =
@@ -52,7 +53,52 @@ private fun primitiveValueClassExtension() {
     println(f.callBy(mapOf(p[0] to ValueHost(), p[1] to null, p[2] to ExtensionCode(34))))
 }
 
+// KUU-1357: KClass supertypes (class + interface + builtin), nestedClasses,
+// visibility, typed members, and KFunction modifier flags.
+open class P
+interface I1
+interface I2
+class C : P(), I1, I2
+interface SubI : I1
+class WithComp { companion object { val v = 1 } }
+class Outer { class Nested { class Deep } inner class Inn }
+class Mut { var m = 5; fun f() = 1 }
+class Flags {
+    inline fun il() = 1
+    operator fun plus(i: Int) = 2
+    infix fun ix(i: Int) = 3
+}
+private fun caseKClassSupertypesAndCallableFlags() {
+    val observed = mutableListOf<String>()
+    fun record(value: Any?) { observed.add(value.toString()) }
+    record(C::class.supertypes.size)
+    record(SubI::class.supertypes.size)
+    record(Int::class.supertypes.size)
+    record(List::class.supertypes.size)
+    record(C::class.supertypes)
+    record(Int::class.supertypes)
+    record(SubI::class.supertypes)
+    record(Outer::class.nestedClasses.map { it.simpleName })
+    record(WithComp::class.nestedClasses.map { it.simpleName })
+    record(C::class.visibility)
+    record(Mut::class.members.any { it.name == "m" })
+    record(Flags::il.isInline)
+    record(Flags::plus.isOperator)
+    record(Flags::ix.isInfix)
+    record(Flags::il.isSuspend)
+    val expected = listOf(
+        "3", "2", "3", "2", "[P, I1, I2]",
+        "[kotlin.Number, kotlin.Comparable<kotlin.Int>, java.io.Serializable]",
+        "[I1, kotlin.Any]", "[Nested, Inn]", "[Companion]", "PUBLIC",
+        "true", "true", "true", "true", "false",
+    )
+    check(observed == expected) { observed.toString() }
+    println("[kclass_supertypes_and_callable_flags]")
+    observed.forEach { println(it) }
+}
+
 fun main() {
+    caseKClassSupertypesAndCallableFlags()
     val extension = String::decorate
     for (parameter in extension.parameters) {
         println("E:${parameter.index}:${parameter.name}:${parameter.kind}:${parameter.isOptional}:${parameter.isVararg}")

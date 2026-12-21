@@ -214,6 +214,51 @@ private fun caseULongNarrowLiteralIncDecBoxing() {
     println(narrowULongBox())
 }
 
+private fun case_range_int_map_indexed() {
+    println((1..4).mapIndexed { index, value -> index + value })
+    println((1..1).mapIndexed { index, value -> index + value })
+    println((1..0).mapIndexed { index, value -> index + value })
+}
+
+private fun case_range_int_map_not_null() {
+    println((1..5).mapNotNull { if (it % 2 == 0) null else it })
+    println((2..2).mapNotNull { if (it % 2 == 0) null else it })
+    println((1..0).mapNotNull { if (it % 2 == 0) null else it })
+}
+
+private fun case_range_int_filter_indexed() {
+    println((1..4).filterIndexed { index, _ -> index % 2 == 0 })
+    println((10..13).filterIndexed { index, value -> index == 0 || value > 11 })
+    println((1..0).filterIndexed { index, _ -> index % 2 == 0 })
+}
+
+private fun case_range_int_find_last() {
+    println((1..6).findLast { it % 2 == 0 })
+    println((1..5).findLast { it > 10 })
+    println((1..0).findLast { it % 2 == 0 })
+    println((3..3).findLast { it == 3 })
+}
+
+private fun case_range_int_reduce_indexed() {
+    println((1..4).reduceIndexed { index, acc, value -> acc + index + value })
+    println((5..5).reduceIndexed { index, acc, value -> acc + index + value })
+}
+
+private fun case_range_int_reduce() {
+    println((1..4).reduce { acc, v -> acc + v })
+}
+
+private fun case_range_int_declining_map_indexed() {
+    println((5 downTo 3).mapIndexed { index, value -> index + value })
+}
+
+private fun case_range_long_min_erased_iteration() {
+    val boundary = Long.MIN_VALUE + 1L downTo Long.MIN_VALUE
+    println(boundary.toList())
+    println(boundary.filter { true })
+    println(boundary.find { true })
+}
+
 fun caseArrayMutationAndRange(): String {
     val values = IntArray(5) { it + 1 }
     for (index in 1..3) {
@@ -263,6 +308,47 @@ private fun caseListArrayJoinToStringEdgeCases() {
 
     println(emptyList<Int>().joinToString("|", "<", ">", 2, "..."))
     println(emptyArray<Int>().joinToString("|", "<", ">", 2, "..."))
+}
+
+private fun caseLongArrayToMutableListPreservesMinValueInsteadOfNull() {
+    val a = longArrayOf(Long.MIN_VALUE, 5L)
+    println(a.toMutableList())
+}
+
+private fun caseUlongArrayToMutableListPreservesMaxValueUnsigned() {
+    val a = ulongArrayOf(ULong.MAX_VALUE, 5uL)
+    println(a.toMutableList())
+}
+
+private fun caseUintArrayToMutableListPreservesMaxValueUnsigned() {
+    val a = uintArrayOf(UInt.MAX_VALUE, 5u)
+    println(a.toMutableList())
+}
+
+private fun caseUbyteArrayToMutableListPreservesMaxValueUnsigned() {
+    val a = ubyteArrayOf(UByte.MAX_VALUE, 5u)
+    println(a.toMutableList())
+}
+
+private fun caseUshortArrayToMutableListPreservesMaxValueUnsigned() {
+    val a = ushortArrayOf(UShort.MAX_VALUE, 5u)
+    println(a.toMutableList())
+}
+
+private fun caseGenericArrayToMutableListStillWorks() {
+    val a = arrayOf("x", "y", "z")
+    val m = a.toMutableList()
+    m.add("w")
+    println(m)
+}
+
+private fun caseAsListViewsStorageWhileToMutableListCopiesIt() {
+    val a = intArrayOf(1, 2, 3)
+    val view = a.asList()
+    val copy = a.toMutableList()
+    a[0] = 99
+    println(view)
+    println(copy)
 }
 
 private fun caseArrayAnyAllNoneCapturingAndEmpty() {
@@ -497,6 +583,24 @@ fun describe(x: Any?): String = when (x) {
     else -> "Other"
 }
 
+private fun caseSequenceArrayRangeTerminals() {
+    println("sequence-empty=${emptySequence<Int>().toList()}")
+    println("sequence-single=${sequenceOf(7).toList()}")
+    println("array-empty=${emptyArray<Int>().toList()}")
+    println("array-single=${arrayOf("x").toList()}")
+    println("list-as-reversed=${listOf(1, 2, 3).asReversed()}")
+    println("empty-list-as-reversed=${emptyList<Int>().asReversed()}")
+    println("range-empty=${(3..1).toList()}")
+    println("range-endpoints=${(Int.MIN_VALUE..Int.MIN_VALUE).toList()} ${(Int.MAX_VALUE..Int.MAX_VALUE).toList()}")
+    println("range-reversed=${(1..3).reversed().toList()}")
+    println("descending-reversed=${(3 downTo 1).reversed().toList()}")
+    println("char-endpoints=${(Char.MAX_VALUE..Char.MAX_VALUE).toList()}")
+    println("char-reversed=${('a'..'c').reversed().toList()}")
+    println("ulong-range=${(1uL..3uL).toList()}")
+    println("ulong-reversed=${(1uL..3uL).reversed().toList()}")
+    println("ulong-endpoint=${(ULong.MAX_VALUE..ULong.MAX_VALUE).toList()}")
+}
+
 private fun caseArrayOfElementIsCheck() {
     val values = arrayOf<Any>(1, 'a', true, 1.5, "s")
     println(describe(values[0]))
@@ -535,6 +639,130 @@ fun case_codegen_ulong_progression_for_each(): Int {
     var s = 0
     (5UL downTo 1UL).forEach { s = s * 10 + it.toInt() }
     return s
+}
+
+fun caseTestByteArrayForLoopIteration() {
+    for (b in "HI".encodeToByteArray()) {
+        println(b)
+    }
+}
+
+fun caseTestIntArrayForLoopIteration() {
+    for (x in intArrayOf(10, 20, 30)) {
+        println(x)
+    }
+}
+
+fun caseTestPrimitiveArrayForLoopBoxesFloatingPointUpcasts() {
+    var anyDoubles = ""
+    for (x: Any in doubleArrayOf(1.0, 2.0)) {
+        anyDoubles += "$x;"
+    }
+    println(anyDoubles)
+
+    var boxedDoubles = ""
+    for (x: Any in arrayOf(9.0, 10.0)) {
+        boxedDoubles += "$x;"
+    }
+    println(boxedDoubles)
+
+    var anyFloats = ""
+    for (x: Any in floatArrayOf(3.0f, 4.0f)) {
+        anyFloats += "$x;"
+    }
+    println(anyFloats)
+
+    for (x: Comparable<Double> in doubleArrayOf(5.0, 6.0)) {
+        println(x.compareTo(5.5))
+    }
+    for (x: Comparable<Float> in floatArrayOf(7.0f, 8.0f)) {
+        println(x.compareTo(7.5f))
+    }
+}
+
+var xs: IntArray = intArrayOf(1, 2, 3)
+    get() = field
+    set(ys) {
+        var sum = 0
+        for (x in field) {
+            sum = sum * 10 + x
+            field = intArrayOf(4, 5, 6)
+        }
+        if (sum != 123) throw AssertionError("sum=$sum")
+        field = ys
+    }
+
+fun caseTestArrayForLoopSnapshotsTopLevelBackingFieldBeforeBodyUpdatesIt() {
+    xs = intArrayOf()
+    if (xs.size != 0) throw AssertionError("xs.size=${xs.size}")
+    println("OK")
+}
+
+fun caseTestObjectArrayForLoopIteration() {
+    for (s in arrayOf("a", "b", "c")) {
+        println(s)
+    }
+}
+
+fun caseTestEmptyArrayForLoopDoesNotExecuteBody() {
+    for (x in IntArray(0)) {
+        println(x)
+    }
+    println("done")
+}
+
+fun caseTestArrayForLoopContinueAndBreak() {
+    for (x in intArrayOf(1, 2, 3, 4, 5)) {
+        if (x == 2) continue
+        if (x == 4) break
+        println(x)
+    }
+}
+
+fun sumInts(values: IntArray): Int {
+    var total = 0
+    for (v in values) {
+        total += v
+    }
+    return total
+}
+
+fun <T> firstOrNullOf(items: Array<T>): T? {
+    for (item in items) {
+        return item
+    }
+    return null
+}
+
+fun caseTestSizedInitializerPrimitiveFlavorAndNestedArrayForLoopIteration() {
+    for (x in IntArray(4) { it * it }) {
+        println(x)
+    }
+    for (x in longArrayOf(100L, 200L)) {
+        println(x)
+    }
+    for (x in doubleArrayOf(1.5, 2.5)) {
+        println(x)
+    }
+    for (x in floatArrayOf(1.5f, 2.5f)) {
+        println(x)
+    }
+    for (x in booleanArrayOf(true, false)) {
+        println(x)
+    }
+    for (x in charArrayOf('x', 'y')) {
+        println(x)
+    }
+    for (x in shortArrayOf(7, 8)) {
+        println(x)
+    }
+    for (inner in arrayOf(intArrayOf(1, 2), intArrayOf(3))) {
+        for (v in inner) {
+            println(v)
+        }
+    }
+    println(sumInts(intArrayOf(1, 2, 3, 4)))
+    println(firstOrNullOf(arrayOf("p", "q")))
 }
 
 private fun case_codegen_bytearray_initializer_indices() {
@@ -657,7 +885,25 @@ private fun caseListSumOnNonIntElementTypesExecutesThroughBundledKotlin() {
     println(uintOverflow.sum())
 }
 
+private fun caseCollectionMemberRewriteRanges() {
+    val empty = 4..1
+    val nonEmpty = 1..4
+    val unsignedEmpty = 4uL..1uL
+    val unsignedNonEmpty = 1uL..4uL
+
+    println(empty.isEmpty())
+    println(nonEmpty.isEmpty())
+    println(empty.count())
+    println(nonEmpty.count())
+    println(unsignedEmpty.isEmpty())
+    println(unsignedNonEmpty.isEmpty())
+    println(unsignedEmpty.count())
+    println(unsignedNonEmpty.count())
+}
+
 fun main() {
+    println("[collection_member_rewrite_ranges]")
+    caseCollectionMemberRewriteRanges()
     println("[array_is_array_of_matches_component_assignability]")
     caseArrayIsArrayOfMatchesComponentAssignability()
     println("[list_sum_of_with_unsigned_selector_executes_through_bundled_kotlin]")
@@ -673,6 +919,22 @@ fun main() {
     println("[ulong_progression_for_each] ${case_codegen_ulong_progression_for_each()}")
     println("[bytearray_initializer_indices]")
     case_codegen_bytearray_initializer_indices()
+    println("[byte_array_for_loop_iteration]")
+    caseTestByteArrayForLoopIteration()
+    println("[int_array_for_loop_iteration]")
+    caseTestIntArrayForLoopIteration()
+    println("[primitive_array_for_loop_boxes_floating_point_upcasts]")
+    caseTestPrimitiveArrayForLoopBoxesFloatingPointUpcasts()
+    println("[array_for_loop_snapshots_top_level_backing_field_before_body_updates_it]")
+    caseTestArrayForLoopSnapshotsTopLevelBackingFieldBeforeBodyUpdatesIt()
+    println("[object_array_for_loop_iteration]")
+    caseTestObjectArrayForLoopIteration()
+    println("[empty_array_for_loop_does_not_execute_body]")
+    caseTestEmptyArrayForLoopDoesNotExecuteBody()
+    println("[array_for_loop_continue_and_break]")
+    caseTestArrayForLoopContinueAndBreak()
+    println("[sized_initializer_primitive_flavor_and_nested_array_for_loop_iteration]")
+    caseTestSizedInitializerPrimitiveFlavorAndNestedArrayForLoopIteration()
 
     println("[array_join_to_string_default]")
     caseArrayJoinToStringDefault()
@@ -686,6 +948,20 @@ fun main() {
     caseListArrayJoinToStringEdgeCases()
     println("[array_any_all_none_capturing_and_empty]")
     caseArrayAnyAllNoneCapturingAndEmpty()
+    println("[long_array_to_mutable_list_preserves_min_value_instead_of_null]")
+    caseLongArrayToMutableListPreservesMinValueInsteadOfNull()
+    println("[ulong_array_to_mutable_list_preserves_max_value_unsigned]")
+    caseUlongArrayToMutableListPreservesMaxValueUnsigned()
+    println("[uint_array_to_mutable_list_preserves_max_value_unsigned]")
+    caseUintArrayToMutableListPreservesMaxValueUnsigned()
+    println("[ubyte_array_to_mutable_list_preserves_max_value_unsigned]")
+    caseUbyteArrayToMutableListPreservesMaxValueUnsigned()
+    println("[ushort_array_to_mutable_list_preserves_max_value_unsigned]")
+    caseUshortArrayToMutableListPreservesMaxValueUnsigned()
+    println("[generic_array_to_mutable_list_still_works]")
+    caseGenericArrayToMutableListStillWorks()
+    println("[as_list_views_storage_while_to_mutable_list_copies_it]")
+    caseAsListViewsStorageWhileToMutableListCopiesIt()
     println("[primitive_array_flat_map_range_transform]")
     casePrimitiveArrayFlatMapRangeTransform()
     println("[collection_plus_minus_range_receiver]")
@@ -722,10 +998,28 @@ fun main() {
     caseExplicitByteAndShortArrayElements()
     println("[primitive_autoboxing_in_array_of]")
     casePrimitiveAutoboxingInArrayOf()
+    println("[sequence_array_range_terminals]")
+    caseSequenceArrayRangeTerminals()
     println("[array_of_element_is_check]")
     caseArrayOfElementIsCheck()
     println("[array_of_indexed_assign_boxing]")
     caseArrayOfIndexedAssignBoxing()
+    println("[range_int_map_indexed]")
+    case_range_int_map_indexed()
+    println("[range_int_map_not_null]")
+    case_range_int_map_not_null()
+    println("[range_int_filter_indexed]")
+    case_range_int_filter_indexed()
+    println("[range_int_find_last]")
+    case_range_int_find_last()
+    println("[range_int_reduce_indexed]")
+    case_range_int_reduce_indexed()
+    println("[range_int_reduce]")
+    case_range_int_reduce()
+    println("[range_int_declining_map_indexed]")
+    case_range_int_declining_map_indexed()
+    println("[range_long_min_erased_iteration]")
+    case_range_long_min_erased_iteration()
     println("[array_mutation_range] ${caseArrayMutationAndRange()}")
     println("[kuu_3600_extension_prefix_inc_default_arg]")
     caseExtensionPrefixIncDefaultArgument()
