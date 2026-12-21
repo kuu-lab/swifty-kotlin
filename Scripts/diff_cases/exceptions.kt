@@ -150,6 +150,20 @@ private fun caseCatchSiblingDiscriminationMultiClause() {
     }
 }
 
+private fun caseMigratedCodegenCatchesConcurrentModificationException() {
+    try {
+        throw ConcurrentModificationException("modified")
+    } catch (e: ConcurrentModificationException) {
+        println("concurrent")
+    }
+
+    try {
+        throw ConcurrentModificationException()
+    } catch (e: RuntimeException) {
+        println("runtime")
+    }
+}
+
 private fun caseIsOperatorSiblingDiscrimination() {
     val e: Throwable = IllegalStateException("x")
     println(e is NumberFormatException)
@@ -362,6 +376,8 @@ fun main() {
     caseCatchSiblingDiscriminationMultiClause()
     println("[is_operator_sibling_discrimination]")
     caseIsOperatorSiblingDiscrimination()
+    println("[migrated_codegen_catches_concurrent_modification_exception]")
+    caseMigratedCodegenCatchesConcurrentModificationException()
     println("[class_cast_sibling_discrimination]")
     caseClassCastSiblingDiscrimination()
     println("[reified_inline_cast_caught_runtime]")
