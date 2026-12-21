@@ -408,6 +408,36 @@ private fun case_list_filter_is_instance() {
     println(empty.filterIsInstance<String>())
 }
 
+private fun caseCodegenCollectionPlusHandlesListAndMapVariants() {
+    val values = listOf(1, 2)
+    println(values + 3)
+    println(values + listOf(4, 5))
+
+    val map = mapOf("a" to 1)
+    val added = map + ("b" to 2)
+    val overwritten = added + ("a" to 9)
+    println(added)
+    println(overwritten)
+}
+
+private fun caseCodegenCollectionPlusElementAppendsElementToIterableAsList() {
+    println(listOf(1, 2).plusElement(3))
+    println(setOf("a", "b").plusElement("c"))
+}
+
+private fun caseCodegenCollectionRandomReadsCollectionReceivers() {
+    println(setOf("solo").random())
+    val values: Collection<Int> = setOf(7)
+    println(values.random())
+}
+
+private fun caseCodegenCollectionRandomOrNullReadsCollectionReceivers() {
+    println(setOf("solo").randomOrNull())
+    println(emptySet<Int>().randomOrNull() == null)
+    val values: Collection<Int> = setOf(7)
+    println(values.randomOrNull())
+}
+
 private fun case_list_fold_right() {
     val list = listOf(1, 2, 3, 4)
     // foldRight: ((1, (2, (3, (4, ""))))) → "1234"
@@ -2703,6 +2733,14 @@ fun main() {
     case_list_filter_is_instance()
     println("[list_fold_right]")
     case_list_fold_right()
+    println("[codegen_collection_plus_handles_list_and_map_variants]")
+    caseCodegenCollectionPlusHandlesListAndMapVariants()
+    println("[codegen_collection_plus_element_appends_element_to_iterable_as_list]")
+    caseCodegenCollectionPlusElementAppendsElementToIterableAsList()
+    println("[codegen_collection_random_reads_collection_receivers]")
+    caseCodegenCollectionRandomReadsCollectionReceivers()
+    println("[codegen_collection_random_or_null_reads_collection_receivers]")
+    caseCodegenCollectionRandomOrNullReadsCollectionReceivers()
     println("[list_get_or_null]")
     case_list_get_or_null()
     println("[list_hof_transform_type_tag]")
