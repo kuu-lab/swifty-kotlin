@@ -443,6 +443,12 @@ def register_shard_enum(table, prefix, spec):
     return entry[0]
 
 
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.DeclarationHashRangesFFI.run"] = (
+    "kswiftk_lean_parser_declaration_hash_ranges",
+    "kswiftk_lean_declaration_hash_ranges_compute",
+)
+
+
 def lean_word_decode_field(field_idx, typ, word_at, decode_enums, indent):
     if typ == "Bool":
         return [], f"({word_at(0)} == 1)"
