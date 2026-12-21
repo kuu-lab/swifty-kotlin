@@ -1,7 +1,121 @@
+import java.util.ArrayDeque
+import java.io.SequenceInputStream
+import java.io.IOException
+import java.util.LinkedList
+
 fun caseCaughtExceptionClass(): String = try {
     throw IllegalArgumentException("bad input")
 } catch (failure: IllegalArgumentException) {
     failure.javaClass.simpleName
+}
+
+private fun caseMigratedPlatformCallResultsCarryJvmCheckNotNullMessage() {
+    val dq = ArrayDeque<Int>()
+    try {
+        println(dq.poll())
+    } catch (e: NullPointerException) {
+        println("poll:${e.message}")
+    }
+    try {
+        println(dq.peek())
+    } catch (e: NullPointerException) {
+        println("peek:${e.message}")
+    }
+    try {
+        val v: Int = dq.pollFirst()
+        println(v)
+    } catch (e: NullPointerException) {
+        println("pollFirst:${e.message}")
+    }
+}
+
+private fun caseMigratedPlatformLocalAndBangKeepPlainNpe() {
+    val dq = ArrayDeque<Int>()
+    val parked = dq.pollFirst()
+    try {
+        val v: Int = parked
+        println(v)
+    } catch (e: NullPointerException) {
+        println("parked:${e.message}")
+    }
+    val bare: Int? = null
+    try {
+        println(bare!!)
+    } catch (e: NullPointerException) {
+        println("bang:${e.message}")
+    }
+}
+
+private fun caseMigratedPollAndPeekLeaveDequeThrowingNoSuchElement() {
+    val dq = ArrayDeque<Int>()
+    dq.poll()
+    try {
+        println(dq.element())
+    } catch (e: Throwable) {
+        println("element:${e::class.simpleName}")
+    }
+    dq.peek()
+    try {
+        println(dq.removeFirst())
+    } catch (e: Throwable) {
+        println("removeFirst:${e::class.simpleName}")
+    }
+    try {
+        println(dq.remove())
+    } catch (e: Throwable) {
+        println("remove:${e::class.simpleName}")
+    }
+    try {
+        println(dq.pop())
+    } catch (e: Throwable) {
+        println("pop:${e::class.simpleName}")
+    }
+    val strings = ArrayDeque<String>()
+    println("str-poll:${strings.poll()}")
+    try {
+        println(strings.element())
+    } catch (e: Throwable) {
+        println("str-element:${e::class.simpleName}")
+    }
+}
+
+private fun caseMigratedStreamIOFailureIsCaughtAsExceptionAndIOException() {
+    try {
+        val stream = SequenceInputStream("a".byteInputStream(), "b".byteInputStream())
+        stream.mark(1)
+        stream.reset()
+        println("not caught")
+    } catch (e: Exception) {
+        println("caught Exception")
+    } catch (e: Throwable) {
+        println("wrong Throwable")
+    }
+
+    try {
+        val stream = SequenceInputStream("a".byteInputStream(), "b".byteInputStream())
+        stream.mark(1)
+        stream.reset()
+        println("not caught")
+    } catch (e: IOException) {
+        println("caught IOException")
+    } catch (e: Exception) {
+        println("caught Exception instead")
+    } catch (e: Throwable) {
+        println("wrong Throwable")
+    }
+}
+
+class UnitHolder(val values: LinkedList<Unit>) {
+    val stored: Unit = values.peekLast()
+    val explicit: Unit get() = values.peekLast()
+    val block: Unit get() { return values.peekLast() }
+}
+
+private fun caseMigratedPropertyReadsPreserveNullFromJavaPlatformUnit() {
+    val holder = UnitHolder(LinkedList<Unit>())
+    println(holder?.stored)
+    println(holder?.explicit)
+    println(holder?.block)
 }
 
 private fun caseCatchSiblingDiscriminationBasic() {
@@ -234,6 +348,16 @@ fun caseCatchAndFinallyOrder(): String {
 fun main() {
     println("[catch_sibling_discrimination_basic]")
     caseCatchSiblingDiscriminationBasic()
+    println("[migrated_platform_call_results_carry_jvm_check_not_null_message]")
+    caseMigratedPlatformCallResultsCarryJvmCheckNotNullMessage()
+    println("[migrated_platform_local_and_bang_keep_plain_npe]")
+    caseMigratedPlatformLocalAndBangKeepPlainNpe()
+    println("[migrated_poll_and_peek_leave_deque_throwing_no_such_element]")
+    caseMigratedPollAndPeekLeaveDequeThrowingNoSuchElement()
+    println("[migrated_stream_i_o_failure_is_caught_as_exception_and_i_o_exception]")
+    caseMigratedStreamIOFailureIsCaughtAsExceptionAndIOException()
+    println("[migrated_property_reads_preserve_null_from_java_platform_unit]")
+    caseMigratedPropertyReadsPreserveNullFromJavaPlatformUnit()
     println("[catch_sibling_discrimination_multi_clause]")
     caseCatchSiblingDiscriminationMultiClause()
     println("[is_operator_sibling_discrimination]")

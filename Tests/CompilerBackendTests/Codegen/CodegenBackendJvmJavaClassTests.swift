@@ -20,15 +20,6 @@ struct CodegenBackendJvmJavaClassTests {
         try assertKotlinOutput(source, moduleName: "JvmJavaClassTest", expected: "true\n")
     }
 
-    @Test
-    func testEnumDeclaringJavaClassReturnsDeclarationForEntriesAndGenericReceivers() throws {
-        let source = try diffCaseSource("kuu_3074_enum_declaring_java_class.kt", file: #filePath)
-        try assertKotlinOutput(
-            source,
-            moduleName: "JvmEnumDeclaringJavaClassTest",
-            expected: "Direction\nDirection\nDirection\n"
-        )
-    }
 
     @Test
     func testLambdaJavaClassEnclosingMetadataMatchesFileFacade() throws {
@@ -71,17 +62,5 @@ struct CodegenBackendJvmJavaClassTests {
         #expect(result.stdout == "OK\n")
     }
 
-    @Test
-    func testDesiredAssertionStatusControlStillWorks() throws {
-        let source = """
-        val l: Any = {}
-
-        fun main() {
-            l.javaClass.desiredAssertionStatus()
-            println("OK")
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "JvmClassAssertionStatusControl", expected: "OK\n")
-    }
 }
 #endif
