@@ -82,6 +82,37 @@ fun <T> foo(x: T) = x
 fun <T, U> pair(a: T, b: U): Pair<T, U> = Pair(a, b)
 fun plain(x: Int) = x + 1
 
+private enum class EnumVararg1E(vararg val items: Int) { A(1, 2) }
+
+private fun caseVarargPropertyUsesStableEntryStorage() {
+    val items = EnumVararg1E.A.items
+    println(items === EnumVararg1E.A.items)
+    items[0] = 7
+    println(EnumVararg1E.A.items[0])
+}
+
+private enum class EnumVararg2E(p0: Int = 0, p1: Int = 1, p2: Int = 2, p3: Int = 3, p4: Int = 4, p5: Int = 5, p6: Int = 6, p7: Int = 7, p8: Int = 8, p9: Int = 9, p10: Int = 10, p11: Int = 11, p12: Int = 12, p13: Int = 13, p14: Int = 14, p15: Int = 15, p16: Int = 16, p17: Int = 17, p18: Int = 18, p19: Int = 19, p20: Int = 20, p21: Int = 21, p22: Int = 22, p23: Int = 23, p24: Int = 24, p25: Int = 25, p26: Int = 26, p27: Int = 27, p28: Int = 28, p29: Int = 29, p30: Int = 30, p31: Int = 31, p32: Int = 32, p33: Int = 33, p34: Int = 34, p35: Int = 35, p36: Int = 36, p37: Int = 37, p38: Int = 38, p39: Int = 39, p40: Int = 40, p41: Int = 41, p42: Int = 42, p43: Int = 43, p44: Int = 44, p45: Int = 45, p46: Int = 46, p47: Int = 47, p48: Int = 48, p49: Int = 49, p50: Int = 50, p51: Int = 51, p52: Int = 52, p53: Int = 53, p54: Int = 54, p55: Int = 55, p56: Int = 56, p57: Int = 57, p58: Int = 58, p59: Int = 59, p60: Int = 60, p61: Int = 61, p62: Int = 62, vararg val items: Int, val last: Int = 99) {
+    A(items = intArrayOf(1, 2))
+}
+private fun caseDefaultsBeyondTheCallABIMaskRemainEvaluated() { println(EnumVararg2E.A.last); println(EnumVararg2E.A.items.joinToString()) }
+
+private var EnumVararg3Counter = 0
+private fun EnumVararg3Next(): Int { EnumVararg3Counter++; return EnumVararg3Counter }
+private enum class EnumVararg3E(val p0: Int = 0, val p1: Int = EnumVararg3Next(), val p2: Int = 2, val p3: Int = 3, val p4: Int = 4, val p5: Int = 5, val p6: Int = 6, val p7: Int = 7, val p8: Int = 8, val p9: Int = 9, val p10: Int = 10, val p11: Int = 11, val p12: Int = 12, val p13: Int = 13, val p14: Int = 14, val p15: Int = 15, val p16: Int = 16, val p17: Int = 17, val p18: Int = 18, val p19: Int = 19, val p20: Int = 20, val p21: Int = 21, val p22: Int = 22, val p23: Int = 23, val p24: Int = 24, val p25: Int = 25, val p26: Int = 26, val p27: Int = 27, val p28: Int = 28, val p29: Int = 29, val p30: Int = 30, val p31: Int = 31, val p32: Int = 32, val p33: Int = 33, val p34: Int = 34, val p35: Int = 35, val p36: Int = 36, val p37: Int = 37, val p38: Int = 38, val p39: Int = 39, val p40: Int = 40, val p41: Int = 41, val p42: Int = 42, val p43: Int = 43, val p44: Int = 44, val p45: Int = 45, val p46: Int = 46, val p47: Int = 47, val p48: Int = 48, val p49: Int = 49, val p50: Int = 50, val p51: Int = 51, val p52: Int = 52, val p53: Int = 53, val p54: Int = 54, val p55: Int = 55, val p56: Int = 56, val p57: Int = 57, val p58: Int = 58, val p59: Int = 59, val p60: Int = 60, val p61: Int = 61, val p62: Int = 62, vararg val items: Int, val linked: Int = p1 + p62) {
+    A(p62 = EnumVararg3Next(), p0 = EnumVararg3Next())
+}
+private fun caseParameterPlanSupportsWideNamedDefaultsAndEarlierReferences() {
+    println("${EnumVararg3E.A.p0}:${EnumVararg3E.A.p1}:${EnumVararg3E.A.p62}:${EnumVararg3E.A.items.size}:${EnumVararg3E.A.linked}")
+    println(EnumVararg3Counter)
+}
+
+private enum class EnumVararg4E {
+    A;
+    constructor() {}
+    init { println("init") }
+}
+private fun caseSecondaryConstructorOnlyEnumRetainsBodyInitialization() { println(EnumVararg4E.A) }
+
 private fun caseGenericKFunctionReturnType() {
     val bar: kotlin.reflect.KFunction1<Int, Int> = ::foo
     println(bar.returnType.toString())
@@ -947,6 +978,14 @@ fun main() {
     println("[kuu_2960_generic_inner_outer]")
     println("[kuu_3812_generic_kfunction_return_type]")
     caseGenericKFunctionReturnType()
+    println("[vararg_property_uses_stable_entry_storage]")
+    caseVarargPropertyUsesStableEntryStorage()
+    println("[defaults_beyond_the_call_a_b_i_mask_remain_evaluated]")
+    caseDefaultsBeyondTheCallABIMaskRemainEvaluated()
+    println("[parameter_plan_supports_wide_named_defaults_and_earlier_references]")
+    caseParameterPlanSupportsWideNamedDefaultsAndEarlierReferences()
+    println("[secondary_constructor_only_enum_retains_body_initialization]")
+    caseSecondaryConstructorOnlyEnumRetainsBodyInitialization()
     println("[kuu_3404_companion_constructor_argument_init_order]")
     caseCompanionConstructorArgumentInitializationOrder()
     caseKuu2960GenericInnerOuter()
