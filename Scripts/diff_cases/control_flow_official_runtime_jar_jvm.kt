@@ -114,6 +114,12 @@ private fun caseGroupingByFoldToInlinesAndSupportsNonLocalReturn() {
     observeGroupingByFoldToInlinesAndSupportsNonLocalReturn(selectorTotal(listOf("a", "b")))
 }
 
+fun String.trimIndent(): String = "mine:" + this
+
+private fun caseKuu4734UserTextExtensionReferenceIsNotRedirected() {
+    observeLanguageJarOfficial(listOf(" a").map(String::trimIndent))
+}
+
 fun main() {
     println("[annotatedCatchParameterPreservesExceptionBinding]")
     officialLanguageJarResults.clear()
@@ -141,4 +147,10 @@ fun main() {
     rowsGroupingByFoldToInlinesAndSupportsNonLocalReturn.clear()
     caseGroupingByFoldToInlinesAndSupportsNonLocalReturn()
     check(rowsGroupingByFoldToInlinesAndSupportsNonLocalReturn == listOf("{z=100, a=12, b=15, c=6}", "true", "{z=100, a=15, b=24, c=14}", "-1", "0", "-2", "0"))
+    println("[kuu4734UserTextExtensionReferenceIsNotRedirected]")
+    officialLanguageJarResults.clear()
+    caseKuu4734UserTextExtensionReferenceIsNotRedirected()
+    check(officialLanguageJarResults == listOf(
+        "[mine: a]"
+    ))
 }
