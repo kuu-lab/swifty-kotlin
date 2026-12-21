@@ -144,7 +144,6 @@ extension CallLowerer {
         calleeName: InternedString,
         args: [CallArgument],
         sema: SemaModule,
-        arena: KIRArena,
         interner: StringInterner,
         isSourceBackedTerminalCall: Bool,
         isSourceBackedSequenceCall: Bool,
@@ -180,8 +179,6 @@ extension CallLowerer {
             let toMutableSetID = interner.intern("toMutableSet")
             let toSortedSetID = interner.intern("toSortedSet")
             let unzipID = interner.intern("unzip")
-            let anyID = interner.intern("any")
-            let noneID = interner.intern("none")
 
             let seqFirstCallee = interner.intern("kk_sequence_first")
             let seqFirstOrNullCallee = interner.intern("kk_sequence_firstOrNull")
@@ -190,8 +187,6 @@ extension CallLowerer {
             let seqSingleCallee = interner.intern("kk_sequence_single")
             let seqSingleOrNullCallee = interner.intern("kk_sequence_singleOrNull")
             let seqCountCallee = interner.intern("kk_sequence_count")
-            let seqAnyCallee = interner.intern("kk_sequence_any")
-            let seqNoneCallee = interner.intern("kk_sequence_none")
             let seqToListCallee = interner.intern("kk_sequence_to_list")
 
             let runtimeCallee: InternedString? = switch calleeName {
@@ -232,26 +227,10 @@ extension CallLowerer {
                 interner.intern("kk_sequence_toSortedSet")
             case unzipID:
                 interner.intern("kk_sequence_unzip")
-            case anyID:
-                seqAnyCallee
-            case noneID:
-                seqNoneCallee
             default:
                 nil
             }
             if let runtimeCallee {
-                // any()/none() with no predicate: pass fnPtr=0, closure=0 sentinel
-                if runtimeCallee == seqAnyCallee || runtimeCallee == seqNoneCallee {
-                    let zeroExpr = arena.appendExpr(.intLiteral(0), type: nil)
-                    instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                    instructions.append(.call(
-                        callee: runtimeCallee,
-                        arguments: [loweredReceiverID, zeroExpr, zeroExpr],
-                        result: result,
-                        canThrow: false
-                    ))
-                    return result
-                }
                 let canThrow = runtimeCallee == seqFirstCallee
                     || runtimeCallee == seqFirstOrNullCallee
                     || runtimeCallee == seqLastCallee

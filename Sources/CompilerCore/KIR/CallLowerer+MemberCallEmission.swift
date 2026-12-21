@@ -1431,6 +1431,17 @@ extension CallLowerer {
             }
             return
         }
+        // No predicate: use one untyped zero for both fnPtr and closureRaw.
+        // The runtime ABI pass still supplies its existing thrown channel
+        // later; an explicitly bound source call needs neither sentinel.
+        if chosenCallee == nil, sourceArgExprs.isEmpty,
+           callArguments == [receiver.loweredID],
+           loweredCalleeText == "kk_sequence_any" || loweredCalleeText == "kk_sequence_none"
+        {
+            let zero = arena.appendExpr(.intLiteral(0), type: nil)
+            instructions.append(.constValue(result: zero, value: .intLiteral(0)))
+            callArguments.append(contentsOf: [zero, zero])
+        }
         let throwingCallees = Self.throwingMemberCalleeNames
         let needsOutThrown = needsThrownChannel(calleeName: loweredCallee, interner: interner)
         let thrownResult: KIRExprID? = needsOutThrown

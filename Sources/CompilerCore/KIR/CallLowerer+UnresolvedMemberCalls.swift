@@ -2,8 +2,8 @@
 
 extension CallLowerer {
     /// These compatibility routes use the ordinary member emitter's ABI.
-    /// The four callback routes already split fn/env and set canThrow in
-    /// that emitter. Sentinel and Iterable-specific links remain separate.
+    /// That emitter splits search callbacks and supplies the no-predicate
+    /// sentinel for any()/none(). Iterable-specific links remain separate.
     private func sequenceMemberCompatibilityRuntimeCallee(
         memberName: InternedString,
         sourceArgumentCount: Int,
@@ -19,6 +19,8 @@ extension CallLowerer {
             case interner.intern("withIndex"): interner.intern("kk_sequence_withIndex")
             case interner.intern("toHashSet"): interner.intern("kk_sequence_toHashSet")
             case interner.intern("shuffled"): interner.intern("kk_sequence_shuffled")
+            case interner.intern("any"): interner.intern("kk_sequence_any")
+            case interner.intern("none"): interner.intern("kk_sequence_none")
             default: nil
             }
         case 1:
