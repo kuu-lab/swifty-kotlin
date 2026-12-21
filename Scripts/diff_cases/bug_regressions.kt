@@ -838,6 +838,58 @@ private fun case_kuu_3667_map_indexed_write_valid() {
     println(previous)
 }
 
+@OptIn(kotlin.ExperimentalContextParameters::class)
+context(s: String)
+fun edgeCrossinlineFoo() = s
+
+fun edgeCrossinlineBar(f: () -> String) = f()
+
+inline fun edgeCrossinlineBaz(crossinline f: () -> String) = edgeCrossinlineBar { f() }
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+context(_: String)
+fun edgeCrossinlineQux() = edgeCrossinlineBaz { edgeCrossinlineFoo() }
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun caseCrossinlineContextParameterCapture() {
+    println(context("OK") { edgeCrossinlineQux() })
+}
+
+class EdgeGenericContextBox<E>(val x: E)
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+class EdgeGenericContextA<X, Y : Number> {
+    context(box: EdgeGenericContextBox<X>, y: Y)
+    fun foo(): String = box.x.toString() + y.toString()
+}
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun caseGenericMemberContextParameters() {
+    with(EdgeGenericContextBox("OK")) {
+        with(56) {
+            println(EdgeGenericContextA<String, Int>().foo())
+        }
+    }
+}
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+context(a: String, b: Int)
+fun edgeNamedArgsFunction(x: Int = 0) = "$a$b$x"
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun caseNamedArgumentMultipleContextParameters() {
+    with("S") { with(4) { println(edgeNamedArgsFunction(x = 2)) } }
+}
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+context(string: String, strings: List<String>)
+fun edgeReorderedNamedArgsFunction(x: Any, y: Int = 0): List<Any> = listOf(string, strings, x, y)
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun caseReorderedNamedArgumentsMultipleContextParameters() {
+    with("c1") { with(listOf("c2")) { println(edgeReorderedNamedArgsFunction(y = 1, x = listOf(1))) } }
+}
+
 // Regression (KUU-3781): an expression-bodied anonymous function carrying a
 // `context(...)` prefix and/or an extension receiver parses and evaluates
 // like its block-bodied form. kswiftc previously rejected it with
@@ -1653,6 +1705,14 @@ fun main() {
     case_kuu_3649_callref_primitive_arg()
     println("[kuu_3667_map_indexed_write_valid]")
     case_kuu_3667_map_indexed_write_valid()
+    println("[CrossinlineContextParameterCapture]")
+    caseCrossinlineContextParameterCapture()
+    println("[GenericMemberContextParameters]")
+    caseGenericMemberContextParameters()
+    println("[NamedArgumentMultipleContextParameters]")
+    caseNamedArgumentMultipleContextParameters()
+    println("[ReorderedNamedArgumentsMultipleContextParameters]")
+    caseReorderedNamedArgumentsMultipleContextParameters()
     println("[kuu_3781_context_anonymous_fun_expr_body]")
     case_kuu_3781_context_anonymous_fun_expr_body()
     println("[kuu_3781_context_block_no_optin]")
