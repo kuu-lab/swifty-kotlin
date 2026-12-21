@@ -527,6 +527,12 @@ def lean_word_encode_field(field, typ, idx_at, encode_enums, indent):
 BULK_BYTE_SCAN_INPUTS = {"ParserProofs.Runtime.KotlinMetadataD1Decode.run"}
 
 
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ExternalCalleeNamesFFI.run"] = (
+    "kswiftk_lean_parser_callee_max_argument_counts",
+    "kswiftk_lean_callee_max_argument_counts_compute",
+)
+
+
 def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enums):
     """Single-row word operation whose first input field is a variable-length
     sequence (ByteArray, Array UInt64 or List Nat).
