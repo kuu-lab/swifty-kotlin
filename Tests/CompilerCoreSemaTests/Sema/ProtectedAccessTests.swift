@@ -4,7 +4,7 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct ProtectedAccessLeanMigrationTests {
+struct ProtectedAccessTests {
     @Test
     func companionAccessUsesLexicalParentChainAndJvmStaticRule() throws {
         let ctx = try semaContext(

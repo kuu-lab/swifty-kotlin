@@ -5,7 +5,7 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct MemberApplicabilityScopeLeanMigrationTests {
+struct MemberApplicabilityScopeTests {
 
     @Test
     func unresolvedArgumentDefersWithoutMarkingMemberApplicable() throws {
