@@ -2273,6 +2273,33 @@ private fun case_stdlib_kotlin_collections_ArrayDeque_ArrayDeque_n() {
     println(deque.removeLastOrNull())
 }
 
+private fun caseBundledArrayDequeEndpoints() {
+    println("[bundled_arraydeque_endpoints]")
+    val deque = ArrayDeque<Int>()
+    println(deque.isEmpty())
+    deque.addLast(2)
+    deque.addFirst(1)
+    deque.addLast(3)
+    println(deque.size)
+    println(deque.first())
+    println(deque.last())
+    println(deque[1])
+    println(deque)
+    println(deque.removeFirst())
+    println(deque.removeLast())
+    println(deque)
+    try {
+        ArrayDeque<Int>().first()
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+    try {
+        deque[5]
+    } catch (e: IndexOutOfBoundsException) {
+        println(e.message)
+    }
+}
+
 private fun case_stdlib_kotlin_collections_ArrayDeque_n_n() {
     val copied = ArrayDeque(listOf(1, 2, 3))
     println(copied.size)
@@ -4607,6 +4634,7 @@ fun main() {
     case_stdlib_kotlin_collections_ArrayDeque_ArrayDeque_n()
     println("[stdlib_kotlin_collections_ArrayDeque_n_n]")
     case_stdlib_kotlin_collections_ArrayDeque_n_n()
+    caseBundledArrayDequeEndpoints()
     println("[stdlib_kotlin_collections_ArrayList_ArrayList_n]")
     case_stdlib_kotlin_collections_ArrayList_ArrayList_n()
     println("[stdlib_kotlin_collections_HashMap_HashMap_n]")
