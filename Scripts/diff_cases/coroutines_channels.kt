@@ -17,6 +17,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.*
+import kotlinx.coroutines.channels.*
 
 private suspend fun <T> doWork(action: () -> T): T = action()
 
@@ -84,6 +86,106 @@ private suspend fun caseCapturedLaunches(): String = coroutineScope {
     "$bare|$dispatched|$scoped|$first"
 }
 
+class MyKey(val v: String) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<MyKey>
+}
+class DirectElement : CoroutineContext.Element {
+    companion object Key : CoroutineContext.Key<DirectElement>
+    override val key: CoroutineContext.Key<*> get() = Key
+}
+object SingletonElement : CoroutineContext.Element {
+    object Key : CoroutineContext.Key<SingletonElement>
+    override val key: CoroutineContext.Key<*> = Key
+}
+
+fun checkIdentity(context: CoroutineContext) {
+    val empty: CoroutineContext = EmptyCoroutineContext
+    println((context + empty) === context)
+    println(context.plus(empty) === context)
+    println((empty + context) === context)
+    println(empty.plus(context) === context)
+}
+
+private fun caseCoroutineContextEmptyIdentity() {
+    println("[coroutine_context_empty_identity]")
+    println(EmptyCoroutineContext.get(MyKey))
+    println(EmptyCoroutineContext[MyKey])
+    val ctx = EmptyCoroutineContext + MyKey("hello")
+    println(ctx.get(MyKey)?.v)
+    println(ctx[MyKey]?.v)
+    println(ctx.minusKey(MyKey)[MyKey])
+    println(ctx.fold("") { acc, _ -> acc })
+
+    val preserved: CoroutineContext = ctx + EmptyCoroutineContext
+    println(preserved.get(MyKey)?.v)
+    println(preserved[MyKey]?.v)
+    println(preserved.fold("") { acc, element -> acc + (element as MyKey).v })
+    println(preserved.minusKey(MyKey)[MyKey])
+    println(preserved.minusKey(DirectElement.Key) === ctx)
+
+    checkIdentity(ctx)
+    checkIdentity(DirectElement())
+    checkIdentity(SingletonElement)
+    checkIdentity(EmptyCoroutineContext)
+}
+
+
+private fun caseCallbackFlowAwaitCloseLaunch() = runBlocking {
+    println("[callback_flow_await_close_launch]")
+    val values = mutableListOf<Int>()
+    callbackFlow<Int> {
+        val producer = this
+        launch {
+            trySend(1)
+            delay(10)
+            producer.close()
+        }
+        awaitClose { }
+    }.collect { values.add(it) }
+    channelFlow<Int> {
+        val producer = this
+        launch {
+            trySend(2)
+            producer.close()
+        }
+        awaitClose { }
+    }.collect { values.add(it) }
+    println(values)
+    println("done")
+}
+
+private fun caseProduceConsumeEachAndCasts() = runBlocking {
+    println("[produce_consume_each_and_casts]")
+    val p = produce<Int> { send(1); send(2) }
+    p.consumeEach { println(it) }
+    val p2 = produce<Int> { send(5) }
+    val a: Any? = p2
+    println(a is Channel<*>)
+    println(a is SendChannel<*>)
+    println(a is ReceiveChannel<*>)
+    (a as Channel<*>).cancel()
+    println("done")
+}
+
+private fun caseProduceLaunchInsideBlock() = runBlocking {
+    println("[produce_launch_inside_block]")
+    val ch = produce<Int> {
+        launch {
+            send(3)
+            close()
+        }.join()
+    }
+    println(ch.receive())
+    println("done")
+}
+
+private fun caseProducerFlowFromSuspendStateMachine() = runBlocking {
+    println("[producer_flow_from_suspend_state_machine]")
+    val values = mutableListOf<Int>()
+    channelFlow { send(7); send(9) }.collect { values.add(it) }
+    callbackFlow<Int> { trySend(11); close() }.collect { values.add(it) }
+    println(values)
+}
 private fun caseCallbackFlowProducerIsActive() = runBlocking {
     println("[callback_flow_producer_is_active]")
     callbackFlow<Int> {
@@ -124,5 +226,10 @@ private fun runChannelCases() = runBlocking {
 fun main() {
     caseCallbackFlowProducerIsActive()
     caseChannelFlowAndProduceProducerIsActive()
+    caseCallbackFlowAwaitCloseLaunch()
+    caseProduceConsumeEachAndCasts()
+    caseProduceLaunchInsideBlock()
+    caseProducerFlowFromSuspendStateMachine()
+    caseCoroutineContextEmptyIdentity()
     runChannelCases()
 }
