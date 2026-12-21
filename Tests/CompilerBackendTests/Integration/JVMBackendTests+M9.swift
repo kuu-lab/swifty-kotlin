@@ -124,45 +124,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func m9ObjectEnumSuperDefaultsAndExplicitNoarg() throws {
-        try withWorkspace { root in
-            try runM4("""
-            open class Base(val a: Int = 20, val b: Int = 22)
-            object Child: Base(b = 42)
-            enum class Entry(val value: Int = 42) { FIRST, SECOND(value = 21) { override fun read(): Int = value * 2 }; open fun read(): Int = value }
-            class Box(val value: Int = 1) { constructor(): this(42) }
-            fun main() { println(Child.a); println(Child.b); println(Entry.FIRST.read()); println(Entry.SECOND.read()); println(Box().value) }
-            """, expected: "20\n42\n42\n42\n42\n", mode: .jvmClass, root: root)
-        }
-    }
 
-    @Test
-    func m9MultipleMasksWideValuesAndThrowingDefaults() throws {
-        try withWorkspace { root in
-            let params = (0..<34).map { "p\($0): Int = \($0 + 1)" }.joined(separator: ", ")
-            try runM4("""
-            fun many(\(params)): Int = p0 + p31 + p32 + p33
-            class Wide(val first: Long = 40L, val second: Double = 2.0, val text: String = "wide")
-            fun fail(): Int { throw IllegalStateException("default") }
-            fun optional(n: Int = fail()): Int = n
-            fun nullable(text: String? = null): String? = text
-            fun direct(n: Int = throw IllegalStateException("direct")): Int = n
-            inline fun stop(n: Int = throw IllegalStateException("stop")): Int = n
-            fun main() {
-                println(many()); println(many(p33 = 1, p0 = 2)); println(many(p31 = 3, p32 = 4))
-                val wide = Wide(second = 3.5)
-                println(wide.first); println(wide.second); println(wide.text)
-                println(optional(n = 42))
-                try { println(optional()) } catch (error: IllegalStateException) { println("caught") }
-                println(nullable()); println(nullable(text = "provided"))
-                try { direct() } catch (error: IllegalStateException) { println("direct") }
-                try { stop() } catch (error: IllegalStateException) { println("stop") }
-                println(direct(n = 42))
-            }
-            """, expected: "100\n68\n42\n40\n3.5\nwide\n42\ncaught\nnull\nprovided\ndirect\nstop\n42\n", mode: .jvmClass, root: root)
-        }
-    }
 
 
     @Test

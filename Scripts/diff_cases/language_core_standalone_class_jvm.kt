@@ -1113,6 +1113,31 @@ private fun caseEnumEntryInitializationPreservesArgumentBodyAndOrdinalOrder() {
     observeCaseLine(SecondaryOnly.SECOND.ordinal)
 }
 
+open class M4SuperDefaultBase(val a: Int = 20, val b: Int = 22)
+object M4SuperDefaultChild: M4SuperDefaultBase(b = 42)
+enum class Entry(val value: Int = 42) { FIRST, SECOND(value = 21) { override fun read(): Int = value * 2 }; open fun read(): Int = value }
+class M4SuperDefaultBox(val value: Int = 1) { constructor(): this(42) }
+private fun caseM9ObjectEnumSuperDefaultsAndExplicitNoarg() { observeCaseLine(M4SuperDefaultChild.a); observeCaseLine(M4SuperDefaultChild.b); observeCaseLine(Entry.FIRST.read()); observeCaseLine(Entry.SECOND.read()); observeCaseLine(M4SuperDefaultBox().value) }
+
+fun many(p0: Int = 1, p1: Int = 2, p2: Int = 3, p3: Int = 4, p4: Int = 5, p5: Int = 6, p6: Int = 7, p7: Int = 8, p8: Int = 9, p9: Int = 10, p10: Int = 11, p11: Int = 12, p12: Int = 13, p13: Int = 14, p14: Int = 15, p15: Int = 16, p16: Int = 17, p17: Int = 18, p18: Int = 19, p19: Int = 20, p20: Int = 21, p21: Int = 22, p22: Int = 23, p23: Int = 24, p24: Int = 25, p25: Int = 26, p26: Int = 27, p27: Int = 28, p28: Int = 29, p29: Int = 30, p30: Int = 31, p31: Int = 32, p32: Int = 33, p33: Int = 34): Int = p0 + p31 + p32 + p33
+class Wide(val first: Long = 40L, val second: Double = 2.0, val text: String = "wide")
+fun fail(): Int { throw IllegalStateException("default") }
+fun optional(n: Int = fail()): Int = n
+fun nullable(text: String? = null): String? = text
+fun direct(n: Int = throw IllegalStateException("direct")): Int = n
+inline fun stop(n: Int = throw IllegalStateException("stop")): Int = n
+private fun caseM9MultipleMasksWideValuesAndThrowingDefaults() {
+    observeCaseLine(many()); observeCaseLine(many(p33 = 1, p0 = 2)); observeCaseLine(many(p31 = 3, p32 = 4))
+    val wide = Wide(second = 3.5)
+    observeCaseLine(wide.first); observeCaseLine(wide.second); observeCaseLine(wide.text)
+    observeCaseLine(optional(n = 42))
+    try { observeCaseLine(optional()) } catch (error: IllegalStateException) { observeCaseLine("caught") }
+    observeCaseLine(nullable()); observeCaseLine(nullable(text = "provided"))
+    try { direct() } catch (error: IllegalStateException) { observeCaseLine("direct") }
+    try { stop() } catch (error: IllegalStateException) { observeCaseLine("stop") }
+    observeCaseLine(direct(n = 42))
+}
+
 fun main() {
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
@@ -1310,4 +1335,12 @@ fun main() {
     standaloneOutput = ""
     caseEnumEntryInitializationPreservesArgumentBodyAndOrdinalOrder()
     if (!standaloneOutput.equals("extra\ncode\nbase:1\nbody-code\nprimary-default\nbase:3\nprimary-body\nsecondary-default\nplain\nbase:30\nsecondary:plain\nsecondary-default\nchild\nbase:30\nsecondary:child\nsecondary-body\nbonus\nexplicit\nbase:4\nsecondary:explicit\nexplicit-body\nPLAIN:0:3\nPRIMARY_BODY:1:123\nSECONDARY:2:30\nSECONDARY_BODY:3:230\nSECONDARY_EXPLICIT:4:4\nonly:1\nonly-body\nonly-delegated\nonly:2\n0\n1\n")) throw IllegalStateException("Unexpected enum_entry_initialization_preserves_argument_body_and_ordinal_order output")
+    println("[m9_object_enum_super_defaults_and_explicit_noarg]")
+    standaloneOutput = ""
+    caseM9ObjectEnumSuperDefaultsAndExplicitNoarg()
+    if (!standaloneOutput.equals("20\n42\n42\n42\n42\n")) throw IllegalStateException("Unexpected m9_object_enum_super_defaults_and_explicit_noarg output")
+    println("[m9_multiple_masks_wide_values_and_throwing_defaults]")
+    standaloneOutput = ""
+    caseM9MultipleMasksWideValuesAndThrowingDefaults()
+    if (!standaloneOutput.equals("100\n68\n42\n40\n3.5\nwide\n42\ncaught\nnull\nprovided\ndirect\nstop\n42\n")) throw IllegalStateException("Unexpected m9_multiple_masks_wide_values_and_throwing_defaults output")
 }
