@@ -245,6 +245,33 @@ private fun caseInlineLambdaCastCaughtRuntime() {
 inline fun inlineFunctionTryCatchExpandedLambdaTryOrInt(default: Int, block: () -> Int): Int =
     try { block() } catch (e: Exception) { default }
 
+@Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
+private fun caseKuu4545ErasedCreateFailureToString() {
+    println("[kuu4545_erased_create_failure_to_string]")
+    val marker: Any = kotlin.createFailure(RuntimeException("boom"))
+    println(marker.toString().length > 0)
+}
+
+private inline fun invokeThrowableCallback(callback: (String) -> Unit) {
+    callback("value")
+}
+
+private fun caseThrowableMessageAndCauseVirtualDispatch() {
+    println("[throwable_message_and_cause_virtual_dispatch]")
+    try {
+        throw IllegalStateException("outer", IllegalStateException("inner"))
+    } catch (error: IllegalStateException) {
+        println(error.message)
+        println(error.cause?.message)
+    }
+
+    try {
+        invokeThrowableCallback { throw IllegalStateException("from callback") }
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+}
+
 private fun caseInlineFunctionTryCatchExpandedLambda() {
     println(inlineFunctionTryCatchExpandedLambdaTryOrInt(-4) { "x".toInt() })
     println(inlineFunctionTryCatchExpandedLambdaTryOrInt(-4) { "12".toInt() })
@@ -390,6 +417,8 @@ fun main() {
     caseInlineLambdaCastCaughtRuntime()
     println("[inline_function_try_catch_expanded_lambda]")
     caseInlineFunctionTryCatchExpandedLambda()
+    caseKuu4545ErasedCreateFailureToString()
+    caseThrowableMessageAndCauseVirtualDispatch()
     println("[inline_function_internal_catch_lambda_exception]")
     caseInlineFunctionInternalCatchLambdaException()
     println("[kuu995_non_null_assertion_catch]")
