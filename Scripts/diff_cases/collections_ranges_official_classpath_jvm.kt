@@ -43,6 +43,30 @@ private fun caseDelegatedGetOrDefaultUsesOverriddenGet() {
     observeDelegatedGetOrDefaultUsesOverriddenGet(overriding.getOrDefault("override", 9))
 }
 
+
+private val rowsMapPropertyDelegationUsesBundledAccessors = mutableListOf<String>()
+private fun <T> observeMapPropertyDelegationUsesBundledAccessors(value: T) {
+    val text = value.toString()
+    rowsMapPropertyDelegationUsesBundledAccessors.add(text)
+    println(text)
+}
+
+private fun caseMapPropertyDelegationUsesBundledAccessors() {
+    val values = mapOf("x" to 7)
+    val x: Int by values
+    observeMapPropertyDelegationUsesBundledAccessors(x)
+
+    val nullableKeys = mapOf<String?, String>("name" to "Ada")
+    val name: String by nullableKeys
+    observeMapPropertyDelegationUsesBundledAccessors(name)
+
+    val mutableValues = mutableMapOf("count" to 1)
+    var count: Int by mutableValues
+    observeMapPropertyDelegationUsesBundledAccessors(count)
+    count = 2
+    observeMapPropertyDelegationUsesBundledAccessors(mutableValues["count"])
+}
+
 fun main() {
     println("[closedFloatingPointRangesSupportContains]")
     rowsClosedFloatingPointRangesSupportContains.clear()
@@ -52,4 +76,8 @@ fun main() {
     rowsDelegatedGetOrDefaultUsesOverriddenGet.clear()
     caseDelegatedGetOrDefaultUsesOverriddenGet()
     check(rowsDelegatedGetOrDefaultUsesOverriddenGet == listOf("1", "1", "20", "20"))
+    println("[mapPropertyDelegationUsesBundledAccessors]")
+    rowsMapPropertyDelegationUsesBundledAccessors.clear()
+    caseMapPropertyDelegationUsesBundledAccessors()
+    check(rowsMapPropertyDelegationUsesBundledAccessors == listOf("7", "Ada", "1", "2"))
 }
