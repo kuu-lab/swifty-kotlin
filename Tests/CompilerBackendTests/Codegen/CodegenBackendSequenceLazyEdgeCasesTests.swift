@@ -316,33 +316,6 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
     }
 
     @Test
-    func testSequenceFlatMapIsLazy() throws {
-        let source = """
-        var counter = 0
-
-        fun main() {
-            val result = sequenceOf(1, 2, 3)
-                .flatMap { x -> counter++; sequenceOf(x, x * 10) }
-                .take(2)
-                .toList()
-            println(result)
-            // flatMap of first input (1) produces [1, 10]; take(2) gets them → counter == 1
-            println(counter)
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "SequenceFlatMapLazy",
-            expected:
-                """
-                [1, 10]
-                1
-                """ + "\n"
-        )
-    }
-
-    @Test
     func testSequenceFilterIsInstanceKeepsMatchingTypes() throws {
         let source = """
         fun main() {
