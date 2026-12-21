@@ -587,6 +587,55 @@ private fun case_kuu_2072_result_equals_hashcode() {
 }
 
 // KUU-2852: boxed floating-point equality treats NaN payload variants as equal.
+// Regression based on Kotlin's nonTrivialMemberInSuperClass.kt.
+abstract class Kuu2248EqualsBase {
+    override fun toString() = "Fail"
+    override fun hashCode() = -42
+    override fun equals(other: Any?) = false
+}
+data class DataClass(val field: String) : Kuu2248EqualsBase()
+
+fun originalRegression(): String {
+    val value = DataClass("x")
+    if (value.toString() != "DataClass(field=x)") return "Fail toString"
+    if (value.hashCode() != "x".hashCode()) return "Fail hashCode"
+    if (!value.equals(value)) return "Fail equals self"
+    if (!value.equals(DataClass("x"))) return "Fail equals value"
+    return "OK"
+}
+
+// Minimal reproducer: the base implementation must not veto property equality.
+open class FalseEqualsBase {
+    override fun equals(other: Any?) = false
+}
+data class DataEqualsChild(val value: Int) : FalseEqualsBase()
+
+fun minimalRegression(): String =
+    if (DataEqualsChild(1).equals(DataEqualsChild(1)) && DataEqualsChild(1) == DataEqualsChild(1)) "OK" else "FAIL"
+
+// Control case: inheriting Any.equals keeps the same data-class result.
+open class AnyEqualsBase
+data class Control(val value: Int) : AnyEqualsBase()
+
+fun inheritedAnyControl(): String =
+    if (Control(1).equals(Control(1)) && Control(1) == Control(1)) "OK" else "FAIL"
+
+// A source-defined equals remains authoritative for its data class.
+data class ExplicitOverride(val value: Int) : FalseEqualsBase() {
+    override fun equals(other: Any?): Boolean = other is ExplicitOverride && value == other.value
+}
+
+fun explicitOverrideControl(): String =
+    if (ExplicitOverride(1) == ExplicitOverride(1)) "OK" else "FAIL"
+
+private fun caseDataClassEqualsOverSuperclass() {
+    println("[data_class_equals_over_superclass]")
+    println(originalRegression())
+    println(minimalRegression())
+    println(inheritedAnyControl())
+    println(explicitOverrideControl())
+}
+
 private fun case_kuu_2852_boxed_nan_equals() {
     val a = Double.NaN
     val b = Double.fromBits(0xFFF80000L shl 32)
@@ -1735,6 +1784,7 @@ fun main() {
     case_kuu_1431_nested_implicit_it()
     println("[kuu_2072_result_equals_hashcode]")
     case_kuu_2072_result_equals_hashcode()
+    caseDataClassEqualsOverSuperclass()
     println("[kuu_2852_boxed_nan_equals]")
     case_kuu_2852_boxed_nan_equals()
     println("[kuu_2869_unsigned_small_ranges]")
