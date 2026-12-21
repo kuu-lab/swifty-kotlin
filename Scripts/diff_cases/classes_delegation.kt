@@ -939,6 +939,14 @@ fun main() {
     caseMemberExtensionPropertyReceivers()
     println("[class_delegation] ${caseClassDelegation()}")
     println("[local_class_capture] ${caseLocalClassCapture()}")
+    println("[println_nullable_class_null_receiver_prints_null]")
+    casePrintlnNullableClassNullReceiverPrintsNull()
+    println("[println_nullable_class_non_null_receiver_calls_to_string]")
+    casePrintlnNullableClassNonNullReceiverCallsToString()
+    println("[println_nullable_data_class_null_receiver_prints_null]")
+    casePrintlnNullableDataClassNullReceiverPrintsNull()
+    println("[println_nullable_data_class_non_null_receiver_uses_generated_to_string]")
+    casePrintlnNullableDataClassNonNullReceiverUsesGeneratedToString()
     println("[local_subclass_inherited_capture] ${caseLocalSubclassInheritedCapture()}")
     println("[kuu_2960_shared_capture_cells]")
     caseKuu2960SharedCaptureCells()
@@ -1032,4 +1040,32 @@ private fun caseInnerReadsItsOwnOuter() {
     val first = LoweredOuter(100).Inner(3)
     val second = LoweredOuter(-20).Inner(7)
     println("[inner_outer_link] ${first.sum()}:${second.sum()}:${first.sum()}")
+}
+
+class Println1Foo(val x: Int) {
+    override fun toString(): String = "Foo(" + x + ")"
+}
+private fun casePrintlnNullableClassNullReceiverPrintsNull() {
+    val f: Println1Foo? = null
+    println(f)
+}
+
+class Println2Foo(val x: Int) {
+    override fun toString(): String = "Foo(" + x + ")"
+}
+private fun casePrintlnNullableClassNonNullReceiverCallsToString() {
+    val f: Println2Foo? = Println2Foo(42)
+    println(f)
+}
+
+data class Println3Point(val x: Int, val y: Int)
+private fun casePrintlnNullableDataClassNullReceiverPrintsNull() {
+    val p: Println3Point? = null
+    println(p)
+}
+
+data class Point(val x: Int, val y: Int)
+private fun casePrintlnNullableDataClassNonNullReceiverUsesGeneratedToString() {
+    val p: Point? = Point(1, 2)
+    println(p)
 }
