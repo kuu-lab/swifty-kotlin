@@ -59,6 +59,71 @@ private fun caseBuiltinKClassDirectSupertypes() {
     println(Char::class.isInstance(i))
 }
 
+private fun caseBoundClassLiteralMetadata() {
+    println(Int::class.simpleName)
+    println("x"::class.simpleName)
+    val s = "a"
+    val stringClass: KClass<out String> = s::class
+    println(stringClass.simpleName)
+    println(5::class.simpleName)
+    val listClass: KClass<out List<Int>> = listOf(1)::class
+    println(listClass.isInstance(listOf(2)))
+    val erased: Any = s
+    println(erased::class == String::class)
+    try {
+        throw IllegalArgumentException("bound class literal")
+    } catch (e: Exception) {
+        println(e::class.simpleName)
+        println(e::class == IllegalArgumentException::class)
+    }
+}
+
+private fun caseArrayClassLiteralComponentIdentity() {
+    println(Array<Int>::class.qualifiedName)
+    println(Array<Int>::class.simpleName)
+    println(Array<Int>::class == Array<String>::class)
+    println(Array<Int>::class == Array<Int>::class)
+    println(Array<Int?>::class == Array<Int>::class)
+    println(IntArray::class == IntArray::class)
+    println(Array<Int>::class.isInstance(arrayOf(1)))
+    println(Array<Int>::class.isInstance(arrayOf("x")))
+    println(arrayOf(1)::class == Array<Int>::class)
+    println(arrayOf(1)::class == Array<String>::class)
+    println(intArrayOf(1)::class == IntArray::class)
+    println(Array<Array<Int>>::class == Array<Array<String>>::class)
+    println(Array<Array<Int>>::class.isInstance(arrayOf(arrayOf(1))))
+    println(Array<Array<String>>::class.isInstance(arrayOf(arrayOf(1))))
+    println(Array<Any>::class.isInstance(arrayOf(1)))
+    println(Array<Int>::class.isInstance(arrayOf<Any>(1)))
+    println(classOf<Array<Int>>() == Array<Int>::class)
+    println(classOf<Array<Int>>() == Array<String>::class)
+    println(classOf<IntArray>() == IntArray::class)
+    println(classOf<Array<Int>>() == Array<Int?>::class)
+    println(genericArrayClass<Any>() == genericArrayClass<String>())
+    println(genericArrayClass<Int>() == Array<Int>::class)
+    println(Array<Int>::class.isInstance(42))
+    println(IntArray::class.isInstance(arrayOf(1)))
+    println(Array<Int>::class.isInstance(null))
+}
+
+private inline fun <reified T> classOf() = T::class
+private inline fun <reified T> genericArrayClass() = Array<T>::class
+
+private class DefinitelyNonNullMetadata<T> {
+    fun list(): KType = typeOf<List<T & Any>>()
+    fun map(): KType = typeOf<Map<String, T & Any>>()
+    fun nullableList(): KType = typeOf<List<T & Any>?>()
+}
+private inline fun <reified R> reifiedDefinitelyNonNullMetadataList(): KType = typeOf<List<R & Any>>()
+
+private fun caseDefinitelyNonNullTypeOfMetadata() {
+    println(DefinitelyNonNullMetadata<Any>().list())
+    println(DefinitelyNonNullMetadata<Any>().map())
+    println(DefinitelyNonNullMetadata<Any>().nullableList())
+    println(reifiedDefinitelyNonNullMetadataList<String>())
+    println(reifiedDefinitelyNonNullMetadataList<String?>())
+}
+
 private fun caseKTypeClassifierKClassCast() {
     val classifier = Number::class.supertypes[1].classifier
     try {
@@ -973,6 +1038,12 @@ fun main() {
     caseFunctionReferenceNameAndCall()
     println("[kclass_builtin_direct_supertypes]")
     caseBuiltinKClassDirectSupertypes()
+    println("[bound_class_literal_metadata]")
+    caseBoundClassLiteralMetadata()
+    println("[array_class_literal_component_identity]")
+    caseArrayClassLiteralComponentIdentity()
+    println("[definitely_non_null_typeof_metadata]")
+    caseDefinitelyNonNullTypeOfMetadata()
     println("[ktype_classifier_kclass_cast]")
     caseKTypeClassifierKClassCast()
     println("[reflection_constructor_vararg_arrays]")
