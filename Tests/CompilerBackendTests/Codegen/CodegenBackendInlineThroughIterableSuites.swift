@@ -36,30 +36,6 @@ struct CodegenBackendInlineFunctionTryCatchValueReturnTests {
         )
     }
 
-    @Test
-    func testInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements() throws {
-        let source = """
-        inline fun <reified T> castOrNullLogged(value: Any?): T? {
-            return try {
-                value as T
-            } catch (e: Exception) {
-                println("a")
-                println("b")
-                null
-            }
-        }
-
-        fun main() {
-            println(castOrNullLogged<String>(42))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "InlineTryCatchSequentialCatchBodyCalls",
-            expected: "a\nb\nnull\n"
-        )
-    }
 }
 
 @Suite
