@@ -96,6 +96,21 @@ private fun case_list_access_basic() {
     }
 }
 
+private fun caseMigratedIterableJoinToAppendsToStringBuilder() {
+    val values: Collection<Int> = listOf(1, 2, 3)
+    val first = StringBuilder("seed:")
+    values.joinTo(first, "|", "<", ">")
+    println(first.toString())
+
+    val second = StringBuilder()
+    listOf("a", "b", "c").joinTo(second)
+    println(second.toString())
+
+    val third = StringBuilder()
+    setOf("x", "y").joinTo(third, ";", "[", "]")
+    println(third.toString())
+}
+
 private fun case_list_array_join_ksp620() {
     val list: List<Int?> = listOf(1, null, 3)
     val array: Array<Int?> = arrayOf(1, null, 3)
@@ -3004,6 +3019,8 @@ fun main() {
     case_list_max_min_with()
     println("[list_sort_extrema_preserve_comparator_selector_and_equal_rank_order]")
     caseListSortExtremaPreserveComparatorSelectorAndEqualRankOrder()
+    println("[migrated_iterable_join_to_appends_to_string_builder]")
+    caseMigratedIterableJoinToAppendsToStringBuilder()
     println("[generic_list_sorting_boxes_callable_reference_keys]")
     caseGenericListSortingBoxesCallableReferenceKeys()
     println("[min_max_of_with_natural_order_boxes_primitive_candidates]")
