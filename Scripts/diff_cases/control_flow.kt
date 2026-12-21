@@ -108,6 +108,56 @@ operator fun ClosedRange<Double>.iterator() = object : Iterator<Double> {
     override fun next(): Double { val n = cur; cur += 0.1; return n }
 }
 
+
+private fun caseDeepRecursiveFunctionBasics() {
+    println("[deep_recursive_function_basics]")
+    val sumTo = DeepRecursiveFunction<Int, Int> {
+        if (it <= 0) 0 else it + callRecursive(it - 1)
+    }
+    val factorial = DeepRecursiveFunction<Int, Int> { n ->
+        if (n <= 1) 1 else n * callRecursive(n - 1)
+    }
+    val step = 3
+    val countDown = DeepRecursiveFunction<Int, Int> { n ->
+        if (n <= 0) 0 else callRecursive(n - step) + 1
+    }
+    println(sumTo(10))
+    println(factorial(5))
+    println(countDown(9))
+}
+
+private fun caseDeepRecursiveTrampolineException() {
+    println("[deep_recursive_trampoline_exception]")
+    val boom = DeepRecursiveFunction<Int, Int> { throw RuntimeException("boom") }
+    try {
+        boom(0)
+    } catch (e: RuntimeException) {
+        println("caught")
+    }
+
+    val deepBoom = DeepRecursiveFunction<Int, Int> { n ->
+        if (n <= 0) throw RuntimeException("deep") else callRecursive(n - 1) + 1
+    }
+    try {
+        deepBoom(64)
+    } catch (e: RuntimeException) {
+        println("deep-caught")
+    }
+
+    val identity = DeepRecursiveFunction<Int, Int> { it }
+    val hop = DeepRecursiveFunction<Int, Int> { n ->
+        if (n <= 0) 0 else identity.callRecursive(n - 1) + 1
+    }
+    println(hop(8))
+}
+
+private fun caseDeepRecursiveTrampolineSum() {
+    println("[deep_recursive_trampoline_sum]")
+    val sumTo = DeepRecursiveFunction<Int, Int> {
+        if (it <= 0) 0 else it + callRecursive(it - 1)
+    }
+    println(sumTo(20_000))
+}
 private fun caseClosedRangeDoubleIteratorForIn() {
     var sum = 0.0
     for (value in 0.0..1.0) sum += value
@@ -184,6 +234,9 @@ fun main() {
     caseMemberExtensionForLoopNext()
     println("[member_extension_for_loop_priority]")
     caseMemberExtensionForLoopPriority()
+    caseDeepRecursiveFunctionBasics()
+    caseDeepRecursiveTrampolineException()
+    caseDeepRecursiveTrampolineSum()
     println("[closed_range_double_iterator_for_in]")
     caseClosedRangeDoubleIteratorForIn()
     println("[top_level_extension_for_loop]")
