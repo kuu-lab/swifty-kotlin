@@ -2536,6 +2536,22 @@ private fun caseMutableListIteratorSetAddRemove() {
     println(backing)
 }
 
+private fun caseKuu1394MutableListEnds() {
+    println("[kuu1394_mutable_list_ends]")
+    val l = mutableListOf(2, 3)
+    l.addFirst(1)
+    l.addLast(4)
+    println(l)
+    val e = mutableListOf<Int>()
+    e.addLast(5)
+    e.addFirst(0)
+    println(e)
+    val d = ArrayDeque<Int>()
+    d.addFirst(1)
+    d.addLast(2)
+    println(d)
+}
+
 private fun case_stdlib_kotlin_collections_n_MutableList() {
     var calls = 0
     val values = MutableList(4) { index ->
@@ -2569,6 +2585,21 @@ private fun case_stdlib_kotlin_collections_n_MutableList() {
         it
     }
     println("empty=$empty calls=$calls")
+}
+
+private fun caseKuu1394MutableMapRemoveKeyValue() {
+    println("[kuu1394_mutable_map_remove_key_value]")
+    val m = mutableMapOf(1 to "a", 2 to "b")
+    println(m.remove(1, "a"))
+    println(m.remove(1, "a"))
+    println(m.remove(2, "x"))
+    println(m.remove(9, "a"))
+    val n = mutableMapOf<String, Int?>("a" to null, "b" to 2)
+    println(n.remove("a", null))
+    println(n.remove("b", null))
+    val p: MutableMap<out Int, String> = mutableMapOf(5 to "v")
+    println(p.remove(5, "v"))
+    println(m)
 }
 
 // KSP-946: source-backed MutableMap with residual mutation and view dispatch.
@@ -3200,6 +3231,8 @@ fun main() {
     caseArrayListRuntimeBacking()
     println("[MutableListIteratorSetAddRemove]")
     caseMutableListIteratorSetAddRemove()
+    caseKuu1394MutableListEnds()
+    caseKuu1394MutableMapRemoveKeyValue()
     println("[stdlib_kotlin_collections_n_MutableList]")
     case_stdlib_kotlin_collections_n_MutableList()
     println("[stdlib_kotlin_collections_n_MutableMap]")
