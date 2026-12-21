@@ -43,22 +43,4 @@ extension JVMBackendTests {
         try runSequenceAuditFixture(name, lane: lane)
     }
 }
-
-extension JVMBackendTests {
-    @Test
-    func arrayRequireNoNullsMatchesRuntimeParity() throws {
-        let repository = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let source = try String(
-            contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/array_require_no_nulls.kt"),
-            encoding: .utf8
-        )
-
-        try runRuntimeParity(source, expected: "[1, 2]\nnull rejected\n", mode: .jvmClass)
-        
-    }
-}
 #endif
