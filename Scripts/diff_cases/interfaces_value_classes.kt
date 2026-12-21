@@ -119,6 +119,44 @@ private fun caseEnumAbstractOverrideEntries() {
     println(EnumAbstractOverrideEntriesE.OTHER.f())
 }
 
+private enum class Combined {
+    A { override fun toString() = "entry" }, B;
+    override fun toString() = "class"
+}
+private enum class Direct { A; override fun toString() = "direct" }
+private enum class EntryOnly { A { override fun toString() = "special" }, B }
+private enum class Plain { A }
+
+private fun render(value: Combined) {
+    println(value)
+    println("$value")
+    println(value.toString())
+}
+
+private fun caseConcreteEnumStringification() {
+    render(Combined.A)
+    render(Combined.B)
+    println("${Direct.A}:${Direct.A.toString()}")
+    println("${EntryOnly.A}:${EntryOnly.A.toString()}")
+    println("${EntryOnly.B}:${EntryOnly.B.toString()}")
+    println("${Plain.A}:${Plain.A.toString()}")
+}
+
+@JvmInline private value class Counter(val raw: ULong)
+
+private fun boxed(counter: Counter): Any = counter
+
+private fun caseBoxedULongValueClassIdentity() {
+    val value: Any = boxed(Counter(7uL))
+    val primitive: Any = 7uL
+    println(value is ULong)
+    println(value is Counter)
+    println((value as? ULong) == null)
+    println((value as? Counter)?.raw)
+    println(primitive is ULong)
+    println((primitive as? ULong)?.toString())
+}
+
 interface EnumInterfaceDefaultsLambdasRefsJ {
     fun g(x: Int): String
     fun h(): String = "h:" + g(0)
@@ -144,6 +182,8 @@ private fun caseEnumInterfaceDefaultAndCallableReference() {
 fun main() {
     println("[interface_default_dispatch] ${caseInterfaceDefaultDispatch()}")
     println("[value_class_generic_dispatch] ${caseValueClassGenericDispatch()}")
+    println("[boxed_ulong_value_class_identity]")
+    caseBoxedULongValueClassIdentity()
     println("[erased_comparable_dispatch] ${caseErasedComparableDispatch()}")
 
     println("[enum_interface_property_list] ${caseEnumInterfacePropertyList()}")
@@ -151,6 +191,8 @@ fun main() {
     caseEnumInterfaceEntryOverride()
     println("[enum_interface_entry_properties]")
     caseEnumInterfaceEntryProperties()
+    println("[concrete_enum_stringification]")
+    caseConcreteEnumStringification()
     println("[enum_entry_and_type_method_dispatch]")
     caseEnumEntryAndTypeMethodDispatch()
     println("[enum_abstract_override_entries]")
