@@ -78,71 +78,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func dataClassesComponentsCopyEqualityAndFormatting() throws {
-        try withWorkspace { root in
-            try runM4("""
-            data class Point(val x: Int, var label: String) { var ignored = 0 }
-            data class Box<T>(val value: T)
-            data class Samples(val value: Double, val flags: IntArray)
-            data class Number(val value: Double)
-            data class Custom(val value: Int) { override fun toString(): String = "custom"; override fun hashCode(): Int = 7 }
-            fun main() {
-                val first = Point(21, "left")
-                println(first)
-                println(first.component1())
-                println(first.copy(x = 42))
-                println(first.copy())
-                val other = Point(21, "left")
-                other.ignored = 9
-                println(first == other)
-                println(first.hashCode() == other.hashCode())
-                val (x, label) = first
-                println(x); println(label)
-                println(Box("generic").copy().value)
-                val array = intArrayOf(1, 2)
-                println(Samples(0.5, array))
-                println(Samples(0.5, array) == Samples(0.5, array))
-                println(Samples(0.5, array) == Samples(0.5, intArrayOf(1, 2)))
-                val nan = 0.0 / 0.0
-                println(Number(nan) == Number(nan))
-                println(Number(-0.0) == Number(0.0))
-                println(Custom(1).copy())
-                println(Custom(1).hashCode())
-            }
-            """, expected: "Point(x=21, label=left)\n21\nPoint(x=42, label=left)\nPoint(x=21, label=left)\ntrue\ntrue\n21\nleft\ngeneric\nSamples(value=0.5, flags=[1, 2])\ntrue\nfalse\ntrue\nfalse\ncustom\n7\n", mode: .jvmClass, root: root)
-        }
-    }
 
 
-    @Test
-    func sealedClassesNestedDataAndExhaustiveWhen() throws {
-        try withWorkspace { root in
-            try runM4("""
-            sealed class Shape {
-                data class Circle(val radius: Int): Shape()
-                object Empty: Shape()
-            }
-            fun area(shape: Shape): Int = when (shape) {
-                is Shape.Circle -> shape.radius * 2
-                Shape.Empty -> 0
-            }
-            sealed interface Outcome
-            object Done: Outcome
-            fun result(outcome: Outcome): Int = when (outcome) { Done -> 42 }
-            fun classify(value: Any?): Int = when (value) { is Int -> 1; is String? -> 2; else -> 3 }
-            fun main() {
-                println(area(Shape.Circle(21)))
-                println(area(Shape.Empty))
-                println(Shape.Circle(2).copy(radius = 3))
-                val shape: Shape? = null
-                println(when (shape) { null -> 7; is Shape.Circle -> 8; Shape.Empty -> 9 })
-                println(classify(42)); println(classify(null)); println(classify(false))
-                println(result(Done))
-            }
-            """, expected: "42\n0\nCircle(radius=3)\n7\n1\n2\n3\n42\n", mode: .jvmClass, root: root)
-        }
-    }
 
     @Test
     func nominalKindsAreUsableFromJavaAndOfficialKotlin() throws {

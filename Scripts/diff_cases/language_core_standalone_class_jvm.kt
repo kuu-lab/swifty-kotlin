@@ -794,6 +794,78 @@ private fun caseEnumsEntriesValuesAndConstantBodies() {
     observeCaseLine(Empty.values().size)
 }
 
+data class Point(val x: Int, var label: String) { var ignored = 0 }
+data class M4DataBox<T>(val value: T)
+data class Samples(val value: Double, val flags: IntArray)
+data class M4DataNumber(val value: Double)
+data class M4DataCustom(val value: Int) { override fun toString(): String = "custom"; override fun hashCode(): Int = 7 }
+private fun caseDataClassesComponentsCopyEqualityAndFormatting() {
+    val first = Point(21, "left")
+    observeCaseLine(first)
+    observeCaseLine(first.component1())
+    observeCaseLine(first.copy(x = 42))
+    observeCaseLine(first.copy())
+    val other = Point(21, "left")
+    other.ignored = 9
+    observeCaseLine(first == other)
+    observeCaseLine(first.hashCode() == other.hashCode())
+    val (x, label) = first
+    observeCaseLine(x); observeCaseLine(label)
+    observeCaseLine(M4DataBox("generic").copy().value)
+    val array = intArrayOf(1, 2)
+    observeCaseLine(Samples(0.5, array))
+    observeCaseLine(Samples(0.5, array) == Samples(0.5, array))
+    observeCaseLine(Samples(0.5, array) == Samples(0.5, intArrayOf(1, 2)))
+    val nan = 0.0 / 0.0
+    observeCaseLine(M4DataNumber(nan) == M4DataNumber(nan))
+    observeCaseLine(M4DataNumber(-0.0) == M4DataNumber(0.0))
+    observeCaseLine(M4DataCustom(1).copy())
+    observeCaseLine(M4DataCustom(1).hashCode())
+}
+
+sealed class Shape {
+    data class Circle(val radius: Int): Shape()
+    object Empty: Shape()
+}
+fun area(shape: Shape): Int = when (shape) {
+    is Shape.Circle -> shape.radius * 2
+    Shape.Empty -> 0
+}
+sealed interface Outcome
+object Done: Outcome
+fun result(outcome: Outcome): Int = when (outcome) { Done -> 42 }
+fun classify(value: Any?): Int = when (value) { is Int -> 1; is String? -> 2; else -> 3 }
+private fun caseSealedClassesNestedDataAndExhaustiveWhen() {
+    observeCaseLine(area(Shape.Circle(21)))
+    observeCaseLine(area(Shape.Empty))
+    observeCaseLine(Shape.Circle(2).copy(radius = 3))
+    val shape: Shape? = null
+    observeCaseLine(when (shape) { null -> 7; is Shape.Circle -> 8; Shape.Empty -> 9 })
+    observeCaseLine(classify(42)); observeCaseLine(classify(null)); observeCaseLine(classify(false))
+    observeCaseLine(result(Done))
+}
+
+fun m4InlineObserveGuard(message: String) { observeCaseLine(message) }
+inline fun twice(value: Int, block: (Int) -> Int): Int = block(value) + block(value)
+inline fun guarded(block: () -> Int): Int {
+    try { return block() } finally { m4InlineObserveGuard("guard") }
+}
+inline fun <T> T.pipe(block: (T) -> T): T = block(this)
+inline fun save(noinline block: () -> Int): () -> Int = block
+inline fun wrap(crossinline block: () -> Int): () -> Int = { block() }
+fun m4InlineEarly(): Int { guarded { return 42 }; return 0 }
+fun local(): Int = guarded { if (true) return@guarded 7; 0 }
+private fun caseInlineFunctionsExpandCallbacksAndNonLocalReturns() {
+    var calls = 0
+    observeCaseLine(twice(10) { calls += 1; it + calls })
+    observeCaseLine(calls)
+    observeCaseLine(m4InlineEarly())
+    observeCaseLine(local())
+    observeCaseLine(21.pipe { it * 2 })
+    observeCaseLine(save { 8 }())
+    observeCaseLine(wrap { 9 }())
+}
+
 fun main() {
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
@@ -943,4 +1015,16 @@ fun main() {
     standaloneOutput = ""
     caseEnumsEntriesValuesAndConstantBodies()
     if (!standaloneOutput.equals("FIRST\n1\n40\n42\n42\nFIRST\n2\nSECOND\n20\n22\nmissing\n42\n0\n")) throw IllegalStateException("Unexpected enums_entries_values_and_constant_bodies output")
+    println("[data_classes_components_copy_equality_and_formatting]")
+    standaloneOutput = ""
+    caseDataClassesComponentsCopyEqualityAndFormatting()
+    if (!standaloneOutput.equals("Point(x=21, label=left)\n21\nPoint(x=42, label=left)\nPoint(x=21, label=left)\ntrue\ntrue\n21\nleft\ngeneric\nSamples(value=0.5, flags=[1, 2])\ntrue\nfalse\ntrue\nfalse\ncustom\n7\n")) throw IllegalStateException("Unexpected data_classes_components_copy_equality_and_formatting output")
+    println("[sealed_classes_nested_data_and_exhaustive_when]")
+    standaloneOutput = ""
+    caseSealedClassesNestedDataAndExhaustiveWhen()
+    if (!standaloneOutput.equals("42\n0\nCircle(radius=3)\n7\n1\n2\n3\n42\n")) throw IllegalStateException("Unexpected sealed_classes_nested_data_and_exhaustive_when output")
+    println("[inline_functions_expand_callbacks_and_non_local_returns]")
+    standaloneOutput = ""
+    caseInlineFunctionsExpandCallbacksAndNonLocalReturns()
+    if (!standaloneOutput.equals("23\n2\nguard\n42\nguard\n7\n42\n8\n9\n")) throw IllegalStateException("Unexpected inline_functions_expand_callbacks_and_non_local_returns output")
 }
