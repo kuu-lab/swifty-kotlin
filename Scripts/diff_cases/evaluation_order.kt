@@ -116,9 +116,97 @@ private fun caseIndexedCompoundMixedFloating() {
     println(doubles[0])
 }
 
+var holder = ""
+
+var globalA: A = A(-1)
+    get(): A {
+        holder += "getA"
+        return field
+    }
+
+class A(val p: Int) {
+    var prop = this
+
+    operator fun inc(): A {
+        return A(p + 1)
+    }
+}
+
+fun box(): String {
+    var a = A(1)
+    ++a
+    if (a.p != 2) return "fail 1: ${a.p} $holder"
+
+    globalA = A(1)
+    ++(globalA.prop)
+
+    val holderValue = holder
+    if (globalA.p != 1 || globalA.prop.p != 2 || holderValue != "getA") {
+        return "fail 2: ${globalA.p} ${globalA.prop.p} $holderValue"
+    }
+    return "OK"
+}
+
+private fun caseTypedBlockGetterIncrement() {
+    println("[typed_block_getter_increment]")
+    println(box())
+}
+
+val allDone get(): Boolean { return true }
+
+fun pass(value: Boolean): Boolean = value
+
+private fun caseBlockGetterIndependentType() {
+    println("[block_getter_independent_type]")
+    if (allDone) println("if")
+    println(allDone)
+    val inferred = allDone
+    println(inferred)
+    println(pass(allDone))
+    println(!allDone)
+    println(allDone.toString())
+    println(allDone as Boolean)
+    println(allDone as Any)
+}
+
+fun combine(a: Int, b: Int): String = "$a,$b"
+
+fun returnBeforeFinally(): Int {
+    var n = 10
+    try {
+        return +n
+    } finally {
+        n = 20
+    }
+}
+
+private fun caseUnaryPlusLocalSnapshot() {
+    println("[unary_plus_local_snapshot]")
+    var n = 10
+    val saved = +n
+    n = 20
+    println(saved)
+
+    n = 10
+    println(+n + n++)
+
+    println(returnBeforeFinally())
+
+    val m = 10
+    var mutableSaved = +m
+    mutableSaved = 20
+    println(m)
+
+    var p = 10
+    println(combine(+p, p++))
+}
+
 fun main() {
     println("[bitwise_operator_call_derived_operand]")
     caseBitwiseOperatorCallDerivedOperand()
+    caseTypedBlockGetterIncrement()
+    caseBlockGetterIndependentType()
+    caseUnaryPlusLocalSnapshot()
     println("[bitwise_or_accumulator_loop]")
     caseBitwiseOrAccumulatorLoop()
     println("[compound_assignment_order] ${caseCompoundAssignmentEvaluationOrder()}")
