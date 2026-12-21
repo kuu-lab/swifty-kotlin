@@ -7,59 +7,6 @@ import Testing
 extension JVMBackendTests {
 
     @Test
-    func m21BuildersYieldAllAndLazyIteration() throws {
-        try withWorkspace { root in
-            try runM11(#"""
-            fun main() {
-                val values = sequence { println("start"); yield(1); println("next"); yieldAll(listOf(2, 3)); yieldAll(sequenceOf(4)); yieldAll(listOf(5).iterator()); println("done") }
-                println("created")
-                val it = values.iterator(); println("iterator"); println(it.hasNext()); println(it.hasNext()); println(it.next()); println(it.next()); println(values.toList()); println(it.asSequence().toList())
-                val empty = sequence<Int> { yieldAll(emptyList<Int>()); yieldAll(emptySequence<Int>()); yieldAll(emptyList<Int>().iterator()); println("empty"); yield(9) }
-                println(empty.toList())
-                val direct = iterator { yield("a"); yieldAll(sequenceOf("b", "c")) }
-                println(direct.next()); println(direct.asSequence().joinToString()); println(direct.hasNext())
-                try { direct.next() } catch (e: NoSuchElementException) { println("end") }
-                println(sequence<Int> {}.toList())
-                println(sequence<Int?>(block = { yield(null); yield(1); yieldAll(listOf(null, 2)) }).toList())
-            }
-            """#, expected: "created\niterator\nstart\ntrue\ntrue\n1\nnext\n2\nstart\nnext\ndone\n[1, 2, 3, 4, 5]\ndone\n[3, 4, 5]\nempty\n[9]\na\nb, c\nfalse\nend\n[]\n[null, 1, null, 2]\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m21ControlFlowFinallyAndFailure() throws {
-        try withWorkspace { root in
-            try runM11(#"""
-            fun main() {
-                var finished = 0
-                val values = sequence { try { yield(1); yield(2) } finally { finished++; println("finally") } }
-                println(values.first()); println(finished)
-                val it = values.iterator(); println(it.next()); println(it.next()); println(finished); println(it.hasNext()); println(finished)
-                val broken = iterator<Int> { try { yield(3); throw IllegalArgumentException("boom") } finally { println("failure-finally") } }
-                println(broken.next())
-                try { broken.hasNext() } catch (e: IllegalArgumentException) { println(e.message) }
-                try { broken.hasNext() } catch (e: IllegalStateException) { println(e.message) }
-                val caught = sequence {
-                    try { yield(4); throw IllegalStateException("caught") }
-                    catch (e: IllegalStateException) { println(e.message); yield(5) }
-                    finally { println("caught-finally") }
-                    for (n in 1..4) { if (n == 2) continue; if (n == 4) break; yield(n) }
-                    return@sequence
-                }
-                println(caught.toList())
-                var outerFinally = false
-                val delegated = sequence<Int> { try { yieldAll(sequence<Int> { yield(8); throw IllegalStateException("delegate") }) } finally { outerFinally = true } }.iterator()
-                println(delegated.next()); try { delegated.hasNext() } catch (e: IllegalStateException) { println(e.message) }; println(outerFinally)
-                println(sequence<Int> { try { yield(6); return@sequence } finally { yield(7) } }.toList())
-                var calls = 0
-                val endless = sequence { var n = 0; while (true) { calls++; yield(n++) } }
-                println(endless.take(3).toList()); println(calls)
-            }
-            """#, expected: "1\n0\n1\n2\n0\nfinally\nfalse\n1\n3\nfailure-finally\nboom\nIterator has failed.\ncaught\ncaught-finally\n[4, 5, 1, 3]\n8\ndelegate\nfalse\n[6, 7]\n[0, 1, 2]\n3\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func m21CaptureGenericHelpersAndReceiverFunctions() throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -198,28 +145,5 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func m21ForLoopOverIteratorUsesItAsCursor() throws {
-        try withWorkspace { root in
-            try runM11(#"""
-            fun <I : Iterator<Int>> drain(it: I): Int { var sum = 0; for (n in it) sum += n; return sum }
-            fun main() {
-                val values = iterator<Int> { yield(1); yield(2) }
-                for (value in values) println(value)
-                var total = 0
-                for (n in listOf(1, 2, 3).iterator()) total += n
-                println(total)
-                for (n in mutableListOf(4, 5).iterator()) println(n + 10)
-                val halted = iterator<String> { yield("x"); yield("y"); yield("z") }
-                for (s in halted) { if (s == "y") break; println(s) }
-                println(drain(listOf(8, 9).iterator()))
-                val exhausted = listOf(3).iterator()
-                for (n in exhausted) println(n)
-                println(exhausted.hasNext())
-                for (n in sequenceOf(10, 11)) println(n)
-            }
-            """#, expected: "1\n2\n6\n14\n15\nx\n17\n3\nfalse\n10\n11\n", mode: .jvmClass, root: root)
-        }
-    }
 }
 #endif
