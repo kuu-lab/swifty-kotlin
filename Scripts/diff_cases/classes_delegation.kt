@@ -151,6 +151,101 @@ class VirtualDerived : VirtualBase() {
         set(value) { stored = value - this - 20 }
 }
 
+open class VirtualProperty4Base {
+    open var p: Int = 1
+}
+class VirtualProperty4Derived : VirtualProperty4Base() {
+    override var p: Int = 2
+}
+private fun caseBug223IntPropertyBoxing() {
+    val b: VirtualProperty4Base = VirtualProperty4Derived()
+    println(b.p)
+    b.p = 99
+    println(b.p)
+}
+
+abstract class VirtualProperty6Shape {
+    abstract val area: Double
+    fun doubledArea(): Double = area * 2.0
+}
+class VirtualProperty6Square(private val side: Double) : VirtualProperty6Shape() {
+    override val area: Double get() = side * side
+}
+private fun caseBug223AbstractPropertyInsideBaseMethod() {
+    val shape: VirtualProperty6Shape = VirtualProperty6Square(3.0)
+    println(shape.doubledArea())
+}
+
+open class VirtualProperty7Base {
+    open val p = "bp"
+}
+class VirtualProperty7Derived : VirtualProperty7Base() {
+    override val p = "dp"
+}
+private fun caseBug223DirectReceiverRead() {
+    val d = VirtualProperty7Derived()
+    println(d.p)
+}
+
+// BUG-227: an open/abstract/override *class* property (stored, custom-getter,
+// or custom-setter) read or written through a base-typed reference must
+// dispatch to the actual runtime type's accessor, exactly like an ordinary
+// open/override method already does. Before the fix, every access resolved
+// the accessor purely from the receiver's static type, so a base-typed
+// reference always observed the base declaration's own storage — basic
+// class inheritance polymorphism was broken for properties.
+open class VirtualProperty8Base {
+    open val p = "bp"
+    open fun f() = "base"
+}
+
+class VirtualProperty8Derived : VirtualProperty8Base() {
+    override val p = "dp"
+    override fun f() = "derived"
+}
+
+open class VirtualProperty8GetterBase {
+    open val p: String get() = "bp"
+}
+
+class VirtualProperty8GetterDerived : VirtualProperty8GetterBase() {
+    override val p: String get() = "dp"
+}
+
+open class VirtualProperty8SetterBase {
+    open var p: String = "base-init"
+        set(value) { field = "base:" + value }
+}
+
+class VirtualProperty8SetterDerived : VirtualProperty8SetterBase() {
+    override var p: String = "derived-init"
+        set(value) { field = "derived:" + value }
+}
+
+abstract class VirtualProperty8Shape {
+    abstract val area: Double
+}
+
+class VirtualProperty8Square(val side: Double) : VirtualProperty8Shape() {
+    override val area: Double get() = side * side
+}
+
+private fun caseBug223ClassPropertyVirtualDispatch() {
+    val b: VirtualProperty8Base = VirtualProperty8Derived()
+    println(b.p)
+    println(b.f())
+
+    val g: VirtualProperty8GetterBase = VirtualProperty8GetterDerived()
+    println(g.p)
+
+    val s: VirtualProperty8SetterBase = VirtualProperty8SetterDerived()
+    s.p = "x"
+    println(s.p)
+
+    val shape: VirtualProperty8Shape = VirtualProperty8Square(3.0)
+    println(shape.area)
+}
+
 fun caseMemberExtensionPropertyReceivers() {
     PDerived().use()
     Scores(7).use()
@@ -730,6 +825,14 @@ fun main() {
     case_codegen_interface_stored_property_dispatch()
     println("[kuu_2090_generic_interface_property_setter]")
     case_codegen_kuu_2090_generic_interface_property_setter()
+    println("[bug223_int_property_boxing]")
+    caseBug223IntPropertyBoxing()
+    println("[bug223_abstract_property_inside_base_method]")
+    caseBug223AbstractPropertyInsideBaseMethod()
+    println("[bug223_direct_receiver_read]")
+    caseBug223DirectReceiverRead()
+    println("[bug223_class_property_virtual_dispatch]")
+    caseBug223ClassPropertyVirtualDispatch()
     println("[interface_member_extension_property] ${caseInterfaceMemberExtensionProperty()}")
     println("[member_extension_property_receivers]")
     caseMemberExtensionPropertyReceivers()
