@@ -167,6 +167,32 @@ private fun caseTopLevelExtensionForLoop() {
     println(result)
 }
 
+private fun caseMigratedCompilesSynchronizedBlocks() {
+    val lock = object {}
+    var counter = 0
+    val result = synchronized(lock) {
+        counter += 1
+        val nested = synchronized(lock) { counter + 40 }
+        nested + 1
+    }
+    println(result)
+    println(counter)
+}
+
+fun fail(): Int {
+    throw IllegalStateException("boom")
+}
+
+private fun caseMigratedPropagatesThrowFromSynchronizedBlock() {
+    val lock = object {}
+    try {
+        synchronized(lock) { fail() }
+        println("unreachable")
+    } catch (e: Throwable) {
+        println(e.message ?: "missing")
+    }
+}
+
 fun caseBreakContinueEvaluation(): String {
     val values = mutableListOf<Int>()
     for (value in 1..6) {
@@ -182,6 +208,10 @@ fun main() {
     caseMemberExtensionForLoopAllOperators()
     println("[member_extension_for_loop_next]")
     caseMemberExtensionForLoopNext()
+    println("[migrated_compiles_synchronized_blocks]")
+    caseMigratedCompilesSynchronizedBlocks()
+    println("[migrated_propagates_throw_from_synchronized_block]")
+    caseMigratedPropagatesThrowFromSynchronizedBlock()
     println("[member_extension_for_loop_priority]")
     caseMemberExtensionForLoopPriority()
     println("[closed_range_double_iterator_for_in]")

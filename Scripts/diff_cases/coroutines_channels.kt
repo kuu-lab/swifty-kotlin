@@ -114,6 +114,24 @@ private fun caseChannelFlowAndProduceProducerIsActive() = runBlocking {
     println("done")
 }
 
+private fun caseMigratedMutexUnlockOnUnlockedMutexIsCatchableIllegalStateException() {
+    try {
+        Mutex().unlock()
+        println("unreachable")
+    } catch (e: IllegalStateException) {
+        println(e.message ?: "missing")
+    }
+}
+
+private fun caseMigratedSemaphoreReleaseBeyondPermitsIsCatchableIllegalStateException() {
+    try {
+        Semaphore(1).release()
+        println("unreachable")
+    } catch (e: IllegalStateException) {
+        println(e.message ?: "missing")
+    }
+}
+
 private fun runChannelCases() = runBlocking {
     println("[channel_structured_concurrency] ${caseChannelAndStructuredConcurrency()}")
     println("[mutex_contention] ${caseMutexContention()}")
@@ -125,4 +143,8 @@ fun main() {
     caseCallbackFlowProducerIsActive()
     caseChannelFlowAndProduceProducerIsActive()
     runChannelCases()
+    println("[migrated_mutex_unlock_on_unlocked_mutex_is_catchable_illegal_state_exception]")
+    caseMigratedMutexUnlockOnUnlockedMutexIsCatchableIllegalStateException()
+    println("[migrated_semaphore_release_beyond_permits_is_catchable_illegal_state_exception]")
+    caseMigratedSemaphoreReleaseBeyondPermitsIsCatchableIllegalStateException()
 }
