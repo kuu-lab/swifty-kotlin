@@ -2344,6 +2344,96 @@ private fun case_stdlib_kotlin_collections_n_hash() {
     println(emptySet !== hashSetOf<String?>())
 }
 
+private data class CollectionExtremaPoint(val n: Int)
+private class CollectionExtremaBag(val items: List<String>) : Iterable<String> {
+    override fun iterator(): Iterator<String> = items.iterator()
+}
+private fun caseMaxOfFamilyResolvesThroughLambdaReturnTypeOverloads() {
+    val bonus = 2
+    val words = listOf("aa", "b", "cccc")
+    println(words.maxOf { it.length + bonus })
+    println(words.minOf { it })
+    println(emptyList<String>().minOfOrNull { it.length })
+    println(listOf(1.0, Double.NaN, 3.0).minOf { it })
+    println(listOf(1.0, Double.NaN).minOfOrNull { it })
+    println(listOf(1, 2).minOf { if (it == 1) Double.NaN else 0.5 })
+    println(listOf(2, 7).minOf { it.toFloat() / 4 })
+    println(setOf(3, 1, 2).maxOf { -it })
+    println(CollectionExtremaBag(listOf("x", "yyy")).maxOf { it.length })
+    println(sequenceOf(1.5, Double.NaN).maxOf { it })
+    println(sequenceOf<Int>().maxOfOrNull { it })
+    println(listOf(CollectionExtremaPoint(1), CollectionExtremaPoint(3)).maxOf(CollectionExtremaPoint::n))
+    println(words.minOf(String::length))
+    try { println(emptyList<Int>().maxOf { it }) } catch (e: NoSuchElementException) { println("NSEE") }
+}
+
+private fun caseCodegenCollectionNoneEdgeCases() {
+    val values = listOf(1, 2, 3)
+    println(values.none())
+    println(values.none { it > 3 })
+    println(values.none { it == 2 })
+
+    val emptyValues = emptyList<Int>()
+    println(emptyValues.none())
+
+    val array = arrayOf(1, 2, 3)
+    println(array.none())
+    println(array.none { it < 0 })
+
+    val map = mapOf("a" to 1, "b" to 2)
+    println(map.none { it.value > 2 })
+    println(map.none { it.key == "a" })
+
+    val set = setOf(1, 2, 3)
+    println(set.none())
+    println(set.none { it == 4 })
+}
+
+private fun consumeCollectionOnEachTrace(values: List<Int>) {
+    var trace = ""
+    val returned = values.onEach { trace += "$it;" }
+    println(trace)
+    println(returned)
+}
+
+private fun caseCodegenCollectionOnEachRunsActionAndReturnsReceiver() {
+    val values = listOf(1, 2, 3)
+    var localTrace = ""
+    val localReturned = values.onEach { localTrace += "${it * 10};" }
+    println(localTrace)
+    println(localReturned)
+    consumeCollectionOnEachTrace(values)
+}
+
+private fun returnFromCollectionZip(values: List<Int>): Int {
+    values.zip(listOf(7, 8, 9)) { value, _ ->
+        if (value == 2) return 36
+        value
+    }
+    return 0
+}
+
+private fun caseIterableZipTransformPreservesNonLocalReturn() {
+    println(returnFromCollectionZip(listOf(1, 2, 3)))
+}
+
+private fun caseCodegenCompilesComparableMinOfEdgeCases() {
+    // 2-arg Comparable minOf
+    println(minOf("banana", "apple"))
+
+    // 3-arg Comparable minOf
+    println(minOf("cherry", "apple", "banana"))
+
+    // vararg Comparable minOf (4 args)
+    println(minOf("date", "banana", "apple", "cherry"))
+
+    // vararg with winner at start
+    println(minOf("ant", "zebra", "cat"))
+
+    // vararg with winner at end
+    println(minOf("zebra", "cat", "ant"))
+}
+
 private fun case_stdlib_kotlin_collections_n_linked() {
     val firstEmpty = linkedSetOf<String>()
     val secondEmpty = linkedSetOf<String>()
@@ -2895,6 +2985,16 @@ fun main() {
     case_stdlib_kotlin_collections_n_MutableMap()
     println("[stdlib_kotlin_collections_n_hash]")
     case_stdlib_kotlin_collections_n_hash()
+    println("[max_of_family_resolves_through_lambda_return_type_overloads]")
+    caseMaxOfFamilyResolvesThroughLambdaReturnTypeOverloads()
+    println("[codegen_collection_none_edge_cases]")
+    caseCodegenCollectionNoneEdgeCases()
+    println("[codegen_collection_on_each_runs_action_and_returns_receiver]")
+    caseCodegenCollectionOnEachRunsActionAndReturnsReceiver()
+    println("[iterable_zip_transform_preserves_non_local_return]")
+    caseIterableZipTransformPreservesNonLocalReturn()
+    println("[codegen_compiles_comparable_min_of_edge_cases]")
+    caseCodegenCompilesComparableMinOfEdgeCases()
     println("[stdlib_kotlin_collections_n_linked]")
     case_stdlib_kotlin_collections_n_linked()
     println("[stdlib_kotlin_collections_n_on]")
