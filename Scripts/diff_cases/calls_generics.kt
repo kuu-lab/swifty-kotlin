@@ -541,6 +541,152 @@ private fun caseGenericNullComparisonsRespectNullableTypeArguments() {
     println(NullChecks<String?>().equal("a"))
 }
 
+// KUU-1269: primitive varargs must retain array storage and resolve contains.
+// KUU-1281: non-empty asList value boxing is tracked separately; check its size.
+private fun probeBoolean(vararg xs: Boolean) {
+    println(xs.contains(true))
+    println(xs.contains(false))
+    println(true in xs)
+    println(xs.toList())
+    if (xs.isEmpty()) println(xs.asList()) else println(xs.asList().size)
+    println(xs.toMutableList())
+}
+
+private fun probeByte(vararg xs: Byte) {
+    println(xs.contains(1.toByte()))
+    println(xs.contains(2.toByte()))
+    println(1.toByte() in xs)
+    println(xs.toList())
+    if (xs.isEmpty()) println(xs.asList()) else println(xs.asList().size)
+    println(xs.toMutableList())
+}
+
+private fun probeChar(vararg xs: Char) {
+    println(xs.contains('a'))
+    println(xs.contains('b'))
+    println('a' in xs)
+    println(xs.toList())
+    if (xs.isEmpty()) println(xs.asList()) else println(xs.asList().size)
+    println(xs.toMutableList())
+}
+
+private fun probeDouble(vararg xs: Double) {
+    println(xs.toList())
+    if (xs.isEmpty()) println(xs.asList()) else println(xs.asList().size)
+    println(xs.toMutableList())
+}
+
+private fun probeFloat(vararg xs: Float) {
+    println(xs.toList())
+    if (xs.isEmpty()) println(xs.asList()) else println(xs.asList().size)
+    println(xs.toMutableList())
+}
+
+private fun probeInt(vararg xs: Int) {
+    println(xs.contains(1))
+    println(xs.contains(2))
+    println(1 in xs)
+    println(xs.toList())
+    if (xs.isEmpty()) println(xs.asList()) else println(xs.asList().size)
+    println(xs.toMutableList())
+}
+
+private fun probeLong(vararg xs: Long) {
+    println(xs.contains(1L))
+    println(xs.contains(2L))
+    println(1L in xs)
+    println(xs.toList())
+    if (xs.isEmpty()) println(xs.asList()) else println(xs.asList().size)
+    println(xs.toMutableList())
+}
+
+private fun probeShort(vararg xs: Short) {
+    println(xs.contains(1.toShort()))
+    println(xs.contains(2.toShort()))
+    println(1.toShort() in xs)
+    println(xs.toList())
+    if (xs.isEmpty()) println(xs.asList()) else println(xs.asList().size)
+    println(xs.toMutableList())
+}
+
+private fun defaulted(vararg xs: Int, prefix: Int = 7) {
+    println(prefix)
+    println(xs.toList())
+}
+
+private fun references(vararg xs: String) {
+    println(xs.contains("a"))
+    println(xs.toList())
+}
+
+private fun findsLast(vararg xs: Int) = xs.contains(9)
+
+private fun casePrimitiveVarargContainsAndLists() {
+    probeBoolean()
+    probeBoolean(*booleanArrayOf())
+    probeBoolean(true)
+    probeBoolean(*booleanArrayOf(true))
+    probeByte()
+    probeByte(*byteArrayOf())
+    probeByte(1.toByte())
+    probeByte(*byteArrayOf(1))
+    probeChar()
+    probeChar(*charArrayOf())
+    probeChar('a')
+    probeChar(*charArrayOf('a'))
+    probeDouble()
+    probeDouble(*doubleArrayOf())
+    probeDouble(1.5)
+    probeDouble(*doubleArrayOf(1.5))
+    probeFloat()
+    probeFloat(*floatArrayOf())
+    probeFloat(1.5f)
+    probeFloat(*floatArrayOf(1.5f))
+    probeInt()
+    probeInt(*intArrayOf())
+    probeInt(1)
+    probeInt(*intArrayOf(1))
+    probeLong()
+    probeLong(*longArrayOf())
+    probeLong(1L)
+    probeLong(*longArrayOf(1L))
+    probeShort()
+    probeShort(*shortArrayOf())
+    probeShort(1.toShort())
+    probeShort(*shortArrayOf(1))
+    println(findsLast(1, 9))
+    println(findsLast(1, 2))
+    defaulted()
+    defaulted(1)
+    references()
+    references("a")
+    println(intArrayOf(1).contains(1))
+    println(intArrayOf().toList())
+}
+
+private tailrec fun <T> collectTailrecVararg(vararg items: String, fn: (String) -> T): T = when (items.size) {
+    0 -> fn("")
+    else -> collectTailrecVararg(*items.drop(1).toTypedArray()) { s -> fn(items.first() + s) }
+}
+
+private tailrec fun firstOnly(vararg items: String, fn: (String) -> String): String = when (items.size) {
+    0 -> fn("")
+    else -> firstOnly(*items.drop(1).toTypedArray()) { fn(items.first()) }
+}
+
+private tailrec fun nest(n: Int, fn: (String) -> String): String {
+    if (n == 0) {
+        return fn("")
+    }
+    return nest(n - 1) { s -> fn("x" + s) }
+}
+
+private fun caseTailrecVarargSpreadLambda() {
+    println(collectTailrecVararg("a", "b", "c", "d", "e") { it })
+    println(firstOnly("a", "b", "c") { "seed:" + it })
+    println(nest(3) { "base:" + it })
+}
+
 class LocalVarargReceiver {
     fun f() {
         fun va(vararg a: String): Array<out String> = a
@@ -1143,6 +1289,10 @@ fun main() {
     caseVarargKParameterTypesUseCorrespondingArrayTypes()
     println("[local_function_vararg_arrays]")
     caseLocalFunctionVarargArrays()
+    println("[primitive_vararg_contains_and_lists]")
+    casePrimitiveVarargContainsAndLists()
+    println("[tailrec_vararg_spread_lambda]")
+    caseTailrecVarargSpreadLambda()
     println("[generic_null_comparisons_respect_nullable_type_arguments]")
     caseGenericNullComparisonsRespectNullableTypeArguments()
     caseGenericLambdaBridgeCast()
