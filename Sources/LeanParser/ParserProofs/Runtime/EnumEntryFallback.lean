@@ -65,4 +65,7 @@ def run (input : ScanInput) : ScanResult :=
   ⟨ranges.foldl (fun output (start, finish) => (output.push start.toUInt64).push finish.toUInt64)
     (Array.emptyWithCapacity (ranges.size * 2))⟩
 
+private def rangesFromKinds (tokens : Array Kind) : List (Nat × Nat) :=
+  (segmentRanges (fun index => tokens[index]?.getD .other) tokens.size).toList
+
 end ParserProofs.Runtime.EnumEntryFallback

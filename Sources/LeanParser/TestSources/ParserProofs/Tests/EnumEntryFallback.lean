@@ -3,6 +3,7 @@ import ParserProofs.Runtime.EnumEntryFallback
 namespace ParserProofs.Tests.EnumEntryFallback
 
 open ParserProofs.Runtime.EnumEntryFallback
+open TypeArguments.FFI
 
 private def rangesFromKinds (tokens : Array Kind) : List (Nat × Nat) :=
   (segmentRanges (fun index => tokens[index]?.getD .other) tokens.size).toList
