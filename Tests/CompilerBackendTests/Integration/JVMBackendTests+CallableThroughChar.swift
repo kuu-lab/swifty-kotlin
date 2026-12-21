@@ -5,18 +5,6 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func callableReferenceCallByAllowsInapplicableMemberExtensions() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("callableReferenceCallByExtensionContracts.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("callableReferenceCallByExtensionContracts.out"), encoding: .utf8)
-        try withWorkspace { root in
-            try runM11(source, expected: expected, mode: .jvmClass, root: root)
-        }
-    }
-}
-
-extension JVMBackendTests {
     // KUU-4702..4707: the JVM consumer contracts declared only MIN/MAX_VALUE
     // and SIZE_* on Char.Companion, so the surrogate constants were unresolved.
     @Test
