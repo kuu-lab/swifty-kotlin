@@ -39,6 +39,19 @@ LEGACY_WORD_PLAN_EXPORTS = {
 }
 
 
+# Collection and overload selection retain their original raw word-plan encodings.
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.CollectionFallbackElementFFI.run": (
+        "kswiftk_lean_parser_collection_fallback_element",
+        "kswiftk_lean_collection_fallback_element_compute",
+    ),
+    "ParserProofs.Runtime.SourceBackedFlatMapOverloadTyped.run": (
+        "kswiftk_lean_parser_source_backed_flat_map_overload",
+        "kswiftk_lean_source_backed_flat_map_overload_compute",
+    ),
+})
+
+
 def parse_swift_enum_cases(source, name, max_value=255):
     declaration = re.search(rf"\benum\s+{re.escape(name)}\b[^\{{]*\{{", source)
     if declaration is None:

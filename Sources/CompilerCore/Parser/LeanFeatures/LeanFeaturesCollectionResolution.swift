@@ -8,33 +8,22 @@ extension LeanParser {
         case entry(key: TypeID, value: TypeID)
     }
 
-    private typealias ComputeCollectionFallbackElement = @convention(c) (
-        UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int
-    ) -> UInt64
-
-    private static let collectionFallbackElementEntry = featureSymbol(
-        "kswiftk_lean_parser_collection_fallback_element", as: ComputeCollectionFallbackElement.self
-    )
-
     static func collectionFallbackElement(_ words: [UInt64]) -> CollectionFallbackElement {
-        guard let entry = collectionFallbackElementEntry else {
+        guard wordTransport != nil else {
             preconditionFailure("Lean collection fallback element binding is unavailable")
         }
-        var result: [UInt64] = [0, 0]
-        let count = words.withUnsafeBufferPointer { input in
-            result.withUnsafeMutableBufferPointer { output in
-                entry(input.baseAddress!, input.count, output.baseAddress!, output.count)
-            }
+        guard let result = runScan(CollectionFallbackElementFFIInput(words: words)) else {
+            preconditionFailure("Lean collection fallback element binding failed")
         }
-        guard let first = UInt32(exactly: result[0]) else {
+        guard let first = UInt32(exactly: result.first) else {
             preconditionFailure("Lean collection fallback returned an invalid TypeID")
         }
         let type = TypeID(rawValue: Int32(bitPattern: first))
-        switch count {
+        switch result.count {
         case 1:
             return .element(type)
         case 2:
-            guard let second = UInt32(exactly: result[1]) else {
+            guard let second = UInt32(exactly: result.second) else {
                 preconditionFailure("Lean collection fallback returned an invalid Map.Entry value TypeID")
             }
             return .entry(key: type, value: TypeID(rawValue: Int32(bitPattern: second)))
@@ -300,25 +289,11 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias SourceBackedFlatMapOverloadPlan = @convention(c) (
-        UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int
-    ) -> UInt64
-
-    private static let sourceBackedFlatMapOverloadEntry = featureSymbol(
-        "kswiftk_lean_parser_source_backed_flat_map_overload",
-        as: SourceBackedFlatMapOverloadPlan.self
-    )
-
     static func sourceBackedFlatMapOverload(_ input: [UInt64]) -> UInt64? {
-        guard let entry = sourceBackedFlatMapOverloadEntry, input.count >= 3 else { return nil }
-        var output = [UInt64.max]
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count == 1 else { return nil }
-        return output[0]
+        guard input.count >= 3,
+              let result = runScan(SourceBackedFlatMapOverloadTypedInput(words: input)),
+              result.valid else { return nil }
+        return result.selected
     }
 }
 
