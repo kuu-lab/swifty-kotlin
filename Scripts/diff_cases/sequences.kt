@@ -616,6 +616,40 @@ private fun case_sequence_withindex() {
     println(empty)
 }
 
+private fun caseSequenceTakeLastRuntime() {
+    println(sequenceOf(1, 2, 3, 4).toList().takeLast(2))
+    println(sequenceOf(1, 2).toList().takeLast(5))
+    println(sequenceOf(1, 2).toList().takeLast(0))
+    try {
+        println(sequenceOf(1, 2).toList().takeLast(-1))
+        println("missing-negative")
+    } catch (e: IllegalArgumentException) {
+        println("negative-takeLast")
+    }
+}
+
+private fun caseSequenceTakeLastWhileRuntime() {
+    println(sequenceOf(1, 3, 4, 2, 5, 6).toList().takeLastWhile { value -> value > 2 })
+    println(sequenceOf(1, 2, 3).toList().takeLastWhile { value -> value > 10 })
+    println(sequenceOf(4, 5, 6).toList().takeLastWhile { value -> value > 2 })
+}
+
+// KUU-1307: transforms escape into the window iterator's anonymous object.
+fun nonEdgeCapturedSequenceWindows(bonus: Int): Sequence<Int> =
+    sequenceOf(1, 2, 3).windowed(2, 1, false) { it.size + bonus }
+
+private fun caseSequenceWindowedTransformCapture() {
+    println(sequenceOf(1, 2, 3).windowed(2, 1, false) { it.size }.toList())
+    println(sequenceOf(1, 2, 3).windowed(2) { it.size }.toList())
+    println(sequenceOf(1, 2, 3).windowed(2, 1, true) { it.size }.toList())
+    println(sequenceOf(1, 2, 3, 4, 5).windowed(2, 3, true) { it.sum() }.toList())
+    println(nonEdgeCapturedSequenceWindows(10).toList())
+    val label = "window"
+    println(sequenceOf(1, 2, 3).windowed(2) { "$label:${it.size}" }.toList())
+    println(emptySequence<Int>().windowed(2) { it.size }.toList())
+    println(sequenceOf(1, 2, 3).windowed(2, 1, false).toList())
+}
+
 private fun case_sequence_yieldall_range() {
     println(sequence { yieldAll(1..3) }.toList())
     println(sequence { yield(0); yieldAll(1..3) }.toList())
@@ -728,6 +762,12 @@ fun main() {
     case_sequence_tosortedset()
     println("[sequence_withindex]")
     case_sequence_withindex()
+    println("[SequenceTakeLastRuntime]")
+    caseSequenceTakeLastRuntime()
+    println("[SequenceTakeLastWhileRuntime]")
+    caseSequenceTakeLastWhileRuntime()
+    println("[SequenceWindowedTransformCapture]")
+    caseSequenceWindowedTransformCapture()
     println("[sequence_yieldall_range]")
     case_sequence_yieldall_range()
     println("[sequence_flatmap_callbacks]")
