@@ -50,6 +50,36 @@ fun caseUserComparableSorting(): String = listOf(
 
 // KSP-424: List access functions are provided by bundled Kotlin source
 // (ListAccessHOF.kt / ListSearchHOF.kt), not by kk_list_* runtime bridges.
+private fun caseCodegenListFirstAndLastPredicateUseSourceImplementation() {
+    val nums = listOf(2, 4, 3, 4, 5)
+    println(nums.first { it > 3 })
+    println(nums.last { it < 4 })
+}
+
+private fun describeCollectionFirstFamily(values: Iterable<Int>): String {
+    val first = values.first()
+    val firstMatching = values.first { it > 1 }
+    val firstOrNull = values.firstOrNull()
+    val firstMatchingOrNull = values.firstOrNull { it > 10 }
+    val firstNotNull = values.firstNotNullOf { if (it > 1) "hit" else null }
+    val firstNotNullOrNull = values.firstNotNullOfOrNull { if (it > 10) "hit" else null }
+    return "$first|$firstMatching|$firstOrNull|$firstMatchingOrNull|$firstNotNull|$firstNotNullOrNull"
+}
+
+private fun caseCodegenIterableFirstFamilyUsesSourceImplementation() {
+    println(describeCollectionFirstFamily(listOf(1, 2, 3)))
+}
+
+private fun caseCodegenListAnyNoneCountUseSourceImplementation() {
+    val nums = listOf(1, 2, 3)
+    println(nums.any())
+    println(nums.none())
+    println(nums.count())
+    val empty = listOf<Int>()
+    println(empty.any())
+    println(empty.none())
+}
+
 private fun case_list_access_basic() {
     val list = listOf(10, 20, 30)
     val empty = emptyList<Int>()
@@ -4305,6 +4335,12 @@ fun main() {
 
     println("[list_access_basic]")
     case_list_access_basic()
+    println("[codegen_list_first_and_last_predicate_use_source_implementation]")
+    caseCodegenListFirstAndLastPredicateUseSourceImplementation()
+    println("[codegen_iterable_first_family_uses_source_implementation]")
+    caseCodegenIterableFirstFamilyUsesSourceImplementation()
+    println("[codegen_list_any_none_count_use_source_implementation]")
+    caseCodegenListAnyNoneCountUseSourceImplementation()
     println("[list_array_join_ksp620]")
     case_list_array_join_ksp620()
     println("[codegen_mutable_list_sort_by_descending_mutates_primitive_and_object_selector_lists_in_place]")
