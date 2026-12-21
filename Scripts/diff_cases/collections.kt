@@ -2336,6 +2336,84 @@ private fun case_codegen_list_char_index_operator() {
     println(chars.last())
 }
 
+private fun case_list_access_get_nullable_default() {
+    val nums = listOf(10, 20, 30)
+    println(nums.getOrNull(1))
+    println(nums.getOrNull(5))
+    println(nums.getOrElse(1) { -1 })
+    println(nums.getOrElse(5) { it * 10 })
+}
+
+private fun case_list_access_element_at() {
+    val nums = listOf(10, 20, 30)
+    println(nums.elementAt(1))
+    println(nums.elementAtOrNull(1))
+    println(nums.elementAtOrNull(5))
+    println(nums.elementAtOrElse(1) { -1 })
+    println(nums.elementAtOrElse(5) { it * 10 })
+}
+
+private fun case_list_access_element_at_bounds() {
+    val nums = listOf(10, 20, 30)
+    try {
+        println(nums.elementAt(5))
+    } catch (e: IndexOutOfBoundsException) {
+        println("caught")
+    }
+}
+
+private fun case_list_access_get_bounds() {
+    try {
+        val values: List<Int> = listOf(1, 2, 3)
+        println(values[5])
+        println("missing-list")
+    } catch (e: IndexOutOfBoundsException) {
+        println("caught-list")
+    }
+
+    try {
+        val values = arrayListOf("x")
+        println(values[9])
+        println("missing-array-list")
+    } catch (e: IndexOutOfBoundsException) {
+        println("caught-array-list")
+    }
+}
+
+private fun case_list_access_single_nullable() {
+    val one = listOf(42)
+    println(one.single())
+    println(one.singleOrNull())
+    val nums = listOf(10, 20, 30)
+    println(nums.singleOrNull())
+    println(nums.single { it > 25 })
+    println(nums.singleOrNull { it > 25 })
+}
+
+private fun case_list_access_first_last() {
+    val nums = listOf(10, 20, 30)
+    println(nums.first())
+    println(nums.last())
+    println(nums.first { it > 15 })
+    println(nums.last { it < 25 })
+}
+
+private fun case_list_minus_values() {
+    val values = listOf(1, 2, 2, 3)
+    println(values - 2)
+    println(values - listOf(2, 4))
+    println(values)
+}
+
+private fun case_iterable_minus_sequence_array() {
+    val values: Iterable<Int> = listOf(1, 2, 2, 3, 4)
+    println(values - sequenceOf(2, 4))
+    println(values - arrayOf(2, 4))
+    println(values - 2)
+    println(values - listOf(2, 4))
+    println(values)
+}
+
 private fun case_codegen_list_slice_take_drop_family() {
     val list = listOf(1, 2, 3, 4, 5)
     println(list.take(3))
@@ -2402,6 +2480,22 @@ fun main() {
     case_codegen_list_index_of_first_duplicate()
     println("[list_char_index_operator]")
     case_codegen_list_char_index_operator()
+    println("[list_access_get_nullable_default]")
+    case_list_access_get_nullable_default()
+    println("[list_access_element_at]")
+    case_list_access_element_at()
+    println("[list_access_element_at_bounds]")
+    case_list_access_element_at_bounds()
+    println("[list_access_get_bounds]")
+    case_list_access_get_bounds()
+    println("[list_access_single_nullable]")
+    case_list_access_single_nullable()
+    println("[list_access_first_last]")
+    case_list_access_first_last()
+    println("[list_minus_values]")
+    case_list_minus_values()
+    println("[iterable_minus_sequence_array]")
+    case_iterable_minus_sequence_array()
     println("[list_slice_take_drop_family]")
     case_codegen_list_slice_take_drop_family()
     println("[list_sublist_exception_kinds]")
