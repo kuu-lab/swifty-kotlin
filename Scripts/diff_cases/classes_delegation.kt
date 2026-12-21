@@ -825,6 +825,34 @@ value class IC<T: Int>(val i: T)
 
 fun <T: IC<Int>> take(t: T) = t.i
 
+private enum class EnumAnyBoxDirection { NORTH, SOUTH, EAST, WEST }
+
+private fun caseCodegenEnumWidenedToAnyAnswersTypeChecks() {
+    val boxed: Any = EnumAnyBoxDirection.WEST
+    println(boxed is EnumAnyBoxDirection)
+    println(boxed is Enum<*>)
+    println(boxed is Comparable<*>)
+    println(boxed !is EnumAnyBoxDirection)
+    println(boxed as EnumAnyBoxDirection)
+    println(boxed as? EnumAnyBoxDirection)
+    println(EnumAnyBoxDirection::class.isInstance(boxed))
+
+    val other: Any = 42
+    println(other is EnumAnyBoxDirection)
+    println(other as? EnumAnyBoxDirection)
+    println(EnumAnyBoxDirection::class.isInstance(other))
+}
+
+private enum class EnumAnyMixedDirection { NORTH, SOUTH }
+private enum class EnumAnyMixedColor { RED, GREEN }
+
+private fun caseCodegenMixedEnumClassesInAnyCollectionFilterCorrectly() {
+    val mixed: List<Any> = listOf(EnumAnyMixedDirection.NORTH, EnumAnyMixedColor.RED, EnumAnyMixedDirection.SOUTH, EnumAnyMixedColor.GREEN)
+    println(mixed.filterIsInstance<EnumAnyMixedDirection>())
+    println(mixed.filterIsInstance<EnumAnyMixedColor>())
+    println(mixed.filterIsInstance<Enum<*>>().size)
+}
+
 private fun caseGenericValueClassErasedRead() {
     println("[kuu_3771_generic_value_class_erased_read]")
     val ic = IC(42)
@@ -913,6 +941,10 @@ fun main() {
     println("[class_override_inherits_base_default_argument]")
     caseClassOverrideInheritsBaseDefaultArgument()
     caseGenericOverrideValueClassReturn()
+    println("[codegen_enum_widened_to_any_answers_type_checks]")
+    caseCodegenEnumWidenedToAnyAnswersTypeChecks()
+    println("[codegen_mixed_enum_classes_in_any_collection_filter_correctly]")
+    caseCodegenMixedEnumClassesInAnyCollectionFilterCorrectly()
     caseGenericValueClassErasedRead()
     println("[kuu_2914_virtual_call_during_super_init]")
     case_codegen_kuu_2914_virtual_call_during_super_init()
