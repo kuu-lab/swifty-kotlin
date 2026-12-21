@@ -18,6 +18,16 @@ public class AtomicBoolean private constructor() {
     @SinceKotlin("2.1")
     @KsSymbolName("__kk_atomic_bool_load")
     public external fun load(): Boolean
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_bool_exchange")
+    public external fun exchange(newValue: Boolean): Boolean
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_bool_compareAndExchange")
+    public external fun compareAndExchange(expectedValue: Boolean, newValue: Boolean): Boolean
 }
 
 @SinceKotlin("2.1")
