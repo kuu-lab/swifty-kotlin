@@ -179,6 +179,30 @@ private fun caseMutableMapPutAllCopiesMappedValues() {
     submitInteraction()
 }
 
+private val rowsMapFactoriesAndConversions = mutableListOf<String>()
+private fun <T> observeMapFactoriesAndConversions(value: T) {
+    val text = value.toString()
+    rowsMapFactoriesAndConversions.add(text)
+    println(text)
+}
+
+private fun caseMapFactoriesAndConversions() {
+    val original = linkedMapOf("b" to 2, "a" to 1, "b" to 3)
+    observeMapFactoriesAndConversions(original)
+
+    val mutableCopy = original.toMutableMap()
+    mutableCopy["c"] = 4
+    observeMapFactoriesAndConversions(original)
+    observeMapFactoriesAndConversions(mutableCopy)
+
+    val empty = mutableMapOf<String, Int>()
+    observeMapFactoriesAndConversions(empty.toMap())
+    observeMapFactoriesAndConversions(mapOf("only" to 7).toMap())
+    observeMapFactoriesAndConversions(original.toMap())
+    observeMapFactoriesAndConversions(original.toSortedMap())
+    observeMapFactoriesAndConversions(sortedMapOf("b" to 2, "a" to 1, "b" to 3))
+}
+
 fun main() {
     println("[closedFloatingPointRangesSupportContains]")
     rowsClosedFloatingPointRangesSupportContains.clear()
@@ -207,4 +231,7 @@ fun main() {
     println("[mutable_map_put_all_copies_mapped_values]")
     caseMutableMapPutAllCopiesMappedValues()
     check(rowsMutableMapPutAllCopiesMappedValues == listOf("{source=override, count=2, label=x}", "{source=test}"))
+    println("[map_factories_and_conversions]")
+    caseMapFactoriesAndConversions()
+    check(rowsMapFactoriesAndConversions == listOf("{b=3, a=1}", "{b=3, a=1}", "{b=3, a=1, c=4}", "{}", "{only=7}", "{b=3, a=1}", "{a=1, b=3}", "{a=1, b=3}"))
 }
