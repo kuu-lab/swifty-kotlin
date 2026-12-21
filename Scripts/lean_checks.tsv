@@ -84,13 +84,11 @@ sema	^CompilerCoreFrontendTests\.AnnotationArgumentLeanTests/
 sema	^CompilerCoreFrontendTests\.AnnotationHeadLeanTests/
 sema	^CompilerCoreFrontendTests\.AnnotationStringMetadataTests/
 sema	^CompilerCoreFrontendTests\.BacktickedIdentifierLeanTests/
-sema	^CompilerCoreFrontendTests\.BinaryOperatorLeanMigrationTests/
+sema	^CompilerCoreFrontendTests\.ASTExpressionParsingTests/
 sema	^CompilerCoreFrontendTests\.ClassBodyInitOrderTests/
-sema	^CompilerCoreFrontendTests\.ExpressionStartLeanMigrationTests/
 sema	^CompilerCoreFrontendTests\.FunctionParameterBoundariesLeanParityTests/
 sema	^CompilerCoreFrontendTests\.FunctionTypeCallableReceiverLeanTests/
 sema	^CompilerCoreFrontendTests\.IncrementDecrementDesugaringTests/
-sema	^CompilerCoreFrontendTests\.IndexedAccessControlLeanMigrationTests/
 sema	^CompilerCoreFrontendTests\.IntegerLiteralLeanParityTests/
 sema	^CompilerCoreFrontendTests\.JVMInlineBodyDeferralTests/
 sema	^CompilerCoreFrontendTests\.JVMJDKImportSelectionTests/
