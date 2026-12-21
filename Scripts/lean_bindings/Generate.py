@@ -36,6 +36,18 @@ LEGACY_WORD_PLAN_EXPORTS = {
         "kswiftk_lean_parser_class_ref_receiver_nullability",
         "kswiftk_lean_class_ref_receiver_nullability_compute",
     ),
+    "ParserProofs.Runtime.WasmBoxUnboxFFI.run": (
+        "kswiftk_lean_parser_wasm_box_unbox_classify",
+        "kswiftk_lean_wasm_box_unbox_classify",
+    ),
+    "ParserProofs.Runtime.WasmMemberThunkFFI.run": (
+        "kswiftk_lean_parser_wasm_member_thunk",
+        "kswiftk_lean_wasm_member_thunk_compute",
+    ),
+    "ParserProofs.Runtime.WasmModuleSectionsFFI.run": (
+        "kswiftk_lean_parser_wasm_module_sections",
+        "kswiftk_lean_wasm_module_sections_compute",
+    ),
 }
 
 
