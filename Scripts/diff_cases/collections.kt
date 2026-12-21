@@ -2904,6 +2904,74 @@ private fun case_stdlib_kotlin_collections_n_ArrayList() {
     println(toClear.isEmpty())
 }
 
+private fun nullableCollectionList(value: List<Int>?) = value.isNullOrEmpty()
+private fun nullableCollectionSet(value: Set<Int>?) = value.isNullOrEmpty()
+private fun nullableCollectionMap(value: Map<String, Int>?) = value.isNullOrEmpty()
+private fun nullableCollectionArray(value: Array<Int>?) = value.isNullOrEmpty()
+private fun nullableCollectionCollection(value: Collection<Int>?) = value.isNullOrEmpty()
+
+private fun caseNullableCollectionsIsNullOrEmptyAtRuntime() {
+    println(nullableCollectionList(null))
+    println(nullableCollectionList(emptyList()))
+    println(nullableCollectionList(listOf(1)))
+    println(nullableCollectionSet(null))
+    println(nullableCollectionSet(emptySet()))
+    println(nullableCollectionSet(setOf(1)))
+    println(nullableCollectionMap(null))
+    println(nullableCollectionMap(emptyMap()))
+    println(nullableCollectionMap(mapOf("entry" to 1)))
+    println(nullableCollectionArray(null))
+    println(nullableCollectionArray(emptyArray()))
+    println(nullableCollectionArray(arrayOf(1)))
+    println(nullableCollectionCollection(null))
+    println(nullableCollectionCollection(emptySet()))
+    println(nullableCollectionCollection(setOf(1)))
+}
+
+private fun casePrimitiveArgumentBoxedWhenAddedToMutableCollections() {
+    // Reported bug: literal-built list seeds boxed Chars, add('d') must match.
+    val chars = mutableListOf('a', 'b', 'c')
+    chars.add('d')
+    println(chars)
+
+    // Generalization: an empty MutableList<Char>.
+    val fresh = mutableListOf<Char>()
+    fresh.add('x')
+    fresh.add('y')
+    println(fresh)
+
+    // add(index, element) insertion.
+    val ins = mutableListOf('a', 'c')
+    ins.add(1, 'b')
+    println(ins)
+
+    // nullableCollectionSet(index, element) via indexed assignment.
+    val seq = mutableListOf('a', 'b', 'c')
+    seq[1] = 'z'
+    println(seq)
+
+    // MutableSet.add(Char).
+    val set = mutableSetOf<Char>()
+    set.add('m')
+    println(set)
+
+    // Boolean elements must render as true/false, not 0/1.
+    val flags = mutableListOf<Boolean>()
+    flags.add(true)
+    flags.add(false)
+    println(flags)
+
+    // Double elements must render as their value, not the raw bit pattern.
+    val reals = mutableListOf<Double>()
+    reals.add(1.5)
+    println(reals)
+
+    // Regression: Int elements still render as their decimal value.
+    val nums = mutableListOf<Int>()
+    nums.add(100)
+    println(nums)
+}
+
 private fun case_stdlib_kotlin_collections_n_HashMap() {
     val map = HashMap<String, Int>()
     map["a"] = 1
@@ -4353,6 +4421,10 @@ fun main() {
     case_set_hof_match_extremes()
     println("[stdlib_kotlin_collections_n_ArrayList]")
     case_stdlib_kotlin_collections_n_ArrayList()
+    println("[nullable_collections_is_null_or_empty_at_runtime]")
+    caseNullableCollectionsIsNullOrEmptyAtRuntime()
+    println("[primitive_argument_boxed_when_added_to_mutable_collections]")
+    casePrimitiveArgumentBoxedWhenAddedToMutableCollections()
     println("[stdlib_kotlin_collections_n_HashMap]")
     case_stdlib_kotlin_collections_n_HashMap()
     println("[codegen_collection_remove_first_mutates_mutable_list]")
