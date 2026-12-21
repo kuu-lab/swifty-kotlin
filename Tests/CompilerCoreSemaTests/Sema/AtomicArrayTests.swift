@@ -6,6 +6,45 @@ import Testing
 @Suite(.serialized)
 struct AtomicIntArraySourceMigrationTests {
     @Test
+    func testCanonicalStoreAtUsesMemberAndKeepsExplicitAlias() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.atomics.AtomicIntArray
+            import kotlin.concurrent.atomics.storeAt as legacyStoreAt
+
+            fun write(array: AtomicIntArray) { array.storeAt(newValue = 7, index = 0) }
+            fun legacyWrite(array: AtomicIntArray) { array.legacyStoreAt(value = 7, index = 0) }
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let package = ["kotlin", "concurrent", "atomics"].map(ctx.interner.intern)
+        let owner = try #require(sema.symbols.lookupAll(
+            fqName: package + [ctx.interner.intern("AtomicIntArray")]
+        ).first { sema.symbols.symbol($0)?.kind == .class })
+
+        func chosenCallee(_ name: String) throws -> SymbolID {
+            let call = ast.arena.exprs.indices.lazy.compactMap { index -> ExprID? in
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(id),
+                      callee == ctx.interner.intern(name),
+                      ctx.sourceManager.origin(of: range.start.file) == .user
+                else { return nil }
+                return id
+            }.first
+            return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
+        }
+
+        let member = try chosenCallee("storeAt")
+        #expect(sema.symbols.parentSymbol(for: member) == owner)
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.unitType)
+        let alias = try chosenCallee("legacyStoreAt")
+        #expect(alias != member)
+        #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern("storeAt")])
+    }
+
+    @Test
     func testConstructorsAreSourceBackedAndUseTheExpectedVisibility() throws {
         let ctx = try semaContext(from: """
         @file:OptIn(kotlin.ExperimentalStdlibApi::class)
