@@ -1,4 +1,5 @@
-@testable import CompilerCoreimport Testing
+@testable import CompilerCore
+import Testing
 
 extension BundledStdlibExecutionTests {
     @Test(arguments: [0, 2])
