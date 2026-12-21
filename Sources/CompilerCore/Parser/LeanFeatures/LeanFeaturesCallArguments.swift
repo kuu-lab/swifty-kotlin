@@ -661,18 +661,17 @@ extension LeanParser {
         case other = 3
     }
 
-    private static let longBranchLiteralCandidatesEntry = featureSymbol(
-        "kswiftk_lean_batch_long_branch_literal_candidates", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func longBranchLiteralCandidates(_ kinds: [LongBranchKind], pairedCount: Int) -> [Int]? {
-        let input = [UInt64(pairedCount)] + kinds.map(\.rawValue)
-        guard case let .success(indices) = LeanBatchCall.invoke(
-            longBranchLiteralCandidatesEntry, input: input, outputCapacity: pairedCount
-        ), indices.allSatisfy({ $0 < UInt64(pairedCount) }) else {
+        let count = UInt64(pairedCount)
+        let input = LongBranchLiteralScanInput(kinds: kinds.map(\.rawValue), pairedCount: count)
+        guard let result = runScan(input),
+              result.valid,
+              result.indices.count <= pairedCount,
+              result.indices.allSatisfy({ $0 < count })
+        else {
             return nil
         }
-        return indices.map(Int.init)
+        return result.indices.map(Int.init)
     }
 }
 

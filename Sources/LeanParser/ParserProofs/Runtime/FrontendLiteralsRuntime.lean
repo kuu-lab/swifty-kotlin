@@ -1,7 +1,6 @@
 import ParserProofs.FrontendLexer
 import ParserProofs.FrontendLiterals
 import ParserProofs.Runtime.FrontendLexerRuntime
-import ParserProofs.Runtime.LeanBatch
 import ParserProofs.Runtime.TokenInput
 import ParserProofs.Runtime.TypeArgumentScans
 import Std.Data.HashSet
@@ -613,29 +612,35 @@ def run (input : ScanInput) : ScanResult :=
 end ParserProofs.Runtime.IntegerLiteral
 
 
-namespace ParserProofs.Runtime.LongBranchLiteralCandidatesFFI
+namespace ParserProofs.Runtime.LongBranchLiteralScan
 
 open ParserProofs.LongBranchLiteralCandidates
 
-private def decodeKind : UInt64 → IO BranchKind
-  | 0 => pure .long
-  | 1 => pure .nothing
-  | 2 => pure .int
-  | 3 => pure .other
-  | _ => throw (IO.userError "Invalid Long branch kind")
+structure Input where
+  kinds : Array UInt64
+  pairedCount : UInt64
 
-@[export kswiftk_lean_long_branch_literal_candidates_compute]
-def compute (context wordCount : USize) : IO Unit := do
-  let pairedCount ← LeanBatch.read context 0
-  if pairedCount.toNat > wordCount.toNat - 1 then
-    throw (IO.userError "Paired Long branch count exceeds the type count")
-  let mut kinds : Array BranchKind := #[]
-  for offset in [1:wordCount.toNat] do
-    kinds := kinds.push (← decodeKind (← LeanBatch.read context (USize.ofNat offset)))
-  for index in candidates kinds.toList pairedCount.toNat do
-    LeanBatch.append context (UInt64.ofNat index)
+structure Result where
+  valid : Bool
+  indices : Array UInt64
 
-end ParserProofs.Runtime.LongBranchLiteralCandidatesFFI
+private def decodeKind : UInt64 → Option BranchKind
+  | 0 => some .long
+  | 1 => some .nothing
+  | 2 => some .int
+  | 3 => some .other
+  | _ => none
+
+-- @describe word ParserProofs.Runtime.LongBranchLiteralScan.run
+def run (input : Input) : Result :=
+  if input.pairedCount.toNat > input.kinds.size then
+    ⟨false, #[]⟩
+  else
+    match input.kinds.toList.mapM decodeKind with
+    | none => ⟨false, #[]⟩
+    | some kinds => ⟨true, (candidates kinds input.pairedCount.toNat).map UInt64.ofNat |>.toArray⟩
+
+end ParserProofs.Runtime.LongBranchLiteralScan
 
 
 namespace RawStringLineEndings.FFI
