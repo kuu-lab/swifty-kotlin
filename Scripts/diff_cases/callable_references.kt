@@ -1,3 +1,4 @@
+import VarargCallableReferenceHost.foo
 import kotlin.reflect.KCallable
 import kotlin.reflect.KMutableProperty
 import kotlin.reflect.KMutableProperty1
@@ -252,9 +253,49 @@ private fun caseVarargAndDefaultReferenceAdaptation() {
     println(isAdaptedReferenceReflective(packed))
 }
 
+fun foldCharArrayWithStringPlusReference() = charArrayOf('O', 'K').fold("", String::plus)
+private fun caseStringPlusCallableArrayFold() {
+    println("[string_plus_callable_array_fold]")
+    println(foldCharArrayWithStringPlusReference())
+}
+
+class InlineInnerReferenceOwner {
+    inner class C(val m: String) {
+        fun test(): String {
+            m.invokeCapturedInnerConstructor(::C)
+            return m
+        }
+    }
+}
+
+inline fun String.invokeCapturedInnerConstructor(g: (String) -> InlineInnerReferenceOwner.C): InlineInnerReferenceOwner.C = g(this)
+
+private fun caseInlineInnerConstructorReference() {
+    println("[inline_inner_constructor_reference]")
+    println(InlineInnerReferenceOwner().C("OK").test())
+}
+
+fun defaultedJoinReference(x: String, y: Char = 'K'): String = x + y
+fun <T, U> callAdaptedGenericReference(f: (T) -> U, x: T): U = f(x)
+private fun caseDefaultedCallableReferenceThroughGeneric() {
+    println("[defaulted_callable_reference_through_generic]")
+    println(callAdaptedGenericReference(::defaultedJoinReference, "O"))
+}
+
+fun invokeVarargReferenceWithO(fn: (String) -> String): String = fn("O")
+object VarargCallableReferenceHost { fun foo(vararg x: String): String = x[0] + "K" }
+private fun caseImportedObjectVarargReference() {
+    println("[imported_object_vararg_reference]")
+    println(invokeVarargReferenceWithO(::foo))
+}
+
 fun main() {
     caseBoundCrossinlineReference()
     caseVarargAndDefaultReferenceAdaptation()
+    caseStringPlusCallableArrayFold()
+    caseInlineInnerConstructorReference()
+    caseDefaultedCallableReferenceThroughGeneric()
+    caseImportedObjectVarargReference()
     println("[constructor_reflection_to_string_renders_jvm_signature]")
     caseConstructorReflectionToStringRendersJvmSignature()
     caseMemberMutableProperty()
