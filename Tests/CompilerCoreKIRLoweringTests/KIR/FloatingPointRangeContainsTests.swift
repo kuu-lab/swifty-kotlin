@@ -4,7 +4,7 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct FloatingPointRangeContainsPlanLeanMigrationTests {
+struct FloatingPointRangeContainsTests {
     @Test
     func directFloatRangePromotesBoundsForInclusiveEnd() throws {
         let ctx = makeContextFromSource("""

@@ -4,7 +4,7 @@
 import Testing
 
 @Suite
-struct TailResultConversionLeanMigrationTests {
+struct TailResultConversionTests {
 
     @Test(arguments: [
         "kk_op_cast", "kk_op_cast_static", "kk_unbox", "kk_unbox_int_static",

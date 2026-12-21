@@ -3,7 +3,7 @@
 import Testing
 
 @Suite
-struct StringRuntimeDispatchLeanMigrationTests {
+struct StringRuntimeDispatchTests {
     @Test
     func stringMemberCallsForwardArgumentsAndPreserveThrowingBehavior() throws {
         let context = try kirContext(from: """
