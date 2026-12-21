@@ -71,6 +71,12 @@ LEGACY_SCALAR_EXPORTS = {
         ("dispatch", "UInt8"),
         "int32_t", "-1",
     ),
+    "ParserProofs.Runtime.ParserTypeRefArgumentStep.run": (
+        "kswiftk_lean_parser_type_ref_argument_step",
+        (("phase", "UInt8"), ("kind", "UInt8")),
+        ("action", "UInt8"),
+        "int32_t", "-1",
+    ),
 }
 
 

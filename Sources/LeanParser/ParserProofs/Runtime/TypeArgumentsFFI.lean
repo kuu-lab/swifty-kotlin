@@ -263,3 +263,18 @@ def supertypeHeaderScanFFI (context count start limit : USize) (mode operation :
     | some index => return index.toUInt64 * 2 + 1
 
 end TypeArguments.FFI
+
+namespace ParserProofs.Runtime.ParserTypeRefArgumentStep
+
+structure Input where
+  phase : UInt8
+  kind : UInt8
+
+structure Result where
+  action : UInt8
+
+-- @describe scalar ParserProofs.Runtime.ParserTypeRefArgumentStep.run
+def run (input : Input) : Result :=
+  ⟨TypeArguments.FFI.typeRefArgumentStepFrom input.phase input.kind⟩
+
+end ParserProofs.Runtime.ParserTypeRefArgumentStep

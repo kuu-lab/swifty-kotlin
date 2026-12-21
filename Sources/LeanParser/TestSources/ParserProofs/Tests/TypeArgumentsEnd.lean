@@ -1,4 +1,5 @@
 import ParserProofs.TypeArgumentsEnd
+import ParserProofs.Runtime.TypeArgumentsFFI
 
 namespace ParserProofs.Tests
 
@@ -38,5 +39,9 @@ example : taScan [3, 0, 4, 2] 1 = 5 := by decide
 
 -- EOF inside an expression group yields 0.
 example : taScan [3, 0, 2] 1 = 0 := by decide
+
+example (phase kind : UInt8) :
+    (Runtime.ParserTypeRefArgumentStep.run ⟨phase, kind⟩).action =
+      TypeArguments.FFI.typeRefArgumentStepFrom phase kind := rfl
 
 end ParserProofs.Tests

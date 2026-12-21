@@ -112,10 +112,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let typeRefArgumentStepEntry = featureSymbol("kswiftk_lean_parser_type_ref_argument_step", as: TypeRefArgumentStep.self)
-
-    private typealias TypeRefArgumentStep = @convention(c) (UInt8, UInt8) -> Int32
-
     enum TypeRefArgumentPhase: UInt8 {
         case opening = 0
         case firstArgument = 1
@@ -140,13 +136,10 @@ extension LeanParser {
         diagnostics: DiagnosticEngine?,
         range: SourceRange?
     ) -> TypeRefArgumentAction? {
-        guard let typeRefArgumentStepCall = typeRefArgumentStepEntry else {
-            reportUnavailable(diagnostics, at: range)
-            return nil
-        }
         let kindCode = UInt8(truncatingIfNeeded: tokenCode(kind).rawValue)
-        let rawAction = typeRefArgumentStepCall(phase.rawValue, kindCode)
-        guard let action = TypeRefArgumentAction(rawValue: rawAction) else {
+        guard let result = bindings?.scalars.parserTypeRefArgumentStep.call(
+            ParserTypeRefArgumentStepInput(phase: phase.rawValue, kind: kindCode)
+        ), let action = TypeRefArgumentAction(rawValue: Int32(result.action)) else {
             reportUnavailable(diagnostics, at: range)
             return nil
         }
