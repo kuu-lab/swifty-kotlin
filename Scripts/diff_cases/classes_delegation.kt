@@ -1,3 +1,6 @@
+import kotlin.properties.Delegates
+import kotlin.reflect.KProperty
+
 // KUU-3404: constructor arguments must run before the class companion initializer.
 val logger = StringBuilder()
 
@@ -887,6 +890,371 @@ private fun caseMapViewIterationUsesRuntimeLinks() {
     for (e in mm.entries) { println("me:${e.key}->${e.value}") }
 }
 
+private fun caseEdgeLazyOfValueRead() {
+    val value = lazyOf(42)
+    println(value.value)
+}
+
+private fun caseEdgeLazyBlockValueRead() {
+    val value: Lazy<Int> = lazy { 42 }
+    println(value.value)
+}
+
+private fun caseEdgeDirectLazyCallValueRead() {
+    val value = lazy { 42 }
+    println(value.value)
+}
+
+private fun caseEdgeLazyBlockCapturingOuterVariable() {
+    val base = 40
+    val value = lazy { base + 2 }
+    println(value.value)
+}
+
+private fun caseEdgeExplicitlyTypedLazyOfValueRead() {
+    val value: Lazy<Int> = lazyOf(99)
+    println(value.value)
+}
+
+private fun caseEdgeObjectLiteralLazyDelegateBothReceivers() {
+    val o = object {
+        val x: Int by lazy { 42 }
+        fun show(): Int = x
+    }
+    println(o.x)
+    println(o.show())
+}
+
+private fun caseEdgeObjectLiteralLazyDelegateCapturesOuterLocal() {
+    val base = 20
+    val captured = object {
+        val x: Int by lazy { base + 1 }
+        fun show(): Int = x
+    }
+    println(captured.x)
+    println(captured.show())
+}
+
+class EdgeLocalDelegateBooleanBooleanProp {
+    operator fun getValue(thisRef: Any?, property: Any?): Boolean = true
+}
+private fun caseEdgeLocalDelegateBoolean() {
+    val x by EdgeLocalDelegateBooleanBooleanProp()
+    println(x)
+    println(!x)
+}
+
+class EdgeMemberLazyDelegateCapturesLabelFoo(val label: String) {
+    val x by lazy { label }
+}
+private fun caseEdgeMemberLazyDelegateCapturesLabel() {
+    val a = EdgeMemberLazyDelegateCapturesLabelFoo("a")
+    println(a.x)
+}
+
+class EdgeMemberLazyDelegateUsesTypedInstanceStateFoo {
+    var count = 0
+    fun next(): Int {
+        count += 1
+        return count
+    }
+    val x: Int by lazy { next() + count }
+}
+private fun caseEdgeMemberLazyDelegateUsesTypedInstanceState() {
+    val foo = EdgeMemberLazyDelegateUsesTypedInstanceStateFoo()
+    println(foo.x)
+    println(foo.x)
+    println(foo.count)
+}
+
+class EdgeMemberLazyDelegatePerInstanceStorageFoo(val label: String) {
+    val x by lazy { label }
+}
+private fun caseEdgeMemberLazyDelegatePerInstanceStorage() {
+    val a = EdgeMemberLazyDelegatePerInstanceStorageFoo("a")
+    val b = EdgeMemberLazyDelegatePerInstanceStorageFoo("b")
+    println(a.x)
+    println(b.x)
+}
+
+class EdgeLocalProvideDelegateStringStrDelegate(private val v: String) {
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): String = v
+}
+class EdgeLocalProvideDelegateStringStrFactory(private val v: String) {
+    operator fun provideDelegate(thisRef: Any?, prop: KProperty<*>): EdgeLocalProvideDelegateStringStrDelegate = EdgeLocalProvideDelegateStringStrDelegate(v.uppercase())
+}
+private fun caseEdgeLocalProvideDelegateString() {
+    val name by EdgeLocalProvideDelegateStringStrFactory("hello")
+    println(name)
+}
+
+class EdgeLocalProvideDelegateVarSetValueIntBox(private var stored: Int) {
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): Int = stored
+    operator fun setValue(thisRef: Any?, property: KProperty<*>, newValue: Int) { stored = newValue }
+}
+class EdgeLocalProvideDelegateVarSetValueIntBoxFactory(private val initial: Int) {
+    operator fun provideDelegate(thisRef: Any?, prop: KProperty<*>): EdgeLocalProvideDelegateVarSetValueIntBox = EdgeLocalProvideDelegateVarSetValueIntBox(initial)
+}
+private fun caseEdgeLocalProvideDelegateVarSetValue() {
+    var counter by EdgeLocalProvideDelegateVarSetValueIntBoxFactory(10)
+    println(counter)
+    counter = 42
+    println(counter)
+    counter = counter + 1
+    println(counter)
+}
+
+class EdgeTopLevelProvideDelegateStillWorksStrDelegate(private val v: String) {
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): String = v
+}
+class EdgeTopLevelProvideDelegateStillWorksStrFactory(private val v: String) {
+    operator fun provideDelegate(thisRef: Any?, prop: KProperty<*>): EdgeTopLevelProvideDelegateStillWorksStrDelegate = EdgeTopLevelProvideDelegateStillWorksStrDelegate(v.uppercase())
+}
+val edgeProvidedTopName by EdgeTopLevelProvideDelegateStillWorksStrFactory("hi")
+private fun caseEdgeTopLevelProvideDelegateStillWorks() {
+    println(edgeProvidedTopName)
+}
+
+class EdgeMemberProvideDelegateResolvedOperatorStrDelegate(private val value: String) {
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): String = value
+}
+class EdgeMemberProvideDelegateResolvedOperatorStrFactory(private val value: String) {
+    operator fun provideDelegate(thisRef: Any?, property: KProperty<*>): EdgeMemberProvideDelegateResolvedOperatorStrDelegate =
+        EdgeMemberProvideDelegateResolvedOperatorStrDelegate(value.uppercase())
+}
+class EdgeMemberProvideDelegateResolvedOperatorHolder {
+    val name by EdgeMemberProvideDelegateResolvedOperatorStrFactory("member")
+}
+private fun caseEdgeMemberProvideDelegateResolvedOperator() {
+    println(EdgeMemberProvideDelegateResolvedOperatorHolder().name)
+}
+
+class EdgeMemberDelegateIntStillWorksIntProp {
+    operator fun getValue(thisRef: Any?, property: Any?): Int = 42
+}
+class EdgeMemberDelegateIntStillWorksHolder {
+    val x by EdgeMemberDelegateIntStillWorksIntProp()
+}
+private fun caseEdgeMemberDelegateIntStillWorks() {
+    val h = EdgeMemberDelegateIntStillWorksHolder()
+    println(h.x)
+    println(h.x + 1)
+}
+
+class EdgeMemberObservableDelegateUser {
+    var name: String by Delegates.observable("initial") { _, old, new ->
+        println("changed from $old to $new")
+    }
+}
+
+private fun caseEdgeMemberObservableDelegate() {
+    val u = EdgeMemberObservableDelegateUser()
+    u.name = "hello"
+    println(u.name)
+    u.name = "world"
+    println(u.name)
+}
+
+class EdgeMemberObservableDelegateIntValuesCounter {
+    var value: Int by Delegates.observable(1) { _, old, new ->
+        println("obs:$old->$new")
+    }
+}
+
+private fun caseEdgeMemberObservableDelegateIntValues() {
+    val c = EdgeMemberObservableDelegateIntValuesCounter()
+    c.value = 2
+    c.value = 5
+    println(c.value)
+}
+
+class EdgeMemberVetoableDelegateCounter {
+    var value: Int by Delegates.vetoable(0) { _, _, new -> new >= 0 }
+}
+
+private fun caseEdgeMemberVetoableDelegate() {
+    val c = EdgeMemberVetoableDelegateCounter()
+    c.value = 5
+    println(c.value)
+    c.value = -1
+    println(c.value)
+    c.value += 3
+    println(c.value)
+}
+
+class EdgeMemberDelegateCallbackCaptureCounter(val label: String, val minimum: Int) {
+    var callbackCount: Int = 0
+    var observed: Int by Delegates.observable(1) { _, old, new ->
+        callbackCount += 1
+        println("$label:$old->$new:$callbackCount")
+    }
+    var guarded: Int by Delegates.vetoable(0) { _, _, new ->
+        println("$label:check:$new")
+        new >= minimum
+    }
+}
+
+private fun caseEdgeMemberDelegateCallbackCapture() {
+    val a = EdgeMemberDelegateCallbackCaptureCounter("a", 2)
+    val b = EdgeMemberDelegateCallbackCaptureCounter("b", 5)
+    a.observed = 3
+    b.observed = 4
+    println(a.callbackCount)
+    println(b.callbackCount)
+    a.guarded = 1
+    a.guarded = 2
+    println(a.guarded)
+    b.guarded = 4
+    b.guarded = 5
+    println(b.guarded)
+}
+
+class EdgeMemberNotNullDelegateBox {
+    var value: String by Delegates.notNull()
+}
+
+private fun caseEdgeMemberNotNullDelegate() {
+    val b = EdgeMemberNotNullDelegateBox()
+    b.value = "abc"
+    println(b.value)
+    b.value = "def"
+    println(b.value)
+}
+
+var edgeObservableTopName: String by Delegates.observable("t0") { _, old, new -> println("top $old->$new") }
+var topCount: Int by Delegates.vetoable(1) { _, _, new -> new > 0 }
+var topLate: Int by Delegates.notNull()
+
+private fun caseEdgeTopLevelStdlibDelegates() {
+    edgeObservableTopName = "t1"
+    println(edgeObservableTopName)
+    topCount = 9
+    println(topCount)
+    topCount = -5
+    println(topCount)
+    topLate = 3
+    println(topLate)
+}
+
+class EdgeObjectLiteralCustomDelegateReadWriteCompoundIntBox(var v: Int) {
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): Int = v
+    operator fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) {
+        v = value
+    }
+}
+
+private fun caseEdgeObjectLiteralCustomDelegateReadWriteCompound() {
+    val m = object {
+        var count: Int by EdgeObjectLiteralCustomDelegateReadWriteCompoundIntBox(7)
+        fun read(): Int = count
+        fun bump() { count += 1 }
+    }
+    println(m.count)
+    m.count = 8
+    println(m.count)
+    println(m.read())
+    m.bump()
+    println(m.count)
+}
+
+class EdgeComparisonOperatorsUserDefinedCompareToThroughGenericBoundVersion(val major: Int, val minor: Int) : Comparable<EdgeComparisonOperatorsUserDefinedCompareToThroughGenericBoundVersion> {
+    override fun compareTo(other: EdgeComparisonOperatorsUserDefinedCompareToThroughGenericBoundVersion): Int {
+        val byMajor = major.compareTo(other.major)
+        return if (byMajor != 0) byMajor else minor.compareTo(other.minor)
+    }
+}
+
+fun <T : Comparable<T>> largerForComparisonOperatorsUserDefinedCompareToThroughGenericBound(a: T, b: T): T = if (a >= b) a else b
+
+private fun caseEdgeComparisonOperatorsUserDefinedCompareToThroughGenericBound() {
+    val v1 = EdgeComparisonOperatorsUserDefinedCompareToThroughGenericBoundVersion(1, 2)
+    val v2 = EdgeComparisonOperatorsUserDefinedCompareToThroughGenericBoundVersion(1, 5)
+    println(v1 < v2)
+    println(v1 > v2)
+    println(largerForComparisonOperatorsUserDefinedCompareToThroughGenericBound(v1, v2).minor)
+    println(largerForComparisonOperatorsUserDefinedCompareToThroughGenericBound(v2, v1).minor)
+}
+
+interface EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesRanked : Comparable<EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesRanked> {
+    val rank: Int
+    override fun compareTo(other: EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesRanked): Int = rank.compareTo(other.rank)
+}
+
+class EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesBronze : EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesRanked {
+    override val rank: Int = 1
+}
+
+class EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesGold : EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesRanked {
+    override val rank: Int = 3
+}
+
+open class EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesAnimal : Comparable<EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesAnimal> {
+    open fun weight(): Int = 10
+    override fun compareTo(other: EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesAnimal): Int = weight().compareTo(other.weight())
+}
+
+class EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesElephant : EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesAnimal() {
+    override fun weight(): Int = 100
+}
+
+fun <T : Comparable<T>> largerForComparisonOperatorsCompareToAcrossRelatedRuntimeTypes(a: T, b: T): T = if (a >= b) a else b
+
+private fun caseEdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypes() {
+    val bronze: EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesRanked = EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesBronze()
+    val gold: EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesRanked = EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesGold()
+    println(largerForComparisonOperatorsCompareToAcrossRelatedRuntimeTypes(bronze, gold).rank)
+    println(largerForComparisonOperatorsCompareToAcrossRelatedRuntimeTypes(gold, bronze).rank)
+
+    val goldFirst: EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesRanked = EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesGold()
+    val bronzeSecond: EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesRanked = EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesBronze()
+    println(largerForComparisonOperatorsCompareToAcrossRelatedRuntimeTypes(bronzeSecond, goldFirst).rank)
+    println(largerForComparisonOperatorsCompareToAcrossRelatedRuntimeTypes(goldFirst, bronzeSecond).rank)
+
+    val animal: EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesAnimal = EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesAnimal()
+    val elephant: EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesAnimal = EdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypesElephant()
+    println(largerForComparisonOperatorsCompareToAcrossRelatedRuntimeTypes(animal, elephant).weight())
+    println(largerForComparisonOperatorsCompareToAcrossRelatedRuntimeTypes(elephant, animal).weight())
+    println(animal < elephant)
+    println(elephant < animal)
+}
+
+interface EdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrderRanked : Comparable<EdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrderRanked> {
+    val rank: Int
+    override fun compareTo(other: EdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrderRanked): Int = rank.compareTo(other.rank)
+}
+
+class EdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrderBronze : EdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrderRanked {
+    override val rank: Int = 1
+}
+
+class EdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrderGold : EdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrderRanked {
+    override val rank: Int = 3
+}
+
+fun <T : Comparable<T>> largerForComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrder(a: T, b: T): T = if (a >= b) a else b
+
+private fun caseEdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrder() {
+    val gold: EdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrderRanked = EdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrderGold()
+    val bronze: EdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrderRanked = EdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrderBronze()
+    println(largerForComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrder(bronze, gold).rank)
+    println(largerForComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrder(gold, bronze).rank)
+}
+
+class EdgeComparableMaxOfMinOfUserDefinedCompareToVersion(val major: Int, val minor: Int) : Comparable<EdgeComparableMaxOfMinOfUserDefinedCompareToVersion> {
+    override fun compareTo(other: EdgeComparableMaxOfMinOfUserDefinedCompareToVersion): Int {
+        val byMajor = major.compareTo(other.major)
+        return if (byMajor != 0) byMajor else minor.compareTo(other.minor)
+    }
+    override fun toString(): String = "$major.$minor"
+}
+
+private fun caseEdgeComparableMaxOfMinOfUserDefinedCompareTo() {
+    val v1 = EdgeComparableMaxOfMinOfUserDefinedCompareToVersion(1, 2)
+    val v2 = EdgeComparableMaxOfMinOfUserDefinedCompareToVersion(1, 5)
+    println(maxOf(v1, v2))
+    println(minOf(v1, v2))
+}
+
 // KUU-3681: A generic interface override must box value-class return values.
 
 @JvmInline
@@ -1012,6 +1380,61 @@ fun main() {
     caseNullableEnumUnwrapBoundaries()
     println("[class_override_inherits_base_default_argument]")
     caseClassOverrideInheritsBaseDefaultArgument()
+    println("[edge_lazy_of_value_read]")
+    caseEdgeLazyOfValueRead()
+    println("[edge_lazy_block_value_read]")
+    caseEdgeLazyBlockValueRead()
+    println("[edge_direct_lazy_call_value_read]")
+    caseEdgeDirectLazyCallValueRead()
+    println("[edge_lazy_block_capturing_outer_variable]")
+    caseEdgeLazyBlockCapturingOuterVariable()
+    println("[edge_explicitly_typed_lazy_of_value_read]")
+    caseEdgeExplicitlyTypedLazyOfValueRead()
+    println("[edge_object_literal_lazy_delegate_both_receivers]")
+    caseEdgeObjectLiteralLazyDelegateBothReceivers()
+    println("[edge_object_literal_lazy_delegate_captures_outer_local]")
+    caseEdgeObjectLiteralLazyDelegateCapturesOuterLocal()
+    println("[edge_local_delegate_boolean]")
+    caseEdgeLocalDelegateBoolean()
+    println("[edge_member_lazy_delegate_captures_label]")
+    caseEdgeMemberLazyDelegateCapturesLabel()
+    println("[edge_member_lazy_delegate_uses_typed_instance_state]")
+    caseEdgeMemberLazyDelegateUsesTypedInstanceState()
+    println("[edge_member_lazy_delegate_per_instance_storage]")
+    caseEdgeMemberLazyDelegatePerInstanceStorage()
+    println("[edge_local_provide_delegate_string]")
+    caseEdgeLocalProvideDelegateString()
+    println("[edge_local_provide_delegate_var_set_value]")
+    caseEdgeLocalProvideDelegateVarSetValue()
+    println("[edge_top_level_provide_delegate_still_works]")
+    caseEdgeTopLevelProvideDelegateStillWorks()
+    println("[edge_member_provide_delegate_resolved_operator]")
+    caseEdgeMemberProvideDelegateResolvedOperator()
+    println("[edge_member_delegate_int_still_works]")
+    caseEdgeMemberDelegateIntStillWorks()
+    println("[edge_member_observable_delegate]")
+    caseEdgeMemberObservableDelegate()
+    println("[edge_member_observable_delegate_int_values]")
+    caseEdgeMemberObservableDelegateIntValues()
+    println("[edge_member_vetoable_delegate]")
+    caseEdgeMemberVetoableDelegate()
+    println("[edge_member_delegate_callback_capture]")
+    caseEdgeMemberDelegateCallbackCapture()
+    println("[edge_member_not_null_delegate]")
+    caseEdgeMemberNotNullDelegate()
+    println("[edge_top_level_stdlib_delegates]")
+    caseEdgeTopLevelStdlibDelegates()
+    println("[edge_object_literal_custom_delegate_read_write_compound]")
+    caseEdgeObjectLiteralCustomDelegateReadWriteCompound()
+    println("[edge_comparison_operators_user_defined_compare_to_through_generic_bound]")
+    caseEdgeComparisonOperatorsUserDefinedCompareToThroughGenericBound()
+    println("[edge_comparison_operators_compare_to_across_related_runtime_types]")
+    caseEdgeComparisonOperatorsCompareToAcrossRelatedRuntimeTypes()
+    println("[edge_comparison_operators_compare_to_interface_default_swapped_declaration_order]")
+    caseEdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrder()
+    println("[edge_comparable_max_of_min_of_user_defined_compare_to]")
+    caseEdgeComparableMaxOfMinOfUserDefinedCompareTo()
+
     caseGenericOverrideValueClassReturn()
     caseGenericValueClassErasedRead()
     println("[kuu_2914_virtual_call_during_super_init]")
