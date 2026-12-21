@@ -39,6 +39,14 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.DEFAULT_CONCURRENCY
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.combineTransform
+import kotlinx.coroutines.flow.flatMapConcat
+import kotlinx.coroutines.flow.flatMapMerge
+import kotlinx.coroutines.flow.flattenConcat
+import kotlinx.coroutines.flow.flattenMerge
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -597,6 +605,119 @@ private fun caseCoroutineStartUndispatched() = runBlocking {
     job.join()
 }
 
+private fun caseFlowFlattenAndMergeOperators() = runBlocking {
+    println(flowOf(flowOf(1, 2), flowOf(3, 4)).flattenConcat().toList())
+    println(flowOf(flowOf(1), emptyFlow<Int>(), flowOf(2)).flattenConcat().toList())
+    println(emptyFlow<Flow<Int>>().flattenConcat().toList())
+    println(merge(flowOf(1, 2), flowOf(3, 4)).toList().sorted())
+    println(listOf(flowOf(1, 2), flowOf(3, 4)).merge().toList().sorted())
+    println(flow<Int> { emit(4); emit(3); emit(2); emit(1) }.toList().sorted())
+    println(listOf(flowOf(2, 1)).merge().toList().sorted())
+    println(listOf(flowOf(1, 3, 2)).merge().toList().sortedDescending())
+    println(emptyList<Flow<Int>>().merge().toList())
+    println(flowOf(flowOf(1, 2), flowOf(3, 4)).flattenMerge().toList().sorted())
+    println(flowOf(flowOf(1, 2), flowOf(3, 4)).flattenMerge(1).toList())
+    try {
+        flowOf(flowOf(1)).flattenMerge(0).toList()
+    } catch (e: IllegalArgumentException) {
+        println("flattenMerge(0)")
+    }
+    println(DEFAULT_CONCURRENCY > 0)
+}
+
+private fun caseFlowCombineTransformOperators() = runBlocking {
+    // Use explicitly typed transform values because lambda literals
+    // cannot yet be checked against a FlowCollector-receiver parameter at a call
+    // site (KUU-1378 builder-inference gap).
+    val pairSum: suspend FlowCollector<Int>.(Int, Int) -> Unit = { a, b -> emit(a + b) }
+    println(flowOf(1).combineTransform(flowOf(2), pairSum).toList())
+    val pairTwice: suspend FlowCollector<Int>.(Int, Int) -> Unit = { a, b -> emit(0); emit(a + b) }
+    println(flowOf(1).combineTransform(flowOf(2), pairTwice).toList())
+    val pairDash: suspend FlowCollector<String>.(Int, Int) -> Unit = { a, b -> emit("$a-$b") }
+    val pairCombined = flowOf(1, 2).combineTransform(flowOf(3), pairDash).toList()
+    println(pairCombined.last())
+    val tripleSum: suspend FlowCollector<Int>.(Int, Int, Int) -> Unit =
+        { a, b, c -> emit(a + b + c) }
+    println(combineTransform(flowOf(1), flowOf(2), flowOf(3), tripleSum).toList())
+    val quadSum: suspend FlowCollector<Int>.(Int, Int, Int, Int) -> Unit =
+        { a, b, c, d -> emit(a + b + c + d) }
+    println(
+        combineTransform(flowOf(1), flowOf(2), flowOf(3), flowOf(4), quadSum).toList()
+    )
+    val quintSum: suspend FlowCollector<Int>.(Int, Int, Int, Int, Int) -> Unit =
+        { a, b, c, d, e -> emit(a + b + c + d + e) }
+    println(
+        combineTransform(flowOf(1), flowOf(2), flowOf(3), flowOf(4), flowOf(5), quintSum).toList()
+    )
+    val arraySum: suspend FlowCollector<Int>.(Array<Int>) -> Unit =
+        { values -> emit(values.sum()) }
+    println(combineTransform(flowOf(1), flowOf(2), transform = arraySum).toList())
+    val iterableCombined = combineTransform(listOf(flowOf(1, 2), flowOf(3, 4)), arraySum).toList()
+    println(iterableCombined.last())
+    // An empty input flow yields no emissions.
+    println(combineTransform(listOf(flowOf(1), emptyFlow<Int>()), arraySum).toList())
+
+    val leftReady = Channel<Unit>(0)
+    val allowLeftUpdate = Channel<Unit>(0)
+    val leftUpdated = Channel<Unit>(0)
+    val liveLeft = flow {
+        emit(1)
+        leftReady.send(Unit)
+        allowLeftUpdate.receive()
+        emit(2)
+        leftUpdated.send(Unit)
+    }
+    val liveRight = flow {
+        leftReady.receive()
+        emit(10)
+        allowLeftUpdate.send(Unit)
+        leftUpdated.receive()
+        emit(20)
+    }
+    println(liveLeft.combineTransform(liveRight, pairDash).toList())
+}
+
+private fun makeColdFlattenedPipeline(source: Flow<Int>): Flow<String> {
+    return source
+        .flatMapConcat { v ->
+            flow {
+                emit("a-$v")
+                emit("b-$v")
+            }
+        }
+        .map { "mapped-$it" }
+}
+
+private fun caseFlowFlatMapOperators() = runBlocking {
+    // 1. Cold semantics verification (KUU-1350):
+    // Transform must not run at construction time (touched == 0).
+    var touched = 0
+    val coldFlow = flowOf(1, 2).flatMapConcat {
+        touched++
+        flowOf(it * 10)
+    }
+    println("touched before: $touched")
+    println(coldFlow.toList())
+    println("touched after: $touched")
+
+    // 2. Non-suspend pipeline composition
+    val pipeline = makeColdFlattenedPipeline(flowOf(1, 2))
+    println(pipeline.toList())
+
+    // 3. flatMapMerge with default concurrency and custom concurrency
+    println(flowOf(1, 2).flatMapMerge { flowOf(it, it * 100) }.toList().sorted())
+    println(flowOf(1, 2).flatMapMerge(2) { flowOf(it, it * 100) }.toList().sorted())
+    println(flowOf(1, 2).flatMapMerge(1) { flowOf(it, it * 100) }.toList())
+    try {
+        flowOf(1).flatMapMerge(0) { flowOf(it) }.toList()
+    } catch (e: IllegalArgumentException) {
+        println("invalid concurrency")
+    }
+
+    // 4. flatMapLatest
+    println(flowOf(1, 2).flatMapLatest { flowOf(it * 5) }.toList())
+}
+
 private fun caseCoroutineStartDefault() = runBlocking {
     val job = launch(start = CoroutineStart.DEFAULT) { println("default body") }
     println("after launch")
@@ -721,6 +842,12 @@ fun main() {
     caseResumeWithExceptionPropagatesForValueClassFromSupertype()
     println("[coroutine_start_undispatched]")
     caseCoroutineStartUndispatched()
+    println("[flow_flatten_and_merge_operators]")
+    caseFlowFlattenAndMergeOperators()
+    println("[flow_combine_transform_operators]")
+    caseFlowCombineTransformOperators()
+    println("[flow_flat_map_operators]")
+    caseFlowFlatMapOperators()
     println("[coroutine_start_default]")
     caseCoroutineStartDefault()
     caseSuspendUnitAfterResume()
