@@ -216,7 +216,7 @@ sema	^CompilerCoreSemaTests\.CallableReferenceInferenceContextLeanTests/
 sema	^CompilerCoreSemaTests\.ChannelUpperBoundMemberTests/(channelUpperBoundVisitsIntersectionsAndCapturesInOrder)
 sema	^CompilerCoreSemaTests\.ChannelUpperBoundMemberTests/(channelUpperBoundMembersUseReadableElementTypesAndKeepControls)
 sema	^CompilerCoreSemaTests\.CollectionHOFExpectedTypeBackpropTests/firstNotNullTransformKeepsNullableSeedForUnitExpectedResult
-sema	^CompilerCoreSemaTests\.ComposableContextLeanMigrationTests/
+sema	^CompilerCoreSemaTests\.AnnotationContextDiagnosticsTests/
 sema	^CompilerCoreSemaTests\.ConstMemberFoldLeanTests/
 sema	^CompilerCoreSemaTests\.ConstPropertyEvaluationTests/floatingPointConstantsAndAnnotationArgumentsUseTotalOrder
 sema	^CompilerCoreSemaTests\.ConstPropertyValidationTests/
@@ -228,7 +228,6 @@ sema	^CompilerCoreSemaTests\.DeclarationPositionValidationTests/(duplicateTypePa
 sema	^CompilerCoreSemaTests\.DeferredMutationLeanTests/
 sema	^CompilerCoreSemaTests\.DelegateFactoryCandidateTiersTests/
 sema	^CompilerCoreSemaTests\.EnumEntryOverrideLeanMigrationTests/
-sema	^CompilerCoreSemaTests\.ExperimentalAnnotationOptInLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.ExplicitTypeArgumentAssignmentLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.FieldAnnotationStorageTests/
 sema	^CompilerCoreSemaTests\.CoroutineBuilderResolutionTests/
@@ -240,7 +239,6 @@ sema	^CompilerCoreSemaTests\.JavaCollectionSizeTests/checkedListSelectsLastPushe
 sema	^CompilerCoreSemaTests\.JavaCollectionsSignaturesTests/
 sema	^CompilerCoreSemaTests\.JsFileNameAnnotationArgumentSelectionTests/
 sema	^CompilerCoreSemaTests\.JsFileNameAnnotationTests/(unitIsAllowedOnlyInFunctionReturnPosition|nestedArraysAreCheckedRecursivelyAndStarIsRejected|externalClassesAndFunctionTypeResultsFollowExportRules)
-sema	^CompilerCoreSemaTests\.JsStaticValidationLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.JvmRecordValidationTests/(jvmTargetGateAndRecordShapeDiagnostics|compositeDiagnosticsPreserveDeclarationOrder)
 sema	^CompilerCoreSemaTests\.MemberPropertyWriteApproximationTests/
 sema	^CompilerCoreSemaTests\.MemberRuntimeDispatchTests/
