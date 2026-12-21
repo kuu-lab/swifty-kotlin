@@ -47,6 +47,11 @@ private fun caseGenerateSequenceNoArg() {
     println(generateSequence { null }.toList())
 }
 
+private fun caseSequenceAsIterableToList() {
+    val iterable = sequenceOf(1, 2, 3).asIterable()
+    println(iterable.toList())
+}
+
 private fun caseSequenceBuilderPrimitives() {
     println(sequence { yield('X'); yield('Y') }.toList())
     println(sequence { yield(1.5); yield(2.5) }.toList())
@@ -700,6 +705,8 @@ fun main() {
     caseGenerateSequenceEnum()
     println("[generate_sequence_no_arg]")
     caseGenerateSequenceNoArg()
+    println("[SequenceAsIterableToList]")
+    caseSequenceAsIterableToList()
     println("[sequence_builder_primitives]")
     caseSequenceBuilderPrimitives()
     println("[for_in_generic_object_expression_sequence_execution]")
