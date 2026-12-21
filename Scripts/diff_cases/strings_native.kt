@@ -1193,6 +1193,92 @@ private fun case_string_to_list_receivers() {
     println(cs.toList())
 }
 
+private fun caseKuu1259NumericUnaryMemberCalls() {
+    println("[kuu1259_numeric_unary_member_calls]")
+    val b: Byte = (-128).toByte()
+    println(b.unaryPlus())
+    println(b.unaryMinus())
+    val nb: Byte? = b
+    println(nb?.unaryPlus())
+    println(nb?.unaryMinus())
+    val zb: Byte? = null
+    println(zb?.unaryPlus())
+    println(zb?.unaryMinus())
+    val s: Short = (-32768).toShort()
+    println(s.unaryPlus())
+    println(s.unaryMinus())
+    val ns: Short? = s
+    println(ns?.unaryPlus())
+    println(ns?.unaryMinus())
+    val zs: Short? = null
+    println(zs?.unaryPlus())
+    println(zs?.unaryMinus())
+    val i: Int = Int.MIN_VALUE
+    println(i.unaryPlus())
+    println(i.unaryMinus())
+    val ni: Int? = i
+    println(ni?.unaryPlus())
+    println(ni?.unaryMinus())
+    val zi: Int? = null
+    println(zi?.unaryPlus())
+    println(zi?.unaryMinus())
+    val l: Long = Long.MIN_VALUE
+    println(l.unaryPlus())
+    println(l.unaryMinus())
+    val nl: Long? = l
+    println(nl?.unaryPlus())
+    println(nl?.unaryMinus())
+    val zl: Long? = null
+    println(zl?.unaryPlus())
+    println(zl?.unaryMinus())
+    val f: Float = 5.5f
+    println(f.unaryPlus())
+    println(f.unaryMinus())
+    val nf: Float? = f
+    println(nf?.unaryPlus())
+    println(nf?.unaryMinus())
+    val zf: Float? = null
+    println(zf?.unaryPlus())
+    println(zf?.unaryMinus())
+    val d: Double = 5.5
+    println(d.unaryPlus())
+    println(d.unaryMinus())
+    val nd: Double? = d
+    println(nd?.unaryPlus())
+    println(nd?.unaryMinus())
+    val zd: Double? = null
+    println(zd?.unaryPlus())
+    println(zd?.unaryMinus())
+    println(5.unaryPlus())
+    println(5.unaryMinus())
+    println(5.5.unaryMinus())
+    println(0.0.unaryMinus().toRawBits() == (-0.0).toRawBits())
+    println(0.0f.unaryMinus().toRawBits() == (-0.0f).toRawBits())
+    println((-0.0).unaryMinus().toRawBits() == 0.0.toRawBits())
+    println((-0.0f).unaryPlus().toRawBits() == (-0.0f).toRawBits())
+    println(Double.POSITIVE_INFINITY.unaryMinus() == Double.NEGATIVE_INFINITY)
+    println(Float.NaN.unaryMinus().isNaN())
+}
+
+fun probeKuu1277NarrowRotation(b: Byte, s: Short, ub: UByte, us: UShort, count: Int) {
+    println(b.rotateLeft(count))
+    println(b.rotateRight(count))
+    println(s.rotateLeft(count))
+    println(s.rotateRight(count))
+    println(ub.rotateLeft(count))
+    println(ub.rotateRight(count))
+    println(us.rotateLeft(count))
+    println(us.rotateRight(count))
+}
+private fun caseKuu1277NarrowRotations() {
+    println("[kuu1277_narrow_rotations]")
+    probeKuu1277NarrowRotation((-128).toByte(), (-32768).toShort(), 128.toUByte(), 32768.toUShort(), 1)
+    probeKuu1277NarrowRotation((-127).toByte(), (-32767).toShort(), 129.toUByte(), 32769.toUShort(), -1)
+    probeKuu1277NarrowRotation(1.toByte(), 1.toShort(), 1.toUByte(), 1.toUShort(), 17)
+    probeKuu1277NarrowRotation((-1).toByte(), (-1).toShort(), 255.toUByte(), 65535.toUShort(), Int.MAX_VALUE)
+    probeKuu1277NarrowRotation(1.toByte(), 1.toShort(), 1.toUByte(), 1.toUShort(), Int.MIN_VALUE)
+}
+
 private fun case_string_to_list_list_operations() {
     val chars = "hi".toList()
     println(chars.size)
@@ -3880,6 +3966,8 @@ fun main() {
     case_negative_zero_double_member_render()
     println("[negative_zero_float_member_render]")
     case_negative_zero_float_member_render()
+    caseKuu1259NumericUnaryMemberCalls()
+    caseKuu1277NarrowRotations()
     println("[tagged_any_sentinel_equality]")
     case_tagged_any_sentinel_equality()
     println("[negative_zero_return_value]")
