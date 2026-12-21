@@ -350,6 +350,8 @@ fun caseBreakContinueEvaluation(): String {
 }
 
 fun main() {
+    println("[list_for_each_non_local_return_with_default_stdlib]")
+    caseListForEachNonLocalReturnWithDefaultStdlib()
     println("[member_extension_for_loop_all_operators]")
     caseMemberExtensionForLoopAllOperators()
     println("[member_extension_for_loop_next]")
@@ -374,4 +376,23 @@ fun main() {
     caseTopLevelExtensionForLoop()
     println("[nonlocal_return_finally] ${caseNonLocalReturnFinally()}")
     println("[break_continue] ${caseBreakContinueEvaluation()}")
+}
+
+private fun nonLocalForEachSearch(values: List<Int>): Int {
+    values.forEach {
+        if (it > 1) return it
+    }
+    return -1
+}
+
+private fun nonLocalFilteredForEachSearch(values: List<Int>): Int {
+    values.filter { it > 0 }.forEach {
+        if (it > 1) return it
+    }
+    return -1
+}
+
+private fun caseListForEachNonLocalReturnWithDefaultStdlib() {
+    println(nonLocalForEachSearch(listOf(1, 2, 3)))
+    println(nonLocalFilteredForEachSearch(listOf(1, 2, 3)))
 }
