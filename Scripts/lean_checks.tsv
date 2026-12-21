@@ -133,7 +133,7 @@ sema	^CompilerCoreKIRLoweringTests\.CollectionCallPropagationTests/
 sema	^CompilerCoreKIRLoweringTests\.CollectionHOFRewriteLeanTests/
 sema	^CompilerCoreKIRLoweringTests\.CompanionConstructorInitializationTests/
 sema	^CompilerCoreKIRLoweringTests\.ComparableCharCompareToLeanMigrationTests/
-sema	^CompilerCoreKIRLoweringTests\.ComparableCharComponentsLeanMigrationTests/
+sema	^CompilerCoreKIRLoweringTests\.ComparableCharComponentDispatchTests/
 sema	^CompilerCoreKIRLoweringTests\.ComparableCharEscapeLeanMigrationTests/
 sema	^CompilerCoreKIRLoweringTests\.ConsolePrintRewriteLeanMigrationTests/
 sema	^CompilerCoreKIRLoweringTests\.ConstantCollectorTests/kirReadsOfFoldedFloatingPointPropertiesUseIEEE754
@@ -145,7 +145,7 @@ sema	^CompilerCoreKIRLoweringTests\.EnumEntryConstructorInitializationLoweringTe
 sema	^CompilerCoreKIRLoweringTests\.EnumLazyInitGuardTests/
 sema	^CompilerCoreKIRLoweringTests\.EnumLazyInitTriggerTests/
 sema	^CompilerCoreKIRLoweringTests\.EnumStringConversionSelectionTests/
-sema	^CompilerCoreKIRLoweringTests\.ErasedBridgeChecksLeanMigrationTests/
+sema	^CompilerCoreKIRLoweringTests\.KIRErasedBridgeChecksTests/
 sema	^CompilerCoreKIRLoweringTests\.ExecutableEntryPointSelectorTests/
 sema	^CompilerCoreKIRLoweringTests\.ExecutableEntryPointSignaturePlannerTests/
 sema	^CompilerCoreKIRLoweringTests\.FloatingPointRangeContainsPlanLeanMigrationTests/
