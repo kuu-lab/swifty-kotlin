@@ -41,6 +41,17 @@ private fun case_char_progression_for_each_descending() {
     ('e' downTo 'a').forEach { c -> println(c.code) }
 }
 
+private fun caseCodegenCharDirectionalityNames() {
+    println('A'.directionality)
+    println('\u05D0'.directionality)
+    println('5'.directionality)
+    println(' '.directionality)
+}
+
+private fun caseCodegenCharDirectionalityArabic() {
+    println('\u0627'.directionality)
+}
+
 private fun case_char_is_java_identifier_part_typical_values() {
     println('A'.isJavaIdentifierPart())
     println('5'.isJavaIdentifierPart())
@@ -271,6 +282,21 @@ private fun case_string_affixes_replace() {
     println("abcabc".replaceFirst("abc", "X"))
     println("abcABC".replaceFirst("abc", "X", ignoreCase = true))
     println("hello".replaceRange(0..2, "HE"))
+}
+
+private fun Regex(seed: Int): String = "user:$seed"
+
+private fun caseBuiltinConstructorRuntimeCalleeSelectionsExecute() {
+    println(IntArray(2).size)
+    println(Regex("a").matches("a"))
+    println(Regex("a", RegexOption.IGNORE_CASE).matches("A"))
+    println(Regex("a", setOf(RegexOption.IGNORE_CASE)).matches("A"))
+
+    val sequence: CharSequence = "sequence"
+    println(StringBuilder("string").append("!").toString())
+    println(StringBuilder(sequence).append("!").toString())
+    println(StringBuilder(2).append("capacity").toString())
+    println(Regex(7))
 }
 
 private fun case_string_builder_get_chars_native() {
@@ -1753,6 +1779,8 @@ fun main() {
     case_string_affixes_replace()
     println("[string_builder_get_chars_native]")
     case_string_builder_get_chars_native()
+    println("[builtin_constructor_runtime_callee_selections_execute]")
+    caseBuiltinConstructorRuntimeCalleeSelectionsExecute()
     println("[string_builder_ksp311]")
     case_string_builder_ksp311()
     println("[string_char_to_hashset]")
@@ -1848,6 +1876,10 @@ fun main() {
     case_char_progression_for_each_descending()
     println("[char_is_java_identifier_part_typical_values]")
     case_char_is_java_identifier_part_typical_values()
+    println("[codegen_char_directionality_names]")
+    caseCodegenCharDirectionalityNames()
+    println("[codegen_char_directionality_arabic]")
+    caseCodegenCharDirectionalityArabic()
     println("[char_is_java_identifier_part_digit_allowed_but_start_forbids]")
     case_char_is_java_identifier_part_digit_allowed_but_start_forbids()
     println("[for_loop_char_range_explicit_char_type]")
