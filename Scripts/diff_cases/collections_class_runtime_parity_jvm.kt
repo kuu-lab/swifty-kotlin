@@ -2,6 +2,12 @@
 // DIFF_SKIP_NATIVE: This suite checks both JVM library implementations.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+import java.lang.IllegalArgumentException
+import java.security.InvalidParameterException
+import java.util.Arrays.sort
+import java.util.Collections
+import java.util.Comparator
+
 private fun caseIterableSignedSum() {
     val byteSum: Int = listOf(127.toByte(), 1.toByte()).sum()
     val shortSum: Int = listOf(32767.toShort(), 1.toShort()).sum()
@@ -266,6 +272,128 @@ private fun observeBoundary(values: IntArray, range: IntRange, label: String): S
     return outcome
 }
 
+private val outputIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder = StringBuilder()
+
+private fun observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(value: Any?) {
+    val text = value.toString()
+    outputIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder.append(text).append('\n')
+    println(text)
+}
+
+fun observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrderFragment(value: Any?) {
+    val text = value.toString()
+    outputIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder.append(text)
+    print(text)
+}
+
+data class ArrayAccessPoint(val x: Int, val y: Int)
+class ArrayAccessNotification
+val arrayAccessData = arrayOf(charArrayOf('O'))
+operator fun Array<CharArray>.set(at: ArrayAccessPoint, c: Char) {
+    observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrderFragment("S"); this[at.y][at.x] = c
+}
+operator inline fun Array<CharArray>.get(at: ArrayAccessPoint): Char {
+    observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrderFragment("T"); return this[at.y][at.x]
+}
+operator fun Array<CharArray>.get(at: ArrayAccessNotification) { observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrderFragment("U") }
+fun arrayAccessGrid(): Array<CharArray> { observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrderFragment("G"); return arrayAccessData }
+fun arrayAccessPoint(): ArrayAccessPoint { observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrderFragment("P"); return ArrayAccessPoint(0, 0) }
+fun arrayAccessValue(): Char { observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrderFragment("V"); return '.' }
+private fun caseIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder() {
+    arrayAccessGrid()[arrayAccessPoint()] = arrayAccessValue(); observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(arrayAccessData[0][0])
+    observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(arrayAccessGrid()[arrayAccessPoint()])
+    arrayAccessGrid().set(arrayAccessPoint(), arrayAccessValue()); observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(arrayAccessData[0][0])
+    observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(arrayAccessGrid().get(arrayAccessPoint()))
+    arrayAccessData[0][0] = '#'; observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(arrayAccessData[0][0])
+    val ints = intArrayOf(1); ints[0] = 7; observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(ints[0])
+    arrayAccessData[ArrayAccessNotification()]; observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(""); arrayAccessData.get(ArrayAccessNotification()); observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder("")
+}
+
+private val outputJdkSortProfilesPreserveGenericSAMAndExceptions = StringBuilder()
+
+private fun observeJdkSortProfilesPreserveGenericSAMAndExceptions(value: Any?) {
+    val text = value.toString()
+    outputJdkSortProfilesPreserveGenericSAMAndExceptions.append(text).append('\n')
+    println(text)
+}
+
+data class Job(val finish: Int, val name: String)
+private fun caseJdkSortProfilesPreserveGenericSAMAndExceptions() {
+    val numbers = intArrayOf(4, -2, 4, 1)
+    sort(numbers); observeJdkSortProfilesPreserveGenericSAMAndExceptions(numbers.joinToString())
+    sort(intArrayOf())
+    val jobs: List<Job> = mutableListOf(Job(2, "a"), Job(1, "b"), Job(2, "c"))
+    Collections.sort(jobs, Comparator.comparingInt { x: Job -> x.finish })
+    for (job in jobs) observeJdkSortProfilesPreserveGenericSAMAndExceptions(job.name)
+    try { throw InvalidParameterException("negative") }
+    catch (e: IllegalArgumentException) { observeJdkSortProfilesPreserveGenericSAMAndExceptions(e.message) }
+    observeJdkSortProfilesPreserveGenericSAMAndExceptions(InvalidParameterException().message)
+}
+
+private val outputJavaLangConstantsExceptionsAndArraycopy = StringBuilder()
+
+private fun observeJavaLangConstantsExceptionsAndArraycopy(value: Any?) {
+    val text = value.toString()
+    outputJavaLangConstantsExceptionsAndArraycopy.append(text).append('\n')
+    println(text)
+}
+
+private fun caseJavaLangConstantsExceptionsAndArraycopy() {
+    observeJavaLangConstantsExceptionsAndArraycopy(Math.PI); observeJavaLangConstantsExceptionsAndArraycopy(Math.E)
+    val values = intArrayOf(1, 2, 3, 4)
+    System.arraycopy(values, 0, values, 1, 3)
+    observeJavaLangConstantsExceptionsAndArraycopy(values.joinToString())
+    val objects = arrayOf("a", "b", "c")
+    System.arraycopy(objects, 1, objects, 0, 2)
+    observeJavaLangConstantsExceptionsAndArraycopy(objects.joinToString())
+    try { System.arraycopy(null, 0, objects, 0, 0) }
+    catch (e: NullPointerException) { observeJavaLangConstantsExceptionsAndArraycopy("null") }
+    try { System.arraycopy(values, 0, values, 0, -1) }
+    catch (e: IndexOutOfBoundsException) { observeJavaLangConstantsExceptionsAndArraycopy("bounds") }
+    try { throw IllegalArgumentException("expected") }
+    catch (e: kotlin.IllegalArgumentException) { observeJavaLangConstantsExceptionsAndArraycopy(e.message) }
+}
+
+private val outputMapFilterPreservesIterationOrderAndTheInputMap = StringBuilder()
+
+private fun observeMapFilterPreservesIterationOrderAndTheInputMap(value: Any?) {
+    val text = value.toString()
+    outputMapFilterPreservesIterationOrderAndTheInputMap.append(text).append('\n')
+    println(text)
+}
+
+private fun caseMapFilterPreservesIterationOrderAndTheInputMap() {
+    val items = linkedMapOf("one" to 1, "two" to 2, "three" to 3)
+    observeMapFilterPreservesIterationOrderAndTheInputMap(items.filter { it.value % 2 != 0 }.keys.joinToString())
+    observeMapFilterPreservesIterationOrderAndTheInputMap(items.filter { entry -> entry.key == "absent" }.isEmpty())
+    observeMapFilterPreservesIterationOrderAndTheInputMap(items.toList().map { it.first }.joinToString())
+}
+
+private val outputOwnStdlibUntilAndRangeAll = StringBuilder()
+
+private fun observeOwnStdlibUntilAndRangeAll(value: Any?) {
+    val text = value.toString()
+    outputOwnStdlibUntilAndRangeAll.append(text).append('\n')
+    println(text)
+}
+
+fun findFirst(): Int { (1..3).all { if (it == 2) return it; true }; return -1 }
+private fun caseOwnStdlibUntilAndRangeAll() {
+    var sum = 0
+    val end = 4
+    for (i in 1 until end) sum += i
+    observeOwnStdlibUntilAndRangeAll(sum)
+    val range = 2 until 5
+    observeOwnStdlibUntilAndRangeAll(range.first); observeOwnStdlibUntilAndRangeAll(range.last)
+    observeOwnStdlibUntilAndRangeAll((1 until Int.MIN_VALUE).isEmpty())
+    observeOwnStdlibUntilAndRangeAll((Int.MAX_VALUE until Int.MAX_VALUE).isEmpty())
+    var calls = 0
+    observeOwnStdlibUntilAndRangeAll((2..5).all { calls++; it < 4 }); observeOwnStdlibUntilAndRangeAll(calls)
+    observeOwnStdlibUntilAndRangeAll((1..0).all { calls++; false }); observeOwnStdlibUntilAndRangeAll(calls)
+    observeOwnStdlibUntilAndRangeAll((Int.MAX_VALUE..Int.MAX_VALUE).all { it == Int.MAX_VALUE })
+    observeOwnStdlibUntilAndRangeAll(findFirst())
+}
+
 private fun caseIntArraySliceArrayBoundaries() {
     val values = intArrayOf(1, 2, 3)
     val all = values.sliceArray(0..2).contentToString()
@@ -390,6 +518,41 @@ fun main() {
     caseIterableSignedSum()
     println("[hash_map_factory_order_after_growth]")
     caseHashMapFactoryOrderAfterGrowth()
+    println("[indexed_array_operators_preserve_resolved_get_set_and_evaluation_order]")
+    outputIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder.setLength(0)
+    caseIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder()
+    check(outputIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder.toString() == listOf(
+        "GPVS.", "GPT.", "GPVS.", "GPT.", "#",
+        "7", "U", "U"
+    ).joinToString("\n", postfix = "\n"))
+    println("[jdk_sort_profiles_preserve_generic_samand_exceptions]")
+    outputJdkSortProfilesPreserveGenericSAMAndExceptions.setLength(0)
+    caseJdkSortProfilesPreserveGenericSAMAndExceptions()
+    check(outputJdkSortProfilesPreserveGenericSAMAndExceptions.toString() == listOf(
+        "-2, 1, 4, 4", "b", "a", "c", "negative",
+        "null"
+    ).joinToString("\n", postfix = "\n"))
+    println("[java_lang_constants_exceptions_and_arraycopy]")
+    outputJavaLangConstantsExceptionsAndArraycopy.setLength(0)
+    caseJavaLangConstantsExceptionsAndArraycopy()
+    check(outputJavaLangConstantsExceptionsAndArraycopy.toString() == listOf(
+        "3.141592653589793", "2.718281828459045", "1, 1, 2, 3", "b, c, c", "null",
+        "bounds", "expected"
+    ).joinToString("\n", postfix = "\n"))
+    println("[map_filter_preserves_iteration_order_and_the_input_map]")
+    outputMapFilterPreservesIterationOrderAndTheInputMap.setLength(0)
+    caseMapFilterPreservesIterationOrderAndTheInputMap()
+    check(outputMapFilterPreservesIterationOrderAndTheInputMap.toString() == listOf(
+        "one, three", "true", "one, two, three"
+    ).joinToString("\n", postfix = "\n"))
+    println("[own_stdlib_until_and_range_all]")
+    outputOwnStdlibUntilAndRangeAll.setLength(0)
+    caseOwnStdlibUntilAndRangeAll()
+    check(outputOwnStdlibUntilAndRangeAll.toString() == listOf(
+        "6", "2", "4", "true", "true",
+        "false", "3", "true", "3", "true",
+        "2"
+    ).joinToString("\n", postfix = "\n"))
     println("[int_array_slice_array_boundaries]")
     caseIntArraySliceArrayBoundaries()
     println("[array_with_index]")
