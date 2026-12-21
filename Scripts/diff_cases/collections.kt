@@ -1155,6 +1155,42 @@ private fun case_list_search_predicates() {
     println(6 !in nums)
 }
 
+private fun caseCodegenCollectionRemoveLastOrNullMutatesMutableList() {
+    val values = mutableListOf(10, 20)
+    println(values.removeLastOrNull() ?: -1)
+    println(values)
+    println(values.removeLastOrNull() ?: -1)
+    println(values)
+    println(values.removeLastOrNull() ?: -1)
+    println(values)
+}
+
+private fun caseCodegenCollectionRequireNoNullsChecksIterableReceivers() {
+    val values: Iterable<String?> = listOf("a", "b")
+    val checked: Iterable<String> = values.requireNoNulls()
+    println(checked.toList())
+}
+
+private fun caseCodegenCollectionRunningFoldUsesListRuntime() {
+    val values = listOf(1, 2, 3)
+    println(values.runningFold(10) { acc, value -> acc + value })
+    println(listOf<Int>().runningFold(7) { acc, value -> acc + value })
+}
+
+private fun caseCodegenCollectionRemoveAllMutatesListsAndSets() {
+    val numbers = mutableListOf(1, 2, 3, 4)
+    println(numbers.removeAll(listOf(2, 4)))
+    println(numbers)
+    println(numbers.removeAll(setOf(9)))
+    println(numbers)
+
+    val values = mutableSetOf(1, 2, 3, 4)
+    println(values.removeAll(listOf(1, 4)))
+    println(values)
+    println(values.removeAll(setOf(9)))
+    println(values)
+}
+
 private fun case_list_slice() {
     val list = listOf(0, 1, 2, 3, 4, 5)
     println(list.slice(1..3))   // [1, 2, 3]
@@ -2784,6 +2820,14 @@ fun main() {
     case_list_search_predicates()
     println("[list_slice]")
     case_list_slice()
+    println("[codegen_collection_remove_last_or_null_mutates_mutable_list]")
+    caseCodegenCollectionRemoveLastOrNullMutatesMutableList()
+    println("[codegen_collection_require_no_nulls_checks_iterable_receivers]")
+    caseCodegenCollectionRequireNoNullsChecksIterableReceivers()
+    println("[codegen_collection_running_fold_uses_list_runtime]")
+    caseCodegenCollectionRunningFoldUsesListRuntime()
+    println("[codegen_collection_remove_all_mutates_lists_and_sets]")
+    caseCodegenCollectionRemoveAllMutatesListsAndSets()
     println("[list_sort_max_min]")
     case_list_sort_max_min()
     println("[list_sorted_variants]")
