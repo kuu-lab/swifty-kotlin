@@ -19,6 +19,22 @@ fun caseIntStreamAverageOverflow(): String {
     return "$maximumAverage|$wrappedSum|$minimumAverage|$mixedAverage"
 }
 
+private fun caseJavaSystemOutputFormatting() {
+    System.out.println(42)
+    System.out.println(4.5)
+    System.out.println(true)
+    System.out.println('Z')
+    System.out.println(charArrayOf('a', 'b'))
+    System.out.println(null as Any?)
+    System.out.print("x")
+    System.out.print(7)
+    System.out.println()
+    System.out.printf("n=%d s=%s%n", 1, "two")
+    System.out.printf("%5d|%-5d|%05d%n", 42, 42, 42)
+    System.out.format("f=%d%n", 9)
+    System.out.printf("%s", "chained").println()
+}
+
 fun caseJavaStreamPipelineSingleUse(): String {
     val stream = IntStream.of(1, 2, 2, 3).mapToObj { "value$it" }.distinct()
     val result = stream.toList().joinToString(",")
@@ -67,6 +83,8 @@ private fun caseJavaLangWrapperStaticSurface() {
 fun main() {
     caseJavaLangWrapperStaticSurface()
     println("[java_collection_sort] ${caseJavaCollectionSort()}")
+    println("[java_system_output_formatting]")
+    caseJavaSystemOutputFormatting()
     println("[int_stream_average_overflow] ${caseIntStreamAverageOverflow()}")
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
 }
