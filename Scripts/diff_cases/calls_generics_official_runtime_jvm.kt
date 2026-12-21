@@ -126,6 +126,61 @@ private fun caseUnboundLocalExtensionReferenceReceivesExactlyOneReceiver() {
     observeGenericsOfficial(reference("O"))
 }
 
+class ImplicitPropertyOwner(val size: Int) {
+    fun contextualSize(): Int = with(listOf(1, 2, 3)) { size }
+    fun List<Int>.extensionSize(): Int = size
+    fun extensionSize(): Int = listOf(1, 2, 3).extensionSize()
+    fun thisSize(): Int = size
+    fun thisClassName(): String = javaClass.simpleName
+}
+
+class UserProperties(val length: String, val code: String, val size: Int, val javaClass: String) {
+    fun read(): String = "$length:$code:$size:$javaClass"
+}
+
+fun String.extensionLength(): Int = length
+fun String.extensionClassName(): String = javaClass.simpleName
+
+private fun caseImplicitMemberPropertiesUseLeanReceiverAndActionPlans() {
+    val owner = ImplicitPropertyOwner(41)
+    observeGenericsOfficial(owner.contextualSize())
+    observeGenericsOfficial(owner.extensionSize())
+    observeGenericsOfficial(owner.thisSize())
+    observeGenericsOfficial(owner.thisClassName())
+    observeGenericsOfficial(with("abc") { length })
+    observeGenericsOfficial("abcd".extensionLength())
+    observeGenericsOfficial(with('K') { code })
+    observeGenericsOfficial(with(arrayOf(1, 2, 3)) { size })
+    observeGenericsOfficial(with(listOf(1, 2)) { size })
+    observeGenericsOfficial(with(mapOf("a" to 1)) { size })
+    observeGenericsOfficial(with(StringBuilder("x")) { javaClass.simpleName })
+    observeGenericsOfficial("x".extensionClassName())
+    observeGenericsOfficial(with("abc") { val length = 17; length })
+    observeGenericsOfficial(with(Any()) { val javaClass = "local"; javaClass })
+    observeGenericsOfficial(UserProperties("user-length", "user-code", 23, "user-class").read())
+}
+
+fun f(a: Int = 7): Int = a
+fun sameArity(a: Int): Int = a
+inline fun <reified T> reifiedDefault(value: T, suffix: Int = 2): T = value
+
+private fun caseKuu2703DefaultedTopLevelCallableReference() {
+    val r: () -> Int = ::f
+    observeGenericsOfficial(r())
+
+    val partial: (Int) -> Int = ::f
+    observeGenericsOfficial(partial(11))
+
+    val explicitLambda: () -> Int = { f() }
+    observeGenericsOfficial(explicitLambda())
+
+    val sameArityReference: (Int) -> Int = ::sameArity
+    observeGenericsOfficial(sameArityReference(13))
+
+    val reifiedDefaultReference: (String) -> String = ::reifiedDefault
+    observeGenericsOfficial(reifiedDefaultReference("reified"))
+}
+
 fun main() {
     println("[localFunctionCapturesKeepReceiversAndSharedCell]")
     officialGenericsResults.clear()
@@ -168,5 +223,19 @@ fun main() {
     caseUnboundLocalExtensionReferenceReceivesExactlyOneReceiver()
     check(officialGenericsResults == listOf(
         "O"
+    ))
+    println("[implicitMemberPropertiesUseLeanReceiverAndActionPlans]")
+    officialGenericsResults.clear()
+    caseImplicitMemberPropertiesUseLeanReceiverAndActionPlans()
+    check(officialGenericsResults == listOf(
+        "3", "3", "41", "ImplicitPropertyOwner", "3", "4",
+        "75", "3", "2", "1", "StringBuilder", "String",
+        "17", "local", "user-length:user-code:23:user-class"
+    ))
+    println("[kuu2703DefaultedTopLevelCallableReference]")
+    officialGenericsResults.clear()
+    caseKuu2703DefaultedTopLevelCallableReference()
+    check(officialGenericsResults == listOf(
+        "7", "11", "7", "13", "reified"
     ))
 }
