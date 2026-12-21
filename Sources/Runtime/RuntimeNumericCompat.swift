@@ -977,17 +977,14 @@ private func applyFloatUnaryOp(_ v: Int, _ op: (Float) -> Float) -> Int {
     kk_float_to_bits(op(kk_bits_to_float(v)))
 }
 
-@_cdecl("__kk_math_sin_float")
 public func __kk_math_sin_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, sinf)
 }
 
-@_cdecl("__kk_math_cos_float")
 public func __kk_math_cos_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, cosf)
 }
 
-@_cdecl("__kk_math_tan_float")
 public func __kk_math_tan_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, tanf)
 }
@@ -1028,22 +1025,18 @@ public func __kk_math_atanh_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, atanhf)
 }
 
-@_cdecl("__kk_math_asin_float")
 public func __kk_math_asin_float(_ v: Int) -> Int {
     kk_float_to_bits(Float(fdlibmAsin(Double(kk_bits_to_float(v)))))
 }
 
-@_cdecl("__kk_math_acos_float")
 public func __kk_math_acos_float(_ v: Int) -> Int {
     kk_float_to_bits(Float(fdlibmAcos(Double(kk_bits_to_float(v)))))
 }
 
-@_cdecl("__kk_math_atan_float")
 public func __kk_math_atan_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, atanf)
 }
 
-@_cdecl("__kk_math_atan2_float")
 public func __kk_math_atan2_float(_ y: Int, _ x: Int) -> Int {
     let fy = kk_bits_to_float(y)
     let fx = kk_bits_to_float(x)
