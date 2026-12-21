@@ -1377,6 +1377,33 @@ private fun case_list_sort_max_min() {
     println(mutable.toString())
 }
 
+private fun caseTestCodegenListSortedByDescendingUsesPrimitiveAndObjectSelectorPaths() {
+    println(listOf(21, 12, 22, 11).sortedByDescending { it % 10 })
+    println(listOf("b", "a", "c").sortedByDescending { it })
+}
+
+private fun caseTestCodegenListSortedByUsesPrimitiveAndObjectSelectorPaths() {
+    println(listOf(22, 12, 21, 11).sortedBy { it % 10 })
+    println(listOf("b", "a", "c").sortedBy { it })
+}
+
+private fun caseTestCodegenListSortedDescendingUsesPrimitiveAndObjectPaths() {
+    println(listOf(3, 1, 2).sortedDescending())
+    println(listOf("b", "a", "c").sortedDescending())
+}
+
+private fun caseTestCodegenListSumByDoubleUsesListRuntime() {
+    val values = listOf(1, 2, 3)
+    println(values.sumByDouble { if (it == 2) 1.5 else 0.25 })
+    println(emptyList<Int>().sumByDouble { 1.0 })
+}
+
+private fun caseTestCodegenListSumByUsesListRuntime() {
+    val values = listOf(1, 2, 3)
+    println(values.sumBy { it * it })
+    println(emptyList<Int>().sumBy { it * 10 })
+}
+
 private fun case_list_sorted_variants() {
     val list = listOf(3, 1, 4, 1, 5, 9, 2, 6)
 
@@ -3705,6 +3732,16 @@ fun main() {
     case_list_sort_max_min()
     println("[list_sorted_variants]")
     case_list_sorted_variants()
+    println("[codegen_list_sorted_by_descending_uses_primitive_and_object_selector_paths]")
+    caseTestCodegenListSortedByDescendingUsesPrimitiveAndObjectSelectorPaths()
+    println("[codegen_list_sorted_by_uses_primitive_and_object_selector_paths]")
+    caseTestCodegenListSortedByUsesPrimitiveAndObjectSelectorPaths()
+    println("[codegen_list_sorted_descending_uses_primitive_and_object_paths]")
+    caseTestCodegenListSortedDescendingUsesPrimitiveAndObjectPaths()
+    println("[codegen_list_sum_by_double_uses_list_runtime]")
+    caseTestCodegenListSumByDoubleUsesListRuntime()
+    println("[codegen_list_sum_by_uses_list_runtime]")
+    caseTestCodegenListSumByUsesListRuntime()
     println("[list_sumof_maxby_minby]")
     case_list_sumof_maxby_minby()
     println("[CollectionWindowedEdgeCases]")
