@@ -8,6 +8,70 @@ private fun <T> checkTextOfficial(actual: T, expected: String) {
     println(rendered)
 }
 
+private val m19TextOutput = mutableListOf<String>()
+private fun <T> observeM19TextOfficial(value: T) {
+    val rendered = value.toString()
+    m19TextOutput.add(rendered)
+    println(rendered)
+}
+
+fun early(): Int { "abc".map { if (it == 'b') return 42; it }; return 0 }
+private fun caseM19BuilderAndInlineText() {
+    val b = StringBuilder("ab"); b.append(charArrayOf('界', 'Z')).append(42).append(true)
+    observeM19TextOfficial(b); observeM19TextOfficial(b.length); b[0] = 'A'; observeM19TextOfficial(b[0])
+    b.deleteRange(2, 99); b.insert(1, "!"); observeM19TextOfficial(b.reverse()); b.clear(); b.appendLine("x"); observeM19TextOfficial(b.length)
+    observeM19TextOfficial(buildString { append("hello"); append('界'); append(42) })
+    observeM19TextOfficial("abc".map { it.code }); observeM19TextOfficial("abc".mapIndexed { i, c -> i + c.code })
+    observeM19TextOfficial("abc".filter { it != 'b' }); observeM19TextOfficial("abc".filterNot { it == 'b' })
+    observeM19TextOfficial("abc".fold(0) { n, c -> n + c.code }); observeM19TextOfficial("abc".foldRight("") { c, n -> n + c })
+    observeM19TextOfficial("abc".any { it == 'b' }); observeM19TextOfficial("abc".count { it != 'b' })
+    observeM19TextOfficial("abc".takeWhile { it != 'c' }); observeM19TextOfficial("abc".dropWhile { it != 'b' })
+    observeM19TextOfficial("abcd".windowed(2)); observeM19TextOfficial("abcde".chunked(2)); observeM19TextOfficial("abc".zipWithNext { a, b -> "" + a + b })
+    observeM19TextOfficial(early())
+}
+
+private fun caseM19RegexAndSequences() {
+    val r = Regex("(?<word>[a-z]+)([0-9]+)?", RegexOption.IGNORE_CASE)
+    observeM19TextOfficial(r.pattern); observeM19TextOfficial(r.matches("ABC12")); observeM19TextOfficial(r.containsMatchIn("!ab!"))
+    val m = r.find("!Ab12!")!!; observeM19TextOfficial(m.value); observeM19TextOfficial(m.range.first); observeM19TextOfficial(m.range.last)
+    observeM19TextOfficial(m.groups["word"]!!.value); observeM19TextOfficial(m.groupValues); observeM19TextOfficial(m.groups[2]!!.value)
+    observeM19TextOfficial(r.findAll("a1 b2").map { it.value }.toList())
+    observeM19TextOfficial(Regex("[0-9]+").replace("a12b3") { "[${it.value}]" })
+    observeM19TextOfficial("a12b3".replace(Regex("[0-9]+"), "!"))
+    observeM19TextOfficial(",a,,".split(",".toRegex())); observeM19TextOfficial(Regex.escape("a.b"))
+    observeM19TextOfficial(Regex("a").matchAt("ba", 0)); observeM19TextOfficial(Regex("a").matchAt("ba", 1)!!.value)
+    for (m in Regex("").findAll("aa")) observeM19TextOfficial(m.range.first)
+    observeM19TextOfficial(Regex("a").find("bb")); observeM19TextOfficial("ABC".matches(Regex("abc", RegexOption.IGNORE_CASE)))
+}
+
+fun effect() { observeM19TextOfficial("effect") }
+fun input(n: Int): Int { observeM19TextOfficial("arg$n"); return n }
+private fun caseM19BuilderRangesDefaultsAndExceptions() {
+    val special = StringBuilder("abc")
+    observeM19TextOfficial(special.get(index = 0)); special.set(index = 0, value = 'A')
+    observeM19TextOfficial(special.subSequence(startIndex = 0, endIndex = 2)); observeM19TextOfficial(special.substring(startIndex = 1))
+    observeM19TextOfficial(special.indexOf(string = "B", startIndex = 0, ignoreCase = true)); observeM19TextOfficial(special.lastIndexOf('c'))
+    observeM19TextOfficial(special.isNotEmpty()); observeM19TextOfficial(special.last()); observeM19TextOfficial(special.lastIndex)
+    val chars = charArrayOf('A', 'B', 'C', 'D'); val nullable: CharArray? = chars
+    val b = StringBuilder(2); b.append(nullable); observeM19TextOfficial(b)
+    val any: Any? = chars; b.clear().append(any); observeM19TextOfficial(b.toString().startsWith("[C@"))
+    b.clear().appendRange(chars, 1, 3).appendRange("wxyz", 1, 3); observeM19TextOfficial(b)
+    b.insertRange(1, chars, 1, 3).insertRange(0, "wxyz", 2, 4); observeM19TextOfficial(b)
+    b.setRange(0, 2, "!"); observeM19TextOfficial(b.substring(0, 3)); observeM19TextOfficial(b.indexOf("C")); observeM19TextOfficial(b.lastIndexOf("y"))
+    b.clear().append(effect()); observeM19TextOfficial(b)
+    b.clear().appendLine('A').appendLine(42).appendLine(); observeM19TextOfficial(b.toString().replace("\n", "/"))
+    b.clear().appendCodePoint(0x1f600); observeM19TextOfficial(b); observeM19TextOfficial(b.length)
+    b.clear().append("x"); b.setLength(3); observeM19TextOfficial(b[1].code); b.setLength(1); observeM19TextOfficial(b)
+    try { val a: CharArray? = null; b.append(a) } catch (e: NullPointerException) { observeM19TextOfficial("nullarray") }
+    try { b[9] = 'a' } catch (e: IndexOutOfBoundsException) { observeM19TextOfficial("set") }
+    try { b.deleteAt(9) } catch (e: IndexOutOfBoundsException) { observeM19TextOfficial("delete") }
+    try { b.appendRange(chars, 3, 2) } catch (e: IndexOutOfBoundsException) { observeM19TextOfficial("range") }
+    observeM19TextOfficial(buildString(capacity = input(1), builderAction = { append('a'); append(length) }))
+    try { buildString(-1) { append('x') } } catch (e: NegativeArraySizeException) { observeM19TextOfficial("capacity") }
+}
+
+fun limit(): Int { observeM19TextOfficial("limit"); return 2 }
+fun input(): String { observeM19TextOfficial("input"); return "a,b,c" }
 private fun caseCharSequenceContentEqualsResolvesWithNullableReceiverAndIgnoreCase() {
     val nullableNull: String? = null
     val nullableA: String? = "abc"
@@ -65,6 +129,18 @@ private fun caseFindAnyOfAndFindLastAnyOfMatchKotlinRuntime() {
 }
 
 fun main() {
+    println("[m19BuilderAndInlineText]")
+    m19TextOutput.clear()
+    caseM19BuilderAndInlineText()
+    check(m19TextOutput.joinToString(separator = "\n", postfix = "\n") == "ab界Z42true\n10\nA\nb!A\n2\nhello界42\n[97, 98, 99]\n[97, 99, 101]\nac\nac\n294\ncba\ntrue\n2\nab\nbc\n[ab, bc, cd]\n[ab, cd, e]\n[ab, bc]\n42\n")
+    println("[m19RegexAndSequences]")
+    m19TextOutput.clear()
+    caseM19RegexAndSequences()
+    check(m19TextOutput.joinToString(separator = "\n", postfix = "\n") == "(?<word>[a-z]+)([0-9]+)?\ntrue\ntrue\nAb12\n1\n4\nAb\n[Ab12, Ab, 12]\n12\n[a1, b2]\na[12]b[3]\na!b!\n[, a, , ]\n\\Qa.b\\E\nnull\na\n0\n1\n2\nnull\ntrue\n")
+    println("[m19BuilderRangesDefaultsAndExceptions]")
+    m19TextOutput.clear()
+    caseM19BuilderRangesDefaultsAndExceptions()
+    check(m19TextOutput.joinToString(separator = "\n", postfix = "\n") == "a\nAb\nbc\n1\n2\ntrue\nc\n2\nABCD\ntrue\nBCxy\nyzBBCCxy\n!BB\n3\n6\neffect\nkotlin.Unit\nA/42//\n😀\n2\n0\nx\nnullarray\nset\ndelete\nrange\narg1\na1\ncapacity\n")
     println("[charSequenceContentEqualsResolvesWithNullableReceiverAndIgnoreCase]")
     caseCharSequenceContentEqualsResolvesWithNullableReceiverAndIgnoreCase()
     println("[indexOfAnyResolvesOnExplicitCharSequenceReceiver]")
