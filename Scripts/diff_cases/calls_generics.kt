@@ -1,3 +1,4 @@
+import kotlin.coroutines.*
 import kotlin.reflect.*
 import kotlin.reflect.KCallable
 import kotlin.reflect.KClass
@@ -441,6 +442,47 @@ class LocalVarargReceiver {
         println(va("x", "y").size)
     }
 }
+private class Context; class Extended
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private class Containing {
+    context(_: Context) fun Extended.foo(obj: Any? = null) {}
+}
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun caseContextualMemberExtensionDefault() {
+    with(Containing()) { with(Context()) { Extended().foo(); println("OK") } }
+}
+
+private class ContextualIncrementValue(var i: Int)
+@OptIn(kotlin.ExperimentalContextParameters::class)
+context(c: Int)
+private operator fun ContextualIncrementValue.inc() = ContextualIncrementValue(i + 1)
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun caseContextualPostfixIncrement() {
+    var b = ContextualIncrementValue(0)
+    with(9) { b++ }
+    println(b.i)
+}
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+context(u: Unit, s: String)
+private suspend fun Int.renderSuspendContextOperands(): String = "${this},${u},${s}"
+
+private fun startContextualExtension(c: suspend () -> Unit) {
+    c.startCoroutine(object : Continuation<Unit> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Unit>) {
+            result.getOrThrow()
+        }
+    })
+}
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun caseSecondContextSuspendExtension() {
+    var result = "fail"
+    startContextualExtension { with(Unit) { with("foo") { result = 42.renderSuspendContextOperands() } } }
+    println(result)
+}
+
 private fun caseLocalFunctionVarargArrays() {
     LocalVarargReceiver().f()
     fun va(vararg a: String): Array<out String> = a
@@ -874,6 +916,12 @@ fun main() {
     println("[generic_function_value_mutable_list_add]")
     caseGenericFunctionValueMutableListAdd()
     println("[vararg_upcast] ${caseVarargUpcast()}")
+    println("[contextual_member_extension_default]")
+    caseContextualMemberExtensionDefault()
+    println("[contextual_postfix_increment]")
+    caseContextualPostfixIncrement()
+    println("[second_context_suspend_extension]")
+    caseSecondContextSuspendExtension()
     println("[elvis_generic_inference] ${caseElvisGenericInference()}")
     println("[callable_reference_equality_coercion_to_unit]")
     caseCallableReferenceUnitCoercionEquality()
