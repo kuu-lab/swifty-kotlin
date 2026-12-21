@@ -84,81 +84,6 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
         )
     }
 
-    @Test
-    func testInfiniteGenerateSequenceWithTakeTerminates() throws {
-        let source = """
-        fun main() {
-            val naturals = generateSequence(1) { it + 1 }
-            val first5 = naturals.take(5).toList()
-            println(first5)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "InfiniteGenerateSequenceTake", expected: "[1, 2, 3, 4, 5]\n")
-    }
-
-    @Test
-    func testGenerateSequenceTraversesBeyondFormerLimitWithForwardedCallbacks() throws {
-        let source = """
-        fun seeded(next: (Int) -> Int?): Sequence<Int> = generateSequence(0, next)
-        fun nullable(next: () -> Int?): Sequence<Int> = generateSequence(next)
-
-        fun main() {
-            println(generateSequence(0) { it + 1 }.take(150000).last())
-            println(seeded { it + 1 }.take(150000).last())
-            var next = 0
-            println(nullable {
-                val value = next
-                next += 1
-                value
-            }.take(150000).last())
-            println(next)
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "GenerateSequenceUnboundedForwardedCallbacks",
-            expected: "149999\n149999\n149999\n150000\n"
-        )
-    }
-
-    @Test
-    func testGenerateSequenceIteratorPullsOnlyElementsRequestedByJoinToStringLimit() throws {
-        let source = """
-        fun main() {
-            var seen = 0
-            val tracked = generateSequence(1) { seen++; it + 1 }
-            println(tracked.joinToString(", ", "", "", 3, "..."))
-            println("seen=$seen")
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "GenerateSequenceIteratorPullsLazily",
-            expected:
-                """
-                1, 2, 3, ...
-                seen=3
-                """ + "\n"
-        )
-    }
-
-    @Test
-    func testGenerateSequenceTerminatesOnNull() throws {
-        let source = """
-        fun main() {
-            val counted = generateSequence(1) { current ->
-                if (current >= 4) null else current + 1
-            }
-            println(counted.toList())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "GenerateSequenceNullTermination", expected: "[1, 2, 3, 4]\n")
-    }
-
     // KSP-500: generateSequence's seed and every element produced by nextFunction
     // must be boxed when the sequence is used as Sequence<Any>, matching how
     // sequenceOf(...)/listOf(...) already box their elements. A plain
@@ -214,56 +139,6 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
     }
 
     @Test
-    func testGenerateSequenceNoArgElementsAreBoxed() throws {
-        let source = """
-        fun main() {
-            val values: Sequence<Any> = generateSequence { 42 }
-            for (v in values.take(2).toList()) {
-                println("" + (v is Int) + " " + (v is Long) + " " + (v is Char))
-            }
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "GenerateSequenceNoArgElementsBoxed",
-            expected:
-                """
-                true false false
-                true false false
-                """ + "\n"
-        )
-    }
-
-    @Test
-    func testGenerateSequenceNoArgWithCapturedStateWorks() throws {
-        let source = """
-        fun main() {
-            var n = 0
-            val values: Sequence<Any> = generateSequence {
-                n = n + 1
-                if (n <= 3) n else null
-            }
-            println(values.toList())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "GenerateSequenceNoArgCapturedState", expected: "[1, 2, 3]\n")
-    }
-
-    @Test
-    func testGenerateSequenceFilterIsInstanceKeepsMatchingTypes() throws {
-        let source = """
-        fun main() {
-            val values: Sequence<Any> = generateSequence(1) { if (it < 3) it + 1 else null } + sequenceOf("two")
-            println(values.filterIsInstance<Int>().toList())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "GenerateSequenceFilterIsInstance", expected: "[1, 2, 3]\n")
-    }
-
-    @Test
     func testSequenceBuilderYieldAndYieldAll() throws {
         let source = """
         fun main() {
@@ -286,32 +161,6 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
             moduleName: "SequenceBuilderYieldAll",
             expected: "[1, 2, 3, 4, 5]\n[a, b]\n",
             allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func testSequenceBuilderYieldAllPreservesLazyNested() throws {
-        let source = """
-        var counter = 0
-
-        fun main() {
-            val inner = sequence { counter++; yield(10); counter++; yield(20); counter++; yield(30) }
-            val outer = sequence { yieldAll(inner) }
-            // consume only first element — inner should evaluate lazily
-            val first = outer.take(1).toList()
-            println(first)
-            println(counter <= 1)
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "SequenceBuilderYieldAllLazy",
-            expected:
-                """
-                [10]
-                true
-                """ + "\n"
         )
     }
 

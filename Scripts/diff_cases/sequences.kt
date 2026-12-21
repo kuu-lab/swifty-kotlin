@@ -20,6 +20,73 @@ private fun case_stdlib_kotlin_collections_Sequence_n() {
     println(emptyDestination)
 }
 
+private fun caseInfiniteGenerateSequenceTake() {
+    val naturals = generateSequence(1) { it + 1 }
+    val first5 = naturals.take(5).toList()
+    println(first5)
+}
+
+fun edgeGenerateSequenceUnboundedForwardedCallbacksSeeded(next: (Int) -> Int?): Sequence<Int> = generateSequence(0, next)
+fun edgeGenerateSequenceUnboundedForwardedCallbacksNullable(next: () -> Int?): Sequence<Int> = generateSequence(next)
+
+private fun caseGenerateSequenceUnboundedForwardedCallbacks() {
+    println(generateSequence(0) { it + 1 }.take(150000).last())
+    println(edgeGenerateSequenceUnboundedForwardedCallbacksSeeded { it + 1 }.take(150000).last())
+    var next = 0
+    println(edgeGenerateSequenceUnboundedForwardedCallbacksNullable {
+        val value = next
+        next += 1
+        value
+    }.take(150000).last())
+    println(next)
+}
+
+private fun caseGenerateSequenceIteratorPullsLazily() {
+    var seen = 0
+    val tracked = generateSequence(1) { seen++; it + 1 }
+    println(tracked.joinToString(", ", "", "", 3, "..."))
+    println("seen=$seen")
+}
+
+private fun caseGenerateSequenceNullTermination() {
+    val counted = generateSequence(1) { current ->
+        if (current >= 4) null else current + 1
+    }
+    println(counted.toList())
+}
+
+private fun caseGenerateSequenceNoArgElementsBoxed() {
+    val values: Sequence<Any> = generateSequence { 42 }
+    for (v in values.take(2).toList()) {
+        println("" + (v is Int) + " " + (v is Long) + " " + (v is Char))
+    }
+}
+
+private fun caseGenerateSequenceNoArgCapturedState() {
+    var n = 0
+    val values: Sequence<Any> = generateSequence {
+        n = n + 1
+        if (n <= 3) n else null
+    }
+    println(values.toList())
+}
+
+private fun caseGenerateSequenceFilterIsInstance() {
+    val values: Sequence<Any> = generateSequence(1) { if (it < 3) it + 1 else null } + sequenceOf("two")
+    println(values.filterIsInstance<Int>().toList())
+}
+
+var edgeSequenceBuilderYieldAllLazyCounter = 0
+
+private fun caseSequenceBuilderYieldAllLazy() {
+    val inner = sequence { edgeSequenceBuilderYieldAllLazyCounter++; yield(10); edgeSequenceBuilderYieldAllLazyCounter++; yield(20); edgeSequenceBuilderYieldAllLazyCounter++; yield(30) }
+    val outer = sequence { yieldAll(inner) }
+    // consume only first element — inner should evaluate lazily
+    val first = outer.take(1).toList()
+    println(first)
+    println(edgeSequenceBuilderYieldAllLazyCounter <= 1)
+}
+
 private fun caseGenerateSequenceChar() {
     println(generateSequence('A') { null }.toList())
     println(generateSequence('A') { if (it == 'A') 'B' else null }.toList())
@@ -698,6 +765,22 @@ fun main() {
     case_sequence_indexed_zip()
     println("[sequence_join_to_ksp621]")
     case_sequence_join_to_ksp621()
+    println("[InfiniteGenerateSequenceTake]")
+    caseInfiniteGenerateSequenceTake()
+    println("[GenerateSequenceUnboundedForwardedCallbacks]")
+    caseGenerateSequenceUnboundedForwardedCallbacks()
+    println("[GenerateSequenceIteratorPullsLazily]")
+    caseGenerateSequenceIteratorPullsLazily()
+    println("[GenerateSequenceNullTermination]")
+    caseGenerateSequenceNullTermination()
+    println("[GenerateSequenceNoArgElementsBoxed]")
+    caseGenerateSequenceNoArgElementsBoxed()
+    println("[GenerateSequenceNoArgCapturedState]")
+    caseGenerateSequenceNoArgCapturedState()
+    println("[GenerateSequenceFilterIsInstance]")
+    caseGenerateSequenceFilterIsInstance()
+    println("[SequenceBuilderYieldAllLazy]")
+    caseSequenceBuilderYieldAllLazy()
     println("[sequence_lazy]")
     case_sequence_lazy()
     println("[sequence_minuselement]")
