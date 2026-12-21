@@ -432,6 +432,129 @@ fun case_codegen_kuu1853_nullable_string_assignment() {
     println(initialized)
 }
 
+interface CaptureOracle1Foo {
+    fun xyzzy(x: Any?): String
+}
+class CaptureOracle1Bar
+
+fun CaptureOracle1buildFoo(bar: CaptureOracle1Bar.() -> Unit): CaptureOracle1Foo = object : CaptureOracle1Foo {
+    override fun xyzzy(x: Any?): String {
+        (x as? CaptureOracle1Bar)?.bar()
+        return "OK"
+    }
+}
+
+private fun casePortableObjectLiteralSafeCallExtensionLambdaCapture() {
+    println(CaptureOracle1buildFoo({ println("invoked") }).xyzzy(CaptureOracle1Bar()))
+}
+
+class CaptureOracle2Bar
+interface CaptureOracle2Foo { fun go(x: CaptureOracle2Bar): String }
+
+fun CaptureOracle2build(bar: CaptureOracle2Bar.() -> Unit): CaptureOracle2Foo = object : CaptureOracle2Foo {
+    override fun go(x: CaptureOracle2Bar): String { x.bar(); return "OK" }
+}
+
+private fun casePortableObjectLiteralCapturedExtensionFunctionParameter() {
+    println(CaptureOracle2build({}).go(CaptureOracle2Bar()))
+    println(CaptureOracle2build({ println("invoked") }).go(CaptureOracle2Bar()))
+}
+
+interface CaptureOracle3Foo {
+    fun run(x: Any?): String
+}
+class CaptureOracle3Bar
+
+fun CaptureOracle3buildFoo(bar: CaptureOracle3Bar.() -> Unit): CaptureOracle3Foo {
+    class LocalFoo : CaptureOracle3Foo {
+        override fun run(x: Any?): String {
+            val b = CaptureOracle3Bar()
+            b.bar()
+            val nb: CaptureOracle3Bar? = CaptureOracle3Bar()
+            nb?.bar()
+            return "OK"
+        }
+    }
+    return LocalFoo()
+}
+
+private fun casePortableLocalNominalExtensionLambdaCapture() {
+    println(CaptureOracle3buildFoo({ println("invoked") }).run(CaptureOracle3Bar()))
+}
+
+class CaptureOracle4Outer(val tag: String) {
+    var counter: Int = 5
+    fun make(): Int {
+        val obj = object {
+            fun show(): Int {
+                return counter
+            }
+        }
+        return obj.show()
+    }
+}
+
+private fun casePortableObjectLiteralBareReadOuterMutableProperty() {
+    val o = CaptureOracle4Outer("hello")
+    println(o.make())
+}
+
+class CaptureOracle5Outer(val tag: String) {
+    var counter: Int = 5
+    fun make(): Int {
+        val obj = object {
+            fun bump() {
+                counter = 42
+            }
+        }
+        obj.bump()
+        return this.counter
+    }
+}
+
+private fun casePortableObjectLiteralBareWriteOnlyOuterMutableProperty() {
+    val o = CaptureOracle5Outer("hello")
+    println(o.make())
+}
+
+class CaptureOracle6Outer(val tag: String) {
+    var counter: Int = 5
+    fun make(): Int {
+        val obj = object {
+            fun bump() {
+                counter += 1
+            }
+        }
+        obj.bump()
+        return this.counter
+    }
+}
+
+private fun casePortableObjectLiteralBareCompoundAssignOnlyOuterMutableProperty() {
+    val o = CaptureOracle6Outer("hello")
+    println(o.make())
+}
+
+interface CaptureOracle7Matcher { fun check(): Boolean }
+interface CaptureOracle7Outer { fun inner(): CaptureOracle7Matcher }
+class CaptureOracle7IntBox(var v: String) {
+    operator fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>): String = v
+}
+
+fun CaptureOracle7nested(tag: String): CaptureOracle7Matcher = object : CaptureOracle7Outer {
+    override fun inner(): CaptureOracle7Matcher = object : CaptureOracle7Matcher {
+        private val d: String by CaptureOracle7IntBox(tag)
+        private val g: String get() = tag
+        private var probe: String? = null
+        init { probe = tag.takeIf { it == "x" } }
+        override fun check() = d == "x" && g == "x" && probe != null
+    }
+}.inner()
+
+private fun casePortableNestedObjectLiteralMemberBodyCapture() {
+    println(if (CaptureOracle7nested("x").check()) "OK" else "FAIL")
+}
+
 private abstract class Kuu3183ClosureBase(val fn: () -> String)
 
 private class Kuu3183ClosureOuter {
@@ -550,6 +673,20 @@ fun main() {
     caseKuu3183BoundReference()
     println("[kuu_3183_captured_var_finally]")
     caseKuu3183CapturedVarFinally()
+    println("[portable_object_literal_safe_call_extension_lambda_capture]")
+    casePortableObjectLiteralSafeCallExtensionLambdaCapture()
+    println("[portable_object_literal_captured_extension_function_parameter]")
+    casePortableObjectLiteralCapturedExtensionFunctionParameter()
+    println("[portable_local_nominal_extension_lambda_capture]")
+    casePortableLocalNominalExtensionLambdaCapture()
+    println("[portable_object_literal_bare_read_outer_mutable_property]")
+    casePortableObjectLiteralBareReadOuterMutableProperty()
+    println("[portable_object_literal_bare_write_only_outer_mutable_property]")
+    casePortableObjectLiteralBareWriteOnlyOuterMutableProperty()
+    println("[portable_object_literal_bare_compound_assign_only_outer_mutable_property]")
+    casePortableObjectLiteralBareCompoundAssignOnlyOuterMutableProperty()
+    println("[portable_nested_object_literal_member_body_capture]")
+    casePortableNestedObjectLiteralMemberBodyCapture()
     println("[kuu_3183_object_init_extension_set]")
     caseKuu3183ObjectInitExtensionSet()
 }
