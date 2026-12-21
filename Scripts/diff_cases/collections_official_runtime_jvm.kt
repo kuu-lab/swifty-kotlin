@@ -124,6 +124,21 @@ private fun caseCollectionsAndIterationExecute() {
     observeCollectionOfficial(officialCollectionAppendResults, emptyList<String>().isEmpty())
 }
 
+private val freshGenericArraySortByCompilesAndRunsRows = mutableListOf<String>()
+private fun <T> observeFreshGenericArraySortByCompilesAndRuns(value: T) {
+    val text = value.toString()
+    freshGenericArraySortByCompilesAndRunsRows.add(text)
+    println(text)
+}
+
+private fun caseGenericArraySortByCompilesAndRuns() {
+    val values: Array<out Int> = arrayOf(1, 2)
+    values.sortBy { -it }
+    observeFreshGenericArraySortByCompilesAndRuns(values.toList())
+    observeFreshGenericArraySortByCompilesAndRuns(arrayOf(2, 1).sortedByDescending { it })
+    observeFreshGenericArraySortByCompilesAndRuns(arrayOf("a", "bb", "c").sortedByDescending { if (it.length == 1) null else it.length })
+}
+
 fun main() {
     println("[collectionIndexPropertiesUseKotlinGetters]")
     caseCollectionIndexPropertiesUseKotlinGetters()
@@ -165,4 +180,8 @@ fun main() {
         "b", "42", "null", "true", "answer", "2",
         "true"
     ))
+    println("[genericArraySortByCompilesAndRuns]")
+    freshGenericArraySortByCompilesAndRunsRows.clear()
+    caseGenericArraySortByCompilesAndRuns()
+    check(freshGenericArraySortByCompilesAndRunsRows == listOf("[2, 1]", "[2, 1]", "[bb, a, c]"))
 }
