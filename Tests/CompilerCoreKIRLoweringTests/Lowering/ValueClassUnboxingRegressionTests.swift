@@ -227,7 +227,11 @@ struct ValueClassUnboxingTests {
         let source = """
         value class Bad(val x: Int, val y: Int)
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(
+            from: source,
+            expecting: [.error("KSWIFTK-SEMA-0070", containing: "exactly one primary constructor parameter")],
+            includeStdlib: true
+        )
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
