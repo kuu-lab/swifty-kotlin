@@ -989,17 +989,14 @@ public func __kk_math_tan_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, tanf)
 }
 
-@_cdecl("__kk_math_sinh_float")
 public func __kk_math_sinh_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, sinhf)
 }
 
-@_cdecl("__kk_math_cosh_float")
 public func __kk_math_cosh_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, coshf)
 }
 
-@_cdecl("__kk_math_tanh_float")
 public func __kk_math_tanh_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, tanhf)
 }
@@ -1010,17 +1007,14 @@ public func __kk_math_cbrt_float(_ v: Int) -> Int {
 }
 
 
-@_cdecl("__kk_math_acosh_float")
 public func __kk_math_acosh_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, acoshf)
 }
 
-@_cdecl("__kk_math_asinh_float")
 public func __kk_math_asinh_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, asinhf)
 }
 
-@_cdecl("__kk_math_atanh_float")
 public func __kk_math_atanh_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, atanhf)
 }

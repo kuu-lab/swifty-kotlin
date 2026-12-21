@@ -166,16 +166,10 @@ public extension RuntimeABISpec {
         mathABI.th("__kk_math_acosh", "value"),
         mathABI.th("__kk_math_asinh", "value"),
         mathABI.th("__kk_math_atanh", "value"),
-        mathABI.th("__kk_math_acosh_float", "value"),
-        mathABI.th("__kk_math_asinh_float", "value"),
-        mathABI.th("__kk_math_atanh_float", "value"),
         mathABI.nt("__kk_math_sinh", "value"),
         mathABI.nt("__kk_math_cosh", "value"),
         mathABI.nt("__kk_math_tanh", "value"),
         mathABI.nt("__kk_math_cbrt", "value"),
-        mathABI.nt("__kk_math_sinh_float", "value"),
-        mathABI.nt("__kk_math_cosh_float", "value"),
-        mathABI.nt("__kk_math_tanh_float", "value"),
         mathABI.nt("__kk_math_cbrt_float", "value"),
     ]
 }
