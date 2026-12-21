@@ -16,6 +16,146 @@ class A(val first: String, val second: String) {
 
 val local = A(logged("args;") { "O" }, "K")
 
+private var enumentrydefault1Counter = 0
+private fun enumentrydefault1Next(): Int { enumentrydefault1Counter++; return enumentrydefault1Counter }
+private enum class enumentrydefault1E(val id: Int) { A(enumentrydefault1Next()), B(enumentrydefault1Next()) }
+
+private fun caseConstructorArgumentsAreEvaluatedOnce() {
+    println(enumentrydefault1Counter)
+    println(enumentrydefault1E.A.id)
+    println(enumentrydefault1E.A.id)
+    println(enumentrydefault1E.B.id)
+    println(enumentrydefault1Counter)
+}
+
+private var enumentrydefault2Calls = 0
+private fun enumentrydefault2NextValue(): Int { enumentrydefault2Calls++; return enumentrydefault2Calls }
+private enum class enumentrydefault2E(val value: Int = enumentrydefault2NextValue()) { A(), B() }
+
+private fun caseDefaultConstructorExpressionsAreEvaluatedOnce() {
+    println(enumentrydefault2Calls)
+    println(enumentrydefault2E.A.value)
+    println(enumentrydefault2E.A.value)
+    println(enumentrydefault2E.B.value)
+    println(enumentrydefault2Calls)
+}
+
+private enum class enumentrydefault3E(var value: Int) { A(1) }
+
+private fun casePrimaryConstructorVarWritesUseEntryStorage() {
+    println(enumentrydefault3E.A.value)
+    enumentrydefault3E.A.value = 7
+    println(enumentrydefault3E.A.value)
+}
+
+private enum class enumentrydefault4E(val label: String, val code: Int) {
+    PRIMARY("primary", 0),
+    NAMED(code = 5, label = "named"),
+    EMPTY(),
+    NUMBER(7),
+    DEFAULTED(marker = "named-default"),
+    BOOLEAN(true);
+
+    var trace = "primary"
+
+    constructor() : this("empty", 1) { trace = "noarg" }
+    constructor(value: Int) : this(value.toString(), value) { trace = "int" }
+    constructor(flag: Boolean = false, marker: String = "default") :
+        this(marker, if (flag) 2 else 3) {
+        trace = if (flag) "boolean-true" else "boolean-default"
+    }
+}
+
+private fun caseSecondaryConstructorSelectionAndBodies() {
+    println("${enumentrydefault4E.PRIMARY.label}:${enumentrydefault4E.PRIMARY.trace}")
+    println("${enumentrydefault4E.NAMED.label}:${enumentrydefault4E.NAMED.trace}")
+    println("${enumentrydefault4E.EMPTY.label}:${enumentrydefault4E.EMPTY.trace}")
+    println("${enumentrydefault4E.NUMBER.label}:${enumentrydefault4E.NUMBER.trace}")
+    println("${enumentrydefault4E.DEFAULTED.label}:${enumentrydefault4E.DEFAULTED.trace}")
+    println("${enumentrydefault4E.BOOLEAN.label}:${enumentrydefault4E.BOOLEAN.trace}")
+}
+
+private enum class enumentrydefault5C(val r: Int, val g: Int, val b: Int = r + 1) { enumentrydefault5X(g = 1, r = 2), Y(5, 6) }
+
+private fun caseNamedArgumentsAndDefaultsReferringToEarlierParameters() {
+    println("${enumentrydefault5C.enumentrydefault5X.r} ${enumentrydefault5C.enumentrydefault5X.g} ${enumentrydefault5C.enumentrydefault5X.b}")
+    println("${enumentrydefault5C.Y.r} ${enumentrydefault5C.Y.g} ${enumentrydefault5C.Y.b}")
+}
+
+private enum class enumentrydefault6E { A, B; init { println("init " + name) } }
+
+private fun caseInitBlocksRunOnFirstAccess() {
+    println("start")
+    println(enumentrydefault6E.A)
+    println(enumentrydefault6E.values().size)
+}
+
+private enum class enumentrydefault7E(val n: Int) {
+    A(3), B(4);
+    val sq = n * n
+    var hits = 0
+    val tag: String
+    init { tag = name + sq }
+    fun bump() { hits += 10 }
+}
+
+private fun caseBodyPropertiesAreStoredPerEntry() {
+    enumentrydefault7E.A.hits++
+    enumentrydefault7E.A.bump()
+    enumentrydefault7E.B.hits = 5
+    println(enumentrydefault7E.A.sq)
+    println(enumentrydefault7E.B.sq)
+    println(enumentrydefault7E.A.hits)
+    println(enumentrydefault7E.B.hits)
+    println(enumentrydefault7E.B.tag)
+}
+
+private enum class enumentrydefault8Op {
+    PLUS { override val sym = "+" },
+    MINUS { override val sym = "-" };
+    abstract val sym: String
+}
+
+private fun caseEntryBodyOverrideVal() {
+    println(enumentrydefault8Op.PLUS.sym + enumentrydefault8Op.MINUS.sym)
+    for (op in enumentrydefault8Op.entries) println(op.sym)
+}
+
+private enum class enumentrydefault9Direction() {
+    NORTH {
+        val someSpecialValue = "OK"
+        override fun f() = someSpecialValue
+    },
+    SOUTH { override fun f() = "LITERAL" };
+    val bodyValue = "CLASS"
+    fun readBodyValue() = bodyValue
+    abstract fun f(): String
+}
+
+private enum class enumentrydefault9X {
+    B {
+        val value2 = "OK"
+        override val value = { value2 }
+    };
+    abstract val value: () -> String
+}
+
+private fun caseEntryBodyStoredPropertiesAreReadableFromOverrides() {
+    println(enumentrydefault9Direction.NORTH.f())
+    println(enumentrydefault9Direction.SOUTH.f())
+    println(enumentrydefault9Direction.NORTH.readBodyValue())
+    println(enumentrydefault9X.B.value())
+}
+
+private interface enumentrydefault10HasCode { val code: Int }
+private enum class enumentrydefault10St(override val code: Int) : enumentrydefault10HasCode { OK(200), NF(404) }
+
+private fun caseInterfacePropertyOverriddenByConstructorPropertyThroughInterface() {
+    val h: enumentrydefault10HasCode = enumentrydefault10St.NF
+    println(h.code)
+    println(enumentrydefault10St.OK.code)
+}
+
 private fun caseCompanionConstructorArgumentInitializationOrder() {
     println(logger.toString())
 }
@@ -1870,6 +2010,26 @@ fun main() {
     println("[kuu_3404_companion_constructor_argument_init_order]")
     caseCompanionConstructorArgumentInitializationOrder()
     caseKuu2960GenericInnerOuter()
+    println("[constructor_arguments_are_evaluated_once]")
+    caseConstructorArgumentsAreEvaluatedOnce()
+    println("[default_constructor_expressions_are_evaluated_once]")
+    caseDefaultConstructorExpressionsAreEvaluatedOnce()
+    println("[primary_constructor_var_writes_use_entry_storage]")
+    casePrimaryConstructorVarWritesUseEntryStorage()
+    println("[secondary_constructor_selection_and_bodies]")
+    caseSecondaryConstructorSelectionAndBodies()
+    println("[named_arguments_and_defaults_referring_to_earlier_parameters]")
+    caseNamedArgumentsAndDefaultsReferringToEarlierParameters()
+    println("[init_blocks_run_on_first_access]")
+    caseInitBlocksRunOnFirstAccess()
+    println("[body_properties_are_stored_per_entry]")
+    caseBodyPropertiesAreStoredPerEntry()
+    println("[entry_body_override_val]")
+    caseEntryBodyOverrideVal()
+    println("[entry_body_stored_properties_are_readable_from_overrides]")
+    caseEntryBodyStoredPropertiesAreReadableFromOverrides()
+    println("[interface_property_overridden_by_constructor_property_through_interface]")
+    caseInterfacePropertyOverriddenByConstructorPropertyThroughInterface()
     println("[enum_companion_class_name]")
     case_enum_companion_class_name()
     println("[enum_companion_and_synthetic_members]")
