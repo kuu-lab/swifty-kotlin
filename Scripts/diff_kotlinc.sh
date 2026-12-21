@@ -12,6 +12,7 @@ RUN_TIMEOUT="${DIFF_RUN_TIMEOUT:-30}"
 DIFF_ENGINE="${DIFF_ENGINE:-node}"
 DIFF_KSWIFTC_FLAGS="${DIFF_KSWIFTC_FLAGS:-}"
 KOTLINC_CLASSPATH="${KOTLINC_CLASSPATH:-}"
+REQUESTED_KOTLINC_CLASSPATH="$KOTLINC_CLASSPATH"
 BUILD_DIR="$ROOT_DIR/.build/diff-kotlinc"
 COROUTINES_VERSION="1.11.0"
 COROUTINES_SHA256="d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa"
@@ -74,6 +75,10 @@ jvm_runtime_parity_mode() {
   sed -n '1,8{s#^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:[[:space:]]*##p;}' "$1" | head -n 1
 }
 
+jvm_own_reference_marker() {
+  grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:[[:space:]]*own-class-with-official-reference[[:space:]]*$' "$1"
+}
+
 jvm_uses_only_official_runtime() {
   case "$1" in
     standalone-class|official-class|official-jar|official-class-with-classpath|official-jar-with-classpath|official-class-with-stdlib|official-class-stdlib-runtime) return 0 ;;
@@ -83,6 +88,7 @@ jvm_uses_only_official_runtime() {
 
 requires_coroutines=0
 for file in "${CASES[@]}"; do
+  if [[ "$DIFF_BACKEND" == jvm ]] && jvm_own_reference_marker "$file"; then continue; fi
   if backend_case "$file" && grep -Eq '^[[:space:]]*import[[:space:]]+kotlinx\.coroutines' "$file"; then requires_coroutines=1; break; fi
 done
 if [[ $requires_coroutines -eq 1 && -z "$KOTLINC_CLASSPATH" ]]; then
@@ -315,12 +321,68 @@ run_jvm_m22_own_runtime() {
   echo "PASS $file (JVM M22 self-hosted runtime parity, $profile)"
 }
 
+# Preserve a self-hosted runtime test without claiming that either artifact
+# can run against the other compiler's stdlib.
+run_jvm_own_class_with_official_reference() {
+  local file="$1" dir="$2" profile=own-class-with-official-reference
+  local official own candidate="$dir/candidate" reference="$dir/reference.jar"
+  if [[ -n "$DIFF_KSWIFTC_FLAGS" || -n "$REQUESTED_KOTLINC_CLASSPATH" ||
+        -n "$JAVA_OPTS" || -n "$JDK_JAVA_OPTIONS" || -n "$JAVA_TOOL_OPTIONS" ||
+        -n "$_JAVA_OPTIONS" || -n "$JDK_AOT_VM_OPTIONS" ]]; then
+    echo "FAIL $file ($profile uses fixed compiler and JVM options and classpaths)"
+    return 1
+  fi
+  own="$JVM_STDLIB"
+  official="$(official_jvm_runtime "$file" libexec)" || return 1
+  if [[ "$own" == *:* || "$dir" == *:* ||
+        "${official#*:}" == *:* ||
+        "$own" -ef "${official%%:*}" || "$own" -ef "${official#*:}" ]]; then
+    echo "FAIL $file ($profile requires distinct, unambiguous runtime classpaths)"
+    return 1
+  fi
+  cp "$file" "$dir/hello.kt" || return 1
+  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$reference" \
+      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err"; then
+    echo "FAIL $file (official reference compilation)"
+    sed -n '1,80p' "$dir/reference-compile.err"
+    return 1
+  fi
+  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit class -m JVMTest -jvm-target 1.8 \
+      --classpath "$own" "$dir/hello.kt" -o "$candidate" \
+      >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err"; then
+    echo "FAIL $file (kswiftc self-hosted-runtime compilation)"
+    sed -n '1,80p' "$dir/candidate-compile.err"
+    return 1
+  fi
+  local pairing runtime artifact
+  for pairing in reference candidate; do
+    if [[ "$pairing" == reference ]]; then artifact="$reference"; runtime="$official"
+    else artifact="$candidate"; runtime="$own"; fi
+    if ! run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -cp "$artifact:$runtime" HelloKt \
+        >"$dir/$pairing.stdout" 2>"$dir/$pairing.err" || [[ -s "$dir/$pairing.err" ]]; then
+      echo "FAIL $file ($pairing nonzero exit or unexpected stderr)"
+      sed -n '1,80p' "$dir/$pairing.err"
+      return 1
+    fi
+  done
+  if ! cmp -s "$dir/reference.stdout" "$dir/candidate.stdout"; then
+    echo "FAIL $file ($profile stdout differs)"
+    diff -u "$dir/reference.stdout" "$dir/candidate.stdout" || true
+    return 1
+  fi
+  echo "PASS $file (JVM runtime parity, $profile)"
+}
+
 # Opt-in replacement for the four JVM producer/runtime combinations exercised
 # by runRuntimeParity. Do not link the official runtime into the reference
 # artifact: that would mask failures when this artifact consumes our stdlib.
 run_jvm_runtime_parity() {
   local file="$1" dir="$2" mode="$3"
   case "$mode" in
+    own-class-with-official-reference)
+      run_jvm_own_class_with_official_reference "$file" "$dir"
+      return $?
+      ;;
     m22-own-class|m22-own-stock-only)
       run_jvm_m22_own_runtime "$file" "$dir" "$mode"
       return $?
@@ -381,6 +443,12 @@ run_case() {
      grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file"; then
     local parity_mode
     parity_mode="$(jvm_runtime_parity_mode "$file")"
+    if jvm_own_reference_marker "$file" &&
+       [[ "$parity_mode" != own-class-with-official-reference ||
+          "$(grep -Ec '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file")" != 1 ]]; then
+      echo "FAIL $file (expected one own-class-with-official-reference marker in the first eight lines)"
+      return 1
+    fi
     if [[ -n "$xfail_reason" ]]; then echo "FAIL $file (strict JVM runtime parity cannot use XFAIL)"; return 1; fi
     if jvm_uses_only_official_runtime "$parity_mode"; then
       run_jvm_official_runtime_parity "$file" "$dir" "$parity_mode"
