@@ -478,6 +478,12 @@ def lean_word_decode_field(field_idx, typ, word_at, decode_enums, indent):
     raise ValueError(f"unsupported input field type: {typ}")
 
 
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.NativeAssignmentTargetsFFI.run"] = (
+    "kswiftk_lean_parser_native_assignment_targets",
+    "kswiftk_lean_native_assignment_targets_compute",
+)
+
+
 def lean_word_encode_field(field, typ, idx_at, encode_enums, indent):
     lean_f = lean_ident(field)
     if typ == "Bool":
