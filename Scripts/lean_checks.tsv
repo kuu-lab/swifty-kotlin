@@ -108,7 +108,13 @@ sema	^CompilerCoreFrontendTests\.PostfixDispatchLeanTests/
 sema	^CompilerCoreFrontendTests\.PrimaryConstructorHeaderLeanTests/
 sema	^CompilerCoreFrontendTests\.RawStringLineEndingNormalizationTests/
 sema	^CompilerCoreFrontendTests\.SecondaryConstructorDelegationLeanTests/
-sema	^CompilerCoreFrontendTests\.TypeArgumentsLeanParityTests/
+sema	^CompilerCoreFrontendTests\.ParserDeclarationHeaderTests/
+sema	^CompilerCoreFrontendTests\.ParserCallExpressionTests/
+sema	^CompilerCoreFrontendTests\.ParserControlFlowBoundaryTests/
+sema	^CompilerCoreFrontendTests\.ParserPropertyDeclarationTests/
+sema	^CompilerCoreFrontendTests\.ParserFileStructureTests/
+sema	^CompilerCoreFrontendTests\.ParserBalancedRecoveryTests/
+sema	^CompilerCoreFrontendTests\.ParserTypeArgumentBoundaryTests/
 sema	^CompilerCoreFrontendTests\.UnclosedStatementDelimiterLeanTests/
 sema	^CompilerCoreFrontendTests\.WhenBranchBodyConsumedCountLeanTests/
 sema	^CompilerCoreKIRLoweringTests\.(InlineExpansionIndexTests|InlineTerminationContractTests)/
