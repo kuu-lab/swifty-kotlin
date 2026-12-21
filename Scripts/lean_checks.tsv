@@ -132,9 +132,8 @@ sema	^CompilerCoreKIRLoweringTests\.CallableValueArgumentOrderTests/
 sema	^CompilerCoreKIRLoweringTests\.CollectionCallPropagationTests/
 sema	^CompilerCoreKIRLoweringTests\.CollectionHOFRewriteLeanTests/
 sema	^CompilerCoreKIRLoweringTests\.CompanionConstructorInitializationTests/
-sema	^CompilerCoreKIRLoweringTests\.ComparableCharCompareToLeanMigrationTests/
+sema	^CompilerCoreKIRLoweringTests\.ComparableCharLoweringTests/
 sema	^CompilerCoreKIRLoweringTests\.ComparableCharComponentsLeanMigrationTests/
-sema	^CompilerCoreKIRLoweringTests\.ComparableCharEscapeLeanMigrationTests/
 sema	^CompilerCoreKIRLoweringTests\.ConsolePrintRewriteLeanMigrationTests/
 sema	^CompilerCoreKIRLoweringTests\.ConstantCollectorTests/kirReadsOfFoldedFloatingPointPropertiesUseIEEE754
 sema	^CompilerCoreKIRLoweringTests\.CustomIteratorSelectionTests/
