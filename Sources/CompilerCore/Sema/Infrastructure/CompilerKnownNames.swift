@@ -504,6 +504,13 @@ package struct KnownCompilerNames {
     let mod: InternedString
     let floorDiv: InternedString
     let companion: InternedString
+    let sizeBits: InternedString
+    let sizeBytes: InternedString
+    let minValue: InternedString
+    let maxValue: InternedString
+    let positiveInfinity: InternedString
+    let negativeInfinity: InternedString
+    let nan: InternedString
     let inv: InternedString
     let mutableListOf: InternedString
     let asFlow: InternedString
@@ -833,6 +840,13 @@ package struct KnownCompilerNames {
         kotlinContinuationFQName = [kotlin, kotlinCoroutines, continuation]
         kotlinSuspendCoroutineFQName = [kotlin, kotlinCoroutines, suspendCoroutine]
         kotlinCollectionsArrayListFQName = [kotlin, collections, interner.intern("ArrayList")]
+        sizeBits = interner.intern("SIZE_BITS")
+        sizeBytes = interner.intern("SIZE_BYTES")
+        minValue = interner.intern("MIN_VALUE")
+        maxValue = interner.intern("MAX_VALUE")
+        positiveInfinity = interner.intern("POSITIVE_INFINITY")
+        negativeInfinity = interner.intern("NEGATIVE_INFINITY")
+        nan = interner.intern("NaN")
         kotlinCollectionsListFQName = [kotlin, collections, list]
         kotlinCollectionsMutableListFQName = [kotlin, collections, mutableList]
         kotlinCollectionsSetFQName = [kotlin, collections, set]
