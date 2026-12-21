@@ -1,3 +1,8 @@
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.callbackFlow
@@ -288,7 +293,53 @@ private fun runChannelCases() = runBlocking {
     println("[captured_launches] ${caseCapturedLaunches()}")
 }
 
+private fun caseLaunchThisIsCoroutineScope() = runBlocking {
+    println("[launch_this_is_coroutine_scope]")
+    launch {
+        println(this is CoroutineScope)
+        val s: CoroutineScope? = this as? CoroutineScope
+        println(s != null)
+        println(this.isActive)
+    }.join()
+}
+
+private fun caseCoroutineThisSurvivesSuspension() = runBlocking {
+    println("[coroutine_this_survives_suspension]")
+    println(this is CoroutineScope)
+    launch {
+        delay(1)
+        println(this is CoroutineScope)
+        listOf(1).forEach {
+            println(this is CoroutineScope)
+        }
+    }.join()
+    println(async { this is CoroutineScope }.await())
+    coroutineScope {
+        println(this is CoroutineScope)
+    }
+    supervisorScope {
+        println(this is CoroutineScope)
+    }
+    withContext(Dispatchers.Default) {
+        println(this is CoroutineScope)
+    }
+    println("done")
+}
+
+private fun <T> Flow<T>.receiverScopedLaunchIn(scope: CoroutineScope): Job {
+    val source = this
+    return scope.launch { source.collect { println(it) } }
+}
+
+private fun caseCoroutineScopeMemberLaunchCollects() = runBlocking {
+    println("[coroutine_scope_member_launch_collects]")
+    flowOf(7).receiverScopedLaunchIn(this).join()
+}
+
 fun main() {
+    caseLaunchThisIsCoroutineScope()
+    caseCoroutineThisSurvivesSuspension()
+    caseCoroutineScopeMemberLaunchCollects()
     caseCallbackFlowProducerIsActive()
     caseChannelFlowAndProduceProducerIsActive()
     caseCallbackFlowAwaitCloseLaunch()
