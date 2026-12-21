@@ -1923,6 +1923,94 @@ private fun case_stdlib_kotlin_collections_IndexedValue_IndexedValue_n() {
     println(entry.toString())
 }
 
+private fun caseBundledIterableIndexedZip() {
+    println("[bundled_iterable_indexed_zip]")
+    val values = listOf("a", "b").withIndex()
+    println(values.toList())
+    println(values.zip(listOf("a", "b")).toList())
+}
+
+private class ZipPullOrderIterator(
+    private val values: Array<Int>,
+    private val cursor: Array<Int>
+) : Iterator<Int> {
+    override fun hasNext(): Boolean = cursor[0] < values.size
+
+    override fun next(): Int {
+        if (!hasNext()) throw NoSuchElementException()
+        val value = values[cursor[0]]
+        cursor[0] = cursor[0] + 1
+        return value
+    }
+}
+
+private class ZipPullOrderIterable(
+    private val values: Array<Int>,
+    private val cursor: Array<Int>,
+    private val iteratorCalls: Array<Int>
+) : Iterable<Int> {
+    override fun iterator(): Iterator<Int> {
+        if (iteratorCalls[0] != 0) throw IllegalStateException("iterator called twice")
+        iteratorCalls[0] = iteratorCalls[0] + 1
+        return ZipPullOrderIterator(values, cursor)
+    }
+}
+
+private fun caseBundledIterableZipPullOrder() {
+    println("[bundled_iterable_zip_pull_order]")
+    val emptyPairCursor = arrayOf(0)
+    val emptyPairIteratorCalls = arrayOf(0)
+    val emptyPairSource = ZipPullOrderIterable(arrayOf(10, 11), emptyPairCursor, emptyPairIteratorCalls)
+    println(emptyPairSource.zip(emptyArray<String>()))
+    println("empty-pair:${emptyPairCursor[0]}:${emptyPairIteratorCalls[0]}")
+
+    val emptyTransformCursor = arrayOf(0)
+    val emptyTransformIteratorCalls = arrayOf(0)
+    var emptyTransformCalls = 0
+    val emptyTransformSource = ZipPullOrderIterable(arrayOf(12, 13), emptyTransformCursor, emptyTransformIteratorCalls)
+    println(emptyTransformSource.zip(emptyArray<String>()) { left, right ->
+        emptyTransformCalls = emptyTransformCalls + 1
+        "$left$right"
+    })
+    println("empty-transform:${emptyTransformCursor[0]}:${emptyTransformIteratorCalls[0]}:$emptyTransformCalls")
+
+    val shortCursor = arrayOf(0)
+    val shortIteratorCalls = arrayOf(0)
+    val shortSource = ZipPullOrderIterable(arrayOf(14), shortCursor, shortIteratorCalls)
+    println(shortSource.zip(arrayOf("s", "t")))
+    println("short:${shortCursor[0]}:${shortIteratorCalls[0]}")
+
+    val pairCursor = arrayOf(0)
+    val pairIteratorCalls = arrayOf(0)
+    val pairSource = ZipPullOrderIterable(arrayOf(1, 2, 3), pairCursor, pairIteratorCalls)
+    println(pairSource.zip(arrayOf<String?>("a", null)))
+    println("pair:${pairCursor[0]}:${pairIteratorCalls[0]}")
+
+    val transformCursor = arrayOf(0)
+    val transformIteratorCalls = arrayOf(0)
+    var transformCalls = 0
+    val transformSource = ZipPullOrderIterable(arrayOf(4, 5, 6), transformCursor, transformIteratorCalls)
+    println(transformSource.zip(arrayOf("x", "y")) { left, right ->
+        transformCalls = transformCalls + 1
+        "$left$right"
+    })
+    println("transform:${transformCursor[0]}:${transformIteratorCalls[0]}:$transformCalls")
+
+    val exceptionCursor = arrayOf(0)
+    val exceptionIteratorCalls = arrayOf(0)
+    var exceptionCalls = 0
+    try {
+        ZipPullOrderIterable(arrayOf(7, 8, 9), exceptionCursor, exceptionIteratorCalls)
+            .zip(arrayOf("p", "q", "r")) { left, right ->
+                exceptionCalls = exceptionCalls + 1
+                if (left == 8) throw IllegalStateException("stop")
+                "$left$right"
+            }
+    } catch (e: IllegalStateException) {
+        println("exception:${exceptionCursor[0]}:${exceptionIteratorCalls[0]}:$exceptionCalls")
+    }
+}
+
 private fun case_stdlib_kotlin_collections_Iterable_minus() {
     val values: Iterable<Int> = listOf(1, 2, 2, 3, 4)
     println(values.minus(sequenceOf(2, 4)))
@@ -3118,6 +3206,8 @@ fun main() {
     case_stdlib_kotlin_collections_HashSet_n_n()
     println("[stdlib_kotlin_collections_IndexedValue_IndexedValue_n]")
     case_stdlib_kotlin_collections_IndexedValue_IndexedValue_n()
+    caseBundledIterableIndexedZip()
+    caseBundledIterableZipPullOrder()
     println("[stdlib_kotlin_collections_Iterable_minus]")
     case_stdlib_kotlin_collections_Iterable_minus()
     println("[stdlib_kotlin_collections_List_n]")
