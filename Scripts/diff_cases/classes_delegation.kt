@@ -722,6 +722,55 @@ private fun caseNullableEnumMethods() {
     if (m != null) println(m.label())
 }
 
+enum class NullableEnumBoundaryMode(val tag: Int) {
+    FAST(1), SLOW(2);
+    fun label(suffix: String = "!") = "L$tag$suffix"
+    fun num() = tag
+}
+enum class NullableEnumBoundaryAction {
+    FIRST { override fun label() = "first" },
+    SECOND { override fun label() = "second" };
+    abstract fun label(): String
+}
+class NullableEnumBoundaryPlain { fun label() = "plain" }
+object NullableEnumBoundarySingle { fun label() = "single" }
+fun nullableEnumBoundaryGetM(index: Int): NullableEnumBoundaryMode? = when (index) {
+    0 -> NullableEnumBoundaryMode.FAST
+    1 -> NullableEnumBoundaryMode.SLOW
+    else -> null
+}
+fun nullableEnumBoundaryGetAction(): NullableEnumBoundaryAction? = NullableEnumBoundaryAction.SECOND
+fun NullableEnumBoundaryMode?.nullableEnumBoundaryAsAny(): Any? = this
+fun Any?.nullableEnumBoundaryEcho(): Any? = this
+fun nullableEnumBoundarySuffix(): String { println("argument"); return "?" }
+fun nullableEnumBoundaryShow(m: NullableEnumBoundaryMode?) {
+    println("${m?.name} ${m?.ordinal} ${m?.tag}")
+    println(m?.label())
+    println(m?.num())
+    println(m?.nullableEnumBoundaryAsAny())
+    println(m?.nullableEnumBoundaryEcho())
+    if (m != null) {
+        println("${m.name} ${m.ordinal} ${m.tag} ${m.label()}")
+        println(m.nullableEnumBoundaryAsAny())
+    }
+}
+private fun caseNullableEnumUnwrapBoundaries() {
+    nullableEnumBoundaryShow(nullableEnumBoundaryGetM(0))
+    nullableEnumBoundaryShow(nullableEnumBoundaryGetM(1))
+    nullableEnumBoundaryShow(nullableEnumBoundaryGetM(2))
+    println(nullableEnumBoundaryGetM(2)?.label(nullableEnumBoundarySuffix()))
+    val action = nullableEnumBoundaryGetAction()
+    println(action?.label())
+    if (action != null) println(action.label())
+    println(NullableEnumBoundaryMode.FAST.label())
+    println(NullableEnumBoundaryMode.SLOW.name)
+    println(NullableEnumBoundaryMode.FAST.num())
+    val plain: NullableEnumBoundaryPlain? = NullableEnumBoundaryPlain()
+    println(plain?.label())
+    val single: NullableEnumBoundarySingle? = NullableEnumBoundarySingle
+    println(single?.label())
+}
+
 private fun caseClassOverrideInheritsBaseDefaultArgument() {
     val a: DefaultArgumentBase = DefaultArgumentDerived()
     println(a.f())
@@ -959,6 +1008,8 @@ fun main() {
     caseNullableEnumNameOrdinal()
     println("[nullable_enum_methods]")
     caseNullableEnumMethods()
+    println("[nullable_enum_unwrap_boundaries]")
+    caseNullableEnumUnwrapBoundaries()
     println("[class_override_inherits_base_default_argument]")
     caseClassOverrideInheritsBaseDefaultArgument()
     caseGenericOverrideValueClassReturn()
