@@ -1153,6 +1153,29 @@ private fun caseSingletonAndEnumInitializationFailuresAreCachedByJVM() {
     }
 }
 
+fun interface NullableSamAction { fun run() }
+var nullableSamReads = 0
+var nullableSamCalls = 0
+fun nullableSamCreate(present: Boolean): (() -> Unit)? {
+    nullableSamReads++
+    return if (present) ({ nullableSamCalls++ }) else null
+}
+fun nullableSamAccept(action: NullableSamAction?): Boolean { action?.run(); return action == null }
+private fun caseNullableSAMConversionsPreserveNullAndEvaluateOnce() {
+    observeCaseLine(nullableSamAccept(nullableSamCreate(false)))
+    observeCaseLine(nullableSamAccept(nullableSamCreate(true)))
+    val absent: (() -> Unit)? = null
+    val present: (() -> Unit)? = { nullableSamCalls += 2 }
+    val direct: () -> Unit = { nullableSamCalls += 4 }
+    observeCaseLine(nullableSamAccept(absent))
+    observeCaseLine(nullableSamAccept(present))
+    observeCaseLine(nullableSamAccept(direct))
+    observeCaseLine(nullableSamAccept(null))
+    observeCaseLine(nullableSamAccept { nullableSamCalls += 8 })
+    observeCaseLine(nullableSamReads)
+    observeCaseLine(nullableSamCalls)
+}
+
 fun main() {
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
@@ -1362,4 +1385,8 @@ fun main() {
     standaloneOutput = ""
     caseSingletonAndEnumInitializationFailuresAreCachedByJVM()
     if (!standaloneOutput.equals("1\n1\n2\n2\n")) throw IllegalStateException("Unexpected singleton_and_enum_initialization_failures_are_cached_by_j_v_m output")
+    println("[nullable_s_a_m_conversions_preserve_null_and_evaluate_once]")
+    standaloneOutput = ""
+    caseNullableSAMConversionsPreserveNullAndEvaluateOnce()
+    if (!standaloneOutput.equals("true\nfalse\ntrue\nfalse\nfalse\ntrue\nfalse\n2\n15\n")) throw IllegalStateException("Unexpected nullable_s_a_m_conversions_preserve_null_and_evaluate_once output")
 }
