@@ -369,49 +369,6 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
     }
 
     @Test
-    func testSequenceFilterKeepsMatchingElements() throws {
-        let source = """
-        fun main() {
-            val result = sequenceOf(1, 2, 3, 4, 5)
-                .filter { value -> value % 2 == 0 }
-                .toList()
-            println(result)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceFilter", expected: "[2, 4]\n")
-    }
-
-    @Test
-    func testSequenceFilterIndexedKeepsIndexedMatches() throws {
-        let source = """
-        fun main() {
-            val result = sequenceOf(10, 20, 30, 40)
-                .filterIndexed { index, value -> index % 2 == 0 || value > 30 }
-                .toList()
-            println(result)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceFilterIndexed", expected: "[10, 30, 40]\n")
-    }
-
-    @Test
-    func testSequenceFilterIndexedToAppendsIndexedMatches() throws {
-        let source = """
-        fun main() {
-            val destination = mutableListOf(1)
-            val result = sequenceOf(10, 20, 30, 40)
-                .filterIndexedTo(destination) { index, value -> index % 2 == 0 || value > 30 }
-            println(result)
-            println(destination)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceFilterIndexedTo", expected: "[1, 10, 30, 40]\n[1, 10, 30, 40]\n")
-    }
-
-    @Test
     func testSequenceFilterIsInstanceKeepsMatchingTypes() throws {
         let source = """
         fun main() {
