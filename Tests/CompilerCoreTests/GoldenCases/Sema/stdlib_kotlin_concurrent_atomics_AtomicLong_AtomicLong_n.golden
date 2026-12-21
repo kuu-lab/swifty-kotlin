@@ -25,11 +25,11 @@ expr e@11:21#1 memberCall recv=e@11:21 callee=exchange args=[_:e@11:37] type=Lon
 expr e@11:5 localDecl exchanged mutable=0 type=_ init=e@11:21#1 type=Unit ref=__local_2.exchanged[kind=local;type=Long;origin=fixture]
 expr e@12:17 name(atomic) type=kotlin.concurrent.atomics.AtomicLong ref=__local_0.atomic[kind=local;type=kotlin.concurrent.atomics.AtomicLong;origin=fixture]
 expr e@12:36 long(3) type=Long
-expr e@12:17#1 memberCall recv=e@12:17 callee=addAndFetch args=[_:e@12:36] type=Long call=kotlin.concurrent.atomics.addAndFetch[kind=fun;recv=kotlin.concurrent.atomics.AtomicLong;params=Long;ret=Long;names=[delta]]
+expr e@12:17#1 memberCall recv=e@12:17 callee=addAndFetch args=[_:e@12:36] type=Long call=kotlin.concurrent.atomics.AtomicLong.addAndFetch[kind=fun;recv=kotlin.concurrent.atomics.AtomicLong;params=Long;ret=Long;names=[delta]]
 expr e@12:5 localDecl added mutable=0 type=_ init=e@12:17#1 type=Unit ref=__local_3.added[kind=local;type=Long;origin=fixture]
 expr e@13:20 name(atomic) type=kotlin.concurrent.atomics.AtomicLong ref=__local_0.atomic[kind=local;type=kotlin.concurrent.atomics.AtomicLong;origin=fixture]
 expr e@13:39 long(4) type=Long
-expr e@13:20#1 memberCall recv=e@13:20 callee=fetchAndAdd args=[_:e@13:39] type=Long call=kotlin.concurrent.atomics.fetchAndAdd[kind=fun;recv=kotlin.concurrent.atomics.AtomicLong;params=Long;ret=Long;names=[delta]]
+expr e@13:20#1 memberCall recv=e@13:20 callee=fetchAndAdd args=[_:e@13:39] type=Long call=kotlin.concurrent.atomics.AtomicLong.fetchAndAdd[kind=fun;recv=kotlin.concurrent.atomics.AtomicLong;params=Long;ret=Long;names=[delta]]
 expr e@13:5 localDecl oldAdded mutable=0 type=_ init=e@13:20#1 type=Unit ref=__local_4.oldAdded[kind=local;type=Long;origin=fixture]
 expr e@14:24 name(atomic) type=kotlin.concurrent.atomics.AtomicLong ref=__local_0.atomic[kind=local;type=kotlin.concurrent.atomics.AtomicLong;origin=fixture]
 expr e@14:24#1 memberCall recv=e@14:24 callee=fetchAndIncrement args=[] type=Long call=kotlin.concurrent.atomics.fetchAndIncrement[kind=fun;recv=kotlin.concurrent.atomics.AtomicLong;params=;ret=Long]

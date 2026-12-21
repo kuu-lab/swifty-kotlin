@@ -53,6 +53,6 @@ expr e@26:56#1 memberCall recv=e@26:56 callee=size args=[] type=Int ref=kotlin.c
 expr e@29:5 name(array) type=kotlin.concurrent.atomics.AtomicArray<String> ref=golden.sema.atomicArrayStoreAt.$5.array[kind=vparam;origin=fixture]
 expr e@29:19 name(index) type=Int ref=golden.sema.atomicArrayStoreAt.$5.index[kind=vparam;origin=fixture]
 expr e@29:26 name(value) type=String ref=golden.sema.atomicArrayStoreAt.$5.value[kind=vparam;origin=fixture]
-expr e@29:5#1 memberCall recv=e@29:5 callee=storeAt args=[_:e@29:19,_:e@29:26] type=Unit call=kotlin.concurrent.atomics.AtomicArray.storeAt[kind=fun;recv=kotlin.concurrent.atomics.AtomicArray<T0>;params=Int,T0;ret=Unit;gen=1;classGen=1;names=[index,value]] targs=[String]
+expr e@29:5#1 memberCall recv=e@29:5 callee=storeAt args=[_:e@29:19,_:e@29:26] type=Unit call=kotlin.concurrent.atomics.AtomicArray.storeAt[kind=fun;recv=kotlin.concurrent.atomics.AtomicArray<T0>;params=Int,T0;ret=Unit;gen=1;classGen=1;names=[index,newValue]] targs=[String]
 expr e@32:63 name(array) type=kotlin.concurrent.atomics.AtomicArray<String> ref=golden.sema.atomicArrayToString.$6.array[kind=vparam;origin=fixture]
 expr e@32:63#1 memberCall recv=e@32:63 callee=toString args=[] type=String call=kotlin.concurrent.atomics.AtomicArray.toString[kind=fun;recv=kotlin.concurrent.atomics.AtomicArray<T0>;params=;ret=String;gen=1;classGen=1] targs=[String]

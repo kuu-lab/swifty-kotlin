@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 @Suite
-struct LibraryManifestSchemaLeanMigrationTests {
+struct LibraryManifestSchemaTests {
     @Test(arguments: [1, 2])
     func oldAndNewLibrariesImport(format: Int) throws {
         let result = try load([
