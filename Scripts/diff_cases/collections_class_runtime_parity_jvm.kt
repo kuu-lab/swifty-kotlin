@@ -87,6 +87,39 @@ private fun caseGroupingAggregateToConcreteMaps() {
     println(hashedResult)
 }
 
+private fun caseIterableNumericAverage() {
+    val ascending: IntRange = 1..5
+    val descending: IntProgression = 5 downTo 1
+    val stepped = 2..10 step 3
+    val empty: IntRange = 4..1
+    val emptyDescending: IntProgression = 1 downTo 4
+    val asIterable: Iterable<Int> = descending
+    val high = (Int.MAX_VALUE - 2)..Int.MAX_VALUE
+    val low = Int.MIN_VALUE..(Int.MIN_VALUE + 2)
+    val longRange = 3L..5L
+    val values = listOf(
+        ascending.average(),
+        descending.average(),
+        stepped.average(),
+        asIterable.average(),
+        high.average(),
+        low.average(),
+        longRange.average(),
+        listOf(1.toByte(), 3.toByte()).average(),
+        listOf(2.toShort(), 6.toShort()).average(),
+        listOf(2L, 8L).average(),
+        listOf(1.5f, 2.5f).average(),
+        listOf(1.25, 2.75).average()
+    )
+    check(values == listOf(3.0, 3.0, 5.0, 3.0, 2147483646.0, -2147483647.0, 4.0, 2.0, 4.0, 5.0, 2.0, 2.0))
+    for (value in values) println(value)
+    check(empty.average().isNaN())
+    check(emptyDescending.average().isNaN())
+    check(emptyList<Int>().average().isNaN())
+    check(emptyList<Double>().average().isNaN())
+    println("empty averages are NaN")
+}
+
 private fun reduceUntilStop(values: List<String>): String {
     values.groupingBy { it.length }.reduceTo(mutableMapOf<Int, String>()) { _, accumulator, element ->
         if (element == "no") return "stopped"
@@ -345,6 +378,8 @@ fun main() {
     caseGroupingAggregate()
     println("[grouping_aggregate_to_concrete_maps]")
     caseGroupingAggregateToConcreteMaps()
+    println("[iterable_numeric_average]")
+    caseIterableNumericAverage()
     println("[grouping_reduce_to]")
     caseGroupingReduceTo()
     println("[array_extrema]")

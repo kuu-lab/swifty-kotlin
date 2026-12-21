@@ -194,3 +194,21 @@ public inline fun <T, R : Comparable<R>> Iterable<T>.minOfOrNull(selector: (T) -
     }
     return result
 }
+
+@kotlin.jvm.JvmName("averageOfByte")
+public fun Iterable<Byte>.average(): Double = null!!
+
+@kotlin.jvm.JvmName("averageOfShort")
+public fun Iterable<Short>.average(): Double = null!!
+
+@kotlin.jvm.JvmName("averageOfInt")
+public fun Iterable<Int>.average(): Double = null!!
+
+@kotlin.jvm.JvmName("averageOfLong")
+public fun Iterable<Long>.average(): Double = null!!
+
+@kotlin.jvm.JvmName("averageOfFloat")
+public fun Iterable<Float>.average(): Double = null!!
+
+@kotlin.jvm.JvmName("averageOfDouble")
+public fun Iterable<Double>.average(): Double = null!!
