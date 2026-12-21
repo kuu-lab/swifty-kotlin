@@ -32,6 +32,14 @@ BULK_WORD_SCAN_OUTPUTS = {"ParserProofs.Runtime.DeflateHuffman.run"}
 # entry. Generate that compatibility wrapper using the original compute
 # export, so its input framing and return conventions remain unchanged.
 LEGACY_WORD_PLAN_EXPORTS = {
+    "ParserProofs.Runtime.LibraryManifestSchemaFFI.run": (
+        "kswiftk_lean_parser_library_manifest_schema",
+        "kswiftk_lean_library_manifest_schema_compute",
+    ),
+    "ParserProofs.Runtime.LinkPhaseObjectSelectionFFI.run": (
+        "kswiftk_lean_parser_link_phase_object_selection",
+        "kswiftk_lean_link_phase_object_selection_compute",
+    ),
     "ParserProofs.Runtime.ClassRefReceiverNullabilityFFI.run": (
         "kswiftk_lean_parser_class_ref_receiver_nullability",
         "kswiftk_lean_class_ref_receiver_nullability_compute",

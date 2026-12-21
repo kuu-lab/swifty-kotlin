@@ -472,27 +472,27 @@ opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
 private def missing : UInt64 := 0xffffffffffffffff
 
-private def readText (context : USize) (count start : Nat) : IO (Option String × Nat) := do
-  if start >= count then throw (IO.userError "missing manifest string length")
-  let length := readInput context (UInt64.ofNat start)
+private def readText (read : Nat → UInt64) (count start : Nat) : Except String (Option String × Nat) := do
+  if start >= count then throw "missing manifest string length"
+  let length := read start
   let first := start + 1
   if length == missing then return (none, first)
   let endIndex := first + length.toNat
-  if endIndex > count then throw (IO.userError "truncated manifest string")
+  if endIndex > count then throw "truncated manifest string"
   let mut bytes := ByteArray.empty
   for index in [first:endIndex] do
-    let word := readInput context (UInt64.ofNat index)
-    if word > 255 then throw (IO.userError "invalid manifest string byte")
+    let word := read index
+    if word > 255 then throw "invalid manifest string byte"
     bytes := bytes.push word.toUInt8
-  let some text := String.fromUTF8? bytes | throw (IO.userError "invalid manifest UTF-8")
+  let some text := String.fromUTF8? bytes | throw "invalid manifest UTF-8"
   return (some text, endIndex)
 
-private def textPresence (word : UInt64) : IO TextPresence :=
+private def textPresence (word : UInt64) : Except String TextPresence :=
   match word with
   | 0 => pure .missing
   | 1 => pure .empty
   | 2 => pure .nonempty
-  | _ => throw (IO.userError "invalid manifest text presence")
+  | _ => throw "invalid manifest text presence"
 
 private def profileCode : Profile → UInt64
   | .full => 0
@@ -516,40 +516,57 @@ private def diagnosticCode : Diagnostic → UInt64
 
 /-- The output starts with a status (0: needs hash, 1: rejected, 2: accepted)
     and a profile code, followed by diagnostics encoded as (code * 2 + isError). -/
-@[export kswiftk_lean_library_manifest_schema_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  if inputCount < 12 then return missing
-  let isStdlib := readInput context 0
-  let hasFormat := readInput context 1
-  let format := readInput context 2
-  if isStdlib > 1 || hasFormat > 1 then return missing
-  let moduleName ← textPresence (readInput context 3)
-  let compilerVersion ← textPresence (readInput context 4)
-  let (languageVersion, index) ← readText context inputCount.toNat 5
-  let (target, index) ← readText context inputCount.toNat index
-  let (libraryKind, index) ← readText context inputCount.toNat index
-  let (stdlibProfile, index) ← readText context inputCount.toNat index
-  let (stdlibHash, index) ← readText context inputCount.toNat index
-  let (currentTarget, index) ← readText context inputCount.toNat index
-  let (bundledHash, index) ← readText context inputCount.toNat index
-  if index != inputCount.toNat then return missing
-  let some currentTarget := currentTarget | return missing
+private def words (read : Nat → UInt64) (inputCount : Nat) : Except String (Option (Array UInt64)) := do
+  if inputCount < 12 then return none
+  let isStdlib := read 0
+  let hasFormat := read 1
+  let format := read 2
+  if isStdlib > 1 || hasFormat > 1 then return none
+  let moduleName ← textPresence (read 3)
+  let compilerVersion ← textPresence (read 4)
+  let (languageVersion, index) ← readText read inputCount 5
+  let (target, index) ← readText read inputCount index
+  let (libraryKind, index) ← readText read inputCount index
+  let (stdlibProfile, index) ← readText read inputCount index
+  let (stdlibHash, index) ← readText read inputCount index
+  let (currentTarget, index) ← readText read inputCount index
+  let (bundledHash, index) ← readText read inputCount index
+  if index != inputCount then return none
+  let some currentTarget := currentTarget | return none
   let manifest : Manifest := {
     formatVersion := if hasFormat == 1 then some format else none
     moduleName, compilerVersion, languageVersion, target, libraryKind, stdlibProfile, stdlibHash
   }
   match plan manifest currentTarget (isStdlib == 1) bundledHash with
   | .needsHash profile =>
-    writeOutput context 0 0
-    writeOutput context 1 (profileCode profile)
-    return 2
+    return some #[0, profileCode profile]
   | .complete profile diagnostics =>
-    writeOutput context 0 (if accepted diagnostics then 2 else 1)
-    writeOutput context 1 (profileCode profile)
-    for (diagnostic, index) in diagnostics.zipIdx do
-      let errorBit := if diagnostic.isError then 1 else 0
-      writeOutput context (UInt64.ofNat (index + 2)) (2 * diagnosticCode diagnostic + errorBit)
-    return UInt64.ofNat (diagnostics.length + 2)
+    let encoded := diagnostics.map fun diagnostic =>
+      2 * diagnosticCode diagnostic + (if diagnostic.isError then 1 else 0)
+    return some (([if accepted diagnostics then 2 else 1, profileCode profile] ++ encoded).toArray)
+
+@[export kswiftk_lean_library_manifest_schema_compute]
+def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  match words (fun index => readInput context index.toUInt64) inputCount.toNat with
+  | .error message => throw (IO.userError message)
+  | .ok none => return missing
+  | .ok (some result) =>
+    for index in [:result.size] do
+      writeOutput context index.toUInt64 (result[index]?.getD 0)
+    return result.size.toUInt64
+
+structure ScanInput where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  words : Array UInt64
+
+-- @describe word ParserProofs.Runtime.LibraryManifestSchemaFFI.run
+def run (input : ScanInput) : Result :=
+  match words (fun index => input.words[index]?.getD missing) input.words.size with
+  | .ok (some result) => ⟨true, result⟩
+  | _ => ⟨false, #[]⟩
 
 end ParserProofs.Runtime.LibraryManifestSchemaFFI
 

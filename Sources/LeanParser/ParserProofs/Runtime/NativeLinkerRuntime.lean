@@ -92,65 +92,61 @@ opaque readInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
-private def readOptionalNat (context : USize) (inputCount start : Nat) :
-    IO (Option (Option Nat × Nat)) := do
-  if start > inputCount || inputCount - start < 2 then
-    return none
-  let present := readInput context (UInt64.ofNat start)
-  let value := readInput context (UInt64.ofNat (start + 1))
-  if present > 1 then return none
-  return some (if present == 1 then some value.toNat else none, start + 2)
+private def readOptionalNat (read : Nat → UInt64) (inputCount start : Nat) :
+    Option (Option Nat × Nat) := do
+  if start > inputCount || inputCount - start < 2 then failure
+  let present := read start
+  let value := read (start + 1)
+  if present > 1 then failure
+  return (if present == 1 then some value.toNat else none, start + 2)
 
-private def readBool (context : USize) (inputCount index : Nat) : IO (Option Bool) := do
-  if index >= inputCount then return none
-  let value := readInput context (UInt64.ofNat index)
-  if value > 1 then return none
-  return some (value == 1)
+private def readBool (read : Nat → UInt64) (inputCount index : Nat) : Option Bool := do
+  if index >= inputCount then failure
+  let value := read index
+  if value > 1 then failure
+  return (value == 1)
 
-private def readUnits (context : USize) (inputCount start count : Nat) :
-    IO (Option (List Nat)) := do
-  if start > inputCount || count > inputCount - start then return none
+private def readUnits (read : Nat → UInt64) (inputCount start count : Nat) :
+    Option (List Nat) := do
+  if start > inputCount || count > inputCount - start then failure
   let mut units : List Nat := []
   for index in List.range count do
-    let value := readInput context (UInt64.ofNat (start + index))
-    if value > 65535 then return none
+    let value := read (start + index)
+    if value > 65535 then failure
     units := value.toNat :: units
-  return some units.reverse
+  return units.reverse
 
-private def readOptionalUnits (context : USize) (inputCount start : Nat) :
-    IO (Option (Option (List Nat) × Nat)) := do
-  if start > inputCount || inputCount - start < 2 then return none
-  let present := readInput context (UInt64.ofNat start)
-  let count := (readInput context (UInt64.ofNat (start + 1))).toNat
-  if present > 1 || count > inputCount - start - 2 then return none
-  let units ← readUnits context inputCount (start + 2) count
-  match units with
-  | none => return none
-  | some value => return some ((if present == 1 then some value else none), start + 2 + count)
+private def readOptionalUnits (read : Nat → UInt64) (inputCount start : Nat) :
+    Option (Option (List Nat) × Nat) := do
+  if start > inputCount || inputCount - start < 2 then failure
+  let present := read start
+  let count := (read (start + 1)).toNat
+  if present > 1 || count > inputCount - start - 2 then failure
+  let units ← readUnits read inputCount (start + 2) count
+  return ((if present == 1 then some units else none), start + 2 + count)
 
-private def parseInput (context : USize) (inputCount : Nat) : IO (Option Input) := do
-  let some hasManifestObjects ← readBool context inputCount 0 | return none
-  let some includesRuntime ← readBool context inputCount 1 | return none
-  let some prelinkedObjectIsUsable ← readBool context inputCount 2 | return none
-  let some (manifestFormatVersion, afterManifestVersion) ← readOptionalNat context inputCount 3 | return none
-  let some (prelinkedFormatVersion, afterPrelinkedVersion) ←
-    readOptionalNat context inputCount afterManifestVersion | return none
-  let some (libraryKind, afterLibraryKind) ← readOptionalUnits context inputCount afterPrelinkedVersion | return none
-  let some (stdlibManifestHash, afterStdlibHash) ← readOptionalUnits context inputCount afterLibraryKind | return none
-  let some (expectedStdlibManifestHash, afterExpectedStdlibHash) ← readOptionalUnits context inputCount afterStdlibHash | return none
-  let some (compilerVersion, afterCompilerVersion) ← readOptionalUnits context inputCount afterExpectedStdlibHash | return none
-  let some (expectedCompilerVersion, afterExpectedCompilerVersion) ← readOptionalUnits context inputCount afterCompilerVersion | return none
-  let some (prelinkedCompilerVersion, afterPrelinkedCompilerVersion) ← readOptionalUnits context inputCount afterExpectedCompilerVersion | return none
-  let some (prelinkedRuntimeFingerprint, afterRuntimeFingerprint) ← readOptionalUnits context inputCount afterPrelinkedCompilerVersion | return none
-  let some (expectedRuntimeFingerprint, afterExpectedRuntimeFingerprint) ← readOptionalUnits context inputCount afterRuntimeFingerprint | return none
-  let some (prelinkedLinkPlanKey, afterLinkPlanKey) ← readOptionalUnits context inputCount afterExpectedRuntimeFingerprint | return none
-  let some (expectedLinkPlanKey, afterExpectedLinkPlanKey) ← readOptionalUnits context inputCount afterLinkPlanKey | return none
-  let some (manifestTarget, afterManifestTarget) ← readOptionalUnits context inputCount afterExpectedLinkPlanKey | return none
-  let some (expectedTarget, afterExpectedTarget) ← readOptionalUnits context inputCount afterManifestTarget | return none
-  if inputCount - afterExpectedTarget != 2 then return none
-  let manifestObjectCount := (readInput context (UInt64.ofNat afterExpectedTarget)).toNat
-  let directoryObjectCount := (readInput context (UInt64.ofNat (afterExpectedTarget + 1))).toNat
-  return some {
+private def parseInput (read : Nat → UInt64) (inputCount : Nat) : Option Input := do
+  let hasManifestObjects ← readBool read inputCount 0
+  let includesRuntime ← readBool read inputCount 1
+  let prelinkedObjectIsUsable ← readBool read inputCount 2
+  let (manifestFormatVersion, afterManifestVersion) ← readOptionalNat read inputCount 3
+  let (prelinkedFormatVersion, afterPrelinkedVersion) ← readOptionalNat read inputCount afterManifestVersion
+  let (libraryKind, afterLibraryKind) ← readOptionalUnits read inputCount afterPrelinkedVersion
+  let (stdlibManifestHash, afterStdlibHash) ← readOptionalUnits read inputCount afterLibraryKind
+  let (expectedStdlibManifestHash, afterExpectedStdlibHash) ← readOptionalUnits read inputCount afterStdlibHash
+  let (compilerVersion, afterCompilerVersion) ← readOptionalUnits read inputCount afterExpectedStdlibHash
+  let (expectedCompilerVersion, afterExpectedCompilerVersion) ← readOptionalUnits read inputCount afterCompilerVersion
+  let (prelinkedCompilerVersion, afterPrelinkedCompilerVersion) ← readOptionalUnits read inputCount afterExpectedCompilerVersion
+  let (prelinkedRuntimeFingerprint, afterRuntimeFingerprint) ← readOptionalUnits read inputCount afterPrelinkedCompilerVersion
+  let (expectedRuntimeFingerprint, afterExpectedRuntimeFingerprint) ← readOptionalUnits read inputCount afterRuntimeFingerprint
+  let (prelinkedLinkPlanKey, afterLinkPlanKey) ← readOptionalUnits read inputCount afterExpectedRuntimeFingerprint
+  let (expectedLinkPlanKey, afterExpectedLinkPlanKey) ← readOptionalUnits read inputCount afterLinkPlanKey
+  let (manifestTarget, afterManifestTarget) ← readOptionalUnits read inputCount afterExpectedLinkPlanKey
+  let (expectedTarget, afterExpectedTarget) ← readOptionalUnits read inputCount afterManifestTarget
+  if inputCount - afterExpectedTarget != 2 then failure
+  let manifestObjectCount := (read afterExpectedTarget).toNat
+  let directoryObjectCount := (read (afterExpectedTarget + 1)).toNat
+  return {
     manifestObjectsPresent := hasManifestObjects
     manifestFormatVersion := manifestFormatVersion
     libraryKind := libraryKind
@@ -180,13 +176,23 @@ private def sourceCode : Source → Nat
 
 @[export kswiftk_lean_link_phase_object_selection_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let failure : UInt64 := 18446744073709551615
-  let parsed ← parseInput context inputCount.toNat
-  match parsed with
-  | none => return failure
-  | some input =>
-    writeOutput context 0 (UInt64.ofNat (sourceCode (selectSource input)))
-    return 1
+  let some input := parseInput (fun index => readInput context index.toUInt64) inputCount.toNat
+    | return 0xFFFFFFFFFFFFFFFF
+  writeOutput context 0 (UInt64.ofNat (sourceCode (selectSource input)))
+  return 1
+
+structure ScanInput where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  source : UInt64
+
+-- @describe word ParserProofs.Runtime.LinkPhaseObjectSelectionFFI.run
+def run (input : ScanInput) : Result :=
+  match parseInput (fun index => input.words[index]?.getD 0xFFFFFFFFFFFFFFFF) input.words.size with
+  | none => ⟨false, 0⟩
+  | some parsed => ⟨true, UInt64.ofNat (sourceCode (selectSource parsed))⟩
 
 end ParserProofs.Runtime.LinkPhaseObjectSelectionFFI
 

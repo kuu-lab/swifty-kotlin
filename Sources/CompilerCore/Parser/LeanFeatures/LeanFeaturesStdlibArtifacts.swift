@@ -121,18 +121,12 @@ extension LeanParser {
         case accepted
     }
 
-    private static let manifestSchemaEntry = featureSymbol(
-        "kswiftk_lean_parser_library_manifest_schema", as: WordPlan.self
-    )
-
     static func libraryManifestSchema(
         _ manifest: LibraryManifest,
         currentTarget: String,
         isStdlibArtifact: Bool,
         bundledHash: (StdlibProfile) -> String
     ) -> LibraryManifestSchema? {
-        guard let entry = manifestSchemaEntry else { return nil }
-
         func presence(_ value: String?) -> UInt64 {
             guard let value else { return 0 }
             return value.isEmpty ? 1 : 2
@@ -165,29 +159,25 @@ extension LeanParser {
         append(nil, to: &input)
 
         // Status, profile, and at most eight diagnostics (one per validated field).
-        var output = [UInt64](repeating: 0, count: 10)
-        func run() -> (status: ManifestSchemaStatus, profile: StdlibProfile, written: Int)? {
-            let written = input.withUnsafeBufferPointer { inputBuffer in
-                output.withUnsafeMutableBufferPointer { outputBuffer in
-                    entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-                }
-            }
-            guard written >= 2, written <= UInt64(output.count),
-                  let status = ManifestSchemaStatus(rawValue: output[0])
+        func run() -> (status: ManifestSchemaStatus, profile: StdlibProfile, output: [UInt64])? {
+            guard let result = runScan(LibraryManifestSchemaFFIInput(words: input), capacityBoost: 10),
+                  result.valid, result.words.count >= 2, result.words.count <= 10,
+                  let status = ManifestSchemaStatus(rawValue: result.words[0])
             else { return nil }
+            let output = result.words
             let profile: StdlibProfile
             switch output[1] {
             case 0: profile = .full
             case 1: profile = .minimal
             default: return nil
             }
-            return (status, profile, Int(written))
+            return (status, profile, output)
         }
 
         guard var result = run() else { return nil }
         let expectedHash: String?
         if result.status == .needsHash {
-            guard result.written == 2 else { return nil }
+            guard result.output.count == 2 else { return nil }
             let hash = bundledHash(result.profile)
             expectedHash = hash
             input.removeLast()
@@ -199,7 +189,7 @@ extension LeanParser {
         }
 
         var issues: [LibraryManifestSchema.Issue] = []
-        for word in output[2..<result.written] {
+        for word in result.output.dropFirst(2) {
             guard let kind = LibraryManifestSchema.Issue.Kind(rawValue: word / 2) else { return nil }
             issues.append(.init(kind: kind, severity: word % 2 == 1 ? .error : .warning))
         }
