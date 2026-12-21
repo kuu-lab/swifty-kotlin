@@ -86,6 +86,38 @@ private fun caseCharPredicates() {
     check(results == listOf("true", "true", "true", "true", "true", "false"))
 }
 
+private fun caseUnsignedStringConversions() {
+    val results = mutableListOf<String>()
+    recordCollectionParity(results, "+ff".toUInt(16).toString(16))
+    recordCollectionParity(results, "4294967295".toUInt().toString(16))
+    recordCollectionParity(results, "18446744073709551615".toULong().toString(16))
+    recordCollectionParity(results, "1111111111111111111111111111111111111111111111111111111111111111".toULong(2).toString(16))
+    recordCollectionParity(results, "١٥".toUInt().toString(16))
+    recordCollectionParity(results, "255".toUByte().toString(16))
+    recordCollectionParity(results, "65535".toUShort().toString(16))
+    recordCollectionParity(results, "18446744073709551616".toULongOrNull() == null)
+    recordCollectionParity(results, "4294967296".toUIntOrNull() == null)
+    recordCollectionParity(results, "256".toUByteOrNull() == null)
+    recordCollectionParity(results, "65536".toUShortOrNull() == null)
+    recordCollectionParity(results, "-1".toUIntOrNull(16) == null)
+    recordCollectionParity(results, " 0".toULongOrNull() == null)
+    try {
+        "z".toUInt(16)
+    } catch (_: NumberFormatException) {
+        recordCollectionParity(results, "invalid number")
+    }
+    try {
+        "1".toULongOrNull(1)
+    } catch (_: IllegalArgumentException) {
+        recordCollectionParity(results, "invalid radix")
+    }
+    check(results == listOf(
+        "ff", "ffffffff", "ffffffffffffffff", "ffffffffffffffff", "f", "ff",
+        "ffff", "true", "true", "true", "true", "true",
+        "true", "invalid number", "invalid radix"
+    ))
+}
+
 fun main() {
     println("[concrete_map_loops]")
     caseConcreteMapLoops()
@@ -95,4 +127,6 @@ fun main() {
     caseCharSequenceViews()
     println("[char_predicates]")
     caseCharPredicates()
+    println("[unsigned_string_conversions]")
+    caseUnsignedStringConversions()
 }
