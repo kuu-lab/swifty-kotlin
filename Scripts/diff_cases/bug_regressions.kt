@@ -1415,6 +1415,29 @@ private fun case_kuu_819_long_range_boundary_iteration() {
 // KUU-965: Package-qualified kotlin.comparisons.minOf/maxOf calls fold
 // through the same inline lowering as the unqualified spelling instead of
 // emitting a reference to the source-backed (never-linked) symbol.
+// KUU-3074: expose the enum declaration class through Kotlin's supported JVM property.
+enum class Direction {
+    NORTH,
+    SOUTH {
+        override fun toString(): String = "south"
+    }
+}
+
+fun <E : Enum<E>> declaringSimpleName(value: E): String = value.declaringJavaClass.simpleName
+
+private fun caseMigratedEnumDeclaringJavaClassReturnsDeclarationForEntriesAndGenericReceivers() {
+    println(Direction.NORTH.declaringJavaClass.simpleName)
+    println(Direction.SOUTH.declaringJavaClass.simpleName)
+    println(declaringSimpleName(Direction.SOUTH))
+}
+
+val l: Any = {}
+
+private fun caseMigratedDesiredAssertionStatusControlStillWorks() {
+    l.javaClass.desiredAssertionStatus()
+    println("OK")
+}
+
 private fun case_kuu_965_fqn_comparisons_minof() {
     println(kotlin.comparisons.minOf(2L, 3L))
     println(kotlin.comparisons.maxOf(2L, 3L))
@@ -1816,6 +1839,10 @@ fun main() {
     case_kuu_819_long_range_boundary_iteration()
     println("[kuu_965_fqn_comparisons_minof]")
     case_kuu_965_fqn_comparisons_minof()
+    println("[migrated_enum_declaring_java_class_returns_declaration_for_entries_and_generic_receivers]")
+    caseMigratedEnumDeclaringJavaClassReturnsDeclarationForEntriesAndGenericReceivers()
+    println("[migrated_desired_assertion_status_control_still_works]")
+    caseMigratedDesiredAssertionStatusControlStillWorks()
     println("[narrow_primitive_compare_to]")
     caseNarrowPrimitiveCompareTo()
     println("[narrow_primitive_compare_to_safe_call]")
