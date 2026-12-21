@@ -1,6 +1,7 @@
 import kotlin.reflect.KCallable
 import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.typeOf
+import kotlin.reflect.KType
 
 private fun combine(value: Int, offset: Int): Int = value + offset
 
@@ -75,6 +76,40 @@ private fun <T> invokeCapturedTokenLambda(block: () -> T): T = block()
 private inline fun <reified T> throughCapturedTokenLambda(): Boolean =
     invokeCapturedTokenLambda { matchesCapturedStringArgument<CapturedTokenBox<T>>() }
 
+inline fun <reified T> kuu4022Type() = typeOf<T>()
+inline fun <reified R> kuu4022ForwardedType() = kuu4022Type<R>()
+inline fun <reified T> kuu4022ListType() = typeOf<List<T>>()
+
+private fun caseKuu4022ReifiedTypeEquality() {
+    println("[kuu4022_reified_type_equality]")
+    println(kuu4022Type<String>() == kuu4022Type<String>())
+    println(kuu4022Type<List<String>>() == kuu4022Type<List<String>>())
+    println(kuu4022Type<List<String>>() == kuu4022Type<List<Int>>())
+    println(kuu4022Type<List<String>>() == typeOf<List<String>>())
+    println(kuu4022Type<List<String>>() == typeOf<List<Int>>())
+    println(kuu4022Type<List<String>?>() == kuu4022Type<List<String>>())
+    println(kuu4022Type<Map<String, Int>>() == kuu4022Type<Map<String, String>>())
+    println(kuu4022Type<List<List<String>>>() == kuu4022Type<List<List<Int>>>())
+    println(kuu4022Type<List<*>>() == kuu4022Type<List<String>>())
+    println(kuu4022Type<List<out String>>() == kuu4022Type<List<String>>())
+    println(kuu4022Type<List<String>>().hashCode() == typeOf<List<String>>().hashCode())
+    println(kuu4022ForwardedType<List<String>>() == kuu4022Type<List<String>>())
+    println(kuu4022ListType<String>() == typeOf<List<String>>())
+    println(kuu4022ListType<String>() == typeOf<List<Int>>())
+    println(kuu4022Type<String>() == kuu4022Type<Int>())
+}
+
+inline fun <reified T> kuu4022CapturedType(): () -> KType = { typeOf<T>() }
+inline fun <reified T> kuu4022CapturedArray(n: Int): () -> Array<T?> = { arrayOfNulls<T>(n) }
+
+private fun caseKuu4022ReifiedTypeCapture() {
+    println("[kuu4022_reified_type_capture]")
+    println(kuu4022CapturedType<List<String>>()() == typeOf<List<String>>())
+    println(kuu4022CapturedType<List<String>>()() == typeOf<List<Int>>())
+    println(kuu4022CapturedType<List<Int>?>()().isMarkedNullable)
+    println(kuu4022CapturedArray<String>(3)().size)
+}
+
 private fun caseReifiedTokenThroughLambda() {
     println("[reified_token_through_lambda] ${throughCapturedTokenLambda<String>()}:${throughCapturedTokenLambda<Int>()}")
 }
@@ -122,4 +157,6 @@ fun main() {
     println("[overloaded_member_callable_reference] ${caseOverloadedMemberCallableReference()}")
     println("[callable_reference_sam_conversion] ${caseCallableReferenceSamConversion()}")
     caseReifiedTokenThroughLambda()
+    caseKuu4022ReifiedTypeEquality()
+    caseKuu4022ReifiedTypeCapture()
 }
