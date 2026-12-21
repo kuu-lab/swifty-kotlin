@@ -1739,14 +1739,17 @@ extension CallLowerer {
             return nil
         }
 
+        if calleeName == knownNames.chunked,
+           let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+        {
+            return nil
+        }
+
         let callee: String
         let canThrow: Bool
         switch (calleeName, argumentCount) {
         case (knownNames.chunked, 2):
-            if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
-               !sema.symbols.isSyntheticStubSymbol(chosenCallee) {
-                return nil
-            }
             callee = "__kk_list_chunked"
             canThrow = true
         case (knownNames.chunked, 4):

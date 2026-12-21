@@ -354,12 +354,17 @@ extension CallLowerer {
                             windowedArguments.partial, fnPtrExpr, envPtrExpr]
                 }
 
+                // Both Kotlin chunked overloads own their validation. The
+                // transform wrapper then calls the same runtime bridge.
+                if calleeNameStr == "chunked",
+                   let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+                   !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+                {
+                    return nil
+                }
+
                 switch calleeNameStr {
                 case "chunked" where !hasHOFLambdaArg && normalizedArgIDs.count == 1:
-                    if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
-                       !sema.symbols.isSyntheticStubSymbol(chosenCallee) {
-                        return nil
-                    }
                     return appendBridgeCall(
                         "__kk_list_chunked",
                         [loweredReceiverID, normalizedArgIDs[0]],
