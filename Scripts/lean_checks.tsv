@@ -223,7 +223,7 @@ sema	^CompilerCoreSemaTests\.ContractCallSiteEffectsTests/(conditionalEffectsNar
 sema	^CompilerCoreSemaTests\.DelegateConstraintRefinementTests/
 sema	^CompilerCoreSemaTests\.DelegateReceiverProjectionTests/
 sema	^CompilerCoreSemaTests\.KClassMemberCallLeanMigrationTests/
-sema	^CompilerCoreSemaTests\.LocalFunctionFlowFactsLeanMigrationTests/
+sema	^CompilerCoreSemaTests\.LocalFlowStateTests/
 sema	^CompilerCoreSemaTests\.LoopOperatorLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.MemberSiteModifierDiagnosticsTests/
 sema	^CompilerCoreSemaTests\.NegatedBooleanContractTests/
@@ -281,7 +281,6 @@ sema	^CompilerCoreSemaTests\.OperatorEligibilityTests/
 sema	^CompilerCoreSemaTests\.OrdinaryLambdaReturnTypeLeanTests/
 sema	^CompilerCoreSemaTests\.PrimitiveUpperBoundTests/
 sema	^CompilerCoreSemaTests\.PropertyInitializationLeanTests/
-sema	^CompilerCoreSemaTests\.PropertyStabilityLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.QualifiedClassLiteralTests/
 sema	^CompilerCoreSemaTests\.QualifiedNestedClassifierCallTests/
 sema	^CompilerCoreSemaTests\.QualifiedNestedTypeArgumentValidationTests/
