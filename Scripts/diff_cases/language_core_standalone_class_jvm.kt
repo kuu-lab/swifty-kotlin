@@ -473,6 +473,80 @@ private fun caseInheritedMethodGenericBoundBridges() {
     observeCaseLine(covariant.value(19))
 }
 
+const val C = "cd"
+val plainVal = "ab"
+object O { const val OC = "oc" }
+fun box(): Any = "abc"
+private fun caseConstantStringConcatenationFoldsToInternedLiteral() {
+    observeCaseLine("ab" + "c" === "abc")
+    observeCaseLine("a" + 'b' === "ab")
+    observeCaseLine("a" + 5 === "a5")
+    observeCaseLine("a" + true === "atrue")
+    observeCaseLine("" + null === "null")
+    observeCaseLine("x" + "y" + "z" === "xyz")
+    observeCaseLine("a" + 1.5 === "a1.5")
+    observeCaseLine("a" + 1.5f === "a1.5")
+    observeCaseLine("x" + C === "xcd")
+    observeCaseLine("x" + O.OC === "xoc")
+    observeCaseLine("p" + "${5}" === "p5")
+    val dyn = "ab" + "c"
+    observeCaseLine(dyn === "abc")
+    observeCaseLine(box() === dyn)
+    observeCaseLine("a".plus("b") === "ab")
+    observeCaseLine('a' + "bc" === "abc")
+    observeCaseLine('a'.plus("bc") === "abc")
+    val rt = "ab"
+    observeCaseLine(rt + "c" === "abc")
+    observeCaseLine("x" + plainVal === "xab")
+    var v = "ab"
+    observeCaseLine("x" + v === "xab")
+    observeCaseLine("intern" === "intern")
+}
+
+enum class Direction { NORTH, SOUTH, WEST }
+private fun caseEnumRelationalOperatorsCompareOrdinals() {
+    observeCaseLine(Direction.NORTH < Direction.SOUTH)
+    observeCaseLine(Direction.SOUTH > Direction.NORTH)
+    observeCaseLine(Direction.NORTH <= Direction.NORTH)
+    observeCaseLine(Direction.SOUTH >= Direction.WEST)
+    observeCaseLine(Direction.NORTH.compareTo(Direction.SOUTH))
+}
+
+interface OwnerIndexBox<T> { fun get(): T }
+data class Item(val id: Int, val label: String)
+class StringBox(val s: String) : OwnerIndexBox<String> {
+    override fun get(): String = s
+}
+class DelegatingBox(b: OwnerIndexBox<String>) : OwnerIndexBox<String> by b
+private fun caseMethodOwnerIndexPreservesDataClassAndDelegationBehavior() {
+    val item = Item(1, "x")
+    observeCaseLine(item.copy(id = 2).component2())
+    observeCaseLine(StringBox("hello").get())
+    observeCaseLine(DelegatingBox(StringBox("world")).get())
+}
+
+fun varargPrefixProbe(x: Int, vararg rest: String) = "$x:${rest.size}"
+fun g(vararg xs: Int, last: Int) = xs.size + last
+private fun caseKuu2886VarargCanAppearAlongsideOtherParameters() {
+    observeCaseLine(varargPrefixProbe(1, "a", "b"))
+    observeCaseLine(varargPrefixProbe(1, *arrayOf("c", "d")))
+    observeCaseLine(varargPrefixProbe(1))
+    observeCaseLine(g(1, 2, last = 3))
+    observeCaseLine(g(last = 4))
+}
+
+var finalizers = 0
+tailrec fun inFinally(n:Int):Int {
+    if(n==0) return 0
+    try { return inFinally(n-1) } finally { finalizers++ }
+}
+tailrec fun inLambda(n:Int):Int {
+    val call:()->Int = { if(n==0) 0 else inLambda(n-1) }
+    return call()+1
+}
+tailrec fun nonTail(n:Int):Int = if(n==0) 0 else nonTail(n-1)+1
+private fun caseTailrecKeepsLambdaFinallyAndNonTailCallsOrdinary(){observeCaseLine(inFinally(3));observeCaseLine(finalizers);observeCaseLine(inLambda(3));observeCaseLine(nonTail(3))}
+
 fun main() {
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
@@ -562,4 +636,24 @@ fun main() {
     standaloneOutput = ""
     caseInheritedMethodGenericBoundBridges()
     if (!standaloneOutput.equals("7\n9\n11\n13\nint:17\nnarrow:19\n")) throw IllegalStateException("Unexpected inherited_method_generic_bound_bridges output")
+    println("[constant_string_concatenation_folds_to_interned_literal]")
+    standaloneOutput = ""
+    caseConstantStringConcatenationFoldsToInternedLiteral()
+    if (!standaloneOutput.equals("true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\n")) throw IllegalStateException("Unexpected constant_string_concatenation_folds_to_interned_literal output")
+    println("[enum_relational_operators_compare_ordinals]")
+    standaloneOutput = ""
+    caseEnumRelationalOperatorsCompareOrdinals()
+    if (!standaloneOutput.equals("true\ntrue\ntrue\nfalse\n-1\n")) throw IllegalStateException("Unexpected enum_relational_operators_compare_ordinals output")
+    println("[method_owner_index_preserves_data_class_and_delegation_behavior]")
+    standaloneOutput = ""
+    caseMethodOwnerIndexPreservesDataClassAndDelegationBehavior()
+    if (!standaloneOutput.equals("x\nhello\nworld\n")) throw IllegalStateException("Unexpected method_owner_index_preserves_data_class_and_delegation_behavior output")
+    println("[kuu2886_vararg_can_appear_alongside_other_parameters]")
+    standaloneOutput = ""
+    caseKuu2886VarargCanAppearAlongsideOtherParameters()
+    if (!standaloneOutput.equals("1:2\n1:2\n1:0\n5\n4\n")) throw IllegalStateException("Unexpected kuu2886_vararg_can_appear_alongside_other_parameters output")
+    println("[tailrec_keeps_lambda_finally_and_non_tail_calls_ordinary]")
+    standaloneOutput = ""
+    caseTailrecKeepsLambdaFinallyAndNonTailCallsOrdinary()
+    if (!standaloneOutput.equals("0\n3\n4\n3\n")) throw IllegalStateException("Unexpected tailrec_keeps_lambda_finally_and_non_tail_calls_ordinary output")
 }

@@ -20,22 +20,6 @@ extension JVMBackendTests {
 
 
 
-    @Test
-    func tailrecKeepsLambdaFinallyAndNonTailCallsOrdinary() throws {
-        try assertJVM("""
-        var finalizers = 0
-        tailrec fun inFinally(n:Int):Int {
-            if(n==0) return 0
-            try { return inFinally(n-1) } finally { finalizers++ }
-        }
-        tailrec fun inLambda(n:Int):Int {
-            val call:()->Int = { if(n==0) 0 else inLambda(n-1) }
-            return call()+1
-        }
-        tailrec fun nonTail(n:Int):Int = if(n==0) 0 else nonTail(n-1)+1
-        fun main(){println(inFinally(3));println(finalizers);println(inLambda(3));println(nonTail(3))}
-        """, "0\n3\n4\n3\n", mode: .jvmClass)
-    }
 
     @Test
     func tailrecMemberLoopsRequireAnEligibleReceiver() throws {
