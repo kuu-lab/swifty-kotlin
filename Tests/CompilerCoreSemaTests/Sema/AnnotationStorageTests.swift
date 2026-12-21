@@ -377,7 +377,7 @@ struct InternalAnnotationConstructionTests {
 }
 
 @Suite
-struct DeprecationSeverityLeanMigrationTests {
+struct DeprecationSeverityDiagnosticsTests {
     @Test
     func thresholdsExplicitLevelsAndConflictsSelectExpectedSeverity() throws {
         let source = """
