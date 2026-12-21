@@ -388,6 +388,29 @@ private fun caseBundledJvmRequireAndTodoAreAvailableAndCatchable() {
     catch (failure: Error) { observeFreshBundledJvmRequireAndTodoAreAvailableAndCatchable(failure.message) }
 }
 
+fun subject(): Int {
+    observeControlOfficial("subject")
+    return 3
+}
+private fun caseM11WhenSubjectRangeMembershipBranches() {
+    observeControlOfficial(when (val x = subject()) { in 1..5 -> "in"; else -> "out" })
+    observeControlOfficial(when (6) { !in 1..5 -> "outside"; else -> "inside" })
+    observeControlOfficial(when (3) { !in 1..5 -> "outside"; else -> "inside" })
+}
+
+val directMaterializedTopRange = 1..3
+class DirectMaterializedRangeValue(val d: Int) { operator fun rangeTo(o: DirectMaterializedRangeValue) = d..o.d }
+private fun caseUserDefinedRangeToMaterializesIntRange() {
+    val r = DirectMaterializedRangeValue(1)..DirectMaterializedRangeValue(3)
+    for (i in r) observeControlOfficial(i)
+    for (i in DirectMaterializedRangeValue(4)..DirectMaterializedRangeValue(5)) observeControlOfficial(i)
+    observeControlOfficial(r)
+    observeControlOfficial(r.first)
+    observeControlOfficial(2 in DirectMaterializedRangeValue(1)..DirectMaterializedRangeValue(5))
+    observeControlOfficial(9 in DirectMaterializedRangeValue(1)..DirectMaterializedRangeValue(5))
+    observeControlOfficial(directMaterializedTopRange)
+}
+
 fun main() {
     println("[labeledDestructuringLoopsHandleBreakContinueAndFinally]")
     officialControlResults.clear()
@@ -494,4 +517,12 @@ fun main() {
     freshBundledJvmRequireAndTodoAreAvailableAndCatchableRows.clear()
     caseBundledJvmRequireAndTodoAreAvailableAndCatchable()
     check(freshBundledJvmRequireAndTodoAreAvailableAndCatchableRows == listOf("2", "Failed requirement.", "lazy requirement", "Required value was null.", "lazy null requirement", "caught", "An operation is not implemented: later"))
+    println("[m11_when_subject_range_membership_branches]")
+    officialControlResults.clear()
+    caseM11WhenSubjectRangeMembershipBranches()
+    check(officialControlResults == listOf("subject", "in", "outside", "inside"))
+    println("[user_defined_range_to_materializes_int_range]")
+    officialControlResults.clear()
+    caseUserDefinedRangeToMaterializesIntRange()
+    check(officialControlResults == listOf("1", "2", "3", "4", "5", "1..3", "1", "true", "false", "1..3"))
 }
