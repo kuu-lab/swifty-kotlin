@@ -64,6 +64,64 @@ private fun caseStringToByteArrayWithCharset() {
     observeStringToByteArrayWithCharset("é".toByteArray(Charsets.ISO_8859_1).contentToString())
 }
 
+private val rowsNumericIncDecOperators = mutableListOf<String>()
+private fun <T> observeNumericIncDecOperators(value: T) {
+    val text = value.toString()
+    rowsNumericIncDecOperators.add(text)
+    println(text)
+}
+
+private fun caseNumericIncDecOperators() {
+    observeNumericIncDecOperators(1.inc())
+    observeNumericIncDecOperators(1.dec())
+    observeNumericIncDecOperators(1L.inc())
+    observeNumericIncDecOperators(1.toByte().inc())
+    observeNumericIncDecOperators(1.toShort().dec())
+    observeNumericIncDecOperators(1.0f.inc())
+    observeNumericIncDecOperators(1.0.dec())
+    observeNumericIncDecOperators(1u.inc())
+    observeNumericIncDecOperators(1uL.dec())
+    observeNumericIncDecOperators(1.toUByte().inc())
+    observeNumericIncDecOperators(1.toUShort().dec())
+
+    val (k, v) = 1 to "a"
+    observeNumericIncDecOperators(k.inc())
+    observeNumericIncDecOperators(v.length)
+}
+
+private val rowsIncDecCallableReferences = mutableListOf<String>()
+private fun <T> observeIncDecCallableReferences(value: T) {
+    val text = value.toString()
+    rowsIncDecCallableReferences.add(text)
+    println(text)
+}
+
+private fun caseIncDecCallableReferences() {
+    val inc: (Int) -> Int = Int::inc
+    val dec: (Long) -> Long = Long::dec
+    val charInc: (Char) -> Char = Char::inc
+    val charDec: (Char) -> Char = Char::dec
+    observeIncDecCallableReferences(inc(1))
+    observeIncDecCallableReferences(dec(2L))
+    observeIncDecCallableReferences(charInc('a'))
+    observeIncDecCallableReferences(charDec('b'))
+}
+
+private val rowsCharIncDecOperators = mutableListOf<String>()
+private fun <T> observeCharIncDecOperators(value: T) {
+    val text = value.toString()
+    rowsCharIncDecOperators.add(text)
+    println(text)
+}
+
+private fun caseCharIncDecOperators() {
+    observeCharIncDecOperators('a'.inc())
+    observeCharIncDecOperators('a'.dec())
+    val c = 'A'
+    observeCharIncDecOperators(c.inc())
+    observeCharIncDecOperators(c.dec())
+}
+
 fun main() {
     println("[big_decimal_alias_and_reference]")
     caseBigDecimalAliasAndReference()
@@ -72,4 +130,13 @@ fun main() {
     println("[string_to_byte_array_charset]")
     caseStringToByteArrayWithCharset()
     check(rowsStringToByteArrayWithCharset == listOf("[-61, -87]", "[-23]"))
+    println("[numeric_inc_dec_operators]")
+    caseNumericIncDecOperators()
+    check(rowsNumericIncDecOperators == listOf("2", "0", "2", "2", "0", "2.0", "0.0", "2", "0", "2", "0", "2", "1"))
+    println("[inc_dec_callable_references]")
+    caseIncDecCallableReferences()
+    check(rowsIncDecCallableReferences == listOf("2", "1", "b", "a"))
+    println("[char_inc_dec_operators]")
+    caseCharIncDecOperators()
+    check(rowsCharIncDecOperators == listOf("b", "`", "B", "@"))
 }
