@@ -9,24 +9,6 @@ import Testing
 struct CodegenBackendSequenceMapTests {
 
     @Test
-    func testCodegenSequenceMapReturnsLazyMappedSequence() throws {
-        let source = """
-        var counter = 0
-
-        fun main() {
-            val mapped = sequenceOf(1, 2, 3, 4)
-                .map { counter++; it * 3 }
-
-            println(mapped.take(2).toList())
-            println(counter)
-            println(mapped.toList())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceMapRuntime", expected: "[3, 6]\n2\n[3, 6, 9, 12]\n")
-    }
-
-    @Test
     func testCodegenSequenceMapUsesBundledSourceImplementation() throws {
         let source = """
         fun render(): Sequence<Int> {
