@@ -2944,6 +2944,60 @@ private fun case_stdlib_kotlin_collections_List_n() {
     }
 }
 
+private fun case_migrated_mutable_map_basic_mutations() {
+    val map = mutableMapOf("a" to 1)
+    map["b"] = 2
+    println(map)
+    println(map.containsKey("a"))
+    println(map.put("a", 3))
+    println(map)
+    println(map.remove("b"))
+    println(map)
+    println(map.getOrPut("a") { 7 })
+    println(map.getOrPut("c") { 7 })
+    println(map)
+    println(emptyMap<String, Int>().isEmpty())
+}
+
+private fun case_migrated_mutable_map_get_or_put_existing_double() {
+    val fromPairs = mutableMapOf("pair" to 2.5)
+    println(fromPairs.getOrPut("pair") { 9.5 })
+
+    val fromAssignment = mutableMapOf<String, Double>()
+    fromAssignment["assigned"] = 3.25
+    println(fromAssignment.getOrPut("assigned") { 9.5 })
+}
+
+private fun case_migrated_mutable_map_entry_set_value() {
+    val map = mutableMapOf("a" to 1, "b" to 2)
+    val entry = map.entries.first()
+    entry.setValue(99)
+    println(map)
+    println(map.values)
+    println(map.entries)
+    println(entry.value)
+}
+
+private fun case_migrated_linked_map_of_factory_mutations() {
+    val map = linkedMapOf("a" to 1)
+    map["b"] = 2
+    println(map)
+    println(map.put("a", 3))
+    println(map)
+
+    val empty = linkedMapOf<String, Int>()
+    empty["z"] = 9
+    println(empty)
+}
+
+private fun case_migrated_map_with_default_get_value() {
+    val factor = 100
+    val values = mapOf(1 to 10).withDefault { it * factor }
+    println(values.getValue(1))
+    println(values.getValue(2))
+    println(values[2])
+}
+
 private fun caseMapGetOrDefaultKeyPresent() {
     val map = mapOf("a" to 1, "b" to 2)
     println(map.getOrDefault("a", 99))
@@ -4975,6 +5029,16 @@ fun main() {
     case_stdlib_kotlin_collections_Iterable_minus()
     println("[stdlib_kotlin_collections_List_n]")
     case_stdlib_kotlin_collections_List_n()
+    println("[migrated_mutable_map_basic_mutations]")
+    case_migrated_mutable_map_basic_mutations()
+    println("[migrated_mutable_map_get_or_put_existing_double]")
+    case_migrated_mutable_map_get_or_put_existing_double()
+    println("[migrated_mutable_map_entry_set_value]")
+    case_migrated_mutable_map_entry_set_value()
+    println("[migrated_linked_map_of_factory_mutations]")
+    case_migrated_linked_map_of_factory_mutations()
+    println("[migrated_map_with_default_get_value]")
+    case_migrated_map_with_default_get_value()
     println("[MapGetOrDefaultKeyPresent]")
     caseMapGetOrDefaultKeyPresent()
     println("[MapGetOrDefaultKeyAbsent]")

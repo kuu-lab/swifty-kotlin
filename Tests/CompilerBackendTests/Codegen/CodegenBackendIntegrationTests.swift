@@ -790,84 +790,6 @@ import Testing
     }
 
     @Test
-    func testCodegenMutableMapBasicMutationsUseRuntimeMapBox() throws {
-        let source = """
-        fun main() {
-            val map = mutableMapOf("a" to 1)
-            map["b"] = 2
-            println(map)
-            println(map.containsKey("a"))
-            println(map.put("a", 3))
-            println(map)
-            println(map.remove("b"))
-            println(map)
-            println(map.getOrPut("a") { 7 })
-            println(map.getOrPut("c") { 7 })
-            println(map)
-            println(emptyMap<String, Int>().isEmpty())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MutableMapBasicRuntime", expected: "{a=1, b=2}\ntrue\n1\n{a=3, b=2}\n2\n{a=3}\n3\n7\n{a=3, c=7}\ntrue\n")
-    }
-
-    @Test
-    func testCodegenGetOrPutReturnsExistingDoubleValue() throws {
-        let source = """
-        fun main() {
-            val fromPairs = mutableMapOf("pair" to 2.5)
-            println(fromPairs.getOrPut("pair") { 9.5 })
-
-            val fromAssignment = mutableMapOf<String, Double>()
-            fromAssignment["assigned"] = 3.25
-            println(fromAssignment.getOrPut("assigned") { 9.5 })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "GetOrPutExistingDoubleRuntime", expected: "2.5\n3.25\n")
-    }
-
-    @Test
-    func testCodegenMutableMapEntrySetValueWritesThroughToMap() throws {
-        let source = """
-        fun main() {
-            val map = mutableMapOf("a" to 1, "b" to 2)
-            val entry = map.entries.first()
-            entry.setValue(99)
-            println(map)
-            println(map.values)
-            println(map.entries)
-            println(entry.value)
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "MutableMapEntrySetValueRuntime",
-            expected: "{a=99, b=2}\n[99, 2]\n[a=99, b=2]\n99\n"
-        )
-    }
-
-    @Test
-    func testCodegenLinkedMapOfFactoryUsesMutableRuntimeMap() throws {
-        let source = """
-        fun main() {
-            val map = linkedMapOf("a" to 1)
-            map["b"] = 2
-            println(map)
-            println(map.put("a", 3))
-            println(map)
-
-            val empty = linkedMapOf<String, Int>()
-            empty["z"] = 9
-            println(empty)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "LinkedMapOfFactoryRuntime", expected: "{a=1, b=2}\n1\n{a=3, b=2}\n{z=9}\n")
-    }
-
-    @Test
     func testCodegenHashMapOfFactoryUsesMutableRuntimeMap() throws {
         let source = """
         fun main() {
@@ -922,21 +844,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "BuildSetRuntime", expected: "[a, b, c]\n3\ntrue\n")
-    }
-
-    @Test
-    func testCodegenMapWithDefaultUsesRuntimeDefaultForGetValue() throws {
-        let source = """
-        fun main() {
-            val factor = 100
-            val values = mapOf(1 to 10).withDefault { it * factor }
-            println(values.getValue(1))
-            println(values.getValue(2))
-            println(values[2])
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MapWithDefaultRuntime", expected: "10\n200\nnull\n")
     }
 
     @Test
