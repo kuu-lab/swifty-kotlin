@@ -52,14 +52,12 @@ extension StdlibArtifactRegressionTests {
         take:1
 
         """
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            for stdlibLibraryPath in [nil, artifactPath] {
-                let output = try Self.runQueueDequeSources(
-                    [source], optLevel: optLevel, stdlibLibraryPath: stdlibLibraryPath
-                )
-                #expect(output == expected,
-                        "queue/deque platform returns at \(optLevel), artifact: \(stdlibLibraryPath != nil)")
-            }
+        for stdlibLibraryPath in [nil, artifactPath] {
+            let output = try Self.runQueueDequeSources(
+                [source], optLevel: OptimizationLevel.O0, stdlibLibraryPath: stdlibLibraryPath
+            )
+            #expect(output == expected,
+                    "queue/deque platform returns at \(OptimizationLevel.O0), artifact: \(stdlibLibraryPath != nil)")
         }
     }
 

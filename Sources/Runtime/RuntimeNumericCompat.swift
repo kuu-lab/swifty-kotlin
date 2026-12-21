@@ -977,32 +977,26 @@ private func applyFloatUnaryOp(_ v: Int, _ op: (Float) -> Float) -> Int {
     kk_float_to_bits(op(kk_bits_to_float(v)))
 }
 
-@_cdecl("__kk_math_sin_float")
 public func __kk_math_sin_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, sinf)
 }
 
-@_cdecl("__kk_math_cos_float")
 public func __kk_math_cos_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, cosf)
 }
 
-@_cdecl("__kk_math_tan_float")
 public func __kk_math_tan_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, tanf)
 }
 
-@_cdecl("__kk_math_sinh_float")
 public func __kk_math_sinh_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, sinhf)
 }
 
-@_cdecl("__kk_math_cosh_float")
 public func __kk_math_cosh_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, coshf)
 }
 
-@_cdecl("__kk_math_tanh_float")
 public func __kk_math_tanh_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, tanhf)
 }
@@ -1013,37 +1007,30 @@ public func __kk_math_cbrt_float(_ v: Int) -> Int {
 }
 
 
-@_cdecl("__kk_math_acosh_float")
 public func __kk_math_acosh_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, acoshf)
 }
 
-@_cdecl("__kk_math_asinh_float")
 public func __kk_math_asinh_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, asinhf)
 }
 
-@_cdecl("__kk_math_atanh_float")
 public func __kk_math_atanh_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, atanhf)
 }
 
-@_cdecl("__kk_math_asin_float")
 public func __kk_math_asin_float(_ v: Int) -> Int {
     kk_float_to_bits(Float(fdlibmAsin(Double(kk_bits_to_float(v)))))
 }
 
-@_cdecl("__kk_math_acos_float")
 public func __kk_math_acos_float(_ v: Int) -> Int {
     kk_float_to_bits(Float(fdlibmAcos(Double(kk_bits_to_float(v)))))
 }
 
-@_cdecl("__kk_math_atan_float")
 public func __kk_math_atan_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, atanf)
 }
 
-@_cdecl("__kk_math_atan2_float")
 public func __kk_math_atan2_float(_ y: Int, _ x: Int) -> Int {
     let fy = kk_bits_to_float(y)
     let fx = kk_bits_to_float(x)
@@ -1055,53 +1042,43 @@ public func __kk_math_sqrt_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, sqrtf)
 }
 
-@_cdecl("__kk_math_round_float")
 public func __kk_math_round_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v) { $0.rounded(.toNearestOrEven) }
 }
 
-@_cdecl("__kk_math_ceil_float")
 public func __kk_math_ceil_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, ceilf)
 }
 
-@_cdecl("__kk_math_floor_float")
 public func __kk_math_floor_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, floorf)
 }
 
 
-@_cdecl("__kk_math_exp_float")
 public func __kk_math_exp_float(_ value: Int) -> Int {
     kk_float_to_bits(Float(exp(Double(kk_bits_to_float(value)))))
 }
 
-@_cdecl("__kk_math_expm1_float")
 public func __kk_math_expm1_float(_ value: Int) -> Int {
     kk_float_to_bits(expm1f(kk_bits_to_float(value)))
 }
 
-@_cdecl("__kk_math_ln_float")
 public func __kk_math_ln_float(_ value: Int) -> Int {
     kk_float_to_bits(log(kk_bits_to_float(value)))
 }
 
-@_cdecl("__kk_math_ln1p_float")
 public func __kk_math_ln1p_float(_ value: Int) -> Int {
     kk_float_to_bits(log1pf(kk_bits_to_float(value)))
 }
 
-@_cdecl("__kk_math_log2_float")
 public func __kk_math_log2_float(_ value: Int) -> Int {
     kk_float_to_bits(log2(kk_bits_to_float(value)))
 }
 
-@_cdecl("__kk_math_log10_float")
 public func __kk_math_log10_float(_ value: Int) -> Int {
     kk_float_to_bits(log10(kk_bits_to_float(value)))
 }
 
-@_cdecl("__kk_math_log_float")
 public func __kk_math_log_float(_ x: Int, _ base: Int) -> Int {
     let rawX = kk_bits_to_float(x)
     let rawBase = kk_bits_to_float(base)
@@ -1233,30 +1210,10 @@ public func __kk_double_ulp(_ value: Int) -> Int {
     return kk_double_to_bits(raw.isInfinite ? Double.infinity : raw.ulp)
 }
 
-@_cdecl("__kk_double_nextUp")
-public func __kk_double_nextUp(_ value: Int) -> Int {
-    kk_double_to_bits(kk_bits_to_double(value).nextUp)
-}
-
-@_cdecl("__kk_double_nextDown")
-public func __kk_double_nextDown(_ value: Int) -> Int {
-    kk_double_to_bits(kk_bits_to_double(value).nextDown)
-}
-
 @_cdecl("__kk_float_ulp")
 public func __kk_float_ulp(_ value: Int) -> Int {
     let raw = kk_bits_to_float(value)
     return kk_float_to_bits(raw.isInfinite ? Float.infinity : raw.ulp)
-}
-
-@_cdecl("__kk_float_nextUp")
-public func __kk_float_nextUp(_ value: Int) -> Int {
-    kk_float_to_bits(kk_bits_to_float(value).nextUp)
-}
-
-@_cdecl("__kk_float_nextDown")
-public func __kk_float_nextDown(_ value: Int) -> Int {
-    kk_float_to_bits(kk_bits_to_float(value).nextDown)
 }
 
 @_cdecl("__kk_double_toBits")
@@ -1299,7 +1256,6 @@ public func __kk_math_truncate(_ value: Int) -> Int {
     kk_double_to_bits(trunc(kk_bits_to_double(value)))
 }
 
-@_cdecl("__kk_math_truncate_float")
 public func __kk_math_truncate_float(_ value: Int) -> Int {
     kk_float_to_bits(truncf(kk_bits_to_float(value)))
 }

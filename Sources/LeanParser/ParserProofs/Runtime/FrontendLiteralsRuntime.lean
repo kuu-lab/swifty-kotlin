@@ -1,7 +1,6 @@
 import ParserProofs.FrontendLexer
 import ParserProofs.FrontendLiterals
 import ParserProofs.Runtime.FrontendLexerRuntime
-import ParserProofs.Runtime.LeanBatch
 import ParserProofs.Runtime.TokenInput
 import ParserProofs.Runtime.TypeArgumentScans
 import Std.Data.HashSet
@@ -13,33 +12,28 @@ namespace ParserProofs.Runtime.ArrayListConstructorPlan
 structure Input where
   argumentCount : UInt64
   signatureParameterCount : UInt64
-  hasResolvedConstructor : UInt8
-  signatureParameterIsCollection : UInt8
-  firstArgumentIsCollection : UInt8
-  secondArgumentIsCollection : UInt8
+  hasResolvedConstructor : Bool
+  signatureParameterIsCollection : Bool
+  firstArgumentIsCollection : Bool
+  secondArgumentIsCollection : Bool
 
 structure Result where
-  dropSyntheticReceiver : UInt8
-  action : UInt8
-
-private def actionCode : ParserProofs.ArrayListConstructorPlan.Action → UInt8
-  | .empty => 0
-  | .collectionCopy => 1
-  | .initialCapacity => 2
+  dropSyntheticReceiver : Bool
+  action : ParserProofs.ArrayListConstructorPlan.Action
 
 -- @describe scalar ParserProofs.Runtime.ArrayListConstructorPlan.run
-def run (input : Input) : Result := Id.run do
+def run (input : Input) : Result :=
   let decision := ParserProofs.ArrayListConstructorPlan.plan {
     argumentCount := input.argumentCount.toNat
     signatureParameterCount := input.signatureParameterCount.toNat
-    hasResolvedConstructor := input.hasResolvedConstructor == 1
-    signatureParameterIsCollection := input.signatureParameterIsCollection == 1
-    firstArgumentIsCollection := input.firstArgumentIsCollection == 1
-    secondArgumentIsCollection := input.secondArgumentIsCollection == 1
+    hasResolvedConstructor := input.hasResolvedConstructor
+    signatureParameterIsCollection := input.signatureParameterIsCollection
+    firstArgumentIsCollection := input.firstArgumentIsCollection
+    secondArgumentIsCollection := input.secondArgumentIsCollection
   }
-  return {
-    dropSyntheticReceiver := if decision.dropSyntheticReceiver then 1 else 0
-    action := actionCode decision.action
+  {
+    dropSyntheticReceiver := decision.dropSyntheticReceiver
+    action := decision.action
   }
 
 end ParserProofs.Runtime.ArrayListConstructorPlan
@@ -357,45 +351,36 @@ namespace ParserProofs.Runtime.ComparableCharCompareTo
 open ParserProofs.ComparableCharCompareTo
 
 structure CompareToScalarInput where
-  singleArgument : UInt8
-  compareToName : UInt8
-  knownComparableCallee : UInt8
-  receiverShape : UInt8
-  receiverNonEscaping : UInt8
-  safeCall : UInt8
-  receiverNullable : UInt8
+  singleArgument : Bool
+  compareToName : Bool
+  knownComparableCallee : Bool
+  receiverShape : ReceiverShape
+  receiverNonEscaping : Bool
+  safeCall : Bool
+  receiverNullable : Bool
 
 structure CompareToScalarResult where
-  route : UInt8
-  unwrapReceiver : UInt8
-  nullableResult : UInt8
-  deferArgument : UInt8
-
-private def boolOf (tag : UInt8) : Bool := tag != 0
-
-private def boolTag (value : Bool) : UInt8 := if value then 1 else 0
+  route : RewriteRoute
+  unwrapReceiver : Bool
+  nullableResult : Bool
+  deferArgument : Bool
 
 -- @describe scalar ParserProofs.Runtime.ComparableCharCompareTo.run
 def run (input : CompareToScalarInput) : CompareToScalarResult :=
   let facts : Facts := {
-    singleArgument := boolOf input.singleArgument
-    compareToName := boolOf input.compareToName
-    knownComparableCallee := boolOf input.knownComparableCallee
-    receiverShape := receiverShapeFromCode input.receiverShape.toNat
-    receiverNonEscaping := boolOf input.receiverNonEscaping
-    safeCall := boolOf input.safeCall
-    receiverNullable := boolOf input.receiverNullable
+    singleArgument := input.singleArgument
+    compareToName := input.compareToName
+    knownComparableCallee := input.knownComparableCallee
+    receiverShape := input.receiverShape
+    receiverNonEscaping := input.receiverNonEscaping
+    safeCall := input.safeCall
+    receiverNullable := input.receiverNullable
   }
-  let selectedRoute := route facts
-  let routeTag : UInt8 := match selectedRoute with
-    | .fallback => 0
-    | .directPrimitiveCompare => 1
-    | .nullMergedPrimitiveCompare => 2
   {
-    route := routeTag
-    unwrapReceiver := boolTag (unwrapReceiver facts)
-    nullableResult := boolTag (usesNullableResult facts)
-    deferArgument := boolTag (defersArgumentEvaluation facts)
+    route := route facts
+    unwrapReceiver := unwrapReceiver facts
+    nullableResult := usesNullableResult facts
+    deferArgument := defersArgumentEvaluation facts
   }
 
 end ParserProofs.Runtime.ComparableCharCompareTo
@@ -575,18 +560,15 @@ Record-shaped flat string return restore decision for the generated scalar bindi
 namespace ParserProofs.Runtime.FlatStringReturn
 
 structure RestoreScalarInput where
-  resultIsAggregate : UInt8
-  bridgeable : UInt8
+  resultIsAggregate : Bool
+  bridgeable : Bool
 
 structure RestoreScalarResult where
-  mode : UInt8
+  mode : ParserProofs.RestoreMode
 
 -- @describe scalar ParserProofs.Runtime.FlatStringReturn.run
 def run (input : RestoreScalarInput) : RestoreScalarResult :=
-  match ParserProofs.restoreMode (input.resultIsAggregate != 0) (input.bridgeable != 0) with
-  | .aggregate => ⟨0⟩
-  | .bridged => ⟨1⟩
-  | .failure => ⟨2⟩
+  ⟨ParserProofs.restoreMode input.resultIsAggregate input.bridgeable⟩
 
 end ParserProofs.Runtime.FlatStringReturn
 
@@ -630,29 +612,35 @@ def run (input : ScanInput) : ScanResult :=
 end ParserProofs.Runtime.IntegerLiteral
 
 
-namespace ParserProofs.Runtime.LongBranchLiteralCandidatesFFI
+namespace ParserProofs.Runtime.LongBranchLiteralScan
 
 open ParserProofs.LongBranchLiteralCandidates
 
-private def decodeKind : UInt64 → IO BranchKind
-  | 0 => pure .long
-  | 1 => pure .nothing
-  | 2 => pure .int
-  | 3 => pure .other
-  | _ => throw (IO.userError "Invalid Long branch kind")
+structure Input where
+  kinds : Array UInt64
+  pairedCount : UInt64
 
-@[export kswiftk_lean_long_branch_literal_candidates_compute]
-def compute (context wordCount : USize) : IO Unit := do
-  let pairedCount ← LeanBatch.read context 0
-  if pairedCount.toNat > wordCount.toNat - 1 then
-    throw (IO.userError "Paired Long branch count exceeds the type count")
-  let mut kinds : Array BranchKind := #[]
-  for offset in [1:wordCount.toNat] do
-    kinds := kinds.push (← decodeKind (← LeanBatch.read context (USize.ofNat offset)))
-  for index in candidates kinds.toList pairedCount.toNat do
-    LeanBatch.append context (UInt64.ofNat index)
+structure Result where
+  valid : Bool
+  indices : Array UInt64
 
-end ParserProofs.Runtime.LongBranchLiteralCandidatesFFI
+private def decodeKind : UInt64 → Option BranchKind
+  | 0 => some .long
+  | 1 => some .nothing
+  | 2 => some .int
+  | 3 => some .other
+  | _ => none
+
+-- @describe word ParserProofs.Runtime.LongBranchLiteralScan.run
+def run (input : Input) : Result :=
+  if input.pairedCount.toNat > input.kinds.size then
+    ⟨false, #[]⟩
+  else
+    match input.kinds.toList.mapM decodeKind with
+    | none => ⟨false, #[]⟩
+    | some kinds => ⟨true, (candidates kinds input.pairedCount.toNat).map UInt64.ofNat |>.toArray⟩
+
+end ParserProofs.Runtime.LongBranchLiteralScan
 
 
 namespace RawStringLineEndings.FFI

@@ -54,8 +54,8 @@ struct InlineOnlyImportResolutionTests {
         return ctx
     }
 
-    @Test(arguments: [false, true])
-    func suppressedImportResolvesWhileUnannotatedImportRemainsInaccessible(usePrecompiledStdlib: Bool) throws {
+    @Test
+    func suppressedImportResolvesWhileUnannotatedImportRemainsInaccessible() throws {
         let ctx = context([
             """
             @file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
@@ -76,13 +76,11 @@ struct InlineOnlyImportResolutionTests {
 
             public inline fun <T> ordinaryInline(value: T): T = value
             """,
-        ], usePrecompiledStdlib: usePrecompiledStdlib)
+        ], usePrecompiledStdlib: true)
 
         try runSema(ctx)
 
-        if usePrecompiledStdlib {
-            #expect(ctx.options.stdlibLibraryPath != nil)
-        }
+        #expect(ctx.options.stdlibLibraryPath != nil)
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(ctx.diagnostics.diagnostics)")
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0044" }, "\(ctx.diagnostics.diagnostics)")

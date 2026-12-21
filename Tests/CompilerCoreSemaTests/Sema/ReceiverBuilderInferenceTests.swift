@@ -115,7 +115,7 @@ struct ReceiverBuilderInferenceTests {
         """
         try withTemporaryFile(contents: source) { path in
             TestStdlibCache.shared.prepare()
-            let ctx = makeCompilationContext(inputs: [path], allowDefaultStdlibLibrary: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, allowDefaultStdlibLibrary: true)
             try runToLowering(ctx)
             #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
             let kir = try #require(ctx.kir)
@@ -501,7 +501,7 @@ struct ReceiverBuilderInferenceTests {
         fun Collector<Int>.driver(flows: Array<out String>) {
             probe(flows, { arrayOfNulls(flows.size) }, { emit(1) })
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 

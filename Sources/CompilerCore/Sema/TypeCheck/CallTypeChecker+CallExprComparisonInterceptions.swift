@@ -108,6 +108,7 @@ extension CallTypeChecker {
         if let calleeName,
            calleeName == knownNames.maxOf || calleeName == knownNames.minOf,
            args.count == 2 || args.count == 3,
+           !args.contains(where: \.isSpread),
            !args.contains(where: { isLambdaOrCallableRefArg($0.expr, ast: ast) })
         {
             let firstArgType = driver.inferExpr(
@@ -384,7 +385,8 @@ extension CallTypeChecker {
         let knownNames = KnownCompilerNames(interner: interner)
 
 
-        if let calleeName,
+        if !args.contains(where: \.isSpread),
+           let calleeName,
            args.count == 2 || args.count == 3,
            calleeName == knownNames.compareBy,
            compareBySelectorArguments.allSatisfy({ $0 }),
@@ -464,7 +466,8 @@ extension CallTypeChecker {
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
 
-        if let calleeName,
+        if !args.contains(where: \.isSpread),
+           let calleeName,
            args.count == 2,
            calleeName == knownNames.compareBy || calleeName == knownNames.compareByDescending,
            compareBySelectorArguments.first == false,
@@ -513,10 +516,15 @@ extension CallTypeChecker {
             let funcFQName = comparisonsPkg + [calleeName]
             if let chosen = sema.symbols.lookupAll(fqName: funcFQName).first(where: { candidate in
                 guard let sig = sema.symbols.functionSignature(for: candidate),
-                      sema.symbols.isSourceBackedSymbol(candidate)
+                      sema.symbols.isSourceBackedSymbol(candidate),
+                      sig.parameterTypes.count == 2,
+                      !sig.valueParameterIsVararg.contains(true),
+                      let comparatorSymbol,
+                      case let .classType(firstParameter) = sema.types.kind(of: sig.parameterTypes[0]),
+                      firstParameter.classSymbol == comparatorSymbol,
+                      case .functionType = sema.types.kind(of: sig.parameterTypes[1])
                 else { return false }
-                return sig.parameterTypes.count == 2
-                    && !sig.valueParameterIsVararg.contains(true)
+                return true
             }) {
                 sema.bindings.bindCall(
                     id,
@@ -548,7 +556,8 @@ extension CallTypeChecker {
         let knownNames = KnownCompilerNames(interner: interner)
 
 
-        if let calleeName,
+        if !args.contains(where: \.isSpread),
+           let calleeName,
            args.count >= 4,
            calleeName == knownNames.compareBy,
            locals[calleeName] == nil,
@@ -626,7 +635,8 @@ extension CallTypeChecker {
         let interner = ctx.interner
 
 
-        if let calleeName,
+        if !args.contains(where: \.isSpread),
+           let calleeName,
            args.count == 1,
            locals[calleeName] == nil
         {

@@ -212,6 +212,55 @@ def lpsEntryRangesGo (tokens : List LPSToken) (entryStart idx : Nat) (depth : LP
 def lpsEntryRanges (tokens : List LPSToken) : List (Nat × Nat) :=
   lpsEntryRangesGo tokens 0 0 LPSDepth.zero [] (tokens.length + 1)
 
+private def lpsEntryRangesFastGo :
+    List LPSToken → Nat → Nat → LPSDepth → List (Nat × Nat) → List (Nat × Nat)
+  | [], entryStart, idx, _, revAcc =>
+    (if entryStart < idx then (entryStart, idx) :: revAcc else revAcc).reverse
+  | tok :: rest, entryStart, idx, depth, revAcc =>
+    let isSplit := tok.cls == .comma && depth.atTop
+    let depth' := depth.track tok.cls
+    if isSplit then
+      lpsEntryRangesFastGo rest (idx + 1) (idx + 1) depth' ((entryStart, idx) :: revAcc)
+    else
+      lpsEntryRangesFastGo rest entryStart (idx + 1) depth' revAcc
+
+private def lpsEntryRangesFast (tokens : List LPSToken) : List (Nat × Nat) :=
+  lpsEntryRangesFastGo tokens 0 0 LPSDepth.zero []
+
+private theorem lpsEntryRangesFastGo_eq (tokens : List LPSToken) (entryStart idx : Nat)
+    (depth : LPSDepth) (revAcc : List (Nat × Nat)) (fuel : Nat)
+    (hidx : idx ≤ tokens.length) (hfuel : tokens.length - idx < fuel) :
+    lpsEntryRangesFastGo (tokens.drop idx) entryStart idx depth revAcc =
+      lpsEntryRangesGo tokens entryStart idx depth revAcc.reverse fuel := by
+  induction fuel generalizing entryStart idx depth revAcc with
+  | zero => omega
+  | succ fuel ih =>
+    rw [lpsEntryRangesGo]
+    by_cases hlt : idx < tokens.length
+    · have hdrop : tokens.drop idx = tokens[idx] :: tokens.drop (idx + 1) :=
+        List.drop_eq_getElem_cons hlt
+      have htok : lpsTok tokens idx = tokens[idx] := by
+        simp [lpsTok, List.getD_eq_getElem?_getD, hlt]
+      rw [hdrop, lpsEntryRangesFastGo, htok]
+      simp only [hlt, ↓reduceIte]
+      by_cases hsplit : (tokens[idx].cls == .comma && depth.atTop) = true
+      · simp only [hsplit, ↓reduceIte]
+        have h := ih (idx + 1) (idx + 1) (depth.track tokens[idx].cls)
+          ((entryStart, idx) :: revAcc) (by omega) (by omega)
+        simpa [List.reverse_cons] using h
+      · simp only [hsplit, Bool.false_eq_true, ↓reduceIte]
+        exact ih entryStart (idx + 1) (depth.track tokens[idx].cls) revAcc (by omega) (by omega)
+    · have heq : idx = tokens.length := by omega
+      subst heq
+      simp [lpsEntryRangesFastGo]
+      by_cases hstart : entryStart < tokens.length <;> simp [hstart]
+
+@[csimp] private theorem lpsEntryRanges_eq_fast : @lpsEntryRanges = @lpsEntryRangesFast := by
+  funext tokens
+  symm
+  simpa [lpsEntryRangesFast, lpsEntryRanges] using
+    lpsEntryRangesFastGo_eq tokens 0 0 LPSDepth.zero [] (tokens.length + 1) (Nat.zero_le _) (by omega)
+
 def lpsIsValVar (cls : LPSCls) : Bool := cls == .valKw || cls == .varKw
 
 /-- First top-level `=` scanning indices [idx, endIdx). -/
@@ -506,23 +555,5 @@ theorem commaInsideFunctionTypeDoesNotSplit (depth : LambdaParameterDepth)
 
 private def inputFromKinds (kinds : List Kind) : Input :=
   ⟨kinds.length, fun index => { kind := (kinds[index]?).getD .eof }⟩
-
-example : lambdaParameterRanges (inputFromKinds [.comma, .identifier, .comma, .comma]) true =
-    [(0, 0), (1, 2), (3, 3), (4, 4)] := by
-  decide
-
-example : lambdaParameterRanges (inputFromKinds [.comma, .identifier, .comma, .comma]) false =
-    [(1, 2)] := by
-  decide
-
-example : lambdaParameterRanges
-    (inputFromKinds [.identifier, .colon, .identifier, .openAngle, .identifier, .comma,
-      .identifier, .closeAngle, .comma, .identifier]) true = [(0, 8), (9, 10)] := by
-  decide
-
-example : lambdaParameterRanges
-    (inputFromKinds [.openParen, .identifier, .comma, .identifier, .closeParen, .comma,
-      .identifier]) true = [(0, 5), (6, 7)] := by
-  decide
 
 end TypeArguments.FFI

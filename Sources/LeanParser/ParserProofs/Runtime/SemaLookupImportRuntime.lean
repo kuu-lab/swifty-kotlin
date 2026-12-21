@@ -1,5 +1,6 @@
 import ParserProofs.SemaLookupImport
 import ParserProofs.TextReferenceSelection
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -442,6 +443,7 @@ Output words: [valid, decision, operationIndexPlusOne] with decision
 namespace ParserProofs.Runtime.TextReferenceSelection
 
 open ParserProofs.TextReferenceSelection
+open ParserProofs.Runtime.DescriptionTransport (readU64 readFlag readString readStrings)
 
 structure ScanInput where
   bytes : ByteArray
@@ -451,42 +453,14 @@ structure ScanResult where
   decision : UInt64
   operationIndexPlusOne : UInt64
 
-def byteArrayOf (bytes : List UInt8) : ByteArray := bytes.toByteArray
-
-def stringOfBytes (bytes : List UInt8) : Option String :=
-  String.fromUTF8? (byteArrayOf bytes)
-
-def readU64 (bytes : List UInt8) (pos : Nat) : Option (Nat × Nat) :=
-  if pos + 8 <= bytes.length then
-    some ((((bytes.drop pos).take 8).zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0), pos + 8)
-  else none
-
-def readFlag (bytes : List UInt8) (pos : Nat) : Option (Bool × Nat) := do
-  let (value, next) ← readU64 bytes pos
-  some (value != 0, next)
-
-def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) := do
-  let (count, afterLength) ← readU64 bytes pos
-  if afterLength + count <= bytes.length then do
-    let text ← stringOfBytes ((bytes.drop afterLength).take count)
-    some (text, afterLength + count)
-  else none
-
-def readStrings (bytes : List UInt8) (pos : Nat) : Nat → Option (List String × Nat)
-  | 0 => some ([], pos)
-  | count + 1 => do
-    let (text, next) ← readString bytes pos
-    let (texts, finish) ← readStrings bytes next count
-    some (text :: texts, finish)
-
-def readOptionalString (bytes : List UInt8) (pos : Nat) : Option (Option String × Nat) := do
+def readOptionalString (bytes : ByteArray) (pos : Nat) : Option (Option String × Nat) := do
   let (present, afterFlag) ← readU64 bytes pos
   let (text, next) ← readString bytes afterFlag
   some (if present != 0 then some text else none, next)
 
 /-- Reads the eight library-entry fields; only consumed when the entry flag
     was set, so a missing tail fails the whole parse. -/
-def readLibraryFacts (bytes : List UInt8) (pos : Nat) : Option (LibraryFacts × Nat) := do
+def readLibraryFacts (bytes : ByteArray) (pos : Nat) : Option (LibraryFacts × Nat) := do
   let (adaptation, afterAdaptation) ← readU64 bytes pos
   let (hasExtensionReceiver, afterReceiver) ← readFlag bytes afterAdaptation
   let (methodIsStatic, afterStatic) ← readFlag bytes afterReceiver
@@ -498,34 +472,34 @@ def readLibraryFacts (bytes : List UInt8) (pos : Nat) : Option (LibraryFacts × 
   some (⟨adaptation, hasExtensionReceiver, methodIsStatic, methodIsConstructor,
     methodIsSuspend, owner, name, anyVarargDeclarations⟩, finish)
 
-def readParameter (bytes : List UInt8) (pos : Nat) : Option (CandidateParameter × Nat) := do
+def readParameter (bytes : ByteArray) (pos : Nat) : Option (CandidateParameter × Nat) := do
   let (descriptor, afterDescriptor) ← readString bytes pos
   let (variadic, afterVariadic) ← readFlag bytes afterDescriptor
   let (hasFallback, finish) ← readFlag bytes afterVariadic
   some (⟨descriptor, variadic, hasFallback⟩, finish)
 
-def readParameters (bytes : List UInt8) (pos : Nat) : Nat → Option (List CandidateParameter × Nat)
+def readParameters (bytes : ByteArray) (pos : Nat) : Nat → Option (List CandidateParameter × Nat)
   | 0 => some ([], pos)
   | count + 1 => do
     let (parameter, next) ← readParameter bytes pos
     let (parameters, finish) ← readParameters bytes next count
     some (parameter :: parameters, finish)
 
-def readCandidate (bytes : List UInt8) (pos : Nat) : Option (Candidate × Nat) := do
+def readCandidate (bytes : ByteArray) (pos : Nat) : Option (Candidate × Nat) := do
   let (name, afterName) ← readString bytes pos
   let (receiver, afterReceiver) ← readString bytes afterName
   let (parameterCount, afterCount) ← readU64 bytes afterReceiver
   let (parameters, finish) ← readParameters bytes afterCount parameterCount
   some (⟨name, receiver, parameters⟩, finish)
 
-def readCandidates (bytes : List UInt8) (pos : Nat) : Nat → Option (List Candidate × Nat)
+def readCandidates (bytes : ByteArray) (pos : Nat) : Nat → Option (List Candidate × Nat)
   | 0 => some ([], pos)
   | count + 1 => do
     let (candidate, next) ← readCandidate bytes pos
     let (candidates, finish) ← readCandidates bytes next count
     some (candidate :: candidates, finish)
 
-def parseInput (bytes : List UInt8) : Option (Option LibraryFacts × Query × List Candidate) := do
+def parseInput (bytes : ByteArray) : Option (Option LibraryFacts × Query × List Candidate) := do
   let (hasLibraryEntry, afterEntry) ← readU64 bytes 0
   let (libraryEntry, afterLibrary) ← if hasLibraryEntry != 0 then do
       let (facts, next) ← readLibraryFacts bytes afterEntry
@@ -539,7 +513,7 @@ def parseInput (bytes : List UInt8) : Option (Option LibraryFacts × Query × Li
   let (parameterDescriptors, afterDescriptors) ← readStrings bytes afterParameterCount parameterCount
   let (operationCount, afterOperationCount) ← readU64 bytes afterDescriptors
   let (candidates, finish) ← readCandidates bytes afterOperationCount operationCount
-  if finish == bytes.length then
+  if finish == bytes.size then
     some (libraryEntry, ⟨sourcePath, receiverReferenceName, receiverIsNullable,
       functionName, parameterDescriptors⟩, candidates)
   else none
@@ -552,7 +526,7 @@ def encodeDecision : Target → Nat × Nat
 
 -- @describe word ParserProofs.Runtime.TextReferenceSelection.run
 def run (input : ScanInput) : ScanResult :=
-  match parseInput input.bytes.toList with
+  match parseInput input.bytes with
   | none => ⟨0, 0, 0⟩
   | some (libraryEntry, query, candidates) =>
     let (decision, indexPlusOne) := encodeDecision (selectTarget libraryEntry query candidates)

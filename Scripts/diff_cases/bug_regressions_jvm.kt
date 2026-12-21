@@ -1,8 +1,5 @@
 // DIFF_JVM
-
-// DIFF_JVM: KUU-2851 covers List/Iterable single and elementAt extension declarations.
-// DIFF_JVM: KUU-3952 — JVM stdlib IntProgression must align `last` to the
-// DIFF_JVM: KUU-4052 — JVM IntProgression membership (`in`), `isEmpty`, and
+// JVM-origin regressions also run in the native lane to preserve shared behavior coverage.
 
 // KUU-1082: .next() on iterator {} builder results
 // (KIR verifier: expression read but never defined; exhaustion must throw
@@ -304,6 +301,7 @@ private fun case_kuu_2790_lambda_postfix_increment() {
     println(arrayCounter)
 }
 
+// KUU-2851: List/Iterable single and elementAt extension declarations.
 private fun case_kuu_2851_jvm_collection_element_accessors() {
     val values = listOf(1, 2, 3)
     println(values.singleOrNull())
@@ -541,6 +539,7 @@ private fun case_kuu_3819_map_values_maxornull() {
     println(empty.maxOrNull())
 }
 
+// KUU-3952: JVM stdlib IntProgression must align `last` to the
 // step like upstream getProgressionLastElement (e.g. (1..6 step 2).last == 5).
 private fun case_kuu_3952_jvm_int_progression_step_last() {
     // Basic alignment: the closed-range end is pulled back to the final
@@ -635,6 +634,7 @@ private fun case_kuu_4037_function_value_identity_in_collections() {
     println(covList[0] === cov)
 }
 
+// KUU-4052: JVM IntProgression membership (`in`), `isEmpty`, and
 // nested `step` dispatch to kotlin.ranges facade/class methods instead of
 // failing with "Unsupported JVM membership receiver/member".
 private fun case_kuu_4052_jvm_int_progression_membership() {
@@ -908,6 +908,43 @@ class JvmM4Counter(var count: Int): JvmM4Base(count), JvmM4Named {
     fun privateCall(): Int = secret()
 }
 fun JvmM4Show(x: JvmM4Named): String = x.label()
+// A literal null check must not dispatch to the user-defined equals.
+private fun case_jvm_m4_null_literal_comparison() {
+    class Strange {
+        var calls = 0
+        override fun equals(other: Any?): Boolean {
+            calls++
+            println("equals")
+            return true
+        }
+
+        override fun hashCode(): Int = 0
+    }
+    val strange = Strange()
+    val left = strange == null
+    val right = null == strange
+    println(left)
+    println(right)
+    check(!left && !right && strange.calls == 0)
+    val explicit = strange.equals(null)
+    println(explicit)
+    check(explicit && strange.calls == 1)
+}
+
+private interface M4PrivateHelper {
+    private fun helper(): Int = 1
+    fun run(): Int = helper()
+}
+
+private class M4PrivateHelperImplementation : M4PrivateHelper
+
+private fun case_jvm_m4_private_interface_method() {
+    val target: M4PrivateHelper = M4PrivateHelperImplementation()
+    val result = target.run()
+    check(result == 1)
+    println(result)
+}
+
 private fun case_jvm_m4_class_dispatch() {
     val c = JvmM4Counter()
     println(c.count)
@@ -992,8 +1029,75 @@ private fun case_jvm_m4_covariant_super() {
     println(inherited.current.number())
 }
 
+private fun divisor(): Int { print("arg:"); return 3 }
+
+private fun caseJvmFloorDivNamedSafe() {
+    println("[jvm_floordiv_named_safe]")
+    val negative = -7L
+    val three = 3
+    val absent: Long? = null
+    val present: Long? = -7L
+    println(negative.floorDiv(other = three))
+    println(absent?.floorDiv(other = divisor()))
+    println(present?.floorDiv(other = divisor()))
+}
+
+private fun Long.mod(label: String): String = "$label:$this"
+private fun Int.mod(value: Int): Int = value + 80
+
+private class CustomMod {
+    fun Long.mod(value: Int): Int = value + 40
+    fun run(): Int = 5L.mod(3)
+}
+
+private fun caseJvmRuntimeNumericMod() {
+    println("[jvm_runtime_numeric_mod]")
+    val five = 5L
+    val negative = -5L
+    val three = 3
+    val seven = 7
+    val minusThree = -3L
+    println(five.mod(three))
+    println(negative.mod(three))
+    println(7.mod(minusThree))
+    println(negative % three)
+    println(five.mod("user"))
+    println(CustomMod().run())
+    println(seven.mod(three))
+    val minimum = Long.MIN_VALUE
+    println(minimum.mod(-1))
+    try { println(five.mod(0)) } catch (e: ArithmeticException) { println("ArithmeticException") }
+
+    val negOne = -1.0
+    val one = 1.0
+    val posInfinity = Double.POSITIVE_INFINITY
+    val negInfinity = Double.NEGATIVE_INFINITY
+    println(negOne.mod(posInfinity))
+    println(one.mod(negInfinity))
+    println(one.mod(posInfinity))
+    val negFour = -4.0
+    val two = 2.0
+    println(1.0 / negFour.mod(two))
+    println(one.mod(Double.NaN).isNaN())
+    val floatNeg = -1.0f
+    val floatPosInfinity = Float.POSITIVE_INFINITY
+    println(floatNeg.mod(floatPosInfinity))
+    val zero = 0.0
+    val floatZero = 0.0f
+    val floatOne = 1.0f
+    println(one.mod(zero).isNaN())
+    println(floatOne.mod(floatZero).isNaN())
+    println(1.0 / zero.mod(-two))
+}
+
 fun main() {
+    caseJvmFloorDivNamedSafe()
+    caseJvmRuntimeNumericMod()
     println("[jvm_m4_class_dispatch]"); case_jvm_m4_class_dispatch()
+    println("[jvm_m4_null_literal_comparison]")
+    case_jvm_m4_null_literal_comparison()
+    println("[jvm_m4_private_interface_method]")
+    case_jvm_m4_private_interface_method()
     println("[jvm_m4_initialization_order]"); case_jvm_m4_initialization_order()
     println("[jvm_m4_covariant_super]"); case_jvm_m4_covariant_super()
     println("[kuu1082_iterator_builder_next]")

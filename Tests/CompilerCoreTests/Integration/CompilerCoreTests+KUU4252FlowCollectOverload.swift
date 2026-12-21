@@ -44,7 +44,7 @@ extension CompilerCoreTests {
                 }
             }
         }
-        """, moduleName: "kotlinx-coroutines-core", allowDefaultStdlibLibrary: true)
+        """, moduleName: "kotlinx-coroutines-core", includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")

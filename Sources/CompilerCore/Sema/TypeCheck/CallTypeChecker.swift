@@ -7,11 +7,11 @@ extension CallTypeChecker {
         let fqName = ["kotlin", "reflect", "KCallable"].map(ctx.interner.intern) + [calleeName]
         guard let member = sema.symbols.lookup(fqName: fqName),
               let info = sema.symbols.symbol(member) else { return nil }
-        let memberName = ctx.interner.resolve(calleeName)
+        let knownNames = KnownCompilerNames(interner: ctx.interner)
         let resultType: TypeID
         if info.kind == .property, args.isEmpty, let type = sema.symbols.propertyType(for: member) {
             resultType = type
-        } else if memberName == "callBy" {
+        } else if calleeName == knownNames.callBy {
             guard args.count == 1,
                   let signature = sema.symbols.functionSignature(for: member),
                   let expected = signature.parameterTypes.first,
@@ -42,7 +42,7 @@ extension CallTypeChecker {
             }
             locals = probeLocals
             resultType = functionType.returnType
-        } else if memberName == "call" {
+        } else if calleeName == knownNames.call {
             for arg in args {
                 _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals)
             }
@@ -79,9 +79,10 @@ extension CallTypeChecker {
             }
         }
 
-        let operation: LeanBindings.StdlibComparisonCall.Operation? = switch ctx.interner.resolve(calleeName) {
-        case "maxOf": .maxOf
-        case "minOf": .minOf
+        let knownNames = KnownCompilerNames(interner: ctx.interner)
+        let operation: LeanBindings.StdlibComparisonCall.Operation? = switch calleeName {
+        case knownNames.maxOf: .maxOf
+        case knownNames.minOf: .minOf
         default: nil
         }
         let types = ctx.sema.types

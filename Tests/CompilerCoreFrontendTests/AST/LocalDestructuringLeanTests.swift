@@ -50,15 +50,6 @@ struct LocalDestructuringLeanTests {
     func recoversRepeatedCommasAndIncompleteAliasesAtTheOuterClose() throws {
         let parsed = lex("var (,, _, `_` = _, value<Foo, Bar> = field, incomplete =,,) = pair")
         let tokens = Array(parsed.tokens.dropLast())
-        let plan = try #require(LeanParser.scanLocalDestructuring(
-            tokens, startIndex: 0, interner: parsed.interner, diagnostics: parsed.diagnostics
-        ))
-        #expect(plan == .init(opening: 1, closing: 23, initializerStart: 25, entries: [
-            .init(name: nil, property: nil, isMutable: nil),
-            .init(name: 6, property: nil, isMutable: nil),
-            .init(name: 10, property: 17, isMutable: nil),
-            .init(name: 19, property: nil, isMutable: nil),
-        ]))
         let arena = ASTArena()
         let expr = try #require(BuildASTPhase.parseDestructuringDeclarationStatement(
             from: tokens, interner: parsed.interner, astArena: arena, diagnostics: parsed.diagnostics

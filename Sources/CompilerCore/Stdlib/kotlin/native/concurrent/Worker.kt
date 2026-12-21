@@ -11,6 +11,13 @@ import kotlin.native.internal.__nativeConcurrentWorkerFromCPointer
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.ExperimentalForeignApi
 
+// The private payload is a runtime handle, not the public Worker.id.
+@Suppress("NON_PUBLIC_PRIMARY_CONSTRUCTOR_OF_INLINE_CLASS")
+@ObsoleteWorkersApi
+public value class Worker @PublishedApi internal constructor(private val runtimeHandle: Int) {
+    public companion object {}
+}
+
 @KsSymbolName("kk_worker_id")
 private external fun Worker.__kkWorkerId(): Int
 
@@ -108,9 +115,8 @@ public inline fun <R> withWorker(
     }
 }
 
-// The Worker nominal type (and its Companion object) remains synthetic, so these
-// are package-level extensions on the Companion receiver — the same shape the
-// other companion-scoped stdlib APIs use (Int.Companion, CharRange.Companion).
+// Keep the extension entry points while the compiler still uses its Worker
+// member fallback; moving them to the nominal declarations is a separate step.
 
 public fun Worker.Companion.start(errorReporting: Boolean = true, name: String? = null): Worker =
     __nativeConcurrentStartWorker(errorReporting, name)

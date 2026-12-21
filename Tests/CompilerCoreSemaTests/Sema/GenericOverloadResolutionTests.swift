@@ -90,7 +90,7 @@ struct GenericFunctionValueOverloadResolutionTests {
             val got: Int = at(prop)
         }
         """
-        let ctx = try semaContext(from: source, allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -288,9 +288,9 @@ struct GenericBranchUpperBoundReturnTests {
 @Suite
 struct GenericNullableStringUpperBoundOperatorTests {
 
-    @Test(arguments: [false, true])
-    func nullableStringUpperBoundResolvesBinaryAndNamedPlus(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func nullableStringUpperBoundResolvesBinaryAndNamedPlus() throws {
+        TestStdlibCache.shared.prepare()
 
         let ctx = try semaContext(from: """
             fun <T : String?> concat5(value: T): String = value + "!!"
@@ -298,7 +298,7 @@ struct GenericNullableStringUpperBoundOperatorTests {
             fun <T : String> concat4(value: T): String = value + "!!"
             fun <T : Int?> invalid(value: T): String = value + "!!"
             fun <T : Number?> unrefinedMember(value: T): Int = value.toInt()
-            """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 2, "Expected only the unrelated operator and unrefined member to fail: \(errors)")

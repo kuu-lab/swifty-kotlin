@@ -16,7 +16,7 @@ struct FloatingPointRangeContainsPlanLeanMigrationTests {
 
         let inclusiveBody = try findKIRFunctionBody(named: "inclusive", in: module, interner: ctx.interner)
         let inclusiveCallees = extractCallees(from: inclusiveBody, interner: ctx.interner)
-        #expect(!inclusiveCallees.contains("kk_double_to_float"), "got: \(inclusiveCallees)")
+        #expect(kirCalls(to: .doubleToFloat, in: inclusiveBody, interner: ctx.interner).isEmpty)
         #expect(!inclusiveCallees.contains(runtimeCallee(.floatRangeContains)), "got: \(inclusiveCallees)")
         let inclusiveOps = binaryOperators(in: inclusiveBody)
         #expect(inclusiveOps.filter { $0 == .lessOrEqual }.count == 2, "got: \(inclusiveOps)")
@@ -37,18 +37,19 @@ struct FloatingPointRangeContainsPlanLeanMigrationTests {
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
 
-        let storedBody = try findKIRFunctionBody(named: "stored", in: module, interner: ctx.interner)
-        let storedCallees = extractCallees(from: storedBody, interner: ctx.interner)
-        #expect(!storedCallees.contains("__kk_float_range_start"), "got: \(storedCallees)")
-
-        let floatDirectBody = try findKIRFunctionBody(named: "floatDirect", in: module, interner: ctx.interner)
-        let floatDirectCallees = extractCallees(from: floatDirectBody, interner: ctx.interner)
-        #expect(!floatDirectCallees.contains("kk_double_to_float"), "got: \(floatDirectCallees)")
-        #expect(!floatDirectCallees.contains("__kk_float_to_double_bits"), "got: \(floatDirectCallees)")
-
-        let doubleBody = try findKIRFunctionBody(named: "doubleDirect", in: module, interner: ctx.interner)
-        let doubleCallees = extractCallees(from: doubleBody, interner: ctx.interner)
-        #expect(!doubleCallees.contains("__kk_float_to_double_bits"), "got: \(doubleCallees)")
+        let interner = ctx.interner
+        let checks: [(function: String, prohibited: [KIRRuntimeFunction])] = [
+            ("stored", [.floatRangeStart]),
+            ("floatDirect", [.doubleToFloat, .floatToDoubleBits]),
+            ("doubleDirect", [.floatToDoubleBits]),
+        ]
+        for check in checks {
+            let body = try findKIRFunctionBody(named: check.function, in: module, interner: interner)
+            for prohibited in check.prohibited {
+                #expect(kirCalls(to: prohibited, in: body, interner: interner).isEmpty,
+                        "Unexpected precision bridge in \(check.function)")
+            }
+        }
     }
 
     private func binaryOperators(in body: [KIRInstruction]) -> [KIRBinaryOp] {

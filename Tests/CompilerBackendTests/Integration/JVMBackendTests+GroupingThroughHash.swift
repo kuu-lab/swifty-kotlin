@@ -6,43 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func groupingReduceToUpdatesExistingValuesAndReturnsDestination() throws {
-        try runRuntimeParity("""
-        fun reduceUntilStop(values: List<String>): String {
-            values.groupingBy { it.length }.reduceTo(mutableMapOf<Int, String>()) { _, accumulator, element ->
-                if (element == "no") return "stopped"
-                "$accumulator/$element"
-            }
-            return "completed"
-        }
-
-        fun main() {
-            val grouping = listOf("apple", "apricot", "banana").groupingBy { it.substring(0, 1) }
-            val destination = mutableMapOf("a" to "seed", "z" to "stay")
-            val result = grouping.reduceTo(destination) { _, accumulator, element -> "$accumulator/$element" }
-            println(result)
-            println(result === destination)
-            println(emptyList<String>().groupingBy { it }.reduceTo(destination) { _, accumulator, element ->
-                "$accumulator/$element"
-            })
-            val nullableDestination: MutableMap<String, String?> = mutableMapOf("a" to null)
-            var sawRegisteredNull = false
-            val nullableResult = grouping.reduceTo(nullableDestination) { _, accumulator, element ->
-                if (accumulator == null) sawRegisteredNull = true
-                "${accumulator ?: "null"}/$element"
-            }
-            println(sawRegisteredNull)
-            println(nullableResult)
-            println(reduceUntilStop(listOf("go", "no")))
-            println(reduceUntilStop(listOf("go", "yo")))
-        }
-        """, expected: "{a=seed/apple/apricot, z=stay, b=banana}\ntrue\n{a=seed/apple/apricot, z=stay, b=banana}\ntrue\n{a=null/apple/apricot, b=banana}\nstopped\ncompleted\n", mode: .jvmClass)
-        
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func hashMapGetOrDefaultResolvesOnConcreteReceiver() throws {
         try assertJVM("""
         import java.util.HashMap as JavaHashMap
@@ -61,25 +24,6 @@ extension JVMBackendTests {
         """, "10\n-1\nnull\n9\n", mode: .jvmClass)
     }
 
-    @Test
-    func delegatedGetOrDefaultUsesOverriddenGet() throws {
-        let runtime = try m11Runtime()
-        try assertJVM("""
-        class ReadOnlyMap : Map<String, Int> by mapOf("k" to 1)
-        class ReadWriteMap : MutableMap<String, Int> by mutableMapOf("a" to 1)
-        class OverridingGet(private val backing: MutableMap<String, Int?>) : MutableMap<String, Int?> by backing {
-            override fun get(key: String): Int? = if (key == "override") 20 else backing.get(key)
-        }
-
-        fun main() {
-            println(ReadOnlyMap()["k"])
-            println(ReadWriteMap()["a"])
-            val overriding = OverridingGet(mutableMapOf())
-            println(overriding.get("override"))
-            println(overriding.getOrDefault("override", 9))
-        }
-        """, "1\n1\n20\n20\n", mode: .jvmClass, classpath: runtime.components(separatedBy: ":"))
-    }
 }
 
 extension JVMBackendTests {

@@ -669,6 +669,9 @@ public enum StdlibArtifactBuilder {
         includeRuntimePrelink: Bool = false,
         profile: StdlibProfile = .full
     ) throws -> String {
+        guard ProcessInfo.processInfo.environment["KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS"] != "1" else {
+            throw Error.diagnostics("KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1 forbids StdlibArtifactBuilder.build(); no stdlib artifact may be built in this test lane.")
+        }
         let defaultJobs = min(max(ProcessInfo.processInfo.activeProcessorCount, 1), 8)
         let jobs = ProcessInfo.processInfo.environment["KSWIFTK_STDLIB_JOBS"]
             .flatMap(Int.init)

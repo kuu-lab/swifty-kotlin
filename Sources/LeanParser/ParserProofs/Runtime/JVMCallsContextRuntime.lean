@@ -1,4 +1,5 @@
 import ParserProofs.JVMCallsContext
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -344,6 +345,7 @@ end ParserProofs.Runtime.JVMNominalCaptureStorage
 namespace ParserProofs.Runtime.JVMStaticMembers
 
 open ParserProofs.JVMStaticMembers
+open ParserProofs.Runtime.DescriptionTransport (readU64 readBool readString readStrings)
 
 structure ScanInput where
   bytes : ByteArray
@@ -351,60 +353,28 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-def byteArrayOf (bytes : List UInt8) : ByteArray := bytes.toByteArray
-
-def stringOfBytes (bytes : List UInt8) : Option String :=
-  String.fromUTF8? (byteArrayOf bytes)
-
-def readU64 : List UInt8 → Option (Nat × List UInt8)
-  | b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest =>
-    some (b0.toNat + (b1.toNat <<< 8) + (b2.toNat <<< 16) + (b3.toNat <<< 24) +
-      (b4.toNat <<< 32) + (b5.toNat <<< 40) + (b6.toNat <<< 48) + (b7.toNat <<< 56), rest)
-  | _ => none
-
-def readBool (bytes : List UInt8) : Option (Bool × List UInt8) :=
-  match readU64 bytes with
-  | some (0, next) => some (false, next)
-  | some (1, next) => some (true, next)
-  | _ => none
-
-def readString (bytes : List UInt8) : Option (String × List UInt8) := do
-  let (count, afterLength) ← readU64 bytes
-  let payload := afterLength.take count
-  if payload.length == count then do
-    let text ← stringOfBytes payload
-    some (text, afterLength.drop count)
-  else none
-
-def readStrings (bytes : List UInt8) : Nat → Option (List String × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-    let (text, next) ← readString bytes
-    let (texts, finish) ← readStrings next count
-    some (text :: texts, finish)
-
-def readCandidate (bytes : List UInt8) : Option (Candidate × List UInt8) := do
-  let (hasSymbol, afterSymbol) ← readBool bytes
-  let (modifiers, afterModifiers) ← readU64 afterSymbol
-  let (isSuspend, afterSuspend) ← readBool afterModifiers
-  let (resultIsUnit, afterUnit) ← readBool afterSuspend
-  let (annotationCount, afterCount) ← readU64 afterUnit
-  let (annotations, finish) ← readStrings afterCount annotationCount
+def readCandidate (bytes : ByteArray) (pos : Nat) : Option (Candidate × Nat) := do
+  let (hasSymbol, afterSymbol) ← readBool bytes pos
+  let (modifiers, afterModifiers) ← readU64 bytes afterSymbol
+  let (isSuspend, afterSuspend) ← readBool bytes afterModifiers
+  let (resultIsUnit, afterUnit) ← readBool bytes afterSuspend
+  let (annotationCount, afterCount) ← readU64 bytes afterUnit
+  let (annotations, finish) ← readStrings bytes afterCount annotationCount
   return (⟨hasSymbol, modifiers &&& modifierPrivateBit != 0,
     modifiers &&& modifierProtectedBit != 0, isSuspend, resultIsUnit, annotations⟩, finish)
 
-def readCandidates (bytes : List UInt8) : Nat → Option (List Candidate × List UInt8)
-  | 0 => some ([], bytes)
+def readCandidates (bytes : ByteArray) (pos : Nat) : Nat → Option (List Candidate × Nat)
+  | 0 => some ([], pos)
   | count + 1 => do
-    let (candidate, next) ← readCandidate bytes
-    let (candidates, finish) ← readCandidates next count
+    let (candidate, next) ← readCandidate bytes pos
+    let (candidates, finish) ← readCandidates bytes next count
     some (candidate :: candidates, finish)
 
-def parseInput (bytes : List UInt8) : Option (Bool × List Candidate) := do
-  let (candidateCount, afterCount) ← readU64 bytes
-  let (ownerIsInterface, afterOwner) ← readBool afterCount
-  let (candidates, finish) ← readCandidates afterOwner candidateCount
-  if finish.isEmpty then return (ownerIsInterface, candidates) else failure
+def parseInput (bytes : ByteArray) : Option (Bool × List Candidate) := do
+  let (candidateCount, afterCount) ← readU64 bytes 0
+  let (ownerIsInterface, afterOwner) ← readBool bytes afterCount
+  let (candidates, finish) ← readCandidates bytes afterOwner candidateCount
+  if finish == bytes.size then return (ownerIsInterface, candidates) else failure
 
 def boolWord : Bool → UInt64
   | false => 0
@@ -425,7 +395,7 @@ def encodePolicies (policies : List Policy) : Array UInt64 :=
 
 -- @describe word ParserProofs.Runtime.JVMStaticMembers.run
 def run (input : ScanInput) : ScanResult :=
-  match parseInput input.bytes.toList with
+  match parseInput input.bytes with
   | none => ⟨#[]⟩
   | some (ownerIsInterface, candidates) =>
     ⟨encodePolicies (policiesFor ownerIsInterface candidates)⟩

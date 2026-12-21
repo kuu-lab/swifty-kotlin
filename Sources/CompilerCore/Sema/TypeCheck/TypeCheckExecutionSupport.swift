@@ -89,33 +89,9 @@ extension DeclTypeChecker {
 }
 
 enum LeanIncrementDecrementInference {
-    enum Receiver: UInt8 {
-        case builtinNumeric = 0
-        case otherPrimitive = 1
-        case errorType = 2
-        case other = 3
-    }
-
-    enum OperatorStatus: UInt8 {
-        case pending = 0
-        case missing = 1
-        case diagnosed = 2
-        case incompatibleResult = 3
-        case compatibleErrorResult = 4
-        case compatibleResult = 5
-    }
-
-    enum Action: UInt8 {
-        case continueCompoundAssignment = 0
-        case resolveOperator = 1
-        case applyBuiltinValue = 2
-        case applyOperatorValue = 3
-        case applyOperatorUnit = 4
-        case rejectImmutable = 5
-        case rejectMissingOperator = 6
-        case rejectOperatorResult = 7
-        case emitOperatorDiagnostic = 8
-    }
+    typealias Receiver = LeanBindings.IncrementDecrementInference.Receiver
+    typealias OperatorStatus = LeanBindings.IncrementDecrementInference.OperatorStatus
+    typealias Action = LeanBindings.IncrementDecrementInference.Action
 
     static func decide(
         receiver: Receiver,
@@ -124,17 +100,15 @@ enum LeanIncrementDecrementInference {
         returnsValue: Bool
     ) -> Action {
         let input = IncrementDecrementInferenceInput(
-            receiver: receiver.rawValue,
-            operatorStatus: operatorStatus.rawValue,
-            isMutable: isMutable ? 1 : 0,
-            returnsValue: returnsValue ? 1 : 0
+            receiver: receiver,
+            operatorStatus: operatorStatus,
+            isMutable: isMutable,
+            returnsValue: returnsValue
         )
-        guard let result = LeanParser.bindings?.scalars.incrementDecrementInference.call(input),
-              let action = Action(rawValue: result.action)
-        else {
+        guard let result = LeanParser.bindings?.scalars.incrementDecrementInference.call(input) else {
             preconditionFailure("Lean increment and decrement inference failed")
         }
-        return action
+        return result.action
     }
 }
 
@@ -264,17 +238,21 @@ private func resolvePrimitiveUpperBound(
 
     let result = requireLeanResult(LeanParser.runScan(PrimitiveUpperBoundInput(
         words: words,
-        arithmetic: arithmetic ? 1 : 0
+        arithmetic: arithmetic
     )))
     if result.status == 1 { return nil }
     guard result.status == 2,
           let identity = Int32(exactly: result.identity),
-          let nullability = PrimitiveUpperBoundNullability(rawValue: result.nullability),
           case let .primitive(primitive, .nonNull) = types.kind(of: TypeID(rawValue: identity))
     else {
         preconditionFailure("Invalid primitive upper-bound result from Lean.")
     }
-    return types.make(.primitive(primitive, nullability.typeNullability))
+    let typeNullability: Nullability = switch result.nullability {
+    case .nonNull: .nonNull
+    case .nullable: .nullable
+    case .platform: .platformType
+    }
+    return types.make(.primitive(primitive, typeNullability))
 }
 
 struct ProjectedReceiverVariancePolicy: Sendable {
@@ -572,39 +550,38 @@ extension TypeCheckDriver {
             }
 
             let position = UInt64(UInt32(bitPattern: id.rawValue)) + 1
+            func optionalReceiverWord(_ symbol: SymbolID?) -> UInt64? {
+                symbol.map { UInt64(UInt32(bitPattern: $0.rawValue)) + 1 }
+            }
             guard let result = LeanParser.runScan(JVMSequenceSuspensionInput(
                 lambdaWords: lambdaWords,
                 position: position,
-                functionReceiver: receiverWord(functionReceiver),
+                functionReceiver: optionalReceiverWord(functionReceiver),
                 functionReceiverIsScope: isScope(function?.receiverType),
                 functionIsSuspend: function?.isSuspend == true,
-                receiverKind: receiverKind.rawValue,
-                receiverBinding: receiverWord(receiverBinding),
-                outerReceiver: receiverWord(sema.bindings.implicitReceiverOuterReceiver(for: id)),
-                dispatchReceiver: receiverWord(binding?.dispatchReceiverSymbol),
+                receiverKind: receiverKind,
+                receiverBinding: optionalReceiverWord(receiverBinding),
+                outerReceiver: optionalReceiverWord(sema.bindings.implicitReceiverOuterReceiver(for: id)),
+                dispatchReceiver: optionalReceiverWord(binding?.dispatchReceiverSymbol),
                 memberExtension: callee.flatMap { sema.symbols.memberExtensionOwnerSymbol(for: $0) } != nil,
                 scopeMember: parent?.fqName == knownNames.kotlinSequencesSequenceScopeFQName,
                 scopeExtension: isScope(signature?.receiverType),
                 scopeCallable: isScope(callable?.receiver),
                 hasReceiverArgument: hasReceiverArgument,
                 stdlibBuilder: stdlibBuilder
-            )), result.position == 0 || result.position == position else {
+            )), result.position == nil || result.position == position else {
                 diagnostics.error("KSWIFTK-ICE-0001", "Lean JVM sequence suspension validation is unavailable.", range: ast.arena.exprRange(id))
                 return
             }
-            if result.position != 0 {
-                let rejected = ExprID(rawValue: Int32(bitPattern: UInt32(result.position - 1)))
+            if let rejectedPosition = result.position {
+                let rejected = ExprID(rawValue: Int32(bitPattern: UInt32(rejectedPosition - 1)))
                 diagnostics.error("KSWIFTK-SEMA-0310", "Restricted SequenceScope suspension may only call suspending members or extensions on the same receiver.", range: ast.arena.exprRange(rejected))
             }
         }
     }
 }
 
-private enum JVMSequenceReceiverKind: UInt8 {
-    case implicit = 0
-    case explicitThis = 1
-    case other = 2
-}
+private typealias JVMSequenceReceiverKind = LeanBindings.Runtime.JVMSequenceSuspension.ReceiverKind
 
 extension TypeCheckDriver {
     func suspendingCallNames(for id: ExprID) -> [String] {

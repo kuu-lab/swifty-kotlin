@@ -13,9 +13,13 @@ struct ComparableCharCompareToLeanMigrationTests {
         return context
     }
 
+    // The generic binding triggers the production optimization; symbol names
+    // below are only used to set up that binding and check the negative case.
+    private static let genericCompareToLink = "__kk_comparable_compareTo"
+
     private func installComparableCompareToBinding(
         _ context: CompilationContext,
-        externalLinkName: String = "__kk_comparable_compareTo"
+        externalLinkName: String = Self.genericCompareToLink
     ) throws {
         let sema = try #require(context.sema)
         let ast = try #require(context.ast)
@@ -68,7 +72,7 @@ struct ComparableCharCompareToLeanMigrationTests {
 
     private func compileProbe(
         _ source: String,
-        externalLinkName: String = "__kk_comparable_compareTo"
+        externalLinkName: String = Self.genericCompareToLink
     ) throws -> (CompilationContext, [KIRInstruction]) {
         let context = makeMinimalComparableContext(source)
         try runSema(context)
@@ -102,6 +106,23 @@ struct ComparableCharCompareToLeanMigrationTests {
         }
     }
 
+    private func comparisons(
+        consumingArgumentCallAt argumentIndex: Int,
+        in instructions: [KIRInstruction],
+        context: CompilationContext
+    ) throws -> [KIRCallSite] {
+        let module = try #require(context.kir)
+        let sema = try #require(context.sema)
+        let argument = try #require(
+            kirCalls(in: instructions).first { $0.index == argumentIndex }?.result
+        )
+        return kirCalls(in: instructions).filter { call in
+            call.index > argumentIndex && call.arguments.count == 2
+                && call.arguments.last == argument && !call.canThrow
+                && call.result.flatMap(module.arena.exprType) == sema.types.intType
+        }
+    }
+
     @Test
     func normalNullAssertedReceiverRewritesAndEvaluatesSideEffectingArgumentOnce() throws {
         let (context, instructions) = try compileProbe("""
@@ -111,18 +132,18 @@ struct ComparableCharCompareToLeanMigrationTests {
             receiver!!.compareTo(sideEffect())
         }
         """)
-        let charCompareIndices = callIndices(instructions, named: "kk_char_compareTo", interner: context.interner)
         let sideEffectIndices = callIndices(instructions, named: "sideEffect", interner: context.interner)
-        #expect(charCompareIndices.count == 1)
         #expect(sideEffectIndices.count == 1)
-        #expect(sideEffectIndices.first != nil && charCompareIndices.first != nil)
-        if let sideEffectIndex = sideEffectIndices.first, let charCompareIndex = charCompareIndices.first {
-            #expect(sideEffectIndex < charCompareIndex)
-        }
-        #expect(instructions.contains { instruction in
-            if case .nullAssert = instruction { return true }
+        let sideEffectIndex = try #require(sideEffectIndices.first)
+        let calls = try comparisons(consumingArgumentCallAt: sideEffectIndex, in: instructions, context: context)
+        #expect(calls.count == 1)
+        let comparison = try #require(calls.first)
+        let assertionIndex = try #require(instructions.firstIndex {
+            if case .nullAssert = $0 { return true }
             return false
         })
+        #expect(assertionIndex < sideEffectIndex)
+        #expect(sideEffectIndex < comparison.index)
     }
 
     @Test
@@ -134,31 +155,28 @@ struct ComparableCharCompareToLeanMigrationTests {
             receiver?.compareTo(sideEffect())
         }
         """)
-        let charCompareIndices = callIndices(instructions, named: "kk_char_compareTo", interner: context.interner)
         let sideEffectIndices = callIndices(instructions, named: "sideEffect", interner: context.interner)
-        #expect(charCompareIndices.count == 1)
         #expect(sideEffectIndices.count == 1)
+        let sideEffectIndex = try #require(sideEffectIndices.first)
+        let calls = try comparisons(consumingArgumentCallAt: sideEffectIndex, in: instructions, context: context)
+        #expect(calls.count == 1)
+        let comparison = try #require(calls.first)
         guard let jumpIndex = instructions.firstIndex(where: {
             if case .jumpIfNotNull = $0 { return true }
             return false
         }), case let .jumpIfNotNull(loweredReceiver, nonNullLabel) = instructions[jumpIndex],
-              let labelIndex = instructions.firstIndex(of: .label(nonNullLabel)),
-              let sideEffectIndex = sideEffectIndices.first,
-              let charCompareIndex = charCompareIndices.first
+              let labelIndex = instructions.firstIndex(of: .label(nonNullLabel))
         else {
             Issue.record("missing null-control instructions")
             return
         }
+        let charCompareIndex = comparison.index
         #expect(jumpIndex < labelIndex)
         #expect(labelIndex < sideEffectIndex)
         #expect(sideEffectIndex < charCompareIndex)
 
-        guard case let .call(_, _, compareArguments, nonNullResult, _, _, _, _) = instructions[charCompareIndex],
-              compareArguments.count == 2
-        else {
-            Issue.record("malformed kk_char_compareTo call")
-            return
-        }
+        let nonNullResult = try #require(comparison.result)
+        let compareArguments = comparison.arguments
         let unwrapsReceiver = instructions[(labelIndex + 1)..<charCompareIndex].contains {
             if case let .copy(from, to) = $0 {
                 return from == loweredReceiver && to == compareArguments[0]
@@ -212,7 +230,28 @@ struct ComparableCharCompareToLeanMigrationTests {
             val capture = { escaped }
         }
         """)
-        #expect(callIndices(instructions, named: "kk_char_compareTo", interner: context.interner).count == 1)
-        #expect(callIndices(instructions, named: "__kk_comparable_compareTo", interner: context.interner).count == 1)
+        let sema = try #require(context.sema)
+        let module = try #require(context.kir)
+        let accepted = Set(sema.bindings.nonEscapingComparableCharLocals.compactMap {
+            sema.symbols.name(of: $0).map(context.interner.resolve)
+        })
+        #expect(accepted.contains("clean"))
+        #expect(!accepted.contains("escaped"))
+        let comparable = try #require(sema.types.comparableInterfaceSymbol)
+        let owner = try #require(sema.symbols.symbol(comparable))
+        let generic = try #require(sema.symbols.lookupAll(
+            fqName: owner.fqName + [context.interner.intern("compareTo")]
+        ).first { sema.symbols.functionSignature(for: $0)?.parameterTypes == [sema.types.charType] })
+        let externalName = try #require(sema.symbols.externalLinkName(for: generic))
+        let fallbacks = callIndices(instructions, named: externalName, interner: context.interner)
+        #expect(fallbacks.count == 1)
+        let fallback = try #require(fallbacks.first)
+        let direct = kirCalls(in: instructions).filter { call in
+            call.index < fallback && call.symbol == nil && !call.canThrow
+                && call.arguments.count == 2
+                && call.arguments.last.flatMap(module.arena.exprType) == sema.types.charType
+                && call.result.flatMap(module.arena.exprType) == sema.types.intType
+        }
+        #expect(direct.count == 1)
     }
 }

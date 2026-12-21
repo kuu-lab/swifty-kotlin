@@ -1,0 +1,20 @@
+# Existing production uses at adoption, relative to ParserProofs.
+# Do not increase limits when adding proofs. Lower a limit when removing existing uses.
+# CI validates against this file in the checked-out revision. A limit increase or new
+# entry is a policy exception and must be reviewed separately; the check does not
+# infer reviewer approval or compare against Git history.
+AnnotationOptInDiagnosticMarkers.lean	3
+CallableReferenceToReflection.lean	4
+ConsolePrintPrimitive.lean	3
+ConstructorThisReceivers.lean	2
+ErasedGenericReturnLambdaClaims.lean	3
+InlineAnalysis.lean	2
+JVMAnnotationsReified.lean	4
+JVMMetadata.lean	1
+JVMMetadataContract.lean	2
+JVMValueGenericSignature.lean	3
+KotlinStringEscapeDecoding.lean	3
+LSPDiagnostics.lean	3
+LinuxMappedPaths.lean	2
+ReifiedTypeTokenCapture.lean	1
+StringLiteralToTemplate.lean	3

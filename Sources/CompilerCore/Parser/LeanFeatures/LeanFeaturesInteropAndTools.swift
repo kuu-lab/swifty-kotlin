@@ -134,11 +134,9 @@ extension LeanParser {
     }
 
     static func erasedBridgeNeedsCast(dispatchIsSubtype: Bool) -> Bool {
-        let decision = requireLeanResult(bindings?.scalars.erasedBridgeCastDecision.call(
-            ErasedBridgeCastDecisionInput(dispatchIsSubtype: dispatchIsSubtype ? 1 : 0)
-        ))
-        precondition(decision.needsCast <= 1, "Lean returned an invalid erased bridge cast decision")
-        return decision.needsCast == 1
+        requireLeanResult(bindings?.scalars.erasedBridgeCastDecision.call(
+            ErasedBridgeCastDecisionInput(dispatchIsSubtype: dispatchIsSubtype)
+        )).needsCast
     }
 }
 
@@ -216,26 +214,15 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private enum JavaPlatformNullTypeKind: UInt8 {
-        case other = 0
-        case typeParameter = 1
-        case classType = 2
-        case stringOrAny = 3
+    typealias JavaPlatformNullReturnAdjustment = LeanBindings.JavaPlatformNullReturningSignatures.ReturnAdjustment
 
-        init(_ kind: TypeKind) {
-            switch kind {
-            case .typeParam: self = .typeParameter
-            case .classType: self = .classType
-            case .stringStruct, .any: self = .stringOrAny
-            default: self = .other
-            }
+    private static func javaPlatformNullTypeKind(_ kind: TypeKind) -> LeanBindings.JavaPlatformNullReturningSignatures.TypeKind {
+        switch kind {
+        case .typeParam: .typeParameter
+        case .classType: .classType
+        case .stringStruct, .any: .stringOrAny
+        default: .other
         }
-    }
-
-    enum JavaPlatformNullReturnAdjustment: UInt8 {
-        case keep = 0
-        case makePlatform = 1
-        case makePlatformWithArguments = 2
     }
 
     private static let javaPlatformNullReturnBinding = JavaPlatformNullReturnScalar(resolve: resolveFeatureSymbol)
@@ -247,23 +234,22 @@ extension LeanParser {
         isClassParameter: Bool
     ) -> JavaPlatformNullReturnAdjustment {
         let input = JavaPlatformNullReturnInput(
-            kind: JavaPlatformNullTypeKind(kind).rawValue,
-            nullable: nullable ? 1 : 0,
-            isClassParameter: isClassParameter ? 1 : 0
+            kind: javaPlatformNullTypeKind(kind),
+            nullable: nullable,
+            isClassParameter: isClassParameter
         )
-        guard let result = javaPlatformNullReturnBinding?.call(input),
-              let adjustment = JavaPlatformNullReturnAdjustment(rawValue: result.adjustment)
-        else { preconditionFailure("Lean did not return a valid Java platform return adjustment") }
-        return adjustment
+        guard let result = javaPlatformNullReturnBinding?.call(input) else {
+            preconditionFailure("Lean did not return a valid Java platform return adjustment")
+        }
+        return result.adjustment
     }
 
     static func javaPlatformNullArgumentAdjustment(kind: TypeKind) -> Bool {
-        let input = JavaPlatformNullArgumentInput(kind: JavaPlatformNullTypeKind(kind).rawValue)
-        switch javaPlatformNullArgumentBinding?.call(input)?.makePlatform {
-        case 0?: return false
-        case 1?: return true
-        default: preconditionFailure("Lean did not return a valid Java platform argument adjustment")
+        let input = JavaPlatformNullArgumentInput(kind: javaPlatformNullTypeKind(kind))
+        guard let result = javaPlatformNullArgumentBinding?.call(input) else {
+            preconditionFailure("Lean did not return a valid Java platform argument adjustment")
         }
+        return result.makePlatform
     }
 }
 
@@ -1285,6 +1271,64 @@ package func parseCLITargetTriple(_ value: String) -> TargetTriple? {
     }
 }
 
+// MARK: - BatchManifest
+
+package struct LeanBatchManifestJob: Equatable {
+    package let stdout: String
+    package let stderr: String
+    package let exitCode: String
+    package let arguments: [String]
+
+    package static func parse(_ text: String) -> [Self] {
+        requireLeanResult(LeanParser.batchManifestJobs(text))
+    }
+}
+
+extension LeanParser {
+    static func batchManifestJobs(_ text: String) -> [LeanBatchManifestJob]? {
+        let source = Array(text.utf8)
+        // Only single-byte graphemes can be delimiters. Preserve the original byte offsets.
+        var graphemes: [UInt8] = []
+        graphemes.reserveCapacity(source.count)
+        for character in text {
+            let bytes = character.utf8
+            if bytes.count == 1, let byte = bytes.first {
+                graphemes.append(byte)
+            } else {
+                graphemes.append(contentsOf: repeatElement(0, count: bytes.count))
+            }
+        }
+        // A job with t tabs needs 2t + 3 output words and has at least three tabs.
+        let capacity = graphemes.lazy.filter { $0 == 0x09 }.count * 3
+        guard let result = runScan(BatchManifestInput(graphemes: graphemes), capacityBoost: capacity) else {
+            return nil
+        }
+
+        var words = result.words[...]
+        func readField() -> String? {
+            guard let start = words.popFirst(), let end = words.popFirst(),
+                  start <= end, end <= UInt64(source.count)
+            else { return nil }
+            return String(decoding: source[Int(start) ..< Int(end)], as: UTF8.self)
+        }
+
+        var jobs: [LeanBatchManifestJob] = []
+        while let count = words.popFirst() {
+            guard let stdout = readField(), let stderr = readField(), let exitCode = readField(),
+                  count <= UInt64(words.count / 2)
+            else { return nil }
+            var arguments: [String] = []
+            arguments.reserveCapacity(Int(count))
+            for _ in 0 ..< Int(count) {
+                guard let argument = readField() else { return nil }
+                arguments.append(argument)
+            }
+            jobs.append(.init(stdout: stdout, stderr: stderr, exitCode: exitCode, arguments: arguments))
+        }
+        return jobs
+    }
+}
+
 // MARK: - JavaCheckedList
 
 extension LeanParser {
@@ -1391,27 +1435,9 @@ extension LeanParser {
 // MARK: - JsFileNameAnnotationArguments
 
 extension LeanParser {
-    enum JsFileNameAnnotationKind: UInt8 {
-        case fileName = 0
-        case experimentalMarker = 1
-    }
-
-    enum JsFileNameArgumentEvidence: UInt8 {
-        case uninspected = 0
-        case string = 1
-        case nonStringConstant = 2
-        case nonStringLiteral = 3
-        case unresolved = 4
-    }
-
-    enum JsFileNameArgumentDecision: UInt8 {
-        case accepted = 0
-        case inspectArgument = 1
-        case fileNameArity = 2
-        case markerArity = 3
-        case typeMismatch = 4
-        case notConstant = 5
-    }
+    typealias JsFileNameAnnotationKind = LeanBindings.JsFileNameAnnotationArguments.AnnotationKind
+    typealias JsFileNameArgumentEvidence = LeanBindings.JsFileNameAnnotationArguments.ArgumentEvidence
+    typealias JsFileNameArgumentDecision = LeanBindings.JsFileNameAnnotationArguments.Decision
 
     static func jsFileNameArgumentDecision(
         kind: JsFileNameAnnotationKind,
@@ -1419,13 +1445,14 @@ extension LeanParser {
         evidence: JsFileNameArgumentEvidence
     ) -> JsFileNameArgumentDecision {
         let result = runWordBatch([JsFileNameAnnotationArgumentsInput(
-            kind: kind.rawValue,
+            kind: kind,
             argumentCount: UInt64(argumentCount),
-            evidence: evidence.rawValue
+            evidence: evidence
         )])?.first
-        return requireLeanResult(result.flatMap { JsFileNameArgumentDecision(rawValue: $0.decision) })
+        return requireLeanResult(result?.decision)
     }
 }
+
 
 // MARK: - JsStaticValidation
 
@@ -1786,27 +1813,6 @@ extension LeanParser {
         }
         guard written == output.count, output.allSatisfy({ $0 < nameOrder.count }) else { return nil }
         return output.map { nameOrder[Int($0)] }
-    }
-}
-
-extension LeanParser {
-    private typealias AndroidXMLEscape = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>
-    ) -> UnsafeMutablePointer<UInt8>?
-
-    private static let androidXMLEscapeEntry = featureSymbol(
-        "kswiftk_lean_parser_android_xml_escape", as: AndroidXMLEscape.self
-    )
-
-    static func escapeAndroidXML(_ value: String) -> String? {
-        guard let escape = androidXMLEscapeEntry else { return nil }
-        var value = value
-        return value.withUTF8 { bytes in
-            var count = 0
-            guard let escaped = escape(bytes.baseAddress, bytes.count, &count) else { return nil }
-            defer { free(escaped) }
-            return String(bytes: UnsafeBufferPointer(start: escaped, count: count), encoding: .utf8)
-        }
     }
 }
 

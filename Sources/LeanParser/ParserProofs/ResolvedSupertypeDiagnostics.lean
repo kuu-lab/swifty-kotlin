@@ -75,7 +75,7 @@ theorem enum_classes_reject_only_class_and_enum_supertypes_instance :
             3, 30, 0, 0, 0, 0, 0, 0, 0, 35, 0, 0, 0, 0, 0, 0, 0,
             2, 40, 0, 0, 0, 0, 0, 0, 0, 45, 0, 0, 0, 0, 0, 0, 0]
       enumDeclaration 4 = [0, enumExtendsClass, 5, 10, 2, enumExtendsClass, 30, 35] := by
-  native_decide
+  decide +kernel
 
 theorem interfaces_reject_class_object_and_enum_supertypes_in_source_order_instance :
     choose [0, 4, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0,
@@ -86,13 +86,13 @@ theorem interfaces_reject_class_object_and_enum_supertypes_in_source_order_insta
       interfaceDeclaration 5 =
         [0, interfaceExtendsClass, 4, 8, 2, interfaceExtendsClass, 20, 24,
          3, interfaceExtendsClass, 30, 34] := by
-  native_decide
+  decide +kernel
 
 theorem unresolved_supertypes_and_invalid_ranges_do_not_create_diagnostics_instance :
     choose [4, 4, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0]
       interfaceDeclaration 1 = [] ∧
     wellFormed [0, 9, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0]
       interfaceDeclaration 1 = false := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.ResolvedSupertypeDiagnostics

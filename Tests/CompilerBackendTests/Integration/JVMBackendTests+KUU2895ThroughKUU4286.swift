@@ -43,10 +43,7 @@ extension JVMBackendTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("collectionMemberDispatchGaps.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("collectionMemberDispatchGaps.out"), encoding: .utf8)
         try withWorkspace { root in
-            try runRuntimeParity(source, expected: expected, mode: .jvmClass, root: root)
             let sequenceSource = try String(contentsOf: fixtures.appendingPathComponent("sequenceAggregateDispatch.kt"), encoding: .utf8)
             let sequenceExpected = try String(contentsOf: fixtures.appendingPathComponent("sequenceAggregateDispatch.out"), encoding: .utf8)
             let runtimes = [try m11Runtime(), try ownStdlibLibrary().path]

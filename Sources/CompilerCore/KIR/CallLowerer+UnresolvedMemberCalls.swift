@@ -1,6 +1,41 @@
 // swiftlint:disable file_length
 
 extension CallLowerer {
+    /// A receiver-only compatibility call for a Sequence/Iterable-shaped
+    /// expression lacking an authoritative source-backed member binding.
+    /// Keep the receiver-only compatibility ABI for recovered bindings.
+    func emitUnresolvedSequenceConstrainOnce(
+        receiverExpr: ExprID,
+        memberName: InternedString,
+        sourceArgumentCount: Int,
+        hasSourceBackedFunctionBinding: Bool,
+        receiver: KIRExprID,
+        result: KIRExprID,
+        sema: SemaModule,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> Bool {
+        guard sourceArgumentCount == 0,
+              memberName == interner.intern("constrainOnce"),
+              !hasSourceBackedFunctionBinding
+        else { return false }
+
+        let receiverType = sema.types.makeNonNullable(sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType)
+        let isIterableFallback = (sema.bindings.isCollectionExpr(receiverExpr)
+            || isIterableOrCollectionInterfaceType(receiverType, sema: sema, interner: interner))
+            && !isConcreteCollectionLikeType(receiverType, sema: sema, interner: interner)
+        guard isSequenceLikeType(receiverType, sema: sema, interner: interner) || isIterableFallback
+        else { return false }
+
+        instructions.append(.call(
+            callee: interner.intern("kk_sequence_constrainOnce"),
+            arguments: [receiver],
+            result: result,
+            canThrow: false
+        ))
+        return true
+    }
+
     func runtimeBackedULongProgressionMemberCallee(
         memberName: InternedString,
         receiverType: TypeID,
@@ -355,6 +390,32 @@ extension CallLowerer {
     }
 
     // swiftlint:disable cyclomatic_complexity
+    /// Sema can type a nullable Any extension call without a chosen symbol.
+    /// Preserve its representation-specific runtime bridge without replacing
+    /// an overload or override resolved by Sema.
+    func unresolvedAnyMemberLinkName(
+        memberName: InternedString,
+        receiverType: TypeID,
+        argumentCount: Int,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> String? {
+        let knownNames = KnownCompilerNames(interner: interner)
+        let linkName: String
+        switch (memberName, argumentCount) {
+        case (knownNames.toString, 0): linkName = "kk_any_member_to_string"
+        case (knownNames.hashCode, 0): linkName = "kk_any_member_hashCode"
+        case (knownNames.equals, 1): linkName = "kk_any_member_equals"
+        default: return nil
+        }
+        let allowsNullableExtension = argumentCount == 0
+            && sema.types.nullability(of: receiverType) == .nullable
+        guard allowsNullableExtension
+            || hasTaggedAnyMemberReceiver(receiverType, sema: sema, interner: interner)
+        else { return nil }
+        return linkName
+    }
+
     func unresolvedSyntheticMemberCallee(
         memberName: InternedString,
         receiverExpr: ExprID,

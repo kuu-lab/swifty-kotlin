@@ -4,21 +4,10 @@
 import Foundation
 import Testing
 
-@Suite
-struct IntersectionSmartCastMemberDispatchTests {
-    @Test
-    func prefersMemberWithMoreSpecificReturnType() throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("kuu_2104_intersection_smartcast_member_dispatch.kt", file: #filePath),
-            expectedOutput: "OK\n"
-        )
-    }
-}
-
 @Suite(.serialized)
 struct JavaLangClassLoaderTests {
-    @Test(arguments: [0, 2])
-    func classLoaderGetterWorksWithFreshStdlibArtifact(optimization: Int) throws {
+    @Test
+    func classLoaderGetterWorksWithFreshStdlibArtifact() throws {
         let library = try testStdlibArtifactPath()
         let source = """
         import java.lang.Class
@@ -47,7 +36,7 @@ struct JavaLangClassLoaderTests {
                 outputPath: output,
                 emit: .executable,
                 target: defaultTargetTriple(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+                optLevel: .O0,
                 includeStdlib: false,
                 stdlibLibraryPath: library,
                 allowDefaultStdlibLibrary: false

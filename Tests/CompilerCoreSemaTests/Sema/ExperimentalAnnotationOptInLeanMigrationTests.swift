@@ -109,6 +109,34 @@ struct ExperimentalAnnotationOptInLeanMigrationTests {
         #expect(diagnostics.first?.message.contains("ErrorMarker") == true)
     }
 
+    @Test
+    func moreThan4096RequiredMarkerEntriesKeepFirstOccurrenceOrder() {
+        let markerEntries = Array(repeating: "@WarningMarker @ErrorMarker", count: 2_049).joined(separator: "\n")
+        let ctx = makeContext("""
+        package kotlin
+
+        @Repeatable
+        @RequiresOptIn(level = RequiresOptIn.Level.WARNING)
+        annotation class WarningMarker
+        @Repeatable
+        @RequiresOptIn(level = RequiresOptIn.Level.ERROR)
+        annotation class ErrorMarker
+
+        object js {
+            \(markerEntries)
+            annotation class JsExport
+        }
+
+        @js.JsExport
+        fun unconsented() {}
+        """)
+
+        let diagnostics = optInDiagnostics(in: ctx)
+        #expect(diagnostics.map(\.severity) == [.warning, .error], "\(diagnostics)")
+        #expect(diagnostics.map(\.message).map { $0.contains("WarningMarker") } == [true, false])
+        #expect(diagnostics.allSatisfy { $0.message.hasSuffix("::class).'") }, "\(diagnostics)")
+    }
+
     private func makeContext(
         _ source: String,
         frontendFlags: [String] = []

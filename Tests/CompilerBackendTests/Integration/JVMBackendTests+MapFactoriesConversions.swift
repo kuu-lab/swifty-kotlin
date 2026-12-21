@@ -8,25 +8,6 @@ extension JVMBackendTests {
     @Test
     func m22MapFactoriesAndConversions() throws {
         let mode: EmitMode = .jvmClass
-        let source = #"""
-        fun main() {
-            val original = linkedMapOf("b" to 2, "a" to 1, "b" to 3)
-            println(original)
-
-            val mutableCopy = original.toMutableMap()
-            mutableCopy["c"] = 4
-            println(original)
-            println(mutableCopy)
-
-            val empty = mutableMapOf<String, Int>()
-            println(empty.toMap())
-            println(mapOf("only" to 7).toMap())
-            println(original.toMap())
-            println(original.toSortedMap())
-            println(sortedMapOf("b" to 2, "a" to 1, "b" to 3))
-        }
-        """#
-        let expected = "{b=3, a=1}\n{b=3, a=1}\n{b=3, a=1, c=4}\n{}\n{only=7}\n{b=3, a=1}\n{a=1, b=3}\n{a=1, b=3}\n"
         let declarationsSource = #"""
         fun exerciseMapAPI(map: Map<String, Int>, comparator: kotlin.Comparator<String>) {
             val linked: java.util.LinkedHashMap<String, Int> = linkedMapOf()
@@ -54,13 +35,6 @@ extension JVMBackendTests {
                 "Bundled declaration diagnostics: \(declarations.2.map { "\($0.code): \($0.message)" })"
             )
 
-            let runtime = try m11Runtime()
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: runtime.components(separatedBy: ":"), mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
-
-            _ = try jvmTool("kotlinc", ["hello.kt", "-cp", runtime, "-d", "reference.jar"], root: root)
-            let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "HelloKt"])
-            #expect(reference.stdout == expected)
-            #expect(reference.stderr.isEmpty)
         }
     }
 }

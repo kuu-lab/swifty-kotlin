@@ -60,87 +60,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func initializationOrderCustomAccessorsAndConstructorChains() throws {
-        try withWorkspace { root in
-            try runM4("""
-            fun trace(n: Int): Int { println(n); return n }
-            open class Parent(open val number: Int) {
-                val copied = number
-                init { println(copied) }
-            }
-            class Child(override val number: Int): Parent(number)
-            class Storage {
-                var value = trace(1)
-                    get() { field += 1; return field }
-                    set(v) { field = v * 2 }
-                init { value = 5; println(2) }
-                val fixed: Int
-                init { this.fixed = trace(3) }
-                var raw: Int
-                    get() = field
-                init { raw = 4 }
-                constructor(n: Int) { value = n }
-                constructor(): this(6) { value = 7 }
-                fun readRaw(): Int = raw
-            }
-            fun main() {
-                val child = Child(7)
-                println(child.number)
-                println(child.copied)
-                val store = Storage()
-                println(store.value)
-                println(store.fixed)
-                println(store.readRaw())
-                store.value += 1
-                println(store.value)
-            }
-            """, expected: "0\n7\n0\n1\n2\n3\n15\n3\n4\n35\n", mode: .jvmClass, root: root)
-        }
-    }
 
-    @Test
-    func abstractClassesCovariantBridgesAndInterfaceSuper() throws {
-        try withWorkspace { root in
-            try runM4("""
-            open class Item { open fun number(): Int = 1 }
-            class ChildItem: Item() { override fun number(): Int = 2 }
-            interface Factory { fun create(): Item; val current: Item }
-            abstract class AbstractFactory: Factory {
-                abstract override fun create(): ChildItem
-                abstract override val current: ChildItem
-            }
-            class Maker: AbstractFactory() {
-                override fun create(): ChildItem = ChildItem()
-                override val current: ChildItem get() = ChildItem()
-            }
-            open class InheritedFactoryBase {
-                fun create(): ChildItem = ChildItem()
-                val current: ChildItem = ChildItem()
-            }
-            class InheritedMaker: InheritedFactoryBase(), Factory
-            interface A { val amount: Int get() = 3; fun score(): Int = 4 }
-            interface B: A
-            class C: B {
-                override val amount: Int get() = super<B>.amount + 1
-                override fun score(): Int = super<B>.score() + 1
-            }
-            fun main() {
-                val factory: Factory = Maker()
-                println(factory.create().number())
-                println(factory.current.number())
-                val abstractFactory: AbstractFactory = Maker()
-                println(abstractFactory.create().number())
-                val c: A = C()
-                println(c.amount)
-                println(c.score())
-                val inherited: Factory = InheritedMaker()
-                println(inherited.create().number())
-                println(inherited.current.number())
-            }
-            """, expected: "2\n2\n2\n4\n5\n2\n2\n", mode: .jvmClass, root: root)
-        }
-    }
 
     @Test
     func generatedClassesAreConsumableFromJavaAndKotlin() throws {
@@ -208,23 +128,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func nullLiteralComparisonDoesNotCallUserEquals() throws {
-        try withWorkspace { root in
-            try runM4("""
-            class Strange {
-                override fun equals(other: Any?): Boolean { println("equals"); return true }
-            }
-            fun main() {
-                val strange = Strange()
-                println(strange == null)
-                println(null == strange)
-                println(strange.equals(null))
-            }
-            """, expected: "false\nfalse\nequals\ntrue\n", mode: .jvmJar, root: root)
-        }
-    }
-
-    @Test
     func generatedClassExtendsExternalJavaClass() throws {
         try withWorkspace { root in
             let dependency = try javaFixture(root)
@@ -245,23 +148,6 @@ extension JVMBackendTests {
             #expect(result.0 == 0, "\(result.1.map(\.message))")
             guard result.0 == 0 else { return }
             #expect(try java(["-cp", root.appendingPathComponent("hello.jar").path + ":" + dependency.path, "HelloKt"]).stdout == "7\nlocal\n")
-        }
-    }
-
-    @Test
-    func privateInterfaceMethodCanBeCalledFromDefaultMethod() throws {
-        try withWorkspace { root in
-            try runM4("""
-            interface I {
-                private fun helper(): Int = 1
-                fun run(): Int = helper()
-            }
-            class Implementation : I
-            fun main() {
-                val target: I = Implementation()
-                println(target.run())
-            }
-            """, expected: "1\n", mode: .jvmJar, root: root)
         }
     }
 

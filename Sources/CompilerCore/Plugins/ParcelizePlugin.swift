@@ -20,75 +20,32 @@ struct ParcelizePlugin: CompilerPlugin {
             guard hasTriggerAnnotation(symbol.id, triggers: triggers, symbols: symbols)
             else { continue }
 
-            if let decision = leanParcelizeEligibility(for: symbol, symbols: symbols, interner: interner) {
-                switch decision {
-                case 0:
-                    continue
-                case 484:
-                    context.diagnostics.error(
-                        "KSWIFTK-SEMA-0484",
-                        "'@Parcelize' class must implement 'android.os.Parcelable'.",
-                        range: symbol.declSite
-                    )
-                    continue
-                case 485:
-                    context.diagnostics.error(
-                        "KSWIFTK-SEMA-0485",
-                        "'@Parcelize' is only supported for classes.",
-                        range: symbol.declSite
-                    )
-                    continue
-                case 486:
-                    context.diagnostics.error(
-                        "KSWIFTK-SEMA-0486",
-                        "'@Parcelize' is not supported for inner classes.",
-                        range: symbol.declSite
-                    )
-                    continue
-                case 1:
-                    generateParcelableMembers(for: symbol, context: context)
-                    continue
-                default:
-                    break
-                }
-            }
-
-            guard !symbol.flags.contains(.importedLibrary),
-                  !symbol.flags.contains(.synthetic),
-                  !symbol.flags.contains(.precomputedStdlibSynthetic)
-            else { continue }
-
-            if symbol.kind != .class {
-                context.diagnostics.error(
-                    "KSWIFTK-SEMA-0485",
-                    "'@Parcelize' is only supported for classes.",
-                    range: symbol.declSite
-                )
+            switch leanParcelizeEligibility(for: symbol, symbols: symbols, interner: interner) {
+            case 0:
                 continue
-            }
-
-            if symbol.flags.contains(.innerClass) {
-                context.diagnostics.error(
-                    "KSWIFTK-SEMA-0486",
-                    "'@Parcelize' is not supported for inner classes.",
-                    range: symbol.declSite
-                )
-                continue
-            }
-
-            if !implementsParcelable(symbol.id, symbols: symbols, interner: interner) {
+            case 484:
                 context.diagnostics.error(
                     "KSWIFTK-SEMA-0484",
                     "'@Parcelize' class must implement 'android.os.Parcelable'.",
                     range: symbol.declSite
                 )
-                continue
+            case 485:
+                context.diagnostics.error(
+                    "KSWIFTK-SEMA-0485",
+                    "'@Parcelize' is only supported for classes.",
+                    range: symbol.declSite
+                )
+            case 486:
+                context.diagnostics.error(
+                    "KSWIFTK-SEMA-0486",
+                    "'@Parcelize' is not supported for inner classes.",
+                    range: symbol.declSite
+                )
+            case 1:
+                generateParcelableMembers(for: symbol, context: context)
+            case let decision:
+                preconditionFailure("Lean Parcelize eligibility returned unknown action \(decision)")
             }
-
-            generateParcelableMembers(
-                for: symbol,
-                context: context
-            )
         }
     }
 
@@ -104,7 +61,7 @@ struct ParcelizePlugin: CompilerPlugin {
         for symbol: SemanticSymbol,
         symbols: SymbolTable,
         interner: StringInterner
-    ) -> UInt64? {
+    ) -> UInt64 {
         let orderedIDs = [symbol.id] + symbols.allSymbols().map(\.id).filter { $0 != symbol.id }
         var indices: [SymbolID: UInt64] = [:]
         for (index, id) in orderedIDs.enumerated() {
@@ -121,41 +78,12 @@ struct ParcelizePlugin: CompilerPlugin {
         if symbol.flags.contains(.importedLibrary) { originBits |= 1 }
         if symbol.flags.contains(.synthetic) { originBits |= 2 }
         if symbol.flags.contains(.precomputedStdlibSynthetic) { originBits |= 4 }
-        return LeanParser.parcelizeEligibility(
+        return requireLeanResult(LeanParser.parcelizeEligibility(
             isClass: symbol.kind == .class,
             isInner: symbol.flags.contains(.innerClass),
             originBits: originBits,
             nodes: nodes
-        )
-    }
-
-    private func implementsParcelable(
-        _ classID: SymbolID,
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> Bool {
-        var visited: Set<SymbolID> = []
-        var queue: [SymbolID] = [classID]
-        let parcelableSimpleName = interner.intern("Parcelable")
-        let androidOsParcelable: [InternedString] = [
-            interner.intern("android"),
-            interner.intern("os"),
-            interner.intern("Parcelable"),
-        ]
-
-        while !queue.isEmpty {
-            let current = queue.removeFirst()
-            guard visited.insert(current).inserted else { continue }
-            if current != classID, let sym = symbols.symbol(current) {
-                if sym.fqName == androidOsParcelable || sym.name == parcelableSimpleName {
-                    return true
-                }
-            }
-            for supertype in symbols.directSupertypes(for: current) {
-                queue.append(supertype)
-            }
-        }
-        return false
+        ))
     }
 
     private func generateParcelableMembers(

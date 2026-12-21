@@ -244,6 +244,36 @@ struct KIRInterpreterTests {
     }
 
     @Test
+    func executesOrFallsBackAgainstMinimalSourceStdlib() throws {
+        let input = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".kt").path
+        let options = CompilerOptions(
+            moduleName: "MinimalSourceInterpreter",
+            inputs: [input],
+            outputPath: FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString).path,
+            emit: .executable,
+            target: defaultTargetTriple(),
+            includeStdlib: true,
+            allowDefaultStdlibLibrary: false,
+            stdlibProfile: .minimal
+        )
+        let ctx = CompilationContext(
+            options: options,
+            sourceManager: SourceManager(),
+            diagnostics: DiagnosticEngine(),
+            interner: StringInterner()
+        )
+        _ = ctx.sourceManager.addFile(path: input, contents: Data("fun main() { println(6 * 7) }".utf8))
+        try runToLowering(ctx)
+        try #require(!ctx.diagnostics.hasError)
+        switch KIRInterpreter.run(context: ctx) {
+        case let .completed(stdout): #expect(stdout == "42\n")
+        case let .fallback(reason): #expect(!reason.isEmpty)
+        }
+    }
+
+    @Test
     func executesAgainstSourceInjectedStdlibToo() throws {
         let outcome = try interpret("""
         fun main() {

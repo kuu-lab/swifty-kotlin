@@ -113,7 +113,7 @@ func makeContextFromSource(
 func makeContextFromSources(
     _ sources: [String],
     moduleName: String = "TestModule",
-    includeStdlib: Bool? = nil,
+    includeStdlib: Bool = false,
     allowDefaultStdlibLibrary: Bool = false
 ) -> CompilationContext {
     let tempDir = FileManager.default.temporaryDirectory

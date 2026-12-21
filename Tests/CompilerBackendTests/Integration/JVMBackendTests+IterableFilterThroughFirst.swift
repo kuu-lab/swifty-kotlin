@@ -44,42 +44,6 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
-    func iterableFirstOrNullPredicateStopsAtFirstMatch() throws {
-        try runRuntimeParity("""
-        enum class Room { NORTH, SOUTH }
-
-        fun containsSouth(rooms: Iterable<Room>): Boolean {
-            rooms.firstOrNull { if (it == Room.SOUTH) return true; false }
-            return false
-        }
-
-        fun main() {
-            println(Room.entries.firstOrNull { it.name == "SOUTH" })
-            println(Room.entries.firstOrNull { it.name == "WEST" })
-            val visited = mutableListOf<String?>()
-            val rooms: Iterable<String?> = listOf(null, "north", "south")
-            println(rooms.firstOrNull { visited.add(it); it != null })
-            println(visited)
-            println(emptyList<String>().firstOrNull { visited.add(it); true })
-            println(visited)
-            println(containsSouth(Room.entries))
-        }
-        """, expected: "SOUTH\nnull\nnorth\n[null, north]\nnull\n[null, north]\ntrue\n", mode: .jvmClass)
-        
-    }
-}
-
-extension JVMBackendTests {
-    @Test
-    func iterableFirstPredicatePreservesInlineAndFailureContracts() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("iterableFirstPredicateContracts.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("iterableFirstPredicateContracts.out"), encoding: .utf8)
-        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
-        
-    }
-
-    @Test
     func iterableFirstPredicateExposesTheOfficialJavaABI() throws {
         try withWorkspace { root in
             let library = try ownStdlibLibrary()

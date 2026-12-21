@@ -9,13 +9,22 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> [SymbolID] {
-        let package = ["kotlin", "native", "concurrent"].map(interner.intern)
-        guard KnownCompilerNames(interner: interner).workerExtensionMemberNames.contains(name),
-              let owner = driver.helpers.nominalSymbol(
-                  of: sema.types.makeNonNullable(receiverType), types: sema.types
-              ),
-              sema.symbols.symbol(owner)?.fqName == package + [interner.intern("Worker")]
-        else { return [] }
+        let names = KnownCompilerNames(interner: interner)
+        let instanceName = names.workerExtensionMemberNames.contains(name)
+        let companionName = name == names.start || name == interner.intern("fromCPointer")
+        guard instanceName || companionName else { return [] }
+
+        let workerFQName = names.kotlinNativeConcurrentWorkerFQName
+        guard let owner = driver.helpers.nominalSymbol(
+            of: sema.types.makeNonNullable(receiverType), types: sema.types
+        ), let ownerSymbol = sema.symbols.symbol(owner) else { return [] }
+
+        // The synthetic Worker companion exposes these bundled extensions as
+        // Kotlin/Native members, including through an explicit Companion value.
+        let isInstanceMember = instanceName && ownerSymbol.fqName == workerFQName
+        let isCompanionMember = companionName && ownerSymbol.fqName == workerFQName + [names.companion]
+        guard isInstanceMember || isCompanionMember else { return [] }
+        let package = Array(workerFQName.dropLast())
         return sema.symbols.lookupAll(fqName: package + [name]).filter { candidate in
             guard let symbol = sema.symbols.symbol(candidate),
                   symbol.kind == .function,
@@ -23,8 +32,9 @@ extension CallTypeChecker {
                   let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
                   sema.symbols.parentSymbol(for: candidate) == owner
             else { return false }
-            if let file = symbol.declSite?.start.file,
-               driver.sourceManager?.origin(of: file) != .bundledStdlib {
+            if let file = symbol.declSite?.start.file {
+                guard driver.sourceManager?.origin(of: file) == .bundledStdlib else { return false }
+            } else if isCompanionMember, !sema.symbols.isImportedStdlibSymbol(candidate) {
                 return false
             }
             return extensionSyntheticFallbackReceiverMatches(
@@ -72,11 +82,9 @@ extension CallTypeChecker {
         }
     }
 
-    /// Instant keeps its value-semantics operations as package-level Kotlin
-    /// functions, but its source nominal shell also inherits Any's methods. The
-    /// extensions must be preferred when the call site's static receiver is
-    /// Instant.
-    func collectInstantValueSemanticsCandidates(
+    /// Older stdlib artifacts expose the Instant overrides as package-level
+    /// extensions. New artifacts and bundled source use ordinary members.
+    func collectLegacyImportedInstantValueSemanticsCandidates(
         named calleeName: InternedString,
         receiverType: TypeID,
         sema: SemaModule,
@@ -98,6 +106,7 @@ extension CallTypeChecker {
         return sema.symbols.lookupByShortName(calleeName).filter { candidate in
             guard let symbol = sema.symbols.symbol(candidate),
                   symbol.kind == .function,
+                  sema.symbols.isImportedStdlibSymbol(candidate),
                   sema.symbols.isSourceBackedSymbol(candidate),
                   Array(symbol.fqName.dropLast()) == kotlinTimePackage,
                   let signature = sema.symbols.functionSignature(for: candidate),

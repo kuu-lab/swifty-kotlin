@@ -5,9 +5,9 @@ import Foundation
 import Testing
 
 struct FQNBundledObjectPropertyTests {
-    @Test(arguments: [false, true])
-    func testFQNObjectPropertyReadsDoNotLowerPackageSegments(useArtifact: Bool) throws {
-        let stdlibLibraryPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func testFQNObjectPropertyReadsDoNotLowerPackageSegments() throws {
+        let stdlibLibraryPath = try testStdlibArtifactPath()
         let source = """
         @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
 
@@ -42,13 +42,13 @@ struct FQNBundledObjectPropertyTests {
             from: source,
             moduleName: "FQNBundledObjectProperty",
             emit: .kirDump,
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: stdlibLibraryPath,
             allowDefaultStdlibLibrary: false
         )
         #expect(
             !ctx.diagnostics.hasError,
-            "Expected bundled-object FQN properties to compile (artifact: \(useArtifact)), got: \(ctx.diagnostics.diagnostics.map(\.message))"
+            "Expected bundled-object FQN properties to compile (artifact: \(true)), got: \(ctx.diagnostics.diagnostics.map(\.message))"
         )
 
         let module = try #require(ctx.kir)
@@ -57,7 +57,7 @@ struct FQNBundledObjectPropertyTests {
         let phantomCallees = callees.filter { ["native", "Platform", "coroutines", "Dispatchers"].contains($0) }
         #expect(
             phantomCallees.isEmpty,
-            "Package/object path segments must not become calls (artifact: \(useArtifact)): \(phantomCallees)"
+            "Package/object path segments must not become calls (artifact: \(true)): \(phantomCallees)"
         )
     }
 }

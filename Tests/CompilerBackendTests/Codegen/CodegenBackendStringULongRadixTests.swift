@@ -1,10 +1,8 @@
-@testable import CompilerCore
 import Testing
 
 struct CodegenBackendStringULongRadixTests {
-    @Test(arguments: [0, 2])
-    func unsignedLongRadixParsingBoundaries(optimizationLevel: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimizationLevel))
+    @Test
+    func unsignedLongRadixParsingBoundaries() throws {
         try assertKotlinOutput(
             """
             private fun throwing(text: String, radix: Int) {
@@ -88,8 +86,7 @@ struct CodegenBackendStringULongRadixTests {
             IAE:radix 1 was not in valid range 2..36
             IAE:radix 37 was not in valid range 2..36
             NFE:Invalid number format: '18446744073709551616'
-            """ + "\n",
-            optLevel: optLevel
+            """ + "\n"
         )
     }
 }

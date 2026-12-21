@@ -13,6 +13,48 @@ private interface KeySource {
     fun key(): UserKey
 }
 
+abstract class StringSetterBase {
+    abstract val x: String
+}
+interface StringSetterInterface {
+    var x: String
+}
+abstract class AbstractStringIntersection : StringSetterBase(), StringSetterInterface
+class ConcreteStringIntersection(override var x: String) : AbstractStringIntersection()
+
+enum class MutableEnum : StringSetterInterface {
+    A { override var x: String = "before" }
+}
+
+fun assignViaAbstractIntersection(c: AbstractStringIntersection) {
+    c.x = "intersection-ok"
+}
+
+private fun caseStringSetterAbstractIntersectionAndEnum() {
+    println("[string_setter_abstract_intersection_and_enum]")
+    val d = ConcreteStringIntersection("fail")
+    assignViaAbstractIntersection(d)
+    println(d.x)
+
+    val viaInterface: StringSetterInterface = MutableEnum.A
+    viaInterface.x = "enum-ok"
+    println(viaInterface.x)
+}
+
+abstract class NestedGenericStringBase<T : Any> {
+    abstract fun convert(input: String): T
+}
+class NestedGenericStringHolder {
+    object Impl : NestedGenericStringBase<String>() {
+        override fun convert(input: String): String = input
+    }
+}
+private fun caseNestedAbstractGenericStringDispatch() {
+    println("[nested_abstract_generic_string_dispatch]")
+    val b: NestedGenericStringBase<String> = NestedGenericStringHolder.Impl
+    println(b.convert("nested-ok"))
+}
+
 private class FixedKeySource(private val value: UserKey) : KeySource {
     override fun key(): UserKey = value
 }
@@ -45,8 +87,459 @@ fun caseErasedComparableDispatch(): String {
     return "${maxOfTwo(bronze, gold).rank}|${bronze < gold}|${gold <= bronze}"
 }
 
+fun produceIdentityUnit(): Unit {}
+fun produceBoxedIdentityUnit(): Any? = produceIdentityUnit()
+fun produceNullableIdentityUnit(): Unit? = produceIdentityUnit()
+
+private fun caseBoxedUnitIdentity() {
+    println("[boxed_unit_identity]")
+    // JetBrains unit/kt4212.kt: Unit? vs Any? must agree
+    if (produceBoxedIdentityUnit() != produceNullableIdentityUnit()) { println("Fail"); return }
+
+    val u: Unit = produceIdentityUnit()
+    val ua: Any = u
+    val uq: Unit? = produceIdentityUnit()
+    println(ua === Unit)
+    println(produceBoxedIdentityUnit() == produceNullableIdentityUnit())
+    println(uq === Unit)
+    println(uq === ua)
+    println((u as Any) === (Unit as Any))
+    println("OK")
+}
+
+private fun caseBoxedBooleanAndCharIdentity() {
+    println("[boxed_boolean_and_char_identity]")
+    fun boolCheck(x: Any) = x === true
+    println(boolCheck(true))
+    val b: Boolean = true
+    val ba: Any = b
+    println(ba === b)
+    println(ba !== true)
+
+    val c: Char = 'a'
+    val ca: Any = c
+    println(ca === c)
+    println(('\u007F' as Any) === ('\u007F' as Any))
+    println(('\u0080' as Any) === ('\u0080' as Any))
+}
+
+enum class BoxedIdentityEnum { A, B, C }
+enum class OtherBoxedIdentityEnum { A, B }
+
+fun getBoxedIdentityEnumA(): Any = BoxedIdentityEnum.A
+fun getOtherIdentityEnumA(): OtherBoxedIdentityEnum = OtherBoxedIdentityEnum.A
+fun sameBoxedIdentity(x: Any?, y: Any?) = x === y
+
+private fun caseBoxedEnumSingletonIdentity() {
+    println("[boxed_enum_singleton_identity]")
+    val e: BoxedIdentityEnum = BoxedIdentityEnum.A
+    val e2: BoxedIdentityEnum? = BoxedIdentityEnum.A
+    val en: BoxedIdentityEnum? = null
+    val a: Any = BoxedIdentityEnum.A
+    val nullableA: Any? = BoxedIdentityEnum.A
+    val nullableB: Any? = BoxedIdentityEnum.A
+
+    println(a === e)
+    println(a === getBoxedIdentityEnumA())          // repeated Any boxing -> sameBoxedIdentity entry
+    println(sameBoxedIdentity(BoxedIdentityEnum.A, BoxedIdentityEnum.A))
+    println(nullableA === nullableB)
+    println(e2 === a)
+    println(e2 == a)
+    println(en === a)
+    println(e2 == null)
+    println(en == null)
+    println((e as Any) == getOtherIdentityEnumA())  // different enum class -> false
+    println(e == a)
+    println(e2 == a)
+    println(en == a)
+
+    // values()/entries/valueOf resolve to the sameBoxedIdentity entry box
+    println(BoxedIdentityEnum.values()[0] === BoxedIdentityEnum.A)
+    println(BoxedIdentityEnum.entries[0] === BoxedIdentityEnum.A)
+    println(BoxedIdentityEnum.valueOf("A") === BoxedIdentityEnum.A)
+}
+
+enum class BoxedEnumCollectionEntry { A, B, C }
+
+private fun caseBoxedEnumCollectionsAndWhen() {
+    println("[boxed_enum_collections_and_when]")
+    val e: BoxedEnumCollectionEntry = BoxedEnumCollectionEntry.A
+    val e2: BoxedEnumCollectionEntry? = BoxedEnumCollectionEntry.A
+    val en: BoxedEnumCollectionEntry? = null
+
+    val l = listOf(BoxedEnumCollectionEntry.A, BoxedEnumCollectionEntry.B)
+    println(l[0] === BoxedEnumCollectionEntry.A)
+    println(l.contains(BoxedEnumCollectionEntry.A))
+    println(l.contains(e2))
+    println(mapOf(BoxedEnumCollectionEntry.A to 1)[BoxedEnumCollectionEntry.A])
+    println(setOf(BoxedEnumCollectionEntry.A, BoxedEnumCollectionEntry.A, BoxedEnumCollectionEntry.B).size)
+    println(BoxedEnumCollectionEntry.values()[0] === BoxedEnumCollectionEntry.A)
+    println(BoxedEnumCollectionEntry.valueOf("A") === BoxedEnumCollectionEntry.A)
+    println(listOf(BoxedEnumCollectionEntry.A) == listOf(BoxedEnumCollectionEntry.A))
+    println(listOf(BoxedEnumCollectionEntry.A) == listOf(BoxedEnumCollectionEntry.B))
+
+    println(when (e) { BoxedEnumCollectionEntry.A -> "a"; else -> "other" })
+    println(when (e2) { BoxedEnumCollectionEntry.A -> "a"; else -> "other" })
+    println(when (en) { BoxedEnumCollectionEntry.A -> "a"; null -> "null"; else -> "other" })
+}
+
+enum class BoxedErasedReceiverLevel { O, K }
+
+private fun Any?.dispatchBoxedErasedReceiver(): String {
+    when (this) {
+        is String -> return this
+        is BoxedErasedReceiverLevel -> {
+            when (this) {
+                BoxedErasedReceiverLevel.O -> return BoxedErasedReceiverLevel.O.name
+                BoxedErasedReceiverLevel.K -> return BoxedErasedReceiverLevel.K.name
+            }
+        }
+        else -> return "fail"
+    }
+}
+
+private fun Any?.describeBoxedErasedReceiver(tag: String = "d"): String = when (this) {
+    BoxedErasedReceiverLevel.O -> "O-$tag"
+    BoxedErasedReceiverLevel.K -> "K-$tag"
+    else -> "other-$tag"
+}
+
+private fun BoxedErasedReceiverLevel?.describeNullableBoxedEnumReceiver(): String = when (this) {
+    BoxedErasedReceiverLevel.O -> "O-null"
+    null -> "is-null"
+    else -> "other-null"
+}
+
+private fun Any?.isBoxedEnumLevelReceiver(): Boolean = this is BoxedErasedReceiverLevel
+
+private fun caseEnumBoxingAtErasedExtensionReceivers() {
+    println("[enum_boxing_erased_extension_receivers]")
+    println(BoxedErasedReceiverLevel.O.dispatchBoxedErasedReceiver())
+    println(BoxedErasedReceiverLevel.K.dispatchBoxedErasedReceiver())
+    println("str".dispatchBoxedErasedReceiver())
+    println(null.dispatchBoxedErasedReceiver())
+    println(BoxedErasedReceiverLevel.O.describeBoxedErasedReceiver())
+    println(BoxedErasedReceiverLevel.O.describeBoxedErasedReceiver("x9"))
+    println(BoxedErasedReceiverLevel.O.describeNullableBoxedEnumReceiver())
+    val n: BoxedErasedReceiverLevel? = null
+    println(n.describeNullableBoxedEnumReceiver())
+    println(BoxedErasedReceiverLevel.O.isBoxedEnumLevelReceiver())
+    println("s".isBoxedEnumLevelReceiver())
+}
+
+interface EnumIfacePropListOfHasCode { val code: Int }
+enum class EnumIfacePropListOfSt(override val code: Int) : EnumIfacePropListOfHasCode { OK(200), NF(404) }
+
+private fun caseEnumInterfacePropertyList(): String {
+    val codes: List<EnumIfacePropListOfHasCode> = listOf(EnumIfacePropListOfSt.OK, EnumIfacePropListOfSt.NF)
+    return codes.map { it.code }.toString()
+}
+
+interface EnumIfaceEntryOverrideShape { fun label(): String }
+enum class EnumIfaceEntryOverrideSq : EnumIfaceEntryOverrideShape {
+    A { override fun label() = "a!" },
+    B;
+    override fun label(): String = "base"
+}
+
+private fun caseEnumInterfaceEntryOverride() {
+    val shapes: List<EnumIfaceEntryOverrideShape> = listOf(EnumIfaceEntryOverrideSq.A, EnumIfaceEntryOverrideSq.B)
+    println(shapes.map { it.label() })
+    val direct: EnumIfaceEntryOverrideShape = EnumIfaceEntryOverrideSq.A
+    println(direct.label())
+}
+
+interface EnumIfaceEntryPropertyOverrideHasValue { val value: String }
+interface EnumIfaceEntryPropertyOverrideMutableValue { var value: String }
+enum class EnumIfaceEntryPropertyOverrideInferred : EnumIfaceEntryPropertyOverrideHasValue {
+    A { override val value = "inferred" }
+}
+enum class EnumIfaceEntryPropertyOverrideExplicit : EnumIfaceEntryPropertyOverrideHasValue {
+    A { override val value: String = "explicit" }
+}
+enum class EnumIfaceEntryPropertyOverrideCustom : EnumIfaceEntryPropertyOverrideHasValue {
+    A { override val value: String get() = "custom" }
+}
+enum class EnumIfaceEntryPropertyOverrideMutable : EnumIfaceEntryPropertyOverrideMutableValue {
+    A { override var value = "before" }
+}
+
+private fun caseEnumInterfaceEntryProperties() {
+    println(EnumIfaceEntryPropertyOverrideInferred.A.value)
+    println(EnumIfaceEntryPropertyOverrideExplicit.A.value)
+    println(EnumIfaceEntryPropertyOverrideCustom.A.value)
+    val widened: EnumIfaceEntryPropertyOverrideHasValue = EnumIfaceEntryPropertyOverrideInferred.A
+    println(widened.value)
+    val mutable = EnumIfaceEntryPropertyOverrideMutable.A
+    mutable.value = "after"
+    println(mutable.value)
+    val mutableInterface: EnumIfaceEntryPropertyOverrideMutableValue = EnumIfaceEntryPropertyOverrideMutable.A
+    mutableInterface.value = "interface"
+    println(mutableInterface.value)
+}
+
+interface EnumInterfaceMethodDispatchI { fun f(): Int }
+enum class EnumInterfaceMethodDispatchE : EnumInterfaceMethodDispatchI { A { override fun f() = 1 }, B { override fun f() = 2 } }
+enum class EnumInterfaceMethodDispatchF(val k: Int) : EnumInterfaceMethodDispatchI { X(5); override fun f() = k + 1 }
+enum class EnumInterfaceMethodDispatchG(val k: Int) : EnumInterfaceMethodDispatchI { P(5) { override fun f() = k + 10 }; override fun f() = -1 }
+private fun caseEnumEntryAndTypeMethodDispatch() {
+    val i: EnumInterfaceMethodDispatchI = EnumInterfaceMethodDispatchE.B
+    println(i.f())
+    val j: EnumInterfaceMethodDispatchI = EnumInterfaceMethodDispatchF.X
+    println(j.f())
+    println(listOf<EnumInterfaceMethodDispatchI>(EnumInterfaceMethodDispatchE.A, EnumInterfaceMethodDispatchG.P).map { it.f() })
+}
+
+interface EnumAbstractOverrideEntriesT { fun f(): String }
+enum class EnumAbstractOverrideEntriesE : EnumAbstractOverrideEntriesT {
+    ENTRY { override fun f() = "entry" },
+    OTHER { override fun f() = "other" };
+    abstract override fun f(): String
+}
+private fun caseEnumAbstractOverrideEntries() {
+    println(EnumAbstractOverrideEntriesE.ENTRY.f())
+    println(EnumAbstractOverrideEntriesE.OTHER.f())
+}
+
+private enum class Combined {
+    A { override fun toString() = "entry" }, B;
+    override fun toString() = "class"
+}
+private enum class Direct { A; override fun toString() = "direct" }
+private enum class EntryOnly { A { override fun toString() = "special" }, B }
+private enum class Plain { A }
+
+private fun render(value: Combined) {
+    println(value)
+    println("$value")
+    println(value.toString())
+}
+
+private fun caseConcreteEnumStringification() {
+    render(Combined.A)
+    render(Combined.B)
+    println("${Direct.A}:${Direct.A.toString()}")
+    println("${EntryOnly.A}:${EntryOnly.A.toString()}")
+    println("${EntryOnly.B}:${EntryOnly.B.toString()}")
+    println("${Plain.A}:${Plain.A.toString()}")
+}
+
+@JvmInline private value class Counter(val raw: ULong)
+
+private fun boxed(counter: Counter): Any = counter
+
+private fun caseBoxedULongValueClassIdentity() {
+    val value: Any = boxed(Counter(7uL))
+    val primitive: Any = 7uL
+    println(value is ULong)
+    println(value is Counter)
+    println((value as? ULong) == null)
+    println((value as? Counter)?.raw)
+    println(primitive is ULong)
+    println((primitive as? ULong)?.toString())
+}
+
+interface EnumInterfaceDefaultsLambdasRefsJ {
+    fun g(x: Int): String
+    fun h(): String = "h:" + g(0)
+}
+enum class EnumInterfaceDefaultsLambdasRefsG(val k: Int) : EnumInterfaceDefaultsLambdasRefsJ {
+    P(5), Q(9) { override fun h() = "Q-h" };
+    override fun g(x: Int) = "$name:${k + x}"
+}
+fun enumInterfaceDefaultsLambdasRefsCall(fn: (EnumInterfaceDefaultsLambdasRefsJ) -> String, x: EnumInterfaceDefaultsLambdasRefsJ) = fn(x)
+private fun caseEnumInterfaceDefaultAndCallableReference() {
+    val p: EnumInterfaceDefaultsLambdasRefsJ = EnumInterfaceDefaultsLambdasRefsG.P
+    println(p.h())
+    val q: EnumInterfaceDefaultsLambdasRefsJ = EnumInterfaceDefaultsLambdasRefsG.Q
+    println(q.h())
+    println(EnumInterfaceDefaultsLambdasRefsG.P.h())
+    val lambda: (EnumInterfaceDefaultsLambdasRefsJ) -> String = { it.g(1) }
+    println(lambda(EnumInterfaceDefaultsLambdasRefsG.Q))
+    println(enumInterfaceDefaultsLambdasRefsCall(lambda, EnumInterfaceDefaultsLambdasRefsG.P))
+    val ref: (EnumInterfaceDefaultsLambdasRefsJ) -> String = EnumInterfaceDefaultsLambdasRefsJ::h
+    println(ref(EnumInterfaceDefaultsLambdasRefsG.P))
+}
+
+
+// KUU-3624: Generic value-class payloads must keep their nominal box at erased T boundaries.
+
+@JvmInline
+value class Augmented<T : Int>(val x: T) {
+    override fun toString(): String = (x + 1).toString()
+}
+
+@JvmInline
+value class AsAny<T : Any>(val value: T) {
+    override fun toString(): String = "AsAny: $value"
+}
+
+@JvmInline
+value class GenericFloat<T : Float>(val value: T) {
+    override fun toString(): String = "GenericFloat: ${value.toString()}"
+}
+
+data class AugmentedAndAsAny(val a: Augmented<Int>, val b: AsAny<Int>)
+data class NullableAugmented(val value: Augmented<Int>?)
+
+@JvmInline
+value class Foo<T : Int>(val value: T) {
+    fun asResult(): T = value
+}
+
+fun <T> id(value: T): T = value
+fun <T> T.idExtension(): T = this
+
+fun <T : Int> testBoxingFromGenericReturn(value: Foo<T>): Boolean {
+    id(value)
+    id(value).idExtension()
+    id(value).asResult()
+    val first = id(value)
+    val second = id(value).idExtension()
+    return first.asResult() == 10 && second.asResult() == 10
+}
+
+@JvmInline
+value class ComparableFoo<T : Int>(val value: T) : Comparable<ComparableFoo<T>> {
+    override fun compareTo(other: ComparableFoo<T>): Int = 10
+}
+
+@JvmInline
+value class ArrayFoo<T : Int>(val arg: T)
+
+@JvmInline
+value class ListFoo<T : String>(val arg: T)
+
+interface IFoo<T> {
+    fun echo(value: T): T
+}
+
+@JvmInline
+value class Tagged<T : Int>(val value: T) {
+    override fun toString(): String = "Tagged:$value"
+}
+
+class TaggedEcho : IFoo<Tagged<Int>> {
+    override fun echo(value: Tagged<Int>): Tagged<Int> = value
+}
+
+fun <T> throughGenericInterface(foo: IFoo<T>, value: T): T = foo.echo(value)
+fun <T> genericString(value: T): String = "$value"
+
+private fun genericValueClassBoxingResult(): String {
+    var failures = ""
+    val augmented = Augmented(0)
+    if ("$augmented" != "1") failures += "Fail 1: $augmented; "
+    val asAny = AsAny(42)
+    if ("$asAny" != "AsAny: 42") failures += "Fail 2: $asAny; "
+    if ("$augmented and ${Augmented(1)}" != "1 and 2") failures += "Fail 3; "
+    val pair = AugmentedAndAsAny(augmented, asAny)
+    if (pair.toString() != "AugmentedAndAsAny(a=1, b=AsAny: 42)") failures += "Fail 4: $pair; "
+    val nullableValueClass = NullableAugmented(null)
+    if (nullableValueClass.toString() != "NullableAugmented(value=null)") failures += "Fail 5: $nullableValueClass; "
+
+    if (genericString(GenericFloat(1.25f)) != "GenericFloat: 1.25") failures += "Fail 6; "
+
+    if (!testBoxingFromGenericReturn(Foo(10))) failures += "Fail 7; "
+
+    val comparable: Comparable<ComparableFoo<Int>> = ComparableFoo(42)
+    if (comparable.compareTo(ComparableFoo(1)) != 10) failures += "Fail 8; "
+
+    var sum = 0
+    for (value in arrayOf(ArrayFoo(1), ArrayFoo(2))) sum += value.arg
+    if (sum != 3) failures += "Fail 9; "
+
+    var text = ""
+    for (value in listOf(ListFoo("abc"), ListFoo("def"))) text += value.arg
+    if (text != "abcdef") failures += "Fail 10; "
+
+    val tagged = throughGenericInterface(TaggedEcho(), Tagged(7))
+    if ("$tagged" != "Tagged:7") failures += "Fail 11: $tagged; "
+
+    // KUU-3950: member reads on tagged `V<T : Int>` elements arriving
+    // through erased container boundaries must unwrap to the payload
+    // before the claim-site checkcast — a nominal `V` tag there throws.
+    val arrayIndexed = arrayOf(ArrayFoo(3), ArrayFoo(4))[1]
+    if (arrayIndexed.arg != 4) failures += "Fail 12; "
+
+    var listSum = 0
+    for (value in listOf(ArrayFoo(5), ArrayFoo(6))) listSum += value.arg
+    if (listSum != 11) failures += "Fail 13; "
+
+    val listIndexed = listOf(ArrayFoo(7), ArrayFoo(8))[0]
+    if (listIndexed.arg != 7) failures += "Fail 14; "
+
+    return if (failures.isEmpty()) "OK" else failures
+}
+
+private fun caseGenericValueClassBoxing() {
+    val result = genericValueClassBoxingResult()
+    check(result == "OK") { result }
+    println("[generic_value_class_boxing] $result")
+}
+
+// KUU-2104: resolve the more specific member return after an intersection smart cast.
+interface IntersectionWideMember {
+    fun foo(): Any?
+}
+
+interface IntersectionNarrowMember {
+    fun foo(): String
+}
+
+fun intersectionMemberDispatch(x: Any?): String {
+    if (x is IntersectionWideMember) {
+        val k = x.foo()
+        if (k != "OK") return "fail 1"
+    }
+
+    if (x is IntersectionNarrowMember) {
+        val k = x.foo()
+        if (k.length != 2) return "fail 2"
+    }
+
+    if (x is IntersectionWideMember && x is IntersectionNarrowMember) {
+        return x.foo()
+    }
+
+    return "fail 4"
+}
+
+private fun caseIntersectionSmartCastMemberDispatch() {
+    val result = intersectionMemberDispatch(object : IntersectionWideMember, IntersectionNarrowMember {
+        override fun foo() = "OK"
+    })
+    check(result == "OK") { result }
+    println("[intersection_smartcast_member_dispatch] $result")
+}
+
 fun main() {
     println("[interface_default_dispatch] ${caseInterfaceDefaultDispatch()}")
+    caseBoxedUnitIdentity()
+    caseBoxedBooleanAndCharIdentity()
+    caseBoxedEnumSingletonIdentity()
+    caseBoxedEnumCollectionsAndWhen()
+    caseEnumBoxingAtErasedExtensionReceivers()
     println("[value_class_generic_dispatch] ${caseValueClassGenericDispatch()}")
+    println("[boxed_ulong_value_class_identity]")
+    caseBoxedULongValueClassIdentity()
     println("[erased_comparable_dispatch] ${caseErasedComparableDispatch()}")
+    caseStringSetterAbstractIntersectionAndEnum()
+    caseNestedAbstractGenericStringDispatch()
+
+    println("[enum_interface_property_list] ${caseEnumInterfacePropertyList()}")
+    println("[enum_interface_entry_override]")
+    caseEnumInterfaceEntryOverride()
+    println("[enum_interface_entry_properties]")
+    caseEnumInterfaceEntryProperties()
+    println("[concrete_enum_stringification]")
+    caseConcreteEnumStringification()
+    println("[enum_entry_and_type_method_dispatch]")
+    caseEnumEntryAndTypeMethodDispatch()
+    println("[enum_abstract_override_entries]")
+    caseEnumAbstractOverrideEntries()
+    println("[enum_interface_default_and_callable_reference]")
+    caseEnumInterfaceDefaultAndCallableReference()
+    caseGenericValueClassBoxing()
+    caseIntersectionSmartCastMemberDispatch()
 }

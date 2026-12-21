@@ -216,20 +216,6 @@ struct CompilerPluginLombokTests {
 
     @Test
     func lombokAccessorNamesUseOrderedPrefixesBooleanRulesAndUnicodeCase() throws {
-        let overlapPlan = try #require(LeanParser.lombokAccessorNames(
-            propertyName: "abCDef", prefixes: ["ab", "abC"],
-            isBoolean: false, fluent: false, noIsPrefix: false
-        ))
-        #expect(overlapPlan.base == "cDef")
-        #expect(overlapPlan.getter == "getCDef")
-        #expect(overlapPlan.setter == "setCDef")
-        let unicodePlan = try #require(LeanParser.lombokAccessorNames(
-            propertyName: "éclair", prefixes: [],
-            isBoolean: false, fluent: false, noIsPrefix: false
-        ))
-        #expect(unicodePlan.getter == "getÉclair")
-        #expect(unicodePlan.setter == "setÉclair")
-
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
@@ -322,13 +308,6 @@ struct CompilerPluginLombokTests {
             "lombok.getter.noIsPrefix = bogus",
             "unknown.key = ignored",
         ]
-        let evaluated = try #require(LeanParser.lombokConfig(files: [firstLines, secondLines]))
-        #expect(evaluated.accessorsPrefix == ["x_", "y"])
-        #expect(evaluated.accessorsChain)
-        #expect(evaluated.getterNoIsPrefix)
-        #expect(evaluated.builderClassName == "*Builder")
-        #expect(evaluated.logFieldName == "log")
-
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }

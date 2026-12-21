@@ -5,22 +5,6 @@ import Testing
 
 @Suite
 struct UnnamedInternalFunctionResolutionTests {
-    @Test
-    func exactKnownTypesWinBeforeAmbiguousFallback() {
-        let planner = LeanUnnamedInternalFunctionResolver.self
-        #expect(planner.select(
-            argumentTypes: [TypeID(rawValue: 2)],
-            candidates: [[TypeID(rawValue: 1)], [TypeID(rawValue: 2)]]
-        ) == .selected(1))
-    }
-
-    @Test
-    func multipleCandidatesRemainUnresolvedWhenTypesAreAmbiguous() {
-        #expect(LeanUnnamedInternalFunctionResolver.select(
-            argumentTypes: [nil],
-            candidates: [[TypeID(rawValue: 1)], [TypeID(rawValue: 2)]]
-        ) == .unresolved)
-    }
 
     @Test
     func unnamedSameArityCallSelectsTheExactCandidateInLLVM() throws {

@@ -1,3 +1,6 @@
+import Std.Data.HashMap
+import Std.Data.HashSet
+
 set_option warningAsError true
 
 namespace ParserProofs.ProtectedAccess
@@ -26,25 +29,48 @@ def decodeFacts (words : Array UInt64) : Option Facts :=
     }
 
 def edgeParents (words : Array UInt64) (facts : Facts) (child : UInt64) : List UInt64 := Id.run do
-  let mut parents := []
+  let mut parents : Array UInt64 := #[]
   for index in [0:facts.edgeCount] do
     if wordAt words (facts.edgeOffset + 2 * index) == child then
-      parents := parents ++ [wordAt words (facts.edgeOffset + 2 * index + 1)]
-  return parents
+      parents := parents.push (wordAt words (facts.edgeOffset + 2 * index + 1))
+  return parents.toList
+
+private def buildAdjacency (words : Array UInt64) (facts : Facts) :
+    Std.HashMap UInt64 (Array UInt64) := Id.run do
+  let mut adj : Std.HashMap UInt64 (Array UInt64) := {}
+  for index in [0:facts.edgeCount] do
+    let child := wordAt words (facts.edgeOffset + 2 * index)
+    let parent := wordAt words (facts.edgeOffset + 2 * index + 1)
+    adj := adj.alter child fun
+      | none => some #[parent]
+      | some parents => some (parents.push parent)
+  return adj
+
+private def inheritsFromLoop (adj : Std.HashMap UInt64 (Array UInt64))
+    (ancestor : UInt64) (queue : Array UInt64) (cursor : Nat) (visited : Std.HashSet UInt64) :
+    Nat → Bool
+  | 0 => false
+  | remaining + 1 =>
+    if h : cursor < queue.size then
+      let current := queue[cursor]
+      if current == ancestor then true
+      else
+        let (nextQueue, nextVisited) := match adj[current]? with
+          | none => (queue, visited)
+          | some parents =>
+            parents.foldl (fun (q, v) parent =>
+              if v.contains parent then (q, v)
+              else (q.push parent, v.insert parent)) (queue, visited)
+        inheritsFromLoop adj ancestor nextQueue (cursor + 1) nextVisited remaining
+    else false
 
 def inheritsFrom (fuel : Nat) (words : Array UInt64) (facts : Facts)
     (ancestor : UInt64) (pending visited : List UInt64) : Bool :=
-  match fuel with
-  | 0 => false
-  | remaining + 1 =>
-    match pending with
-    | [] => false
-    | current :: rest =>
-      if current == ancestor then true
-      else
-        let unseen := (edgeParents words facts current).filter fun parent => !visited.contains parent
-        inheritsFrom remaining words facts ancestor (rest ++ unseen) (visited ++ unseen)
-termination_by fuel
+  match fuel, pending with
+  | 0, _ | _, [] => false
+  | _, _ =>
+    let adj := buildAdjacency words facts
+    inheritsFromLoop adj ancestor pending.toArray 0 (Std.HashSet.ofList visited) fuel
 
 def allowsSubclass (ownerIsCompanion jvmStatic : Bool) : Bool :=
   !ownerIsCompanion || jvmStatic

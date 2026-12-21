@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+python3 - <<'PY'
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import json
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, "Scripts")
+from check_lean import LeanCheck, parse_manifest, select_checks, verify_discovered_filters
+from resolve_ci_test_sources import ENV_KEY, REPO_ROOT, matches_method, matches_suite, method_pattern, package_targets, resolve, scan
+
+registered = [check for check in parse_manifest() if check.scope == "ffi"]
+checks = select_checks(registered, scope="ffi")
+assert checks, "no FFI filters registered"
+targets = package_targets(REPO_ROOT)
+selection = json.loads(subprocess.check_output(["python3", "Scripts/resolve_ci_test_sources.py"]))
+assert set(selection) == {check.module for check in checks}
+for target in targets:
+    if target["type"] != "test" or target["name"] not in selection:
+        continue
+    directory = REPO_ROOT / (target.get("path") or f'Tests/{target["name"]}')
+    sources = selection[target["name"]]
+    assert sources and len(sources) == len(set(sources))
+    for source in sources:
+        path = directory / source
+        assert path.is_file(), path
+        assert not any(path == directory / exclude or directory / exclude in path.parents
+                       for exclude in target["exclude"]), path
+
+    # Validate every lexical suite/method association, not merely that each
+    # whole filter matches at least one discovered name. A method-alternation
+    # filter could otherwise hide one missing extension.
+    module_checks = [check for check in checks if check.module == target["name"]]
+    selected_paths = set(sources)
+    for path in directory.rglob("*.swift"):
+        if (not path.is_file() or any(path == directory / exclude or directory / exclude in path.parents
+                                      for exclude in target["exclude"])):
+            continue
+        source = scan(path.read_text(encoding="utf-8"))
+        relative = path.relative_to(directory).as_posix()
+        for check in module_checks:
+            for suite in source.suites:
+                if not matches_suite(check.test_filter, suite):
+                    continue
+                pattern = method_pattern(check.test_filter)
+                info = source.extensions.get(suite)
+                if (pattern is None or suite in source.primary_suites or info is None or info.required
+                    or not source.methods_complete or any(pattern.match(method) for method in info.methods)):
+                    assert relative in selected_paths, (check.test_filter, relative)
+
+env = os.environ.copy()
+env[ENV_KEY] = json.dumps({**selection, "RuntimeTests": []})
+filtered = json.loads(subprocess.check_output(["swift", "package", "dump-package"], env=env))
+assert {target["name"]: target["sources"] for target in filtered["targets"]
+        if target["type"] == "test"} == selection
+assert all(any(target["name"] == name for target in filtered["targets"])
+           for name in ("Runtime", "CompilerCore", "CompilerBackend", "KSwiftKCLI", "KSwiftLSPCLI", "LSPServer"))
+assert any(product["name"] == "KotlinRuntime" for product in filtered["products"])
+
+assert matches_suite(r"^ExampleTests\.V[^/]+Tests/", "VersionTests")
+assert not matches_suite(r"^ExampleTests\.V[^/]+Tests/", "OtherTests")
+assert matches_suite(r"^ExampleTests\.(VersionTests|OtherTests)/", "OtherTests")
+with TemporaryDirectory() as temp:
+    root = Path(temp)
+    files = {
+        "Primary.swift": "struct FooTests { @Test func works() { checkShared() } }",
+        "Extension.swift": "extension FooTests { @Test func more() {} }",
+        "Support.swift": "extension FooTests { func helper() {} }",
+        "Shared.swift": "func checkShared() { _ = constants }\nstruct OtherTests { @Test func other() {} }",
+        "Constants.swift": "let constants = 1\nstruct Unrelated { @Test func other() {} }",
+        "Unrelated.swift": "struct Ignore { @Test func ignore() {} }",
+        "Excluded/Phantom.swift": "struct FooTests { @Test func phantom() {} }",
+        "LooksLikeSwift.swift": 'struct Extra { @Test func ignore() { _ = #"extension FooTests {}"# } }',
+    }
+    path = root / "CustomTests"
+    for name, source in files.items():
+        destination = path / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(source, encoding="utf-8")
+    targets = [
+        {"type": "test", "name": "ExampleTests", "path": "CustomTests", "exclude": ["Excluded"]},
+        {"type": "test", "name": "NoChecks", "exclude": []},
+    ]
+    valid = LeanCheck("ffi", r"^ExampleTests\.FooTests/", "ExampleTests")
+    assert resolve(root, targets, [valid]) == {
+        "ExampleTests": ["Constants.swift", "Extension.swift", "Primary.swift", "Shared.swift", "Support.swift"],
+    }
+    absent = LeanCheck("ffi", r"^ExampleTests\.Missing/", "ExampleTests")
+    try:
+        resolve(root, targets, [absent])
+    except ValueError as exc:
+        assert "No Swift suite matches" in str(exc)
+    else:
+        raise AssertionError("Missing suite was accepted")
+    (root / "Scripts").mkdir()
+    (root / "Scripts/swift_test.sh").write_text(
+        "printf '%s\\n' 'ExampleTests.FooTests/works()'\n", encoding="utf-8")
+    assert verify_discovered_filters([valid], args=["--skip-build"], repo_root=root, env=env)
+    assert not verify_discovered_filters([valid, absent], args=["--skip-build"], repo_root=root, env=env)
+# A method filter keeps the primary suite and only matching extensions, while
+# retaining test-free or referenced helper extensions and conservative fallbacks.
+assert matches_method(r"^ExampleTests\.FooTests/(works|more)", "FooTests", "moreCases")
+assert not matches_method(r"^ExampleTests\.FooTests/(works|more)", "FooTests", "other")
+assert matches_method(r"^ExampleTests\.FooTests/test.*", "FooTests", "testExample")
+assert matches_method(r"^ExampleTests\.(FooTests|BarTests)/", "BarTests", "anyMethod")
+with TemporaryDirectory() as temp:
+    root = Path(temp)
+    path = root / "Tests/ExampleTests"
+    path.mkdir(parents=True)
+    files = {
+        "Primary.swift": "struct FooTests { @Test func works() { helperInMixedExtension() } }",
+        "More.swift": "extension FooTests { @Test(arguments: [1, 2]) func moreCases(_ n: Int) {} }",
+        "Other.swift": 'extension FooTests { @Test("moreCases") func other() {} }',
+        "Helpers.swift": "extension FooTests { func support() {} }",
+        "Mixed.swift": "extension FooTests { @Test func ignored() {} func helperInMixedExtension() { _ = sharedValue } }",
+        "Dependency.swift": "let sharedValue = 1\nstruct Unrelated { @Test func other() {} }",
+        "MixedTestFree.swift": "extension FooTests { func supporting() {} }\nstruct BarTests { @Test func bar() {} }",
+        "Conformance.swift": "extension FooTests: Marker { @Test func implementsProtocol() {} }",
+        "Unfamiliar.swift": "extension FooTests { @Test var unsupported: Int { 1 } }",
+        "Unrelated.swift": 'struct Ignore { @Test func ignore() { _ = #"@Test func works()"# } }',
+    }
+    for name, source in files.items():
+        (path / name).write_text(source, encoding="utf-8")
+    targets = [{"type": "test", "name": "ExampleTests", "exclude": []}]
+    def selection_for(*filters):
+        return set(resolve(root, targets, [LeanCheck("ffi", f, "ExampleTests") for f in filters])["ExampleTests"])
+    # Because works() invokes the named helper in a mixed extension, that file
+    # and its unrelated sharedValue provider are pulled in by the closure.
+    expected = {"Primary.swift", "Helpers.swift", "Mixed.swift", "Dependency.swift",
+                "MixedTestFree.swift", "Conformance.swift", "Unfamiliar.swift"}
+    assert selection_for(r"^ExampleTests\.FooTests/works") == expected
+    assert selection_for(r"^ExampleTests\.FooTests/(works|more)") == expected | {"More.swift"}
+    assert selection_for(r"^ExampleTests\.FooTests/works", r"^ExampleTests\.FooTests/more.*") == expected | {"More.swift"}
+    # Signature-dependent regexes and unknown methods remain conservative.
+    whole_suite = expected | {"More.swift", "Other.swift"}
+    assert selection_for(r"^ExampleTests\.FooTests/works\(\)$") == whole_suite
+    assert selection_for(r"^ExampleTests\.FooTests/missing") == whole_suite
+    assert selection_for(r"^ExampleTests\.(FooTests|BarTests)/") == whole_suite
+    assert selection_for(r"^ExampleTests\.FooTests/works", r"^ExampleTests\.FooTests/") == whole_suite
+
+print(f"Selected paths and targets verified for {len(registered)} FFI entries ({len(checks)} unique filters)")
+PY

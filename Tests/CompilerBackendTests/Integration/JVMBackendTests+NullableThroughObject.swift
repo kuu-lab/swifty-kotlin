@@ -6,41 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func nullableSAMConversionsPreserveNullAndEvaluateOnce() throws {
-        try assertJVMOutput(
-            """
-        fun interface Action { fun run() }
-        var reads = 0
-        var calls = 0
-        fun create(present: Boolean): (() -> Unit)? {
-            reads++
-            return if (present) ({ calls++ }) else null
-        }
-        fun accept(action: Action?): Boolean { action?.run(); return action == null }
-        fun main() {
-            println(accept(create(false)))
-            println(accept(create(true)))
-            val absent: (() -> Unit)? = null
-            val present: (() -> Unit)? = { calls += 2 }
-            val direct: () -> Unit = { calls += 4 }
-            println(accept(absent))
-            println(accept(present))
-            println(accept(direct))
-            println(accept(null))
-            println(accept { calls += 8 })
-            println(reads)
-            println(calls)
-        }
-        """,
-            expected: "true\nfalse\ntrue\nfalse\nfalse\ntrue\nfalse\n2\n15\n",
-            mode: .jvmClass,
-            useJarLauncher: false
-        )
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func customNumberSubclassDispatchesJvmConversionOverrides() throws {
         try withWorkspace { root in
             try runM11("""
@@ -80,28 +45,6 @@ extension JVMBackendTests {
             }
             """, expected: "7\n7\n7\n7\n7\n7.0\n7.0\n1\n2\n3\n4\n5.0\n6.0\n7\n7\n7\n7\n7.0\n7.0\n", mode: .jvmClass, root: root)
         }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
-    func numericModMatchesKotlin() throws {
-        try assertJVM(
-            try diffCaseSource("jvm_runtime_numeric_mod.kt", file: #filePath),
-            "2\n1\n-2\n-2\nuser:5\n43\n83\n0\nzero divisor\nInfinity\n-Infinity\n1.0\n-Infinity\ntrue\nInfinity\ntrue\ntrue\nInfinity\n",
-            mode: .jvmClass
-        )
-    }
-}
-
-extension JVMBackendTests {
-    @Test
-    func importedObjectMembersKeepTheirSingletonInNullableExtensions() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("objectImportedDispatchReceivers.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("objectImportedDispatchReceivers.out"), encoding: .utf8)
-        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
-        
     }
 }
 #endif

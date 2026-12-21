@@ -173,7 +173,8 @@ package struct BundledDeclarationIndex: Sendable {
         symbols: SymbolTable,
         types: TypeSystem,
         diagnostics: DiagnosticEngine,
-        interner: StringInterner
+        interner: StringInterner,
+        sourceManager: SourceManager? = nil
     ) {
         var reported: Set<BundledMemberKey> = []
         for symbol in symbols.allSymbols() {
@@ -217,7 +218,8 @@ package struct BundledDeclarationIndex: Sendable {
                 key: key,
                 symbols: symbols,
                 types: types,
-                interner: interner
+                interner: interner,
+                sourceManager: sourceManager
             ) {
                 continue
             }
@@ -231,9 +233,6 @@ package struct BundledDeclarationIndex: Sendable {
                 continue
             }
             if Self.isSyntheticJoinToTransformOverload(symbol.id, key: key, symbols: symbols, types: types, interner: interner) {
-                continue
-            }
-            if Self.hasSourceBackedFunctionOverlap(symbol, key: key, symbols: symbols, types: types, interner: interner) {
                 continue
             }
             if Self.isSyntheticOpenEndRangeGenericContainsRetainedOverlap(
@@ -325,39 +324,73 @@ package struct BundledDeclarationIndex: Sendable {
         key: BundledMemberKey,
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner
+        interner: StringInterner,
+        sourceManager: SourceManager?
     ) -> Bool {
-        let pairFQName = ["kotlin", "Pair"].map { interner.intern($0) }
+        let pairFQName = [interner.intern("kotlin"), interner.intern("Pair")]
         let copyName = interner.intern("copy")
         guard symbol.kind == .function,
-              key.ownerFQName == pairFQName,
-              key.name == copyName,
-              let pairSymbolID = symbols.parentSymbol(for: symbol.id),
-              symbols.symbol(pairSymbolID)?.fqName == pairFQName
-        else {
-            return false
-        }
+              key.ownerFQName == pairFQName, key.name == copyName, key.arity == 2,
+              let ownerID = symbols.parentSymbol(for: symbol.id),
+              let owner = symbols.symbol(ownerID), owner.fqName == pairFQName,
+              owner.flags.contains(.dataType),
+              let member = symbols.functionSignature(for: symbol.id),
+              member.classTypeParameterCount == 2,
+              let memberReceiver = member.receiverType,
+              let memberBinders = pairCopyReceiverBinders(memberReceiver, ownerID: ownerID, types: types),
+              memberBinders == member.typeParameterSymbols,
+              member.valueParameterHasDefaultValues == [true, true],
+              !member.valueParameterIsVararg.contains(true)
+        else { return false }
 
-        let kotlinCopyFQName = ["kotlin", "copy"].map { interner.intern($0) }
-        return symbols.lookupByShortName(copyName).contains { candidateID in
-            guard let candidate = symbols.symbol(candidateID),
-                  candidate.kind == .function,
-                  candidate.fqName == kotlinCopyFQName,
-                  symbols.isSourceBackedSymbol(candidate.id),
-                  let signature = symbols.functionSignature(for: candidate.id),
-                  signature.receiverType != nil,
-                  let candidateKey = memberKey(
-                      for: candidate,
-                      symbolID: candidate.id,
-                      symbols: symbols,
-                      types: types,
-                      interner: interner
-                  )
-            else {
-                return false
+        // JVM stdlib needs both the generated data-class member (Pair.copy)
+        // and the bundled top-level extension (PairKt.copy). Their type
+        // parameter IDs differ: align them using the receiver's argument order.
+        let extensionFQName = [pairFQName[0], copyName]
+        return symbols.lookupAll(fqName: extensionFQName).contains { candidateID in
+            guard let candidate = symbols.symbol(candidateID), candidate.kind == .function,
+                  !symbols.isSyntheticStubSymbol(candidateID),
+                  symbols.isImportedStdlibSymbol(candidateID)
+                      || (candidate.declSite.map { sourceManager?.origin(of: $0.start.file)?.isBundledStdlib == true } ?? false),
+                  let extensionSignature = symbols.functionSignature(for: candidateID),
+                  extensionSignature.classTypeParameterCount == 0,
+                  let receiver = extensionSignature.receiverType,
+                  let binders = pairCopyReceiverBinders(receiver, ownerID: ownerID, types: types),
+                  Set(binders) == Set(extensionSignature.typeParameterSymbols),
+                  extensionSignature.typeParameterSymbols.count == 2,
+                  extensionSignature.valueParameterHasDefaultValues == member.valueParameterHasDefaultValues,
+                  !extensionSignature.valueParameterIsVararg.contains(true),
+                  extensionSignature.isSuspend == member.isSuspend,
+                  extensionSignature.contextReceiverTypes.isEmpty,
+                  extensionSignature.contextParameterTypes.isEmpty
+            else { return false }
+
+            func align(_ type: TypeID) -> TypeID {
+                alphaAlignedMethodType(type, sourceParameters: binders, targetParameters: memberBinders, types: types)
             }
-            return candidateKey == key
+            return align(receiver) == memberReceiver
+                && extensionSignature.parameterTypes.map(align) == member.parameterTypes
+                && align(extensionSignature.returnType) == member.returnType
         }
+    }
+
+    private static func pairCopyReceiverBinders(
+        _ receiver: TypeID,
+        ownerID: SymbolID,
+        types: TypeSystem
+    ) -> [SymbolID]? {
+        guard case let .classType(owner) = types.kind(of: receiver),
+              owner.classSymbol == ownerID, owner.args.count == 2
+        else { return nil }
+
+        var binders: [SymbolID] = []
+        for argument in owner.args {
+            guard case let .invariant(type) = argument,
+                  case let .typeParam(binder) = types.kind(of: type)
+            else { return nil }
+            binders.append(binder.symbol)
+        }
+        return binders[0] == binders[1] ? nil : binders
     }
 
     private static func isSyntheticPropertyAccessor(
@@ -426,7 +459,7 @@ package struct BundledDeclarationIndex: Sendable {
         let cinteropPackage = [interner.intern("kotlinx"), interner.intern("cinterop")]
         let cPointerFQName = cinteropPackage + [interner.intern("CPointer")]
         guard key.ownerFQName == cPointerFQName,
-              ["plus", "get", "set"].contains(interner.resolve(key.name)),
+              ["plus", "set"].contains(interner.resolve(key.name)),
               let signature = symbols.functionSignature(for: symbol.id),
               let receiverType = signature.receiverType,
               receiverOwnerFQName(
@@ -577,42 +610,6 @@ package struct BundledDeclarationIndex: Sendable {
         return parameterSymbol.fqName == collectionFQName
     }
 
-    private static func hasSourceBackedFunctionOverlap(
-        _ symbol: SemanticSymbol,
-        key: BundledMemberKey,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> Bool {
-        let progressionFQNames = [
-            "IntProgression", "LongProgression", "CharProgression",
-            "UIntProgression", "ULongProgression",
-        ].map { ["kotlin", "ranges", $0].map { interner.intern($0) } }
-        let migratedNames = Set(["first", "firstOrNull", "last", "lastOrNull"].map { interner.intern($0) })
-        guard symbol.kind == .property,
-              progressionFQNames.contains(key.ownerFQName),
-              migratedNames.contains(key.name)
-        else {
-            return false
-        }
-        return symbols.lookupByShortName(key.name).contains { candidateID in
-            guard let candidate = symbols.symbol(candidateID),
-                  candidate.kind == .function,
-                  symbols.isSourceBackedSymbol(candidate.id),
-                  let candidateKey = memberKey(
-                      for: candidate,
-                      symbolID: candidate.id,
-                      symbols: symbols,
-                      types: types,
-                      interner: interner
-                  )
-            else {
-                return false
-            }
-            return candidateKey == key
-        }
-    }
-
     private static func isSyntheticOpenEndRangeGenericContainsRetainedOverlap(
         _ symbol: SemanticSymbol,
         key: BundledMemberKey,
@@ -658,59 +655,23 @@ package struct BundledDeclarationIndex: Sendable {
         }
     }
 
+    /// Array-indexed access probes real members before lexical extensions.
+    /// Keep CPointer.get overloads in their package so the specialized Byte
+    /// extension and user-scoped operator can compete before a generic bridge.
+    static func keepsCPointerGetInExtensionScope(_ key: BundledMemberKey, interner: StringInterner) -> Bool {
+        key.arity == 1
+            && interner.resolve(key.name) == "get"
+            && key.ownerFQName.map(interner.resolve) == ["kotlinx", "cinterop", "CPointer"]
+    }
+
     static func isRuntimeBackedSyntheticRetainedOverlap(
         _ key: BundledMemberKey,
         interner: StringInterner
     ) -> Bool {
         let ownerFQName = key.ownerFQName.map { interner.resolve($0) }
-        if ownerFQName == ["kotlin", "collections", "List"] {
-            return isRuntimeBackedListSyntheticRetainedOverlap(key, interner: interner)
-        }
-        if ownerFQName == ["kotlin", "collections", "Iterable"] {
-            return isRuntimeBackedIterableSyntheticRetainedOverlap(key, interner: interner)
-        }
-        if ownerFQName == ["kotlin", "sequences", "Sequence"] {
-            return isRuntimeBackedSequenceSyntheticRetainedOverlap()
-        }
-        if ownerFQName == ["kotlin", "collections", "MutableSet"] {
-            return interner.resolve(key.name) == "addAll" && key.arity == 1
-        }
         if ownerFQName == ["kotlin", "comparisons"] {
             return isRuntimeBackedComparisonsSyntheticRetainedOverlap(key, interner: interner)
         }
-        if ownerFQName == ["kotlin", "collections", "Map"] {
-            return interner.resolve(key.name) == "get" && key.arity == 1
-        }
-        if ownerFQName == ["kotlinx", "cinterop", "CPointer"] {
-            return interner.resolve(key.name) == "get" && key.arity == 1
-        }
-        return false
-    }
-
-    private static func isRuntimeBackedListSyntheticRetainedOverlap(
-        _ key: BundledMemberKey,
-        interner: StringInterner
-    ) -> Bool {
-        switch interner.resolve(key.name) {
-        default:
-            return false
-        }
-    }
-
-    private static func isRuntimeBackedIterableSyntheticRetainedOverlap(
-        _ key: BundledMemberKey,
-        interner: StringInterner
-    ) -> Bool {
-        switch interner.resolve(key.name) {
-        case "filter",
-             "reduce", "reduceIndexed":
-            return key.arity == 1
-        default:
-            return false
-        }
-    }
-
-    private static func isRuntimeBackedSequenceSyntheticRetainedOverlap() -> Bool {
         return false
     }
 

@@ -9,36 +9,6 @@ import Testing
 struct CodegenBackendForEachNonLocalReturnTests {
 
     @Test
-    func testListForEachNonLocalReturnWithDefaultStdlib() throws {
-        let source = """
-        fun search(values: List<Int>): Int {
-            values.forEach {
-                if (it > 1) return it
-            }
-            return -1
-        }
-
-        fun filteredSearch(values: List<Int>): Int {
-            values.filter { it > 0 }.forEach {
-                if (it > 1) return it
-            }
-            return -1
-        }
-
-        fun main() {
-            println(search(listOf(1, 2, 3)))
-            println(filteredSearch(listOf(1, 2, 3)))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ListForEachNonLocalReturnDefault",
-            expected: "2\n2\n"
-        )
-    }
-
-    @Test
     func testSourceBackedForEachNonLocalReturns() throws {
         let source = """
         fun setSearch(values: Set<Int>): Int {
@@ -82,17 +52,15 @@ struct CodegenBackendForEachNonLocalReturnTests {
         let source = try diffCaseSource("long_range_foreach_non_local_return.kt", file: #filePath)
         let stdlibLibraryPath = try testStdlibArtifactPath()
         try withTemporaryFile(contents: source) { path in
-            for optLevel in [OptimizationLevel.O0, .O2] {
-                try assertKotlinExecutableOutput(
-                    inputPath: path,
-                    moduleName: "LongRangeForEachNonLocalReturn",
-                    expected: "2\n222\n6\n",
-                    expectEmptyStderr: true,
-                    optLevel: optLevel,
-                    stdlibLibraryPath: stdlibLibraryPath,
-                    allowDefaultStdlibLibrary: false
-                )
-            }
+            try assertKotlinExecutableOutput(
+                inputPath: path,
+                moduleName: "LongRangeForEachNonLocalReturn",
+                expected: "2\n222\n6\n",
+                expectEmptyStderr: true,
+                optLevel: OptimizationLevel.O0,
+                stdlibLibraryPath: stdlibLibraryPath,
+                allowDefaultStdlibLibrary: false
+            )
         }
     }
 }

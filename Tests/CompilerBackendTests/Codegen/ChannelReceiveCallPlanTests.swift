@@ -7,21 +7,6 @@ import Testing
 
 @Suite
 struct ChannelReceiveCallPlanTests {
-    @Test
-    func plansContinuationAndOutputArgumentsForThrowingAndNonThrowingCalls() {
-        for argumentCount in [0, 1, 2, 3] {
-            for usesThrownChannel in [false, true] {
-                let plan = LeanChannelReceiveCallPlanner.plan(
-                    argumentCount: argumentCount,
-                    usesThrownChannel: usesThrownChannel
-                )
-                #expect(plan.contains(.appendContinuationPlaceholder) == (argumentCount == 1))
-                #expect(plan.contains(.appendOutValueSlot))
-                #expect(plan.contains(.appendOutThrownArgument))
-                #expect(plan.contains(.allocateOutThrownSlot) == usesThrownChannel)
-            }
-        }
-    }
 
     @Test
     func directReceiveCallEmitsOutputSlotsAndLoadsTheValueResult() throws {

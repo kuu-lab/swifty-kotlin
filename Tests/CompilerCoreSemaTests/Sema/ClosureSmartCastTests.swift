@@ -192,19 +192,12 @@ struct ClosureMutationSmartCastTests {
     }
 }
 
-private extension LeanClosureWritesPreservePlanner {
-    static func writePreserves(_ write: WriteEvidenceInput) -> Bool {
-        guard write.deferred else { return true }
-        return write.hasValue && write.capturesEmpty && write.typeOk && write.subtypeOk
-    }
-}
-
 @Suite
 struct UninitializedLocalValSmartCastTests {
     private func makeContext(_ source: String) throws -> CompilationContext {
         TestStdlibCache.shared.prepare()
         _ = try #require(CompilerOptions.defaultStdlibLibraryPath, "Expected a prepared shared stdlib artifact")
-        return makeContextFromSource(source, allowDefaultStdlibLibrary: true)
+        return makeContextFromSource(source, includeStdlib: true, allowDefaultStdlibLibrary: true)
     }
 
     @Test func firstAssignmentNarrowsDeclaredValToString() throws {
@@ -320,7 +313,7 @@ struct NestedCompanionBuilderReceiverLambdaTests {
 
         fun useSameLine(flag: Boolean): JSONObject =
             if (flag) JSONObject() else JSONObject.build(size = 1) { add("key", null) }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         let sema = try #require(ctx.sema)
         let jsonObjectName = ctx.interner.intern("JSONObject")

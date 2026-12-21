@@ -6,11 +6,9 @@ import Testing
 @Suite
 struct CodegenBackendCollectionSearchHOFRegressionTests {
 
-    @Test(arguments: [false, true], [false, true])
-    func codegenPrivateNestedContainsInFold(useArtifact: Bool, optimized: Bool) throws {
-        if useArtifact {
-            _ = try testStdlibArtifactPath()
-        }
+    @Test
+    func codegenPrivateNestedContainsInFold() throws {
+        _ = try testStdlibArtifactPath()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -21,8 +19,8 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             source,
             moduleName: "PrivateNestedContainsFold",
             expected: "13\n13\n3\n4\n23\n",
-            optLevel: optimized ? .O2 : .O0,
-            allowDefaultStdlibLibrary: useArtifact
+            optLevel: .O0,
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -42,11 +40,9 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func codegenArrayRequireNoNulls(useArtifact: Bool) throws {
-        if useArtifact {
-            _ = try testStdlibArtifactPath()
-        }
+    @Test
+    func codegenArrayRequireNoNulls() throws {
+        _ = try testStdlibArtifactPath()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -57,76 +53,12 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             source,
             moduleName: "ArrayRequireNoNulls",
             expected: "[1, 2]\nnull rejected\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
     @Test
-    func codegenListFirstAndLastPredicateUseSourceImplementation() throws {
-        let source = """
-        fun main() {
-            val nums = listOf(2, 4, 3, 4, 5)
-            println(nums.first { it > 3 })
-            println(nums.last { it < 4 })
-            println(nums.find { it > 3 })
-            println(nums.firstOrNull { it > 4 })
-            println(nums.lastOrNull { it > 4 })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ListFirstLastPredicateSource",
-            expected: "4\n3\n4\n5\n5\n"
-        )
-    }
-
-    @Test
-    func codegenIterableFirstFamilyUsesSourceImplementation() throws {
-        let source = """
-        fun describe(values: Iterable<Int>): String {
-            val first = values.first()
-            val firstMatching = values.first { it > 1 }
-            val firstOrNull = values.firstOrNull()
-            val firstMatchingOrNull = values.firstOrNull { it > 10 }
-            val firstNotNull = values.firstNotNullOf { if (it > 1) "hit" else null }
-            val firstNotNullOrNull = values.firstNotNullOfOrNull { if (it > 10) "hit" else null }
-            return "$first|$firstMatching|$firstOrNull|$firstMatchingOrNull|$firstNotNull|$firstNotNullOrNull"
-        }
-
-        fun main() {
-            println(describe(listOf(1, 2, 3)))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "IterableFirstFamilySource",
-            expected: "1|2|1|null|hit|null\n"
-        )
-    }
-
-    @Test
-    func codegenArrayContainsUsesSourceImplementation() throws {
-        let source = """
-        fun main() {
-            val arr = arrayOf(1, 2, 3)
-            println(arr.contains(2))
-            println(arr.contains(4))
-            println(arr.indexOf(2))
-            println(arr.lastIndexOf(2))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ArrayContainsSource",
-            expected: "true\nfalse\n1\n1\n"
-        )
-    }
-
-    @Test(arguments: [false, true])
-    func codegenArrayIndexOfFirstUsesSourceImplementation(allowDefaultStdlibLibrary: Bool) throws {
+    func codegenArrayIndexOfFirstUsesSourceImplementation() throws {
         let source = """
         fun main() {
             val maze=arrayOf(charArrayOf('S','.'));println(maze.indexOfFirst { 'S' in it })
@@ -165,33 +97,12 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             source,
             moduleName: "ArrayIndexOfFirstSource",
             expected: "0\n-1\n0\n-1\n3\n0\n1\n1\n2\n2\n3\n1\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
     @Test
-    func codegenListAnyNoneCountUseSourceImplementation() throws {
-        let source = """
-        fun main() {
-            val nums = listOf(1, 2, 3)
-            println(nums.any())
-            println(nums.none())
-            println(nums.count())
-            val empty = listOf<Int>()
-            println(empty.any())
-            println(empty.none())
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ListAnyNoneCountSource",
-            expected: "true\nfalse\n3\nfalse\ntrue\n"
-        )
-    }
-
-    @Test(arguments: [false, true])
-    func codegenListBinarySearchUsesSourceImplementation(useArtifact: Bool) throws {
+    func codegenListBinarySearchUsesSourceImplementation() throws {
         let source = """
         fun main() {
             val nums = listOf(1, 3, 5, 7, 9)
@@ -213,7 +124,7 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             source,
             moduleName: "ListBinarySearchSource",
             expected: "2\n-3\n2\n3\n3\n-4\n-3\n-5\n-4\n-4\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

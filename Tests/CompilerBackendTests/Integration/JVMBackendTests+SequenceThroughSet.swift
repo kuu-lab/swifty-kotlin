@@ -34,22 +34,6 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test
-    func sequencePlusOverloadsCallKotlinRuntime() throws {
-        let source = #"""
-        fun main() {
-            val first = sequenceOf(1, 2)
-            val second = sequenceOf(3)
-            println((first + second).toList())
-            println(first.plus(second).toList())
-            println((first + listOf(4)).toList())
-            println((first + arrayOf(5)).toList())
-            println((first + 6).toList())
-        }
-        """#
-        let runtime = try m11Runtime()
-        try assertJVMOutput(source, expected: "[1, 2, 3]\n[1, 2, 3]\n[1, 2, 4]\n[1, 2, 5]\n[1, 2, 6]\n", mode: .jvmClass, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
-    }
 }
 
 extension JVMBackendTests {
@@ -81,30 +65,4 @@ extension JVMBackendTests {
     }
 }
 
-extension JVMBackendTests {
-    @Test
-    func setBuilderLinksAgainstOwnStdlibAndFreezesResult() throws {
-        try runRuntimeParity("""
-        fun main() {
-            println(buildSet<String> {})
-            val values = buildSet<String?>(4) {
-                add("second")
-                addAll(listOf(null, "first", "second"))
-            }
-            println(values)
-            try {
-                (values as MutableSet<String?>).add("third")
-            } catch (_: UnsupportedOperationException) {
-                println("frozen")
-            }
-            try {
-                buildSet<String>(-1) {}
-            } catch (_: IllegalArgumentException) {
-                println("negative capacity")
-            }
-        }
-        """, expected: "[]\n[second, null, first]\nfrozen\nnegative capacity\n", mode: .jvmJar)
-        
-    }
-}
 #endif

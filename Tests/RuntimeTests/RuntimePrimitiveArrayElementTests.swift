@@ -127,6 +127,8 @@ struct RuntimePrimitiveArrayElementTests {
         let array = kk_array_new_checked(3, &thrown)
 
         #expect(thrown == 0)
+        #expect(array != 0)
+        #expect(kk_array_size(array) == 3)
         for index in 0 ..< 3 {
             #expect(kk_array_get(array, index, &thrown) == 0)
             #expect(thrown == 0)

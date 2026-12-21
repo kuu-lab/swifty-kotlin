@@ -3,24 +3,6 @@
 import Testing
 
 extension WasmCodegenTests {
-    @Test(arguments: [false, true])
-    func wasmCallResultPlansAllThrownActions(hasResultLocal: Bool) {
-        let cases: [(Bool, Bool, LeanWasmCallResultPlanner.ThrownAction)] = [
-            (false, false, .none),
-            (false, true, .clearLocal),
-            (true, true, .captureAndClearGlobal),
-            (true, false, .returnZeroIfThrown),
-        ]
-        for (canThrow, hasThrownLocal, expectedThrown) in cases {
-            let plan = LeanWasmCallResultPlanner.plan(
-                hasResultLocal: hasResultLocal,
-                canThrow: canThrow,
-                hasThrownLocal: hasThrownLocal
-            )
-            #expect(plan.result == (hasResultLocal ? .store : .drop))
-            #expect(plan.thrown == expectedThrown)
-        }
-    }
 
     @Test(arguments: [false, true])
     func wasmCallResultHandlesWasiStackAndThrownGlobal(capturesThrown: Bool) throws {

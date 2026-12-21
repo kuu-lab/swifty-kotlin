@@ -12,8 +12,8 @@ private def matchesAlias (input : ByteArray) (aliases : List String) : Bool :=
 
 private def firstHyphens (input : ByteArray) : List Nat := Id.run do
   let mut offsets := #[]
-  for index in [:input.size] do
-    if input[index]! == '-'.toUInt8 then
+  for h : index in [:input.size] do
+    if input[index]'h.upper == '-'.toUInt8 then
       offsets := offsets.push index
       if offsets.size == 4 then break
   return offsets.toList

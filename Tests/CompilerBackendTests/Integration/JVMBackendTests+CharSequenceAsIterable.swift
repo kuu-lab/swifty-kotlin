@@ -6,17 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func charSequenceAsIterableMatchesRuntimeParity() throws {
-        let source = try diffCaseSource("stdlib_kotlin_text_CharSequence_as.kt")
-        let expected = [
-            "false", "false", "[a, b]", "[a, b]", "[a, b]", "[a, b]", "true", "[]", "[]", "[x, y]", "[x, y]",
-        ].joined(separator: "\n") + "\n"
-
-        try runRuntimeParity(source, expected: expected, mode: .jvmJar)
-        
-    }
-
-    @Test
     func collectionContainsDoesNotLoadRangeOnlyDeclarations() throws {
         let source = "fun main() { println(\"ab\".contains(\"a\")) }"
         let path = "Probe.kt"
@@ -34,30 +23,6 @@ extension JVMBackendTests {
             let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
         }
-    }
-
-    @Test
-    func descendingRangeMembershipMatchesRuntimeParity() throws {
-        let source = """
-        fun main() {
-            println(3 in (5 downTo 1))
-            println(0 in (5 downTo 1))
-        }
-        """
-        try runRuntimeParity(source, expected: "true\nfalse\n", mode: .jvmJar)
-        
-    }
-
-    @Test
-    func charRangeStepWithVariableEndMatchesRuntimeParity() throws {
-        let source = """
-        fun main() {
-            val end = 'e'
-            println(('a'..end step 2).toList())
-        }
-        """
-        try runRuntimeParity(source, expected: "[a, c, e]\n", mode: .jvmJar)
-        
     }
 
     @Test

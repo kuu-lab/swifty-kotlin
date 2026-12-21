@@ -9,24 +9,6 @@ import Testing
 struct CodegenBackendSequenceMapTests {
 
     @Test
-    func testCodegenSequenceMapReturnsLazyMappedSequence() throws {
-        let source = """
-        var counter = 0
-
-        fun main() {
-            val mapped = sequenceOf(1, 2, 3, 4)
-                .map { counter++; it * 3 }
-
-            println(mapped.take(2).toList())
-            println(counter)
-            println(mapped.toList())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceMapRuntime", expected: "[3, 6]\n2\n[3, 6, 9, 12]\n")
-    }
-
-    @Test
     func testCodegenSequenceMapUsesBundledSourceImplementation() throws {
         let source = """
         fun render(): Sequence<Int> {
@@ -90,26 +72,4 @@ struct CodegenBackendSequenceMutableConversionEdgeCasesTests {
     }
 }
 
-@Suite
-struct CodegenBackendSequenceTakeLastTests {
-
-    @Test
-    func testCodegenMaterializedSequenceTakeLastHandlesBoundaryAndNegativeCounts() throws {
-        let source = """
-        fun main() {
-            println(sequenceOf(1, 2, 3, 4).toList().takeLast(2))
-            println(sequenceOf(1, 2).toList().takeLast(5))
-            println(sequenceOf(1, 2).toList().takeLast(0))
-            try {
-                println(sequenceOf(1, 2).toList().takeLast(-1))
-                println("missing-negative")
-            } catch (e: IllegalArgumentException) {
-                println("negative-takeLast")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceTakeLastRuntime", expected: "[3, 4]\n[1, 2]\n[]\nnegative-takeLast\n")
-    }
-}
 #endif

@@ -88,10 +88,10 @@ extension LeanParser {
     static func arrayListConstructorPlanDecision(
         argumentCount: UInt64,
         signatureParameterCount: UInt64,
-        hasResolvedConstructor: UInt8,
-        signatureParameterIsCollection: UInt8,
-        firstArgumentIsCollection: UInt8,
-        secondArgumentIsCollection: UInt8
+        hasResolvedConstructor: Bool,
+        signatureParameterIsCollection: Bool,
+        firstArgumentIsCollection: Bool,
+        secondArgumentIsCollection: Bool
     ) -> ArrayListConstructorPlanResult? {
         arrayListConstructorPlanScalarBinding?.call(
             ArrayListConstructorPlanInput(
@@ -336,8 +336,8 @@ extension LeanParser {
     }()
 
     static func coroutineResumeDecision(
-        isFirstBlock: UInt8, hasTransition: UInt8, hasThrownResultSlot: UInt8,
-        isMutexAcquisition: UInt8, hasOverrideSlot: UInt8, hasPlanSlot: UInt8
+        isFirstBlock: Bool, hasTransition: Bool, hasThrownResultSlot: Bool,
+        isMutexAcquisition: Bool, hasOverrideSlot: Bool, hasPlanSlot: Bool
     ) -> CoroutineResumePlanResult? {
         coroutineResumePlanScalarBinding?.call(
             CoroutineResumePlanInput(
@@ -661,18 +661,17 @@ extension LeanParser {
         case other = 3
     }
 
-    private static let longBranchLiteralCandidatesEntry = featureSymbol(
-        "kswiftk_lean_batch_long_branch_literal_candidates", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func longBranchLiteralCandidates(_ kinds: [LongBranchKind], pairedCount: Int) -> [Int]? {
-        let input = [UInt64(pairedCount)] + kinds.map(\.rawValue)
-        guard case let .success(indices) = LeanBatchCall.invoke(
-            longBranchLiteralCandidatesEntry, input: input, outputCapacity: pairedCount
-        ), indices.allSatisfy({ $0 < UInt64(pairedCount) }) else {
+        let count = UInt64(pairedCount)
+        let input = LongBranchLiteralScanInput(kinds: kinds.map(\.rawValue), pairedCount: count)
+        guard let result = runScan(input),
+              result.valid,
+              result.indices.count <= pairedCount,
+              result.indices.allSatisfy({ $0 < count })
+        else {
             return nil
         }
-        return indices.map(Int.init)
+        return result.indices.map(Int.init)
     }
 }
 
@@ -696,17 +695,17 @@ extension LeanParser {
     /// Splits constructor-argument tokens at top-level commas, keeping commas
     /// nested inside groups, angle brackets, and object literal headers.
     /// Returns empty ranges for empty arguments so the caller can diagnose
-    /// them, or an empty array when the Lean scan is unavailable.
+    /// them, or nil when the Lean scan is unavailable.
     static func supertypeConstructorArgumentRanges(
         _ tokens: ArraySlice<Token>, diagnostics: DiagnosticEngine?
-    ) -> [Range<Int>] {
+    ) -> [Range<Int>]? {
         guard !tokens.isEmpty else { return [] }
         guard let endCall = constructorArgumentEndEntry else {
             reportUnavailable(diagnostics, at: tokens.first?.range)
-            return []
+            return nil
         }
         return tokens.withUnsafeBufferPointer { buffer in
-            withUnsafePointer(to: buffer) { state in
+            withUnsafePointer(to: buffer) { state -> [Range<Int>]? in
                 var ranges: [Range<Int>] = []
                 var offset = 0
                 while offset < buffer.count {
@@ -718,7 +717,7 @@ extension LeanParser {
                           end >= offset, end <= buffer.count
                     else {
                         reportUnavailable(diagnostics, at: buffer[offset].range)
-                        return []
+                        return nil
                     }
                     ranges.append((tokens.startIndex + offset)..<(tokens.startIndex + end))
                     if end == buffer.count { break }
@@ -741,7 +740,7 @@ extension LeanParser {
             bytes: bytes, defaultCount: UInt64(defaults.count),
             parameterCount: UInt64(signature.parameterTypes.count), argumentCount: UInt64(argumentCount)
         )
-        return requireLeanResult(runScan(input)).accepted != 0
+        return requireLeanResult(runScan(input)).accepted
     }
 
     static func positionalParameterIndex(_ argumentIndex: Int, signature: FunctionSignature) -> Int? {
