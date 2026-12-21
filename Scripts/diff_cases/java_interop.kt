@@ -11,6 +11,38 @@ fun caseJavaCollectionSort(): String {
     return "${values.joinToString(",")}|${values.javaClass.simpleName}"
 }
 
+private class CopyList<E>(initial: Collection<E>) : ArrayList<E>(initial)
+private class CopyLinkedSet<E>(initial: Collection<E>) : LinkedHashSet<E>(initial)
+private class CopyTreeSet<E : Comparable<E>>(initial: Collection<E>) : java.util.TreeSet<E>(initial)
+private class CopyHashMap<K, V>(initial: Map<K, V>) : HashMap<K, V>(initial)
+private class CopyLinkedMap<K, V>(initial: Map<K, V>) : LinkedHashMap<K, V>(initial)
+
+private fun caseCollectionCopyConstructorDelegation() {
+    val list = CopyList(listOf("a", "b"))
+    println(list.size)
+    println(list[1])
+    list.add("c")
+    println(list.size)
+
+    val set = CopyLinkedSet(listOf("x", "y"))
+    println(set.size)
+    println(set.contains("y"))
+
+    val tree = CopyTreeSet(listOf("b", "a"))
+    println(tree.size)
+    println(tree.first())
+
+    val map = CopyHashMap(mapOf("k" to 1, "j" to 2))
+    println(map.size)
+    println(map["j"])
+    map["i"] = 3
+    println(map.size)
+
+    val linkedMap = CopyLinkedMap(mapOf("m" to 4))
+    println(linkedMap.size)
+    println(linkedMap["m"])
+}
+
 fun caseIntStreamAverageOverflow(): String {
     val maximumAverage = IntStream.of(Int.MAX_VALUE, Int.MAX_VALUE).average().getAsDouble()
     val wrappedSum = IntStream.of(Int.MAX_VALUE, Int.MAX_VALUE).sum()
@@ -69,4 +101,6 @@ fun main() {
     println("[java_collection_sort] ${caseJavaCollectionSort()}")
     println("[int_stream_average_overflow] ${caseIntStreamAverageOverflow()}")
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
+    println("[collection_copy_constructor_delegation]")
+    caseCollectionCopyConstructorDelegation()
 }
