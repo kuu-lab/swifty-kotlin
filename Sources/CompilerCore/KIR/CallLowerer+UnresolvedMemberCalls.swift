@@ -32,6 +32,16 @@ extension CallLowerer {
             case interner.intern("firstNotNullOf"): interner.intern("kk_sequence_firstNotNullOf")
             case interner.intern("indexOf"): interner.intern("kk_sequence_indexOf")
             case interner.intern("lastIndexOf"): interner.intern("kk_sequence_lastIndexOf")
+            case interner.intern("map"): interner.intern("kk_sequence_map")
+            case interner.intern("filter"): interner.intern("kk_sequence_filter")
+            case interner.intern("flatMap"): interner.intern("kk_sequence_flatMap")
+            case interner.intern("flatMapIndexed"): interner.intern("kk_sequence_flatMapIndexed")
+            case interner.intern("sortedBy"): interner.intern("kk_sequence_sortedBy")
+            case interner.intern("sortedByDescending"): interner.intern("kk_sequence_sortedByDescending")
+            case interner.intern("mapNotNull"): interner.intern("kk_sequence_mapNotNull")
+            case interner.intern("mapIndexedNotNull"): interner.intern("kk_sequence_mapIndexedNotNull")
+            case interner.intern("mapIndexed"): interner.intern("kk_sequence_mapIndexed")
+            case interner.intern("filterIndexed"): interner.intern("kk_sequence_filterIndexed")
             case interner.intern("elementAtOrNull"): interner.intern("kk_sequence_elementAtOrNull")
             case interner.intern("plusElement"): interner.intern("kk_sequence_plus_element")
             case interner.intern("minus"), interner.intern("minusElement"): interner.intern("kk_sequence_minus")
@@ -650,32 +660,14 @@ extension CallLowerer {
                 return runtimeCallee
             }
             let internedMemberName = memberName
-            let mapName = interner.intern("map")
-            let filterName = interner.intern("filter")
             let toListName = interner.intern("toList")
-            let flatMapName = interner.intern("flatMap")
-            let flatMapIndexedName = interner.intern("flatMapIndexed")
-            let sortedByName = interner.intern("sortedBy")
-            let sortedByDescendingName = interner.intern("sortedByDescending")
             let firstName = interner.intern("first")
             let firstOrNullName = interner.intern("firstOrNull")
             let lastName = interner.intern("last")
             let countName = interner.intern("count")
             switch internedMemberName {
-            case mapName:
-                return interner.intern("kk_sequence_map")
-            case filterName:
-                return interner.intern("kk_sequence_filter")
             case toListName:
                 return interner.intern("kk_sequence_to_list")
-            case flatMapName:
-                return interner.intern("kk_sequence_flatMap")
-            case flatMapIndexedName:
-                return interner.intern("kk_sequence_flatMapIndexed")
-            case sortedByName:
-                return interner.intern("kk_sequence_sortedBy")
-            case sortedByDescendingName:
-                return interner.intern("kk_sequence_sortedByDescending")
             case interner.intern("shuffled"):
                 switch argumentCount {
                 case 1:
@@ -695,18 +687,10 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_all")
             case interner.intern("none"):
                 return interner.intern("kk_sequence_none")
-            case interner.intern("mapNotNull"):
-                return interner.intern("kk_sequence_mapNotNull")
-            case interner.intern("mapIndexedNotNull"):
-                return interner.intern("kk_sequence_mapIndexedNotNull")
             case interner.intern("filterNot"):
                 return interner.intern("kk_sequence_filterNot")
             case interner.intern("requireNoNulls"):
                 return interner.intern("kk_sequence_requireNoNulls")
-            case interner.intern("mapIndexed"):
-                return interner.intern("kk_sequence_mapIndexed")
-            case interner.intern("filterIndexed"):
-                return interner.intern("kk_sequence_filterIndexed")
             case interner.intern("onEach"):
                 return interner.intern("kk_sequence_onEach")
             case interner.intern("onEachIndexed"):
