@@ -1161,6 +1161,18 @@ private fun case_kuu_3838_object_literal_function_type_supertype() {
     println(p(7))
 }
 
+private fun caseMinOfFloatNaNMultiArg() {
+    println(minOf(1.0f, Float.NaN, 2.0f))
+    println(minOf(2.0f, Float.NaN, 1.0f))
+    println(minOf(1.0f, Float.NaN, 2.0f, 3.0f))
+    println(minOf(0.0f, -0.0f, 0.0f, 0.0f))
+}
+
+private fun caseMinOfFloatVararg() {
+    println(minOf(3.5f, 1.2f, 2.8f, 0.1f))
+    println(minOf(-1.0f, -3.5f, -0.5f, -2.0f))
+}
+
 // KUU-3862: a statically `Iterable<T>`-typed receiver resolves the
 // maxOf/minOf/maxOfOrNull/minOfOrNull selector overloads through the
 // collection member fallback, which picked the first registered
@@ -2006,6 +2018,10 @@ fun main() {
     case_kuu_3781_context_block_no_optin()
     println("[kuu_3838_object_literal_function_type_supertype]")
     case_kuu_3838_object_literal_function_type_supertype()
+    println("[MinOfFloatNaNMultiArg]")
+    caseMinOfFloatNaNMultiArg()
+    println("[MinOfFloatVararg]")
+    caseMinOfFloatVararg()
     println("[kuu_3862_iterable_maxofornull_selector]")
     case_kuu_3862_iterable_maxofornull_selector()
     println("[kuu_3875_local_class_function_supertype]")
