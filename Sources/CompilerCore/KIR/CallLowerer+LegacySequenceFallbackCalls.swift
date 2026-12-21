@@ -154,26 +154,20 @@ extension CallLowerer {
             && !isConcreteCollectionLikeType(nonNullReceiverType, sema: sema, interner: interner)
         if useSequenceRuntimeForTerminalFallback || useIterableRuntimeForTerminalFallback {
             let toListID = interner.intern("toList")
-            let requireNoNullsID = interner.intern("requireNoNulls")
             let firstID = interner.intern("first")
-            let firstOrNullID = interner.intern("firstOrNull")
             let lastID = interner.intern("last")
             let lastOrNullID = interner.intern("lastOrNull")
-            let countID = interner.intern("count")
             let sumID = interner.intern("sum")
             let averageID = interner.intern("average")
             let toMutableListID = interner.intern("toMutableList")
             let toMutableSetID = interner.intern("toMutableSet")
             let toSortedSetID = interner.intern("toSortedSet")
-            let unzipID = interner.intern("unzip")
 
             let seqFirstCallee = interner.intern("kk_sequence_first")
-            let seqFirstOrNullCallee = interner.intern("kk_sequence_firstOrNull")
             let seqLastCallee = interner.intern("kk_sequence_last")
             let seqLastOrNullCallee = interner.intern("kk_sequence_lastOrNull")
             let seqSingleCallee = interner.intern("kk_sequence_single")
             let seqSingleOrNullCallee = interner.intern("kk_sequence_singleOrNull")
-            let seqCountCallee = interner.intern("kk_sequence_count")
             let seqToListCallee = interner.intern("kk_sequence_to_list")
 
             let runtimeCallee: InternedString? = switch calleeName {
@@ -181,12 +175,8 @@ extension CallLowerer {
                 useIterableRuntimeForTerminalFallback
                     ? interner.intern("__kk_collection_toList")
                     : seqToListCallee
-            case requireNoNullsID:
-                interner.intern("kk_sequence_requireNoNulls")
             case firstID:
                 seqFirstCallee
-            case firstOrNullID:
-                seqFirstOrNullCallee
             case lastID:
                 seqLastCallee
             case lastOrNullID:
@@ -195,8 +185,6 @@ extension CallLowerer {
                 seqSingleCallee
             case interner.intern("singleOrNull"):
                 seqSingleOrNullCallee
-            case countID:
-                seqCountCallee
             case sumID:
                 interner.intern("kk_sequence_sum")
             case averageID:
@@ -212,17 +200,13 @@ extension CallLowerer {
                     : "kk_sequence_toMutableSet")
             case toSortedSetID:
                 interner.intern("kk_sequence_toSortedSet")
-            case unzipID:
-                interner.intern("kk_sequence_unzip")
             default:
                 nil
             }
             if let runtimeCallee {
                 let canThrow = runtimeCallee == seqFirstCallee
-                    || runtimeCallee == seqFirstOrNullCallee
                     || runtimeCallee == seqLastCallee
                     || runtimeCallee == seqLastOrNullCallee
-                    || runtimeCallee == seqCountCallee
                     || runtimeCallee == seqToListCallee
                 instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: canThrow))
                 return result
