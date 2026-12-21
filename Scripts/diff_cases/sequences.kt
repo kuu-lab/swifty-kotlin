@@ -94,6 +94,47 @@ fun makeSeq(limit: Int): Seq<Int> = object : Seq<Int> {
     }
 }
 
+private fun caseSequenceDistinct() {
+    val result = sequenceOf(3, 1, 2, 1, 3, 4).distinct().toList()
+    println(result)
+}
+
+private fun caseSequenceDistinctBy() {
+    val result = sequenceOf(3, 1, 2, 5, 4, 7).distinctBy { it % 2 }.toList()
+    println(result)
+}
+
+private fun caseSequenceZip() {
+    val result = sequenceOf(1, 2, 3, 4)
+        .zip(sequenceOf("a", "b"))
+        .toList()
+    println(result)
+}
+
+private fun caseSequenceDrop() {
+    val result = sequenceOf(1, 2, 3, 4, 5).drop(2).toList()
+    println(result)
+}
+
+private fun caseSequenceElementAtOrElse() {
+    println(sequenceOf(10, 20, 30).elementAtOrElse(4) { it * 10 })
+}
+
+private fun caseSequenceDropWhile() {
+    val result = sequenceOf(1, 2, 3, 1, 4).dropWhile { it < 3 }.toList()
+    println(result)
+}
+
+private fun caseSequenceElementAtOrNull() {
+    val values = sequenceOf(10, 20, 30)
+    println(values.elementAtOrNull(1) ?: -1)
+    println(values.elementAtOrNull(5) ?: -1)
+}
+
+private fun caseSequenceElementAt() {
+    println(sequenceOf(10, 20, 30).elementAt(1))
+}
+
 private fun caseForInGenericObjectExpressionSequenceExecution() {
     val mapped = makeSeq(3).mapManual { it * 10 }
     for (i in mapped) {
@@ -1380,6 +1421,22 @@ fun main() {
     caseForInGenericObjectExpressionSequenceExecution()
     println("[stdlib_kotlin_collections_Sequence_n]")
     case_stdlib_kotlin_collections_Sequence_n()
+    println("[SequenceDistinct]")
+    caseSequenceDistinct()
+    println("[SequenceDistinctBy]")
+    caseSequenceDistinctBy()
+    println("[SequenceZip]")
+    caseSequenceZip()
+    println("[SequenceDrop]")
+    caseSequenceDrop()
+    println("[SequenceElementAtOrElse]")
+    caseSequenceElementAtOrElse()
+    println("[SequenceDropWhile]")
+    caseSequenceDropWhile()
+    println("[SequenceElementAtOrNull]")
+    caseSequenceElementAtOrNull()
+    println("[SequenceElementAt]")
+    caseSequenceElementAt()
     println("[sequence_to_map_one_shot_runtime]")
     caseSequenceToMapOneShotRuntime()
     println("[sequence_to_map_exception_runtime]")
