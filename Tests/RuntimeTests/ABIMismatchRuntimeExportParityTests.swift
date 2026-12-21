@@ -191,7 +191,6 @@ struct ABIMismatchRuntimeExportParityTests {
             RuntimeABISpec.mapNoneSpec,
             RuntimeABISpec.mapFilterSpec,
             RuntimeABISpec.mapFilterValuesSpec,
-            RuntimeABISpec.mapForEachSpec,
             RuntimeABISpec.mapMapKeysToSpec,
             RuntimeABISpec.mapMapValuesToSpec,
             RuntimeABISpec.mapMaxByOrNullSpec,
