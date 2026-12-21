@@ -35,6 +35,85 @@ private fun caseMultilineElvisAfterTrailingLambda() {
     observeLanguageJarOfficial(filter("reference") { it.isEmpty() })
 }
 
+
+private val rowsQualifiedKotlinUnitValuesUseJvmObjects = mutableListOf<String>()
+private fun <T> observeQualifiedKotlinUnitValuesUseJvmObjects(value: T) {
+    val text = value.toString()
+    rowsQualifiedKotlinUnitValuesUseJvmObjects.add(text)
+    println(text)
+}
+
+class Holder {
+    val member = kotlin.Unit
+    companion object {
+        val companionUnit = kotlin.Unit
+    }
+}
+@JvmInline
+value class Box<T>(val value: T) {
+    companion object {
+        val Unit = Box(kotlin.Unit)
+    }
+}
+private fun caseQualifiedKotlinUnitValuesUseJvmObjects() {
+    val local = kotlin.Unit
+    observeQualifiedKotlinUnitValuesUseJvmObjects(kotlin.Unit === Unit)
+    observeQualifiedKotlinUnitValuesUseJvmObjects(local === Unit)
+    observeQualifiedKotlinUnitValuesUseJvmObjects(Holder().member === Unit)
+    observeQualifiedKotlinUnitValuesUseJvmObjects(Holder.companionUnit === Unit)
+    observeQualifiedKotlinUnitValuesUseJvmObjects(Box.Unit.value === Unit)
+}
+
+private val rowsGroupingByFoldToInlinesAndSupportsNonLocalReturn = mutableListOf<String>()
+private fun <T> observeGroupingByFoldToInlinesAndSupportsNonLocalReturn(value: T) {
+    val text = value.toString()
+    rowsGroupingByFoldToInlinesAndSupportsNonLocalReturn.add(text)
+    println(text)
+}
+
+fun valueTotal(values: List<String>): Int {
+    values.groupingBy { it.length }.foldTo(mutableMapOf<Int, Int>(), 0) { accumulator, value ->
+        if (value.isEmpty()) return -1
+        accumulator + value.length
+    }
+    return 0
+}
+
+fun selectorTotal(values: List<String>): Int {
+    values.groupingBy { it.length }.foldTo(
+        mutableMapOf<Int, Int>(),
+        { _, value -> if (value == "stop") return -2; value.length },
+        { _, accumulator, value -> accumulator + value.length }
+    )
+    return 0
+}
+
+private fun caseGroupingByFoldToInlinesAndSupportsNonLocalReturn() {
+    val grouping = listOf("apple", "banana", "avocado", "blueberry", "cherry")
+        .groupingBy { it.substring(0, 1) }
+
+    val valueDestination = mutableMapOf("z" to 100)
+    val valueFolded = grouping.foldTo(valueDestination, 0) { accumulator, element ->
+        accumulator + element.length
+    }
+    observeGroupingByFoldToInlinesAndSupportsNonLocalReturn(valueFolded)
+    observeGroupingByFoldToInlinesAndSupportsNonLocalReturn(valueFolded === valueDestination)
+
+    val selectorDestination = mutableMapOf("z" to 100, "a" to 1)
+    observeGroupingByFoldToInlinesAndSupportsNonLocalReturn(
+        grouping.foldTo(
+            selectorDestination,
+            { key, element -> key.length + element.length },
+            { key, accumulator, element -> accumulator + key.length + element.length }
+        )
+    )
+
+    observeGroupingByFoldToInlinesAndSupportsNonLocalReturn(valueTotal(listOf("a", "", "b")))
+    observeGroupingByFoldToInlinesAndSupportsNonLocalReturn(valueTotal(listOf("a", "b")))
+    observeGroupingByFoldToInlinesAndSupportsNonLocalReturn(selectorTotal(listOf("a", "stop")))
+    observeGroupingByFoldToInlinesAndSupportsNonLocalReturn(selectorTotal(listOf("a", "b")))
+}
+
 fun main() {
     println("[annotatedCatchParameterPreservesExceptionBinding]")
     officialLanguageJarResults.clear()
@@ -54,4 +133,12 @@ fun main() {
     check(officialLanguageJarResults == listOf(
         "value", "empty", "reference", "null"
     ))
+    println("[qualifiedKotlinUnitValuesUseJvmObjects]")
+    rowsQualifiedKotlinUnitValuesUseJvmObjects.clear()
+    caseQualifiedKotlinUnitValuesUseJvmObjects()
+    check(rowsQualifiedKotlinUnitValuesUseJvmObjects == listOf("true", "true", "true", "true", "true"))
+    println("[groupingByFoldToInlinesAndSupportsNonLocalReturn]")
+    rowsGroupingByFoldToInlinesAndSupportsNonLocalReturn.clear()
+    caseGroupingByFoldToInlinesAndSupportsNonLocalReturn()
+    check(rowsGroupingByFoldToInlinesAndSupportsNonLocalReturn == listOf("{z=100, a=12, b=15, c=6}", "true", "{z=100, a=15, b=24, c=14}", "-1", "0", "-2", "0"))
 }
