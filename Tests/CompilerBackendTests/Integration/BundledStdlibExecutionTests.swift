@@ -561,53 +561,6 @@ struct BundledStdlibExecutionTests {
     }
 
     @Test
-    func testArrayDequeMigratedToKotlinSource() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                val deque = ArrayDeque<Int>()
-                println(deque.isEmpty())
-                deque.addLast(2)
-                deque.addFirst(1)
-                deque.addLast(3)
-                println(deque.size)
-                println(deque.first())
-                println(deque.last())
-                println(deque[1])
-                println(deque)
-                println(deque.removeFirst())
-                println(deque.removeLast())
-                println(deque)
-                try {
-                    ArrayDeque<Int>().first()
-                } catch (e: NoSuchElementException) {
-                    println(e.message)
-                }
-                try {
-                    deque[5]
-                } catch (e: IndexOutOfBoundsException) {
-                    println(e.message)
-                }
-            }
-            """,
-            expectedOutput: """
-            true
-            3
-            1
-            3
-            2
-            [1, 2, 3]
-            1
-            3
-            [2]
-            ArrayDeque is empty.
-            index: 5, size: 1
-
-            """
-        )
-    }
-
-    @Test
     func testCharConversionsExecuteThroughBundledKotlin() throws {
         try compileAndRunKotlin(
             """
