@@ -91,7 +91,7 @@ sema	^CompilerCoreFrontendTests\.FunctionParameterBoundariesLeanParityTests/
 sema	^CompilerCoreFrontendTests\.FunctionTypeCallableReceiverLeanTests/
 sema	^CompilerCoreFrontendTests\.IncrementDecrementDesugaringTests/
 sema	^CompilerCoreFrontendTests\.IndexedAccessControlLeanMigrationTests/
-sema	^CompilerCoreFrontendTests\.IntegerLiteralLeanParityTests/
+sema	^CompilerCoreFrontendTests\.IntegerLiteralASTTests/
 sema	^CompilerCoreFrontendTests\.JVMInlineBodyDeferralTests/
 sema	^CompilerCoreFrontendTests\.JVMJDKImportSelectionTests/
 sema	^CompilerCoreFrontendTests\.JVMJavaAncestryTests/
