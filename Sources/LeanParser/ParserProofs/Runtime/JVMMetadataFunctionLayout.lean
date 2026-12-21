@@ -1,4 +1,4 @@
-import ParserProofs.JVMMetadataFunctionLayout
+import ParserProofs.JVMMetadataFunctionPlans
 
 namespace ParserProofs.Runtime.JVMMetadataFunctionLayout
 
