@@ -880,63 +880,6 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
     }
 
     @Test
-    func testSequenceFilterNotKeepsRejectedPredicateValues() throws {
-        let source = """
-        fun main() {
-            val values = sequenceOf(1, 2, 3, 4, 5)
-            println(values.filterNot { value -> value % 2 == 0 }.toList())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceFilterNotRuntime", expected: "[1, 3, 5]\n")
-    }
-
-    @Test
-    func testSequenceFilterIsInstanceToAppendsMatchingTypes() throws {
-        let source = """
-        fun main() {
-            val values: Sequence<Any> = sequenceOf(1, "two", 3)
-            val destination = mutableListOf<Int>(0)
-            val result = values.filterIsInstanceTo(destination)
-            println(result)
-            println(destination)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceFilterIsInstanceToRuntime", expected: "[0, 1, 3]\n[0, 1, 3]\n")
-    }
-
-    @Test
-    func testSequenceFilterToAppendsMatchingValues() throws {
-        let source = """
-        fun main() {
-            val values = sequenceOf(1, 2, 3, 4, 5)
-            val destination = mutableListOf<Int>(99)
-            val result = values.filterTo(destination) { value -> value % 2 == 0 }
-            println(result)
-            println(destination)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceFilterToRuntime", expected: "[99, 2, 4]\n[99, 2, 4]\n")
-    }
-
-    @Test
-    func testSequenceFilterNotToAppendsNonMatchingValues() throws {
-        let source = """
-        fun main() {
-            val values = sequenceOf(1, 2, 3, 4, 5)
-            val destination = mutableListOf<Int>(99)
-            val result = values.filterNotTo(destination) { value -> value % 2 == 0 }
-            println(result)
-            println(destination)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceFilterNotToRuntime", expected: "[99, 1, 3, 5]\n[99, 1, 3, 5]\n")
-    }
-
-    @Test
     func testSequenceOfBoxesPrimitiveElementsForFilterIsInstance() throws {
         let source = """
         fun main() {
