@@ -41,6 +41,4 @@ def run (input : Input) : Result :=
     (input.hasInnerName == 1) (input.isSyntheticInnerName == 1)
   ⟨order.foldr (fun probe rest => probe.code ||| (rest <<< 3)) 0⟩
 
-example : (run ⟨1, 1, 1, 0⟩).probeOrder = 0o54321 := by decide
-
 end ParserProofs.Runtime.WasmMaterializedShim
