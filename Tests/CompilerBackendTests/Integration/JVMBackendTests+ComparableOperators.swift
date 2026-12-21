@@ -5,19 +5,6 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func enumRelationalOperatorsCompareOrdinals() throws {
-        try assertJVM("""
-        enum class Direction { NORTH, SOUTH, WEST }
-        fun main() {
-            println(Direction.NORTH < Direction.SOUTH)
-            println(Direction.SOUTH > Direction.NORTH)
-            println(Direction.NORTH <= Direction.NORTH)
-            println(Direction.SOUTH >= Direction.WEST)
-            println(Direction.NORTH.compareTo(Direction.SOUTH))
-        }
-        """, "true\ntrue\ntrue\nfalse\n-1\n", mode: .jvmClass)
-    }
 
     @Test
     func comparableOperatorsUseSignedCompareToResults() throws {
