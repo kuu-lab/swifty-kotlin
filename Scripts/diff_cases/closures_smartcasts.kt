@@ -124,6 +124,137 @@ private fun select(mode: Int): Int {
     return value
 }
 
+open class InnerCapture1C<T> {
+    inner class A<U>(val x: T?, val y: U)
+    class D : InnerCapture1C<Nothing>() {
+        fun f() = A<String>(null, "OK")
+    }
+}
+private fun caseKUU3574InnerConstructorOuterTypeArguments() { println(InnerCapture1C.D().f().y) }
+
+class InnerCapture2Outer<OP> {
+    inner class Inner<IP>
+    fun <T> withInner(block: Inner<T>.() -> String) = Inner<T>().block()
+}
+fun <TT> innerCapture2WithOuter(block: InnerCapture2Outer<TT>.() -> String) = InnerCapture2Outer<TT>().block()
+fun innerCapture2Box() = innerCapture2WithOuter<Int> { withInner<Boolean> { "OK" } }
+private fun caseKUU3608GenericUnqualifiedInnerClass() { println(innerCapture2Box()) }
+
+open class InnerCapture3Father(val param: String) {
+    abstract inner class InClass {
+        fun work(): String = param
+    }
+
+    inner class Child(p: String) : InnerCapture3Father(p) {
+        inner class Child2 : InnerCapture3Father.InClass()
+
+        inner class Child2ViaSecondary : InnerCapture3Father.InClass {
+            constructor() : super()
+        }
+
+        fun localExtendsInner(): InClass {
+            class Local : InnerCapture3Father.InClass()
+            return Local()
+        }
+    }
+}
+
+private fun caseKUU2846InnerExtendsOuterInner() {
+    val child = InnerCapture3Father("fail").Child("OK")
+    println(child.Child2().work())
+    println(child.Child2ViaSecondary().work())
+    println(child.localExtendsInner().work())
+}
+
+class InnerCapture4Outer(val value: Int) {
+    fun fetch(index: Int): Int = value + index
+    inner class Inner {
+        fun compute(): Int = fetch(1)
+    }
+}
+private fun caseInnerClassOuterReceiverCall() = println(InnerCapture4Outer(7).Inner().compute())
+
+open class InnerCapture5Outer private constructor(val s: String) {
+    inner class Inner : InnerCapture5Outer("O") {
+        fun foo() = this.s + this@InnerCapture5Outer.s
+    }
+    class Nested : InnerCapture5Outer("K")
+    fun bar() = Inner()
+}
+private fun caseQualifiedThisWhenInnerExtendsOuter() { println(InnerCapture5Outer.Nested().bar().foo()) }
+
+interface InnerCapture6Getter<E> {
+    fun fetch(index: Int): E
+}
+class InnerCapture6ConstGetter(val value: Int) : InnerCapture6Getter<Int> {
+    override fun fetch(index: Int): Int = value + index
+    fun call(): Int {
+        val result = object : Any() {
+            fun compute(): Int = fetch(3)
+        }
+        return result.compute()
+    }
+}
+private fun caseAnonymousObjectOuterReceiverCall() = println(InnerCapture6ConstGetter(7).call())
+
+class InnerCapture7A(val x: String) {
+    fun value(): String {
+        return object {
+            inner class Y {
+                val y = x
+            }
+            fun value() = Y().y
+        }.value()
+    }
+}
+private fun caseInnerClassInsideAnonymousObjectOuterCapture() { println(InnerCapture7A("OK").value()) }
+
+class InnerCapture8Generic<T>(val t: T) {
+    fun foo(): T {
+        val o1 = object {
+            inner class InnerLocal1 {
+                fun bar(): T {
+                    val o2 = object {
+                        inner class InnerLocal2 {
+                            fun baz(): T = t
+                        }
+                    }
+                    return o2.InnerLocal2().baz()
+                }
+            }
+        }
+        return o1.InnerLocal1().bar()
+    }
+}
+private fun caseKUU3556NestedInnerClassGenericCapture() { println(InnerCapture8Generic("OK").foo()) }
+
+class InnerCapture9Host {
+    val a = 1
+    fun calculate(): Int {
+        class Owner {
+            val b = 2
+            inner class Child {
+                val c = 3
+                fun value() = this@InnerCapture9Host.a + this@Owner.b + this.c
+            }
+        }
+        return Owner().Child().value()
+    }
+}
+fun String.innerCapture9Bar(): String {
+    open class Local { fun result() = this@innerCapture9Bar }
+    class ExtensionOwner {
+        inner class Inner : Local() {
+            fun owner() = this@ExtensionOwner
+        }
+    }
+    return ExtensionOwner().Inner().result()
+}
+private fun caseLocalOwnerInnerConstructor() {
+    println(InnerCapture9Host().calculate())
+    println("OK".innerCapture9Bar())
+}
+
 fun case_codegen_mutable_capture_conditional_initialization() {
     println(CodegenMutableCaptureConditionalInitializationchoose(true))
     println(CodegenMutableCaptureConditionalInitializationchoose(false))
@@ -234,6 +365,24 @@ fun main() {
     case_codegen_kuu_1867_uninitialized_val_if_else()
     println("[mutable_capture_conditional_initialization]")
     case_codegen_mutable_capture_conditional_initialization()
+    println("[kuu3574_inner_constructor_outer_type_arguments]")
+    caseKUU3574InnerConstructorOuterTypeArguments()
+    println("[kuu3608_generic_unqualified_inner_class]")
+    caseKUU3608GenericUnqualifiedInnerClass()
+    println("[kuu2846_inner_extends_outer_inner]")
+    caseKUU2846InnerExtendsOuterInner()
+    println("[inner_class_outer_receiver_call]")
+    caseInnerClassOuterReceiverCall()
+    println("[qualified_this_when_inner_extends_outer]")
+    caseQualifiedThisWhenInnerExtendsOuter()
+    println("[anonymous_object_outer_receiver_call]")
+    caseAnonymousObjectOuterReceiverCall()
+    println("[inner_class_inside_anonymous_object_outer_capture]")
+    caseInnerClassInsideAnonymousObjectOuterCapture()
+    println("[kuu3556_nested_inner_class_generic_capture]")
+    caseKUU3556NestedInnerClassGenericCapture()
+    println("[local_owner_inner_constructor]")
+    caseLocalOwnerInnerConstructor()
     println("[kuu1853_nullable_string_assignment]")
     case_codegen_kuu1853_nullable_string_assignment()
     println("[smartcast_capture] ${caseSmartCastCapture()}")
