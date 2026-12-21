@@ -379,6 +379,31 @@ package struct KnownCompilerNames {
     let minus: InternedString
     let minusElement: InternedString
     let plus: InternedString
+    let times: InternedString
+    let div: InternedString
+    let rem: InternedString
+    let and: InternedString
+    let or: InternedString
+    let xor: InternedString
+    let shl: InternedString
+    let shr: InternedString
+    let ushr: InternedString
+    let toInt: InternedString
+    let toUInt: InternedString
+    let toLong: InternedString
+    let toULong: InternedString
+    let toFloat: InternedString
+    let toDouble: InternedString
+    let toByte: InternedString
+    let toShort: InternedString
+    let toUByte: InternedString
+    let toUShort: InternedString
+    let toChar: InternedString
+    let downTo: InternedString
+    let rangeTo: InternedString
+    let rangeUntil: InternedString
+    let unaryPlus: InternedString
+    let unaryMinus: InternedString
     let reduce: InternedString
     let reduceIndexed: InternedString
     let reduceIndexedOrNull: InternedString
@@ -2062,6 +2087,31 @@ package struct KnownCompilerNames {
             "processQueue",
             "requestTermination",
         ].map { interner.intern($0) })
+        times = interner.intern("times")
+        div = interner.intern("div")
+        rem = interner.intern("rem")
+        and = interner.intern("and")
+        or = interner.intern("or")
+        xor = interner.intern("xor")
+        shl = interner.intern("shl")
+        shr = interner.intern("shr")
+        ushr = interner.intern("ushr")
+        toInt = interner.intern("toInt")
+        toUInt = interner.intern("toUInt")
+        toLong = interner.intern("toLong")
+        toULong = interner.intern("toULong")
+        toFloat = interner.intern("toFloat")
+        toDouble = interner.intern("toDouble")
+        toByte = interner.intern("toByte")
+        toShort = interner.intern("toShort")
+        toUByte = interner.intern("toUByte")
+        toUShort = interner.intern("toUShort")
+        toChar = interner.intern("toChar")
+        downTo = interner.intern("downTo")
+        rangeTo = interner.intern("rangeTo")
+        rangeUntil = interner.intern("rangeUntil")
+        unaryPlus = interner.intern("unaryPlus")
+        unaryMinus = interner.intern("unaryMinus")
         rangeTypeNames = Set([
             "OpenEndRange",
             "IntRange",
