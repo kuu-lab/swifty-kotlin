@@ -10,6 +10,50 @@ private fun <T> observeGenericsOfficial(actual: T) {
     println(text)
 }
 
+inline fun <reified T> predicate(): (Any?) -> Boolean = { it is T }
+inline fun <reified T> caster(): (Any?) -> T? = { it as? T }
+inline fun <reified T: Any> token(): () -> String = { T::class.java.name }
+inline fun <reified T> factory(): (Int) -> Array<T?> = { arrayOfNulls<T>(it) }
+inline fun <reified T> unsafe(): (Any?) -> T = { it as T }
+inline fun <reified T: Number> m15BoundedArray(n: Int): Array<T?> = arrayOfNulls<T>(n)
+inline fun <reified T> m15NestedPredicate(): () -> ((Any?) -> Boolean) = { predicate<T>() }
+inline fun <reified T> arrays(): (Any?) -> Boolean = predicate<Array<T>>()
+private fun caseM15EscapingReifiedClosures() {
+    val p = predicate<Int>(); observeGenericsOfficial(p(1)); observeGenericsOfficial(p("wrong")); observeGenericsOfficial(p(null))
+    val nullable = predicate<String?>(); observeGenericsOfficial(nullable(null)); observeGenericsOfficial(nullable("yes")); observeGenericsOfficial(nullable(1))
+    val c = caster<Int>(); observeGenericsOfficial(c(7)); observeGenericsOfficial(c("wrong"))
+    observeGenericsOfficial(token<Int>()()); observeGenericsOfficial(factory<String>()(2).javaClass.name)
+    try { unsafe<String>()(null) } catch (e: NullPointerException) { observeGenericsOfficial("null cast") }
+    try { unsafe<String>()(1) } catch (e: ClassCastException) { observeGenericsOfficial("bad cast") }
+    observeGenericsOfficial(m15BoundedArray<Int>(1).javaClass.name)
+    observeGenericsOfficial(m15NestedPredicate<String>()()("yes")); observeGenericsOfficial(arrays<Int>()(arrayOf(1))); observeGenericsOfficial(arrays<Int>()(arrayOf("wrong")))
+}
+
+var castRouteEvaluations = 0
+fun castRouteText(): Any? { castRouteEvaluations += 1; return "text" }
+fun castRouteNothing(): Any? { castRouteEvaluations += 1; return null }
+private fun caseTypeCheckAndCastRoutesEvaluateTheirSourceOnce() {
+    observeGenericsOfficial(castRouteText() as String)
+    observeGenericsOfficial(castRouteEvaluations)
+    observeGenericsOfficial(castRouteText() as? Int == null)
+    observeGenericsOfficial(castRouteEvaluations)
+    observeGenericsOfficial(castRouteText() is String)
+    observeGenericsOfficial(castRouteEvaluations)
+    try {
+        castRouteNothing() as String
+        observeGenericsOfficial("missing null cast")
+    } catch (e: NullPointerException) {
+        observeGenericsOfficial(e.message)
+    }
+    observeGenericsOfficial(castRouteEvaluations)
+    observeGenericsOfficial(castRouteNothing() as? String == null)
+    observeGenericsOfficial(castRouteEvaluations)
+    observeGenericsOfficial(castRouteNothing() is String?)
+    observeGenericsOfficial(castRouteEvaluations)
+    observeGenericsOfficial(castRouteNothing() as? MutableList<String> == null)
+    observeGenericsOfficial(castRouteEvaluations)
+}
+
 class Base(val offset: Int)
 
 context(base: Base)
@@ -297,6 +341,23 @@ fun main() {
     caseLocalFunctionCapturesKeepReceiversAndSharedCell()
     check(officialGenericsResults == listOf(
         "31", "33", "36"
+    ))
+    println("[m15_escaping_reified_closures]")
+    officialGenericsResults.clear()
+    caseM15EscapingReifiedClosures()
+    check(officialGenericsResults == listOf(
+        "true", "false", "false", "true", "true",
+        "false", "7", "null", "java.lang.Integer", "[Ljava.lang.String;",
+        "null cast", "bad cast", "[Ljava.lang.Integer;", "true", "true",
+        "false"
+    ))
+    println("[type_check_and_cast_routes_evaluate_their_source_once]")
+    officialGenericsResults.clear()
+    caseTypeCheckAndCastRoutesEvaluateTheirSourceOnce()
+    check(officialGenericsResults == listOf(
+        "text", "1", "true", "2", "true",
+        "3", "null cannot be cast to non-null type kotlin.String", "4", "true", "5",
+        "true", "6", "true", "7"
     ))
     println("[localNominalCapturesShareMutableDirectAndUnitStorage]")
     officialGenericsResults.clear()

@@ -19,6 +19,30 @@ private fun caseCollectionIndexPropertiesUseKotlinGetters() {
     check(results == listOf("0..1", "1", "first", "second", "true"))
 }
 
+private val m20CollectionRows = mutableListOf<String>()
+private fun observeCollectionOfficialM20(value: Any?) = observeCollectionOfficial(m20CollectionRows, value)
+
+private fun caseM20PairsGroupingAssociationsAndZip() {
+    observeCollectionOfficialM20(listOf(1, 2).zip(listOf("a", "b")).map { (a, b) -> "$a$b" });
+    observeCollectionOfficialM20(listOf(1) zip listOf(2)); observeCollectionOfficialM20((sequenceOf(1) zip sequenceOf(2)).toList())
+    val p = "a" to 1; observeCollectionOfficialM20(p); observeCollectionOfficialM20(p.first); observeCollectionOfficialM20(p.second); val (a, b) = p; observeCollectionOfficialM20("$a:$b")
+    observeCollectionOfficialM20(p == Pair("a", 1)); observeCollectionOfficialM20(p.copy(second = 2)); observeCollectionOfficialM20(listOf(p).joinToString())
+    val words = listOf("a", "bb", "c", "dd")
+    observeCollectionOfficialM20(words.groupBy { it.length }); observeCollectionOfficialM20(words.groupBy({ it.length }) { it.uppercase() })
+    observeCollectionOfficialM20(words.associate { it.length to it }); observeCollectionOfficialM20(words.associateBy { it.length })
+    observeCollectionOfficialM20(words.associateBy({ it.length }) { it.uppercase() }); observeCollectionOfficialM20(words.associateWith { it.length })
+    val (yes, no) = words.partition { it.length == 1 }; observeCollectionOfficialM20(yes); observeCollectionOfficialM20(no)
+    observeCollectionOfficialM20(words.zip(listOf(1, 2))); observeCollectionOfficialM20(words.zip(arrayOf(1, 2)) { x, y -> "$x$y" })
+    observeCollectionOfficialM20(words.zipWithNext()); observeCollectionOfficialM20(words.zipWithNext { x, y -> x + y })
+    observeCollectionOfficialM20(listOf("a", "b", "a").associateWith { if (it == "a") null else 2 })
+    observeCollectionOfficialM20(words.groupBy { if (it.length == 1) null else 2 })
+    observeCollectionOfficialM20(listOf("b" to 1, "a" to 2, "b" to 3).toMap())
+    observeCollectionOfficialM20(words.joinToString(separator = "/", prefix = "[", postfix = "]", limit = 2) { it.uppercase() })
+    observeCollectionOfficialM20(emptyList<String>().joinToString()); observeCollectionOfficialM20(words.take(2)); observeCollectionOfficialM20(words.drop(2))
+    observeCollectionOfficialM20(listOf(3, 1, 2, 1).distinct().sorted()); observeCollectionOfficialM20(words.sortedBy { it.length })
+    observeCollectionOfficialM20(words.asSequence().zip(sequenceOf(1, 2)).toList())
+}
+
 private fun caseEmptyCollectionFactoriesUsePublicABI() {
     val results = mutableListOf<String>()
     observeCollectionOfficial(results, emptyList<Int>() === listOf<Int>())
@@ -144,6 +168,18 @@ fun main() {
     caseCollectionIndexPropertiesUseKotlinGetters()
     println("[emptyCollectionFactoriesUsePublicABI]")
     caseEmptyCollectionFactoriesUsePublicABI()
+    println("[m20_pairs_grouping_associations_and_zip]")
+    m20CollectionRows.clear()
+    caseM20PairsGroupingAssociationsAndZip()
+    check(m20CollectionRows == listOf(
+        "[1a, 2b]", "[(1, 2)]", "[(1, 2)]", "(a, 1)", "a",
+        "1", "a:1", "true", "(a, 2)", "(a, 1)",
+        "{1=[a, c], 2=[bb, dd]}", "{1=[A, C], 2=[BB, DD]}", "{1=c, 2=dd}", "{1=c, 2=dd}", "{1=C, 2=DD}",
+        "{a=1, bb=2, c=1, dd=2}", "[a, c]", "[bb, dd]", "[(a, 1), (bb, 2)]", "[a1, bb2]",
+        "[(a, bb), (bb, c), (c, dd)]", "[abb, bbc, cdd]", "{a=null, b=2}", "{null=[a, c], 2=[bb, dd]}", "{b=3, a=2}",
+        "[A/BB/...]", "", "[a, bb]", "[c, dd]", "[1, 2, 3]",
+        "[a, c, bb, dd]", "[(a, 1), (bb, 2)]"
+    ))
     println("[kuu2849CollectionTakeDropVariants]")
     caseKuu2849CollectionTakeDropVariants()
     println("[kuu4532ArrayWithIndex]")
