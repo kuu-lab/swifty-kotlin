@@ -19,7 +19,54 @@ import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.*
 import kotlinx.coroutines.channels.*
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
+
+private fun caseNonpositiveDurationTimeout() = runBlocking {
+    println("[nonpositive_duration_timeout]")
+    var negDurationRan = false
+    val negDuration = withTimeoutOrNull((-1).milliseconds) { negDurationRan = true; "unreachable" }
+    println(negDuration)
+    println(negDurationRan)
+
+    var zeroDurationRan = false
+    val zeroDuration = withTimeoutOrNull(0.milliseconds) { zeroDurationRan = true; "unreachable" }
+    println(zeroDuration)
+    println(zeroDurationRan)
+
+    var negLongRan = false
+    val negLong = withTimeoutOrNull(-1L) { negLongRan = true; "unreachable" }
+    println(negLong)
+    println(negLongRan)
+
+    var positiveRan = false
+    val positive = withTimeoutOrNull(1000.milliseconds) { positiveRan = true; 42 }
+    println(positive)
+    println(positiveRan)
+
+    var withTimeoutRan = false
+    var withTimeoutMessage = ""
+    var withTimeoutThrew = false
+    try {
+        withTimeout((-1).milliseconds) { withTimeoutRan = true; "unreachable" }
+    } catch (e: TimeoutCancellationException) {
+        withTimeoutThrew = true
+        withTimeoutMessage = e.message ?: ""
+    }
+    println(withTimeoutThrew)
+    println(withTimeoutMessage)
+    println(withTimeoutRan)
+}
+
+private fun caseStoredSuspendReceiverTimeout() = runBlocking {
+    println("[stored_suspend_receiver_timeout]")
+    val bonus = 42
+    val block: suspend CoroutineScope.() -> Int = { bonus }
+    println(withTimeout(1000L, block))
+}
 private suspend fun <T> doWork(action: () -> T): T = action()
 
 private suspend fun caseChannelAndStructuredConcurrency(): String = coroutineScope {
@@ -230,6 +277,8 @@ fun main() {
     caseProduceConsumeEachAndCasts()
     caseProduceLaunchInsideBlock()
     caseProducerFlowFromSuspendStateMachine()
+    caseStoredSuspendReceiverTimeout()
+    caseNonpositiveDurationTimeout()
     caseCoroutineContextEmptyIdentity()
     runChannelCases()
 }
