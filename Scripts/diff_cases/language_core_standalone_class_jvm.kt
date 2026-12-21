@@ -358,6 +358,121 @@ private fun caseNullableComparableUpperBoundComparisonAfterNullChecks() {
     observeCaseLine(NullableComparableBox(1).isGreater(0))
 }
 
+open class InheritedOuterBase(val count: Int)
+
+class InheritedOuter : InheritedOuterBase(7) {
+    inner class Inner {
+        fun read(): Int = count
+    }
+}
+
+private fun caseInnerClassReadsInheritedOuterPropertyReceiver() {
+    observeCaseLine(InheritedOuter().Inner().read())
+}
+
+interface Left { fun l() = "L" }
+interface Right { fun r() = "R" }
+interface DefaultDiamondBase { fun base() = "base" }
+interface L2 : DefaultDiamondBase
+interface R2 : DefaultDiamondBase
+open class Both : Left, Right
+class Diamond : L2, R2
+private fun caseTwoInterfaceParentsWithDistinctDefaultsDispatch() {
+    val both = Both()
+    observeCaseLine(both.l())
+    observeCaseLine(both.r())
+    observeCaseLine(Diamond().base())
+}
+
+class NearestPropertyBucket(var value: Int = 0)
+open class NearestPropertyBase(val items: NearestPropertyBucket)
+
+class NearestPropertyOuter : NearestPropertyBase(NearestPropertyBucket()) {
+    operator fun NearestPropertyBucket.plusAssign(amount: Int) { value += amount }
+
+    inner class Inner : NearestPropertyBase(NearestPropertyBucket()) {
+        fun update() { items += 1 }
+    }
+}
+
+private fun caseCompoundAssignmentUsesNearestPropertyReceiverAndOuterOperatorReceiver() {
+    val outer = NearestPropertyOuter()
+    val inner = outer.Inner()
+    inner.update()
+    observeCaseLine(outer.items.value)
+    observeCaseLine(inner.items.value)
+}
+
+class LocalShadowBucket(var value: Int = 0)
+
+class LocalShadowOuter {
+    operator fun LocalShadowBucket.plusAssign(amount: Int) { value += amount }
+
+    inner class Inner {
+        val items = LocalShadowBucket()
+
+        fun run(): Int {
+            val items = LocalShadowBucket()
+            items += 1
+            return items.value
+        }
+
+        fun runProperty(): Int {
+            items += 2
+            return items.value
+        }
+    }
+}
+
+private fun caseLocalCompoundAssignmentShadowingPropertyUsesMemberExtensionReceiver() {
+    observeCaseLine(LocalShadowOuter().Inner().run())
+    observeCaseLine(LocalShadowOuter().Inner().runProperty())
+}
+
+class NestedWithBucket(var value: Int = 0)
+class NestedWithOps {
+    operator fun NestedWithBucket.plusAssign(amount: Int) { value += amount }
+    operator fun NestedWithBucket.inc(): NestedWithBucket { value += 1; return this }
+}
+class NestedWithOther
+
+private fun caseNestedWithUsesOuterMemberExtensionOperatorReceiver() {
+    with(NestedWithOps()) {
+        with(NestedWithOther()) {
+            var items = NestedWithBucket()
+            items += 1
+            items++
+            observeCaseLine(items.value)
+        }
+    }
+}
+
+interface Echo<A> { fun <T : A> echo(value: T): T }
+open class GenericBridgeBase<B> { open fun <T : B> echo(value: T): T = value }
+class Implementation : GenericBridgeBase<Number>(), Echo<Number>
+class Forward(base: Echo<Number>) : Echo<Number> by base
+class Explicit : GenericBridgeBase<Number>(), Echo<Number> {
+    override fun <T : Number> echo(value: T): T = value
+}
+interface Mapper<T> { fun map(value: T): String }
+class IntMapper : Mapper<Int> { override fun map(value: Int): String = "int:" + value }
+interface Covariant { fun value(index: Int): Any }
+class Narrow : Covariant { override fun value(index: Int): String = "narrow:" + index }
+private fun caseInheritedMethodGenericBoundBridges() {
+    val direct = Implementation()
+    observeCaseLine(direct.echo(7))
+    val inherited: Echo<Number> = direct
+    observeCaseLine(inherited.echo(9))
+    val forwarded: Echo<Number> = Forward(direct)
+    observeCaseLine(forwarded.echo(11))
+    val explicit: Echo<Number> = Explicit()
+    observeCaseLine(explicit.echo(13))
+    val mapper: Mapper<Int> = IntMapper()
+    observeCaseLine(mapper.map(17))
+    val covariant: Covariant = Narrow()
+    observeCaseLine(covariant.value(19))
+}
+
 fun main() {
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
@@ -423,4 +538,28 @@ fun main() {
     standaloneOutput = ""
     caseNullableComparableUpperBoundComparisonAfterNullChecks()
     if (!standaloneOutput.equals("true\n")) throw IllegalStateException("Unexpected nullable_comparable_upper_bound_comparison_after_null_checks output")
+    println("[inner_class_reads_inherited_outer_property_receiver]")
+    standaloneOutput = ""
+    caseInnerClassReadsInheritedOuterPropertyReceiver()
+    if (!standaloneOutput.equals("7\n")) throw IllegalStateException("Unexpected inner_class_reads_inherited_outer_property_receiver output")
+    println("[two_interface_parents_with_distinct_defaults_dispatch]")
+    standaloneOutput = ""
+    caseTwoInterfaceParentsWithDistinctDefaultsDispatch()
+    if (!standaloneOutput.equals("L\nR\nbase\n")) throw IllegalStateException("Unexpected two_interface_parents_with_distinct_defaults_dispatch output")
+    println("[compound_assignment_uses_nearest_property_receiver_and_outer_operator_receiver]")
+    standaloneOutput = ""
+    caseCompoundAssignmentUsesNearestPropertyReceiverAndOuterOperatorReceiver()
+    if (!standaloneOutput.equals("0\n1\n")) throw IllegalStateException("Unexpected compound_assignment_uses_nearest_property_receiver_and_outer_operator_receiver output")
+    println("[local_compound_assignment_shadowing_property_uses_member_extension_receiver]")
+    standaloneOutput = ""
+    caseLocalCompoundAssignmentShadowingPropertyUsesMemberExtensionReceiver()
+    if (!standaloneOutput.equals("1\n2\n")) throw IllegalStateException("Unexpected local_compound_assignment_shadowing_property_uses_member_extension_receiver output")
+    println("[nested_with_uses_outer_member_extension_operator_receiver]")
+    standaloneOutput = ""
+    caseNestedWithUsesOuterMemberExtensionOperatorReceiver()
+    if (!standaloneOutput.equals("2\n")) throw IllegalStateException("Unexpected nested_with_uses_outer_member_extension_operator_receiver output")
+    println("[inherited_method_generic_bound_bridges]")
+    standaloneOutput = ""
+    caseInheritedMethodGenericBoundBridges()
+    if (!standaloneOutput.equals("7\n9\n11\n13\nint:17\nnarrow:19\n")) throw IllegalStateException("Unexpected inherited_method_generic_bound_bridges output")
 }
