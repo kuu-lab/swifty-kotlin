@@ -1,3 +1,5 @@
+import java.io.StringWriter
+
 // Execution coverage for the string APIs checked by the RF-FIXTURE-022 Sema
 // fixtures but not covered by stdlib_string_ops.kt / string_edge_cases.kt /
 // string_indent.kt: affix removal, substringAfter family, blankness checks,
@@ -3950,6 +3952,9 @@ fun main() {
     case_string_capitalize_handles_edge_cases()
     println("[string_pure_kotlin_encoding_and_string_builder_operations]")
     case_string_pure_kotlin_encoding_and_string_builder_operations()
+    caseStringBuilderEditingOperations()
+    caseStringBuilderRuntimeInterfaces()
+    caseStringBuilderSurrogatesAndBounds()
     println("[string_index_of_last_uses_runtime_helper]")
     case_string_index_of_last_uses_runtime_helper()
     println("[string_remove_prefix_suffix_surrounding]")
@@ -4000,4 +4005,96 @@ private fun caseBigDecimalIntegerNarrowing() {
         printConcrete(decimal)
         printErased(decimal)
     }
+}
+
+private fun caseStringBuilderEditingOperations() {
+    println("[string_builder_editing_operations]")
+    val sb = StringBuilder("hello")
+    sb.append(' ').append(42).append(true).append(null as String?)
+    println(sb)
+    println(sb.indexOf("l"))
+    println(sb.indexOf("l", 3))
+    println(sb.lastIndexOf("l"))
+    println(sb.lastIndexOf("l", 2))
+    println(sb.indexOf(""))
+    println(sb.lastIndexOf(""))
+    println(sb.indexOf("zz"))
+    println(sb.substring(1, 4))
+    println(sb.substring(6))
+    sb.insert(0, "[").insert(sb.length, ']').insert(1, 99).insert(1, null as String?)
+    println(sb)
+    sb.setLength(5)
+    println(sb)
+    sb.setLength(7)
+    println(sb.toString().map { it.code })
+    println(StringBuilder("hello").delete(1, 3))
+    println(StringBuilder("hello").delete(3, 99))
+    println(StringBuilder("hello").deleteCharAt(0))
+    println(StringBuilder("hello").replace(1, 3, "EEEE"))
+    println(StringBuilder("hello").replace(1, 4, ""))
+    val s = StringBuilder("hello")
+    s[0] = 'J'
+    s.setCharAt(4, 'y')
+    println(s)
+    println(StringBuilder("0123").insert(2, charArrayOf('a', 'b')))
+    println(StringBuilder("0123").insertRange(1, charArrayOf('a', 'b', 'c'), 1, 3))
+    println(StringBuilder("0123").insertRange(4, "wxyz", 2, 4))
+    println(StringBuilder().append(charArrayOf('p', 'q', 'r')).append(charArrayOf('s', 't', 'u'), 1, 2))
+    val chars = CharArray(6) { '.' }
+    StringBuilder("wxyz").toCharArray(chars, 1, 1, 3)
+    println(chars.concatToString())
+    val self = StringBuilder("ab")
+    self.append(self)
+    println(self)
+}
+
+data class Holder(val name: String, val sb: StringBuilder)
+
+fun describe(cs: CharSequence): String = "len=${cs.length} first=${cs[0]} sub=${cs.subSequence(1, 3)}"
+
+fun appendVia(a: Appendable) {
+    a.append("x")
+    a.append('y')
+    a.append("abcdef", 1, 3)
+}
+
+private fun caseStringBuilderRuntimeInterfaces() {
+    println("[string_builder_runtime_interfaces]")
+    val sb = StringBuilder("hi")
+    appendVia(sb)
+    println(sb)
+    println("<$sb>")
+    println(describe(sb))
+    println(sb is CharSequence)
+    println((sb as Any) is Appendable)
+    println(StringBuilder("abc").compareTo(StringBuilder("abd")))
+    println(StringBuilder("abc") < StringBuilder("abcd"))
+    println(Holder("n", StringBuilder("v")))
+    println(listOf(StringBuilder("a"), StringBuilder("b")))
+    println("abc".contentEquals(StringBuilder("abc")))
+    println("xabcx".contains(StringBuilder("abc")))
+    println(buildString { append("bs"); append(1); appendLine(); append("end") })
+    println(buildString(4) { repeat(10) { append(it) } })
+    println(String(charArrayOf('c', 'h')))
+    val sw = StringWriter()
+    sw.write("sw1")
+    sw.append('!')
+    println(sw.toString())
+    println(sw.getBuffer())
+}
+
+private fun caseStringBuilderSurrogatesAndBounds() {
+    println("[string_builder_surrogates_and_bounds]")
+    val surr = StringBuilder()
+    surr.appendCodePoint(0x1F600)
+    surr.append('\uD800')
+    println(surr.length)
+    println(surr.toString().map { it.code })
+    println(surr.reverse().toString().map { it.code })
+    println(surr.substring(1).map { it.code })
+    try { StringBuilder("ab")[5] } catch (e: IndexOutOfBoundsException) { println("get ${e.message}") }
+    try { StringBuilder("ab").insert(5, "x") } catch (e: IndexOutOfBoundsException) { println("ins ${e.message}") }
+    try { StringBuilder("ab").substring(1, 5) } catch (e: IndexOutOfBoundsException) { println("sub ${e.message}") }
+    try { StringBuilder("ab").setLength(-1) } catch (e: IndexOutOfBoundsException) { println("len ${e.message}") }
+    try { StringBuilder("ab").toCharArray(CharArray(1), 0, 0, 2) } catch (e: IndexOutOfBoundsException) { println("tca ${e.message}") }
 }
