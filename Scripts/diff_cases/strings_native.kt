@@ -1025,6 +1025,25 @@ private fun case_string_tobytearray() {
     println(long.size)
 }
 
+private fun case_string_to_list_receivers() {
+    // String literal receiver
+    println("hello".toList())
+
+    // empty string yields an empty list
+    println("".toList())
+
+    // CharSequence receiver resolves to the same conversion
+    val cs: CharSequence = "abc"
+    println(cs.toList())
+}
+
+private fun case_string_to_list_list_operations() {
+    val chars = "hi".toList()
+    println(chars.size)
+    println(chars.first())
+    println(chars.last())
+}
+
 private fun case_string_tobytearray_charset() {
     // No-arg toByteArray (UTF-8 default)
     val utf8Bytes = "abc".toByteArray()
@@ -1054,6 +1073,7 @@ private fun case_string_tobytearray_charset() {
     val utf8NonASCII = "é".toByteArray(Charsets.UTF_8)
     println(utf8NonASCII.contentToString())
     println(utf8NonASCII[0])
+    println(utf8NonASCII[0].toInt())
 
     val latin1NonASCII = "é".toByteArray(Charsets.ISO_8859_1)
     println(latin1NonASCII.contentToString())
@@ -1716,6 +1736,10 @@ fun main() {
     case_string_substring_slice_range()
     println("[string_tobytearray]")
     case_string_tobytearray()
+    println("[string_to_list_receivers]")
+    case_string_to_list_receivers()
+    println("[string_to_list_list_operations]")
+    case_string_to_list_list_operations()
     println("[string_tobytearray_charset]")
     case_string_tobytearray_charset()
     println("[string_trimstart_trimend_predicate]")
