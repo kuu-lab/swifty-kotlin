@@ -495,6 +495,39 @@ private fun case_kuu627_list_get_out_of_bounds() {
     }
 }
 
+private fun caseMigratedNullableBooleanXorUnboxesReceiverBeforeIntrinsicCall() {
+    val t: Boolean? = true
+    val f: Boolean? = false
+    val n: Boolean? = null
+    println(t?.xor(true))
+    println(t?.xor(false))
+    println(f?.xor(true))
+    println(f?.xor(false))
+    println(n?.xor(true))
+    println(true.xor(true))
+}
+
+private fun caseMigratedNullableCharArrayConcatToStringThroughSafeCall() {
+    val chars: CharArray? = charArrayOf('h', 'i')
+    val missing: CharArray? = null
+    println(chars?.concatToString())
+    println(missing?.concatToString())
+}
+
+fun code(value: Char?): Int? = value?.code
+private fun caseMigratedNullableCharCodeUnboxesTheReceiverAndBoxesTheIntResult() {
+    val value: Char? = 'a'
+    val erased: Any? = value?.code
+    println(erased is Int)
+    println(erased)
+    println(code('\u0000'))
+    println(code('\uD83D'))
+    println(code('\uDE00'))
+    println(code('\uFFFF'))
+    println(code(null))
+    println(value?.code == 97)
+}
+
 // KUU-960: collection HOF lambdas must accept nullable results.
 // Transform/selector contracts like (T) -> R have an unbounded R, so a
 // nullable lambda body (e.g. Throwable.message: String?) is legal and the
@@ -1911,6 +1944,12 @@ fun main() {
     case_kuu627_list_get_out_of_bounds()
     println("[kuu960_collection_hof_nullable_lambda_result]")
     case_kuu960_collection_hof_nullable_lambda_result()
+    println("[migrated_nullable_boolean_xor_unboxes_receiver_before_intrinsic_call]")
+    caseMigratedNullableBooleanXorUnboxesReceiverBeforeIntrinsicCall()
+    println("[migrated_nullable_char_array_concat_to_string_through_safe_call]")
+    caseMigratedNullableCharArrayConcatToStringThroughSafeCall()
+    println("[migrated_nullable_char_code_unboxes_the_receiver_and_boxes_the_int_result]")
+    caseMigratedNullableCharCodeUnboxesTheReceiverAndBoxesTheIntResult()
     println("[kuu_1431_nested_implicit_it]")
     case_kuu_1431_nested_implicit_it()
     println("[kuu_2072_result_equals_hashcode]")
