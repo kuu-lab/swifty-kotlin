@@ -40,7 +40,18 @@ extension JVMProgramBuilder {
                 result = mapsDurationValues ? durationPhysical(signatureResult) : signatureResult
             }
             var explicitParameters = parameters
-            for (index, declaration) in declarations.enumerated() where declaration.isVararg { explicitParameters[index] = parameters[index].referenceName?.hasPrefix("[") == true ? parameters[index] : .reference("[" + JVMClasspathIndex.boxed(parameters[index]).descriptor, nullable: false) }
+            for (index, declaration) in declarations.enumerated() where declaration.isVararg {
+                let parameter = parameters[index]
+                guard parameter.referenceName?.hasPrefix("[") != true else { continue }
+                let component: JVMValueType
+                if case .primitive(_, .nonNull) = sema.types.kind(of: signature.parameterTypes[index]),
+                   JVMClasspathIndex.primitiveArrays.values.contains(parameter) {
+                    component = try varargComponentType(signature.parameterTypes[index])
+                } else {
+                    component = JVMClasspathIndex.boxed(parameter)
+                }
+                explicitParameters[index] = .reference("[" + component.descriptor, nullable: false)
+            }
             let params = (extensionReceiver.map { [$0] } ?? []) + explicitParameters
             let jvmName: String
             if case .unsignedArray? = extensionReceiver,
