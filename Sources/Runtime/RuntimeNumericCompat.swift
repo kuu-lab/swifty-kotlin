@@ -1055,7 +1055,6 @@ public func __kk_math_sqrt_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, sqrtf)
 }
 
-@_cdecl("__kk_math_round_float")
 public func __kk_math_round_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v) { $0.rounded(.toNearestOrEven) }
 }
@@ -1076,7 +1075,6 @@ public func __kk_math_exp_float(_ value: Int) -> Int {
     kk_float_to_bits(Float(exp(Double(kk_bits_to_float(value)))))
 }
 
-@_cdecl("__kk_math_expm1_float")
 public func __kk_math_expm1_float(_ value: Int) -> Int {
     kk_float_to_bits(expm1f(kk_bits_to_float(value)))
 }
@@ -1086,7 +1084,6 @@ public func __kk_math_ln_float(_ value: Int) -> Int {
     kk_float_to_bits(log(kk_bits_to_float(value)))
 }
 
-@_cdecl("__kk_math_ln1p_float")
 public func __kk_math_ln1p_float(_ value: Int) -> Int {
     kk_float_to_bits(log1pf(kk_bits_to_float(value)))
 }
@@ -1101,7 +1098,6 @@ public func __kk_math_log10_float(_ value: Int) -> Int {
     kk_float_to_bits(log10(kk_bits_to_float(value)))
 }
 
-@_cdecl("__kk_math_log_float")
 public func __kk_math_log_float(_ x: Int, _ base: Int) -> Int {
     let rawX = kk_bits_to_float(x)
     let rawBase = kk_bits_to_float(base)
