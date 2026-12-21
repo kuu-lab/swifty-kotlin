@@ -105,5 +105,38 @@ struct AtomicIntArraySourceMigrationCodegenTests {
             allowDefaultStdlibLibrary: false
         )
     }
+
+    @Test
+    func nominalExchangeAtPreservesPreviousValueBoundsAndAlias() throws {
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import kotlin.concurrent.atomics.AtomicIntArray
+        import kotlin.concurrent.atomics.exchangeAt as legacyExchangeAt
+
+        fun main() {
+            val array = AtomicIntArray(intArrayOf(Int.MIN_VALUE, Int.MAX_VALUE))
+            println(array.exchangeAt(newValue = 7, index = 0))
+            println(array.legacyExchangeAt(newValue = -7, index = 1))
+            println(array)
+            for (index in intArrayOf(-1, 2)) {
+                try {
+                    println(array.exchangeAt(index, 99))
+                } catch (e: IndexOutOfBoundsException) {
+                    println(e.message)
+                }
+            }
+            println(array)
+        }
+        """
+        let expected = "-2147483648\n2147483647\n[7, -7]\nIndex -1 out of bounds for length 2\nIndex 2 out of bounds for length 2\n[7, -7]\n"
+        for useArtifact in [false, true] {
+            try assertKotlinOutput(
+                source,
+                moduleName: "AtomicIntArrayNominalExchangeAt",
+                expected: expected,
+                allowDefaultStdlibLibrary: useArtifact
+            )
+        }
+    }
 }
 #endif
