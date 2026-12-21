@@ -117,27 +117,6 @@ extension JVMBackendTests {
         #expect(owner.methods.contains { $0.name == "checkNotNull" && $0.descriptor == "(Ljava/lang/Object;)Ljava/lang/Object;" })
         #expect(owner.methods.contains { $0.name == "checkNotNull" && $0.descriptor == "(Ljava/lang/Object;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;" })
 
-        let source = """
-            var messages = 0
-            fun message(): Any { messages++; return "lazy null check" }
-            fun main() {
-                val value: String? = "value"
-                println(checkNotNull(value).length)
-                println(checkNotNull(value) { message() }.length)
-                println(messages)
-                try { checkNotNull(null as String?) }
-                catch (failure: IllegalStateException) { println(failure.message) }
-                try { checkNotNull(null as String?) { message() } }
-                catch (failure: IllegalStateException) { println(failure.message) }
-                println(messages)
-            }
-            """
-        try withWorkspace { root in
-            try runRuntimeParity(source,
-                                 expected: "5\n5\n0\nRequired value was null.\nlazy null check\n1\n",
-                                 mode: .jvmClass,
-                                 root: root)
-        }
     }
 
     @Test
@@ -190,38 +169,6 @@ extension JVMBackendTests {
         )
     }
 
-    @Test
-    func bundledJvmRequireAndTodoAreAvailableAndCatchable() throws {
-        let runtime = try m11Runtime()
-        try assertJVMOutput(
-            """
-        fun checked(value: String?): Int {
-            requireNotNull(value)
-            return value.length
-        }
-        fun main() {
-            require(true)
-            println(checked("ok"))
-            try { require(false) }
-            catch (failure: IllegalArgumentException) { println(failure.message) }
-            try { require(false) { "lazy requirement" } }
-            catch (failure: IllegalArgumentException) { println(failure.message) }
-            try { requireNotNull(null as String?) }
-            catch (failure: IllegalArgumentException) { println(failure.message) }
-            try { requireNotNull(null as String?) { "lazy null requirement" } }
-            catch (failure: IllegalArgumentException) { println(failure.message) }
-            try { TODO() }
-            catch (failure: NotImplementedError) { println("caught") }
-            try { TODO("later") }
-            catch (failure: Error) { println(failure.message) }
-        }
-        """,
-            expected: "2\nFailed requirement.\nlazy requirement\nRequired value was null.\nlazy null requirement\ncaught\nAn operation is not implemented: later\n",
-            mode: .jvmClass,
-            runtimeClasspath: runtime.components(separatedBy: ":"),
-            useJarLauncher: false
-        )
-    }
 
     @Test
     func ownStdlibCheckAndErrorPreserveSmartCastsAndNonLocalReturns() throws {

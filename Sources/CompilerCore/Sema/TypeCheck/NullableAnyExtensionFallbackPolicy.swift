@@ -7,15 +7,10 @@ enum NullableAnyExtensionFallbackPolicy {
         isExplicitCall: Bool,
         hasInvisibleCandidates: Bool,
         receiverNullable: Bool,
-        memberName: String,
+        member: LeanBindings.NullableAnyExtensionFallback.MemberName,
         hasApplicableNullableExtension: Bool,
         types: TypeSystem
     ) -> TypeID? {
-        let member: LeanBindings.NullableAnyExtensionFallback.MemberName = switch memberName {
-        case "toString": .toString
-        case "hashCode": .hashCode
-        default: .other
-        }
         let input = NullableAnyExtensionFallbackInput(
             isClassNameReceiver: isClassNameReceiver,
             safeCall: safeCall,

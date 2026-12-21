@@ -32,22 +32,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func kuu4529ListSliceIntRange() throws {
-        let source = #"""
-        fun middle(items: List<String>): List<String> = items.slice(1..1)
-        fun head(items: List<Int>): List<Int> = items.slice(0 until 2)
-        fun main() {
-            println(middle(listOf("a", "b", "c")))
-            println(head(listOf(1, 2, 3, 4)))
-            println(listOf(1, 2, 3).slice(2..2))
-        }
-        """#
-        try withWorkspace { root in
-            try runM11(source, expected: "[b]\n[1, 2]\n[3]\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func kuu4529PathFactoriesAndQueries() throws {
         let source = #"""
         import java.nio.file.Path

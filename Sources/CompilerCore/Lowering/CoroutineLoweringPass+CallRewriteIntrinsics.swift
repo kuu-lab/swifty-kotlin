@@ -17,27 +17,12 @@ extension CoroutineLoweringPass {
         symbolByExprRaw: [Int32: SymbolID],
         using rewrite: SuspendRewriteContext
     ) -> [KIRInstruction]? {
-        let isCoroutineStartIsLazyRead: Bool = {
-            if call.callee == rewrite.ctx.interner.intern("kk_coroutine_start_is_lazy") {
-                return true
-            }
-            guard let symbolID = call.symbol,
-                  let sema = rewrite.ctx.sema
-            else {
-                return false
-            }
-            if sema.symbols.externalLinkName(for: symbolID) == "kk_coroutine_start_is_lazy" {
-                return true
-            }
-            guard let info = sema.symbols.symbol(symbolID), info.fqName.count >= 2 else {
-                return false
-            }
-            return rewrite.ctx.interner.resolve(info.fqName[info.fqName.count - 2]) == "CoroutineStart"
-                && rewrite.ctx.interner.resolve(info.name) == "isLazy"
-        }()
-        guard isCoroutineStartIsLazyRead,
-              let result = call.result
-        else {
+        let marker = "kk_coroutine_start_is_lazy"
+        // Only the compiler-generated marker is foldable. A declaration named
+        // CoroutineStart.isLazy can have an arbitrary user-defined body.
+        let isCoroutineStartIsLazyRead = call.callee == rewrite.ctx.interner.intern(marker)
+            || call.symbol.flatMap { rewrite.ctx.sema?.symbols.externalLinkName(for: $0) } == marker
+        guard isCoroutineStartIsLazyRead, let result = call.result else {
             return nil
         }
         let entryName = call.arguments.first.flatMap {

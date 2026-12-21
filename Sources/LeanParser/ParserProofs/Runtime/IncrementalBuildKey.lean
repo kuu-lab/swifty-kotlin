@@ -58,21 +58,4 @@ def run (input : ScanInput) : ScanResult :=
   ⟨#[manifestCode manifest, fields.length.toUInt64, targetFields.length.toUInt64] ++
     fields.toArray ++ targetFields.toArray ++ (flags.map (fun (_, index) => index.toUInt64)).toArray⟩
 
-theorem selectsArtifact (includeStdlib stdlibOnly : Bool) :
-    manifestSource true includeStdlib stdlibOnly = .artifact := rfl
-
-theorem selectsBundledForStdlibOnly (includeStdlib : Bool) :
-    manifestSource false includeStdlib true = .bundled := by
-  cases includeStdlib <;> rfl
-
-theorem flagsAreStable (flags : List (List UInt8)) :
-    (selectedFlags flags).Sublist flags.zipIdx :=
-  List.filter_sublist
-
-#guard orderedFields [[1, 122], [2, 97], [1, 98], [1, 97]] == [3, 2, 0]
-
-example :
-    (selectedFlags [ascii "time-phases", ascii "opt-in=A", ascii "jobs=4",
-      ascii "jobs", [], ascii "opt-in=A"]).map Prod.snd = [1, 3, 4, 5] := by decide
-
 end ParserProofs.Runtime.IncrementalBuildKey

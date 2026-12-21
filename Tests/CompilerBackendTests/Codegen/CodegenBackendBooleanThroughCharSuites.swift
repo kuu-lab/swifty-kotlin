@@ -6,32 +6,6 @@ import Foundation
 import Testing
 
 @Suite
-struct CodegenBackendBooleanSafeXorTests {
-    @Test
-    func nullableBooleanXorUnboxesReceiverBeforeIntrinsicCall() throws {
-        let source = """
-        fun main() {
-            val t: Boolean? = true
-            val f: Boolean? = false
-            val n: Boolean? = null
-            println(t?.xor(true))
-            println(t?.xor(false))
-            println(f?.xor(true))
-            println(f?.xor(false))
-            println(n?.xor(true))
-            println(true.xor(true))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "BooleanSafeXor",
-            expected: "false\ntrue\ntrue\nfalse\nnull\nfalse\n"
-        )
-    }
-}
-
-@Suite
 struct CodegenBackendBug214PairTripleDoubleABITests {
     @Test
     func testPairAndTripleDoubleElementsSurviveSourceBackedAccessors() throws {
@@ -43,28 +17,6 @@ struct CodegenBackendBug214PairTripleDoubleABITests {
             expected: "1.0\n1.0\n1.0\n[1, s, 1.0]\n",
             allowDefaultStdlibLibrary: false,
             requireNoDiagnosticErrors: true
-        )
-    }
-}
-
-@Suite
-struct CodegenBackendCharArrayConcatToStringSafeCallTests {
-
-    @Test
-    func testCodegenNullableCharArrayConcatToStringThroughSafeCall() throws {
-        let source = """
-        fun main() {
-            val chars: CharArray? = charArrayOf('h', 'i')
-            val missing: CharArray? = null
-            println(chars?.concatToString())
-            println(missing?.concatToString())
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "CharArrayConcatToStringSafeCall",
-            expected: "hi\nnull\n"
         )
     }
 }

@@ -271,7 +271,7 @@ extension BuildKIRRegressionTests {
             for (value in 0.0..1.0) sum += value
             println(sum)
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
@@ -314,7 +314,7 @@ extension BuildKIRRegressionTests {
         let ctx = try loweringContext(from: """
         class IntBounds(override val start: Int, override val endInclusive: Int) : ClosedRange<Int>
         fun make(): ClosedRange<Int> = IntBounds(1, 4)
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -331,7 +331,7 @@ extension BuildKIRRegressionTests {
             R(1, 5), G(6, 9), B(10, 14);
         }
         fun make(): ClosedRange<Int> = Color.R
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)

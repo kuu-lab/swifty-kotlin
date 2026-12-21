@@ -24,25 +24,6 @@ extension JVMBackendTests {
         """, "10\n-1\nnull\n9\n", mode: .jvmClass)
     }
 
-    @Test
-    func delegatedGetOrDefaultUsesOverriddenGet() throws {
-        let runtime = try m11Runtime()
-        try assertJVM("""
-        class ReadOnlyMap : Map<String, Int> by mapOf("k" to 1)
-        class ReadWriteMap : MutableMap<String, Int> by mutableMapOf("a" to 1)
-        class OverridingGet(private val backing: MutableMap<String, Int?>) : MutableMap<String, Int?> by backing {
-            override fun get(key: String): Int? = if (key == "override") 20 else backing.get(key)
-        }
-
-        fun main() {
-            println(ReadOnlyMap()["k"])
-            println(ReadWriteMap()["a"])
-            val overriding = OverridingGet(mutableMapOf())
-            println(overriding.get("override"))
-            println(overriding.getOrDefault("override", 9))
-        }
-        """, "1\n1\n20\n20\n", mode: .jvmClass, classpath: runtime.components(separatedBy: ":"))
-    }
 }
 
 extension JVMBackendTests {

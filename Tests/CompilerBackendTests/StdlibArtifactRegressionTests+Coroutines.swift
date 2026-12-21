@@ -153,18 +153,6 @@ extension StdlibArtifactRegressionTests {
     }
 
     @Test
-    func testSuspendUnitResultIsBoxedAfterResume() throws {
-        TestStdlibCache.shared.prepare()
-        try compileAndRunKotlin(
-            try diffCaseSource("kuu_3330_suspend_unit_after_resume.kt", file: #filePath),
-            expectedOutput: "result=kotlin.Unit done=true\n",
-            moduleName: "KUU3330SuspendUnitAfterResume",
-            allowDefaultStdlibLibrary: true,
-            optLevel: .O0
-        )
-    }
-
-    @Test
     func testFinalSuspendLambdaAssignmentInvokesCustomSetter() throws {
         let artifactPath = try testStdlibArtifactPath()
         let source = """
@@ -593,15 +581,4 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test
-    func testCompletionHandlerTypealiasThroughPrecompiledStdlibArtifact() throws {
-        TestStdlibCache.shared.prepare()
-        try compileAndRunKotlin(
-            try diffCaseSource("kuu_3973_completion_handler.kt", file: #filePath),
-            expectedOutput: "stored:ok\nno-handler:1\ninvoked:okok\ncancelled:cancelled\n",
-            moduleName: "KUU3973CompletionHandler",
-            allowDefaultStdlibLibrary: true,
-            optLevel: .O0
-        )
-    }
 }

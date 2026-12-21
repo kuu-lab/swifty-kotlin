@@ -127,7 +127,8 @@ struct AndroidXContextServiceLeanMigrationTests {
                 inputs: ["main.kt"],
                 outputPath: "/tmp/context-service.jar",
                 emit: .jvmJar,
-                target: .hostDefault()
+                target: .hostDefault(),
+                includeStdlib: false
             ),
             sourceManager: SourceManager(),
             diagnostics: DiagnosticEngine(),

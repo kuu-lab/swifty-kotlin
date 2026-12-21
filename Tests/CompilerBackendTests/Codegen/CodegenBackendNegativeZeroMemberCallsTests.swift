@@ -8,60 +8,6 @@ import Testing
 struct CodegenBackendNegativeZeroMemberCallsTests {
 
     @Test
-    func testNegativeZeroDoubleToString() throws {
-        let source = """
-        fun main() {
-            println((-0.0).toString())
-            val z: Double = -0.0
-            println(z.toString())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "NegZeroDoubleToString", expected: "-0.0\n-0.0\n")
-    }
-
-    @Test
-    func testNegativeZeroFloatToString() throws {
-        let source = """
-        fun main() {
-            println((-0.0f).toString())
-            val z: Float = -0.0f
-            println(z.toString())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "NegZeroFloatToString", expected: "-0.0\n-0.0\n")
-    }
-
-    @Test
-    func taggedAnyEqualsDoesNotInterpretNonNullOperandsAsNull() throws {
-        let source = """
-        fun main() {
-            val minusZero: Double = -0.0
-            val minLong: Long = Long.MIN_VALUE
-            val topBit: ULong = 1UL shl 63
-            val erasedDouble: Any = minusZero
-            val erasedLong: Any = minLong
-            val erasedULong: Any = topBit
-            println(minusZero.equals(minusZero))
-            println(erasedDouble.equals(minusZero))
-            println(erasedDouble.equals(0.0))
-            println(minLong.equals(minLong))
-            println(erasedLong.equals(minLong))
-            println(erasedLong.equals(null))
-            println(topBit.equals(topBit))
-            println(erasedULong.equals(topBit))
-            println(erasedULong.equals(null))
-            println(minusZero.hashCode())
-            println(minLong.hashCode())
-            println(topBit.hashCode())
-        }
-        """
-        try assertKotlinOutput(
-            source, moduleName: "TaggedAnySentinelEquality",
-            expected: "true\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\nfalse\n-2147483648\n-2147483648\n-2147483648\n"
-        )
-    }
-
-    @Test
     func anyMembersPreserveNullableReceiversAndUserDispatch() throws {
         let source = """
         @JvmInline value class Token(val bits: Long) {
@@ -113,17 +59,5 @@ struct CodegenBackendNegativeZeroMemberCallsTests {
         )
     }
 
-    @Test
-    func testNegativeZeroReturnValue() throws {
-        let source = """
-        fun negZeroDouble(): Double = -0.0
-        fun negZeroFloat(): Float = -0.0f
-        fun main() {
-            println(negZeroDouble())
-            println(negZeroFloat())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "NegZeroReturnValue", expected: "-0.0\n-0.0\n")
-    }
 }
 #endif

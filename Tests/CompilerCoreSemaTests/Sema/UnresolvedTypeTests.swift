@@ -350,7 +350,7 @@ struct UnresolvedAnnotationTests {
             fun f() = 1
 
             fun main() { println(f()) }
-            """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], allowDefaultStdlibLibrary: true)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         let unresolvedAnnotations = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0022" && $0.message == "Unresolved reference 'NonExistent'."

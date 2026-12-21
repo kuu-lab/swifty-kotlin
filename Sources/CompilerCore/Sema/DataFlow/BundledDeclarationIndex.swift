@@ -459,7 +459,7 @@ package struct BundledDeclarationIndex: Sendable {
         let cinteropPackage = [interner.intern("kotlinx"), interner.intern("cinterop")]
         let cPointerFQName = cinteropPackage + [interner.intern("CPointer")]
         guard key.ownerFQName == cPointerFQName,
-              ["plus", "get", "set"].contains(interner.resolve(key.name)),
+              ["plus", "set"].contains(interner.resolve(key.name)),
               let signature = symbols.functionSignature(for: symbol.id),
               let receiverType = signature.receiverType,
               receiverOwnerFQName(
@@ -655,6 +655,15 @@ package struct BundledDeclarationIndex: Sendable {
         }
     }
 
+    /// Array-indexed access probes real members before lexical extensions.
+    /// Keep CPointer.get overloads in their package so the specialized Byte
+    /// extension and user-scoped operator can compete before a generic bridge.
+    static func keepsCPointerGetInExtensionScope(_ key: BundledMemberKey, interner: StringInterner) -> Bool {
+        key.arity == 1
+            && interner.resolve(key.name) == "get"
+            && key.ownerFQName.map(interner.resolve) == ["kotlinx", "cinterop", "CPointer"]
+    }
+
     static func isRuntimeBackedSyntheticRetainedOverlap(
         _ key: BundledMemberKey,
         interner: StringInterner
@@ -662,9 +671,6 @@ package struct BundledDeclarationIndex: Sendable {
         let ownerFQName = key.ownerFQName.map { interner.resolve($0) }
         if ownerFQName == ["kotlin", "comparisons"] {
             return isRuntimeBackedComparisonsSyntheticRetainedOverlap(key, interner: interner)
-        }
-        if ownerFQName == ["kotlinx", "cinterop", "CPointer"] {
-            return interner.resolve(key.name) == "get" && key.arity == 1
         }
         return false
     }

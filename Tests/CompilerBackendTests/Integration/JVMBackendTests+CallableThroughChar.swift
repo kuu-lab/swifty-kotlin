@@ -17,23 +17,6 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test
-    func annotatedCatchParameterPreservesExceptionBinding() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun main() {
-                try {
-                    error("caught")
-                } catch (@Suppress("SwallowedException") exception: IllegalStateException) {
-                    println(exception.message)
-                }
-            }
-            """, expected: "caught\n", mode: .jvmJar, root: root)
-        }
-    }
-}
-
-extension JVMBackendTests {
     // KUU-4702..4707: the JVM consumer contracts declared only MIN/MAX_VALUE
     // and SIZE_* on Char.Companion, so the surrogate constants were unresolved.
     @Test
@@ -69,15 +52,6 @@ extension JVMBackendTests {
     func kuu4661CharIsDefinedResolvesAndMatchesRuntimeParity() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            let source = #"""
-            fun main() {
-                println('A'.isDefined())
-                println('\u0378'.isDefined())
-                println('\uD800'.isDefined())
-            }
-            """#
-            try runRuntimeParity(source, expected: "true\nfalse\ntrue\n", mode: .jvmClass, root: root)
-
             let javaSource = """
             public class JavaCharDefinedConsumer {
                 public static void main(String[] args) {

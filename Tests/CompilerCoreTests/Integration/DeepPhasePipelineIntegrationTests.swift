@@ -241,6 +241,7 @@ import Testing
         let ctx = makeCompilationContext(
             inputs: [],
             moduleName: "Synthetic",
+            includeStdlib: true,
             interner: interner,
             diagnostics: diagnostics,
             allowDefaultStdlibLibrary: true

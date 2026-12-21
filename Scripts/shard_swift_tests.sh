@@ -10,8 +10,8 @@ usage() {
 Usage:
   shard_swift_tests.sh --mode dynamic --list-filter <regex> \
       [--list-exclude <regex>] \
-      [--target-prefix <SwiftPM-test-product>] \
-      --shard-index N --shard-count N [-- swift_test.sh-args...]
+      [--target-prefix <SwiftPM-test-product>] [--require-matches] \
+      [--continue-on-failure] --shard-index N --shard-count N [-- swift_test.sh-args...]
 
   shard_swift_tests.sh --mode static --tests-dir <path> --target-prefix <Module> \
       --shard-index N --shard-count N [-- swift_test.sh-args...]
@@ -49,6 +49,8 @@ Options:
                              sharding; the full matched set still runs
                              through this shard, chunked into --filter
                              batches to stay under exec() argument limits)
+  --require-matches         (dynamic) fail if the filter or this shard selects no test IDs
+  --continue-on-failure     Run all chunks after ordinary failures; retain first nonzero exit
   -h, --help                Show this help
 
 Remaining args (after `--`, or any unrecognized args) are forwarded to
@@ -63,6 +65,8 @@ tests_dir=""
 target_prefix=""
 shard_index=0
 shard_count=1
+require_matches=0
+continue_on_failure=0
 declare -a passthrough=()
 
 while [[ $# -gt 0 ]]; do
@@ -81,6 +85,10 @@ while [[ $# -gt 0 ]]; do
             shard_index="$2"; shift 2 ;;
         --shard-count)
             shard_count="$2"; shift 2 ;;
+        --require-matches)
+            require_matches=1; shift ;;
+        --continue-on-failure)
+            continue_on_failure=1; shift ;;
         -h|--help)
             usage; exit 0 ;;
         --)
@@ -106,6 +114,7 @@ run_filter_chunks() {
     local total=$(( $# / 2 ))
     local chunk=1
     local flag pattern
+    local chunk_status=0 first_failure=0
 
     while (( $# > 0 )); do
         flag="$1"
@@ -115,11 +124,23 @@ run_filter_chunks() {
         # SwiftPM 6.2 does not reliably combine repeated --filter flags,
         # so each chunk must run as its own swift test invocation.
         echo "shard_swift_tests.sh: running filter chunk ${chunk}/${total}." >&2
-        run_swift_test "$flag" "$pattern" || return $?
+        chunk_status=0
+        run_swift_test "$flag" "$pattern" || chunk_status=$?
+        if (( chunk_status != 0 )); then
+            # Respect ordinary callers' fail-fast behavior and runner
+            # termination signals. A nightly backend shard should otherwise
+            # finish every disjoint chunk and still report the first failure.
+            if (( ! continue_on_failure || chunk_status >= 128 )); then
+                return "$chunk_status"
+            fi
+            if (( first_failure == 0 )); then
+                first_failure=$chunk_status
+            fi
+        fi
         chunk=$(( chunk + 1 ))
     done
 
-    return 0
+    return "$first_failure"
 }
 
 # Select the zero-based index of each interleaved group of test IDs.
@@ -153,6 +174,10 @@ case "$mode" in
         ;;
     static)
         [[ -n "$tests_dir" && -n "$target_prefix" ]] || { echo "shard_swift_tests.sh: --tests-dir and --target-prefix are required for --mode static" >&2; exit 1; }
+        if (( require_matches )); then
+            echo "shard_swift_tests.sh: --require-matches requires --mode dynamic." >&2
+            exit 1
+        fi
         ;;
     *)
         echo "shard_swift_tests.sh: --mode must be 'dynamic' or 'static'" >&2
@@ -220,8 +245,23 @@ if [[ "$mode" == "dynamic" ]]; then
 
     total="${#all_tests[@]}"
     if (( total == 0 )); then
+        if (( require_matches )); then
+            echo "shard_swift_tests.sh: no tests matched required filter '$list_filter'." >&2
+            exit 1
+        fi
         echo "shard_swift_tests.sh: no tests matched '$list_filter'; nothing to run." >&2
         exit 0
+    fi
+
+    if (( require_matches )); then
+        if ! duplicate_ids="$(printf '%s\n' "${all_tests[@]}" | uniq -d)"; then
+            echo "shard_swift_tests.sh: could not check discovered test identifiers." >&2
+            exit 1
+        fi
+        if [[ -n "$duplicate_ids" ]]; then
+            echo "shard_swift_tests.sh: duplicate discovered test identifiers in required filter." >&2
+            exit 1
+        fi
     fi
 
     # Process substitution hides producer failures from mapfile and pipefail.
@@ -237,6 +277,10 @@ if [[ "$mode" == "dynamic" ]]; then
     echo "shard_swift_tests.sh: shard $shard_index/$shard_count selects ${#shard_tests[@]} of $total tests." >&2
 
     if (( ${#shard_tests[@]} == 0 )); then
+        if (( require_matches )); then
+            echo "shard_swift_tests.sh: required shard $shard_index has no tests." >&2
+            exit 1
+        fi
         echo "shard_swift_tests.sh: shard $shard_index has no tests; skipping." >&2
         exit 0
     fi

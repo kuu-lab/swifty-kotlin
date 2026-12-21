@@ -274,9 +274,11 @@ struct BundledDeclarationIndexTests {
     @Test
     func fullSemaSkipsSyntheticHandleCoroutineExceptionWhenBundledSourceExists() throws {
         let ctx = try semaContext(from: """
-            import kotlinx.coroutines.CoroutineContext
+            import kotlin.coroutines.CoroutineContext
+            import kotlinx.coroutines.InternalCoroutinesApi
             import kotlinx.coroutines.handleCoroutineException
 
+            @OptIn(InternalCoroutinesApi::class)
             fun useBundledHandleCoroutineException(context: CoroutineContext, exception: Throwable) {
                 handleCoroutineException(context, exception)
             }

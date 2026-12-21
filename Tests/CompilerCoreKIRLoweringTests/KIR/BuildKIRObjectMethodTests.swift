@@ -163,7 +163,7 @@ extension BuildKIRRegressionTests {
             override fun toString(): String = "child"
         }
         data class Holder(val value: Base)
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -182,7 +182,7 @@ extension BuildKIRRegressionTests {
         let context = try loweringContext(from: """
         data class Inner(val x: Int)
         data class Holder(val inner: Inner)
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -207,7 +207,7 @@ extension BuildKIRRegressionTests {
             override fun toString(): String
         }
         data class Holder(val value: Named)
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)

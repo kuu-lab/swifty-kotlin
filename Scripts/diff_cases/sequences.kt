@@ -1,3 +1,5 @@
+import kotlin.random.Random
+
 private fun case_stdlib_kotlin_collections_Sequence_n() {
     val source = sequenceOf("first" to 1, "second" to 2, "first" to 3)
     val fresh: Map<String, Int> = source.toMap()
@@ -20,9 +22,88 @@ private fun case_stdlib_kotlin_collections_Sequence_n() {
     println(emptyDestination)
 }
 
+private fun caseInfiniteGenerateSequenceTake() {
+    val naturals = generateSequence(1) { it + 1 }
+    val first5 = naturals.take(5).toList()
+    println(first5)
+}
+
+fun edgeGenerateSequenceUnboundedForwardedCallbacksSeeded(next: (Int) -> Int?): Sequence<Int> = generateSequence(0, next)
+fun edgeGenerateSequenceUnboundedForwardedCallbacksNullable(next: () -> Int?): Sequence<Int> = generateSequence(next)
+
+private fun caseGenerateSequenceUnboundedForwardedCallbacks() {
+    println(generateSequence(0) { it + 1 }.take(150000).last())
+    println(edgeGenerateSequenceUnboundedForwardedCallbacksSeeded { it + 1 }.take(150000).last())
+    var next = 0
+    println(edgeGenerateSequenceUnboundedForwardedCallbacksNullable {
+        val value = next
+        next += 1
+        value
+    }.take(150000).last())
+    println(next)
+}
+
+private fun caseGenerateSequenceIteratorPullsLazily() {
+    var seen = 0
+    val tracked = generateSequence(1) { seen++; it + 1 }
+    println(tracked.joinToString(", ", "", "", 3, "..."))
+    println("seen=$seen")
+}
+
+private fun caseGenerateSequenceNullTermination() {
+    val counted = generateSequence(1) { current ->
+        if (current >= 4) null else current + 1
+    }
+    println(counted.toList())
+}
+
+private fun caseGenerateSequenceNoArgElementsBoxed() {
+    val values: Sequence<Any> = generateSequence { 42 }
+    for (v in values.take(2).toList()) {
+        println("" + (v is Int) + " " + (v is Long) + " " + (v is Char))
+    }
+}
+
+private fun caseGenerateSequenceNoArgCapturedState() {
+    var n = 0
+    val values: Sequence<Any> = generateSequence {
+        n = n + 1
+        if (n <= 3) n else null
+    }
+    println(values.toList())
+}
+
+private fun caseGenerateSequenceFilterIsInstance() {
+    val values: Sequence<Any> = generateSequence(1) { if (it < 3) it + 1 else null } + sequenceOf("two")
+    println(values.filterIsInstance<Int>().toList())
+}
+
+var edgeSequenceBuilderYieldAllLazyCounter = 0
+
+private fun caseSequenceBuilderYieldAllLazy() {
+    val inner = sequence { edgeSequenceBuilderYieldAllLazyCounter++; yield(10); edgeSequenceBuilderYieldAllLazyCounter++; yield(20); edgeSequenceBuilderYieldAllLazyCounter++; yield(30) }
+    val outer = sequence { yieldAll(inner) }
+    // consume only first element — inner should evaluate lazily
+    val first = outer.take(1).toList()
+    println(first)
+    println(edgeSequenceBuilderYieldAllLazyCounter <= 1)
+}
+
 private fun caseGenerateSequenceChar() {
     println(generateSequence('A') { null }.toList())
     println(generateSequence('A') { if (it == 'A') 'B' else null }.toList())
+}
+
+var edgeSequenceFlatMapLazyCounter = 0
+
+private fun caseSequenceFlatMapLazy() {
+    val result = sequenceOf(1, 2, 3)
+        .flatMap { x -> edgeSequenceFlatMapLazyCounter++; sequenceOf(x, x * 10) }
+        .take(2)
+        .toList()
+    println(result)
+    // flatMap of first input (1) produces [1, 10]; take(2) gets them → edgeSequenceFlatMapLazyCounter == 1
+    println(edgeSequenceFlatMapLazyCounter)
 }
 
 private fun caseGenerateSequenceDouble() {
@@ -45,6 +126,11 @@ private fun caseGenerateSequenceEnum() {
 
 private fun caseGenerateSequenceNoArg() {
     println(generateSequence { null }.toList())
+}
+
+private fun caseSequenceAsIterableToList() {
+    val iterable = sequenceOf(1, 2, 3).asIterable()
+    println(iterable.toList())
 }
 
 private fun caseSequenceBuilderPrimitives() {
@@ -87,6 +173,47 @@ fun makeSeq(limit: Int): Seq<Int> = object : Seq<Int> {
     }
 }
 
+private fun caseSequenceDistinct() {
+    val result = sequenceOf(3, 1, 2, 1, 3, 4).distinct().toList()
+    println(result)
+}
+
+private fun caseSequenceDistinctBy() {
+    val result = sequenceOf(3, 1, 2, 5, 4, 7).distinctBy { it % 2 }.toList()
+    println(result)
+}
+
+private fun caseSequenceZip() {
+    val result = sequenceOf(1, 2, 3, 4)
+        .zip(sequenceOf("a", "b"))
+        .toList()
+    println(result)
+}
+
+private fun caseSequenceDrop() {
+    val result = sequenceOf(1, 2, 3, 4, 5).drop(2).toList()
+    println(result)
+}
+
+private fun caseSequenceElementAtOrElse() {
+    println(sequenceOf(10, 20, 30).elementAtOrElse(4) { it * 10 })
+}
+
+private fun caseSequenceDropWhile() {
+    val result = sequenceOf(1, 2, 3, 1, 4).dropWhile { it < 3 }.toList()
+    println(result)
+}
+
+private fun caseSequenceElementAtOrNull() {
+    val values = sequenceOf(10, 20, 30)
+    println(values.elementAtOrNull(1) ?: -1)
+    println(values.elementAtOrNull(5) ?: -1)
+}
+
+private fun caseSequenceElementAt() {
+    println(sequenceOf(10, 20, 30).elementAt(1))
+}
+
 private fun caseForInGenericObjectExpressionSequenceExecution() {
     val mapped = makeSeq(3).mapManual { it * 10 }
     for (i in mapped) {
@@ -112,6 +239,48 @@ private fun caseSequenceToMapOneShotRuntime() {
     } catch (error: IllegalStateException) {
         println("one-shot")
     }
+}
+
+private fun caseEmptySequenceTerminals() {
+    val empty = emptySequence<Int>()
+
+    println(empty.count())
+    println(empty.toList())
+    println(empty.firstOrNull())
+}
+
+private fun caseSequenceFirstRuntime() {
+    val result = sequenceOf(4, 5, 6).first()
+    println(result)
+}
+
+private fun caseSequenceFirstOnEmpty() {
+    try {
+        emptySequence<Int>().first()
+        println("unexpected")
+    } catch (e: NoSuchElementException) {
+        println("no-element")
+    }
+}
+
+private fun caseSequenceFirstOrNullRuntime() {
+    val result = sequenceOf(4, 5, 6).firstOrNull()
+    println(result)
+}
+
+private fun caseSequenceFirstOrNull() {
+    val result = emptySequence<Int>().firstOrNull()
+    println(result)
+    val result2 = sequenceOf(1, 2, 3).firstOrNull { it > 10 }
+    println(result2)
+}
+
+private fun caseAsSequenceFromList() {
+    val list = listOf(10, 20, 30)
+    val result = list.asSequence()
+        .map { it + 1 }
+        .toList()
+    println(result)
 }
 
 private fun caseSequenceToMapExceptionRuntime() {
@@ -153,6 +322,68 @@ class CountingSeq : Sequence<Int> {
     }
 }
 
+private fun caseSequenceConversionsAfterSorting() {
+    val sequence = sequenceOf(3, 1, 2)
+    println(sequence.asSequence().toList())
+    println(sequence.asIterable().toList())
+    println(sequence.sortedDescending().asSequence().toList())
+}
+
+private fun caseSequenceIdentityLazyIterator() {
+    val iterable = sequenceOf(1, 2, 3).asIterable()
+    println(iterable.toList())
+    println(iterable.toList())
+}
+
+private fun caseSequenceAsIterableConsumer() {
+    val destination = mutableListOf<Int>()
+    println(destination.addAll(sequenceOf(4, 5).asIterable()))
+    println(destination)
+}
+
+private fun caseConstrainOnce() {
+    val seq = sequenceOf(1, 2, 3).constrainOnce()
+    println(seq.asSequence().toList())
+    try {
+        seq.asSequence().toList()
+        println("unexpected")
+    } catch (e: IllegalStateException) {
+        println("constrain-once-error")
+    }
+}
+
+var edgeSequenceAnyShortCircuitCounter = 0
+
+private fun caseSequenceAnyShortCircuit() {
+    val found = sequenceOf(1, 2, 3, 4, 5).any { edgeSequenceAnyShortCircuitCounter++; it == 2 }
+    println(found)
+    // any stops at element 2 → edgeSequenceAnyShortCircuitCounter should be <= 2
+    println(edgeSequenceAnyShortCircuitCounter <= 2)
+}
+
+var edgeSequenceAllShortCircuitCounter = 0
+
+private fun caseSequenceAllShortCircuit() {
+    val allPositive = sequenceOf(1, -2, 3, 4, 5).all { edgeSequenceAllShortCircuitCounter++; it > 0 }
+    println(allPositive)
+    // all stops at element -2 → edgeSequenceAllShortCircuitCounter should be <= 2
+    println(edgeSequenceAllShortCircuitCounter <= 2)
+}
+
+var edgeSequenceFindShortCircuitCounter = 0
+
+private fun caseSequenceFindShortCircuit() {
+    val found = sequenceOf(1, 2, 3, 4, 5).find { edgeSequenceFindShortCircuitCounter++; it == 3 }
+    println(found)
+    // find stops at element 3 → edgeSequenceFindShortCircuitCounter should be <= 3
+    println(edgeSequenceFindShortCircuitCounter <= 3)
+}
+
+private fun caseSequenceFindLastRuntime() {
+    val lastEven = sequenceOf(1, 2, 3, 4, 5).findLast { value -> value % 2 == 0 }
+    println(lastEven)
+}
+
 private fun caseObjectLiteralIteratorMutatesOuterReceiverProperties() {
     val s = CountingSeq()
     val it = s.iterator()
@@ -185,6 +416,43 @@ fun caseSequenceShortCircuit(): String {
     return "$first|${visited.joinToString(",")}"
 }
 
+private fun caseMigratedSequenceLastIndexOfReturnsFinalMatchingIndexOrMinusOne() {
+    val ints = sequenceOf(1, 2, 3, 2)
+    println(ints.lastIndexOf(2))
+    println(ints.lastIndexOf(4))
+
+    val words = sequenceOf("alpha", "beta", "alpha")
+    println(words.lastIndexOf("alpha"))
+    println(words.lastIndexOf("gamma"))
+}
+
+private fun caseMigratedSequenceLastOrNullReturnsLastElementOrNull() {
+    val ints = sequenceOf(1, 2, 3)
+    println(ints.lastOrNull() ?: -1)
+
+    val emptyInts = emptySequence<Int>()
+    println(emptyInts.lastOrNull() ?: -1)
+
+    val words = sequenceOf("alpha", "beta")
+    println(words.lastOrNull() ?: "missing")
+
+    val emptyWords = emptySequence<String>()
+    println(emptyWords.lastOrNull() ?: "missing")
+}
+
+private fun caseMigratedSequenceLastReturnsFinalElement() {
+    println(sequenceOf(1, 2, 3).last())
+    println(sequenceOf("a", "b", "c").last())
+}
+
+private fun caseSequenceFirstPredicate(): String {
+    val values = generateSequence(0) { if (it < 4) it + 1 else null }
+    val implicit: Int = values.first { it > 2 }
+    val explicit: Int = values.first { value -> value > 2 }
+    val missing: Int? = values.firstOrNull { it > 4 }
+    return "$implicit|$explicit|$missing"
+}
+
 fun caseYieldAllLaziness(): String {
     val events = mutableListOf<String>()
     val inner = sequence {
@@ -205,6 +473,573 @@ fun caseYieldAllLaziness(): String {
     val first = iterator.next()
     val second = iterator.next()
     return "$first,$second|${events.joinToString(",")}"
+}
+
+private fun caseEdgeSequencePartition() {
+    val (evens, odds) = sequenceOf(1, 2, 3, 4, 5).partition { value -> value % 2 == 0 }
+    val (emptyYes, emptyNo) = emptySequence<Int>().partition { value -> value > 0 }
+
+    println(evens)
+    println(odds)
+    println(emptyYes.size)
+    println(emptyNo.size)
+}
+
+private fun caseEdgeSequenceNoneOverloads() {
+    println(emptySequence<Int>().none())
+    println(sequenceOf(1, 2, 3).none())
+    println(sequenceOf(1, 3, 5).none { value -> value % 2 == 0 })
+    println(sequenceOf(1, 2, 3).none { value -> value % 2 == 0 })
+}
+
+private fun caseEdgeSequencePlus() {
+    val memberResult = sequenceOf(1, 2).plus(sequenceOf(3, 4)).toList()
+    val operatorResult = (sequenceOf(5, 6) + sequenceOf(7, 8)).toList()
+
+    println(memberResult)
+    println(operatorResult)
+}
+
+private fun caseEdgeSequenceContains() {
+    val values = sequenceOf(1, 2, 3)
+    println(values.contains(2))
+    println(values.contains(9))
+}
+
+private fun caseEdgeSequenceReduceOrNull() {
+    val reduced = sequenceOf(1, 2, 3, 4).reduceOrNull { acc, value -> acc + value }
+    val empty = emptySequence<Int>().reduceOrNull { acc, value -> acc + value }
+    val single = sequenceOf(42).reduceOrNull { acc, value -> acc + value }
+
+    println(reduced)
+    println(empty)
+    println(single)
+}
+
+private fun caseEdgeSequenceSumOfSelectorException() {
+    var seenBeforeException = 0
+    try {
+        sequenceOf(1, 2, 3).sumOf {
+            if (it == 3) throw IllegalStateException("selector stop")
+            seenBeforeException = seenBeforeException * 10 + it
+            it
+        }
+    } catch (_: IllegalStateException) {
+        println("IllegalStateException")
+        println(seenBeforeException)
+    }
+}
+
+private fun caseEdgeSequenceMinus() {
+    println((sequenceOf(1, 2, 3, 2) - 2).toList())
+    println(sequenceOf(1, 2, 3).minus(99).toList())
+}
+
+private fun caseEdgeSourceSeqTerminalHof() {
+    println(sequenceOf(1, 2, 3).map { it * 2 }.sumBy { it })
+    println(emptySequence<Int>().sumBy { 5 })
+}
+
+private fun caseEdgeSequenceRunningReduceIndexed() {
+    val reduced = sequenceOf(1, 2, 3, 4)
+        .runningReduceIndexed { index, acc, value -> acc + index * value }
+        .toList()
+    val empty = emptySequence<Int>()
+        .runningReduceIndexed { index, acc, value -> acc + index * value }
+        .toList()
+
+    println(reduced)
+    println(empty)
+}
+
+private fun caseEdgeSequenceToCollectionEdgeCases() {
+    val seq = sequenceOf(1, 2, 2, 3)
+
+    val listDest = mutableListOf(0)
+    val listResult = seq.toCollection(listDest)
+    listResult.add(4)
+    println(listDest)
+
+    val setDest = mutableSetOf(10, 2)
+    val setResult = sequenceOf(1, 2, 2, 3).toCollection(setDest)
+    setResult.add(4)
+    println(setDest)
+}
+
+private fun caseEdgeSequenceFlatMapIndexedEdgeCases() {
+    val iterableResult = sequenceOf("a", "bc")
+        .flatMapIndexed { index, value -> listOf(index.toString() + ":" + value, value + value) }
+        .toList()
+
+    val sequenceResult = sequenceOf("x", "yz")
+        .flatMapIndexed { index, value -> sequenceOf(index.toString(), value) }
+        .toList()
+
+    println(iterableResult)
+    println(sequenceResult)
+}
+
+private fun caseEdgeSequenceZipWithNextTransform() {
+    val transformed = sequenceOf(1, 2, 4, 8)
+        .zipWithNext { left, right -> right - left }
+        .toList()
+    val empty = emptySequence<Int>()
+        .zipWithNext { left, right -> right - left }
+        .toList()
+    val single = sequenceOf(42)
+        .zipWithNext { left, right -> right - left }
+        .toList()
+
+    println(transformed.toList())
+    println(empty.toList())
+    println(single.toList())
+}
+
+private fun caseEdgeSequenceOnEachIndexed() {
+    var trace = ""
+    val result = sequenceOf(10, 20, 30)
+        .onEachIndexed { index, value -> trace += "$index:$value;" }
+        .take(2)
+        .toList()
+
+    println(result)
+    println(trace)
+}
+
+private fun caseEdgeSequenceOnEach() {
+    var trace = ""
+    val result = sequenceOf(10, 20, 30)
+        .onEach { value -> trace += "$value;" }
+        .take(2)
+        .toList()
+
+    println(result)
+    println(trace)
+}
+
+private fun caseEdgeSequencePlusElement() {
+    val withPlus = sequenceOf(1, 2) + 3
+    val result = withPlus
+        .plusElement(4)
+        .toList()
+
+    println(result)
+}
+
+private fun caseEdgeSequenceMinOfOrNull() {
+    println(sequenceOf(5, 2, 3).minOfOrNull { it * 10 })
+    println(emptySequence<Int>().minOfOrNull { it * 10 } == null)
+}
+
+private fun caseEdgeSequenceMaxRuntime() {
+    println(sequenceOf(3, 1, 4, 2).max())
+    try {
+        emptySequence<Int>().max()
+        println("unexpected")
+    } catch (e: NoSuchElementException) {
+        println("NoSuchElementException")
+        println("empty")
+    }
+}
+
+private fun caseEdgeSequenceMaxOfOrNull() {
+    println(sequenceOf(3, 1, 4, 2).maxOfOrNull { -it })
+    println(emptySequence<Int>().maxOfOrNull { it } == null)
+}
+
+private fun caseEdgeSequenceMinOrNull() {
+    println(sequenceOf(5, 2, 3).minOrNull())
+    println(emptySequence<Int>().minOrNull() == null)
+}
+
+private fun caseEdgeSequenceMaxByOrNullRuntime() {
+    println(sequenceOf(3, 1, 4, 2).maxByOrNull { -it })
+    println(emptySequence<Int>().maxByOrNull { it } == null)
+}
+
+private fun caseEdgeSequenceMinWithOrNull() {
+    println(sequenceOf(5, 2, 3).minWithOrNull(reverseOrder<Int>()))
+    println(emptySequence<Int>().minWithOrNull(reverseOrder<Int>()) == null)
+}
+
+private fun caseEdgeSequenceMinWith() {
+    println(sequenceOf(5, 2, 3).minWith(reverseOrder<Int>()))
+    try {
+        emptySequence<Int>().minWith(reverseOrder<Int>())
+    } catch (e: NoSuchElementException) {
+        println("NoSuchElementException")
+        println("empty")
+    }
+}
+
+private fun caseEdgeSequenceMaxOrNull() {
+    println(sequenceOf(3, 1, 4, 2).maxOrNull())
+    println(emptySequence<Int>().maxOrNull() == null)
+}
+
+private fun caseEdgeSequenceMinByOrNull() {
+    println(sequenceOf(5, 2, 3).minByOrNull { it % 3 })
+    println(emptySequence<Int>().minByOrNull { it } == null)
+}
+
+private fun caseEdgeSequenceFlatMapRegression() {
+    println(sequenceOf(1, 2).flatMap { listOf(it, it * 10) }.toList())
+    println(sequenceOf(1, 2).flatMapIndexed { index, value -> listOf(index, value * 10) }.toList())
+    println(emptySequence<Int>().flatMapIndexed { index, value -> listOf(index, value) }.toList())
+}
+
+private fun caseEdgeSequenceReduce() {
+    val reduced = sequenceOf(1, 2, 3, 4).reduce { acc, value -> acc + value }
+    println(reduced)
+
+    try {
+        emptySequence<Int>().reduce { acc, value -> acc + value }
+        println("missing")
+    } catch (e: Throwable) {
+        println("${e::class.simpleName}")
+        println("empty")
+    }
+}
+
+private fun caseEdgeSequenceReduceIndexed() {
+    val reduced = sequenceOf(1, 2, 3, 4)
+        .reduceIndexed { index, acc, value -> acc + index * value }
+    val single = sequenceOf(42)
+        .reduceIndexed { index, acc, value -> acc + index * value }
+
+    println(reduced)
+    println(single)
+
+    try {
+        emptySequence<Int>().reduceIndexed { index, acc, value -> acc + index * value }
+        println("missing")
+    } catch (e: Throwable) {
+        println("${e::class.simpleName}")
+        println("empty")
+    }
+}
+
+private fun caseEdgeSequenceRequireNoNullsThrows() {
+    try {
+        println(sequenceOf(1, null, 3).requireNoNulls().toList())
+        println("unexpected")
+    } catch (t: Throwable) {
+        println("${t::class.simpleName}")
+        println("null")
+    }
+}
+
+private fun caseEdgeSequenceMinOf() {
+    println(sequenceOf(5, 2, 3).minOf { it * 10 })
+    try {
+        emptySequence<Int>().minOf { it * 10 }
+        println("missing")
+    } catch (t: Throwable) {
+        println("${t::class.simpleName}")
+        println("caught")
+    }
+}
+
+private fun caseEdgeSequenceMin() {
+    println(sequenceOf(3, 1, 4, 2).min())
+    try {
+        emptySequence<Int>().min()
+        println("missing")
+    } catch (t: Throwable) {
+        println("${t::class.simpleName}")
+        println("caught")
+    }
+}
+
+private fun caseEdgeSequenceMaxOfRuntime() {
+    println(sequenceOf(3, 1, 4, 2).maxOf { -it })
+    try {
+        emptySequence<Int>().maxOf { it }
+        println("unexpected")
+    } catch (e: Throwable) {
+        println("${e::class.simpleName}")
+        println("empty")
+    }
+}
+
+private fun caseEdgeSequenceMinBy() {
+    println(sequenceOf(5, 2, 3).minBy { it % 3 })
+    try {
+        emptySequence<Int>().minBy { it }
+        println("missing")
+    } catch (t: Throwable) {
+        println("${t::class.simpleName}")
+        println("caught")
+    }
+}
+
+private fun caseEdgeSequenceMaxWith() {
+    println(sequenceOf(3, 1, 4, 2).maxWith { left, right -> left - right })
+    try {
+        emptySequence<Int>().maxWith { left, right -> left - right }
+        println("missing")
+    } catch (t: Throwable) {
+        println("${t::class.simpleName}")
+        println("caught")
+    }
+}
+
+private fun caseEdgeSequenceMaxByRuntime() {
+    println(sequenceOf(3, 1, 4, 2).maxBy { -it })
+    try {
+        emptySequence<Int>().maxBy { it }
+        println("unexpected")
+    } catch (e: Throwable) {
+        println("${e::class.simpleName}")
+        println("empty")
+    }
+}
+
+interface EdgeSequenceObjectExpressionForInMySeq<out T> {
+    operator fun iterator(): Iterator<T>
+}
+
+private fun caseEdgeSequenceObjectExpressionForIn() {
+    val it = object : Iterator<Int> {
+        var i = 1
+        override fun hasNext(): Boolean = i <= 3
+        override fun next(): Int {
+            val current = i
+            i = i + 1
+            return current
+        }
+    }
+    val seq = object : EdgeSequenceObjectExpressionForInMySeq<Int> {
+        override fun iterator(): Iterator<Int> = it
+    }
+    for (x in seq) println(x)
+}
+
+private fun caseEdgeSequenceWindowedTransformEdgeCases() {
+    val sums = sequenceOf(1, 2, 3, 4, 5).windowed(3, 2, true) { window ->
+        window[0] + window.size
+    }
+    println(sums.toList())
+
+    val labels = sequenceOf("ab", "cd", "ef", "gh").windowed(2, 3, true) { window ->
+        window.joinToString("|")
+    }
+    println(labels.toList())
+}
+
+private fun caseEdgeSequenceChunkedEdgeCases() {
+    println(sequenceOf(1, 2, 3, 4, 5).chunked(2).toList())
+    println(emptySequence<Int>().chunked(3).toList())
+}
+
+private fun caseEdgeSequenceChunkedTransformEdgeCases() {
+    val sums = sequenceOf(1, 2, 3, 4, 5).chunked(2) { chunk ->
+        chunk[0] + chunk.size
+    }
+    println(sums.toList())
+
+    val labels = sequenceOf("ab", "cd", "ef").chunked(2) { chunk ->
+        chunk.joinToString("|")
+    }
+    println(labels.toList())
+}
+
+private fun caseEdgeSequenceOrEmptyEdgeCases() {
+    val missing: Sequence<Int>? = null
+    val present: Sequence<Int>? = sequenceOf(1, 2, 3)
+
+    println(missing.orEmpty().toList())
+    println(present.orEmpty().toList())
+}
+
+private fun caseEdgeSequenceShuffledEdgeCases() {
+    println(sequenceOf(3, 1, 2).shuffled().toList().sorted())
+    println(sequenceOf(6, 4, 5).shuffled(Random(42)).toList().sorted())
+}
+
+private fun caseEdgeSequenceRequireNoNullsEdgeCases() {
+    val values = sequenceOf(1, 2, 3)
+        .requireNoNulls()
+        .toList()
+
+    println(values)
+}
+
+private fun caseEdgeSequenceReversedEdgeCases() {
+    println(sequenceOf(1, 2, 3, 4).toList().reversed())
+    println(emptySequence<Int>().toList().reversed())
+}
+
+private fun caseEdgeSequenceRunningFoldEdgeCases() {
+    val values = sequenceOf(1, 2, 3)
+        .runningFold(10) { acc, value -> acc + value }
+        .toList()
+    val empty = emptySequence<Int>()
+        .runningFold(7) { acc, value -> acc + value }
+        .toList()
+
+    println(values)
+    println(empty)
+}
+
+private fun caseEdgeSequenceFirstNotNullOfOrNullEdgeCases() {
+    val result: String? = sequenceOf(1, 2, 3)
+        .firstNotNullOfOrNull { if (it > 1) "hit" else null }
+    println(result)
+
+    val missing: String? = sequenceOf(1, 3, 5)
+        .firstNotNullOfOrNull { if (it % 2 == 0) "even" else null }
+    println(missing)
+}
+
+private fun caseEdgeSequenceFirstNotNullOf() {
+    val result: String = sequenceOf(1, 2, 3)
+        .firstNotNullOf { if (it > 1) "hit" else null }
+    println(result)
+
+    try {
+        sequenceOf(1, 3, 5)
+            .firstNotNullOf { if (it % 2 == 0) "even" else null }
+        println("unexpected")
+    } catch (e: NoSuchElementException) {
+        println("NoSuchElementException")
+        println("missing")
+    }
+}
+
+private fun caseEdgeSequenceAssociateUniqueKeys() {
+    val result = sequenceOf(1, 2, 3).associate { it to it * 10 }
+    println(result)
+}
+
+private fun caseEdgeSequenceAssociateEmptySeq() {
+    val result = emptySequence<Int>().associate { it to it * 10 }
+    println(result)
+    println(result.size)
+}
+
+private fun caseEdgeSequenceAssociateStringKeys() {
+    val result = sequenceOf("a", "bb", "ccc").associate { it to it.length }
+    println(result["a"])
+    println(result["bb"])
+    println(result["ccc"])
+}
+
+private fun caseEdgeSequenceAssociateKeyLookup() {
+    val result = sequenceOf(1, 2, 3).associate { it to it * it }
+    println(result[1])
+    println(result[2])
+    println(result[3])
+}
+
+private fun caseEdgeSequenceAssociateWithRuntime() {
+    val result = sequenceOf(1, 2, 3).associateWith { value ->
+        value * value
+    }
+    println(result[1])
+    println(result[2])
+    println(result[3])
+}
+
+private fun caseEdgeSequenceAssociateRuntime() {
+    val result = sequenceOf(1, 2, 3).associate { (it % 2) to (it * 10) }
+    println(result)
+}
+
+private fun caseEdgeSequenceAssociateByRuntime() {
+    val result = sequenceOf(1, 2, 3).associateBy { it % 2 }
+    println(result)
+}
+
+private fun caseEdgeSequenceAssociateToRuntime() {
+    val src = sequenceOf("a", "bb", "ccc")
+    val dest = mutableMapOf<String, Int>()
+    src.associateTo(dest) { it to it.length }
+    println(dest["a"])
+    println(dest["bb"])
+    println(dest["ccc"])
+}
+
+private fun caseEdgeSequenceAssociateByToRuntime() {
+    val src = sequenceOf("apple", "banana", "pear")
+    val dest = mutableMapOf<Int, String>()
+    src.associateByTo(dest) { it.length }
+    println(dest[5])
+    println(dest[6])
+    println(dest[4])
+}
+
+private fun caseEdgeSequenceAssociateWithToRuntime() {
+    val src = sequenceOf(1, 2, 3)
+    val dest = mutableMapOf<Int, Int>()
+    src.associateWithTo(dest) { it * it }
+    println(dest[1])
+    println(dest[2])
+    println(dest[3])
+}
+
+private fun caseEdgeSequenceGroupByToRuntime() {
+    val src = sequenceOf(1, 2, 3, 4, 5)
+    val dest = mutableMapOf<String, MutableList<Int>>()
+    src.groupByTo(dest) { if (it % 2 == 0) "even" else "odd" }
+    println(dest["even"])
+    println(dest["odd"])
+}
+
+private fun caseEdgeSequenceMapToStringDestination() {
+    val src = sequenceOf(1, 2, 3)
+    val dest = mutableListOf("seed")
+    val result = src.mapTo(dest) { it.toString() }
+    println(result)
+    println(dest)
+}
+
+private fun caseEdgeSequenceMapNotNullToStringDestination() {
+    val src = sequenceOf(1, 2, 3, 4)
+    val dest = mutableListOf("seed")
+    val result = src.mapNotNullTo(dest) {
+        if (it % 2 == 0) it.toString() else null
+    }
+    println(result)
+    println(dest)
+}
+
+private fun caseEdgeSequenceMapIndexedToStringDestination() {
+    val src = sequenceOf(10, 20, 30)
+    val dest = mutableListOf("seed")
+    val result = src.mapIndexedTo(dest) { index, value ->
+        index.toString() + ":" + value.toString()
+    }
+    println(result)
+    println(dest)
+}
+
+private fun caseEdgeSequenceFlatMapToRuntime() {
+    val src = sequenceOf("a", "bc")
+    val dest = mutableListOf("seed")
+    val result = src.flatMapTo(dest) { value ->
+        listOf(value, value + value)
+    }
+    println(result)
+}
+
+private fun caseEdgeSequenceMapIndexedNotNullToSameDestination() {
+    val src = sequenceOf(10, 20, 30, 40)
+    val dest = mutableListOf("seed")
+    val result = src.mapIndexedNotNullTo(dest) { index, value ->
+        if (index % 2 == 0) index.toString() + ":" + value.toString() else null
+    }
+    println(result === dest)
+    println(result)
+}
+
+private fun caseEdgeSequenceFlatMapIndexedToRuntime() {
+    val src = sequenceOf("a", "bc")
+    val dest = mutableListOf("seed")
+    val result = src.flatMapIndexedTo(dest) { index, value ->
+        listOf(index.toString() + ":" + value, value + value)
+    }
+    println(result)
 }
 
 private fun case_sequence_destination_to() {
@@ -292,6 +1127,49 @@ private fun case_sequence_firstnotnullofornull() {
     } ?: "missing")
 }
 
+var nonEdgeSequenceMapRuntimeCounter = 0
+
+private fun caseSequenceMapRuntime() {
+    val mapped = sequenceOf(1, 2, 3, 4)
+        .map { nonEdgeSequenceMapRuntimeCounter++; it * 3 }
+
+    println(mapped.take(2).toList())
+    println(nonEdgeSequenceMapRuntimeCounter)
+    println(mapped.toList())
+}
+
+var nonEdgeSequenceMapIndexedRuntimeCounter = 0
+
+private fun caseSequenceMapIndexedRuntime() {
+    val mapped = sequenceOf(10, 20, 30, 40)
+        .mapIndexed { index, value -> nonEdgeSequenceMapIndexedRuntimeCounter++; index + value }
+
+    println(mapped.take(2).toList())
+    println(nonEdgeSequenceMapIndexedRuntimeCounter)
+    println(mapped.toList())
+}
+
+private fun caseSequenceMapNotNullRuntime() {
+    val mapped = sequenceOf(1, 2, 3, 4).mapNotNull {
+        if (it % 2 == 0) it * 10 else null
+    }
+    println(mapped.toList())
+}
+
+var nonEdgeSequenceMapIndexedNotNullRuntimeCounter = 0
+
+private fun caseSequenceMapIndexedNotNullRuntime() {
+    val mapped = sequenceOf(10, 20, 30, 40)
+        .mapIndexedNotNull { index, value ->
+            nonEdgeSequenceMapIndexedNotNullRuntimeCounter++
+            if (index % 2 == 0) index + value else null
+        }
+
+    println(mapped.take(1).toList())
+    println(nonEdgeSequenceMapIndexedNotNullRuntimeCounter)
+    println(mapped.toList())
+}
+
 private fun case_sequence_flatmap_indexed() {
     val iterableResult = sequenceOf(1, 2)
         .flatMapIndexed { index, value -> listOf(index, value * 10) }
@@ -346,6 +1224,34 @@ private fun case_sequence_indexed_zip() {
 
     val diffs = sequenceOf(1, 3, 6, 10).zipWithNext { a, b -> b - a }
     println(diffs.toList())  // [2, 3, 4]
+}
+
+class MyBuffer : Appendable {
+    private val inner = StringBuilder()
+    override fun append(value: Char): Appendable {
+        inner.append(value)
+        return this
+    }
+    override fun append(value: CharSequence?): Appendable {
+        inner.append(value?.toString() ?: "null")
+        return this
+    }
+    override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable {
+        inner.append(value?.toString()?.substring(startIndex, endIndex) ?: "null")
+        return this
+    }
+    override fun toString(): String = inner.toString()
+}
+
+private fun caseMigratedSequenceJoinToDispatchesToUserAppendable() {
+    val buffer = MyBuffer()
+    val returned = sequenceOf(1, 2, 3).joinTo(buffer, "|", "<", ">")
+    println(returned.toString())
+    println(returned === buffer)
+    val target: Appendable = buffer
+    target.append('!')
+    target.append("xyz", 1, 2)
+    println(buffer.toString())
 }
 
 private fun case_sequence_join_to_ksp621() {
@@ -477,6 +1383,149 @@ private fun case_sequence_reduce_indexed_or_null() {
     )
 }
 
+private fun caseSequenceAsSequenceLowering() {
+    println(intArrayOf(1, 2, 3).asSequence().map { it * 2 }.toList())
+    println(listOf(4, 5).asSequence().map { it * 2 }.toList())
+    println(SourceIterable(listOf(6, 7)).asSequence().toList())
+    println(SourceSequence(listOf(8, 9)).asSequence().toList())
+    println(CustomAsSequence(listOf(10, 11)).asSequence())
+}
+
+class SourceIterable(private val values: List<Int>) : Iterable<Int> {
+    override fun iterator(): Iterator<Int> = values.iterator()
+}
+
+class SourceSequence(private val values: List<Int>) : Sequence<Int> {
+    override fun iterator(): Iterator<Int> = values.iterator()
+}
+
+class CustomAsSequence(private val values: List<Int>) {
+    fun asSequence(): List<Int> = values.map { it + 100 }
+}
+
+private fun caseSequenceTakeDropRuntimePlan() {
+    var pulls = 0
+    val firstTwo = generateSequence(1) { value ->
+        pulls += 1
+        value + 1
+    }.take(2)
+    println("take-before:" + pulls)
+    println(firstTwo.toList())
+    println("take-after:" + pulls)
+
+    println(generateSequence(1) { it + 1 }.drop(2).take(2).toList())
+
+    val takeLimit = 4
+    var takePredicateCalls = 0
+    val takenWhile = generateSequence(1) { it + 1 }.takeWhile {
+        takePredicateCalls += 1
+        it < takeLimit
+    }
+    println("takeWhile-before:" + takePredicateCalls)
+    println(takenWhile.toList())
+    println("takeWhile-after:" + takePredicateCalls)
+
+    val dropLimit = 4
+    var dropPredicateCalls = 0
+    val droppedWhile = generateSequence(1) { it + 1 }.dropWhile {
+        dropPredicateCalls += 1
+        it < dropLimit
+    }.take(2)
+    println("dropWhile-before:" + dropPredicateCalls)
+    println(droppedWhile.toList())
+    println("dropWhile-after:" + dropPredicateCalls)
+
+    try {
+        generateSequence(1) { it + 1 }.take(-1).toList()
+    } catch (error: IllegalArgumentException) {
+        println("take-negative:" + error.message)
+    }
+    try {
+        generateSequence(1) { it + 1 }.drop(-1).toList()
+    } catch (error: IllegalArgumentException) {
+        println("drop-negative:" + error.message)
+    }
+
+    val takeFailure = IllegalStateException("take predicate")
+    try {
+        generateSequence(1) { it + 1 }.takeWhile {
+            if (it == 2) throw takeFailure
+            true
+        }.toList()
+    } catch (error: IllegalStateException) {
+        println("takeWhile-exception:" + error.message)
+    }
+
+    val dropFailure = IllegalStateException("drop predicate")
+    try {
+        generateSequence(1) { it + 1 }.dropWhile {
+            if (it == 2) throw dropFailure
+            true
+        }.toList()
+    } catch (error: IllegalStateException) {
+        println("dropWhile-exception:" + error.message)
+    }
+}
+
+var sequenceTerminalPulls = 0
+var sequenceTerminalVisits = 0
+
+fun sequenceTerminalMeasured(): Sequence<Int> = sequence {
+    sequenceTerminalPulls++
+    yield(1)
+    sequenceTerminalPulls++
+    yield(2)
+    sequenceTerminalPulls++
+    yield(3)
+}
+
+fun sequenceTerminalReport(result: Boolean) {
+    println("$result:$sequenceTerminalPulls:$sequenceTerminalVisits")
+    sequenceTerminalPulls = 0
+    sequenceTerminalVisits = 0
+}
+
+private fun caseSequenceLazyPredicates() {
+    sequenceTerminalReport(sequenceTerminalMeasured().any())
+    sequenceTerminalReport(sequenceTerminalMeasured().none())
+    sequenceTerminalReport(sequenceTerminalMeasured().any { sequenceTerminalVisits++; it == 2 })
+    sequenceTerminalReport(sequenceTerminalMeasured().all { sequenceTerminalVisits++; it == 1 })
+    sequenceTerminalReport(sequenceTerminalMeasured().none { sequenceTerminalVisits++; it == 2 })
+    sequenceTerminalReport(sequenceTerminalMeasured().none { sequenceTerminalVisits++; it == 5 })
+    sequenceTerminalReport(emptySequence<Int>().any())
+    sequenceTerminalReport(emptySequence<Int>().none())
+    sequenceTerminalReport(emptySequence<Int>().all { sequenceTerminalVisits++; false })
+    sequenceTerminalReport(emptySequence<Int>().any { sequenceTerminalVisits++; true })
+    sequenceTerminalReport(emptySequence<Int>().none { sequenceTerminalVisits++; true })
+}
+
+private fun caseSequenceTerminalPlanner() {
+    val empty = emptySequence<Int>()
+    println(empty.firstOrNull() ?: -1)
+    println(empty.lastOrNull() ?: -1)
+    println(empty.singleOrNull() ?: -1)
+    try { empty.first() } catch (e: NoSuchElementException) { println("empty-first") }
+    try { empty.last() } catch (e: NoSuchElementException) { println("empty-last") }
+    try { empty.single() } catch (e: NoSuchElementException) { println("empty-single") }
+
+    val one = sequenceOf(4)
+    println(one.single())
+    println(one.singleOrNull())
+
+    val multiple = sequenceOf(1, 2, 3)
+    println(multiple.first())
+    println(multiple.firstOrNull())
+    println(multiple.last())
+    println(multiple.lastOrNull())
+    println(multiple.singleOrNull() ?: -1)
+    try { multiple.single() } catch (e: IllegalArgumentException) { println("multiple-single") }
+
+    val source = Sequence { listOf(7, 8).iterator() }
+    println(source.first())
+    println(source.last())
+    println(source.singleOrNull() ?: -1)
+}
+
 private fun case_sequence_registration_source_backed() {
     val missing: Sequence<Int>? = null
     val present: Sequence<Int>? = sequenceOf(1, 2)
@@ -485,6 +1534,27 @@ private fun case_sequence_registration_source_backed() {
 
     val iterator = sequenceOf(3, 4).iterator()
     println(iterator.next())
+}
+
+class StringBackedIntSequence(private val source: String) : Sequence<Int> {
+    override fun iterator(): Iterator<Int> {
+        val capturedSource = source
+        return object : Iterator<Int> {
+            private var index = 0
+
+            override fun hasNext(): Boolean = index < capturedSource.length
+
+            override fun next(): Int {
+                val value = index + 1
+                index++
+                return value
+            }
+        }
+    }
+}
+
+private fun caseStringBackedIntSequence() {
+    println(StringBackedIntSequence("abc").toList())
 }
 
 private fun case_sequence_require_no_nulls() {
@@ -535,6 +1605,35 @@ private fun case_sequence_scan() {
     println(empty)
 }
 
+private fun caseSequenceFilterNotRuntime() {
+    val values = sequenceOf(1, 2, 3, 4, 5)
+    println(values.filterNot { value -> value % 2 == 0 }.toList())
+}
+
+private fun caseSequenceFilterIsInstanceToRuntime() {
+    val values: Sequence<Any> = sequenceOf(1, "two", 3)
+    val destination = mutableListOf<Int>(0)
+    val result = values.filterIsInstanceTo(destination)
+    println(result)
+    println(destination)
+}
+
+private fun caseSequenceFilterToRuntime() {
+    val values = sequenceOf(1, 2, 3, 4, 5)
+    val destination = mutableListOf<Int>(99)
+    val result = values.filterTo(destination) { value -> value % 2 == 0 }
+    println(result)
+    println(destination)
+}
+
+private fun caseSequenceFilterNotToRuntime() {
+    val values = sequenceOf(1, 2, 3, 4, 5)
+    val destination = mutableListOf<Int>(99)
+    val result = values.filterNotTo(destination) { value -> value % 2 == 0 }
+    println(result)
+    println(destination)
+}
+
 private fun case_sequence_scan_indexed() {
     val weighted = sequenceOf(1, 2, 3, 4)
         .scanIndexed(100) { index, acc, value -> acc + index * value }
@@ -558,6 +1657,28 @@ private fun case_sequence_sumbydouble() {
         if (value == 2) 1.5 else 0.25
     })
     println(emptySequence<Int>().sumByDouble { 5.0 })
+}
+
+private fun caseSequenceFilter() {
+    val result = sequenceOf(1, 2, 3, 4, 5)
+        .filter { value -> value % 2 == 0 }
+        .toList()
+    println(result)
+}
+
+private fun caseSequenceFilterIndexed() {
+    val result = sequenceOf(10, 20, 30, 40)
+        .filterIndexed { index, value -> index % 2 == 0 || value > 30 }
+        .toList()
+    println(result)
+}
+
+private fun caseSequenceFilterIndexedTo() {
+    val destination = mutableListOf(1)
+    val result = sequenceOf(10, 20, 30, 40)
+        .filterIndexedTo(destination) { index, value -> index % 2 == 0 || value > 30 }
+    println(result)
+    println(destination)
 }
 
 private fun case_sequence_sumof() {
@@ -608,6 +1729,40 @@ private fun case_sequence_withindex() {
     println(empty)
 }
 
+private fun caseSequenceTakeLastRuntime() {
+    println(sequenceOf(1, 2, 3, 4).toList().takeLast(2))
+    println(sequenceOf(1, 2).toList().takeLast(5))
+    println(sequenceOf(1, 2).toList().takeLast(0))
+    try {
+        println(sequenceOf(1, 2).toList().takeLast(-1))
+        println("missing-negative")
+    } catch (e: IllegalArgumentException) {
+        println("negative-takeLast")
+    }
+}
+
+private fun caseSequenceTakeLastWhileRuntime() {
+    println(sequenceOf(1, 3, 4, 2, 5, 6).toList().takeLastWhile { value -> value > 2 })
+    println(sequenceOf(1, 2, 3).toList().takeLastWhile { value -> value > 10 })
+    println(sequenceOf(4, 5, 6).toList().takeLastWhile { value -> value > 2 })
+}
+
+// KUU-1307: transforms escape into the window iterator's anonymous object.
+fun nonEdgeCapturedSequenceWindows(bonus: Int): Sequence<Int> =
+    sequenceOf(1, 2, 3).windowed(2, 1, false) { it.size + bonus }
+
+private fun caseSequenceWindowedTransformCapture() {
+    println(sequenceOf(1, 2, 3).windowed(2, 1, false) { it.size }.toList())
+    println(sequenceOf(1, 2, 3).windowed(2) { it.size }.toList())
+    println(sequenceOf(1, 2, 3).windowed(2, 1, true) { it.size }.toList())
+    println(sequenceOf(1, 2, 3, 4, 5).windowed(2, 3, true) { it.sum() }.toList())
+    println(nonEdgeCapturedSequenceWindows(10).toList())
+    val label = "window"
+    println(sequenceOf(1, 2, 3).windowed(2) { "$label:${it.size}" }.toList())
+    println(emptySequence<Int>().windowed(2) { it.size }.toList())
+    println(sequenceOf(1, 2, 3).windowed(2, 1, false).toList())
+}
+
 private fun case_sequence_yieldall_range() {
     println(sequence { yieldAll(1..3) }.toList())
     println(sequence { yield(0); yieldAll(1..3) }.toList())
@@ -638,8 +1793,26 @@ private fun case_codegen_sequence_foreach_after_filter() {
 }
 
 fun main() {
+    println("[SequenceConversionsAfterSorting]")
+    caseSequenceConversionsAfterSorting()
+    println("[SequenceIdentityLazyIterator]")
+    caseSequenceIdentityLazyIterator()
+    println("[SequenceAsIterableConsumer]")
+    caseSequenceAsIterableConsumer()
+    println("[ConstrainOnce]")
+    caseConstrainOnce()
+    println("[SequenceAnyShortCircuit]")
+    caseSequenceAnyShortCircuit()
+    println("[SequenceAllShortCircuit]")
+    caseSequenceAllShortCircuit()
+    println("[SequenceFindShortCircuit]")
+    caseSequenceFindShortCircuit()
+    println("[SequenceFindLastRuntime]")
+    caseSequenceFindLastRuntime()
     println("[generate_sequence_char]")
     caseGenerateSequenceChar()
+    println("[SequenceFlatMapLazy]")
+    caseSequenceFlatMapLazy()
     println("[generate_sequence_double]")
     caseGenerateSequenceDouble()
     println("[generate_sequence_int]")
@@ -650,12 +1823,30 @@ fun main() {
     caseGenerateSequenceEnum()
     println("[generate_sequence_no_arg]")
     caseGenerateSequenceNoArg()
+    println("[SequenceAsIterableToList]")
+    caseSequenceAsIterableToList()
     println("[sequence_builder_primitives]")
     caseSequenceBuilderPrimitives()
     println("[for_in_generic_object_expression_sequence_execution]")
     caseForInGenericObjectExpressionSequenceExecution()
     println("[stdlib_kotlin_collections_Sequence_n]")
     case_stdlib_kotlin_collections_Sequence_n()
+    println("[SequenceDistinct]")
+    caseSequenceDistinct()
+    println("[SequenceDistinctBy]")
+    caseSequenceDistinctBy()
+    println("[SequenceZip]")
+    caseSequenceZip()
+    println("[SequenceDrop]")
+    caseSequenceDrop()
+    println("[SequenceElementAtOrElse]")
+    caseSequenceElementAtOrElse()
+    println("[SequenceDropWhile]")
+    caseSequenceDropWhile()
+    println("[SequenceElementAtOrNull]")
+    caseSequenceElementAtOrNull()
+    println("[SequenceElementAt]")
+    caseSequenceElementAt()
     println("[sequence_to_map_one_shot_runtime]")
     caseSequenceToMapOneShotRuntime()
     println("[sequence_to_map_exception_runtime]")
@@ -664,6 +1855,14 @@ fun main() {
     caseObjectLiteralIteratorMutatesOuterReceiverProperties()
     println("[sequence_foreach_order]")
     case_codegen_sequence_foreach_order()
+    println("[SequenceFilterNotRuntime]")
+    caseSequenceFilterNotRuntime()
+    println("[SequenceFilterIsInstanceToRuntime]")
+    caseSequenceFilterIsInstanceToRuntime()
+    println("[SequenceFilterToRuntime]")
+    caseSequenceFilterToRuntime()
+    println("[SequenceFilterNotToRuntime]")
+    caseSequenceFilterNotToRuntime()
     println("[sequence_foreach_empty]")
     case_codegen_sequence_foreach_empty()
     println("[sequence_foreach_after_filter]")
@@ -671,16 +1870,157 @@ fun main() {
 
     println("[sequence_capture_laziness] ${caseSequenceCaptureAndLaziness()}")
     println("[sequence_short_circuit] ${caseSequenceShortCircuit()}")
+    println("[sequence_first_predicate] ${caseSequenceFirstPredicate()}")
+    println("[migrated_sequence_last_index_of_returns_final_matching_index_or_minus_one]")
+    caseMigratedSequenceLastIndexOfReturnsFinalMatchingIndexOrMinusOne()
+    println("[migrated_sequence_last_or_null_returns_last_element_or_null]")
+    caseMigratedSequenceLastOrNullReturnsLastElementOrNull()
+    println("[migrated_sequence_last_returns_final_element]")
+    caseMigratedSequenceLastReturnsFinalElement()
     println("[yield_all_laziness] ${caseYieldAllLaziness()}")
 
     println("[sequence_destination_to]")
     case_sequence_destination_to()
+    println("[edge_sequence_partition]")
+    caseEdgeSequencePartition()
+    println("[edge_sequence_none_overloads]")
+    caseEdgeSequenceNoneOverloads()
+    println("[edge_sequence_plus]")
+    caseEdgeSequencePlus()
+    println("[edge_sequence_contains]")
+    caseEdgeSequenceContains()
+    println("[edge_sequence_reduce_or_null]")
+    caseEdgeSequenceReduceOrNull()
+    println("[edge_sequence_sum_of_selector_exception]")
+    caseEdgeSequenceSumOfSelectorException()
+    println("[edge_sequence_minus]")
+    caseEdgeSequenceMinus()
+    println("[edge_source_seq_terminal_hof]")
+    caseEdgeSourceSeqTerminalHof()
+    println("[edge_sequence_running_reduce_indexed]")
+    caseEdgeSequenceRunningReduceIndexed()
+    println("[edge_sequence_to_collection_edge_cases]")
+    caseEdgeSequenceToCollectionEdgeCases()
+    println("[edge_sequence_flat_map_indexed_edge_cases]")
+    caseEdgeSequenceFlatMapIndexedEdgeCases()
+    println("[edge_sequence_zip_with_next_transform]")
+    caseEdgeSequenceZipWithNextTransform()
+    println("[edge_sequence_on_each_indexed]")
+    caseEdgeSequenceOnEachIndexed()
+    println("[edge_sequence_on_each]")
+    caseEdgeSequenceOnEach()
+    println("[edge_sequence_plus_element]")
+    caseEdgeSequencePlusElement()
+    println("[edge_sequence_min_of_or_null]")
+    caseEdgeSequenceMinOfOrNull()
+    println("[edge_sequence_max_runtime]")
+    caseEdgeSequenceMaxRuntime()
+    println("[edge_sequence_max_of_or_null]")
+    caseEdgeSequenceMaxOfOrNull()
+    println("[edge_sequence_min_or_null]")
+    caseEdgeSequenceMinOrNull()
+    println("[edge_sequence_max_by_or_null_runtime]")
+    caseEdgeSequenceMaxByOrNullRuntime()
+    println("[edge_sequence_min_with_or_null]")
+    caseEdgeSequenceMinWithOrNull()
+    println("[edge_sequence_min_with]")
+    caseEdgeSequenceMinWith()
+    println("[edge_sequence_max_or_null]")
+    caseEdgeSequenceMaxOrNull()
+    println("[edge_sequence_min_by_or_null]")
+    caseEdgeSequenceMinByOrNull()
+    println("[edge_sequence_flat_map_regression]")
+    caseEdgeSequenceFlatMapRegression()
+    println("[edge_sequence_reduce]")
+    caseEdgeSequenceReduce()
+    println("[edge_sequence_reduce_indexed]")
+    caseEdgeSequenceReduceIndexed()
+    println("[edge_sequence_require_no_nulls_throws]")
+    caseEdgeSequenceRequireNoNullsThrows()
+    println("[edge_sequence_min_of]")
+    caseEdgeSequenceMinOf()
+    println("[edge_sequence_min]")
+    caseEdgeSequenceMin()
+    println("[edge_sequence_max_of_runtime]")
+    caseEdgeSequenceMaxOfRuntime()
+    println("[edge_sequence_min_by]")
+    caseEdgeSequenceMinBy()
+    println("[edge_sequence_max_with]")
+    caseEdgeSequenceMaxWith()
+    println("[edge_sequence_max_by_runtime]")
+    caseEdgeSequenceMaxByRuntime()
+    println("[edge_sequence_object_expression_for_in]")
+    caseEdgeSequenceObjectExpressionForIn()
+    println("[edge_sequence_windowed_transform_edge_cases]")
+    caseEdgeSequenceWindowedTransformEdgeCases()
+    println("[edge_sequence_chunked_edge_cases]")
+    caseEdgeSequenceChunkedEdgeCases()
+    println("[edge_sequence_chunked_transform_edge_cases]")
+    caseEdgeSequenceChunkedTransformEdgeCases()
+    println("[edge_sequence_or_empty_edge_cases]")
+    caseEdgeSequenceOrEmptyEdgeCases()
+    println("[edge_sequence_shuffled_edge_cases]")
+    caseEdgeSequenceShuffledEdgeCases()
+    println("[edge_sequence_require_no_nulls_edge_cases]")
+    caseEdgeSequenceRequireNoNullsEdgeCases()
+    println("[edge_sequence_reversed_edge_cases]")
+    caseEdgeSequenceReversedEdgeCases()
+    println("[edge_sequence_running_fold_edge_cases]")
+    caseEdgeSequenceRunningFoldEdgeCases()
+    println("[edge_sequence_first_not_null_of_or_null_edge_cases]")
+    caseEdgeSequenceFirstNotNullOfOrNullEdgeCases()
+    println("[edge_sequence_first_not_null_of]")
+    caseEdgeSequenceFirstNotNullOf()
+
+    println("[edge_sequence_associate_unique_keys]")
+    caseEdgeSequenceAssociateUniqueKeys()
+    println("[edge_sequence_associate_empty_seq]")
+    caseEdgeSequenceAssociateEmptySeq()
+    println("[edge_sequence_associate_string_keys]")
+    caseEdgeSequenceAssociateStringKeys()
+    println("[edge_sequence_associate_key_lookup]")
+    caseEdgeSequenceAssociateKeyLookup()
+    println("[edge_sequence_associate_with_runtime]")
+    caseEdgeSequenceAssociateWithRuntime()
+    println("[edge_sequence_associate_runtime]")
+    caseEdgeSequenceAssociateRuntime()
+    println("[edge_sequence_associate_by_runtime]")
+    caseEdgeSequenceAssociateByRuntime()
+    println("[edge_sequence_associate_to_runtime]")
+    caseEdgeSequenceAssociateToRuntime()
+    println("[edge_sequence_associate_by_to_runtime]")
+    caseEdgeSequenceAssociateByToRuntime()
+    println("[edge_sequence_associate_with_to_runtime]")
+    caseEdgeSequenceAssociateWithToRuntime()
+    println("[edge_sequence_group_by_to_runtime]")
+    caseEdgeSequenceGroupByToRuntime()
+    println("[edge_sequence_map_to_string_destination]")
+    caseEdgeSequenceMapToStringDestination()
+    println("[edge_sequence_map_not_null_to_string_destination]")
+    caseEdgeSequenceMapNotNullToStringDestination()
+    println("[edge_sequence_map_indexed_to_string_destination]")
+    caseEdgeSequenceMapIndexedToStringDestination()
+    println("[edge_sequence_flat_map_to_runtime]")
+    caseEdgeSequenceFlatMapToRuntime()
+    println("[edge_sequence_map_indexed_not_null_to_same_destination]")
+    caseEdgeSequenceMapIndexedNotNullToSameDestination()
+    println("[edge_sequence_flat_map_indexed_to_runtime]")
+    caseEdgeSequenceFlatMapIndexedToRuntime()
+
     println("[sequence_explicit_type_no_yield_associate_to]")
     case_sequence_explicit_type_no_yield_associate_to()
     println("[sequence_firstnotnullof]")
     case_sequence_firstnotnullof()
     println("[sequence_firstnotnullofornull]")
     case_sequence_firstnotnullofornull()
+    println("[SequenceMapRuntime]")
+    caseSequenceMapRuntime()
+    println("[SequenceMapIndexedRuntime]")
+    caseSequenceMapIndexedRuntime()
+    println("[SequenceMapNotNullRuntime]")
+    caseSequenceMapNotNullRuntime()
+    println("[SequenceMapIndexedNotNullRuntime]")
+    caseSequenceMapIndexedNotNullRuntime()
     println("[sequence_flatmap_indexed]")
     case_sequence_flatmap_indexed()
     println("[sequence_fold_reduce_indexed]")
@@ -689,16 +2029,44 @@ fun main() {
     case_sequence_indexed_zip()
     println("[sequence_join_to_ksp621]")
     case_sequence_join_to_ksp621()
+    println("[InfiniteGenerateSequenceTake]")
+    caseInfiniteGenerateSequenceTake()
+    println("[GenerateSequenceUnboundedForwardedCallbacks]")
+    caseGenerateSequenceUnboundedForwardedCallbacks()
+    println("[GenerateSequenceIteratorPullsLazily]")
+    caseGenerateSequenceIteratorPullsLazily()
+    println("[GenerateSequenceNullTermination]")
+    caseGenerateSequenceNullTermination()
+    println("[GenerateSequenceNoArgElementsBoxed]")
+    caseGenerateSequenceNoArgElementsBoxed()
+    println("[GenerateSequenceNoArgCapturedState]")
+    caseGenerateSequenceNoArgCapturedState()
+    println("[GenerateSequenceFilterIsInstance]")
+    caseGenerateSequenceFilterIsInstance()
+    println("[SequenceBuilderYieldAllLazy]")
+    caseSequenceBuilderYieldAllLazy()
     println("[sequence_lazy]")
     case_sequence_lazy()
+    println("[migrated_sequence_join_to_dispatches_to_user_appendable]")
+    caseMigratedSequenceJoinToDispatchesToUserAppendable()
     println("[sequence_minuselement]")
     case_sequence_minuselement()
     println("[sequence_plus_minus_collection_inputs]")
     case_sequence_plus_minus_collection_inputs()
     println("[sequence_reduce_indexed_or_null]")
     case_sequence_reduce_indexed_or_null()
+    println("[sequence_as_sequence_lowering]")
+    caseSequenceAsSequenceLowering()
+    println("[sequence_take_drop_runtime_plan]")
+    caseSequenceTakeDropRuntimePlan()
+    println("[lazy_predicate_pull_counts]")
+    caseSequenceLazyPredicates()
+    println("[terminal_empty_and_multiple]")
+    caseSequenceTerminalPlanner()
     println("[sequence_registration_source_backed]")
     case_sequence_registration_source_backed()
+    println("[StringBackedIntSequence]")
+    caseStringBackedIntSequence()
     println("[sequence_require_no_nulls]")
     case_sequence_require_no_nulls()
     println("[sequence_running_fold_indexed]")
@@ -707,10 +2075,28 @@ fun main() {
     case_sequence_scan()
     println("[sequence_scan_indexed]")
     case_sequence_scan_indexed()
+    println("[EmptySequenceTerminals]")
+    caseEmptySequenceTerminals()
+    println("[SequenceFirstRuntime]")
+    caseSequenceFirstRuntime()
+    println("[SequenceFirstOnEmpty]")
+    caseSequenceFirstOnEmpty()
+    println("[SequenceFirstOrNullRuntime]")
+    caseSequenceFirstOrNullRuntime()
+    println("[SequenceFirstOrNull]")
+    caseSequenceFirstOrNull()
+    println("[AsSequenceFromList]")
+    caseAsSequenceFromList()
     println("[sequence_sumbydouble]")
     case_sequence_sumbydouble()
     println("[sequence_sumof]")
     case_sequence_sumof()
+    println("[SequenceFilter]")
+    caseSequenceFilter()
+    println("[SequenceFilterIndexed]")
+    caseSequenceFilterIndexed()
+    println("[SequenceFilterIndexedTo]")
+    caseSequenceFilterIndexedTo()
     println("[sequence_tocollection]")
     case_sequence_tocollection()
     println("[sequence_tohashset]")
@@ -719,10 +2105,22 @@ fun main() {
     case_sequence_tosortedset()
     println("[sequence_withindex]")
     case_sequence_withindex()
+    println("[SequenceTakeLastRuntime]")
+    caseSequenceTakeLastRuntime()
+    println("[SequenceTakeLastWhileRuntime]")
+    caseSequenceTakeLastWhileRuntime()
+    println("[SequenceWindowedTransformCapture]")
+    caseSequenceWindowedTransformCapture()
     println("[sequence_yieldall_range]")
     case_sequence_yieldall_range()
     println("[sequence_flatmap_callbacks]")
     case_sequence_flatmap_callbacks()
+    println("[edge_sequence_terminal_ops]")
+    caseEdgeSequenceTerminalOps()
+    println("[edge_sequence_first_variants_unbounded]")
+    caseEdgeSequenceFirstVariantsUnbounded()
+    println("[SequenceMapTakeLazy]")
+    caseSequenceMapTakeLazy()
 }
 
 private fun case_sequence_flatmap_callbacks() {
@@ -734,4 +2132,57 @@ private fun case_sequence_flatmap_callbacks() {
     fun collect(transform: (Int) -> Iterable<Int>): List<Int> =
         sequenceOf(1, 2).flatMap(transform).toList()
     println(collect { listOf(it * 2) })
+}
+
+private fun caseEdgeSequenceTerminalOps() {
+    val seq = sequenceOf(1, 2, 3, 4, 5)
+
+    println(seq.count())
+    println(seq.indexOf(3))
+    println(seq.indexOf(99))
+    println(seq.indexOfFirst { it % 2 == 0 })
+    println(seq.indexOfFirst { it > 10 })
+    println(seq.indexOfLast { it % 2 == 0 })
+    println(seq.indexOfLast { it > 10 })
+
+    var sum = 0
+    seq.forEach { sum += it }
+    println(sum)
+
+    val folded = seq.fold(0) { acc, x -> acc + x }
+    println(folded)
+
+    val foldedIndexed = seq.foldIndexed(0) { index, acc, x -> acc + index * x }
+    println(foldedIndexed)
+    val grouped = seq.groupBy { if (it % 2 == 0) "even" else "odd" }
+    println(grouped["odd"])
+    println(grouped["even"])
+}
+
+private fun caseEdgeSequenceFirstVariantsUnbounded() {
+    var calls = 0
+    println(generateSequence(0) { calls++; it + 1 }.first())
+    println(calls)
+    println(generateSequence(0) { it + 1 }.first { it > 100000 })
+    println(generateSequence(0) { calls++; it + 1 }.firstOrNull())
+    println(calls)
+    println(generateSequence(0) { it + 1 }.firstOrNull { it > 100000 })
+    println(emptySequence<Int>().firstOrNull())
+    println(sequenceOf(1, 2).firstOrNull { it > 2 })
+    try {
+        emptySequence<Int>().first()
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
+}
+
+var edgeSequenceMapTakeLazyCounter = 0
+
+private fun caseSequenceMapTakeLazy() {
+    val result = sequenceOf(1, 2, 3, 4, 5)
+        .map { edgeSequenceMapTakeLazyCounter++; it * 2 }
+        .take(3)
+        .toList()
+    println(result)
+    println(edgeSequenceMapTakeLazyCounter)
 }
