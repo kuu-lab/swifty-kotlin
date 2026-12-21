@@ -1454,6 +1454,101 @@ private fun case_list_windowed_non_positive() {
     }
 }
 
+private fun caseCollectionWindowedNonTransformOverloads() {
+    val list = listOf(1, 2, 3, 4, 5)
+    println(list.windowed(3))
+    println(list.windowed(3, 2))
+    println(list.windowed(3, 2, true))
+}
+
+private fun caseCollectionWindowedNamedPartialWindowsArguments() {
+    val numbers = listOf(1, 2, 3, 4, 5)
+    println(numbers.windowed(size = 3, partialWindows = true))
+    println(numbers.windowed(size = 3, step = 2, partialWindows = true))
+    println(numbers.windowed(size = 3, step = 2, partialWindows = false))
+    println(listOf(1, 2).windowed(size = 3, partialWindows = true))
+    println(emptyList<Int>().windowed(size = 3, partialWindows = true))
+}
+
+private fun caseCollectionWindowedCollectionReceivers() {
+    val collection: Collection<Int> = setOf(1, 2, 3, 4)
+    println(collection.windowed(2))
+    println(collection.windowed(3, 2, true))
+
+    val set = setOf(4, 5, 6)
+    println(set.windowed(2))
+}
+
+private fun caseCollectionWindowedTransformEdgeCases() {
+    val list = listOf(1, 2, 3, 4, 5)
+    println(list.windowed(3, 2, true) { window -> window.size })
+    println(list.windowed(3, 2, false) { window -> window.joinToString("-") })
+}
+
+private fun caseCollectionWindowedNamedArgumentsAndCallableValues() {
+    val numbers: Iterable<Int> = listOf(1, 2, 3, 4, 5)
+    val offset = 10
+    val transform: (List<Int>) -> Int = { window -> window.sum() + offset }
+
+    println(numbers.windowed(size = 3, partialWindows = true) { window ->
+        window.sum() + offset
+    })
+    println(numbers.windowed(size = 3, step = 2, partialWindows = true) { window ->
+        window.sum() + offset
+    })
+    printTransformedWindows(numbers, transform)
+    println(numbers.windowed(size = 3) { window -> window.sum() })
+}
+
+fun printTransformedWindows(numbers: Iterable<Int>, transform: (List<Int>) -> Int) {
+    println(numbers.windowed(3, 1, false, transform))
+}
+
+private fun caseWindowChunkTransformBooleanCharTag() {
+    val numbers = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+    println(numbers.chunked(3) { chunk -> chunk.map { it % 2 == 0 } })
+    println(numbers.chunked(3) { it.size == 3 })
+    println(numbers.windowed(3) { it.sum() > 10 })
+    println(listOf(1, 3, 2).zipWithNext { a, b -> a < b })
+    println(listOf(1, 2, 3).zip(listOf(3, 2, 1)) { a, b -> a < b })
+    println(listOf('a', 'b', 'c').windowed(2) { it[1] })
+    println(numbers.asSequence().chunked(3) { it.size == 3 }.toList())
+    val pred: (List<Int>) -> Boolean = { it.size == 2 }
+    println(listOf(1, 2, 3, 4).chunked(2, pred))
+}
+
+private fun caseCollectionZipWithNextOverloads() {
+    val values = listOf(1, 3, 6, 10)
+    println(values.zipWithNext())
+    println(values.zipWithNext { left, right -> right - left })
+    println(listOf(1).zipWithNext())
+}
+
+private fun caseCollectionZipWithNextRangeReceiver() {
+    println((1..5).zipWithNext())
+    println((1..4).zipWithNext { a, b -> a + b })
+    println((4 downTo 1).zipWithNext())
+    println((1..9 step 3).zipWithNext())
+    println((1 until 5).zipWithNext())
+    println(('a'..'d').zipWithNext())
+    println((1L..4L).zipWithNext())
+    println((5..5).zipWithNext())
+    println((3..0).zipWithNext())
+    println((1..3).zip(listOf("a", "b")))
+}
+
+private fun returnFromZipWithNext(values: List<Int>): Int {
+    values.zipWithNext { _, second ->
+        if (second == 2) return 37
+        second
+    }
+    return 0
+}
+
+private fun caseCollectionZipWithNextNonLocalReturn() {
+    println(returnFromZipWithNext(listOf(1, 2, 3)))
+}
+
 private fun case_list_windowed_transform() {
     val values = listOf(1, 2, 3, 4, 5)
     println(values.windowed(3) { it.sum() })
@@ -2832,6 +2927,24 @@ fun main() {
     case_list_windowed_invalid_size()
     println("[list_windowed_non_positive]")
     case_list_windowed_non_positive()
+    println("[CollectionWindowedNonTransformOverloads]")
+    caseCollectionWindowedNonTransformOverloads()
+    println("[CollectionWindowedNamedPartialWindowsArguments]")
+    caseCollectionWindowedNamedPartialWindowsArguments()
+    println("[CollectionWindowedCollectionReceivers]")
+    caseCollectionWindowedCollectionReceivers()
+    println("[CollectionWindowedTransformEdgeCases]")
+    caseCollectionWindowedTransformEdgeCases()
+    println("[CollectionWindowedNamedArgumentsAndCallableValues]")
+    caseCollectionWindowedNamedArgumentsAndCallableValues()
+    println("[WindowChunkTransformBooleanCharTag]")
+    caseWindowChunkTransformBooleanCharTag()
+    println("[CollectionZipWithNextOverloads]")
+    caseCollectionZipWithNextOverloads()
+    println("[CollectionZipWithNextRangeReceiver]")
+    caseCollectionZipWithNextRangeReceiver()
+    println("[CollectionZipWithNextNonLocalReturn]")
+    caseCollectionZipWithNextNonLocalReturn()
     println("[list_windowed_transform]")
     case_list_windowed_transform()
     println("[list_zip_unzip]")
