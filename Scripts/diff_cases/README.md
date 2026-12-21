@@ -7,6 +7,12 @@ print `[case_name]` before their output. `kotlinc` is the reference: the runner
 compares compilation, process exit code, and stdout. Catch expected exceptions
 in Kotlin and print the exception class as part of the case result.
 
+Runtime cases must exit zero on both implementations as well as match stdout.
+For a test whose purpose is to exit deliberately, use `// DIFF_EXPECT_EXIT: N`
+in the first eight lines; both implementations must exit with that exact
+status (1–123). Do not use it with `compile_fail/`, `XFAIL`, or strict JVM runtime
+parity. A matching crash or timeout is not a passing success case.
+
 `compile_fail/` contains one invalid program per file. A case passes only when
 both `kotlinc` and `kswiftc` exit nonzero; diagnostic text and locations are not
 compared.

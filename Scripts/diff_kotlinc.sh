@@ -20,8 +20,9 @@ usage() {
   cat <<'USAGE'
 Usage: bash Scripts/diff_kotlinc.sh <file.kt|directory>
 
-Compares compilation, process exit code, and stdout with kotlinc. Cases under
-compile_fail/ pass when both compilers reject them.
+Compares compilation and stdout with kotlinc. Runtime cases must exit 0
+unless marked DIFF_EXPECT_EXIT. Cases under compile_fail/ pass when both
+compilers reject them.
 
 Environment: KSWIFTC, KOTLINC, JAVA_BIN, DIFF_BACKEND (native|jvm|wasm),
 DIFF_ENGINE (node|wasmtime), DIFF_STDLIB_LIBRARY, DIFF_JVM_STDLIB_JAR,
@@ -197,6 +198,22 @@ run_case() {
   local classpath_args=()
   local xfail_reason
   xfail_reason="$(sed -n '1,8{s#^[[:space:]]*//[[:space:]]*XFAIL:[[:space:]]*##p;}' "$file" | head -n 1)"
+  local expected_exit=0 exit_header
+  local exit_header_pattern='^[[:space:]]*//[[:space:]]*DIFF_EXPECT_EXIT:[[:space:]]*([1-9][0-9]{0,2})[[:space:]]*$'
+  exit_header="$(sed -En '1,8{/^[[:space:]]*\/\/[[:space:]]*DIFF_EXPECT_EXIT([[:space:]:]|$)/p;}' "$file")"
+  if [[ -n "$exit_header" ]]; then
+    if [[ "$exit_header" =~ $exit_header_pattern ]] && [[ ${BASH_REMATCH[1]} -le 123 ]]; then
+      expected_exit="${BASH_REMATCH[1]}"
+    else
+      echo "FAIL $file (expected one DIFF_EXPECT_EXIT header with status 1–123)"
+      return 1
+    fi
+    if [[ "$file" == */compile_fail/*.kt || -n "$xfail_reason" ]] ||
+       grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file"; then
+      echo "FAIL $file (DIFF_EXPECT_EXIT cannot be used with compile_fail, XFAIL, or JVM runtime parity)"
+      return 1
+    fi
+  fi
   if [[ "$DIFF_BACKEND" == jvm ]] &&
      grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file"; then
     local parity_mode
@@ -262,7 +279,7 @@ run_case() {
     stdout_diff=0
     diff -u "$dir/reference.normalized" "$dir/candidate.normalized" >"$dir/stdout.diff" || stdout_diff=$?
   fi
-  if [[ $ref_compile -eq 0 && $candidate_compile -eq 0 && $ref_run -eq $candidate_run && $ref_run -ne 124 && $candidate_run -ne 124 ]] \
+  if [[ $ref_compile -eq 0 && $candidate_compile -eq 0 && $ref_run -eq $expected_exit && $candidate_run -eq $expected_exit ]] \
     && [[ $stdout_diff -eq 0 ]]; then
     if [[ -n "$xfail_reason" ]]; then echo "XPASS $file ($xfail_reason)"; return 1; fi
     echo "PASS $file"; return 0
@@ -276,7 +293,7 @@ run_case() {
     return 0
   fi
 
-  echo "FAIL $file (compile kotlinc=$ref_compile kswiftc=$candidate_compile; run kotlinc=$ref_run kswiftc=$candidate_run)"
+  echo "FAIL $file (compile kotlinc=$ref_compile kswiftc=$candidate_compile; run kotlinc=$ref_run kswiftc=$candidate_run expected=$expected_exit)"
   if [[ $ref_compile -ne 0 ]]; then sed -n '1,80p' "$dir/reference-compile.err"; fi
   if [[ $candidate_compile -ne 0 ]]; then sed -n '1,80p' "$dir/candidate-compile.err"; fi
   if [[ $ref_compile -eq 0 && $candidate_compile -eq 0 ]]; then
