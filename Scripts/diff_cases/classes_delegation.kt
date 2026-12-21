@@ -747,6 +747,63 @@ private fun caseLinkedHashMapPropertiesPreserveInsertionOrder() {
     println(map.entries.size)
 }
 
+open class VirtualFixture1Animal {
+    open fun speak(): String = "base"
+}
+class VirtualFixture1Dog : VirtualFixture1Animal() {
+    override fun speak(): String = "dog"
+}
+class VirtualFixture1Cat : VirtualFixture1Animal() {
+    override fun speak(): String = "cat"
+}
+fun VirtualFixture1callSpeak(animal: VirtualFixture1Animal): String = animal.speak()
+private fun casePortableOpenClassVirtualDispatchRuntime() {
+    println(VirtualFixture1callSpeak(VirtualFixture1Dog()))
+    println(VirtualFixture1callSpeak(VirtualFixture1Cat()))
+    println(VirtualFixture1callSpeak(VirtualFixture1Animal()))
+}
+
+open class VirtualFixture2Base(val value: Int) {
+    override fun toString(): String = "b" + value
+}
+class VirtualFixture2Child(value: Int) : VirtualFixture2Base(value) {
+    override fun toString(): String = "c" + value
+}
+private fun casePortableOpenClassToStringVtableABI() {
+    println(VirtualFixture2Base(7))
+    println(VirtualFixture2Base(7).toString())
+    val widened: VirtualFixture2Base = VirtualFixture2Child(8)
+    println(widened)
+}
+
+interface VirtualFixture3Box<T> {
+    fun get(): T
+}
+abstract class VirtualFixture3AbstractBox<T> : VirtualFixture3Box<T> {
+    abstract fun compute(): T
+    override fun get(): T = compute()
+}
+class VirtualFixture3IntBox(val v: Int) : VirtualFixture3AbstractBox<Int>() {
+    override fun compute(): Int = v
+}
+fun VirtualFixture3accept(b: VirtualFixture3Box<Int>): Int = b.get()
+private fun casePortableInheritedInterfaceItableDispatchRuntime() {
+    val box = VirtualFixture3IntBox(7)
+    println(box.get())
+    println(VirtualFixture3accept(box))
+}
+
+abstract class VirtualFixture4Greeter {
+    abstract fun name(): String
+    fun greet(): String = "hello " + name()
+}
+class VirtualFixture4Named : VirtualFixture4Greeter() {
+    override fun name(): String = "world"
+}
+private fun casePortableUnqualifiedSelfCallDispatchRuntime() {
+    println(VirtualFixture4Named().greet())
+}
+
 private fun caseMapDestructuringUnboxesPrimitiveValues() {
     val edgeWeights = mapOf("B" to 7.0)
     for ((vertex, edgeWeight) in edgeWeights) {
@@ -898,6 +955,14 @@ fun main() {
     caseHashMapSubclassObjectLiteralIndexedAssignment()
     println("[linked_hash_map_properties_preserve_insertion_order]")
     caseLinkedHashMapPropertiesPreserveInsertionOrder()
+    println("[portable_open_class_virtual_dispatch]")
+    casePortableOpenClassVirtualDispatchRuntime()
+    println("[portable_open_class_to_string_vtable_abi]")
+    casePortableOpenClassToStringVtableABI()
+    println("[portable_inherited_interface_itable_dispatch]")
+    casePortableInheritedInterfaceItableDispatchRuntime()
+    println("[portable_unqualified_self_call_dispatch]")
+    casePortableUnqualifiedSelfCallDispatchRuntime()
     println("[map_destructuring_unboxes_primitive_values]")
     caseMapDestructuringUnboxesPrimitiveValues()
     caseDataClassFloatingEquality()
