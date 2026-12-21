@@ -51,6 +51,57 @@ private fun case_kuu1326_no_when_branch_matched_exception() {
     println(NoWhenBranchMatchedException(null, null).cause == null)
 }
 
+private fun caseThrowableSuppressedExceptionsRuntime() {
+    val primary = RuntimeException("primary")
+    primary.addSuppressed(IllegalStateException("suppressed1"))
+    primary.addSuppressed(IllegalArgumentException("suppressed2"))
+
+    val suppressed = primary.suppressedExceptions
+    println(suppressed.size)
+    println(suppressed[0].message)
+    println(suppressed[1].message)
+}
+
+private fun caseThrowableStringTemplateConcatIllegalState() {
+    try {
+        throw IllegalStateException("existing type test")
+    } catch (e: IllegalStateException) {
+        println("interp existing: $e")
+        println("plus existing: " + e)
+        println(e)
+    }
+}
+
+private fun caseThrowableStringTemplateConcatArithmetic() {
+    val n = 1
+    val zero = 0
+    try {
+        println(n / zero)
+    } catch (e: ArithmeticException) {
+        println("interp arith: $e")
+        println("plus arith: " + e)
+        println(e)
+    }
+}
+
+private fun caseTodoNotImplementedError() {
+    try {
+        TODO()
+    } catch (e: NotImplementedError) {
+        println(e.message)
+    }
+    try {
+        TODO("later")
+    } catch (e: Error) {
+        println(e.message)
+    }
+    try {
+        TODO("rendered")
+    } catch (e: Throwable) {
+        println(e)
+    }
+}
+
 // KUU-1326: Throwable API parity with Kotlin/JVM.
 private fun case_kuu1326_throwable_suppressed_array() {
     val primary: Throwable = RuntimeException("primary")
@@ -1638,6 +1689,14 @@ fun main() {
     case_kuu1142_private_use_surrogate_collision()
     println("[kuu1326_no_when_branch_matched_exception]")
     case_kuu1326_no_when_branch_matched_exception()
+    println("[ThrowableSuppressedExceptionsRuntime]")
+    caseThrowableSuppressedExceptionsRuntime()
+    println("[ThrowableStringTemplateConcatIllegalState]")
+    caseThrowableStringTemplateConcatIllegalState()
+    println("[ThrowableStringTemplateConcatArithmetic]")
+    caseThrowableStringTemplateConcatArithmetic()
+    println("[TodoNotImplementedError]")
+    caseTodoNotImplementedError()
     println("[kuu1326_throwable_suppressed_array]")
     case_kuu1326_throwable_suppressed_array()
     println("[kuu1366_arraydeque_list_hierarchy]")
