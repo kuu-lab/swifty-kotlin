@@ -271,22 +271,8 @@ public extension RuntimeABISpec {
 private let collectionMapABI = RuntimeABISectionBuilder("Collection")
 
 public extension RuntimeABISpec {
-    static let mapFilterSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("filter", arity: 1, fallback: "kk_map_filter"), "mapRaw fnPtr closureRaw outThrown")
-    static let mapFilterValuesSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("filterValues", arity: 1, fallback: "kk_map_filterValues"), "mapRaw fnPtr closureRaw outThrown")
-    static let mapMapKeysToSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("mapKeysTo", arity: 2, fallback: "kk_map_mapKeysTo"), "mapRaw destRaw fnPtr closureRaw outThrown")
-    static let mapMapValuesToSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("mapValuesTo", arity: 2, fallback: "kk_map_mapValuesTo"), "mapRaw destRaw fnPtr closureRaw outThrown")
-    static let mapMinusSpec: RuntimeABIFunctionSpec = collectionMapABI.nt("kk_map_minus", "mapRaw key")
     static let bridgeMapIteratorNextSpec: RuntimeABIFunctionSpec = collectionMapABI.th("__kk_map_iterator_next", "iterRaw outThrown")
     static let bridgeMutableMapIteratorNextSpec: RuntimeABIFunctionSpec = collectionMapABI.th("__kk_mutable_map_iterator_next", "iterRaw outThrown")
-
-    private static func stdlibMapHOFName(_ memberName: String, arity: Int, fallback: String) -> String {
-        StdlibSurfaceSpec.collectionHOFRuntimeLinkName(
-            ownerKind: .map,
-            memberName: memberName,
-            arity: arity,
-            fallback: fallback
-        )
-    }
 
     static let collectionMapFunctions: [RuntimeABIFunctionSpec] = [
         collectionMapABI.nt("__kk_map_of", "keysArrayRaw valuesArrayRaw count"),
@@ -304,17 +290,12 @@ public extension RuntimeABISpec {
         collectionMapABI.nt("__kk_map_contains_key", "mapRaw key", raw: true),
         collectionMapABI.nt("__kk_map_contains_value", "mapRaw value", raw: true),
         collectionMapABI.nt("__kk_map_is_empty", "mapRaw", raw: true),
-        mapFilterSpec,
         collectionMapABI.nt("__kk_map_withDefault", "mapRaw fnPtr closureRaw"),
         collectionMapABI.th("__kk_map_implicit_default", "mapRaw key outThrown"),
         collectionMapABI.nt("__kk_map_has_default", "mapRaw"),
-        mapFilterValuesSpec,
-        mapMapKeysToSpec,
-        mapMapValuesToSpec,
         collectionMapABI.nt("__kk_map_entries", "mapRaw"),
         collectionMapABI.nt("__kk_map_keys", "mapRaw"),
         collectionMapABI.nt("__kk_map_values", "mapRaw"),
-        mapMinusSpec,
         collectionMapABI.nt("__kk_map_iterator", "mapRaw"),
         collectionMapABI.nt("__kk_map_iterator_hasNext", "iterRaw"),
         bridgeMapIteratorNextSpec,
