@@ -10,6 +10,9 @@ private external fun __kkSize(array: AtomicIntArray): Int
 @KsSymbolName("__kk_atomic_int_array_load")
 private external fun __kkLoadAt(array: AtomicIntArray, index: Int): Int
 
+@KsSymbolName("__kk_atomic_int_array_store")
+private external fun __kkStoreAt(array: AtomicIntArray, index: Int, value: Int): Int
+
 @SinceKotlin("2.1")
 @ExperimentalAtomicApi
 public class AtomicIntArray private constructor() {
@@ -22,6 +25,14 @@ public class AtomicIntArray private constructor() {
             throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
         }
         return __kkLoadAt(this, index)
+    }
+
+    public fun storeAt(index: Int, newValue: Int): Unit {
+        val length = this.size
+        if (index < 0 || index >= length) {
+            throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
+        }
+        __kkStoreAt(this, index, newValue)
     }
 
     public override fun toString(): String {
