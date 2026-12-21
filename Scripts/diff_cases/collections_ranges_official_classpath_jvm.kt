@@ -203,6 +203,73 @@ private fun caseMapFactoriesAndConversions() {
     observeMapFactoriesAndConversions(sortedMapOf("b" to 2, "a" to 1, "b" to 3))
 }
 
+private val rowsSortedRangeDirect = mutableListOf<String>()
+private fun <T> observeSortedRangeDirect(x: T) { val text = x.toString(); rowsSortedRangeDirect.add(text); println(text) }
+private fun caseM22SortedCollectionRangeMethods() {
+    val set: java.util.SortedSet<Int> = java.util.TreeSet<Int>()
+    set.add(1)
+    set.add(2)
+    set.add(4)
+    set.add(6)
+    val subset = set.subSet(2, 5)
+    observeSortedRangeDirect(subset.headSet(5))
+    observeSortedRangeDirect(subset.tailSet(2))
+    try {
+        subset.subSet(1, 3)
+        observeSortedRangeDirect("nested set range accepted")
+    } catch (error: IllegalArgumentException) {
+        observeSortedRangeDirect("nested set range rejected")
+    }
+    observeSortedRangeDirect(set.headSet(4))
+    observeSortedRangeDirect(set.tailSet(4))
+    observeSortedRangeDirect(subset)
+    set.add(3)
+    observeSortedRangeDirect(subset)
+    subset.remove(3)
+    observeSortedRangeDirect(set)
+    try {
+        subset.add(5)
+        observeSortedRangeDirect("out-of-range set add accepted")
+    } catch (error: IllegalArgumentException) {
+        observeSortedRangeDirect("out-of-range set add rejected")
+    }
+    try {
+        set.subSet(5, 2)
+        observeSortedRangeDirect("invalid set range accepted")
+    } catch (error: IllegalArgumentException) {
+        observeSortedRangeDirect("invalid set range rejected")
+    }
+
+    val map: java.util.SortedMap<Int, String> = sortedMapOf(1 to "a", 2 to "b", 4 to "d", 6 to "f")
+    observeSortedRangeDirect(map.headMap(4))
+    observeSortedRangeDirect(map.tailMap(4))
+    val subMap = map.subMap(2, 5)
+    observeSortedRangeDirect(subMap.subMap(2, 5))
+    try {
+        subMap.subMap(1, 3)
+        observeSortedRangeDirect("nested map range accepted")
+    } catch (error: IllegalArgumentException) {
+        observeSortedRangeDirect("nested map range rejected")
+    }
+    observeSortedRangeDirect(subMap)
+    map.put(3, "c")
+    observeSortedRangeDirect(subMap)
+    subMap.remove(3)
+    observeSortedRangeDirect(map)
+    try {
+        subMap.put(5, "e")
+        observeSortedRangeDirect("out-of-range map put accepted")
+    } catch (error: IllegalArgumentException) {
+        observeSortedRangeDirect("out-of-range map put rejected")
+    }
+    try {
+        map.subMap(5, 2)
+        observeSortedRangeDirect("invalid map range accepted")
+    } catch (error: IllegalArgumentException) {
+        observeSortedRangeDirect("invalid map range rejected")
+    }
+}
+
 fun main() {
     println("[closedFloatingPointRangesSupportContains]")
     rowsClosedFloatingPointRangesSupportContains.clear()
@@ -234,4 +301,8 @@ fun main() {
     println("[map_factories_and_conversions]")
     caseMapFactoriesAndConversions()
     check(rowsMapFactoriesAndConversions == listOf("{b=3, a=1}", "{b=3, a=1}", "{b=3, a=1, c=4}", "{}", "{only=7}", "{b=3, a=1}", "{a=1, b=3}", "{a=1, b=3}"))
+    println("[m22_sorted_collection_range_methods]")
+    rowsSortedRangeDirect.clear()
+    caseM22SortedCollectionRangeMethods()
+    check(rowsSortedRangeDirect == listOf("[2, 4]", "[2, 4]", "nested set range rejected", "[1, 2]", "[4, 6]", "[2, 4]", "[2, 3, 4]", "[1, 2, 4, 6]", "out-of-range set add rejected", "invalid set range rejected", "{1=a, 2=b}", "{4=d, 6=f}", "{2=b, 4=d}", "nested map range rejected", "{2=b, 4=d}", "{2=b, 3=c, 4=d}", "{1=a, 2=b, 4=d, 6=f}", "out-of-range map put rejected", "invalid map range rejected"))
 }
