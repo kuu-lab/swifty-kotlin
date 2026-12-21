@@ -325,6 +325,19 @@ package struct KnownCompilerNames {
     let count: InternedString
     let distinct: InternedString
     let distinctBy: InternedString
+    let filterKeys: InternedString
+    let filterValues: InternedString
+    let flatMap: InternedString
+    let associateBy: InternedString
+    let associateWith: InternedString
+    let associate: InternedString
+    let mapValues: InternedString
+    let mapKeys: InternedString
+    let takeWhile: InternedString
+    let takeLastWhile: InternedString
+    let dropWhile: InternedString
+    let dropLastWhile: InternedString
+    let onEach: InternedString
     let drop: InternedString
     let eachCount: InternedString
     let elementAt: InternedString
@@ -2130,6 +2143,19 @@ package struct KnownCompilerNames {
             "booleanArrayOf",
             "charArrayOf",
         ].map { interner.intern($0) })
+        filterKeys = interner.intern("filterKeys")
+        filterValues = interner.intern("filterValues")
+        flatMap = interner.intern("flatMap")
+        associateBy = interner.intern("associateBy")
+        associateWith = interner.intern("associateWith")
+        associate = interner.intern("associate")
+        mapValues = interner.intern("mapValues")
+        mapKeys = interner.intern("mapKeys")
+        takeWhile = interner.intern("takeWhile")
+        takeLastWhile = interner.intern("takeLastWhile")
+        dropWhile = interner.intern("dropWhile")
+        dropLastWhile = interner.intern("dropLastWhile")
+        onEach = interner.intern("onEach")
         coroutineHandleBoolProperties = Set([
             "isActive",
             "isCompleted",
