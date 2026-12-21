@@ -717,6 +717,12 @@ def swift_word_encode_scalar(typ, expr):
     return f"UInt64({expr})"
 
 
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.RuntimeObjectDiscoveryFFI.run"] = (
+    "kswiftk_lean_parser_runtime_object_discovery",
+    "kswiftk_lean_runtime_object_discovery_compute",
+)
+
+
 def swift_append_encode_field(field, typ):
     swift_f = swift_ident(field)
     if is_option(typ):
