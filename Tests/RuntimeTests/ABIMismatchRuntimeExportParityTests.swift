@@ -190,7 +190,6 @@ struct ABIMismatchRuntimeExportParityTests {
             // were pruned outright.)
             RuntimeABISpec.mapFilterSpec,
             RuntimeABISpec.mapFilterValuesSpec,
-            RuntimeABISpec.mapForEachSpec,
             RuntimeABISpec.mapMapKeysToSpec,
             RuntimeABISpec.mapMapValuesToSpec,
             RuntimeABISpec.mapMinusSpec,
