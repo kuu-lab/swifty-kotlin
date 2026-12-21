@@ -2,6 +2,24 @@ package kotlin.collections
 
 public fun <T, R> Iterable<T>.runningFold(initial: R, operation: (R, T) -> R): List<R> = null!!
 
+@kotlin.jvm.JvmName("sumOfByte")
+public fun Iterable<Byte>.sum(): Int = null!!
+
+@kotlin.jvm.JvmName("sumOfShort")
+public fun Iterable<Short>.sum(): Int = null!!
+
+@kotlin.jvm.JvmName("sumOfInt")
+public fun Iterable<Int>.sum(): Int = null!!
+
+@kotlin.jvm.JvmName("sumOfLong")
+public fun Iterable<Long>.sum(): Long = null!!
+
+@kotlin.jvm.JvmName("sumOfFloat")
+public fun Iterable<Float>.sum(): Float = null!!
+
+@kotlin.jvm.JvmName("sumOfDouble")
+public fun Iterable<Double>.sum(): Double = null!!
+
 public inline fun <T> Iterable<T>.count(predicate: (T) -> Boolean): Int {
     var count = 0
     for (element in this) {
