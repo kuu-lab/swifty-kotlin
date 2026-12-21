@@ -313,6 +313,62 @@ fun caseClassDelegation(): String {
     return "${source.text}|${source.render()}"
 }
 
+private fun makeLocalDataClassCaptured(seed: Int): Any {
+    data class Captured(val i: Int) {
+        val extra = seed
+        fun captured(): Int = seed
+    }
+    val value = Captured(3)
+    println(value.captured())
+    println(value.copy().captured())
+    return value
+}
+
+private fun caseLocalDataClassCapturedMethods() {
+    data class Local(val i: Int)
+    println(Local(1) == Local(1))
+    println(Local(1).toString())
+    println(Local(1) == Local(2))
+    println(Local(1).equals(null))
+    println(Local(1).equals("other"))
+    println(Local(1).hashCode())
+    val erased: Any = Local(1)
+    println(erased == Local(1))
+    println(erased.toString())
+    println(erased.hashCode())
+    println(Local(1).copy())
+    println(Local(1).copy(i = 2))
+    val (i) = Local(4)
+    println(i)
+    val first = makeLocalDataClassCaptured(10)
+    val second = makeLocalDataClassCaptured(20)
+    println(first == second)
+    println(first)
+    println(first.hashCode())
+    data class Custom(val i: Int) {
+        override fun equals(other: Any?): Boolean = false
+        override fun hashCode(): Int = 77
+        override fun toString(): String = "custom"
+    }
+    println(Custom(1) == Custom(1))
+    val custom: Any = Custom(1)
+    println(custom.hashCode())
+    println(custom.toString())
+}
+
+private class PrivateSetterReferenceHost {
+    var value: String = "fail"
+        private set
+
+    fun bar(): String {
+        class D { fun foo() = this@PrivateSetterReferenceHost::value }
+        val r = D().foo()
+        r.set("OK")
+        return r.get()
+    }
+}
+private fun caseLocalClassPrivateSetterReference() { println(PrivateSetterReferenceHost().bar()) }
+
 fun caseLocalClassCapture(): String {
     var value = 4
     class Capture {
@@ -938,6 +994,10 @@ fun main() {
     println("[member_extension_property_receivers]")
     caseMemberExtensionPropertyReceivers()
     println("[class_delegation] ${caseClassDelegation()}")
+    println("[local_data_class_captured_methods]")
+    caseLocalDataClassCapturedMethods()
+    println("[local_class_private_setter_reference]")
+    caseLocalClassPrivateSetterReference()
     println("[local_class_capture] ${caseLocalClassCapture()}")
     println("[local_subclass_inherited_capture] ${caseLocalSubclassInheritedCapture()}")
     println("[kuu_2960_shared_capture_cells]")
