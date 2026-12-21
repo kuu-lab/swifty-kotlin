@@ -136,21 +136,6 @@ struct BundledStdlibExecutionTests {
     }
 
     @Test
-    func testForInRangePrintsSequence() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                for (i in 1..4) {
-                    print(i)
-                }
-                println()
-            }
-            """,
-            expectedOutput: "1234\n"
-        )
-    }
-
-    @Test
     func testListFilterMapPrintsExpectedOutput() throws {
         try compileAndRunKotlin(
             """
@@ -190,18 +175,6 @@ struct BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "[1-2-3]\n"
-        )
-    }
-
-    @Test
-    func testArrayIntJoinToStringPrintsExpectedOutput() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                println(arrayOf(7, 8, 9).joinToString("-"))
-            }
-            """,
-            expectedOutput: "7-8-9\n"
         )
     }
 

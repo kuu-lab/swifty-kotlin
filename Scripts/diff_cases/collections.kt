@@ -2454,6 +2454,31 @@ private fun case_stdlib_kotlin_collections_Map_none() {
     println(emptySequence<Int>().none())
 }
 
+private fun caseBundledIterableFactoryLaziness() {
+    println("[bundled_iterable_factory_laziness]")
+    var calls = 0
+    val values: Iterable<Int> = Iterable(iterator = {
+        calls++
+        listOf(1, 2).iterator()
+    })
+    println(calls)
+    val first = values.iterator()
+    val second = values.iterator()
+    println(first.next())
+    println(second.next())
+    println(first.next())
+    println(second.next())
+    println(first.hasNext())
+    println(second.hasNext())
+    println(values.toList())
+    println(values.toList())
+    println(calls)
+    val empty = Iterable<String>(iterator = { emptyList<String>().iterator() })
+    println(empty.toList())
+    println(Iterable<Int>({ listOf(7).iterator() }).toList())
+    println(Iterable { listOf(8).iterator() }.toList())
+}
+
 // KSP-1070: MutableIterable.iterator is source-backed and must preserve the
 // mutable iterator contract for the runtime-backed LinkedHashSet implementation.
 
@@ -3863,6 +3888,7 @@ fun main() {
     case_stdlib_kotlin_collections_Map_get()
     println("[stdlib_kotlin_collections_Map_none]")
     case_stdlib_kotlin_collections_Map_none()
+    caseBundledIterableFactoryLaziness()
     println("[stdlib_kotlin_collections_MutableIterable_MutableIterable_n]")
     case_stdlib_kotlin_collections_MutableIterable_MutableIterable_n()
     println("[stdlib_kotlin_collections_MutableMap_MutableEntry_MutableEntry_n]")
