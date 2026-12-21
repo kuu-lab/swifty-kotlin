@@ -3,9 +3,10 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct SequenceReceiverOnlyFallbackTests {
+struct SequenceNonthrowingFallbackTests {
     @Test(arguments: [
         "constrainOnce", "sorted", "sortedDescending", "filterNotNull", "withIndex", "toHashSet", "shuffled",
+        "contains", "indexOf", "lastIndexOf", "elementAtOrNull", "plusElement", "minus", "minusElement",
     ])
     func memberLoweringPreservesCompatibilityABIAndSourceBinding(_ memberName: String) throws {
         let fixture = makeKIRDirectLoweringFixture()
@@ -20,8 +21,17 @@ struct SequenceReceiverOnlyFallbackTests {
         )))
         let loweredReceiver = fixture.kirArena.appendTemporary(type: sequenceType)
         let calleeName = interner.intern(memberName)
-        let runtimeName = "kk_sequence_" + memberName
+        let runtimeName = switch memberName {
+        case "plusElement": "kk_sequence_plus_element"
+        case "minusElement": "kk_sequence_minus"
+        default: "kk_sequence_" + memberName
+        }
+        let takesValue = ["contains", "indexOf", "lastIndexOf", "elementAtOrNull",
+                          "plusElement", "minus", "minusElement"].contains(memberName)
         let range = makeRange()
+        let argument = appendTypedExpr(.intLiteral(37, range), type: fixture.types.intType, fixture: fixture)
+        let suppliedArgs = takesValue ? [CallArgument(expr: argument)] : []
+        let wrongArityArgs = takesValue ? [] : [CallArgument(expr: argument)]
         let sequenceReceiver = appendTypedExpr(.intLiteral(0, range), type: sequenceType, fixture: fixture)
         let markedIterable = appendTypedExpr(.intLiteral(0, range), type: fixture.types.anyType, fixture: fixture)
         let unrelated = appendTypedExpr(.intLiteral(0, range), type: fixture.types.intType, fixture: fixture)
@@ -33,7 +43,11 @@ struct SequenceReceiverOnlyFallbackTests {
         )
         for symbol in [tentative, source] {
             fixture.symbols.setFunctionSignature(
-                FunctionSignature(receiverType: sequenceType, parameterTypes: [], returnType: sequenceType),
+                FunctionSignature(
+                    receiverType: sequenceType,
+                    parameterTypes: takesValue ? [fixture.types.intType] : [],
+                    returnType: sequenceType
+                ),
                 for: symbol
             )
         }
@@ -54,7 +68,8 @@ struct SequenceReceiverOnlyFallbackTests {
                 } else {
                     fixture.bindings.bindCall(
                         expr, binding: CallBinding(
-                            chosenCallee: selected, substitutedTypeArguments: [], parameterMapping: [:]
+                            chosenCallee: selected, substitutedTypeArguments: [],
+                            parameterMapping: args.count == 1 ? [0: 0] : [:]
                         )
                     )
                 }
@@ -76,32 +91,41 @@ struct SequenceReceiverOnlyFallbackTests {
             (sequenceReceiver, tentative, false),
             (sequenceReceiver, tentative, true),
         ] {
-            let (result, instructions) = lower(receiver: receiver, selected: selected, recovered: recovered)
-            #expect(instructions.count == 1)
+            let (result, instructions) = lower(
+                receiver: receiver, selected: selected, recovered: recovered, args: suppliedArgs
+            )
+            #expect(instructions.count == suppliedArgs.count + 1)
             guard case let .call(symbol, callee, arguments, returned, canThrow, thrown, _, _) =
                 try #require(instructions.last)
             else {
-                Issue.record("Expected one receiver-only compatibility call")
+                Issue.record("Expected one compatibility call with no callback expansion")
                 continue
             }
             #expect(symbol == nil)
             #expect(interner.resolve(callee) == runtimeName)
-            #expect(arguments == [loweredReceiver])
+            #expect(arguments.first == loweredReceiver)
+            #expect(arguments.count == suppliedArgs.count + 1)
+            if takesValue, let value = arguments.dropFirst().first {
+                #expect(fixture.kirArena.expr(value) == .intLiteral(37))
+            }
             #expect(returned == result)
             #expect(!canThrow)
             #expect(thrown == nil)
         }
 
-        let (_, boundInstructions) = lower(receiver: sequenceReceiver, selected: source)
+        let (_, boundInstructions) = lower(receiver: sequenceReceiver, selected: source, args: suppliedArgs)
         guard case let .call(symbol, callee, args, _, _, _, _, _) = try #require(boundInstructions.last) else {
             Issue.record("Expected the selected source declaration to lower as a call")
             return
         }
         #expect(symbol == source)
         #expect(callee == calleeName)
-        #expect(args == [loweredReceiver])
+        #expect(args.first == loweredReceiver)
+        #expect(args.count == suppliedArgs.count + 1)
+        if takesValue, let value = args.dropFirst().first {
+            #expect(fixture.kirArena.expr(value) == .intLiteral(37))
+        }
 
-        let argument = appendTypedExpr(.intLiteral(1, range), type: fixture.types.intType, fixture: fixture)
         if memberName == "shuffled" {
             let (_, randomInstructions) = lower(receiver: sequenceReceiver, args: [CallArgument(expr: argument)])
             guard case let .call(symbol, callee, arguments, _, canThrow, thrown, _, _) =
@@ -118,8 +142,8 @@ struct SequenceReceiverOnlyFallbackTests {
             #expect(thrown == nil)
         }
         for (_, instructions) in [
-            lower(receiver: unrelated),
-            lower(receiver: sequenceReceiver, args: [CallArgument(expr: argument)]),
+            lower(receiver: unrelated, args: suppliedArgs),
+            lower(receiver: sequenceReceiver, args: wrongArityArgs),
         ] {
             #expect(!instructions.contains {
                 guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }

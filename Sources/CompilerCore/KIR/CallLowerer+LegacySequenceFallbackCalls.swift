@@ -65,14 +65,10 @@ extension CallLowerer {
             case "sortedByDescending": runtimeCallee = "kk_sequence_sortedByDescending"
             case "firstNotNullOf": runtimeCallee = "kk_sequence_firstNotNullOf"
             case "firstNotNullOfOrNull": runtimeCallee = "kk_sequence_firstNotNullOfOrNull"
-            case "contains": runtimeCallee = "kk_sequence_contains"
-            case "indexOf": runtimeCallee = "kk_sequence_indexOf"
             case "indexOfFirst": runtimeCallee = "kk_sequence_indexOfFirst"
-            case "lastIndexOf": runtimeCallee = "kk_sequence_lastIndexOf"
             case "indexOfLast": runtimeCallee = "kk_sequence_indexOfLast"
             case "elementAt": runtimeCallee = "kk_sequence_elementAt"
             case "elementAtOrElse": runtimeCallee = "kk_sequence_elementAtOrElse"
-            case "elementAtOrNull": runtimeCallee = "kk_sequence_elementAtOrNull"
             case "filterIndexed": runtimeCallee = "kk_sequence_filterIndexed"
             case "last":
                 runtimeCallee = useIterableRuntimeForCollectionFallback ? "__kk_iterable_last" : "kk_sequence_last"
@@ -103,8 +99,6 @@ extension CallLowerer {
                 } else {
                     runtimeCallee = "kk_sequence_plus_element"
                 }
-            case "plusElement": runtimeCallee = "kk_sequence_plus_element"
-            case "minus", "minusElement": runtimeCallee = "kk_sequence_minus"
             case "reduceOrNull": runtimeCallee = "kk_sequence_reduceOrNull"
             case "reduceRight": runtimeCallee = "kk_sequence_reduceRight"
             case "reduce": runtimeCallee = "kk_sequence_reduce"

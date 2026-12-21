@@ -785,7 +785,7 @@ extension CallLowerer {
             && !isSourceBackedMemberCall
             && !isSourceBackedIterableCollectionCall
             && !isSourceBackedArrayIterableCall
-            && sequenceReceiverOnlyCompatibilityCallee(
+            && sequenceNonthrowingCompatibilityCallee(
                 memberName: calleeName,
                 receiverExpr: receiverExpr,
                 receiverType: sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
