@@ -89,6 +89,16 @@ LEGACY_SCALAR_EXPORTS = {
         ("comparison", "UInt8"),
         "uint8_t", "UINT8_MAX",
     ),
+    "ParserProofs.Runtime.WhenCoverageInputActions.run": (
+        "kswiftk_lean_parser_when_coverage_input_selection",
+        (
+            ("conditionKind", "UInt8"), ("conditionValue", "UInt8"), ("conditionTypeIsBoolean", "UInt8"),
+            ("checksSubject", "UInt8"), ("hasTargetType", "UInt8"), ("isNegated", "UInt8"),
+            ("isGuarded", "UInt8"),
+        ),
+        ("actions", "UInt8"),
+        "int32_t", "-1",
+    ),
 }
 
 

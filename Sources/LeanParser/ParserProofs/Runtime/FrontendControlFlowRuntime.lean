@@ -1217,3 +1217,25 @@ def fromScalars
   return UInt64.ofNat actions
 
 end WhenCoverageInputSelection.FFI
+
+namespace ParserProofs.Runtime.WhenCoverageInputActions
+
+structure Input where
+  conditionKind : UInt8
+  conditionValue : UInt8
+  conditionTypeIsBoolean : UInt8
+  checksSubject : UInt8
+  hasTargetType : UInt8
+  isNegated : UInt8
+  isGuarded : UInt8
+
+structure Result where
+  actions : UInt8
+
+-- @describe scalar ParserProofs.Runtime.WhenCoverageInputActions.run
+def run (input : Input) : Result :=
+  ⟨UInt8.ofNat (WhenCoverageInputSelection.selectInput
+    input.conditionKind.toNat input.conditionValue.toNat input.conditionTypeIsBoolean.toNat
+    input.checksSubject.toNat input.hasTargetType.toNat input.isNegated.toNat input.isGuarded.toNat)⟩
+
+end ParserProofs.Runtime.WhenCoverageInputActions
