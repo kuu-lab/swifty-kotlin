@@ -822,6 +822,12 @@ def swift_decode_word_fields(outputs, fixed_out_words):
     return lines, args
 
 
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.CallsInPlacePromotionFFI.run"] = (
+    "kswiftk_lean_parser_calls_in_place_promotion",
+    "kswiftk_lean_calls_in_place_promotion_compute",
+)
+
+
 def swift_scan_operation(name, inputs, outputs, key):
     fixed = inputs[1:]
     fixed_in_words = sum(field_word_width(typ) for _, typ in fixed)
