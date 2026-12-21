@@ -599,6 +599,91 @@ private fun caseSafeChainIndexedAccessHandlesUnitTerminatedAndNested() {
     observeCaseLine(safeNestedEvaluations)
 }
 
+class CustomRangeP(val v: Int) { operator fun rangeTo(other: CustomRangeP) = v + other.v }
+class CustomRangeLabel(val value: String) { override fun toString(): String = value }
+class CustomRangeQ(val v: Int) {
+    operator fun rangeTo(other: CustomRangeQ): CustomRangeLabel = CustomRangeLabel("sum=${v + other.v}")
+}
+class CustomRangeIndices(val value: Int) {
+    operator fun rangeTo(other: CustomRangeIndices): IntArray = intArrayOf(value, other.value)
+}
+private fun caseUserDefinedRangeToOperatorsUseTheirDeclaredReturnTypes() {
+    observeCaseLine(CustomRangeP(1)..CustomRangeP(2))
+    val sum = CustomRangeP(3)..CustomRangeP(4)
+    observeCaseLine(sum)
+    observeCaseLine(CustomRangeQ(3)..CustomRangeQ(4))
+    val label = CustomRangeQ(5)..CustomRangeQ(6)
+    observeCaseLine(label)
+    for (index in CustomRangeIndices(5)..CustomRangeIndices(6)) observeCaseLine(index)
+}
+
+class TakeUnlessContractBox(val value: Int) {
+    fun passed(): Boolean = value > 0
+}
+
+private fun caseTakeUnlessFiltersReceiverLikeUpstream() {
+    val dropped = "hello".takeUnless { it.length > 3 }
+    val kept = "hi".takeUnless { it.length > 3 }
+    observeCaseLine(dropped)
+    observeCaseLine(kept)
+    val nullable: String? = null
+    observeCaseLine(nullable?.takeUnless { it.isEmpty() })
+    val box = TakeUnlessContractBox(1)
+    observeCaseLine(box.takeUnless { it.passed() } == null)
+    observeCaseLine(TakeUnlessContractBox(-1).takeUnless { it.passed() }?.value)
+    // callsInPlace(EXACTLY_ONCE) contracts make predicate-side
+    // initialization visible for lambda-literal predicates, as in
+    // stock kotlinc; opaque function values stay rejected.
+    var x: Int
+    "hi".takeUnless { x = 5; false }
+    observeCaseLine(x)
+    var y: Int
+    "yo".takeIf { y = 7; true }
+    observeCaseLine(y)
+    // Assignment before a labeled return still counts on every path.
+    var z: Int
+    "hey".takeUnless zz@{ z = 3; return@zz true }
+    observeCaseLine(z)
+    // finally runs on the return path too, so its assignment counts.
+    var w: Int
+    "yo".takeUnless lit@{
+        try {
+            if (it.isEmpty()) return@lit false
+        } finally {
+            w = 9
+        }
+        true
+    }
+    observeCaseLine(w)
+    // An assignment before a conditional return in finally still
+    // counts on every path.
+    var v: Int
+    "hey".takeUnless lit2@{
+        try {
+            if (it.isEmpty()) return@lit2 false
+        } finally {
+            v = 5
+            if (it.length > 1) return@lit2 true
+        }
+        true
+    }
+    observeCaseLine(v)
+}
+
+private fun caseTakeUnlessEarlyReturnInsideTryReadsFinallyAssignment() {
+    var e: Int
+    val r = "".takeUnless lit@{
+        try {
+            if (it.isEmpty()) return@lit false
+        } finally {
+            e = 11
+        }
+        true
+    }
+    observeCaseLine(r)
+    observeCaseLine(e)
+}
+
 fun main() {
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
@@ -716,4 +801,16 @@ fun main() {
     standaloneOutput = ""
     caseSafeChainIndexedAccessHandlesUnitTerminatedAndNested()
     if (!standaloneOutput.equals("unit 0\n-1\ntrue\n3\n1\n")) throw IllegalStateException("Unexpected safe_chain_indexed_access_handles_unit_terminated_and_nested output")
+    println("[user_defined_range_to_operators_use_their_declared_return_types]")
+    standaloneOutput = ""
+    caseUserDefinedRangeToOperatorsUseTheirDeclaredReturnTypes()
+    if (!standaloneOutput.equals("3\n7\nsum=7\nsum=11\n5\n6\n")) throw IllegalStateException("Unexpected user_defined_range_to_operators_use_their_declared_return_types output")
+    println("[take_unless_filters_receiver_like_upstream]")
+    standaloneOutput = ""
+    caseTakeUnlessFiltersReceiverLikeUpstream()
+    if (!standaloneOutput.equals("null\nhi\nnull\ntrue\n-1\n5\n7\n3\n9\n5\n")) throw IllegalStateException("Unexpected take_unless_filters_receiver_like_upstream output")
+    println("[take_unless_early_return_inside_try_reads_finally_assignment]")
+    standaloneOutput = ""
+    caseTakeUnlessEarlyReturnInsideTryReadsFinallyAssignment()
+    if (!standaloneOutput.equals("\n11\n")) throw IllegalStateException("Unexpected take_unless_early_return_inside_try_reads_finally_assignment output")
 }
