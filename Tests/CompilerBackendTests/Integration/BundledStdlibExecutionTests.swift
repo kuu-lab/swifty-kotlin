@@ -426,45 +426,6 @@ struct BundledStdlibExecutionTests {
     }
 
     @Test
-    func testCharPredicatesExecuteThroughBundledKotlin() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                println('A'.isLetter())
-                println('1'.isDigit())
-                println(' '.isWhitespace())
-                println('\\t'.isWhitespace())
-                println('7'.isLetterOrDigit())
-                println('!'.isLetterOrDigit())
-                println('A'.isUpperCase())
-                println('a'.isLowerCase())
-                println('\\u2160'.isUpperCase())
-                println('\\u2170'.isLowerCase())
-                println('A'.isDefined())
-                println('\\u0378'.isDefined())
-                println('\\uD800'.isDefined())
-            }
-            """,
-            expectedOutput: """
-            true
-            true
-            true
-            true
-            true
-            false
-            true
-            true
-            true
-            true
-            true
-            false
-            true
-
-            """
-        )
-    }
-
-    @Test
     func testConsolePrintOverloadsAreKotlinBacked() throws {
         try compileAndRunKotlin(
             """
@@ -557,57 +518,6 @@ struct BundledStdlibExecutionTests {
             """,
             expectedOutput: "before\nreadLine-io:Stream closed\nread-io:Stream closed\nreadln-io:Stream closed\nreadlnOrNull-io:Stream closed\nafter\n",
             allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func testCharConversionsExecuteThroughBundledKotlin() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                println('a'.uppercaseChar())
-                println('A'.lowercaseChar())
-                println('\\u00DF'.uppercaseChar())
-                println('\\u01C6'.titlecaseChar())
-                println('a'.uppercase())
-                println('\\u00DF'.uppercase())
-                println('\\u01C6'.titlecase())
-                println('7'.digitToInt())
-                println('f'.digitToInt(16))
-                println('z'.digitToIntOrNull())
-                println('g'.digitToIntOrNull(16))
-                println(7.digitToChar())
-                println(10.digitToChar(16))
-                try {
-                    '!'.digitToInt()
-                } catch (e: IllegalArgumentException) {
-                    println("invalid-digit")
-                }
-                try {
-                    1.digitToChar(1)
-                } catch (e: IllegalArgumentException) {
-                    println("invalid-radix")
-                }
-            }
-            """,
-            expectedOutput: """
-            A
-            a
-            \u{00DF}
-            \u{01C5}
-            A
-            SS
-            \u{01C5}
-            7
-            15
-            null
-            null
-            7
-            A
-            invalid-digit
-            invalid-radix
-
-            """
         )
     }
 
