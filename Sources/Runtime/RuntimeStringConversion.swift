@@ -109,7 +109,6 @@ private func runtimeStringIntegerOrNullRadix<T: FixedWidthInteger>(
     }
 }
 
-@_cdecl("__kk_string_toInt")
 public func __kk_string_toInt(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
     return runtimeThrowingBridge(outThrown) {
@@ -122,7 +121,6 @@ public func __kk_string_toInt(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<I
     }
 }
 
-@_cdecl("__kk_string_toInt_radix")
 public func __kk_string_toInt_radix(_ strRaw: Int, _ radix: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
     return runtimeThrowingBridge(outThrown) {
@@ -143,7 +141,6 @@ public func __kk_string_toIntOrNull(_ strRaw: Int) -> Int {
     runtimeStringIntegerOrNull(strRaw, as: Int32.self, caller: #function) { Int($0) }
 }
 
-@_cdecl("__kk_string_toIntOrNull_radix")
 public func __kk_string_toIntOrNull_radix(
     _ strRaw: Int,
     _ radix: Int,
