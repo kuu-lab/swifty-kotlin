@@ -7,14 +7,20 @@ import Testing
 @Suite(.serialized)
 struct AtomicBooleanSourceMigrationTests {
     @Test
-    func testCanonicalAtomicBooleanLoadUsesMemberAndKeepsExplicitAlias() throws {
+    func testCanonicalAtomicBooleanOperationsUseMembersWithExplicitAliases() throws {
         let ctx = try semaContext(from: """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
         import kotlin.concurrent.atomics.AtomicBoolean
         import kotlin.concurrent.atomics.load as legacyLoad
+        import kotlin.concurrent.atomics.exchange as legacyExchange
+        import kotlin.concurrent.atomics.compareAndExchange as legacyCompareAndExchange
 
         fun read(flag: AtomicBoolean): Boolean = flag.load()
         fun legacyRead(flag: AtomicBoolean): Boolean = flag.legacyLoad()
+        fun swap(flag: AtomicBoolean): Boolean = flag.exchange(newValue = false)
+        fun legacySwap(flag: AtomicBoolean): Boolean = flag.legacyExchange(newValue = false)
+        fun cas(flag: AtomicBoolean): Boolean = flag.compareAndExchange(newValue = true, expectedValue = false)
+        fun legacyCas(flag: AtomicBoolean): Boolean = flag.legacyCompareAndExchange(false, true)
         """, includeStdlib: true)
 
         #expect(ctx.errorDiagnostics.isEmpty)
@@ -38,14 +44,20 @@ struct AtomicBooleanSourceMigrationTests {
             return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
         }
 
-        let member = try chosenCallee("load")
-        #expect(sema.symbols.parentSymbol(for: member) == atomicBoolean)
-        #expect(sema.symbols.isSourceBackedSymbol(member))
-        #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.booleanType)
+        for (memberName, aliasName) in [
+            ("load", "legacyLoad"),
+            ("exchange", "legacyExchange"),
+            ("compareAndExchange", "legacyCompareAndExchange"),
+        ] {
+            let member = try chosenCallee(memberName)
+            #expect(sema.symbols.parentSymbol(for: member) == atomicBoolean)
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+            #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.booleanType)
 
-        let alias = try chosenCallee("legacyLoad")
-        #expect(alias != member)
-        #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern("load")])
+            let alias = try chosenCallee(aliasName)
+            #expect(alias != member)
+            #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern(memberName)])
+        }
     }
 }
 
