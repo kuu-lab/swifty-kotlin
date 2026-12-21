@@ -273,6 +273,36 @@ private fun caseUIntRangeMembershipAndAggregates() {
     println(maxR.toList())
 }
 
+private fun caseUnsignedComparisonHighBitSetULong() {
+    val small: ULong = 5uL
+    val big: ULong = 17663719463477156090uL
+    println(small >= 0uL)
+    println(big >= 0uL)
+    println(big > small)
+    println(big >= small)
+    println(small < big)
+    println(small <= big)
+    println(big < small)
+    println(big <= small)
+}
+
+private fun caseUnsignedComparisonULongMaxValueBoundary() {
+    println(ULong.MAX_VALUE >= 0uL)
+    println(ULong.MAX_VALUE > 0uL)
+    println(0uL < ULong.MAX_VALUE)
+    println(ULong.MAX_VALUE >= ULong.MAX_VALUE)
+    println(ULong.MAX_VALUE <= ULong.MAX_VALUE)
+}
+
+private fun caseUnsignedComparisonAndToStringUIntUnaffected() {
+    val small: UInt = 5u
+    val big: UInt = UInt.MAX_VALUE
+    println(small >= 0u)
+    println(big >= 0u)
+    println(big > small)
+    println(big.toString())
+}
+
 private fun caseUnsignedRangeMembershipOperator() {
     println(3u in (1u..5u))
     println(7u in (1u..5u))
@@ -3132,6 +3162,12 @@ fun main() {
     caseIntRangeStepReturnsProgression()
     println("[u_int_range_membership_and_aggregates]")
     caseUIntRangeMembershipAndAggregates()
+    println("[UnsignedComparisonHighBitSetULong]")
+    caseUnsignedComparisonHighBitSetULong()
+    println("[UnsignedComparisonULongMaxValueBoundary]")
+    caseUnsignedComparisonULongMaxValueBoundary()
+    println("[UnsignedComparisonAndToStringUIntUnaffected]")
+    caseUnsignedComparisonAndToStringUIntUnaffected()
     println("[unsigned_range_membership_operator]")
     caseUnsignedRangeMembershipOperator()
     println("[floating_point_range_membership_and_stringification]")
