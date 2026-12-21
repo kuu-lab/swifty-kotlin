@@ -471,6 +471,34 @@ fun case_codegen_kt11634_4(): String {
     return outer.Derived2("inner").x.foo()
 }
 
+open class ObjectOverrideProbeBase { open fun describe(): String = "base" }
+fun makeObjectOverrideProbe(): ObjectOverrideProbeBase = object : ObjectOverrideProbeBase() { override fun describe(): String = "anon" }
+private fun caseMigratedObjectLiteralOverrideDispatchesThroughBaseTypedStaticType() { println(makeObjectOverrideProbe().describe()) }
+
+open class ObjectCtorProbeVehicle(val name: String) {
+    open fun describe(): String = "Vehicle($name)"
+}
+fun makeObjectCtorProbeVehicle(name: String): ObjectCtorProbeVehicle = object : ObjectCtorProbeVehicle(name) {
+    override fun describe(): String = "Custom($name)"
+}
+private fun caseMigratedObjectLiteralRunsSuperclassConstructorWithArguments() {
+    val vehicle = makeObjectCtorProbeVehicle("car")
+    println(vehicle.name)
+    println(vehicle.describe())
+}
+
+open class ObjectGenericCtorProbeBox<V>(val value: V) {
+    open fun render(): String = "Box($value)"
+}
+fun <T> makeObjectGenericCtorProbeBox(value: T, onRender: (T) -> String): ObjectGenericCtorProbeBox<T> = object : ObjectGenericCtorProbeBox<T>(value) {
+    override fun render(): String = onRender(value)
+}
+private fun caseMigratedObjectLiteralSuperclassConstructorArgumentResolvesGenericOuterParameter() {
+    val box = makeObjectGenericCtorProbeBox(42) { v -> "Rendered($v)" }
+    println(box.value)
+    println(box.render())
+}
+
 // Preserves source regression anonymous_object_interface_delegation_members.kt.
 // KUU-1588: inherited members, overrides, storage, and enclosing-scope delegates.
 interface Parent<T> {
@@ -920,6 +948,12 @@ fun main() {
     println("[kt11634_4] ${case_codegen_kt11634_4()}")
     println("[anonymous_object_interface_delegation_members]")
     case_codegen_anonymous_object_interface_delegation_members()
+    println("[migrated_object_literal_override_dispatches_through_base_typed_static_type]")
+    caseMigratedObjectLiteralOverrideDispatchesThroughBaseTypedStaticType()
+    println("[migrated_object_literal_runs_superclass_constructor_with_arguments]")
+    caseMigratedObjectLiteralRunsSuperclassConstructorWithArguments()
+    println("[migrated_object_literal_superclass_constructor_argument_resolves_generic_outer_parameter]")
+    caseMigratedObjectLiteralSuperclassConstructorArgumentResolvesGenericOuterParameter()
     println("[kuu_2876_inherited_class_property_itable]")
     case_codegen_kuu_2876_inherited_class_property_itable()
     println("[interface_stored_property_dispatch]")

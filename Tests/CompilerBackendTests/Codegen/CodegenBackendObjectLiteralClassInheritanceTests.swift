@@ -9,16 +9,6 @@ import Testing
 struct CodegenBackendObjectLiteralClassInheritanceTests {
 
     @Test
-    func testObjectLiteralOverrideDispatchesThroughBaseTypedStaticType() throws {
-        let source = """
-        open class Base { open fun describe(): String = "base" }
-        fun make(): Base = object : Base() { override fun describe(): String = "anon" }
-        fun main() { println(make().describe()) }
-        """
-        try assertKotlinOutput(source, moduleName: "ObjectLiteralOverrideDispatch", expected: "anon\n")
-    }
-
-    @Test
     func testObjectLiteralOverrideDispatchesThroughPairedActualClass() throws {
         let expectSource = """
         package x
@@ -79,42 +69,6 @@ struct CodegenBackendObjectLiteralClassInheritanceTests {
             moduleName: "ObjectLiteralPairedActualClassOverrideDispatch",
             allowDefaultStdlibLibrary: true
         )
-    }
-
-    @Test
-    func testObjectLiteralRunsSuperclassConstructorWithArguments() throws {
-        let source = """
-        open class Vehicle(val name: String) {
-            open fun describe(): String = "Vehicle($name)"
-        }
-        fun makeVehicle(name: String): Vehicle = object : Vehicle(name) {
-            override fun describe(): String = "Custom($name)"
-        }
-        fun main() {
-            val vehicle = makeVehicle("car")
-            println(vehicle.name)
-            println(vehicle.describe())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "ObjectLiteralSuperCtorArgs", expected: "car\nCustom(car)\n")
-    }
-
-    @Test
-    func testObjectLiteralSuperclassConstructorArgumentResolvesGenericOuterParameter() throws {
-        let source = """
-        open class Box<V>(val value: V) {
-            open fun render(): String = "Box($value)"
-        }
-        fun <T> makeBox(value: T, onRender: (T) -> String): Box<T> = object : Box<T>(value) {
-            override fun render(): String = onRender(value)
-        }
-        fun main() {
-            val box = makeBox(42) { v -> "Rendered($v)" }
-            println(box.value)
-            println(box.render())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "ObjectLiteralGenericSuperCtorArg", expected: "42\nRendered(42)\n")
     }
 
     @Test
