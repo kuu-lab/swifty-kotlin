@@ -734,6 +734,66 @@ private fun caseIntegerBitOperationsExecuteFromBundledJVMStdlib() {
     observeCaseLine(1L.rotateRight(Int.MAX_VALUE))
 }
 
+fun mark(n: Int): Int { observeCaseLine(n); return n }
+fun combine(a: Int = mark(1), b: Int = a + mark(2), c: Int = mark(3)): Int = a * 100 + b * 10 + c
+fun Int.decorate(left: Int = this, right: Int = 2): Int = this + left + right
+class M4DefaultBox(val a: Int = mark(4), val b: Int = a + mark(5)) {
+    constructor(text: String, n: Int = 5): this(b = n, a = 0)
+    fun result(offset: Int = a): Int = a + b + offset
+}
+private fun caseM9NamedAndDefaultArgumentsPreserveEvaluationOrder() {
+    observeCaseLine(combine(c = mark(9), a = mark(7)))
+    observeCaseLine(combine())
+    observeCaseLine(2.decorate(right = 4))
+    observeCaseLine(M4DefaultBox(b = mark(6)).result())
+    observeCaseLine(M4DefaultBox("hello").result(offset = 2))
+    observeCaseLine(M4DefaultBox().result())
+}
+
+interface M4DefaultValue { fun value(n: Int = 21): Int }
+open class M4DefaultBase { open fun value(n: Int = 20): Int = n }
+class M4DefaultDerived: M4DefaultBase() { override fun value(n: Int): Int = n * 2 }
+class M4DefaultDirect: M4DefaultValue { override fun value(n: Int): Int = n + 1 }
+inline fun calculate(n: Int = 21, block: (Int) -> Int = { it * 2 }): Int = block(n)
+inline fun choose(n: Int = 1, block: () -> Int): Int = block() + n
+fun early(): Int { choose(block = { return 42 }); return 0 }
+private fun caseM9InheritedInterfaceAndInlineDefaults() {
+    val direct = M4DefaultDirect()
+    val value: M4DefaultValue = direct
+    observeCaseLine(direct.value())
+    observeCaseLine(value.value())
+    observeCaseLine(M4DefaultDerived().value())
+    observeCaseLine(calculate())
+    observeCaseLine(calculate(block = { it + 1 }))
+    observeCaseLine(calculate(block = { it * 2 }, n = 10))
+    observeCaseLine(early())
+}
+
+enum class Mode(val code: Int) {
+    FIRST(20) { override fun result(): Int = code * 2 },
+    SECOND(22) { override fun result(): Int = code + 20 };
+    abstract fun result(): Int
+    companion object { fun total(): Int = FIRST.code + SECOND.code }
+}
+enum class Flag { ON { override val value: Int = 42 }; abstract val value: Int }
+enum class Empty { ; abstract fun unused(): Int }
+private fun caseEnumsEntriesValuesAndConstantBodies() {
+    observeCaseLine(Mode.FIRST.name)
+    observeCaseLine(Mode.SECOND.ordinal)
+    observeCaseLine(Mode.FIRST.result())
+    observeCaseLine(Mode.valueOf("SECOND").result())
+    observeCaseLine(Mode.total())
+    val values = Mode.values()
+    values[0] = Mode.SECOND
+    observeCaseLine(Mode.values()[0].name)
+    observeCaseLine(Mode.entries.size)
+    observeCaseLine(Mode.entries[1].name)
+    for (mode in Mode.entries) { observeCaseLine(mode.code) }
+    try { Mode.valueOf("missing") } catch (error: IllegalArgumentException) { observeCaseLine("missing") }
+    observeCaseLine(Flag.ON.value)
+    observeCaseLine(Empty.values().size)
+}
+
 fun main() {
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
@@ -871,4 +931,16 @@ fun main() {
     standaloneOutput = ""
     caseIntegerBitOperationsExecuteFromBundledJVMStdlib()
     if (!standaloneOutput.equals("2\n4\n28\n8\n4\n0\n32\n32\n31\n0\n64\n64\n63\n-2147483648\n1\n-9223372036854775808\n1\n1\n2\n1\n2\n")) throw IllegalStateException("Unexpected integer_bit_operations_execute_from_bundled_j_v_m_stdlib output")
+    println("[m9_named_and_default_arguments_preserve_evaluation_order]")
+    standaloneOutput = ""
+    caseM9NamedAndDefaultArgumentsPreserveEvaluationOrder()
+    if (!standaloneOutput.equals("9\n7\n2\n799\n1\n2\n3\n133\n8\n6\n4\n14\n7\n4\n5\n17\n")) throw IllegalStateException("Unexpected m9_named_and_default_arguments_preserve_evaluation_order output")
+    println("[m9_inherited_interface_and_inline_defaults]")
+    standaloneOutput = ""
+    caseM9InheritedInterfaceAndInlineDefaults()
+    if (!standaloneOutput.equals("22\n22\n40\n42\n22\n20\n42\n")) throw IllegalStateException("Unexpected m9_inherited_interface_and_inline_defaults output")
+    println("[enums_entries_values_and_constant_bodies]")
+    standaloneOutput = ""
+    caseEnumsEntriesValuesAndConstantBodies()
+    if (!standaloneOutput.equals("FIRST\n1\n40\n42\n42\nFIRST\n2\nSECOND\n20\n22\nmissing\n42\n0\n")) throw IllegalStateException("Unexpected enums_entries_values_and_constant_bodies output")
 }
