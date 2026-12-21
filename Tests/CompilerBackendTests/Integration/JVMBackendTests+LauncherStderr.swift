@@ -6,6 +6,54 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func testProgramLauncherSuppressesPerfDataOnlyOnSupportingVMs() {
+        let original = ["-Xverify:all", "-Dfile.encoding=UTF-8", "-cp", "/path with spaces", "HelloKt", "argument"]
+        let environment = ["JAVA_TOOL_OPTIONS": "-Duser.option=kept"]
+        #expect(JVMTestLaunchOptions.addingPerfDataSuppression(
+            to: original,
+            environment: environment,
+            supportsDisablingPerfData: { true }
+        ) == ["-XX:-UsePerfData"] + original)
+        #expect(JVMTestLaunchOptions.addingPerfDataSuppression(
+            to: original,
+            environment: environment,
+            supportsDisablingPerfData: { false }
+        ) == original)
+    }
+
+    @Test
+    func testProgramLauncherPreservesExplicitPerfDataOptions() {
+        let original = ["-cp", "classes", "HelloKt"]
+        for name in ["JDK_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_AOT_VM_OPTIONS"] {
+            #expect(JVMTestLaunchOptions.addingPerfDataSuppression(
+                to: original,
+                environment: [name: "-Duser.option=kept -XX:+UsePerfData"],
+                supportsDisablingPerfData: { false }
+            ) == original)
+            #expect(JVMTestLaunchOptions.addingPerfDataSuppression(
+                to: original,
+                environment: [name: "-XX:+UsePerfData"],
+                supportsDisablingPerfData: { true }
+            ) == original)
+        }
+        for option in ["-XX:+UsePerfData", "-XX:-UsePerfData", "-XX:+PerfDisableSharedMem", "-XX:Flags=/path/to/options"] {
+            let configured = [option] + original
+            #expect(JVMTestLaunchOptions.addingPerfDataSuppression(
+                to: configured,
+                environment: [:],
+                supportsDisablingPerfData: { true }
+            ) == configured)
+        }
+    }
+
+    @Test
+    func perfDataLikeProgramOutputIsStillCompared() {
+        let stdout = "[0.001s][warning][perf,memops] program-generated text\nreal output\n"
+        let result = CommandResult(exitCode: 0, stdout: stdout, stderr: "")
+        #expect(result.withoutJavaLauncherNotes(environment: [:]).stdout == stdout)
+    }
+
+    @Test
     func launcherNotesAreStrippedButProgramStderrIsKept() {
         let result = CommandResult(
             exitCode: 0,
