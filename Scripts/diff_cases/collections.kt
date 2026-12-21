@@ -117,6 +117,64 @@ private fun case_list_array_join_ksp620() {
     println(emptyArray<Int>().joinToString("|", "<", ">", 2, "..."))
 }
 
+private fun caseCodegenMutableListSortByDescendingMutatesPrimitiveAndObjectSelectorListsInPlace() {
+    val ints = mutableListOf(21, 12, 22, 11)
+    ints.sortByDescending { it % 10 }
+    println(ints)
+
+    val strings = mutableListOf("b", "a", "c")
+    strings.sortByDescending { it }
+    println(strings)
+}
+
+private fun caseCodegenMutableListSortByMutatesPrimitiveAndObjectSelectorListsInPlace() {
+    val ints = mutableListOf(22, 12, 21, 11)
+    ints.sortBy { it % 10 }
+    println(ints)
+
+    val strings = mutableListOf("b", "a", "c")
+    strings.sortBy { it }
+    println(strings)
+}
+
+private fun caseCodegenMutableListSortMutatesPrimitiveAndObjectListsInPlace() {
+    val ints = mutableListOf(5, 3, 8, 1, 4)
+    ints.sort()
+    println(ints)
+
+    val strings = mutableListOf("b", "a", "c")
+    strings.sort()
+    println(strings)
+}
+
+inline fun <reified T : Comparable<T>> sortThree(x: T, y: T, z: T): Triple<T, T, T> {
+    val values = mutableListOf(x, y, z)
+    values.sort()
+    return Triple(values[0], values[1], values[2])
+}
+
+private fun caseReifiedInlineGenericSortOnLocallyCreatedMutableList() {
+    println(sortThree(3, 1, 2))
+}
+
+private fun casePreservesEmptyCapacityAndCopyConstructors() {
+    val empty = ArrayList<Int>()
+    val zero = ArrayList<Int>(0)
+    val hinted = ArrayList<Int>(4)
+    println(empty.size)
+    println(zero.size)
+    println(hinted.size)
+    hinted.add(7)
+    println(hinted)
+    println(hinted is ArrayList<*>)
+    val input = mutableListOf(1, 2)
+    val copy = ArrayList(input)
+    input.add(3)
+    copy.add(4)
+    println(copy)
+    println(input)
+}
+
 private fun case_list_as_reversed() {
     println(listOf(1, 2, 3).asReversed())
     println(listOf("a", "b", "c").asReversed())
@@ -2643,6 +2701,16 @@ fun main() {
     case_list_access_basic()
     println("[list_array_join_ksp620]")
     case_list_array_join_ksp620()
+    println("[codegen_mutable_list_sort_by_descending_mutates_primitive_and_object_selector_lists_in_place]")
+    caseCodegenMutableListSortByDescendingMutatesPrimitiveAndObjectSelectorListsInPlace()
+    println("[codegen_mutable_list_sort_by_mutates_primitive_and_object_selector_lists_in_place]")
+    caseCodegenMutableListSortByMutatesPrimitiveAndObjectSelectorListsInPlace()
+    println("[codegen_mutable_list_sort_mutates_primitive_and_object_lists_in_place]")
+    caseCodegenMutableListSortMutatesPrimitiveAndObjectListsInPlace()
+    println("[reified_inline_generic_sort_on_locally_created_mutable_list]")
+    caseReifiedInlineGenericSortOnLocallyCreatedMutableList()
+    println("[preserves_empty_capacity_and_copy_constructors]")
+    casePreservesEmptyCapacityAndCopyConstructors()
     println("[list_as_reversed]")
     case_list_as_reversed()
     println("[list_associate_group_hofs]")
