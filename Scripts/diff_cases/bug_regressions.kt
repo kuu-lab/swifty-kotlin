@@ -32,6 +32,29 @@ private fun case_kuu1142_private_use_surrogate_collision() {
     println("\uD800\uE000".replaceFirst("\uE000", "z")[0].code)
 }
 
+// KUU-1110: CharDirectionality uses the standard enum API.
+private fun caseKuu1110CharDirectionalityEnumAPI() {
+    println('a'.directionality)
+    println(' '.directionality)
+    println(CharDirectionality.UNDEFINED)
+    println('a'.directionality.name)
+    println('a'.directionality.toString())
+    println(CharDirectionality.valueOf("WHITESPACE"))
+    println(enumValues<CharDirectionality>().size)
+    for (entry in enumValues<CharDirectionality>()) {
+        println(entry.name + ":" + entry.ordinal)
+        println(CharDirectionality.valueOf(entry.name) == entry)
+        println(CharDirectionality.valueOf(entry.name) != entry)
+    }
+    println('a'.directionality == CharDirectionality.LEFT_TO_RIGHT)
+    println('a'.directionality == CharDirectionality.WHITESPACE)
+    println('a'.directionality != CharDirectionality.WHITESPACE)
+    println(when (' '.directionality) {
+        CharDirectionality.WHITESPACE -> "space"
+        else -> "other"
+    })
+}
+
 // KUU-1326: Throwable API parity with Kotlin/JVM.
 private fun case_kuu1326_no_when_branch_matched_exception() {
     val cause = RuntimeException("cause")
@@ -1935,6 +1958,8 @@ fun main() {
     case_codegen_kuu4593_definitely_null_assertion_member()
     println("[kuu1142_private_use_surrogate_collision]")
     case_kuu1142_private_use_surrogate_collision()
+    println("[kuu1110_char_directionality_enum_api]")
+    caseKuu1110CharDirectionalityEnumAPI()
     println("[kuu1326_no_when_branch_matched_exception]")
     case_kuu1326_no_when_branch_matched_exception()
     println("[ThrowableSuppressedExceptionsRuntime]")
