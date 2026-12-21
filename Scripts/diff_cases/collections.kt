@@ -266,6 +266,76 @@ private fun case_list_binary_search() {
     println(list.binarySearch(5))
 }
 
+private fun caseIteratorNextPastEnd() {
+    val listIt = listOf(1).iterator()
+    println("first=${listIt.next()}")
+    try {
+        println("second=${listIt.next()}")
+    } catch (e: NoSuchElementException) {
+        println("list-caught")
+    }
+
+    val rangeIt = (1..1).iterator()
+    println("range=${rangeIt.next()}")
+    try {
+        rangeIt.next()
+    } catch (e: NoSuchElementException) {
+        println("range-caught")
+    }
+
+    val mapIt = mapOf("a" to 1).keys.iterator()
+    println("map=${mapIt.next()}")
+    try {
+        mapIt.next()
+    } catch (e: NoSuchElementException) {
+        println("map-caught")
+    }
+}
+
+private fun makeIter(): Iterator<String> = ForwardIter()
+
+private fun makeCounted(): Counter = ForwardCounter(3)
+
+private class ForwardIter : Iterator<String> {
+    private var i = 0
+    override fun hasNext(): Boolean = i < 2
+    override fun next(): String {
+        i++
+        return "x" + i
+    }
+}
+
+private interface Counter {
+    fun count(): Int
+    fun label(): String
+}
+
+private class ForwardCounter(private var n: Int) : Counter {
+    override fun count(): Int = n
+    override fun label(): String = "n=" + n
+}
+
+private fun caseForwardDeclaredInterfaceIteratorDispatch() {
+    val it = makeIter()
+    while (it.hasNext()) println("got=" + it.next())
+    val c = makeCounted()
+    println("count=" + c.count() + ",label=" + c.label())
+}
+
+private class NullableComparatorRanked(val value: Int) : Comparable<NullableComparatorRanked> {
+    override fun compareTo(other: NullableComparatorRanked): Int = other.value - value
+}
+
+private fun caseNullableComparatorMethodReference() {
+    val cmp = Comparable<NullableComparatorRanked>::compareTo
+    val comparator = nullsFirst(cmp)
+    println(comparator.compare(NullableComparatorRanked(1), NullableComparatorRanked(2)) > 0)
+    println(comparator.compare(NullableComparatorRanked(2), NullableComparatorRanked(1)) < 0)
+    println(comparator.compare(NullableComparatorRanked(2), NullableComparatorRanked(2)) == 0)
+    println(comparator.compare(null, NullableComparatorRanked(1)) == -1)
+    println(comparator.compare(NullableComparatorRanked(1), null) == 1)
+}
+
 private fun case_list_binary_search_comparator() {
     val ascending = listOf(1, 3, 5, 7, 9)
     val descending = listOf(9, 7, 5, 3, 1)
@@ -4134,6 +4204,12 @@ fun main() {
     caseCompareValuesByComparatorMultiCaptureSelector()
     println("[list_comparator_consumers]")
     case_list_comparator_consumers()
+    println("[iterator_next_past_end]")
+    caseIteratorNextPastEnd()
+    println("[forward_declared_interface_iterator_dispatch]")
+    caseForwardDeclaredInterfaceIteratorDispatch()
+    println("[nullable_comparator_method_reference]")
+    caseNullableComparatorMethodReference()
     println("[list_contains_all]")
     case_list_contains_all()
     println("[list_flat_map_plain]")
