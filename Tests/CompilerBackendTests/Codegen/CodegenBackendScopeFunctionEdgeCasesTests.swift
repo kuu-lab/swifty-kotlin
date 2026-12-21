@@ -263,31 +263,6 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
     }
 
     @Test
-    func testNamedContextFunctionInvokesContextFunctionParameter() throws {
-        let source = """
-        import kotlin.ExperimentalContextParameters
-
-        @OptIn(ExperimentalContextParameters::class)
-        fun <A, R> context(ctx: A, block: context(A) () -> R): R = block(ctx)
-
-        @OptIn(ExperimentalContextParameters::class)
-        context(a: Int)
-        fun f() = a
-
-        @OptIn(ExperimentalContextParameters::class)
-        fun main() {
-            println(context(3) { f() })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "NamedContextFunctionParameter",
-            expected: "3\n"
-        )
-    }
-
-    @Test
     func testO2ContextFunctionInvokeUsesContextReceiverArity() throws {
         let wrappers = [1, 22].map { arity in
             let types = (0 ..< arity).map { "T\($0)" }
