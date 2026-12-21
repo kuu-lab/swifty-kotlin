@@ -1,6 +1,50 @@
 import java.util.ArrayList
 import java.util.Collections
 import java.util.stream.IntStream
+import java.util.UUID
+import kotlin.uuid.Uuid
+import kotlin.uuid.toKotlinUuid
+import kotlin.uuid.getUuid
+import kotlin.uuid.putUuid
+import java.nio.ByteBuffer
+
+@OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+private fun caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil() {
+    val high = UUID(Long.MIN_VALUE, -1L).toKotlinUuid()
+    val low = UUID(0x0102030405060708L, Long.MIN_VALUE).toKotlinUuid()
+    val nil = UUID(0L, 0L).toKotlinUuid()
+    println(high.toHexString())
+    println(low.toHexString())
+    println(nil == Uuid.NIL)
+}
+
+@OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+private fun caseMigratedUuidAtReadsNilUuidFromByteBuffer() {
+    val nilBytes = Uuid.NIL.toByteArray()
+    val buf = ByteBuffer.wrap(nilBytes)
+    val readback = buf.getUuid(0)
+    println(readback.toString())
+}
+
+@OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+private fun caseMigratedUuidPutUuidRoundTripPreservesValue() {
+    val original = Uuid.fromLongs(0L, 1L)
+    val buf = ByteBuffer.wrap(Uuid.NIL.toByteArray())
+    buf.putUuid(0, original)
+    val readback = buf.getUuid(0)
+    println(readback.toString())
+}
+
+@OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+private fun caseMigratedUuidPutUuidOverwritesBuffer() {
+    val uuid = Uuid.fromLongs(0x0102030405060708L, 0x090a0b0c0d0e0f10L)
+    val buf = ByteBuffer.wrap(Uuid.NIL.toByteArray())
+    buf.putUuid(0, uuid)
+    println(buf.get(0))
+    println(buf.get(15))
+    val readback = buf.getUuid(0)
+    println(readback.toString())
+}
 
 fun caseJavaCollectionSort(): String {
     val values = ArrayList<Int>()
@@ -97,6 +141,14 @@ private fun caseJavaLangWrapperStaticSurface() {
 }
 
 fun main() {
+    println("[migrated_java_uuid_to_kotlin_uuid_preserves_both_halves_and_nil]")
+    caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil()
+    println("[migrated_uuid_at_reads_nil_uuid_from_byte_buffer]")
+    caseMigratedUuidAtReadsNilUuidFromByteBuffer()
+    println("[migrated_uuid_put_uuid_round_trip_preserves_value]")
+    caseMigratedUuidPutUuidRoundTripPreservesValue()
+    println("[migrated_uuid_put_uuid_overwrites_buffer]")
+    caseMigratedUuidPutUuidOverwritesBuffer()
     caseJavaLangWrapperStaticSurface()
     println("[java_collection_sort] ${caseJavaCollectionSort()}")
     println("[int_stream_average_overflow] ${caseIntStreamAverageOverflow()}")

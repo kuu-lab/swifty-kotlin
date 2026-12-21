@@ -1550,6 +1550,24 @@ private fun case_kuu_753_fqn_kotlin_members() {
     println("hello".toByteArray(kotlin.text.Charsets.UTF_8).size)
 }
 
+private fun caseMigratedCompilesKotlinVersionComponents() {
+    val short = KotlinVersion(2, 1)
+    val full = KotlinVersion(2, 1, 20)
+    println(short.patch)
+    println(full.major)
+    println(full.minor)
+    println(full.patch)
+}
+
+private fun caseMigratedCompilesKotlinVersionComparisonHelpers() {
+    val baseline = KotlinVersion(2, 1, 20)
+    println(KotlinVersion.CURRENT.isAtLeast(1, 0))
+    println(baseline.compareTo(KotlinVersion(2, 1)) > 0)
+    println(baseline < KotlinVersion(2, 2, 0))
+    println(baseline.isAtLeast(2, 1, 21))
+    println(KotlinVersion.CURRENT.toString())
+}
+
 private fun caseIntOverflowArithmetic() {
     println(Int.MAX_VALUE + 1)
     println(Int.MIN_VALUE - 1)
@@ -2098,6 +2116,10 @@ fun main() {
     case_kuu_753_fqn_kotlin_members()
     println("[int_overflow_arithmetic]")
     caseIntOverflowArithmetic()
+    println("[migrated_compiles_kotlin_version_components]")
+    caseMigratedCompilesKotlinVersionComponents()
+    println("[migrated_compiles_kotlin_version_comparison_helpers]")
+    caseMigratedCompilesKotlinVersionComparisonHelpers()
     println("[int_overflow_runtime]")
     caseIntOverflowRuntime()
     println("[int_shift_semantics]")
