@@ -76,7 +76,7 @@ jvm_runtime_parity_mode() {
 
 jvm_uses_only_official_runtime() {
   case "$1" in
-    official-class|official-jar|official-class-with-classpath|official-jar-with-classpath|official-class-with-stdlib|official-class-stdlib-runtime) return 0 ;;
+    standalone-class|official-class|official-jar|official-class-with-classpath|official-jar-with-classpath|official-class-with-stdlib|official-class-stdlib-runtime) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -195,12 +195,17 @@ only_jvm_launcher_notes() {
 # The Swift runM11 contract: both producers run against official Kotlin jars;
 # only explicitly opted-in candidates compile with that classpath.
 run_jvm_official_runtime_parity() {
-  local file="$1" dir="$2" profile="$3" mode official candidate reference artifact tag
+  local file="$1" dir="$2" profile="$3" mode official candidate reference artifact tag runtime_cp
   local candidate_classpath=() reference_flags=(-Xcontext-parameters)
   mode="${profile#official-}"
+  mode="${mode#standalone-}"
   mode="${mode%-with-classpath}"
   mode="${mode%-with-stdlib}"
   mode="${mode%-stdlib-runtime}"
+  if [[ "$profile" == standalone-class && ( -n "$DIFF_KSWIFTC_FLAGS" || -n "$KOTLINC_CLASSPATH" ) ]]; then
+    echo "FAIL $file (standalone-class uses fixed compiler options and classpaths)"
+    return 1
+  fi
   official="$(official_jvm_runtime "$file")" || return 1
   # Historical stdlib-only probes deliberately omit kotlin-reflect at both
   # compilation and execution and use stock kotlinc without context flags.
@@ -230,7 +235,9 @@ run_jvm_official_runtime_parity() {
   fi
   for artifact in "$reference" "$candidate"; do
     tag="$(basename "$artifact")"
-    if ! run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -Dfile.encoding=UTF-8 -cp "$artifact:$official" HelloKt \
+    runtime_cp="$artifact:$official"
+    if [[ "$profile" == standalone-class && "$artifact" == "$candidate" ]]; then runtime_cp="$artifact"; fi
+    if ! run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -Dfile.encoding=UTF-8 -cp "$runtime_cp" HelloKt \
         >"$dir/$tag.stdout" 2>"$dir/$tag.err" || ! only_jvm_launcher_notes "$dir/$tag.err"; then
       echo "FAIL $file ($tag nonzero exit or unexpected stderr)"
       sed -n '1,80p' "$dir/$tag.err"

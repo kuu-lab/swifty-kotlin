@@ -35,6 +35,16 @@ and self-hosted stdlib, with zero exit status, empty stderr and exact stdout
 parity required. Keep fixed case contracts as Kotlin assertions and do not use
 `XFAIL` for this mode. Ordinary JVM suites keep their existing runner path.
 
+
+For former Swift class tests that compile with no explicit candidate classpath
+and launch with **only** the emitted candidate classes, use
+`// DIFF_JVM_RUNTIME_PARITY: standalone-class`. The stock Kotlin reference
+uses official stdlib and reflect, while the candidate receives neither at
+compile time nor at runtime. The fixed original options cannot be overridden;
+missing classes, nonzero exits, unexpected stderr and XFAIL are failures.
+Use the mode only for the original single-source no-classpath contract, not
+for external dependencies or structural classfile tests.
+
 For former official-only class tests that explicitly use only the first
 `m11Runtime()` path, use `// DIFF_JVM_RUNTIME_PARITY: official-class-with-stdlib`.
 Both producers compile and run with official `kotlin-stdlib.jar` only (not

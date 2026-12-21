@@ -32,6 +32,9 @@ if [[ "${DIFF_TEST_STDERR:-}" == duplicate ]]; then
   printf 'Picked up JAVA_TOOL_OPTIONS: %s\n' "$JAVA_TOOL_OPTIONS" >&2
 elif [[ "${DIFF_TEST_STDERR:-}" == program ]]; then
   printf 'actual program stderr\n' >&2
+elif [[ "${DIFF_TEST_STDERR:-}" == missing-class && "$*" == *"/candidate HelloKt" ]]; then
+  printf 'Exception in thread "main" java.lang.NoClassDefFoundError: kotlin/Unit\n' >&2
+  exit 1
 fi
 TOOL
 chmod +x "$repo/bin/"*
@@ -44,6 +47,40 @@ write_case() {
   printf '// DIFF_JVM\n// DIFF_JVM_RUNTIME_PARITY: %s\nfun main() {}\n' "$1" > "$repo/probe.kt"
   : > "$DIFF_TEST_ARGS"
 }
+# A standalone-class candidate must run with its emitted classes only.
+write_case standalone-class
+run
+grep -Fq -- 'candidate --emit class -m JVMTest -jvm-target 1.8' "$DIFF_TEST_ARGS"
+if grep '^candidate ' "$DIFF_TEST_ARGS" | grep -Fq -- '--classpath'; then exit 1; fi
+grep '^reference -Xcontext-parameters ' "$DIFF_TEST_ARGS" | grep -Fq -- "-cp $runtime"
+test "$(grep '^java ' "$DIFF_TEST_ARGS" | grep -Fc -- ":$runtime HelloKt")" -eq 1
+grep '^java -Xverify:all -Dfile.encoding=UTF-8 ' "$DIFF_TEST_ARGS" | grep -Eq ' -cp [^ :]+/candidate HelloKt$'
+test "$(wc -l < "$DIFF_TEST_ARGS" | tr -d ' ')" -eq 4
+for stderr in duplicate program missing-class; do
+  write_case standalone-class
+  if output="$(DIFF_TEST_STDERR="$stderr" run 2>&1)"; then
+    echo "expected standalone rejection of $stderr" >&2
+    exit 1
+  fi
+  grep -Fq 'unexpected stderr' <<< "$output"
+done
+write_case standalone-class
+if output="$(DIFF_KSWIFTC_FLAGS='--classpath fake.jar' run 2>&1)"; then
+  echo 'expected rejection of custom standalone compiler flags' >&2
+  exit 1
+fi
+grep -Fq 'standalone-class uses fixed compiler options and classpaths' <<< "$output"
+write_case standalone-class
+if output="$(KOTLINC_CLASSPATH=fake.jar run 2>&1)"; then
+  echo 'expected rejection of custom standalone reference classpath' >&2
+  exit 1
+fi
+grep -Fq 'standalone-class uses fixed compiler options and classpaths' <<< "$output"
+write_case standalone-class
+{ printf '// XFAIL: disallowed\n'; cat "$repo/probe.kt"; } > "$repo/xfail.kt"
+mv "$repo/xfail.kt" "$repo/probe.kt"
+if output="$(run 2>&1)"; then echo 'expected standalone XFAIL rejection' >&2; exit 1; fi
+grep -Fq 'strict JVM runtime parity cannot use XFAIL' <<< "$output"
 # The original stdlib-only aggregate test explicitly omits reflect from
 # both compilers and both Java launches, and uses no context-parameter flag.
 write_case official-class-with-stdlib
