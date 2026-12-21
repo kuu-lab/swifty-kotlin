@@ -2288,6 +2288,112 @@ private fun case_set_hof_count_predicate() {
     println(setOf(1, 2, 3, 4).count { it % 2 == 0 })
 }
 
+private fun case_set_hof_first() {
+    println(setOf(10, 20, 30).first())
+}
+
+private fun case_set_hof_first_empty() {
+    try {
+        setOf<Int>().first()
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
+}
+
+private fun case_set_hof_last() {
+    println(setOf(10, 20, 30).last())
+}
+
+private fun case_set_hof_last_empty() {
+    try {
+        setOf<Int>().last()
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
+}
+
+private fun case_set_hof_last_or_null_empty() {
+    println(setOf<Int>().lastOrNull())
+}
+
+private fun case_set_hof_last_or_null_non_empty() {
+    println(setOf(10, 20, 30).lastOrNull())
+}
+
+private fun case_set_hof_single_or_null() {
+    println(setOf(42).singleOrNull())
+}
+
+private fun case_set_hof_single_or_null_multiple() {
+    println(setOf(1, 2).singleOrNull())
+}
+
+private fun case_set_hof_empty_edge_cases() {
+    val empty = setOf<Int>()
+    println(empty.filter { it > 0 })
+    println(empty.filterNot { it > 0 })
+    println(empty.map { it * 2 })
+    println(empty.flatMap { listOf(it, it * 10) })
+    println(empty.all { it > 0 })
+    println(empty.any())
+    var visited = 0
+    empty.forEach { visited += 1 }
+    println(visited)
+    println(empty.sorted())
+    println(empty.sortedDescending())
+    println(empty.count { it > 0 })
+    println(empty.maxOrNull())
+    println(empty.minOrNull())
+    try {
+        empty.first()
+        println("missing")
+    } catch (e: NoSuchElementException) {
+        println("first-empty")
+    }
+    try {
+        empty.last()
+        println("missing")
+    } catch (e: NoSuchElementException) {
+        println("last-empty")
+    }
+    println(empty.lastOrNull())
+    println(empty.singleOrNull())
+}
+
+private fun case_set_hof_single_edge_cases() {
+    val single = setOf(7)
+    println(single.first())
+    println(single.last())
+    println(single.lastOrNull())
+    println(single.maxOrNull())
+    println(single.minOrNull())
+    println(single.sorted())
+    println(single.sortedDescending())
+    println(single.singleOrNull())
+    println(single.count { it > 0 })
+    println(single.any())
+    println(single.all { it == 7 })
+    println(single.map { it * 2 })
+    println(single.flatMap { listOf(it, it * 10) })
+    var order = ""
+    single.forEach { order += it }
+    println(order)
+}
+
+private fun case_set_hof_match_extremes() {
+    val allMatch = setOf(2, 4, 6)
+    println(allMatch.filter { it % 2 == 0 })
+    println(allMatch.filterNot { it % 2 == 0 })
+    println(allMatch.all { it % 2 == 0 })
+    println(allMatch.any { it % 2 == 0 })
+
+    val noMatch = setOf(1, 3, 5)
+    println(noMatch.filter { it % 2 == 0 })
+    println(noMatch.filterNot { it % 2 == 0 })
+    println(noMatch.all { it % 2 == 0 })
+    println(noMatch.any { it % 2 == 0 })
+}
+
 private fun case_stdlib_kotlin_collections_n_ArrayList() {
     val input: Collection<Int> = listOf(1, 2, 3)
     val empty = ArrayList<Int>()
@@ -3220,6 +3326,28 @@ fun main() {
     case_set_hof_sorted_descending()
     println("[set_hof_count_predicate]")
     case_set_hof_count_predicate()
+    println("[set_hof_first]")
+    case_set_hof_first()
+    println("[set_hof_first_empty]")
+    case_set_hof_first_empty()
+    println("[set_hof_last]")
+    case_set_hof_last()
+    println("[set_hof_last_empty]")
+    case_set_hof_last_empty()
+    println("[set_hof_last_or_null_empty]")
+    case_set_hof_last_or_null_empty()
+    println("[set_hof_last_or_null_non_empty]")
+    case_set_hof_last_or_null_non_empty()
+    println("[set_hof_single_or_null]")
+    case_set_hof_single_or_null()
+    println("[set_hof_single_or_null_multiple]")
+    case_set_hof_single_or_null_multiple()
+    println("[set_hof_empty_edge_cases]")
+    case_set_hof_empty_edge_cases()
+    println("[set_hof_single_edge_cases]")
+    case_set_hof_single_edge_cases()
+    println("[set_hof_match_extremes]")
+    case_set_hof_match_extremes()
     println("[stdlib_kotlin_collections_n_ArrayList]")
     case_stdlib_kotlin_collections_n_ArrayList()
     println("[stdlib_kotlin_collections_n_HashMap]")
