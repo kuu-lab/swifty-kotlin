@@ -926,6 +926,71 @@ object Delegated {
     val z: Int by lazy { 7 }
 }
 
+fun ObjectAccessorOracle1mk(): Iterator<Int> = object : Iterator<Int> {
+    var i = 0
+    override fun hasNext(): Boolean = i < 3
+    override fun next(): Int { i = i + 1; return i }
+}
+private fun casePortableObjectLiteralSemicolonBody() {
+    val it = ObjectAccessorOracle1mk()
+    while (it.hasNext()) { println(it.next()) }
+}
+
+open class ObjectAccessorOracle2Base { open fun r(): String = "base" }
+fun ObjectAccessorOracle2mk(): ObjectAccessorOracle2Base = object : ObjectAccessorOracle2Base() {
+    val viaLambda: Int = run { val a = 1; a + 41 }
+    fun computed(): Int { val b = 2; return b * 21 }
+    override fun r(): String = "" + viaLambda + "/" + computed()
+}
+private fun casePortableObjectLiteralNestedSemicolons() { println(ObjectAccessorOracle2mk().r()) }
+
+open class ObjectAccessorOracle3Ticker(val step: Int) { open fun r(): String = "base" }
+fun ObjectAccessorOracle3mk(s: Int): ObjectAccessorOracle3Ticker = object : ObjectAccessorOracle3Ticker(s) {
+    val seed: Int = 7
+    val fromSibling: Int get() = seed + 1
+    val fromInherited: Int get() = step * 2
+    override fun r(): String = "" + fromSibling + "/" + fromInherited
+}
+private fun casePortableObjectLiteralGetterSiblingInherited() {
+    println(ObjectAccessorOracle3mk(4).r())
+    val direct = object : ObjectAccessorOracle3Ticker(4) { val doubled: Int get() = step * 2 }
+    println(direct.doubled)
+}
+
+open class ObjectAccessorOracle4B { open fun r(): String = "base" }
+fun ObjectAccessorOracle4mk(): ObjectAccessorOracle4B = object : ObjectAccessorOracle4B() {
+    var backing: Int = 0
+    var viaSetter: Int
+        get() = backing * 10
+        set(v) { backing = v + 1 }
+    var viaField: Int = 0
+        get() = field * 100
+        set(v) { field = v + 2 }
+    override fun r(): String {
+        viaSetter = 3
+        viaField = 1
+        return "" + viaSetter + "/" + viaField
+    }
+}
+private fun casePortableObjectLiteralCustomSetter() { println(ObjectAccessorOracle4mk().r()) }
+
+open class ObjectAccessorOracle5B { open fun r(): String = "base" }
+fun ObjectAccessorOracle5make(x: Int): ObjectAccessorOracle5B = object : ObjectAccessorOracle5B() {
+    val tripled: Int get() = x * 3
+    override fun r(): String = "" + tripled
+}
+fun ObjectAccessorOracle5makeLater(x: Int): () -> ObjectAccessorOracle5B = { object : ObjectAccessorOracle5B() {
+    val tripled: Int get() = x * 3
+    override fun r(): String = "" + tripled
+} }
+private fun casePortableObjectLiteralAccessorCapture() {
+    println(ObjectAccessorOracle5make(5).r())
+    println(ObjectAccessorOracle5makeLater(6)().r())
+    val local = 7
+    val direct = object { val tripled: Int get() = local * 3 }
+    println(direct.tripled)
+}
+
 private fun caseNamedObjectImplicitSetterAndLazyDelegateAccess() {
     println(Foo.writeImplicitly())
     println(Foo.log)
@@ -1436,6 +1501,16 @@ fun main() {
     caseDataClassScalarEquality()
     caseDataClassComponentAndOverflowHash()
     caseInnerReadsItsOwnOuter()
+    println("[portable_object_literal_semicolon_body]")
+    casePortableObjectLiteralSemicolonBody()
+    println("[portable_object_literal_nested_semicolons]")
+    casePortableObjectLiteralNestedSemicolons()
+    println("[portable_object_literal_getter_sibling_inherited]")
+    casePortableObjectLiteralGetterSiblingInherited()
+    println("[portable_object_literal_custom_setter]")
+    casePortableObjectLiteralCustomSetter()
+    println("[portable_object_literal_accessor_capture]")
+    casePortableObjectLiteralAccessorCapture()
     println("[named_object_implicit_setter_and_lazy_delegate_access]")
     caseNamedObjectImplicitSetterAndLazyDelegateAccess()
     println("[object_literal_captures_primary_constructor_property]")
