@@ -798,6 +798,100 @@ private fun case_list_of_not_null() {
     println(listOfNotNull<Int>(null))
 }
 
+private fun portableMaybeInt(value: Int): Int? = if (value > 0) value else null
+private fun portableMaybeString(value: String?): String? = value
+
+private fun caseCodegenListOfNotNullFiltersNullElements() {
+    val empty = listOfNotNull<Int>()
+    println(empty)
+    println(empty.size)
+
+    val ints = listOfNotNull(portableMaybeInt(1), portableMaybeInt(-1), 2)
+    println(ints)
+    println(ints.size)
+
+    val words = listOfNotNull(portableMaybeString("alpha"), portableMaybeString(null), "beta")
+    println(words)
+    println(words.size)
+}
+
+private fun portableMaybeWord(index: Int, value: String): String? = if (index % 2 == 0) value + index else null
+private fun portableMaybeInt(index: Int, value: Int): Int? = if (index + value > 2) index + value else null
+
+private fun caseCodegenListMapIndexedNotNullUsesRuntimeHelper() {
+    val words = listOf("a", "bb", "ccc").mapIndexedNotNull { index, value -> portableMaybeWord(index, value) }
+    println(words)
+    println(words.size)
+
+    val numbers = listOf(0, 1, 2).mapIndexedNotNull { index, value -> portableMaybeInt(index, value) }
+    println(numbers)
+}
+
+private fun caseCodegenListMapIndexedNotNullToUsesRuntimeHelper() {
+    val dest = mutableListOf("seed")
+    val returned = listOf("a", "bb", "ccc").mapIndexedNotNullTo(dest) { index, value ->
+        portableMaybeWord(index, value)
+    }
+    println(dest)
+    println(returned)
+    println(dest.size)
+}
+
+private fun caseCodegenListMapUsesRuntimeHelper() {
+    val values = listOf(1, 2, 3)
+    val offset = 5
+    val shifted = values.map { it + offset }
+    println(shifted)
+    println(shifted.size)
+
+    val words = listOf("a", "bb").map { it + "!" }
+    println(words)
+}
+
+private fun portableConsume(values: List<Int>) {
+    var trace = ""
+    val returned = values.onEachIndexed { index, value -> trace += "$index:$value;" }
+    println(trace)
+    println(returned)
+}
+
+private fun caseCodegenCollectionOnEachIndexedRunsActionAndReturnsReceiver() {
+    val values = listOf(10, 20, 30)
+    var localTrace = ""
+    val localReturned = values.onEachIndexed { index, value -> localTrace += "$index=${value / 10};" }
+    println(localTrace)
+    println(localReturned)
+    portableConsume(values)
+}
+
+private fun caseCodegenCollectionOrEmptyHandlesNullableListAndMapReceivers() {
+    val missingList: List<Int>? = null
+    val presentList: List<Int>? = listOf(1, 2, 3)
+    val missingMap: Map<String, Int>? = null
+    val presentMap: Map<String, Int>? = mapOf("a" to 1, "b" to 2)
+
+    println(missingList.orEmpty())
+    println(presentList.orEmpty())
+    println(missingMap.orEmpty().count())
+    println(presentMap.orEmpty().count())
+}
+
+private fun caseCodegenCollectionPartitionSplitsElementsAndHandlesEmptySources() {
+    val values = listOf(1, 2, 3, 4, 5)
+    val (evens, odds) = values.partition { it % 2 == 0 }
+    println(evens)
+    println(odds)
+
+    val empty = emptyList<Int>()
+    val (matchingEmpty, restEmpty) = empty.partition { it > 0 }
+    println(matchingEmpty.size)
+    println(restEmpty.size)
+
+    val (allMatch, noneLeft) = listOf(2, 4, 6).partition { it % 2 == 0 }
+    println(allMatch)
+    println(noneLeft.size)
+}
+
 private fun case_list_of_not_null_spread() {
     val values: Array<Int?> = arrayOf(null, 4, 5)
     println(listOfNotNull(*values))
@@ -2746,6 +2840,20 @@ fun main() {
     case_list_of_not_null()
     println("[list_of_not_null_spread]")
     case_list_of_not_null_spread()
+    println("[codegen_list_of_not_null_filters_null_elements]")
+    caseCodegenListOfNotNullFiltersNullElements()
+    println("[codegen_list_map_indexed_not_null_uses_runtime_helper]")
+    caseCodegenListMapIndexedNotNullUsesRuntimeHelper()
+    println("[codegen_list_map_indexed_not_null_to_uses_runtime_helper]")
+    caseCodegenListMapIndexedNotNullToUsesRuntimeHelper()
+    println("[codegen_list_map_uses_runtime_helper]")
+    caseCodegenListMapUsesRuntimeHelper()
+    println("[codegen_collection_on_each_indexed_runs_action_and_returns_receiver]")
+    caseCodegenCollectionOnEachIndexedRunsActionAndReturnsReceiver()
+    println("[codegen_collection_or_empty_handles_nullable_list_and_map_receivers]")
+    caseCodegenCollectionOrEmptyHandlesNullableListAndMapReceivers()
+    println("[codegen_collection_partition_splits_elements_and_handles_empty_sources]")
+    caseCodegenCollectionPartitionSplitsElementsAndHandlesEmptySources()
     println("[list_oneach]")
     case_list_oneach()
     println("[list_orempty]")
