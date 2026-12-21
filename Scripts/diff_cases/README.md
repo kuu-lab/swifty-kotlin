@@ -76,8 +76,7 @@ inputs into executable suites.
 - `runtime_exit.kt` checks the actual process exit status, 23, which cannot be
   isolated from other cases in the same executable.
 - `ast_incdec_evaluation_order.kt` is also consumed as a no-stdlib Swift test
-  input. `callable_reflection_parameters.kt` and
-  `sequence_terminal_contracts.kt` are exact-source Swift execution fixtures.
-- `sequence_aliased_calls.kt` is an exact-source Swift fixture; aliasing
+  input. `callable_reflection_parameters.kt` is an exact-source Swift execution fixture.
+- `sequence_aliased_calls.kt` tests import alias resolution; aliasing
   `first` and `firstOrNull` would hide their ordinary implicit imports in a
   shared source file.
