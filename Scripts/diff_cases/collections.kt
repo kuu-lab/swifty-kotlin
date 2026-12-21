@@ -2465,6 +2465,73 @@ private fun caseMutableListCovarianceRegression() {
     println(describe(list))
 }
 
+private fun caseMigratedCollectionCountEdgeCases() {
+    val values = listOf(1, 2, 3, 4)
+    println(values.count())
+    println(values.count { it % 2 == 0 })
+
+    val array = arrayOf(1, 2, 3, 4)
+    println(array.count())
+    println(array.count { it > 2 })
+
+    val map = mapOf("a" to 1, "b" to 2, "c" to 3)
+    println(map.count())
+    println(map.count { it.value >= 2 })
+}
+
+private fun caseMigratedCollectionDistinctByEdgeCases() {
+    val values = listOf(1, 2, 3, 4, 5)
+    println(values.distinctBy { it % 2 })
+}
+
+data class Ver(val n: Int) : Comparable<Ver> {
+    override fun compareTo(other: Ver): Int = n.compareTo(other.n)
+}
+class Bag(val items: List<String>) : Iterable<String> {
+    override fun iterator(): Iterator<String> = items.iterator()
+}
+private fun caseMigratedExtremaResolveThroughOverloads() {
+    val bonus = 1
+    val words = listOf("aa", "b", "cccc")
+    println(listOf(3, 9, 1).max())
+    println(listOf(2.5, -1.0, 7.25).minOrNull())
+    println(setOf(1.5f, 0.5f).max())
+    println(listOf(Ver(2), Ver(5)).max())
+    println(Bag(listOf("b", "c", "a")).minOrNull())
+    println(sequenceOf(5, 1, 4).max())
+    println((1..5).max())
+    println(words.maxBy { it.length + bonus })
+    println(emptyList<String>().minByOrNull { it.length })
+    println(sequenceOf("x", "yyy").maxBy { it.length })
+    println(Bag(listOf("p", "qq")).maxBy { it.length })
+    println((1..6).maxBy { it % 4 })
+    println(mapOf("a" to 3, "b" to 7).minByOrNull { it.value }?.key)
+    try { println(emptyList<Int>().max()) } catch (e: NoSuchElementException) { println("NSEE") }
+println(listOf(1.0, Double.NaN, 3.0).min())
+println(setOf(1.0, Double.NaN).minOrNull())
+println(listOf(1.0f, Float.NaN).min())
+println(sequenceOf(1.0, Double.NaN).min())
+}
+
+private fun caseMigratedIterableLastFamilyMatchesKotlinSemantics() {
+    val values: Iterable<Int> = listOf(1, 2, 2, 4)
+    println(values.last())
+    println(values.last { it % 2 == 0 })
+    println(values.lastIndexOf(2))
+    println(values.lastOrNull())
+    println(values.lastOrNull { it > 10 } ?: -1)
+}
+
+private fun caseMigratedListSumOfUsesListRuntime() {
+    val values = listOf(1, 2, 3)
+    println(values.sumOf { it * 2 })
+    println(emptyList<Int>().sumOf { it * 10 })
+    println(values.sumOf { it.toLong() })
+    println(values.sumOf { it.toDouble() })
+    println(emptyList<Int>().sumOf { it.toLong() })
+    println(emptyList<Int>().sumOf { it.toDouble() })
+}
+
 private fun caseMutableCollectionIteratorCovariance() {
     val list: MutableList<Int> = mutableListOf(1, 2, 3)
     val listIter: MutableIterator<Int> = list.iterator()
@@ -3348,6 +3415,16 @@ fun main() {
     caseMutableListCovarianceRegression()
     println("[MutableCollectionIteratorCovariance]")
     caseMutableCollectionIteratorCovariance()
+    println("[migrated_collection_count_edge_cases]")
+    caseMigratedCollectionCountEdgeCases()
+    println("[migrated_collection_distinct_by_edge_cases]")
+    caseMigratedCollectionDistinctByEdgeCases()
+    println("[migrated_extrema_resolve_through_overloads]")
+    caseMigratedExtremaResolveThroughOverloads()
+    println("[migrated_iterable_last_family_matches_kotlin_semantics]")
+    caseMigratedIterableLastFamilyMatchesKotlinSemantics()
+    println("[migrated_list_sum_of_uses_list_runtime]")
+    caseMigratedListSumOfUsesListRuntime()
     println("[MutableListSubListView]")
     caseMutableListSubListView()
     println("[AbstractListOpenDispatch]")
