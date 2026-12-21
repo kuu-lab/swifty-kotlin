@@ -1548,6 +1548,69 @@ private fun caseMixedFloatingPointCompareToSafeCall() {
     println(comparator(1.5f, 2.0))
 }
 
+fun compareChars(lhs: Char, rhs: Char): Int = lhs.compareTo(rhs)
+
+private fun caseMigratedCharCompareToNormalizesUTF16Boundaries() {
+    println(Char.MAX_VALUE.compareTo(Char.MIN_VALUE))
+    println(Char.MIN_VALUE.compareTo(Char.MAX_VALUE))
+    println(Char.MAX_VALUE.compareTo(Char.MAX_VALUE))
+    println(compareChars('\u7FFF', '\u8000'))
+    println(compareChars('\uD800', '\uDC00'))
+    println(compareChars('\uDFFF', '\uD800'))
+    println(compareChars('\uD800', '\uD800'))
+    println('z' - 'a')
+    println(Char.MAX_VALUE - Char.MIN_VALUE)
+    println('a' < 'z')
+    println(Char.MAX_VALUE > Char.MIN_VALUE)
+}
+
+fun <T : Comparable<T>> compareGeneric(lhs: T, rhs: T): Int = lhs.compareTo(rhs)
+fun compareComparable(lhs: Comparable<Char>, rhs: Char): Int = lhs.compareTo(rhs)
+fun asComparable(value: Char): Comparable<Char> = value
+
+private fun caseMigratedCharCompareToDistinguishesGenericDispatch() {
+    println('z'.compareTo('a'))
+    val comparable: Comparable<Char> = asComparable('z')
+    println(comparable.compareTo('a'))
+    println(comparable)
+    println(compareComparable(comparable, 'a'))
+    println(compareGeneric('z', 'a'))
+    println(compareGeneric('a', 'z'))
+    println(compareGeneric(Char.MAX_VALUE, Char.MIN_VALUE))
+    println(compareGeneric(Char.MIN_VALUE, Char.MAX_VALUE))
+    println(compareGeneric('a', 'a'))
+    println(compareComparable('z', 'a'))
+    println(compareGeneric(122, 97))
+}
+
+fun compareComparable(value: Comparable<Char>): Int = value.compareTo('a')
+
+fun unescaped() {
+    val value: Comparable<Char> = 'z'
+    println(value.compareTo('a'))
+    println(value.compareTo('z'))
+    println(value.compareTo('x'))
+}
+
+fun escaped() {
+    val value: Comparable<Char> = 'z'
+    println(value.compareTo('a'))
+    println(value)
+    println(compareComparable(value))
+}
+
+private fun caseMigratedComparableCharLocalEscapeAnalysis() {
+    unescaped()
+    escaped()
+    val nullable: Comparable<Char>? = 'z'
+    println(nullable?.compareTo('a'))
+    val copySource: Comparable<Char> = 'z'
+    val copyTarget = copySource
+    println(copySource.compareTo('a'))
+    println(copyTarget.compareTo('a'))
+    println(copyTarget)
+}
+
 private fun casePrimitiveCompareTo() {
     // Int — direct member call
     println(10.compareTo(20))
@@ -1828,6 +1891,12 @@ fun main() {
     caseMixedFloatingPointCompareToSafeCall()
     println("[primitive_compare_to]")
     casePrimitiveCompareTo()
+    println("[migrated_char_compare_to_normalizes_utf16_boundaries]")
+    caseMigratedCharCompareToNormalizesUTF16Boundaries()
+    println("[migrated_char_compare_to_distinguishes_generic_dispatch]")
+    caseMigratedCharCompareToDistinguishesGenericDispatch()
+    println("[migrated_comparable_char_local_escape_analysis]")
+    caseMigratedComparableCharLocalEscapeAnalysis()
     println("[kuu_999_closed_floating_point_range_members]")
     case_kuu_999_closed_floating_point_range_members()
     println("[kuu_range_progression_step1_equality]")
