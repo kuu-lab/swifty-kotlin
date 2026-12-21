@@ -852,6 +852,46 @@ fun caseArrayFirstNotNullOf(): String {
     return "$found|$missing"
 }
 
+private fun caseMigratedArrayFirstAndLastZeroArgReturnEndpointsAndThrowWhenEmpty() {
+    val arr = arrayOf(5, 10, 15)
+    println(arr.first())
+    println(arr.last())
+    println(arr.firstOrNull())
+    println(arr.lastOrNull())
+
+    val empty = emptyArray<Int>()
+    println(empty.firstOrNull())
+    println(empty.lastOrNull())
+    try {
+        empty.first()
+    } catch (e: NoSuchElementException) {
+        println("first-empty: ${e.message}")
+    }
+    try {
+        empty.last()
+    } catch (e: NoSuchElementException) {
+        println("last-empty: ${e.message}")
+    }
+}
+
+private fun caseMigratedArrayFirstAndLastWithPredicateReturnMatchOrThrow() {
+    val arr = arrayOf(5, 10, 15, 20)
+    println(arr.first { it > 10 })
+    println(arr.firstOrNull { it > 100 })
+    println(arr.last { it < 20 })
+    println(arr.lastOrNull { it > 100 })
+    try {
+        arr.first { it > 100 }
+    } catch (e: NoSuchElementException) {
+        println("first-pred: ${e.message}")
+    }
+    try {
+        arr.last { it > 100 }
+    } catch (e: NoSuchElementException) {
+        println("last-pred: ${e.message}")
+    }
+}
+
 private fun caseCharArrayConstructorsExecuteWithExpectedContents() {
     val sized = CharArray(3)
     println(sized.size)
@@ -1125,4 +1165,8 @@ fun main() {
     caseULongNarrowLiteralIncDecBoxing()
     println("[unsigned_progression_generic_read] ${caseUnsignedProgressionAndGenericRead()}")
     println("[array_first_not_null_of] ${caseArrayFirstNotNullOf()}")
+    println("[migrated_array_first_and_last_zero_arg_return_endpoints_and_throw_when_empty]")
+    caseMigratedArrayFirstAndLastZeroArgReturnEndpointsAndThrowWhenEmpty()
+    println("[migrated_array_first_and_last_with_predicate_return_match_or_throw]")
+    caseMigratedArrayFirstAndLastWithPredicateReturnMatchOrThrow()
 }
