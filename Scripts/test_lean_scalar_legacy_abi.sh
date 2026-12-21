@@ -40,6 +40,9 @@ operations = [
         ], ["stops", "Bool"]),
         ("ParserControlFlowBody", [["kind", "UInt8"]], ["dispatch", "UInt8"]),
         ("ParserTypeRefArgumentStep", [["phase", "UInt8"], ["kind", "UInt8"]], ["action", "UInt8"]),
+        ("LSPReferenceSymbol", [
+            ["identifier", "UInt8"], ["call", "UInt8"], ["callableTarget", "UInt8"], ["callableValue", "UInt8"],
+        ], ["source", "UInt8"]),
     )
 ]
 generate_scalars(operations, out)
@@ -47,7 +50,7 @@ text = (out / "TypedScalar.c").read_text()
 wide = re.findall(r"^extern uint64_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
 narrow = re.findall(r"^extern uint16_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
 small = re.findall(r"^extern uint8_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
-assert (len(wide), len(narrow), len(small)) == (1, 3, 3)
+assert (len(wide), len(narrow), len(small)) == (1, 4, 3)
 
 # The historical ABI is a pinned contract, not an alias of the wider generated ABI.
 broken = copy.deepcopy(operations)
@@ -76,6 +79,7 @@ int32_t kswiftk_lean_parser_classify_split_on_newline(uint8_t);
 int32_t kswiftk_lean_parser_classify_statement_stop(uint8_t, uint8_t, uint8_t);
 int32_t kswiftk_lean_parser_dispatch_control_flow_body(uint8_t);
 int32_t kswiftk_lean_parser_type_ref_argument_step(uint8_t, uint8_t);
+uint8_t kswiftk_lean_lsp_reference_symbol(uint8_t, uint8_t, uint8_t, uint8_t);
 #include "TypedScalar.c"
 
 static bool prepared;
@@ -129,6 +133,12 @@ uint16_t {narrow[2]}(uint8_t phase, uint8_t kind) {{
     return bodyResult;
 }}
 
+uint16_t {narrow[3]}(uint8_t a, uint8_t b, uint8_t c, uint8_t d) {{
+    assert(a == 0 && b == 2 && c == UINT8_MAX && d == 1);
+    ++calls;
+    return bodyResult;
+}}
+
 static void checkParser(int32_t predicate, int32_t dispatch) {{
     assert(kswiftk_lean_parser_classify_before_newline(UINT8_MAX) == predicate);
     assert(kswiftk_lean_parser_classify_split_on_newline(UINT8_MAX) == predicate);
@@ -141,11 +151,14 @@ int main(void) {{
     assert(kswiftk_lean_jvm_implicit_receiver_plan(1) == 0);
     assert(kswiftk_lean_parser_jvm_imported_context_arguments(1, 2, 3, 4, 1, 0) == UINT8_MAX);
     checkParser(-1, -1);
+    assert(kswiftk_lean_lsp_reference_symbol(0, 2, UINT8_MAX, 1) == UINT8_MAX);
     assert(calls == 0);
     prepared = true;
     boundaryResult = 1;
     bodyResult = 5;
     checkParser(1, 5);
+    bodyResult = 2;
+    assert(kswiftk_lean_lsp_reference_symbol(0, 2, UINT8_MAX, 1) == 2);
     receiverResult = UINT32_MAX;
     contextResult = 2;
     assert(kswiftk_lean_jvm_implicit_receiver_plan(1) == UINT32_MAX);
@@ -157,7 +170,8 @@ int main(void) {{
     boundaryResult = UINT8_MAX;
     bodyResult = UINT16_MAX;
     checkParser(-1, -1);
-    assert(calls == 14);
+    assert(kswiftk_lean_lsp_reference_symbol(0, 2, UINT8_MAX, 1) == UINT8_MAX);
+    assert(calls == 16);
 }}
 """)
 PY
