@@ -507,6 +507,43 @@ struct AtomicScalarApiSurfaceTests {
     }
 
     @Test
+    func canonicalIntArrayExchangeAtUsesMemberAndKeepsExplicitAlias() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.atomics.AtomicIntArray
+            import kotlin.concurrent.atomics.exchangeAt as legacyExchangeAt
+
+            fun exchange(array: AtomicIntArray): Int = array.exchangeAt(newValue = 7, index = 0)
+            fun legacyExchange(array: AtomicIntArray): Int = array.legacyExchangeAt(newValue = 7, index = 0)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let package = ["kotlin", "concurrent", "atomics"].map(ctx.interner.intern)
+        let owner = try #require(sema.symbols.lookupAll(
+            fqName: package + [ctx.interner.intern("AtomicIntArray")]
+        ).first { sema.symbols.symbol($0)?.kind == .class })
+        func chosenCallee(_ name: String) throws -> SymbolID {
+            let call = ast.arena.exprs.indices.lazy.compactMap { index -> ExprID? in
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(id),
+                      callee == ctx.interner.intern(name),
+                      ctx.sourceManager.origin(of: range.start.file) == .user
+                else { return nil }
+                return id
+            }.first
+            return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
+        }
+        let member = try chosenCallee("exchangeAt")
+        #expect(sema.symbols.parentSymbol(for: member) == owner)
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.intType)
+        let alias = try chosenCallee("legacyExchangeAt")
+        #expect(alias != member)
+        #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern("exchangeAt")])
+    }
+
+    @Test
     func canonicalAtomicsApiSurfaceResolves() throws {
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
