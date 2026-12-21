@@ -701,10 +701,6 @@ public extension RuntimeABISpec {
         stringABI.nt("__kk_string_toIntOrNull", "strRaw"),
         stringABI.th("__kk_string_toDouble", "strRaw outThrown"),
         stringABI.th("__kk_string_toDoubleOrNull", "strRaw"),
-        stringABI.th("__kk_string_toLong", "strRaw outThrown"),
-        stringABI.th("__kk_string_toLongOrNull", "strRaw"),
-        stringABI.th("__kk_string_toLong_radix", "strRaw radix outThrown"),
-        stringABI.th("__kk_string_toLongOrNull_radix", "strRaw radix outThrown"),
         stringABI.th("__kk_string_toFloat", "strRaw outThrown"),
         stringABI.th("__kk_string_toFloatOrNull", "strRaw"),
         stringABI.th("__kk_string_toInt_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
@@ -814,11 +810,8 @@ public extension RuntimeABISpec {
 
 private let stringParsingABI = RuntimeABISectionBuilder("String")
 
-/// `__kk_string_toInt`/`toInt_radix`/`toIntOrNull`/`toIntOrNull_radix`/`toUByteOrNull`/
-/// `toUShortOrNull`/`toUIntOrNull`/`toULongOrNull` (and their `_radix` variants)/`toDouble`/
-/// `toDoubleOrNull`/`toLong`/`toLongOrNull`/`toFloat`/`toFloatOrNull`/`__kk_bignum_toString`
-/// are already registered in `RuntimeABISpec+String.swift` (`stringFunctions`); they are
-/// intentionally omitted here to avoid duplicate `allFunctions` entries.
+/// Additional parsing declarations not already registered in the string ABI
+/// sections. Keep these disjoint to avoid duplicate allFunctions entries.
 public extension RuntimeABISpec {
     static let stringParsingFunctions: [RuntimeABIFunctionSpec] = [
         stringParsingABI.th("__kk_string_toBigDecimal", "strRaw outThrown"),
