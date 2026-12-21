@@ -42,6 +42,76 @@ private fun caseVariablesFunctionsRecursionAndBranches() {
     observeCaseLine(count)
 }
 
+private fun caseCollectionPredicateIndicesMatchTraversalAndFailure() {
+    val values = listOf(1, 2, 3, 2)
+    val iterable: Iterable<Int> = values
+    observeCaseLine(values.indexOfFirst { it == 2 })
+    observeCaseLine(values.indexOfLast { it == 2 })
+    observeCaseLine(values.indexOfFirst { it == 5 })
+    observeCaseLine(iterable.indexOfFirst { it > 2 })
+    observeCaseLine(iterable.indexOfLast { it == 2 })
+    val empty: List<Int> = java.util.ArrayList<Int>()
+    observeCaseLine(empty.indexOfLast { true })
+}
+
+interface SecondaryInitializerListener { fun signal() }
+class SecondaryInitializerEntry {
+    constructor()
+    constructor(other: String, extra: String) { if (other == extra) changes = 8 }
+    var changes = 0
+    val callback = object : SecondaryInitializerListener {
+        override fun signal() { changes += 1 }
+    }
+}
+private fun caseObjectInitializerIgnoresUnrelatedSecondaryConstructorParameters() {
+    val first = SecondaryInitializerEntry()
+    val second = SecondaryInitializerEntry("a", "b")
+    first.callback.signal()
+    second.callback.signal()
+    second.callback.signal()
+    observeCaseLine(first.changes)
+    observeCaseLine(second.changes)
+}
+
+class Inspector {
+    fun direct() = javaClass.simpleName
+    fun sameClass() = javaClass == this.javaClass
+    fun String.extension() = javaClass.simpleName
+    fun wrapped() = "text".extension()
+    fun shadowed(): String {
+        val javaClass = "local"
+        return javaClass
+    }
+}
+private fun caseImplicitJavaClassUsesTheActiveReceiver() {
+    val inspector = Inspector()
+    observeCaseLine(inspector.direct())
+    observeCaseLine(inspector.sameClass())
+    observeCaseLine(inspector.wrapped())
+    observeCaseLine(inspector.shadowed())
+}
+
+fun primitiveElvisLeft(): Boolean { observeCaseLine("left"); return true }
+fun primitiveElvisRight(): Boolean { observeCaseLine("right"); return false }
+fun primitiveElvisMaybe(value: Boolean?): Boolean = value ?: primitiveElvisRight()
+private fun caseElvisOnNonNullPrimitiveSkipsFallback() {
+    observeCaseLine(primitiveElvisLeft() ?: primitiveElvisRight())
+    observeCaseLine(primitiveElvisMaybe(null))
+    observeCaseLine(primitiveElvisMaybe(true))
+}
+
+class SafeStoreItem(var text: String)
+class SafeStoreOuter(val item: SafeStoreItem?)
+fun safeStoreValue(): String { observeCaseLine("rhs"); return "set" }
+fun safeStoreOuter(item: SafeStoreItem?): SafeStoreOuter { observeCaseLine("receiver"); return SafeStoreOuter(item) }
+fun safeStoreWrite(item: SafeStoreItem?) { safeStoreOuter(item).item?.text = safeStoreValue() }
+private fun caseSafePropertyAssignmentSkipsRightHandSideForNull() {
+    safeStoreWrite(null)
+    val item = SafeStoreItem("start")
+    safeStoreWrite(item)
+    observeCaseLine(item.text)
+}
+
 fun twice(x: Double): Double = x * 2.0
 private fun caseNumericTypesConversionsOverflowAndNaN() {
     var n = 2147483647
@@ -1357,6 +1427,26 @@ fun main() {
     standaloneOutput = ""
     caseSamConstructorsConversionsGenericsAndDefaultMethods()
     if (!standaloneOutput.equals("42\n9\n42\n63\nsam\n7\n")) throw IllegalStateException("Unexpected sam_constructors_conversions_generics_and_default_methods output")
+    println("[collection_predicate_indices_match_traversal_and_failure]")
+    standaloneOutput = ""
+    caseCollectionPredicateIndicesMatchTraversalAndFailure()
+    if (!standaloneOutput.equals("1\n3\n-1\n2\n3\n-1\n")) throw IllegalStateException("Unexpected collection_predicate_indices_match_traversal_and_failure output")
+    println("[object_initializer_ignores_unrelated_secondary_constructor_parameters]")
+    standaloneOutput = ""
+    caseObjectInitializerIgnoresUnrelatedSecondaryConstructorParameters()
+    if (!standaloneOutput.equals("1\n2\n")) throw IllegalStateException("Unexpected object_initializer_ignores_unrelated_secondary_constructor_parameters output")
+    println("[implicit_java_class_uses_the_active_receiver]")
+    standaloneOutput = ""
+    caseImplicitJavaClassUsesTheActiveReceiver()
+    if (!standaloneOutput.equals("Inspector\ntrue\nString\nlocal\n")) throw IllegalStateException("Unexpected implicit_java_class_uses_the_active_receiver output")
+    println("[elvis_on_non_null_primitive_skips_fallback]")
+    standaloneOutput = ""
+    caseElvisOnNonNullPrimitiveSkipsFallback()
+    if (!standaloneOutput.equals("left\ntrue\nright\nfalse\ntrue\n")) throw IllegalStateException("Unexpected elvis_on_non_null_primitive_skips_fallback output")
+    println("[safe_property_assignment_skips_right_hand_side_for_null]")
+    standaloneOutput = ""
+    caseSafePropertyAssignmentSkipsRightHandSideForNull()
+    if (!standaloneOutput.equals("receiver\nreceiver\nrhs\nset\n")) throw IllegalStateException("Unexpected safe_property_assignment_skips_right_hand_side_for_null output")
     println("[implicit_text_length_properties_use_their_bound_receivers]")
     standaloneOutput = ""
     caseImplicitTextLengthPropertiesUseTheirBoundReceivers()
