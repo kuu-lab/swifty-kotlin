@@ -422,7 +422,35 @@ fun caseCatchAndFinallyOrder(): String {
     return "$result|${events.joinToString(",")}"
 }
 
+private class NamedThrowable(message: String?) : Throwable(message)
+private class NoArgThrowable : Throwable()
+private class MessageCauseThrowable(message: String?, cause: Throwable?) : Throwable(message, cause)
+private class OverridingThrowable : Throwable("base") {
+    override fun toString(): String = "override"
+}
+
+private fun caseArtifactThrowableSubclassToString() {
+    val cause = Throwable("cause")
+    val messageCause = MessageCauseThrowable("message", cause)
+    val noArgAny: Any = NoArgThrowable()
+    val messageCauseAny: Any = messageCause
+    val overridden: Throwable = OverridingThrowable()
+    val overriddenAny: Any = OverridingThrowable()
+
+    println(NamedThrowable("subclass").toString())
+    println(noArgAny.toString())
+    println(noArgAny is Throwable)
+    println(messageCause.toString())
+    println(messageCauseAny.toString())
+    println(messageCauseAny is Throwable)
+    println(messageCause.cause === cause)
+    println(overridden.toString())
+    println(overriddenAny.toString())
+}
+
 fun main() {
+    println("[artifact_throwable_subclass_to_string]")
+    caseArtifactThrowableSubclassToString()
     println("[catch_sibling_discrimination_basic]")
     caseCatchSiblingDiscriminationBasic()
     println("[migrated_platform_call_results_carry_jvm_check_not_null_message]")
@@ -461,5 +489,21 @@ fun main() {
     println("[kuu995_non_null_assertion_catch]")
     caseKuu995NonNullAssertionCatch()
     println("[caught_exception_class] ${caseCaughtExceptionClass()}")
+    println("[inline_function_try_catch_with_sequential_catch_body_calls_runs_all_statements]")
+    caseInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements()
     println("[catch_finally_order] ${caseCatchAndFinallyOrder()}")
+}
+
+private inline fun <reified T> castOrNullLogged(value: Any?): T? {
+    return try {
+        value as T
+    } catch (e: Exception) {
+        println("a")
+        println("b")
+        null
+    }
+}
+
+private fun caseInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements() {
+    println(castOrNullLogged<String>(42))
 }

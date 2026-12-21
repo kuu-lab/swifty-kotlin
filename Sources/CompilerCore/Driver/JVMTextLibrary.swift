@@ -40,7 +40,18 @@ extension JVMProgramBuilder {
                 result = mapsDurationValues ? durationPhysical(signatureResult) : signatureResult
             }
             var explicitParameters = parameters
-            for (index, declaration) in declarations.enumerated() where declaration.isVararg { explicitParameters[index] = parameters[index].referenceName?.hasPrefix("[") == true ? parameters[index] : .reference("[" + JVMClasspathIndex.boxed(parameters[index]).descriptor, nullable: false) }
+            for (index, declaration) in declarations.enumerated() where declaration.isVararg {
+                let parameter = parameters[index]
+                guard parameter.referenceName?.hasPrefix("[") != true else { continue }
+                let component: JVMValueType
+                if case .primitive(_, .nonNull) = sema.types.kind(of: signature.parameterTypes[index]),
+                   JVMClasspathIndex.primitiveArrays.values.contains(parameter) {
+                    component = try varargComponentType(signature.parameterTypes[index])
+                } else {
+                    component = JVMClasspathIndex.boxed(parameter)
+                }
+                explicitParameters[index] = .reference("[" + component.descriptor, nullable: false)
+            }
             let params = (extensionReceiver.map { [$0] } ?? []) + explicitParameters
             let jvmName: String
             if case .unsignedArray? = extensionReceiver,
@@ -710,6 +721,27 @@ extension JVMFunctionBuilder {
             ordered = (try textArguments(op, args: args, binding: binding, source: zero(any), id: id), [0], [:])
         } else { ordered = try arguments(args, binding: binding, parameters: parameters, declarations: entry.declarations, id: id) }
         let values = ordered.values
+        if method.owner == "kotlin/text/StringsKt", method.name == "format",
+           entry.extensionReceiver == .string,
+           let site = program.sema.symbols.symbol(binding.chosenCallee)?.declSite,
+           context.sourceManager.origin(of: site.start.file)?.isBundledStdlib == true,
+           context.sourceManager.path(of: site.start.file) == "<kswiftk-jvm>/string-formatting-case-functions.kt" {
+            guard let object, method.result == .string, entry.declarations.last?.isVararg == true else {
+                throw fail("Invalid JVM String format signature.", id)
+            }
+            let array = JVMValueType.reference("[Ljava/lang/Object;", nullable: false)
+            let locale = JVMValueType.reference("java/util/Locale", nullable: true)
+            let resolved = try expectedResult ?? program.expressionType(id)
+            if parameters == [array], values.count == 1 {
+                return JVMIntrinsicResult(value: try jdkCall("java/lang/String", "format", [.string, array], .string,
+                                                              arguments: [object, values[0]], resolved: resolved))
+            }
+            if parameters == [locale, array], values.count == 2 {
+                return JVMIntrinsicResult(value: try jdkCall("java/lang/String", "format", [locale, .string, array], .string,
+                                                              arguments: [values[0], object, values[1]], resolved: resolved))
+            }
+            throw fail("Invalid JVM String format signature.", id)
+        }
         if let result = try kotlinMathFunctionCall(binding.chosenCallee, entry: entry, receiver: object, values: values, id: id) {
             return JVMIntrinsicResult(value: result)
         }

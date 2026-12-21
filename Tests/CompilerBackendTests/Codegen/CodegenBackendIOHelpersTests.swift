@@ -132,62 +132,6 @@ struct CodegenBackendIOHelpersTests {
     }
 
     @Test
-    func testCodegenPrintlnNullableClassNullReceiverPrintsNull() throws {
-        let source = """
-        class Foo(val x: Int) {
-            override fun toString(): String = "Foo(" + x + ")"
-        }
-        fun main() {
-            val f: Foo? = null
-            println(f)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "PrintlnNullableClassNullRuntime", expected: "null\n")
-    }
-
-    @Test
-    func testCodegenPrintlnNullableClassNonNullReceiverCallsToString() throws {
-        let source = """
-        class Foo(val x: Int) {
-            override fun toString(): String = "Foo(" + x + ")"
-        }
-        fun main() {
-            val f: Foo? = Foo(42)
-            println(f)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "PrintlnNullableClassNonNullRuntime", expected: "Foo(42)\n")
-    }
-
-    @Test
-    func testCodegenPrintlnNullableDataClassNullReceiverPrintsNull() throws {
-        let source = """
-        data class Point(val x: Int, val y: Int)
-        fun main() {
-            val p: Point? = null
-            println(p)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "PrintlnNullableDataClassNullRuntime", expected: "null\n")
-    }
-
-    @Test
-    func testCodegenPrintlnNullableDataClassNonNullReceiverUsesGeneratedToString() throws {
-        let source = """
-        data class Point(val x: Int, val y: Int)
-        fun main() {
-            val p: Point? = Point(1, 2)
-            println(p)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "PrintlnNullableDataClassNonNullRuntime", expected: "Point(x=1, y=2)\n")
-    }
-
-    @Test
     func testCodegenRequireLazyMessageUsesCapturedValue() throws {
         let source = """
         fun main() {

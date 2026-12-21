@@ -1,0 +1,347 @@
+// DIFF_JVM
+// DIFF_SKIP_NATIVE: Preserve the JVM official-runtime producer contract of runM11.
+// DIFF_JVM_RUNTIME_PARITY: official-class
+
+private val officialEqualityResults = mutableListOf<String>()
+
+private fun <T> observeEqualityOfficial(actual: T) {
+    val text = actual.toString()
+    officialEqualityResults.add(text)
+    println(text)
+}
+
+fun <T> compareT(t: T, d: Double): Boolean = t === d
+fun freshBox(): Any = 200
+fun freshBox5(): Any = 5
+private fun caseIdentityEqualityBoxesPrimitiveAgainstReferenceOperand() {
+    // Reference vs primitive: valueOf box + if_acmp.
+    val x: Any = -0.0
+    observeEqualityOfficial(x === -0.0)
+    val any5: Any = 5
+    observeEqualityOfficial(any5 === 5)
+    val any200: Any = 200
+    observeEqualityOfficial(any200 === 200)
+    val anyT: Any = true
+    observeEqualityOfficial(anyT === true)
+    val anyC: Any = 'z'
+    observeEqualityOfficial(anyC === 'z')
+    val anyL: Any = 5L
+    observeEqualityOfficial(anyL === 5L)
+    val anyF: Any = 1.5f
+    observeEqualityOfficial(anyF === 1.5f)
+    val b5: Byte = 5
+    val anyB: Any = b5
+    observeEqualityOfficial(anyB === b5)
+    val s5: Short = 5
+    val anyS: Any = s5
+    observeEqualityOfficial(anyS === s5)
+    // Nullable primitive vs primitive.
+    val n5: Int? = 5
+    observeEqualityOfficial(n5 === 5)
+    observeEqualityOfficial(5 === n5)
+    val n200: Int? = 200
+    observeEqualityOfficial(n200 === 200)
+    val i: Int = 5
+    observeEqualityOfficial(n5 === i)
+    observeEqualityOfficial(i === n5)
+    observeEqualityOfficial(freshBox() === freshBox())
+    observeEqualityOfficial(freshBox5() === freshBox5())
+    // Primitive vs null.
+    observeEqualityOfficial(i === null)
+    observeEqualityOfficial(i !== null)
+    val nNull: Int? = null
+    observeEqualityOfficial(nNull === i)
+    val aNull: Any? = null
+    observeEqualityOfficial(aNull === 5)
+    // A type parameter facing a primitive keeps reference identity.
+    observeEqualityOfficial(compareT(7.0, 7.0))
+    observeEqualityOfficial(compareT("x", 7.0))
+}
+
+private fun caseIdentityEqualityBetweenNonNullPrimitivesKeepsValueCompare() {
+    val a: Int = 1000
+    val b: Int = 1000
+    observeEqualityOfficial(a === b)
+    observeEqualityOfficial(a !== b)
+    val d1: Double = 1.5
+    val d2: Double = 1.5
+    observeEqualityOfficial(d1 === d2)
+    val nan: Double = Double.NaN
+    observeEqualityOfficial(nan === nan)
+    val l1: Long = 5L
+    val l2: Long = 5L
+    observeEqualityOfficial(l1 === l2)
+    val t1: Boolean = true
+    val t2: Boolean = true
+    observeEqualityOfficial(t1 === t2)
+    val c1: Char = 'x'
+    val c2: Char = 'x'
+    observeEqualityOfficial(c1 === c2)
+    val by1: Byte = 7
+    val by2: Byte = 7
+    observeEqualityOfficial(by1 === by2)
+    val i: Int = 5
+    observeEqualityOfficial(i === i)
+    val neg: Double = -0.0
+    observeEqualityOfficial(neg === neg)
+}
+
+fun doubleEq(a: Double?, b: Double?) = a == b
+fun doubleNe(a: Double?, b: Double?) = a != b
+fun floatEq(a: Float?, b: Float?) = a == b
+fun floatNe(a: Float?, b: Float?) = a != b
+fun anyDoubleEq(a: Any?, b: Double?) = a == b
+fun anyFloatEq(a: Any?, b: Float?) = a == b
+
+private fun caseNullableFloatingEqualityPreservesIEEEAndObjectFallbacks() {
+    observeEqualityOfficial(doubleEq(Double.NaN, Double.NaN))
+    observeEqualityOfficial(doubleNe(Double.NaN, Double.NaN))
+    observeEqualityOfficial(doubleEq(0.0, -0.0))
+    observeEqualityOfficial(doubleNe(0.0, -0.0))
+    observeEqualityOfficial(doubleEq(null, null))
+    observeEqualityOfficial(doubleEq(null, 0.0))
+    observeEqualityOfficial(doubleEq(0.0, null))
+    observeEqualityOfficial(doubleNe(null, 0.0))
+
+    observeEqualityOfficial(floatEq(Float.NaN, Float.NaN))
+    observeEqualityOfficial(floatNe(Float.NaN, Float.NaN))
+    observeEqualityOfficial(floatEq(0.0f, -0.0f))
+    observeEqualityOfficial(floatNe(0.0f, -0.0f))
+    observeEqualityOfficial(floatEq(null, null))
+    observeEqualityOfficial(floatEq(null, 0.0f))
+    observeEqualityOfficial(floatEq(0.0f, null))
+    observeEqualityOfficial(floatNe(null, 0.0f))
+
+    observeEqualityOfficial(anyDoubleEq(Double.NaN, Double.NaN))
+    observeEqualityOfficial(anyDoubleEq(0.0, -0.0))
+    observeEqualityOfficial(anyFloatEq(Float.NaN, Float.NaN))
+    observeEqualityOfficial(anyFloatEq(0.0f, -0.0f))
+}
+
+private fun caseScalarMemberEqualsBoxesReceiverAndArgument() {
+    observeEqualityOfficial('a'.equals('b'))
+    observeEqualityOfficial('a'.equals('a'))
+    val c: Char = 'x'
+    observeEqualityOfficial(c.equals('x'))
+    observeEqualityOfficial(c.equals('y'))
+    observeEqualityOfficial(c.equals("x"))
+    observeEqualityOfficial(c.equals(null))
+    observeEqualityOfficial(c.equals(120))
+    observeEqualityOfficial('a'.equals(97))
+    observeEqualityOfficial(1.equals(1))
+    observeEqualityOfficial(1.equals(1L))
+    observeEqualityOfficial(1L.equals(1L))
+    observeEqualityOfficial(true.equals(true))
+    observeEqualityOfficial(true.equals(1))
+    observeEqualityOfficial(1.5.equals(1.5))
+    observeEqualityOfficial(1.5f.equals(1.5f))
+    observeEqualityOfficial(Double.NaN.equals(Double.NaN))
+    observeEqualityOfficial((-0.0).equals(0.0))
+    observeEqualityOfficial(127.toByte().equals(127.toByte()))
+    observeEqualityOfficial(1.toShort().equals(1.toShort()))
+}
+
+private fun caseScalarMemberEqualsOnNullableReceivers() {
+    val nc: Char? = 'x'
+    observeEqualityOfficial(nc?.equals('x'))
+    observeEqualityOfficial(nc?.equals('y'))
+    val missing: Char? = null
+    observeEqualityOfficial(missing?.equals('x'))
+    observeEqualityOfficial((nc as Any?)?.equals('x'))
+    val ni: Int? = 5
+    observeEqualityOfficial(ni?.equals(5))
+    observeEqualityOfficial(ni?.equals(5L))
+}
+
+inline fun <T> T.singletonList(): List<T> = listOf(this)
+fun effect(label: String) { observeEqualityOfficial(label) }
+
+private fun caseUnitPairValuesMatchKotlinc() {
+    val pair = Unit to 1
+    observeEqualityOfficial(pair.second)
+    observeEqualityOfficial(pair.first)
+    observeEqualityOfficial(2 to Unit)
+    val effects = effect("left") to effect("right")
+    observeEqualityOfficial(effects)
+    observeEqualityOfficial(effects.component2())
+    observeEqualityOfficial(Unit.singletonList())
+}
+
+fun describe(x: String): String = "String"
+fun describe(x: Any): String = "Any"
+data class Row(val number: Double, val label: String)
+
+private fun caseTypedForDestructuringUsesDeclaredEntryTypes() {
+    for ((k: String, v) in listOf("a" to 1)) { observeEqualityOfficial(k + v) }
+    for ((k, v: Int) in mapOf("b" to 2)) { observeEqualityOfficial(k + v) }
+    for ((k: Any, _: Int) in listOf("c" to 3)) { observeEqualityOfficial(describe(k)) }
+    for ((k: Map<String, Int>?, v: Int) in listOf(mapOf("d" to 4) to 5)) {
+        observeEqualityOfficial(k?.get("d"))
+        observeEqualityOfficial(v)
+    }
+    for ((n: Any, k) in listOf(Row(6.0, "e"))) {
+        observeEqualityOfficial(n === n)
+        observeEqualityOfficial(k)
+    }
+    for ((i: Any, n: Number) in listOf(1000).withIndex()) {
+        observeEqualityOfficial(i === i)
+        observeEqualityOfficial(n)
+    }
+}
+
+private fun caseTypedForLoopVariableKeepsBoxedIdentity() {
+    for (x: Any in doubleArrayOf(1.0, 2.0)) {
+        observeEqualityOfficial(x === x)
+        observeEqualityOfficial(x !== x)
+    }
+    for (n: Number in intArrayOf(1, 2)) {
+        observeEqualityOfficial(n === n)
+    }
+    for (y in longArrayOf(3L)) {
+        observeEqualityOfficial(y === y)
+    }
+}
+
+fun main() {
+    println("[identityEqualityBoxesPrimitiveAgainstReferenceOperand]")
+    officialEqualityResults.clear()
+    caseIdentityEqualityBoxesPrimitiveAgainstReferenceOperand()
+    check(officialEqualityResults == listOf(
+        "false",
+        "true",
+        "false",
+        "true",
+        "true",
+        "true",
+        "false",
+        "true",
+        "true",
+        "true",
+        "true",
+        "false",
+        "true",
+        "true",
+        "false",
+        "true",
+        "false",
+        "true",
+        "false",
+        "false",
+        "false",
+        "false"
+    ))
+    println("[identityEqualityBetweenNonNullPrimitivesKeepsValueCompare]")
+    officialEqualityResults.clear()
+    caseIdentityEqualityBetweenNonNullPrimitivesKeepsValueCompare()
+    check(officialEqualityResults == listOf(
+        "true",
+        "false",
+        "true",
+        "false",
+        "true",
+        "true",
+        "true",
+        "true",
+        "true",
+        "true"
+    ))
+    println("[nullableFloatingEqualityPreservesIEEEAndObjectFallbacks]")
+    officialEqualityResults.clear()
+    caseNullableFloatingEqualityPreservesIEEEAndObjectFallbacks()
+    check(officialEqualityResults == listOf(
+        "false",
+        "true",
+        "true",
+        "false",
+        "true",
+        "false",
+        "false",
+        "true",
+        "false",
+        "true",
+        "true",
+        "false",
+        "true",
+        "false",
+        "false",
+        "true",
+        "true",
+        "false",
+        "true",
+        "false"
+    ))
+    println("[scalarMemberEqualsBoxesReceiverAndArgument]")
+    officialEqualityResults.clear()
+    caseScalarMemberEqualsBoxesReceiverAndArgument()
+    check(officialEqualityResults == listOf(
+        "false",
+        "true",
+        "true",
+        "false",
+        "false",
+        "false",
+        "false",
+        "false",
+        "true",
+        "false",
+        "true",
+        "true",
+        "false",
+        "true",
+        "true",
+        "true",
+        "false",
+        "true",
+        "true"
+    ))
+    println("[scalarMemberEqualsOnNullableReceivers]")
+    officialEqualityResults.clear()
+    caseScalarMemberEqualsOnNullableReceivers()
+    check(officialEqualityResults == listOf(
+        "true",
+        "false",
+        "null",
+        "true",
+        "true",
+        "false"
+    ))
+    println("[unitPairValuesMatchKotlinc]")
+    officialEqualityResults.clear()
+    caseUnitPairValuesMatchKotlinc()
+    check(officialEqualityResults == listOf(
+        "1",
+        "kotlin.Unit",
+        "(2, kotlin.Unit)",
+        "left",
+        "right",
+        "(kotlin.Unit, kotlin.Unit)",
+        "kotlin.Unit",
+        "[kotlin.Unit]"
+    ))
+    println("[typedForDestructuringUsesDeclaredEntryTypes]")
+    officialEqualityResults.clear()
+    caseTypedForDestructuringUsesDeclaredEntryTypes()
+    check(officialEqualityResults == listOf(
+        "a1",
+        "b2",
+        "Any",
+        "4",
+        "5",
+        "true",
+        "e",
+        "true",
+        "1000"
+    ))
+    println("[typedForLoopVariableKeepsBoxedIdentity]")
+    officialEqualityResults.clear()
+    caseTypedForLoopVariableKeepsBoxedIdentity()
+    check(officialEqualityResults == listOf(
+        "true",
+        "false",
+        "true",
+        "false",
+        "true",
+        "true",
+        "true"
+    ))
+}

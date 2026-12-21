@@ -16,6 +16,146 @@ class A(val first: String, val second: String) {
 
 val local = A(logged("args;") { "O" }, "K")
 
+private var enumentrydefault1Counter = 0
+private fun enumentrydefault1Next(): Int { enumentrydefault1Counter++; return enumentrydefault1Counter }
+private enum class enumentrydefault1E(val id: Int) { A(enumentrydefault1Next()), B(enumentrydefault1Next()) }
+
+private fun caseConstructorArgumentsAreEvaluatedOnce() {
+    println(enumentrydefault1Counter)
+    println(enumentrydefault1E.A.id)
+    println(enumentrydefault1E.A.id)
+    println(enumentrydefault1E.B.id)
+    println(enumentrydefault1Counter)
+}
+
+private var enumentrydefault2Calls = 0
+private fun enumentrydefault2NextValue(): Int { enumentrydefault2Calls++; return enumentrydefault2Calls }
+private enum class enumentrydefault2E(val value: Int = enumentrydefault2NextValue()) { A(), B() }
+
+private fun caseDefaultConstructorExpressionsAreEvaluatedOnce() {
+    println(enumentrydefault2Calls)
+    println(enumentrydefault2E.A.value)
+    println(enumentrydefault2E.A.value)
+    println(enumentrydefault2E.B.value)
+    println(enumentrydefault2Calls)
+}
+
+private enum class enumentrydefault3E(var value: Int) { A(1) }
+
+private fun casePrimaryConstructorVarWritesUseEntryStorage() {
+    println(enumentrydefault3E.A.value)
+    enumentrydefault3E.A.value = 7
+    println(enumentrydefault3E.A.value)
+}
+
+private enum class enumentrydefault4E(val label: String, val code: Int) {
+    PRIMARY("primary", 0),
+    NAMED(code = 5, label = "named"),
+    EMPTY(),
+    NUMBER(7),
+    DEFAULTED(marker = "named-default"),
+    BOOLEAN(true);
+
+    var trace = "primary"
+
+    constructor() : this("empty", 1) { trace = "noarg" }
+    constructor(value: Int) : this(value.toString(), value) { trace = "int" }
+    constructor(flag: Boolean = false, marker: String = "default") :
+        this(marker, if (flag) 2 else 3) {
+        trace = if (flag) "boolean-true" else "boolean-default"
+    }
+}
+
+private fun caseSecondaryConstructorSelectionAndBodies() {
+    println("${enumentrydefault4E.PRIMARY.label}:${enumentrydefault4E.PRIMARY.trace}")
+    println("${enumentrydefault4E.NAMED.label}:${enumentrydefault4E.NAMED.trace}")
+    println("${enumentrydefault4E.EMPTY.label}:${enumentrydefault4E.EMPTY.trace}")
+    println("${enumentrydefault4E.NUMBER.label}:${enumentrydefault4E.NUMBER.trace}")
+    println("${enumentrydefault4E.DEFAULTED.label}:${enumentrydefault4E.DEFAULTED.trace}")
+    println("${enumentrydefault4E.BOOLEAN.label}:${enumentrydefault4E.BOOLEAN.trace}")
+}
+
+private enum class enumentrydefault5C(val r: Int, val g: Int, val b: Int = r + 1) { enumentrydefault5X(g = 1, r = 2), Y(5, 6) }
+
+private fun caseNamedArgumentsAndDefaultsReferringToEarlierParameters() {
+    println("${enumentrydefault5C.enumentrydefault5X.r} ${enumentrydefault5C.enumentrydefault5X.g} ${enumentrydefault5C.enumentrydefault5X.b}")
+    println("${enumentrydefault5C.Y.r} ${enumentrydefault5C.Y.g} ${enumentrydefault5C.Y.b}")
+}
+
+private enum class enumentrydefault6E { A, B; init { println("init " + name) } }
+
+private fun caseInitBlocksRunOnFirstAccess() {
+    println("start")
+    println(enumentrydefault6E.A)
+    println(enumentrydefault6E.values().size)
+}
+
+private enum class enumentrydefault7E(val n: Int) {
+    A(3), B(4);
+    val sq = n * n
+    var hits = 0
+    val tag: String
+    init { tag = name + sq }
+    fun bump() { hits += 10 }
+}
+
+private fun caseBodyPropertiesAreStoredPerEntry() {
+    enumentrydefault7E.A.hits++
+    enumentrydefault7E.A.bump()
+    enumentrydefault7E.B.hits = 5
+    println(enumentrydefault7E.A.sq)
+    println(enumentrydefault7E.B.sq)
+    println(enumentrydefault7E.A.hits)
+    println(enumentrydefault7E.B.hits)
+    println(enumentrydefault7E.B.tag)
+}
+
+private enum class enumentrydefault8Op {
+    PLUS { override val sym = "+" },
+    MINUS { override val sym = "-" };
+    abstract val sym: String
+}
+
+private fun caseEntryBodyOverrideVal() {
+    println(enumentrydefault8Op.PLUS.sym + enumentrydefault8Op.MINUS.sym)
+    for (op in enumentrydefault8Op.entries) println(op.sym)
+}
+
+private enum class enumentrydefault9Direction() {
+    NORTH {
+        val someSpecialValue = "OK"
+        override fun f() = someSpecialValue
+    },
+    SOUTH { override fun f() = "LITERAL" };
+    val bodyValue = "CLASS"
+    fun readBodyValue() = bodyValue
+    abstract fun f(): String
+}
+
+private enum class enumentrydefault9X {
+    B {
+        val value2 = "OK"
+        override val value = { value2 }
+    };
+    abstract val value: () -> String
+}
+
+private fun caseEntryBodyStoredPropertiesAreReadableFromOverrides() {
+    println(enumentrydefault9Direction.NORTH.f())
+    println(enumentrydefault9Direction.SOUTH.f())
+    println(enumentrydefault9Direction.NORTH.readBodyValue())
+    println(enumentrydefault9X.B.value())
+}
+
+private interface enumentrydefault10HasCode { val code: Int }
+private enum class enumentrydefault10St(override val code: Int) : enumentrydefault10HasCode { OK(200), NF(404) }
+
+private fun caseInterfacePropertyOverriddenByConstructorPropertyThroughInterface() {
+    val h: enumentrydefault10HasCode = enumentrydefault10St.NF
+    println(h.code)
+    println(enumentrydefault10St.OK.code)
+}
+
 private fun caseCompanionConstructorArgumentInitializationOrder() {
     println(logger.toString())
 }
@@ -84,6 +224,37 @@ private fun case_enum_interface_dispatch_collections_vararg() {
 fun <T> foo(x: T) = x
 fun <T, U> pair(a: T, b: U): Pair<T, U> = Pair(a, b)
 fun plain(x: Int) = x + 1
+
+private enum class EnumVararg1E(vararg val items: Int) { A(1, 2) }
+
+private fun caseVarargPropertyUsesStableEntryStorage() {
+    val items = EnumVararg1E.A.items
+    println(items === EnumVararg1E.A.items)
+    items[0] = 7
+    println(EnumVararg1E.A.items[0])
+}
+
+private enum class EnumVararg2E(p0: Int = 0, p1: Int = 1, p2: Int = 2, p3: Int = 3, p4: Int = 4, p5: Int = 5, p6: Int = 6, p7: Int = 7, p8: Int = 8, p9: Int = 9, p10: Int = 10, p11: Int = 11, p12: Int = 12, p13: Int = 13, p14: Int = 14, p15: Int = 15, p16: Int = 16, p17: Int = 17, p18: Int = 18, p19: Int = 19, p20: Int = 20, p21: Int = 21, p22: Int = 22, p23: Int = 23, p24: Int = 24, p25: Int = 25, p26: Int = 26, p27: Int = 27, p28: Int = 28, p29: Int = 29, p30: Int = 30, p31: Int = 31, p32: Int = 32, p33: Int = 33, p34: Int = 34, p35: Int = 35, p36: Int = 36, p37: Int = 37, p38: Int = 38, p39: Int = 39, p40: Int = 40, p41: Int = 41, p42: Int = 42, p43: Int = 43, p44: Int = 44, p45: Int = 45, p46: Int = 46, p47: Int = 47, p48: Int = 48, p49: Int = 49, p50: Int = 50, p51: Int = 51, p52: Int = 52, p53: Int = 53, p54: Int = 54, p55: Int = 55, p56: Int = 56, p57: Int = 57, p58: Int = 58, p59: Int = 59, p60: Int = 60, p61: Int = 61, p62: Int = 62, vararg val items: Int, val last: Int = 99) {
+    A(items = intArrayOf(1, 2))
+}
+private fun caseDefaultsBeyondTheCallABIMaskRemainEvaluated() { println(EnumVararg2E.A.last); println(EnumVararg2E.A.items.joinToString()) }
+
+private var EnumVararg3Counter = 0
+private fun EnumVararg3Next(): Int { EnumVararg3Counter++; return EnumVararg3Counter }
+private enum class EnumVararg3E(val p0: Int = 0, val p1: Int = EnumVararg3Next(), val p2: Int = 2, val p3: Int = 3, val p4: Int = 4, val p5: Int = 5, val p6: Int = 6, val p7: Int = 7, val p8: Int = 8, val p9: Int = 9, val p10: Int = 10, val p11: Int = 11, val p12: Int = 12, val p13: Int = 13, val p14: Int = 14, val p15: Int = 15, val p16: Int = 16, val p17: Int = 17, val p18: Int = 18, val p19: Int = 19, val p20: Int = 20, val p21: Int = 21, val p22: Int = 22, val p23: Int = 23, val p24: Int = 24, val p25: Int = 25, val p26: Int = 26, val p27: Int = 27, val p28: Int = 28, val p29: Int = 29, val p30: Int = 30, val p31: Int = 31, val p32: Int = 32, val p33: Int = 33, val p34: Int = 34, val p35: Int = 35, val p36: Int = 36, val p37: Int = 37, val p38: Int = 38, val p39: Int = 39, val p40: Int = 40, val p41: Int = 41, val p42: Int = 42, val p43: Int = 43, val p44: Int = 44, val p45: Int = 45, val p46: Int = 46, val p47: Int = 47, val p48: Int = 48, val p49: Int = 49, val p50: Int = 50, val p51: Int = 51, val p52: Int = 52, val p53: Int = 53, val p54: Int = 54, val p55: Int = 55, val p56: Int = 56, val p57: Int = 57, val p58: Int = 58, val p59: Int = 59, val p60: Int = 60, val p61: Int = 61, val p62: Int = 62, vararg val items: Int, val linked: Int = p1 + p62) {
+    A(p62 = EnumVararg3Next(), p0 = EnumVararg3Next())
+}
+private fun caseParameterPlanSupportsWideNamedDefaultsAndEarlierReferences() {
+    println("${EnumVararg3E.A.p0}:${EnumVararg3E.A.p1}:${EnumVararg3E.A.p62}:${EnumVararg3E.A.items.size}:${EnumVararg3E.A.linked}")
+    println(EnumVararg3Counter)
+}
+
+private enum class EnumVararg4E {
+    A;
+    constructor() {}
+    init { println("init") }
+}
+private fun caseSecondaryConstructorOnlyEnumRetainsBodyInitialization() { println(EnumVararg4E.A) }
 
 private fun caseGenericKFunctionReturnType() {
     val bar: kotlin.reflect.KFunction1<Int, Int> = ::foo
@@ -315,6 +486,62 @@ fun caseClassDelegation(): String {
     val source: TextSource = PrefixedText("outer", PlainText("inner"))
     return "${source.text}|${source.render()}"
 }
+
+private fun makeLocalDataClassCaptured(seed: Int): Any {
+    data class Captured(val i: Int) {
+        val extra = seed
+        fun captured(): Int = seed
+    }
+    val value = Captured(3)
+    println(value.captured())
+    println(value.copy().captured())
+    return value
+}
+
+private fun caseLocalDataClassCapturedMethods() {
+    data class Local(val i: Int)
+    println(Local(1) == Local(1))
+    println(Local(1).toString())
+    println(Local(1) == Local(2))
+    println(Local(1).equals(null))
+    println(Local(1).equals("other"))
+    println(Local(1).hashCode())
+    val erased: Any = Local(1)
+    println(erased == Local(1))
+    println(erased.toString())
+    println(erased.hashCode())
+    println(Local(1).copy())
+    println(Local(1).copy(i = 2))
+    val (i) = Local(4)
+    println(i)
+    val first = makeLocalDataClassCaptured(10)
+    val second = makeLocalDataClassCaptured(20)
+    println(first == second)
+    println(first)
+    println(first.hashCode())
+    data class Custom(val i: Int) {
+        override fun equals(other: Any?): Boolean = false
+        override fun hashCode(): Int = 77
+        override fun toString(): String = "custom"
+    }
+    println(Custom(1) == Custom(1))
+    val custom: Any = Custom(1)
+    println(custom.hashCode())
+    println(custom.toString())
+}
+
+private class PrivateSetterReferenceHost {
+    var value: String = "fail"
+        private set
+
+    fun bar(): String {
+        class D { fun foo() = this@PrivateSetterReferenceHost::value }
+        val r = D().foo()
+        r.set("OK")
+        return r.get()
+    }
+}
+private fun caseLocalClassPrivateSetterReference() { println(PrivateSetterReferenceHost().bar()) }
 
 fun caseLocalClassCapture(): String {
     var value = 4
@@ -682,6 +909,36 @@ fun makeNamed(): Named = object : Named {
     override val name: String = "kotlin"
 }
 
+private interface interfacepropertydefault1Holder { val value: Int }
+private fun interfacepropertydefault1Make(): interfacepropertydefault1Holder = object : interfacepropertydefault1Holder { override val value: Int = 42 }
+private fun caseObjectExpressionStoredPropertyReadThroughInterface() { println(interfacepropertydefault1Make().value) }
+
+private interface interfacepropertydefault2Holder { val value: Int }
+private class interfacepropertydefault2Impl : interfacepropertydefault2Holder { override val value: Int = 42 }
+private fun interfacepropertydefault2Make(): interfacepropertydefault2Holder = interfacepropertydefault2Impl()
+private fun caseNamedClassStoredPropertyReadThroughInterface() { println(interfacepropertydefault2Make().value) }
+
+private interface interfacepropertydefault3Holder { val value: Int }
+private class interfacepropertydefault3Impl : interfacepropertydefault3Holder { override val value: Int = 42 }
+private fun interfacepropertydefault3UseHolder(h: interfacepropertydefault3Holder): Int = h.value
+private fun caseInterfaceTypedParameterPropertyRead() { println(interfacepropertydefault3UseHolder(interfacepropertydefault3Impl())) }
+
+private interface interfacepropertydefault4Holder { val value: Int }
+private fun interfacepropertydefault4Make(): interfacepropertydefault4Holder = object : interfacepropertydefault4Holder { override val value: Int get() = 42 }
+private fun caseCustomGetterPropertyReadThroughInterface() { println(interfacepropertydefault4Make().value) }
+
+private interface interfacepropertydefault5Holder {
+    val value: Int
+    fun doubled(): Int = value * 2
+    fun sum(other: interfacepropertydefault5Holder): Int = value + other.value
+}
+private class interfacepropertydefault5Impl : interfacepropertydefault5Holder { override val value: Int = 21 }
+private fun caseImplicitReceiverPropertyReadInsideInterfaceDefaultMethod() {
+    val holder: interfacepropertydefault5Holder = interfacepropertydefault5Impl()
+    println(holder.doubled())
+    println(holder.sum(interfacepropertydefault5Impl()))
+}
+
 fun case_codegen_interface_stored_property_dispatch() {
     println(makeObject().value)
     println(makeObjectComputed().value)
@@ -803,6 +1060,66 @@ class CapturingIteratorOwner(private val limit: Int) : MutableIterable<Int> {
     }
 }
 
+open class ObjCtor1Multi {
+    val label: String
+    constructor(v: Int) { label = "int:" + v }
+    constructor(s: String) { label = "str:" + s }
+    open fun describe(): String = "base:" + label
+}
+fun objectCtor1MakeFromInt(v: Int): ObjCtor1Multi = object : ObjCtor1Multi(v) {
+    override fun describe(): String = "over:" + label
+}
+fun objectCtor1MakeFromString(s: String): ObjCtor1Multi = object : ObjCtor1Multi(s) {
+    override fun describe(): String = "over:" + label
+}
+private fun caseObjectLiteralSuperCtorOverload() {
+    println(objectCtor1MakeFromInt(7).describe())
+    println(objectCtor1MakeFromString("hi").describe())
+}
+
+open class ObjCtor2Base(val v: Int) { open fun f(): String = "base:" + v }
+fun objectCtor2Make(x: Int): () -> ObjCtor2Base = { object : ObjCtor2Base(x) { override fun f(): String = "anon:" + v } }
+private fun caseObjectLiteralLambdaSuperCtorCapture() {
+    val factory = objectCtor2Make(42)
+    val obj = factory()
+    println(obj.v)
+    println(obj.f())
+}
+
+open class ObjCtor3Fixed {
+    val answer: Int = 42
+    open fun describe(): String = "Fixed(" + answer + ")"
+}
+fun objectCtor3MakeFixed(): ObjCtor3Fixed = object : ObjCtor3Fixed() {}
+private fun caseEmptyObjectLiteralNoCtorArgs() {
+    val fixed = objectCtor3MakeFixed()
+    println(fixed.answer)
+    println(fixed.describe())
+}
+
+open class ObjCtor4Counter(val start: Int) { val doubled: Int = start * 2 }
+fun objectCtor4MakeLater(start: Int): () -> ObjCtor4Counter = { object : ObjCtor4Counter(start) {} }
+private fun caseEmptyObjectLiteralLambdaCapture() {
+    val counter = objectCtor4MakeLater(11)()
+    println(counter.start)
+    println(counter.doubled)
+}
+
+interface ObjCtor5Tagged
+open class ObjCtor5Counter(val start: Int) { open fun describe(): String = "Counter(" + start + ")" }
+open class ObjCtor5Holder<V>(val item: V)
+fun objectCtor5MakeTagged(): ObjCtor5Tagged = object : ObjCtor5Tagged {}
+fun objectCtor5MakeHolder(v: Int): ObjCtor5Holder<Int> = object : ObjCtor5Holder<Int>(v) {}
+fun objectCtor5MakeBoth(n: Int): ObjCtor5Counter = object : ObjCtor5Counter(n), ObjCtor5Tagged {}
+private fun caseEmptyObjectLiteralSupertypeRegistration() {
+    val anyTagged: Any = objectCtor5MakeTagged()
+    println(anyTagged is ObjCtor5Tagged)
+    println(objectCtor5MakeHolder(8).item)
+    val both = objectCtor5MakeBoth(3)
+    println(both.describe())
+    println(both is ObjCtor5Tagged)
+}
+
 private fun caseObjectLiteralCapturesPrimaryConstructorProperty() {
     val iterator: MutableIterator<Int> = CapturingIteratorOwner(3).iterator()
     println(iterator.hasNext())
@@ -844,6 +1161,63 @@ private fun caseLinkedHashMapPropertiesPreserveInsertionOrder() {
     println(map.entries.size)
 }
 
+open class VirtualFixture1Animal {
+    open fun speak(): String = "base"
+}
+class VirtualFixture1Dog : VirtualFixture1Animal() {
+    override fun speak(): String = "dog"
+}
+class VirtualFixture1Cat : VirtualFixture1Animal() {
+    override fun speak(): String = "cat"
+}
+fun VirtualFixture1callSpeak(animal: VirtualFixture1Animal): String = animal.speak()
+private fun casePortableOpenClassVirtualDispatchRuntime() {
+    println(VirtualFixture1callSpeak(VirtualFixture1Dog()))
+    println(VirtualFixture1callSpeak(VirtualFixture1Cat()))
+    println(VirtualFixture1callSpeak(VirtualFixture1Animal()))
+}
+
+open class VirtualFixture2Base(val value: Int) {
+    override fun toString(): String = "b" + value
+}
+class VirtualFixture2Child(value: Int) : VirtualFixture2Base(value) {
+    override fun toString(): String = "c" + value
+}
+private fun casePortableOpenClassToStringVtableABI() {
+    println(VirtualFixture2Base(7))
+    println(VirtualFixture2Base(7).toString())
+    val widened: VirtualFixture2Base = VirtualFixture2Child(8)
+    println(widened)
+}
+
+interface VirtualFixture3Box<T> {
+    fun get(): T
+}
+abstract class VirtualFixture3AbstractBox<T> : VirtualFixture3Box<T> {
+    abstract fun compute(): T
+    override fun get(): T = compute()
+}
+class VirtualFixture3IntBox(val v: Int) : VirtualFixture3AbstractBox<Int>() {
+    override fun compute(): Int = v
+}
+fun VirtualFixture3accept(b: VirtualFixture3Box<Int>): Int = b.get()
+private fun casePortableInheritedInterfaceItableDispatchRuntime() {
+    val box = VirtualFixture3IntBox(7)
+    println(box.get())
+    println(VirtualFixture3accept(box))
+}
+
+abstract class VirtualFixture4Greeter {
+    abstract fun name(): String
+    fun greet(): String = "hello " + name()
+}
+class VirtualFixture4Named : VirtualFixture4Greeter() {
+    override fun name(): String = "world"
+}
+private fun casePortableUnqualifiedSelfCallDispatchRuntime() {
+    println(VirtualFixture4Named().greet())
+}
+
 private fun caseMapDestructuringUnboxesPrimitiveValues() {
     val edgeWeights = mapOf("B" to 7.0)
     for ((vertex, edgeWeight) in edgeWeights) {
@@ -864,6 +1238,71 @@ object Foo {
 
 object Delegated {
     val z: Int by lazy { 7 }
+}
+
+fun ObjectAccessorOracle1mk(): Iterator<Int> = object : Iterator<Int> {
+    var i = 0
+    override fun hasNext(): Boolean = i < 3
+    override fun next(): Int { i = i + 1; return i }
+}
+private fun casePortableObjectLiteralSemicolonBody() {
+    val it = ObjectAccessorOracle1mk()
+    while (it.hasNext()) { println(it.next()) }
+}
+
+open class ObjectAccessorOracle2Base { open fun r(): String = "base" }
+fun ObjectAccessorOracle2mk(): ObjectAccessorOracle2Base = object : ObjectAccessorOracle2Base() {
+    val viaLambda: Int = run { val a = 1; a + 41 }
+    fun computed(): Int { val b = 2; return b * 21 }
+    override fun r(): String = "" + viaLambda + "/" + computed()
+}
+private fun casePortableObjectLiteralNestedSemicolons() { println(ObjectAccessorOracle2mk().r()) }
+
+open class ObjectAccessorOracle3Ticker(val step: Int) { open fun r(): String = "base" }
+fun ObjectAccessorOracle3mk(s: Int): ObjectAccessorOracle3Ticker = object : ObjectAccessorOracle3Ticker(s) {
+    val seed: Int = 7
+    val fromSibling: Int get() = seed + 1
+    val fromInherited: Int get() = step * 2
+    override fun r(): String = "" + fromSibling + "/" + fromInherited
+}
+private fun casePortableObjectLiteralGetterSiblingInherited() {
+    println(ObjectAccessorOracle3mk(4).r())
+    val direct = object : ObjectAccessorOracle3Ticker(4) { val doubled: Int get() = step * 2 }
+    println(direct.doubled)
+}
+
+open class ObjectAccessorOracle4B { open fun r(): String = "base" }
+fun ObjectAccessorOracle4mk(): ObjectAccessorOracle4B = object : ObjectAccessorOracle4B() {
+    var backing: Int = 0
+    var viaSetter: Int
+        get() = backing * 10
+        set(v) { backing = v + 1 }
+    var viaField: Int = 0
+        get() = field * 100
+        set(v) { field = v + 2 }
+    override fun r(): String {
+        viaSetter = 3
+        viaField = 1
+        return "" + viaSetter + "/" + viaField
+    }
+}
+private fun casePortableObjectLiteralCustomSetter() { println(ObjectAccessorOracle4mk().r()) }
+
+open class ObjectAccessorOracle5B { open fun r(): String = "base" }
+fun ObjectAccessorOracle5make(x: Int): ObjectAccessorOracle5B = object : ObjectAccessorOracle5B() {
+    val tripled: Int get() = x * 3
+    override fun r(): String = "" + tripled
+}
+fun ObjectAccessorOracle5makeLater(x: Int): () -> ObjectAccessorOracle5B = { object : ObjectAccessorOracle5B() {
+    val tripled: Int get() = x * 3
+    override fun r(): String = "" + tripled
+} }
+private fun casePortableObjectLiteralAccessorCapture() {
+    println(ObjectAccessorOracle5make(5).r())
+    println(ObjectAccessorOracle5makeLater(6)().r())
+    val local = 7
+    val direct = object { val tripled: Int get() = local * 3 }
+    println(direct.tripled)
 }
 
 private fun caseNamedObjectImplicitSetterAndLazyDelegateAccess() {
@@ -1287,6 +1726,34 @@ value class IC<T: Int>(val i: T)
 
 fun <T: IC<Int>> take(t: T) = t.i
 
+private enum class EnumAnyBoxDirection { NORTH, SOUTH, EAST, WEST }
+
+private fun caseCodegenEnumWidenedToAnyAnswersTypeChecks() {
+    val boxed: Any = EnumAnyBoxDirection.WEST
+    println(boxed is EnumAnyBoxDirection)
+    println(boxed is Enum<*>)
+    println(boxed is Comparable<*>)
+    println(boxed !is EnumAnyBoxDirection)
+    println(boxed as EnumAnyBoxDirection)
+    println(boxed as? EnumAnyBoxDirection)
+    println(EnumAnyBoxDirection::class.isInstance(boxed))
+
+    val other: Any = 42
+    println(other is EnumAnyBoxDirection)
+    println(other as? EnumAnyBoxDirection)
+    println(EnumAnyBoxDirection::class.isInstance(other))
+}
+
+private enum class EnumAnyMixedDirection { NORTH, SOUTH }
+private enum class EnumAnyMixedColor { RED, GREEN }
+
+private fun caseCodegenMixedEnumClassesInAnyCollectionFilterCorrectly() {
+    val mixed: List<Any> = listOf(EnumAnyMixedDirection.NORTH, EnumAnyMixedColor.RED, EnumAnyMixedDirection.SOUTH, EnumAnyMixedColor.GREEN)
+    println(mixed.filterIsInstance<EnumAnyMixedDirection>())
+    println(mixed.filterIsInstance<EnumAnyMixedColor>())
+    println(mixed.filterIsInstance<Enum<*>>().size)
+}
+
 private fun caseGenericValueClassErasedRead() {
     println("[kuu_3771_generic_value_class_erased_read]")
     val ic = IC(42)
@@ -1348,6 +1815,16 @@ private fun caseDelegateHandleReceiverStorage() {
 }
 
 fun main() {
+    println("[object_literal_super_ctor_overload]")
+    caseObjectLiteralSuperCtorOverload()
+    println("[object_literal_lambda_super_ctor_capture]")
+    caseObjectLiteralLambdaSuperCtorCapture()
+    println("[empty_object_literal_no_ctor_args]")
+    caseEmptyObjectLiteralNoCtorArgs()
+    println("[empty_object_literal_lambda_capture]")
+    caseEmptyObjectLiteralLambdaCapture()
+    println("[empty_object_literal_supertype_registration]")
+    caseEmptyObjectLiteralSupertypeRegistration()
     println("[delegate_handle_receiver_storage]")
     caseDelegateHandleReceiverStorage()
     println("[map_view_iteration_uses_runtime_links]")
@@ -1360,12 +1837,32 @@ fun main() {
     caseHashMapSubclassObjectLiteralIndexedAssignment()
     println("[linked_hash_map_properties_preserve_insertion_order]")
     caseLinkedHashMapPropertiesPreserveInsertionOrder()
+    println("[portable_open_class_virtual_dispatch]")
+    casePortableOpenClassVirtualDispatchRuntime()
+    println("[portable_open_class_to_string_vtable_abi]")
+    casePortableOpenClassToStringVtableABI()
+    println("[portable_inherited_interface_itable_dispatch]")
+    casePortableInheritedInterfaceItableDispatchRuntime()
+    println("[portable_unqualified_self_call_dispatch]")
+    casePortableUnqualifiedSelfCallDispatchRuntime()
     println("[map_destructuring_unboxes_primitive_values]")
     caseMapDestructuringUnboxesPrimitiveValues()
     caseDataClassFloatingEquality()
     caseDataClassScalarEquality()
+    println("[object_override_is_used_by_print_and_println]")
+    caseObjectOverrideIsUsedByPrintAndPrintln()
     caseDataClassComponentAndOverflowHash()
     caseInnerReadsItsOwnOuter()
+    println("[portable_object_literal_semicolon_body]")
+    casePortableObjectLiteralSemicolonBody()
+    println("[portable_object_literal_nested_semicolons]")
+    casePortableObjectLiteralNestedSemicolons()
+    println("[portable_object_literal_getter_sibling_inherited]")
+    casePortableObjectLiteralGetterSiblingInherited()
+    println("[portable_object_literal_custom_setter]")
+    casePortableObjectLiteralCustomSetter()
+    println("[portable_object_literal_accessor_capture]")
+    casePortableObjectLiteralAccessorCapture()
     println("[named_object_implicit_setter_and_lazy_delegate_access]")
     caseNamedObjectImplicitSetterAndLazyDelegateAccess()
     println("[object_literal_captures_primary_constructor_property]")
@@ -1436,6 +1933,10 @@ fun main() {
     caseEdgeComparableMaxOfMinOfUserDefinedCompareTo()
 
     caseGenericOverrideValueClassReturn()
+    println("[codegen_enum_widened_to_any_answers_type_checks]")
+    caseCodegenEnumWidenedToAnyAnswersTypeChecks()
+    println("[codegen_mixed_enum_classes_in_any_collection_filter_correctly]")
+    caseCodegenMixedEnumClassesInAnyCollectionFilterCorrectly()
     caseGenericValueClassErasedRead()
     println("[kuu_2914_virtual_call_during_super_init]")
     case_codegen_kuu_2914_virtual_call_during_super_init()
@@ -1453,6 +1954,16 @@ fun main() {
     case_codegen_kuu_2876_inherited_class_property_itable()
     println("[interface_stored_property_dispatch]")
     case_codegen_interface_stored_property_dispatch()
+    println("[object_expression_stored_property_read_through_interface]")
+    caseObjectExpressionStoredPropertyReadThroughInterface()
+    println("[named_class_stored_property_read_through_interface]")
+    caseNamedClassStoredPropertyReadThroughInterface()
+    println("[interface_typed_parameter_property_read]")
+    caseInterfaceTypedParameterPropertyRead()
+    println("[custom_getter_property_read_through_interface]")
+    caseCustomGetterPropertyReadThroughInterface()
+    println("[implicit_receiver_property_read_inside_interface_default_method]")
+    caseImplicitReceiverPropertyReadInsideInterfaceDefaultMethod()
     println("[kuu_2090_generic_interface_property_setter]")
     case_codegen_kuu_2090_generic_interface_property_setter()
     println("[bug223_int_property_boxing]")
@@ -1467,7 +1978,19 @@ fun main() {
     println("[member_extension_property_receivers]")
     caseMemberExtensionPropertyReceivers()
     println("[class_delegation] ${caseClassDelegation()}")
+    println("[local_data_class_captured_methods]")
+    caseLocalDataClassCapturedMethods()
+    println("[local_class_private_setter_reference]")
+    caseLocalClassPrivateSetterReference()
     println("[local_class_capture] ${caseLocalClassCapture()}")
+    println("[println_nullable_class_null_receiver_prints_null]")
+    casePrintlnNullableClassNullReceiverPrintsNull()
+    println("[println_nullable_class_non_null_receiver_calls_to_string]")
+    casePrintlnNullableClassNonNullReceiverCallsToString()
+    println("[println_nullable_data_class_null_receiver_prints_null]")
+    casePrintlnNullableDataClassNullReceiverPrintsNull()
+    println("[println_nullable_data_class_non_null_receiver_uses_generated_to_string]")
+    casePrintlnNullableDataClassNonNullReceiverUsesGeneratedToString()
     println("[local_subclass_inherited_capture] ${caseLocalSubclassInheritedCapture()}")
     println("[kuu_2960_shared_capture_cells]")
     caseKuu2960SharedCaptureCells()
@@ -1476,9 +1999,37 @@ fun main() {
     println("[kuu_2960_generic_inner_outer]")
     println("[kuu_3812_generic_kfunction_return_type]")
     caseGenericKFunctionReturnType()
+    println("[vararg_property_uses_stable_entry_storage]")
+    caseVarargPropertyUsesStableEntryStorage()
+    println("[defaults_beyond_the_call_a_b_i_mask_remain_evaluated]")
+    caseDefaultsBeyondTheCallABIMaskRemainEvaluated()
+    println("[parameter_plan_supports_wide_named_defaults_and_earlier_references]")
+    caseParameterPlanSupportsWideNamedDefaultsAndEarlierReferences()
+    println("[secondary_constructor_only_enum_retains_body_initialization]")
+    caseSecondaryConstructorOnlyEnumRetainsBodyInitialization()
     println("[kuu_3404_companion_constructor_argument_init_order]")
     caseCompanionConstructorArgumentInitializationOrder()
     caseKuu2960GenericInnerOuter()
+    println("[constructor_arguments_are_evaluated_once]")
+    caseConstructorArgumentsAreEvaluatedOnce()
+    println("[default_constructor_expressions_are_evaluated_once]")
+    caseDefaultConstructorExpressionsAreEvaluatedOnce()
+    println("[primary_constructor_var_writes_use_entry_storage]")
+    casePrimaryConstructorVarWritesUseEntryStorage()
+    println("[secondary_constructor_selection_and_bodies]")
+    caseSecondaryConstructorSelectionAndBodies()
+    println("[named_arguments_and_defaults_referring_to_earlier_parameters]")
+    caseNamedArgumentsAndDefaultsReferringToEarlierParameters()
+    println("[init_blocks_run_on_first_access]")
+    caseInitBlocksRunOnFirstAccess()
+    println("[body_properties_are_stored_per_entry]")
+    caseBodyPropertiesAreStoredPerEntry()
+    println("[entry_body_override_val]")
+    caseEntryBodyOverrideVal()
+    println("[entry_body_stored_properties_are_readable_from_overrides]")
+    caseEntryBodyStoredPropertiesAreReadableFromOverrides()
+    println("[interface_property_overridden_by_constructor_property_through_interface]")
+    caseInterfacePropertyOverriddenByConstructorPropertyThroughInterface()
     println("[enum_companion_class_name]")
     case_enum_companion_class_name()
     println("[enum_companion_and_synthetic_members]")
@@ -1518,6 +2069,15 @@ private fun caseDataClassFloatingEquality() {
             LoweredNullableFloat(null) == LoweredNullableFloat(0.0f),
             LoweredNullableFloat(Float.NaN) == LoweredNullableFloat(otherFloatNaN),
             LoweredNullableFloat(-0.0f) == LoweredNullableFloat(0.0f)))
+}
+
+private object PrintedSingletonFixture {
+    override fun toString(): String = "I am Singleton"
+}
+private fun caseObjectOverrideIsUsedByPrintAndPrintln() {
+    println(PrintedSingletonFixture)
+    print(PrintedSingletonFixture)
+    println()
 }
 
 private fun caseDataClassScalarEquality() {
@@ -1561,4 +2121,32 @@ private fun caseInnerReadsItsOwnOuter() {
     val first = LoweredOuter(100).Inner(3)
     val second = LoweredOuter(-20).Inner(7)
     println("[inner_outer_link] ${first.sum()}:${second.sum()}:${first.sum()}")
+}
+
+class Println1Foo(val x: Int) {
+    override fun toString(): String = "Foo(" + x + ")"
+}
+private fun casePrintlnNullableClassNullReceiverPrintsNull() {
+    val f: Println1Foo? = null
+    println(f)
+}
+
+class Println2Foo(val x: Int) {
+    override fun toString(): String = "Foo(" + x + ")"
+}
+private fun casePrintlnNullableClassNonNullReceiverCallsToString() {
+    val f: Println2Foo? = Println2Foo(42)
+    println(f)
+}
+
+data class Println3Point(val x: Int, val y: Int)
+private fun casePrintlnNullableDataClassNullReceiverPrintsNull() {
+    val p: Println3Point? = null
+    println(p)
+}
+
+data class Point(val x: Int, val y: Int)
+private fun casePrintlnNullableDataClassNonNullReceiverUsesGeneratedToString() {
+    val p: Point? = Point(1, 2)
+    println(p)
 }

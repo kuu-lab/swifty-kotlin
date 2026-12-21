@@ -135,7 +135,7 @@ struct OptInGetterAnnotationTests {
 }
 
 @Suite
-struct OptInFirstDiagnosticLeanMigrationTests {
+struct OptInDiagnosticPrecedenceTests {
     @Test
     func duplicateMarkerPathsReportOnlyFirstDiagnostic() throws {
         let source = """

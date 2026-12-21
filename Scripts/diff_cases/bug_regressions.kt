@@ -449,6 +449,22 @@ private fun case_kuu4594_erased_generic_member_result() {
     println("int-sum:$sum")
 }
 
+private fun caseKuu3597InnerLocalCaptureWithOuterField(): String {
+    var s: Any? = null
+    var log = ""
+    for (t in arrayOf("1", "2", "3")) {
+        class C {
+            val y = t
+            inner class D {
+                fun foo() = "($y;$t)"
+            }
+        }
+        if (s == null) s = C()
+        log += (s as C).D().foo()
+    }
+    return log
+}
+
 // KUU-4595: inside a local class (or object literal), an initializer that
 // calls an expression-bodied member function used to see the header's `Any`
 // return placeholder instead of the inferred return type.
@@ -2118,6 +2134,7 @@ fun main() {
     case_kuu4594_erased_generic_member_result()
     println("[kuu4595_local_class_member_return_inference]")
     case_kuu4595_local_class_member_return_inference()
+    println("[kuu3597_inner_local_capture_with_outer_field] ${caseKuu3597InnerLocalCaptureWithOuterField()}")
     println("[kuu626_string_compareto_utf16_surrogate_order]")
     case_kuu626_string_compareto_utf16_surrogate_order()
     println("[kuu627_list_get_out_of_bounds]")

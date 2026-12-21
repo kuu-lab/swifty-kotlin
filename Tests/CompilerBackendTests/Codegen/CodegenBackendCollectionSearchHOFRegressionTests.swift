@@ -58,51 +58,6 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
     }
 
     @Test
-    func codegenListFirstAndLastPredicateUseSourceImplementation() throws {
-        let source = """
-        fun main() {
-            val nums = listOf(2, 4, 3, 4, 5)
-            println(nums.first { it > 3 })
-            println(nums.last { it < 4 })
-            println(nums.find { it > 3 })
-            println(nums.firstOrNull { it > 4 })
-            println(nums.lastOrNull { it > 4 })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ListFirstLastPredicateSource",
-            expected: "4\n3\n4\n5\n5\n"
-        )
-    }
-
-    @Test
-    func codegenIterableFirstFamilyUsesSourceImplementation() throws {
-        let source = """
-        fun describe(values: Iterable<Int>): String {
-            val first = values.first()
-            val firstMatching = values.first { it > 1 }
-            val firstOrNull = values.firstOrNull()
-            val firstMatchingOrNull = values.firstOrNull { it > 10 }
-            val firstNotNull = values.firstNotNullOf { if (it > 1) "hit" else null }
-            val firstNotNullOrNull = values.firstNotNullOfOrNull { if (it > 10) "hit" else null }
-            return "$first|$firstMatching|$firstOrNull|$firstMatchingOrNull|$firstNotNull|$firstNotNullOrNull"
-        }
-
-        fun main() {
-            println(describe(listOf(1, 2, 3)))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "IterableFirstFamilySource",
-            expected: "1|2|1|null|hit|null\n"
-        )
-    }
-
-    @Test
     func codegenArrayIndexOfFirstUsesSourceImplementation() throws {
         let source = """
         fun main() {
@@ -143,27 +98,6 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             moduleName: "ArrayIndexOfFirstSource",
             expected: "0\n-1\n0\n-1\n3\n0\n1\n1\n2\n2\n3\n1\n",
             allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func codegenListAnyNoneCountUseSourceImplementation() throws {
-        let source = """
-        fun main() {
-            val nums = listOf(1, 2, 3)
-            println(nums.any())
-            println(nums.none())
-            println(nums.count())
-            val empty = listOf<Int>()
-            println(empty.any())
-            println(empty.none())
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ListAnyNoneCountSource",
-            expected: "true\nfalse\n3\nfalse\ntrue\n"
         )
     }
 

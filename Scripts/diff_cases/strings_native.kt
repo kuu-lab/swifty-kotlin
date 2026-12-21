@@ -1,3 +1,5 @@
+import java.io.StringWriter
+
 // Execution coverage for the string APIs checked by the RF-FIXTURE-022 Sema
 // fixtures but not covered by stdlib_string_ops.kt / string_edge_cases.kt /
 // string_indent.kt: affix removal, substringAfter family, blankness checks,
@@ -121,7 +123,16 @@ private fun case_char_predicate_helpers_match_expected_output() {
     println('A'.isLetter())
     println('1'.isDigit())
     println(' '.isWhitespace())
+    println('\t'.isWhitespace())
     println('7'.isLetterOrDigit())
+    println('!'.isLetterOrDigit())
+    println('A'.isUpperCase())
+    println('a'.isLowerCase())
+    println('\u2160'.isUpperCase())
+    println('\u2170'.isLowerCase())
+    println('A'.isDefined())
+    println('\u0378'.isDefined())
+    println('\uD800'.isDefined())
 }
 
 private fun case_char_is_identifier_ignorable_matches_expected_output() {
@@ -141,8 +152,29 @@ private fun case_char_is_title_case_matches_expected_output() {
 }
 
 private fun case_char_case_conversion_helpers_handle_unicode_mappings() {
-    println('ß'.uppercase())
-    println('ǆ'.titlecase())
+    println('a'.uppercaseChar())
+    println('A'.lowercaseChar())
+    println('\u00DF'.uppercaseChar())
+    println('\u01C6'.titlecaseChar())
+    println('a'.uppercase())
+    println('\u00DF'.uppercase())
+    println('\u01C6'.titlecase())
+    println('7'.digitToInt())
+    println('f'.digitToInt(16))
+    println('z'.digitToIntOrNull())
+    println('g'.digitToIntOrNull(16))
+    println(7.digitToChar())
+    println(10.digitToChar(16))
+    try {
+        '!'.digitToInt()
+    } catch (e: IllegalArgumentException) {
+        println("invalid-digit")
+    }
+    try {
+        1.digitToChar(1)
+    } catch (e: IllegalArgumentException) {
+        println("invalid-radix")
+    }
     println('İ'.lowercase())
 }
 
@@ -872,6 +904,34 @@ private fun case_string_intern() {
     println("already".intern() == "already")
 }
 
+private class FixedLength : CharSequence {
+    override val length: Int get() = 7
+    override fun get(index: Int): Char = 'x'
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+}
+
+private fun String.length(): Int = 42
+private fun stringLength(value: String): Int = value.length
+private fun sequenceLength(value: CharSequence): Int = value.length
+private fun nullableLength(value: String?): Int? = value?.length
+
+private fun caseLengthPropertyPreservesReceiverDispatch() {
+    val text = "a😀"
+    println(stringLength(text))
+    println(sequenceLength(text))
+    println(sequenceLength(FixedLength()))
+    println(nullableLength(text))
+    println(nullableLength(null))
+    println(text.length())
+}
+
+private fun caseCodegenRuntimeBuiltStringCastToCharSequence() {
+    val concatenated = "he" + "llo"
+    println((concatenated as CharSequence) === concatenated)
+    println((concatenated as? CharSequence) != null)
+    println((42 as? CharSequence) == null)
+}
+
 private fun case_string_lastindexofany() {
     val text: CharSequence = "Kotlin"
     println(text.lastIndexOfAny(charArrayOf('t', 'o'), 5, false))
@@ -1191,6 +1251,92 @@ private fun case_string_to_list_receivers() {
     // CharSequence receiver resolves to the same conversion
     val cs: CharSequence = "abc"
     println(cs.toList())
+}
+
+private fun caseKuu1259NumericUnaryMemberCalls() {
+    println("[kuu1259_numeric_unary_member_calls]")
+    val b: Byte = (-128).toByte()
+    println(b.unaryPlus())
+    println(b.unaryMinus())
+    val nb: Byte? = b
+    println(nb?.unaryPlus())
+    println(nb?.unaryMinus())
+    val zb: Byte? = null
+    println(zb?.unaryPlus())
+    println(zb?.unaryMinus())
+    val s: Short = (-32768).toShort()
+    println(s.unaryPlus())
+    println(s.unaryMinus())
+    val ns: Short? = s
+    println(ns?.unaryPlus())
+    println(ns?.unaryMinus())
+    val zs: Short? = null
+    println(zs?.unaryPlus())
+    println(zs?.unaryMinus())
+    val i: Int = Int.MIN_VALUE
+    println(i.unaryPlus())
+    println(i.unaryMinus())
+    val ni: Int? = i
+    println(ni?.unaryPlus())
+    println(ni?.unaryMinus())
+    val zi: Int? = null
+    println(zi?.unaryPlus())
+    println(zi?.unaryMinus())
+    val l: Long = Long.MIN_VALUE
+    println(l.unaryPlus())
+    println(l.unaryMinus())
+    val nl: Long? = l
+    println(nl?.unaryPlus())
+    println(nl?.unaryMinus())
+    val zl: Long? = null
+    println(zl?.unaryPlus())
+    println(zl?.unaryMinus())
+    val f: Float = 5.5f
+    println(f.unaryPlus())
+    println(f.unaryMinus())
+    val nf: Float? = f
+    println(nf?.unaryPlus())
+    println(nf?.unaryMinus())
+    val zf: Float? = null
+    println(zf?.unaryPlus())
+    println(zf?.unaryMinus())
+    val d: Double = 5.5
+    println(d.unaryPlus())
+    println(d.unaryMinus())
+    val nd: Double? = d
+    println(nd?.unaryPlus())
+    println(nd?.unaryMinus())
+    val zd: Double? = null
+    println(zd?.unaryPlus())
+    println(zd?.unaryMinus())
+    println(5.unaryPlus())
+    println(5.unaryMinus())
+    println(5.5.unaryMinus())
+    println(0.0.unaryMinus().toRawBits() == (-0.0).toRawBits())
+    println(0.0f.unaryMinus().toRawBits() == (-0.0f).toRawBits())
+    println((-0.0).unaryMinus().toRawBits() == 0.0.toRawBits())
+    println((-0.0f).unaryPlus().toRawBits() == (-0.0f).toRawBits())
+    println(Double.POSITIVE_INFINITY.unaryMinus() == Double.NEGATIVE_INFINITY)
+    println(Float.NaN.unaryMinus().isNaN())
+}
+
+fun probeKuu1277NarrowRotation(b: Byte, s: Short, ub: UByte, us: UShort, count: Int) {
+    println(b.rotateLeft(count))
+    println(b.rotateRight(count))
+    println(s.rotateLeft(count))
+    println(s.rotateRight(count))
+    println(ub.rotateLeft(count))
+    println(ub.rotateRight(count))
+    println(us.rotateLeft(count))
+    println(us.rotateRight(count))
+}
+private fun caseKuu1277NarrowRotations() {
+    println("[kuu1277_narrow_rotations]")
+    probeKuu1277NarrowRotation((-128).toByte(), (-32768).toShort(), 128.toUByte(), 32768.toUShort(), 1)
+    probeKuu1277NarrowRotation((-127).toByte(), (-32767).toShort(), 129.toUByte(), 32769.toUShort(), -1)
+    probeKuu1277NarrowRotation(1.toByte(), 1.toShort(), 1.toUByte(), 1.toUShort(), 17)
+    probeKuu1277NarrowRotation((-1).toByte(), (-1).toShort(), 255.toUByte(), 65535.toUShort(), Int.MAX_VALUE)
+    probeKuu1277NarrowRotation(1.toByte(), 1.toShort(), 1.toUByte(), 1.toUShort(), Int.MIN_VALUE)
 }
 
 private fun case_string_to_list_list_operations() {
@@ -3773,6 +3919,10 @@ fun main() {
     case_string_intern()
     println("[string_lastindexofany]")
     case_string_lastindexofany()
+    println("[length_property_preserves_receiver_dispatch]")
+    caseLengthPropertyPreservesReceiverDispatch()
+    println("[codegen_runtime_built_string_cast_to_char_sequence]")
+    caseCodegenRuntimeBuiltStringCastToCharSequence()
     println("[string_linesequence_lazy]")
     case_string_linesequence_lazy()
     println("[string_materialization]")
@@ -3864,6 +4014,9 @@ fun main() {
     case_string_capitalize_handles_edge_cases()
     println("[string_pure_kotlin_encoding_and_string_builder_operations]")
     case_string_pure_kotlin_encoding_and_string_builder_operations()
+    caseStringBuilderEditingOperations()
+    caseStringBuilderRuntimeInterfaces()
+    caseStringBuilderSurrogatesAndBounds()
     println("[string_index_of_last_uses_runtime_helper]")
     case_string_index_of_last_uses_runtime_helper()
     println("[string_remove_prefix_suffix_surrounding]")
@@ -3880,6 +4033,8 @@ fun main() {
     case_negative_zero_double_member_render()
     println("[negative_zero_float_member_render]")
     case_negative_zero_float_member_render()
+    caseKuu1259NumericUnaryMemberCalls()
+    caseKuu1277NarrowRotations()
     println("[tagged_any_sentinel_equality]")
     case_tagged_any_sentinel_equality()
     println("[negative_zero_return_value]")
@@ -3912,4 +4067,96 @@ private fun caseBigDecimalIntegerNarrowing() {
         printConcrete(decimal)
         printErased(decimal)
     }
+}
+
+private fun caseStringBuilderEditingOperations() {
+    println("[string_builder_editing_operations]")
+    val sb = StringBuilder("hello")
+    sb.append(' ').append(42).append(true).append(null as String?)
+    println(sb)
+    println(sb.indexOf("l"))
+    println(sb.indexOf("l", 3))
+    println(sb.lastIndexOf("l"))
+    println(sb.lastIndexOf("l", 2))
+    println(sb.indexOf(""))
+    println(sb.lastIndexOf(""))
+    println(sb.indexOf("zz"))
+    println(sb.substring(1, 4))
+    println(sb.substring(6))
+    sb.insert(0, "[").insert(sb.length, ']').insert(1, 99).insert(1, null as String?)
+    println(sb)
+    sb.setLength(5)
+    println(sb)
+    sb.setLength(7)
+    println(sb.toString().map { it.code })
+    println(StringBuilder("hello").delete(1, 3))
+    println(StringBuilder("hello").delete(3, 99))
+    println(StringBuilder("hello").deleteCharAt(0))
+    println(StringBuilder("hello").replace(1, 3, "EEEE"))
+    println(StringBuilder("hello").replace(1, 4, ""))
+    val s = StringBuilder("hello")
+    s[0] = 'J'
+    s.setCharAt(4, 'y')
+    println(s)
+    println(StringBuilder("0123").insert(2, charArrayOf('a', 'b')))
+    println(StringBuilder("0123").insertRange(1, charArrayOf('a', 'b', 'c'), 1, 3))
+    println(StringBuilder("0123").insertRange(4, "wxyz", 2, 4))
+    println(StringBuilder().append(charArrayOf('p', 'q', 'r')).append(charArrayOf('s', 't', 'u'), 1, 2))
+    val chars = CharArray(6) { '.' }
+    StringBuilder("wxyz").toCharArray(chars, 1, 1, 3)
+    println(chars.concatToString())
+    val self = StringBuilder("ab")
+    self.append(self)
+    println(self)
+}
+
+data class Holder(val name: String, val sb: StringBuilder)
+
+fun describe(cs: CharSequence): String = "len=${cs.length} first=${cs[0]} sub=${cs.subSequence(1, 3)}"
+
+fun appendVia(a: Appendable) {
+    a.append("x")
+    a.append('y')
+    a.append("abcdef", 1, 3)
+}
+
+private fun caseStringBuilderRuntimeInterfaces() {
+    println("[string_builder_runtime_interfaces]")
+    val sb = StringBuilder("hi")
+    appendVia(sb)
+    println(sb)
+    println("<$sb>")
+    println(describe(sb))
+    println(sb is CharSequence)
+    println((sb as Any) is Appendable)
+    println(StringBuilder("abc").compareTo(StringBuilder("abd")))
+    println(StringBuilder("abc") < StringBuilder("abcd"))
+    println(Holder("n", StringBuilder("v")))
+    println(listOf(StringBuilder("a"), StringBuilder("b")))
+    println("abc".contentEquals(StringBuilder("abc")))
+    println("xabcx".contains(StringBuilder("abc")))
+    println(buildString { append("bs"); append(1); appendLine(); append("end") })
+    println(buildString(4) { repeat(10) { append(it) } })
+    println(String(charArrayOf('c', 'h')))
+    val sw = StringWriter()
+    sw.write("sw1")
+    sw.append('!')
+    println(sw.toString())
+    println(sw.getBuffer())
+}
+
+private fun caseStringBuilderSurrogatesAndBounds() {
+    println("[string_builder_surrogates_and_bounds]")
+    val surr = StringBuilder()
+    surr.appendCodePoint(0x1F600)
+    surr.append('\uD800')
+    println(surr.length)
+    println(surr.toString().map { it.code })
+    println(surr.reverse().toString().map { it.code })
+    println(surr.substring(1).map { it.code })
+    try { StringBuilder("ab")[5] } catch (e: IndexOutOfBoundsException) { println("get ${e.message}") }
+    try { StringBuilder("ab").insert(5, "x") } catch (e: IndexOutOfBoundsException) { println("ins ${e.message}") }
+    try { StringBuilder("ab").substring(1, 5) } catch (e: IndexOutOfBoundsException) { println("sub ${e.message}") }
+    try { StringBuilder("ab").setLength(-1) } catch (e: IndexOutOfBoundsException) { println("len ${e.message}") }
+    try { StringBuilder("ab").toCharArray(CharArray(1), 0, 0, 2) } catch (e: IndexOutOfBoundsException) { println("tca ${e.message}") }
 }
