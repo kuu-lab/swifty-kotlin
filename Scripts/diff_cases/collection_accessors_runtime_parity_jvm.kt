@@ -292,6 +292,22 @@ private fun caseIterableSingleAndElement() {
     )
 }
 
+private fun caseArrayAsIterableLiveView() {
+    collectionAccessorOutput = StringBuilder()
+    val array = arrayOf<String?>("first", null)
+    val iterable = array.asIterable()
+    observeAccessorLine(iterable is List<*>)
+    observeAccessorLine(iterable.joinToString(","))
+    val iterator = iterable.iterator()
+    array[0] = "updated"
+    observeAccessorLine(iterator.next())
+    observeAccessorLine(iterable.joinToString(","))
+    observeAccessorLine(emptyArray<String>().asIterable().iterator().hasNext())
+    checkAccessorOutput(
+        "false", "first,null", "updated", "updated,null", "false"
+    )
+}
+
 fun main() {
     println("[collection_plus_and_minus_element]")
     caseCollectionPlusAndMinusElements()
@@ -303,6 +319,8 @@ fun main() {
     caseIterableLastPredicate()
     println("[iterable_first_predicate]")
     caseIterableFirstPredicate()
+    println("[array_as_iterable_live_view]")
+    caseArrayAsIterableLiveView()
     println("[iterable_single_and_element]")
     caseIterableSingleAndElement()
 }
