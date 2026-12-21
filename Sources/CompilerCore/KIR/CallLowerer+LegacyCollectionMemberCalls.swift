@@ -450,7 +450,6 @@ extension CallLowerer {
         args: [CallArgument],
         sema: SemaModule,
         interner: StringInterner,
-        isSourceBackedArrayToListCall: Bool,
         isSourceBackedArrayToMutableListCall: Bool,
         isSourceBackedArrayConversionCall: Bool,
         isSourceBackedArrayCopyCall: Bool,
@@ -463,8 +462,6 @@ extension CallLowerer {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         if isConcreteArrayLikeType(nonNullReceiverType, sema: sema, interner: interner) {
             let runtimeCallee: String? = switch calleeNameStr {
-            case "toList":
-                isSourceBackedArrayToListCall ? nil : "__kk_array_toList"
             case "toMutableList":
                 isSourceBackedArrayToMutableListCall ? nil : "kk_array_toMutableList"
             case "toTypedArray":
