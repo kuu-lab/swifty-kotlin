@@ -236,6 +236,67 @@ private fun combineAdaptedDefaults(first: Int = 3, second: Int = 4): Int = first
 private fun collectAdaptedIntArray(vararg values: Int) {}
 private fun isAdaptedReferenceReflective(value: Any): Boolean = value is KCallable<*>
 
+open class VirtualVarargReferenceWords { open fun take(vararg values: String): String = "base:" + values.size }
+class VirtualVarargReferenceDerivedWords : VirtualVarargReferenceWords() { override fun take(vararg values: String): String = "derived:" + values.size }
+
+private fun case_migrated_virtual_vararg_callable_reference() {
+    val receiver: VirtualVarargReferenceWords = VirtualVarargReferenceDerivedWords()
+    val scalar: (String) -> String = receiver::take
+    println(scalar("x"))
+}
+
+// BUG-048: a callable reference used in SAM-conversion position
+// (`Comparator<Int>(::samCallableRefCompare)`) must be lowered to an object implementing
+// the functional interface, exactly like the equivalent lambda literal.
+// It used to be lowered as a bare callable value, so interface dispatch on
+// the result crashed at runtime with a vtable/itable lookup failure.
+fun samCallableRefCompare(a: Int, b: Int): Int = a - b
+
+fun samCallableRefLabel(value: Int): String = "v=$value"
+
+fun interface SamCallableRefStringify {
+    fun render(value: Int): String
+}
+
+class SamCallableRefHolder(val bias: Int) {
+    fun cmp(a: Int, b: Int): Int = (a - b) + bias
+}
+
+private fun case_migrated_sam_explicit_callable_reference_comparator() {
+    val fromRef = Comparator<Int>(::samCallableRefCompare)
+    println(fromRef.compare(3, 5))
+
+    val fromLambda = Comparator<Int> { a, b -> samCallableRefCompare(a, b) }
+    println(fromLambda.compare(3, 5))
+
+    val bound = Comparator<Int>(SamCallableRefHolder(100)::cmp)
+    println(bound.compare(3, 5))
+
+    println(SamCallableRefStringify(::samCallableRefLabel).render(42))
+
+    val list = mutableListOf(5, 1, 3)
+    list.sortWith(Comparator<Int>(::samCallableRefCompare))
+    println(list)
+    println(listOf(4, 2, 9).sortedWith(fromRef))
+}
+
+
+// KUU-2164: an explicit SAM constructor accepts a variable of function type,
+// not only a lambda literal or callable reference.
+fun interface SamFunctionValueStringify {
+    fun render(value: Int): String
+}
+
+private fun case_migrated_sam_explicit_function_value_comparator() {
+    val f: (Int) -> String = { "v=$it" }
+    println(SamFunctionValueStringify(f).render(42))
+
+    val cmp: (Int, Int) -> Int = { a, b -> a - b }
+    val comparator = Comparator<Int>(cmp)
+    println(comparator.compare(3, 5))
+    println(listOf(4, 2, 9).sortedWith(comparator))
+}
+
 private fun caseVarargAndDefaultReferenceAdaptation() {
     println("[vararg_and_default_reference_adaptation]")
     val factory: (Int, Int) -> Array<Int> = ::arrayOf
@@ -292,6 +353,12 @@ private fun caseImportedObjectVarargReference() {
 fun main() {
     caseBoundCrossinlineReference()
     caseVarargAndDefaultReferenceAdaptation()
+    println("[migrated_virtual_vararg_callable_reference]")
+    case_migrated_virtual_vararg_callable_reference()
+    println("[migrated_sam_explicit_callable_reference_comparator]")
+    case_migrated_sam_explicit_callable_reference_comparator()
+    println("[migrated_sam_explicit_function_value_comparator]")
+    case_migrated_sam_explicit_function_value_comparator()
     caseStringPlusCallableArrayFold()
     caseInlineInnerConstructorReference()
     caseDefaultedCallableReferenceThroughGeneric()
