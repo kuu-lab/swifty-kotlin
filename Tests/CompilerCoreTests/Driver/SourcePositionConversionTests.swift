@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 @Suite
-struct SourcePositionsLeanParityTests {
+struct SourcePositionConversionTests {
     @Test
     func convertsColumnsNearBothEndsOfALongLine() {
         let manager = SourceManager()

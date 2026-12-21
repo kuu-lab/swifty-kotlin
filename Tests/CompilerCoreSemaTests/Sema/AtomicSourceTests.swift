@@ -268,6 +268,8 @@ struct AtomicLongSourceMigrationTests {
         import kotlin.concurrent.atomics.load as legacyLoad
         import kotlin.concurrent.atomics.exchange as legacyExchange
         import kotlin.concurrent.atomics.compareAndExchange as legacyCompareAndExchange
+        import kotlin.concurrent.atomics.fetchAndAdd as legacyFetchAndAdd
+        import kotlin.concurrent.atomics.addAndFetch as legacyAddAndFetch
 
         fun read(flag: AtomicLong): Long = flag.load()
         fun legacyRead(flag: AtomicLong): Long = flag.legacyLoad()
@@ -275,6 +277,10 @@ struct AtomicLongSourceMigrationTests {
         fun legacySwap(flag: AtomicLong): Long = flag.legacyExchange(newValue = 6L)
         fun cas(flag: AtomicLong): Long = flag.compareAndExchange(newValue = 6L, expectedValue = 0L)
         fun legacyCas(flag: AtomicLong): Long = flag.legacyCompareAndExchange(0L, 6L)
+        fun fetch(flag: AtomicLong): Long = flag.fetchAndAdd(delta = 4L)
+        fun legacyFetch(flag: AtomicLong): Long = flag.legacyFetchAndAdd(delta = 4L)
+        fun add(flag: AtomicLong): Long = flag.addAndFetch(delta = -3L)
+        fun legacyAdd(flag: AtomicLong): Long = flag.legacyAddAndFetch(delta = -3L)
         """, includeStdlib: true)
 
         #expect(ctx.errorDiagnostics.isEmpty)
@@ -301,6 +307,7 @@ struct AtomicLongSourceMigrationTests {
         for (memberName, aliasName) in [
             ("load", "legacyLoad"), ("exchange", "legacyExchange"),
             ("compareAndExchange", "legacyCompareAndExchange"),
+            ("fetchAndAdd", "legacyFetchAndAdd"), ("addAndFetch", "legacyAddAndFetch"),
         ] {
             let member = try chosenCallee(memberName)
             #expect(sema.symbols.parentSymbol(for: member) == atomicLong)

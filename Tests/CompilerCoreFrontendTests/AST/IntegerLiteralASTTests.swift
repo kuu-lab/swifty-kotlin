@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 @Suite
-struct IntegerLiteralLeanParityTests {
+struct IntegerLiteralASTTests {
     @Test(arguments: ["2147483648", "0X8000_0000", "0b10000000000000000000000000000000"])
     func prefixMinusStillFoldsIntMinimum(_ magnitude: String) throws {
         let lexed = lex("anchor -\(magnitude); tail")

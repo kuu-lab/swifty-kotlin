@@ -529,7 +529,35 @@ private fun caseAutoCloseableCloseFinallyExceptions() {
     }
 }
 
+private class NamedThrowable(message: String?) : Throwable(message)
+private class NoArgThrowable : Throwable()
+private class MessageCauseThrowable(message: String?, cause: Throwable?) : Throwable(message, cause)
+private class OverridingThrowable : Throwable("base") {
+    override fun toString(): String = "override"
+}
+
+private fun caseArtifactThrowableSubclassToString() {
+    val cause = Throwable("cause")
+    val messageCause = MessageCauseThrowable("message", cause)
+    val noArgAny: Any = NoArgThrowable()
+    val messageCauseAny: Any = messageCause
+    val overridden: Throwable = OverridingThrowable()
+    val overriddenAny: Any = OverridingThrowable()
+
+    println(NamedThrowable("subclass").toString())
+    println(noArgAny.toString())
+    println(noArgAny is Throwable)
+    println(messageCause.toString())
+    println(messageCauseAny.toString())
+    println(messageCauseAny is Throwable)
+    println(messageCause.cause === cause)
+    println(overridden.toString())
+    println(overriddenAny.toString())
+}
+
 fun main() {
+    println("[artifact_throwable_subclass_to_string]")
+    caseArtifactThrowableSubclassToString()
     println("[catch_sibling_discrimination_basic]")
     caseCatchSiblingDiscriminationBasic()
     println("[migrated_platform_call_results_carry_jvm_check_not_null_message]")
