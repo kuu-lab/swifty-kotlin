@@ -1823,6 +1823,8 @@ fun main() {
     caseEmptyObjectLiteralNoCtorArgs()
     println("[empty_object_literal_lambda_capture]")
     caseEmptyObjectLiteralLambdaCapture()
+    println("[bundled_member_field_compound]")
+    caseBundledMemberFieldCompoundAssignConvertsPrimitiveAndClassRHS()
     println("[empty_object_literal_supertype_registration]")
     caseEmptyObjectLiteralSupertypeRegistration()
     println("[delegate_handle_receiver_storage]")
@@ -2149,4 +2151,27 @@ data class Point(val x: Int, val y: Int)
 private fun casePrintlnNullableDataClassNonNullReceiverUsesGeneratedToString() {
     val p: Point? = Point(1, 2)
     println(p)
+}
+
+private class BundledCompoundFoo(val x: Int) {
+    override fun toString(): String = "Foo(" + x + ")"
+}
+private class BundledCompoundHolder(var s: String)
+private fun caseBundledMemberFieldCompoundAssignConvertsPrimitiveAndClassRHS() {
+    val h = BundledCompoundHolder("start=")
+    h.s += BundledCompoundFoo(1)
+    println(h.s)
+
+    val h2 = BundledCompoundHolder("n=")
+    h2.s += 42
+    println(h2.s)
+
+    val h3 = BundledCompoundHolder("b=")
+    h3.s += true
+    println(h3.s)
+
+    val h4 = BundledCompoundHolder("nullable=")
+    val nf: BundledCompoundFoo? = null
+    h4.s += nf
+    println(h4.s)
 }
