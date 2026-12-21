@@ -1289,6 +1289,28 @@ private fun case_sequence_sumbydouble() {
     println(emptySequence<Int>().sumByDouble { 5.0 })
 }
 
+private fun caseSequenceFilter() {
+    val result = sequenceOf(1, 2, 3, 4, 5)
+        .filter { value -> value % 2 == 0 }
+        .toList()
+    println(result)
+}
+
+private fun caseSequenceFilterIndexed() {
+    val result = sequenceOf(10, 20, 30, 40)
+        .filterIndexed { index, value -> index % 2 == 0 || value > 30 }
+        .toList()
+    println(result)
+}
+
+private fun caseSequenceFilterIndexedTo() {
+    val destination = mutableListOf(1)
+    val result = sequenceOf(10, 20, 30, 40)
+        .filterIndexedTo(destination) { index, value -> index % 2 == 0 || value > 30 }
+    println(result)
+    println(destination)
+}
+
 private fun case_sequence_sumof() {
     println(sequenceOf(1, 2, 3).sumOf { value -> if (value == 2) 10 else value })
     println(emptySequence<Int>().sumOf { value -> value * 10 })
@@ -1641,6 +1663,12 @@ fun main() {
     case_sequence_sumbydouble()
     println("[sequence_sumof]")
     case_sequence_sumof()
+    println("[SequenceFilter]")
+    caseSequenceFilter()
+    println("[SequenceFilterIndexed]")
+    caseSequenceFilterIndexed()
+    println("[SequenceFilterIndexedTo]")
+    caseSequenceFilterIndexedTo()
     println("[sequence_tocollection]")
     case_sequence_tocollection()
     println("[sequence_tohashset]")
