@@ -331,7 +331,6 @@ private func runtimeFloatBitsToInt(_ f: Float) -> Int {
     Int(bitPattern: UInt(f.bitPattern))
 }
 
-@_cdecl("__kk_string_toLong")
 public func __kk_string_toLong(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
     return runtimeThrowingBridge(outThrown) {
@@ -344,7 +343,6 @@ public func __kk_string_toLong(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<
     }
 }
 
-@_cdecl("__kk_string_toLongOrNull")
 public func __kk_string_toLongOrNull(_ strRaw: Int) -> Int {
     // Long? slots hold box-or-sentinel: Long.MIN_VALUE bit-equals the
     // sentinel (KUU-854).

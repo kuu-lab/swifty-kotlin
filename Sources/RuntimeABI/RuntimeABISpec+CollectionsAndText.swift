@@ -710,8 +710,6 @@ public extension RuntimeABISpec {
         stringABI.th("__kk_string_toULongOrNull_radix", "strRaw radix outThrown"),
         stringABI.th("__kk_string_toDouble", "strRaw outThrown"),
         stringABI.th("__kk_string_toDoubleOrNull", "strRaw"),
-        stringABI.th("__kk_string_toLong", "strRaw outThrown"),
-        stringABI.th("__kk_string_toLongOrNull", "strRaw"),
         stringABI.th("__kk_string_toFloat", "strRaw outThrown"),
         stringABI.th("__kk_string_toFloatOrNull", "strRaw"),
         stringABI.th("__kk_string_toInt_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
