@@ -1333,6 +1333,35 @@ private fun case_sequence_scan() {
     println(empty)
 }
 
+private fun caseSequenceFilterNotRuntime() {
+    val values = sequenceOf(1, 2, 3, 4, 5)
+    println(values.filterNot { value -> value % 2 == 0 }.toList())
+}
+
+private fun caseSequenceFilterIsInstanceToRuntime() {
+    val values: Sequence<Any> = sequenceOf(1, "two", 3)
+    val destination = mutableListOf<Int>(0)
+    val result = values.filterIsInstanceTo(destination)
+    println(result)
+    println(destination)
+}
+
+private fun caseSequenceFilterToRuntime() {
+    val values = sequenceOf(1, 2, 3, 4, 5)
+    val destination = mutableListOf<Int>(99)
+    val result = values.filterTo(destination) { value -> value % 2 == 0 }
+    println(result)
+    println(destination)
+}
+
+private fun caseSequenceFilterNotToRuntime() {
+    val values = sequenceOf(1, 2, 3, 4, 5)
+    val destination = mutableListOf<Int>(99)
+    val result = values.filterNotTo(destination) { value -> value % 2 == 0 }
+    println(result)
+    println(destination)
+}
+
 private fun case_sequence_scan_indexed() {
     val weighted = sequenceOf(1, 2, 3, 4)
         .scanIndexed(100) { index, acc, value -> acc + index * value }
@@ -1538,6 +1567,14 @@ fun main() {
     caseObjectLiteralIteratorMutatesOuterReceiverProperties()
     println("[sequence_foreach_order]")
     case_codegen_sequence_foreach_order()
+    println("[SequenceFilterNotRuntime]")
+    caseSequenceFilterNotRuntime()
+    println("[SequenceFilterIsInstanceToRuntime]")
+    caseSequenceFilterIsInstanceToRuntime()
+    println("[SequenceFilterToRuntime]")
+    caseSequenceFilterToRuntime()
+    println("[SequenceFilterNotToRuntime]")
+    caseSequenceFilterNotToRuntime()
     println("[sequence_foreach_empty]")
     case_codegen_sequence_foreach_empty()
     println("[sequence_foreach_after_filter]")
