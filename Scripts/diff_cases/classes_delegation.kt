@@ -1594,6 +1594,8 @@ fun main() {
     caseMapDestructuringUnboxesPrimitiveValues()
     caseDataClassFloatingEquality()
     caseDataClassScalarEquality()
+    println("[object_override_is_used_by_print_and_println]")
+    caseObjectOverrideIsUsedByPrintAndPrintln()
     caseDataClassComponentAndOverflowHash()
     caseInnerReadsItsOwnOuter()
     println("[portable_object_literal_semicolon_body]")
@@ -1776,6 +1778,15 @@ private fun caseDataClassFloatingEquality() {
             LoweredNullableFloat(null) == LoweredNullableFloat(0.0f),
             LoweredNullableFloat(Float.NaN) == LoweredNullableFloat(otherFloatNaN),
             LoweredNullableFloat(-0.0f) == LoweredNullableFloat(0.0f)))
+}
+
+private object PrintedSingletonFixture {
+    override fun toString(): String = "I am Singleton"
+}
+private fun caseObjectOverrideIsUsedByPrintAndPrintln() {
+    println(PrintedSingletonFixture)
+    print(PrintedSingletonFixture)
+    println()
 }
 
 private fun caseDataClassScalarEquality() {
