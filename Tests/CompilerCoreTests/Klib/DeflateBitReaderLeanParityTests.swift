@@ -3,95 +3,114 @@ import Testing
 
 @Suite
 struct DeflateBitReaderLeanParityTests {
-    private enum Operation {
-        case peek(Int)
-        case consume(Int)
-        case bits(Int)
-        case seek(Int)
-    }
-
-    private struct SwiftOracle {
-        let bytes: ArraySlice<UInt8>
-        var index = 0
-        var count = 0
-        var buffer: UInt64 = 0
-
-        mutating func peek(_ width: Int) -> Int? {
-            while count < width {
-                guard index < bytes.count else { return nil }
-                buffer |= UInt64(bytes[bytes.startIndex + index]) << count
-                index += 1
-                count += 8
-            }
-            return Int(buffer & ((1 << width) - 1))
-        }
-
-        mutating func consume(_ width: Int) {
-            buffer >>= width
-            count -= width
-        }
-
-        mutating func seek(_ offset: Int) {
-            index = offset
-            count = 0
-            buffer = 0
-        }
-    }
-
-    private func compare(_ bytes: ArraySlice<UInt8>, _ operations: [Operation]) throws {
-        var reader = Inflater.BitReader(bytes: bytes)
-        var oracle = SwiftOracle(bytes: bytes)
-        for operation in operations {
-            switch operation {
-            case let .peek(width):
-                let expected = oracle.peek(width)
-                #expect(try reader.peek(width) == expected)
-            case let .consume(width):
-                oracle.consume(width)
-                try reader.consume(width)
-            case let .bits(width):
-                if let expected = oracle.peek(width) {
-                    oracle.consume(width)
-                    #expect(try reader.bits(width) == expected)
-                } else {
-                    #expect(throws: KlibFormatError.corruptDeflateStream("unexpected end of input")) {
-                        _ = try reader.bits(width)
-                    }
-                }
-            case let .seek(offset):
-                oracle.seek(offset)
-                try reader.setBytePosition(offset)
-            }
-            #expect(reader.state.index == oracle.index)
-            #expect(reader.state.count == oracle.count)
-            #expect(reader.state.buffer == oracle.buffer)
-        }
+    private func expectState(
+        _ reader: Inflater.BitReader,
+        index: Int,
+        count: Int,
+        buffer: UInt64,
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) {
+        #expect(reader.state.index == index, sourceLocation: sourceLocation)
+        #expect(reader.state.count == count, sourceLocation: sourceLocation)
+        #expect(reader.state.buffer == buffer, sourceLocation: sourceLocation)
     }
 
     @Test(arguments: 0 ... 7, 0 ... 32)
     func readsWidthsAtEveryBitOffset(offset: Int, width: Int) throws {
         let bytes: [UInt8] = [0xFF, 0xAB, 0xC6, 0x05, 0xFE, 0x91, 0xFF]
-        try compare(bytes[1..<6], [
-            .bits(offset), .peek(width), .peek(width), .consume(width), .bits(8 - offset),
-            .seek(0), .bits(offset), .bits(width), .bits(8 - offset),
-        ])
+        var reader = Inflater.BitReader(bytes: bytes[1..<6])
+        // The five fixture bytes as one least-significant-bit-first word.
+        // Check direct bit windows, without a second rolling bit reader.
+        let word: UInt64 = 0x91FE05C6AB
+        func window(_ start: Int, _ count: Int) -> UInt64 {
+            (word >> start) & ((UInt64(1) << count) - 1)
+        }
+        func expectWindowState(_ read: Int, through end: Int, sourceLocation: Testing.SourceLocation = #_sourceLocation) {
+            let index = (end + 7) / 8
+            let count = index * 8 - read
+            expectState(reader, index: index, count: count, buffer: window(read, count),
+                        sourceLocation: sourceLocation)
+        }
+
+        #expect(try reader.bits(offset) == Int(window(0, offset)))
+        expectWindowState(offset, through: offset)
+        #expect(try reader.peek(width) == Int(window(offset, width)))
+        expectWindowState(offset, through: offset + width)
+        #expect(try reader.peek(width) == Int(window(offset, width)))
+        expectWindowState(offset, through: offset + width)
+        try reader.consume(width)
+        expectWindowState(offset + width, through: offset + width)
+        #expect(try reader.bits(8 - offset) == Int(window(offset + width, 8 - offset)))
+        expectWindowState(width + 8, through: width + 8)
+
+        try reader.setBytePosition(0)
+        expectState(reader, index: 0, count: 0, buffer: 0)
+        #expect(try reader.bits(offset) == Int(window(0, offset)))
+        expectWindowState(offset, through: offset)
+        #expect(try reader.bits(width) == Int(window(offset, width)))
+        expectWindowState(offset + width, through: offset + width)
+        #expect(try reader.bits(8 - offset) == Int(window(offset + width, 8 - offset)))
+        expectWindowState(width + 8, through: width + 8)
     }
 
     @Test
     func retainsPrefetchedBytesAfterTruncatedPeekAndRead() throws {
         let bytes: [UInt8] = [0xA5, 0xFF, 0x80]
-        try compare(bytes[...], [
-            .bits(3), .peek(32), .bits(22), .peek(21), .bits(21), .peek(0), .bits(1),
-        ])
-        try compare(bytes[..<0], [.bits(0), .seek(0), .peek(1), .bits(32)])
+        var reader = Inflater.BitReader(bytes: bytes[...])
+        #expect(try reader.bits(3) == 5)
+        expectState(reader, index: 1, count: 5, buffer: 0x14)
+        #expect(try reader.peek(32) == nil)
+        expectState(reader, index: 3, count: 21, buffer: 0x101FF4)
+        #expect(throws: KlibFormatError.corruptDeflateStream("unexpected end of input")) {
+            _ = try reader.bits(22)
+        }
+        expectState(reader, index: 3, count: 21, buffer: 0x101FF4)
+        #expect(try reader.peek(21) == 0x101FF4)
+        expectState(reader, index: 3, count: 21, buffer: 0x101FF4)
+        #expect(try reader.bits(21) == 0x101FF4)
+        expectState(reader, index: 3, count: 0, buffer: 0)
+        #expect(try reader.peek(0) == 0)
+        expectState(reader, index: 3, count: 0, buffer: 0)
+        #expect(throws: KlibFormatError.corruptDeflateStream("unexpected end of input")) {
+            _ = try reader.bits(1)
+        }
+        expectState(reader, index: 3, count: 0, buffer: 0)
+
+        var empty = Inflater.BitReader(bytes: bytes[..<0])
+        #expect(try empty.bits(0) == 0)
+        expectState(empty, index: 0, count: 0, buffer: 0)
+        try empty.setBytePosition(0)
+        expectState(empty, index: 0, count: 0, buffer: 0)
+        #expect(try empty.peek(1) == nil)
+        expectState(empty, index: 0, count: 0, buffer: 0)
+        #expect(throws: KlibFormatError.corruptDeflateStream("unexpected end of input")) {
+            _ = try empty.bits(32)
+        }
+        expectState(empty, index: 0, count: 0, buffer: 0)
     }
 
     @Test
     func seeksRelativeToSliceAndClearsBufferedBits() throws {
         let bytes: [UInt8] = [0xFF, 0xA5, 0x12, 0x80, 0xFF]
-        try compare(bytes[1..<4], [
-            .peek(16), .bits(5), .seek(1), .bits(16), .seek(0), .bits(8), .seek(3), .bits(1),
-        ])
+        var reader = Inflater.BitReader(bytes: bytes[1..<4])
+        #expect(try reader.peek(16) == 0x12A5)
+        expectState(reader, index: 2, count: 16, buffer: 0x12A5)
+        #expect(try reader.bits(5) == 5)
+        expectState(reader, index: 2, count: 11, buffer: 0x95)
+        try reader.setBytePosition(1)
+        expectState(reader, index: 1, count: 0, buffer: 0)
+        #expect(try reader.bits(16) == 0x8012)
+        expectState(reader, index: 3, count: 0, buffer: 0)
+        try reader.setBytePosition(0)
+        expectState(reader, index: 0, count: 0, buffer: 0)
+        #expect(try reader.bits(8) == 0xA5)
+        expectState(reader, index: 1, count: 0, buffer: 0)
+        try reader.setBytePosition(3)
+        expectState(reader, index: 3, count: 0, buffer: 0)
+        #expect(throws: KlibFormatError.corruptDeflateStream("unexpected end of input")) {
+            _ = try reader.bits(1)
+        }
+        expectState(reader, index: 3, count: 0, buffer: 0)
     }
 
     @Test
