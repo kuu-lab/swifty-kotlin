@@ -134,16 +134,6 @@ extension CallLowerer {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         if isConcreteArrayLikeType(nonNullReceiverType, sema: sema, interner: interner) {
             let calleeStr = calleeNameStr
-            if calleeStr == "get" {
-                instructions.append(.call(
-                    callee: interner.intern("kk_array_get"),
-                    arguments: [loweredReceiverID] + normalizedArgIDs,
-                    result: result,
-                    canThrow: false
-                ))
-                return result
-            }
-
             let rawRuntimeCallee: String? = switch calleeStr {
             case "fill":
                 "kk_array_fill"
