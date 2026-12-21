@@ -618,6 +618,154 @@ private fun caseCapturedExtensionFunctionReferenceMaterializesWithItsTargetName(
     println(ref.call())
 }
 
+private interface MaskBoundaryValueInterface {
+    fun f(
+        i1: Long = 1, i2: Long = 2, i3: Long = 3, i4: Long = 4,
+        i5: Long = 5, i6: Long = 6, i7: Long = 7, i8: Long = 8,
+        i9: Long = 9, i10: Long = 10, i11: Long = 11, i12: Long = 12,
+        i13: Long = 13, i14: Long = 14, i15: Long = 15, i16: Long = 16,
+        i17: Long = 17, i18: Long = 18, i19: Long = 19, i20: Long = 20,
+        i21: Long = 21, i22: Long = 22, i23: Long = 23, i24: Long = 24,
+        i25: Long = 25, i26: Long = 26, i27: Long = 27, i28: Long = 28,
+        i29: Long = 29, i30: Long = 30, i31: Long = 31, i32: Long = 32,
+        i33: Long = 33,
+    ): Long
+
+    fun g(
+        i1: Long = 1, i2: Long = 2, i3: Long = 3, i4: Long = 4,
+        i5: Long = 5, i6: Long = 6, i7: Long = 7, i8: Long = 8,
+        i9: Long = 9, i10: Long = 10, i11: Long = 11, i12: Long = 12,
+        i13: Long = 13, i14: Long = 14, i15: Long = 15, i16: Long = 16,
+        i17: Long = 17, i18: Long = 18, i19: Long = 19, i20: Long = 20,
+        i21: Long = 21, i22: Long = 22, i23: Long = 23, i24: Long = 24,
+        i25: Long = 25, i26: Long = 26, i27: Long = 27, i28: Long = 28,
+        i29: Long = 29, i30: Long = 30, i31: Long = 31, i32: Long = 32,
+    ): Long
+}
+
+@JvmInline
+private value class MaskBoundaryValue(val x: Long) : MaskBoundaryValueInterface {
+    override fun f(
+        i1: Long, i2: Long, i3: Long, i4: Long,
+        i5: Long, i6: Long, i7: Long, i8: Long,
+        i9: Long, i10: Long, i11: Long, i12: Long,
+        i13: Long, i14: Long, i15: Long, i16: Long,
+        i17: Long, i18: Long, i19: Long, i20: Long,
+        i21: Long, i22: Long, i23: Long, i24: Long,
+        i25: Long, i26: Long, i27: Long, i28: Long,
+        i29: Long, i30: Long, i31: Long, i32: Long,
+        i33: Long,
+    ) =
+        i1 + i2 + i3 + i4 + i5 + i6 + i7 + i8 +
+        i9 + i10 + i11 + i12 + i13 + i14 + i15 + i16 +
+        i17 + i18 + i19 + i20 + i21 + i22 + i23 + i24 +
+        i25 + i26 + i27 + i28 + i29 + i30 + i31 + i32 +
+        i33
+    override fun g(
+        i1: Long, i2: Long, i3: Long, i4: Long,
+        i5: Long, i6: Long, i7: Long, i8: Long,
+        i9: Long, i10: Long, i11: Long, i12: Long,
+        i13: Long, i14: Long, i15: Long, i16: Long,
+        i17: Long, i18: Long, i19: Long, i20: Long,
+        i21: Long, i22: Long, i23: Long, i24: Long,
+        i25: Long, i26: Long, i27: Long, i28: Long,
+        i29: Long, i30: Long, i31: Long, i32: Long,
+    ) =
+        i1 + i2 + i3 + i4 + i5 + i6 + i7 + i8 +
+        i9 + i10 + i11 + i12 + i13 + i14 + i15 + i16 +
+        i17 + i18 + i19 + i20 + i21 + i22 + i23 + i24 +
+        i25 + i26 + i27 + i28 + i29 + i30 + i31 + i32
+}
+
+private fun caseValueClassInterfaceDefaultsAcrossMarkerBit() {
+    require(MaskBoundaryValue(2).f() == (1..33).sum().toLong()) {
+        "${MaskBoundaryValue(2).f()} != ${(1..33).sum()}"
+    }
+    require(MaskBoundaryValue(2).g() == (1..32).sum().toLong()) {
+        "${MaskBoundaryValue(2).g()} != ${(1..32).sum()}"
+    }
+    println("OK")
+}
+
+private interface MaskBoundaryClassInterface {
+    fun h(
+        i1: Long = 1, i2: Long = 2, i3: Long = 3, i4: Long = 4,
+        i5: Long = 5, i6: Long = 6, i7: Long = 7, i8: Long = 8,
+        i9: Long = 9, i10: Long = 10, i11: Long = 11, i12: Long = 12,
+        i13: Long = 13, i14: Long = 14, i15: Long = 15, i16: Long = 16,
+        i17: Long = 17, i18: Long = 18, i19: Long = 19, i20: Long = 20,
+        i21: Long = 21, i22: Long = 22, i23: Long = 23, i24: Long = 24,
+        i25: Long = 25, i26: Long = 26, i27: Long = 27, i28: Long = 28,
+        i29: Long = 29, i30: Long = 30, i31: Long = 31,
+    ): Long
+}
+
+private class MaskBoundaryClass(val x: Long) : MaskBoundaryClassInterface {
+    override fun h(
+        i1: Long, i2: Long, i3: Long, i4: Long,
+        i5: Long, i6: Long, i7: Long, i8: Long,
+        i9: Long, i10: Long, i11: Long, i12: Long,
+        i13: Long, i14: Long, i15: Long, i16: Long,
+        i17: Long, i18: Long, i19: Long, i20: Long,
+        i21: Long, i22: Long, i23: Long, i24: Long,
+        i25: Long, i26: Long, i27: Long, i28: Long,
+        i29: Long, i30: Long, i31: Long,
+    ) =
+        i1 + i2 + i3 + i4 + i5 + i6 + i7 + i8 +
+        i9 + i10 + i11 + i12 + i13 + i14 + i15 + i16 +
+        i17 + i18 + i19 + i20 + i21 + i22 + i23 + i24 +
+        i25 + i26 + i27 + i28 + i29 + i30 + i31
+}
+
+private fun caseClassInterfaceDefaultsAcrossMarkerBit() {
+    println(MaskBoundaryClass(2).h())
+    println(MaskBoundaryClass(2).h(i31 = 1000))
+}
+
+private fun Char.beforeMaskBoundary(
+    p1: Int = 1, p2: Int = 2, p3: Int = 3, p4: Int = 4,
+    p5: Int = 5, p6: Int = 6, p7: Int = 7, p8: Int = 8,
+    p9: Int = 9, p10: Int = 10, p11: Int = 11, p12: Int = 12,
+    p13: Int = 13, p14: Int = 14, p15: Int = 15, p16: Int = 16,
+    p17: Int = 17, p18: Int = 18, p19: Int = 19, p20: Int = 20,
+    p21: Int = 21, p22: Int = 22, p23: Int = 23, p24: Int = 24,
+    p25: Int = 25, p26: Int = 26, p27: Int = 27, p28: Int = 28,
+    p29: Int = 29, p30: Int = 30, p31: Int = 31, p32: Int = 32,
+    p33: Int = 33, p34: Int = 34, p35: Int = 35, p36: Int = 36,
+    p37: Int = 37, p38: Int = 38, p39: Int = 39, p40: Int = 40,
+    p41: Int = 41, p42: Int = 42, p43: Int = 43, p44: Int = 44,
+    p45: Int = 45, p46: Int = 46, p47: Int = 47, p48: Int = 48,
+    p49: Int = 49, p50: Int = 50, p51: Int = 51, p52: Int = 52,
+    p53: Int = 53, p54: Int = 54, p55: Int = 55, p56: Int = 56,
+    p57: Int = 57, p58: Int = 58, p59: Int = 59, p60: Int = 60,
+    p61: Int = 61, p62: Int = 62, p63: Int = 63, p64: Int = 64,
+): Int = p64
+private fun Char.afterMaskBoundary(
+    p1: Int = 1, p2: Int = 2, p3: Int = 3, p4: Int = 4,
+    p5: Int = 5, p6: Int = 6, p7: Int = 7, p8: Int = 8,
+    p9: Int = 9, p10: Int = 10, p11: Int = 11, p12: Int = 12,
+    p13: Int = 13, p14: Int = 14, p15: Int = 15, p16: Int = 16,
+    p17: Int = 17, p18: Int = 18, p19: Int = 19, p20: Int = 20,
+    p21: Int = 21, p22: Int = 22, p23: Int = 23, p24: Int = 24,
+    p25: Int = 25, p26: Int = 26, p27: Int = 27, p28: Int = 28,
+    p29: Int = 29, p30: Int = 30, p31: Int = 31, p32: Int = 32,
+    p33: Int = 33, p34: Int = 34, p35: Int = 35, p36: Int = 36,
+    p37: Int = 37, p38: Int = 38, p39: Int = 39, p40: Int = 40,
+    p41: Int = 41, p42: Int = 42, p43: Int = 43, p44: Int = 44,
+    p45: Int = 45, p46: Int = 46, p47: Int = 47, p48: Int = 48,
+    p49: Int = 49, p50: Int = 50, p51: Int = 51, p52: Int = 52,
+    p53: Int = 53, p54: Int = 54, p55: Int = 55, p56: Int = 56,
+    p57: Int = 57, p58: Int = 58, p59: Int = 59, p60: Int = 60,
+    p61: Int = 61, p62: Int = 62, p63: Int = 63, p64: Int = 64,
+    p65: Int = 65, p66: Int = 66, p67: Int = 67, p68: Int = 68,
+    p69: Int = 69, p70: Int = 70,
+): Int = p65 * 100 + p70
+
+private fun caseDefaultArgumentsAcrossMaskWords() {
+    println('x'.beforeMaskBoundary())
+    println('x'.afterMaskBoundary())
+}
+
 data class WithDefault(val value: String = "fallback")
 class WithRequiredAndDefault(val required: String, val suffix: String = "!")
 
@@ -973,6 +1121,12 @@ fun main() {
     caseCapturedExtensionFunctionReferenceMaterializesWithItsTargetName()
     println("[constructor_parameters_and_call_by_defaults]")
     caseConstructorParametersAndCallByDefaults()
+    println("[value_class_interface_defaults_across_marker_bit]")
+    caseValueClassInterfaceDefaultsAcrossMarkerBit()
+    println("[class_interface_defaults_across_marker_bit]")
+    caseClassInterfaceDefaultsAcrossMarkerBit()
+    println("[default_arguments_across_mask_words]")
+    caseDefaultArgumentsAcrossMaskWords()
     println("[data_class_copy_appears_in_class_members]")
     caseDataClassCopyAppearsInClassMembers()
     println("[function_reference_callable_members]")
