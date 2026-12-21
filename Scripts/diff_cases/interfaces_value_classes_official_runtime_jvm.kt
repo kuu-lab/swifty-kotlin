@@ -106,6 +106,23 @@ private fun caseValueClassGeneratedSemanticsUseCarrierPolicies() {
     observeNominalOfficial(custom)
 }
 
+private val freshInterfaceCompanionJvmFieldPropertyReferencesReadOwnerFieldsRows = mutableListOf<String>()
+private fun <T> observeFreshInterfaceCompanionJvmFieldPropertyReferencesReadOwnerFields(value: T) {
+    val text = value.toString()
+    freshInterfaceCompanionJvmFieldPropertyReferencesReadOwnerFieldsRows.add(text)
+    println(text)
+}
+
+interface ITest {
+    companion object {
+        @JvmField val x: Int = 3
+    }
+}
+private fun caseInterfaceCompanionJvmFieldPropertyReferencesReadOwnerFields() {
+    val reference = ITest.Companion::x
+    observeFreshInterfaceCompanionJvmFieldPropertyReferencesReadOwnerFields(reference.get())
+}
+
 fun main() {
     println("[m11LocalClassAndDataClassDeclarations]")
     officialNominalResults.clear()
@@ -143,4 +160,8 @@ fun main() {
         "false", "false", "1069547520", "Items(value=[a, b])", "4066", "Numbers(value=[1, 2])",
         "994", "custom(3)"
     ))
+    println("[interfaceCompanionJvmFieldPropertyReferencesReadOwnerFields]")
+    freshInterfaceCompanionJvmFieldPropertyReferencesReadOwnerFieldsRows.clear()
+    caseInterfaceCompanionJvmFieldPropertyReferencesReadOwnerFields()
+    check(freshInterfaceCompanionJvmFieldPropertyReferencesReadOwnerFieldsRows == listOf("3"))
 }
