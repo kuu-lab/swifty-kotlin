@@ -396,6 +396,46 @@ private fun caseGenericArrayCastFromAny() {
 
 data class GenericArrayCastData(val x: String)
 
+private fun caseCodegenArrayReduceComputesSum() {
+    val arr = arrayOf(1, 2, 3)
+    println(arr.reduce { acc, x -> acc + x })
+}
+
+private fun caseCodegenArrayReduceOrNullReturnsValueForNonEmptyArray() {
+    val arr = arrayOf(1, 2, 3)
+    println(arr.reduceOrNull { acc, x -> acc + x })
+}
+
+private fun caseCodegenArrayReduceIndexedAccumulatesWithIndex() {
+    val arr = arrayOf(1, 2, 3)
+    // index=1: acc=1, x=2 → 1+2*1=3
+    // index=2: acc=3, x=3 → 3+3*2=9
+    println(arr.reduceIndexed { index, acc, x -> acc + x * index })
+}
+
+private fun caseCodegenArrayFoldComputesSumWithInitial() {
+    val arr = arrayOf(1, 2, 3)
+    println(arr.fold(10) { acc, x -> acc + x })
+}
+
+private fun caseCodegenArrayFoldIndexedAccumulatesWithIndexAndInitial() {
+    val arr = arrayOf(1, 2, 3)
+    // index=0: acc=0, x=1 → 0+1*0=0
+    // index=1: acc=0, x=2 → 0+2*1=2
+    // index=2: acc=2, x=3 → 2+3*2=8
+    println(arr.foldIndexed(0) { index, acc, x -> acc + x * index })
+}
+
+private fun caseCodegenArrayAsIterableAndSumOfOverloads() {
+    val values = arrayOf("a", "bb", "ccc")
+    println(values.asIterable().joinToString(","))
+    println(values.sumOf { it.length })
+    println(values.sumOf { it.length.toLong() })
+    println(values.sumOf { it.length.toDouble() })
+    println(values.sumOf { it.length.toUInt() })
+    println(values.sumOf { it.length.toULong() })
+}
+
 private fun caseGenericArrayCastComponentCheck() {
     val strings = arrayOf("zzz")
     try {
@@ -972,6 +1012,18 @@ fun main() {
     caseGenericArrayCastFromAny()
     println("[generic_array_cast_component_check]")
     caseGenericArrayCastComponentCheck()
+    println("[codegen_array_reduce_computes_sum]")
+    caseCodegenArrayReduceComputesSum()
+    println("[codegen_array_reduce_or_null_returns_value_for_non_empty_array]")
+    caseCodegenArrayReduceOrNullReturnsValueForNonEmptyArray()
+    println("[codegen_array_reduce_indexed_accumulates_with_index]")
+    caseCodegenArrayReduceIndexedAccumulatesWithIndex()
+    println("[codegen_array_fold_computes_sum_with_initial]")
+    caseCodegenArrayFoldComputesSumWithInitial()
+    println("[codegen_array_fold_indexed_accumulates_with_index_and_initial]")
+    caseCodegenArrayFoldIndexedAccumulatesWithIndexAndInitial()
+    println("[codegen_array_as_iterable_and_sum_of_overloads]")
+    caseCodegenArrayAsIterableAndSumOfOverloads()
     println("[array_and_collection_is_empty_conditions]")
     caseArrayAndCollectionIsEmptyConditions()
     println("[byte_array_negative_size]")
