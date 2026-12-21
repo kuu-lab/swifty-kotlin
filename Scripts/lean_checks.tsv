@@ -87,7 +87,7 @@ sema	^CompilerCoreFrontendTests\.BacktickedIdentifierLeanTests/
 sema	^CompilerCoreFrontendTests\.BinaryOperatorLeanMigrationTests/
 sema	^CompilerCoreFrontendTests\.ClassBodyInitOrderTests/
 sema	^CompilerCoreFrontendTests\.ExpressionStartLeanMigrationTests/
-sema	^CompilerCoreFrontendTests\.FunctionParameterBoundariesLeanParityTests/
+sema	^CompilerCoreFrontendTests\.FunctionAndLambdaParameterSyntaxTests/
 sema	^CompilerCoreFrontendTests\.FunctionTypeCallableReceiverLeanTests/
 sema	^CompilerCoreFrontendTests\.IncrementDecrementDesugaringTests/
 sema	^CompilerCoreFrontendTests\.IndexedAccessControlLeanMigrationTests/
@@ -98,7 +98,6 @@ sema	^CompilerCoreFrontendTests\.JVMJavaAncestryTests/
 sema	^CompilerCoreFrontendTests\.JVMJDKPackageBoundaryTests/
 sema	^CompilerCoreFrontendTests\.KotlinStringEscapeDecodingTests
 sema	^CompilerCoreFrontendTests\.LambdaBodyPlanLeanTests/
-sema	^CompilerCoreFrontendTests\.LambdaParameterLeanMigrationTests/
 sema	^CompilerCoreFrontendTests\.LexerIdentifierLeanParityTests/
 sema	^CompilerCoreFrontendTests\.LocalDeclarationTailLeanTests/
 sema	^CompilerCoreFrontendTests\.LocalFunctionHeaderTailLeanTests/
