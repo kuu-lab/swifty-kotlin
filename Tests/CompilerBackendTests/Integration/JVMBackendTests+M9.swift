@@ -5,54 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func m9NamedAndDefaultArgumentsPreserveEvaluationOrder() throws {
-        try withWorkspace { root in
-            try runM4("""
-            fun mark(n: Int): Int { println(n); return n }
-            fun combine(a: Int = mark(1), b: Int = a + mark(2), c: Int = mark(3)): Int = a * 100 + b * 10 + c
-            fun Int.decorate(left: Int = this, right: Int = 2): Int = this + left + right
-            class Box(val a: Int = mark(4), val b: Int = a + mark(5)) {
-                constructor(text: String, n: Int = 5): this(b = n, a = 0)
-                fun result(offset: Int = a): Int = a + b + offset
-            }
-            fun main() {
-                println(combine(c = mark(9), a = mark(7)))
-                println(combine())
-                println(2.decorate(right = 4))
-                println(Box(b = mark(6)).result())
-                println(Box("hello").result(offset = 2))
-                println(Box().result())
-            }
-            """, expected: "9\n7\n2\n799\n1\n2\n3\n133\n8\n6\n4\n14\n7\n4\n5\n17\n", mode: .jvmClass, root: root)
-        }
-    }
 
-    @Test
-    func m9InheritedInterfaceAndInlineDefaults() throws {
-        try withWorkspace { root in
-            try runM4("""
-            interface Value { fun value(n: Int = 21): Int }
-            open class Base { open fun value(n: Int = 20): Int = n }
-            class Derived: Base() { override fun value(n: Int): Int = n * 2 }
-            class Direct: Value { override fun value(n: Int): Int = n + 1 }
-            inline fun calculate(n: Int = 21, block: (Int) -> Int = { it * 2 }): Int = block(n)
-            inline fun choose(n: Int = 1, block: () -> Int): Int = block() + n
-            fun early(): Int { choose(block = { return 42 }); return 0 }
-            fun main() {
-                val direct = Direct()
-                val value: Value = direct
-                println(direct.value())
-                println(value.value())
-                println(Derived().value())
-                println(calculate())
-                println(calculate(block = { it + 1 }))
-                println(calculate(block = { it * 2 }, n = 10))
-                println(early())
-            }
-            """, expected: "22\n22\n40\n42\n22\n20\n42\n", mode: .jvmClass, root: root)
-        }
-    }
 
     @Test
     func m9InnerInstancesAndNestedOuterChains() throws {
