@@ -1,6 +1,19 @@
 import java.util.ArrayList
 import java.util.Collections
 import java.util.stream.IntStream
+import java.util.UUID
+import kotlin.uuid.Uuid
+import kotlin.uuid.toKotlinUuid
+
+@OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+private fun caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil() {
+    val high = UUID(Long.MIN_VALUE, -1L).toKotlinUuid()
+    val low = UUID(0x0102030405060708L, Long.MIN_VALUE).toKotlinUuid()
+    val nil = UUID(0L, 0L).toKotlinUuid()
+    println(high.toHexString())
+    println(low.toHexString())
+    println(nil == Uuid.NIL)
+}
 
 fun caseJavaCollectionSort(): String {
     val values = ArrayList<Int>()
@@ -65,6 +78,8 @@ private fun caseJavaLangWrapperStaticSurface() {
 }
 
 fun main() {
+    println("[migrated_java_uuid_to_kotlin_uuid_preserves_both_halves_and_nil]")
+    caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil()
     caseJavaLangWrapperStaticSurface()
     println("[java_collection_sort] ${caseJavaCollectionSort()}")
     println("[int_stream_average_overflow] ${caseIntStreamAverageOverflow()}")
