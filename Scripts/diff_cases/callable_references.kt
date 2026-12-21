@@ -1,11 +1,88 @@
 import kotlin.reflect.KCallable
 import kotlin.reflect.full.primaryConstructor
+import kotlin.coroutines.*
 import kotlin.reflect.typeOf
 
 private fun combine(value: Int, offset: Int): Int = value + offset
 
 private fun combine(value: String, suffix: String): String = value + suffix
 
+fun typedAdapterIdentity(value: Int): Int = value
+fun typedAdapterDefault(value: Int = 42): Int = value
+fun launchTypedAdapter(block: suspend () -> Int) {
+    block.startCoroutine(object: Continuation<Int> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Int>) { println(result.getOrThrow()) }
+    })
+}
+private fun caseDirectlyTypedSuspendAdapters() {
+    println("[typed_suspend_reference_adapters]")
+    val direct: suspend (Int) -> Int = ::typedAdapterIdentity
+    val omitted: suspend () -> Int = ::typedAdapterDefault
+    val unit: (Int) -> Unit = ::typedAdapterIdentity
+    println(direct is kotlin.reflect.KFunction<*>)
+    println(omitted is kotlin.reflect.KFunction<*>)
+    println(unit is kotlin.reflect.KFunction<*>)
+    launchTypedAdapter { direct(7) }
+    launchTypedAdapter(omitted)
+}
+
+interface InheritedCallableApi<T> { fun number(input: T, suffix: String = "!"): String }
+open class InheritedCallableIntBase { fun number(input: Int, suffix: String): String = "$input$suffix" }
+class InheritedCallableIntLeaf: InheritedCallableIntBase(), InheritedCallableApi<Int>
+private fun caseInheritedCallableDefaults() {
+    println("[inherited_callable_defaults]")
+    val bound: (Int) -> String = InheritedCallableIntLeaf()::number
+    val unbound: (InheritedCallableIntLeaf, Int) -> String = InheritedCallableIntLeaf::number
+    println(bound(9))
+    println(unbound(InheritedCallableIntLeaf(), 10))
+}
+
+fun suspendArgumentIdentity(value: Int): Int = value
+suspend fun applySuspendArgument(block: suspend (Int) -> Int): Int = block(7)
+
+private fun caseNonSuspendReferenceToSuspendParameter() {
+    println("[non_suspend_reference_to_suspend_parameter]")
+    val task: suspend () -> Int = { applySuspendArgument(::suspendArgumentIdentity) }
+    task.startCoroutine(object: Continuation<Int> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Int>) { println(result.getOrThrow()) }
+    })
+}
+
+
+private fun <T> upcastTypedConstructorReference(value: T): T = value
+class TypedConstructorReferenceBox<T>(val x: T)
+private fun caseTypedConstructorReferences() {
+    println("[typed_constructor_references]")
+    val g: (Int) -> TypedConstructorReferenceBox<Int> = ::TypedConstructorReferenceBox
+    println(g(5).x)
+    val p: (Int, String) -> Pair<Int, String> = ::Pair
+    println(p(1, "a").second)
+    val t: (Int, Int, Int) -> Triple<Int, Int, Int> = ::Triple
+    println(t(1, 2, 3).third)
+    val e: (String) -> IllegalStateException = ::IllegalStateException
+    println(e("m").message)
+    val ia: (Int) -> IntArray = ::IntArray
+    val values = ia(2)
+    println(values.size)
+    println(values[0])
+    values[1] = 7
+    println(values[1])
+    val erased: Any = values
+    println(erased is IntArray)
+    println(erased is LongArray)
+    try {
+        ia(-1)
+    } catch (e: NegativeArraySizeException) {
+        println("negative size")
+    }
+    val bytes = upcastTypedConstructorReference<(Int) -> ByteArray>(::ByteArray)(2)
+    println(bytes.size)
+    println(bytes[0])
+    val erasedBytes: Any = bytes
+    println(erasedBytes is ByteArray)
+}
 private fun compareForSam(a: Int, b: Int): Int = a - b
 
 private fun labelForSam(value: Int): String = "v=$value"
@@ -118,6 +195,10 @@ fun main() {
     println("[constructor_reflection_to_string_renders_jvm_signature]")
     caseConstructorReflectionToStringRendersJvmSignature()
     println("[overloaded_callable_reference] ${caseOverloadedCallableReference()}")
+    caseDirectlyTypedSuspendAdapters()
+    caseInheritedCallableDefaults()
+    caseNonSuspendReferenceToSuspendParameter()
+    caseTypedConstructorReferences()
     println("[bound_callable_reference] ${caseBoundCallableReference()}")
     println("[overloaded_member_callable_reference] ${caseOverloadedMemberCallableReference()}")
     println("[callable_reference_sam_conversion] ${caseCallableReferenceSamConversion()}")
