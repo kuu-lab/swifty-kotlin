@@ -29,7 +29,8 @@ struct AndroidXActivityViewModelLeanMigrationTests {
                 inputs: ["main.kt"],
                 outputPath: "/tmp/activity-view-model.jar",
                 emit: .jvmJar,
-                target: .hostDefault()
+                target: .hostDefault(),
+                includeStdlib: false
             ),
             sourceManager: SourceManager(),
             diagnostics: DiagnosticEngine(),
