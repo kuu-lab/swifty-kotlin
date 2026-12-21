@@ -71,4 +71,49 @@ write_case official-class
 mv "$repo/xfail.kt" "$repo/probe.kt"
 if output="$(run 2>&1)"; then echo "expected XFAIL rejection" >&2; exit 1; fi
 grep -Fq 'strict JVM runtime parity cannot use XFAIL' <<< "$output"
-echo 'PASS: official-only JVM differential parity'
+# Historical repository-runtime fixtures require a separate M22 lane. A mock
+# runtime can test every argv boundary, fixed-oracle guard and external-only
+# producer selection without compiling a compiler or runtime.
+export DIFF_JVM_STDLIB_JAR="$repo/self-hosted-stdlib.jar"
+touch "$DIFF_JVM_STDLIB_JAR"
+for profile in m22-own-class m22-own-stock-only; do
+  write_case "$profile"
+  sed 's/^fun main/package demo\nfun main/' "$repo/probe.kt" > "$repo/package.kt"
+  mv "$repo/package.kt" "$repo/probe.kt"
+  printf 'ok\n' > "$repo/probe.out"
+  run
+  grep '^reference ' "$DIFF_TEST_ARGS" | grep -Fq -- "-cp $runtime"
+  if grep '^reference ' "$DIFF_TEST_ARGS" | grep -Fq -- '-Xcontext-parameters'; then exit 1; fi
+  grep '^reference ' "$DIFF_TEST_ARGS" | grep -Eq '/hello\.kt .* -d .*/consumer\.jar$'
+  if [[ "$profile" == m22-own-class ]]; then
+    grep -Fq -- "candidate --emit class -m M22 -jvm-target 1.8 --classpath $DIFF_JVM_STDLIB_JAR" "$DIFF_TEST_ARGS"
+    grep '^candidate ' "$DIFF_TEST_ARGS" | grep -Eq '/hello\.kt -o .*/classes$'
+    test "$(grep '^java ' "$DIFF_TEST_ARGS" | wc -l | tr -d ' ')" -eq 2
+    test "$(wc -l < "$DIFF_TEST_ARGS" | tr -d ' ')" -eq 4
+  else
+    if grep -q '^candidate ' "$DIFF_TEST_ARGS"; then exit 1; fi
+    test "$(grep '^java ' "$DIFF_TEST_ARGS" | wc -l | tr -d ' ')" -eq 1
+    test "$(wc -l < "$DIFF_TEST_ARGS" | tr -d ' ')" -eq 2
+  fi
+  if grep '^java ' "$DIFF_TEST_ARGS" | grep -vF -- ":$DIFF_JVM_STDLIB_JAR demo.HelloKt"; then exit 1; fi
+  printf 'wrong\n' > "$repo/probe.out"
+  if output="$(run 2>&1)"; then echo 'expected fixed oracle rejection' >&2; exit 1; fi
+  grep -Fq 'differs from fixed stdout' <<< "$output"
+  rm "$repo/probe.out"
+  if output="$(run 2>&1)"; then echo 'expected missing fixed oracle rejection' >&2; exit 1; fi
+  grep -Fq 'missing fixed M22 oracle' <<< "$output"
+  printf 'ok\n' > "$repo/probe.out"
+  for opt in DIFF_KSWIFTC_FLAGS KOTLINC_CLASSPATH; do
+    if output="$(export "$opt"=unexpected; run 2>&1)"; then echo 'expected M22 option rejection' >&2; exit 1; fi
+    grep -Fq 'original fixed compiler options and classpaths' <<< "$output"
+  done
+  if output="$(DIFF_TEST_STDERR=program run 2>&1)"; then echo 'expected M22 stderr rejection' >&2; exit 1; fi
+  grep -Fq 'unexpected stderr' <<< "$output"
+  if output="$(DIFF_JVM_STDLIB_JAR="$repo/missing.jar" run 2>&1)"; then echo 'expected missing M22 runtime rejection' >&2; exit 1; fi
+  grep -Fq 'JVM stdlib jar not found' <<< "$output"
+  { printf '// XFAIL: disallowed\n'; cat "$repo/probe.kt"; } > "$repo/xfail.kt"
+  mv "$repo/xfail.kt" "$repo/probe.kt"
+  if output="$(run 2>&1)"; then echo 'expected M22 XFAIL rejection' >&2; exit 1; fi
+  grep -Fq 'strict JVM runtime parity cannot use XFAIL' <<< "$output"
+done
+echo 'PASS: official-only and M22 repository-runtime JVM differential parity'
