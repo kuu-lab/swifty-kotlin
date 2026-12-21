@@ -186,7 +186,11 @@ extension ValueClassUnboxingTests {
         let source = """
         value class Empty()
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(
+            from: source,
+            expecting: [.error("KSWIFTK-SEMA-0070", containing: "exactly one primary constructor parameter")],
+            includeStdlib: true
+        )
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -200,7 +204,11 @@ extension ValueClassUnboxingTests {
         let source = """
         value class Triple(val a: Int, val b: String, val c: Long)
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(
+            from: source,
+            expecting: [.error("KSWIFTK-SEMA-0070", containing: "exactly one primary constructor parameter")],
+            includeStdlib: true
+        )
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -214,7 +222,11 @@ extension ValueClassUnboxingTests {
         let source = """
         @JvmInline value class V(val x: Int, val y: Int)
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(
+            from: source,
+            expecting: [.error("KSWIFTK-SEMA-0070", containing: "exactly one primary constructor parameter")],
+            includeStdlib: true
+        )
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -230,7 +242,11 @@ extension ValueClassUnboxingTests {
             @JvmInline value class V(val x: Int, val y: Int)
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(
+            from: source,
+            expecting: [.error("KSWIFTK-SEMA-0070", containing: "exactly one primary constructor parameter")],
+            includeStdlib: true
+        )
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
