@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 @Suite
-struct ExpectActualMatchingLeanMigrationTests {
+struct ExpectActualResolutionTests {
     private static let missing = "KSWIFTK-MPP-UNRESOLVED"
     private static let optionalExpectationAnnotation = """
     package kotlin
@@ -172,6 +172,68 @@ struct ExpectActualMatchingLeanMigrationTests {
             try? FileManager.default.removeItem(at: library)
             throw error
         }
+    }
+
+    @Test func matchesNestedExpectActualFunctionAndClassTypes() throws {
+        let ctx = makeContextFromSources([
+            """
+            package sample.kmp
+            import kotlin.reflect.KClass
+
+            interface Marker
+
+            expect class Composite<T : Marker> {
+                fun apply(
+                    handler: context(Marker) suspend T?.(List<out T?>) -> T?,
+                    type: KClass<T>
+                ): KClass<T>
+            }
+            """,
+            """
+            package sample.kmp
+            import kotlin.reflect.KClass
+
+            actual class Composite<U : Marker> {
+                actual fun apply(
+                    handler: context(Marker) suspend U?.(List<out U?>) -> U?,
+                    type: KClass<U>
+                ): KClass<U> = type
+            }
+            """,
+        ])
+
+        try runSema(ctx)
+
+        let errors = ctx.errorDiagnostics
+        #expect(errors.isEmpty, "Unexpected diagnostics for matching nested types: \(errors)")
+        let sema = try #require(ctx.sema)
+        let owner = ["sample", "kmp", "Composite"].map(ctx.interner.intern)
+        let declarations = sema.symbols.lookupAll(fqName: owner).compactMap { sema.symbols.symbol($0) }
+        let expectSymbol = try #require(declarations.first { $0.flags.contains(.expectDeclaration) })
+        let actualSymbol = try #require(declarations.first { $0.flags.contains(.actualDeclaration) })
+        #expect(sema.symbols.actualSymbol(for: expectSymbol.id) == actualSymbol.id)
+    }
+
+    @Test func rejectsExpectActualFunctionTypesWithDifferentSuspendShape() throws {
+        let ctx = makeContextFromSources([
+            """
+            package sample.kmp
+            expect class Platform {
+                fun accept(block: suspend () -> Unit)
+            }
+            """,
+            """
+            package sample.kmp
+            actual class Platform {
+                actual fun accept(block: () -> Unit) {}
+            }
+            """,
+        ])
+
+        try runSema(ctx)
+
+        let errors = ctx.errorDiagnostics
+        #expect(errors.contains { $0.code == "KSWIFTK-MPP-UNRESOLVED" }, "Expected a type-shape mismatch: \(errors)")
     }
 }
 #endif
