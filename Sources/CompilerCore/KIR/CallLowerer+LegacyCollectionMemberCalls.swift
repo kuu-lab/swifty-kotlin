@@ -404,6 +404,7 @@ extension CallLowerer {
                         canThrow: true
                     )
                 case "zip" where !hasHOFLambdaArg && normalizedArgIDs.count == 1:
+                    guard !usesKotlinZipPairOverload(chosenCallee, sema: sema) else { return nil }
                     return appendBridgeCall("__kk_list_zip", [loweredReceiverID, normalizedArgIDs[0]])
                 case "zip" where hasHOFLambdaArg && normalizedArgIDs.count == 2:
                     let (fnPtrExpr, envPtrExpr) = splitErasedTransformBridgeArgument(
@@ -420,7 +421,7 @@ extension CallLowerer {
                         canThrow: true
                     )
                 case "zipWithNext" where normalizedArgIDs.isEmpty:
-                    guard !usesKotlinZipWithNextPairOverload(chosenCallee, sema: sema) else { return nil }
+                    guard !usesKotlinZipPairOverload(chosenCallee, sema: sema) else { return nil }
                     return appendBridgeCall("__kk_list_zipWithNext", [loweredReceiverID])
                 case "zipWithNext" where hasHOFLambdaArg && normalizedArgIDs.count == 1:
                     let (fnPtrExpr, envPtrExpr) = splitErasedTransformBridgeArgument(
