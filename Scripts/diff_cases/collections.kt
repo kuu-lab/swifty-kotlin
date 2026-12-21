@@ -2203,6 +2203,34 @@ private fun case_stdlib_kotlin_collections_n_HashMap() {
 // KSP-936: source-backed kotlin.collections.HashSet keeps its nominal class
 // identity while reusing the shared mutable-set storage and operation bridges.
 
+private fun caseCodegenCollectionRemoveFirstMutatesMutableList() {
+    val values = mutableListOf(10, 20, 30)
+    println(values.removeFirst())
+    println(values)
+    val typed: MutableList<Int> = mutableListOf(40, 50)
+    println(typed.removeFirst())
+    println(typed)
+}
+
+private fun caseCodegenCollectionRemoveFirstOrNullMutatesMutableList() {
+    val values = mutableListOf(10, 20)
+    println(values.removeFirstOrNull() ?: -1)
+    println(values)
+    println(values.removeFirstOrNull() ?: -1)
+    println(values)
+    println(values.removeFirstOrNull() ?: -1)
+    println(values)
+}
+
+private fun caseCodegenCollectionRemoveLastMutatesMutableList() {
+    val values = mutableListOf(10, 20, 30)
+    println(values.removeLast())
+    println(values)
+    val typed: MutableList<Int> = mutableListOf(40, 50)
+    println(typed.removeLast())
+    println(typed)
+}
+
 private fun case_stdlib_kotlin_collections_n_HashSet() {
     val source: HashSet<Int> = HashSet<Int>()
     source.add(1)
@@ -2885,6 +2913,12 @@ fun main() {
     case_stdlib_kotlin_collections_n_ArrayList()
     println("[stdlib_kotlin_collections_n_HashMap]")
     case_stdlib_kotlin_collections_n_HashMap()
+    println("[codegen_collection_remove_first_mutates_mutable_list]")
+    caseCodegenCollectionRemoveFirstMutatesMutableList()
+    println("[codegen_collection_remove_first_or_null_mutates_mutable_list]")
+    caseCodegenCollectionRemoveFirstOrNullMutatesMutableList()
+    println("[codegen_collection_remove_last_mutates_mutable_list]")
+    caseCodegenCollectionRemoveLastMutatesMutableList()
     println("[stdlib_kotlin_collections_n_HashSet]")
     case_stdlib_kotlin_collections_n_HashSet()
     println("[stdlib_kotlin_collections_n_List_interface]")
