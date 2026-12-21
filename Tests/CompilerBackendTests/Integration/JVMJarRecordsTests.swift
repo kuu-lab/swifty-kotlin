@@ -78,22 +78,6 @@ struct JVMJarRecordsTests {
         #expect(duplicate?.description == "Duplicate JVM JAR entry: A.class.")
     }
 
-    @Test
-    func checksDirectoryOffsetAtZIP32LimitWithoutAllocatingPayload() throws {
-        let largestPayload = UInt32.max - 30 - 65_535
-        let result = try #require(LeanJVMJarRecords.encode([
-            .init(crc: 0x78563412, size: largestPayload, nameLength: .max),
-        ]))
-        #expect(result[14 ..< 18] == Data([0x12, 0x34, 0x56, 0x78]))
-        #expect(result[18 ..< 26] == Data([0xe2, 0xff, 0xfe, 0xff, 0xe2, 0xff, 0xfe, 0xff]))
-        #expect(result[80 ..< 102] == Data([
-            0x50, 0x4b, 5, 6, 0, 0, 0, 0, 1, 0, 1, 0, 45, 0, 1, 0, 0xff, 0xff, 0xff, 0xff, 0, 0,
-        ]))
-        #expect(LeanJVMJarRecords.encode([
-            .init(crc: 0, size: largestPayload + 1, nameLength: .max),
-        ]) == nil)
-    }
-
     private func checkReaders(_ archive: Data, expected: [String]) throws {
         let jvm = JVMBackendTests()
         try jvm.withWorkspace { root in

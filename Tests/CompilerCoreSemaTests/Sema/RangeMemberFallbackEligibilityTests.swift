@@ -20,6 +20,28 @@ struct RangeMemberFallbackEligibilityTests {
         """, includeStdlib: true)
     }
 
+    @Test func unsignedRangesAndProgressionsResolveBundledOverloads() throws {
+        let receivers = [
+            ("UIntRange", "UInt", "2"),
+            ("UIntProgression", "UInt", "2"),
+            ("ULongRange", "ULong", "2L"),
+            ("ULongProgression", "ULong", "2L"),
+        ]
+        let source = receivers.map { receiver, element, step in
+            """
+            fun exercise\(receiver)(r: \(receiver)) {
+                val iterator: Iterator<\(element)> = r.iterator()
+                val progression: \(element)Progression = r step \(step)
+                val taken: List<\(element)> = r.take(3)
+                val dropped: List<\(element)> = r.drop(2)
+                val chunks: List<List<\(element)>> = r.chunked(3)
+                val windows: List<List<\(element)>> = r.windowed(step = 2, size = 3, partialWindows = true)
+            }
+            """
+        }.joined(separator: "\n")
+        _ = try semaContext(from: source, includeStdlib: true)
+    }
+
     @Test func windowedArgumentsUseDeclaredParameterSlots() throws {
         let ctx = try semaContext(from: """
         fun windows(r: IntRange) {

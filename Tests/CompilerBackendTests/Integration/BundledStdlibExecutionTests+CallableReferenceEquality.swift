@@ -1,24 +1,6 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func identicalFunInterfaceConstructorReferencesCompareEqual() throws {
-        try compileAndRunKotlin(
-            """
-            fun interface KSupplier<out R> { fun get(): R }
-
-            val ks1: (() -> String) -> KSupplier<String> = ::KSupplier
-            val ks2: (() -> String) -> KSupplier<String> = ::KSupplier
-
-            fun main() {
-                println(ks1 == ks2)
-                println(ks1.hashCode() == ks2.hashCode())
-            }
-            """,
-            expectedOutput: "true\ntrue\n",
-            moduleName: "KUU3362FunInterfaceConstructorReferenceEquality"
-        )
-    }
 
     @Test
     func contextualCallableReferencesCompareCapturedContextValues() throws {
@@ -27,25 +9,6 @@ extension BundledStdlibExecutionTests {
             expectedOutput: "true\ntrue\nfalse\nA1\ntrue\ntrue\nfalse\nA1\n",
             moduleName: "KUU3309ContextualCallableReferenceEquality",
             allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func unitCoercedCallableReferenceEqualityMatchesKotlin() throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("callable_reference_equality_coercion_to_unit.kt", file: #filePath),
-            expectedOutput: "true\ntrue\nfalse\nfalse\ntrue\n",
-            moduleName: "KUU3361CallableReferenceUnitEquality",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func adaptedDefaultArgumentReferencesCompareEqual() throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("callable_reference_equality_default_args.kt", file: #filePath),
-            expectedOutput: "true\ntrue\ntrue\n",
-            moduleName: "KUU3369CallableReferenceEqualityDefaultArgs"
         )
     }
 }

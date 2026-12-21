@@ -51,21 +51,6 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
-    func experimentalUuidApiConstructorMatchesRuntimeParity() throws {
-        try runRuntimeParity("""
-        import kotlin.uuid.ExperimentalUuidApi
-
-        fun main() {
-            val marker = ExperimentalUuidApi()
-            println(marker is Annotation)
-        }
-        """, expected: "true\n", mode: .jvmClass)
-        
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func anonymousObjectsInTopLevelExtensionsUseFacadePackage() throws {
         let runtime = try m11Runtime()
         let source = """

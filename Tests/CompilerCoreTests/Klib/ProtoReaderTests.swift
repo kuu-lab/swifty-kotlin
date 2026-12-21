@@ -91,4 +91,66 @@ struct ProtoReaderTests {
             #expect(throws: KlibFormatError.self) { _ = try ProtoFields(bytes) }
         }
     }
+
+    @Test
+    func productReaderPreservesFieldOrderAndByteRanges() throws {
+        let message: [UInt8] = [
+            0x0A, 0x02, 0xAA, 0xBB, // Field 1, length-delimited.
+            0x08, 0x07, // Field 1, varint.
+            0x0A, 0x01, 0xCC, // Field 1, length-delimited.
+        ]
+        let proto = try ProtoFields(message)
+        let values = proto.wireValues(1)
+        #expect(values.count == 3)
+        guard case .bytes(let first) = values[0],
+              case .varint(let scalar) = values[1],
+              case .bytes(let second) = values[2] else {
+            Issue.record("unexpected wire values: \(values)")
+            return
+        }
+        #expect(Array(first) == [0xAA, 0xBB])
+        #expect(scalar == 7)
+        #expect(Array(second) == [0xCC])
+    }
+
+    @Test
+    func readsLittleEndianKnownVectors() throws {
+        let bytes: [UInt8] = [0x01, 0x02, 0x03, 0x80]
+        var cursor = ProtoCursor(bytes[...])
+        #expect(try cursor.readFixed32() == 0x8003_0201)
+        #expect(cursor.isAtEnd)
+    }
+
+    @Test(arguments: 0 ..< 4)
+    func truncatedTailDoesNotAdvanceCursor(tailLength: Int) throws {
+        let storage: [UInt8] = [0xFF, 0x78, 0x56, 0x34, 0x12, 0xAA, 0xBB, 0xCC, 0xDD]
+        var cursor = ProtoCursor(storage[1 ..< 5 + tailLength])
+        #expect(try cursor.readFixed32() == 0x1234_5678)
+        let tailStart = cursor.position
+        for _ in 0 ..< 2 {
+            #expect(throws: KlibFormatError.corruptProto("truncated fixed32")) {
+                try cursor.readFixed32()
+            }
+            #expect(cursor.position == tailStart)
+        }
+        #expect(try cursor.readBytes(tailLength).elementsEqual(storage[5 ..< 5 + tailLength]))
+    }
+
+    @Test
+    func truncatedReadsLeaveCursorInPlace() throws {
+        let field: [UInt8] = [0xCC, 0x11, 1, 2, 3, 4, 5, 6, 7]
+        for remaining in 0 ..< 8 {
+            let message = field.dropFirst().prefix(1 + remaining)
+            var cursor = ProtoCursor(message)
+            #expect(try cursor.readVarint() == 0x11)
+            let start = cursor.position
+            #expect(throws: KlibFormatError.corruptProto("truncated fixed64")) {
+                try cursor.readFixed64()
+            }
+            #expect(cursor.position == start)
+            #expect(throws: KlibFormatError.corruptProto("truncated fixed64")) {
+                try ProtoFields(message)
+            }
+        }
+    }
 }

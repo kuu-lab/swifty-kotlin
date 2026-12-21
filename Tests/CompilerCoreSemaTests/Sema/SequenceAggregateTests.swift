@@ -7,6 +7,16 @@ import Testing
 /// overload for a receiver with a different element type.
 @Suite
 struct SequenceAggregateReceiverTypeTests {
+
+    @Test
+    func sequenceFirstPredicateInfersIntFromDeclaredOverload() throws {
+        let ctx = try semaContext(from: """
+        fun implicit(values: Sequence<Int>): Int = values.first { it > 2 }
+        fun explicit(values: Sequence<Int>): Int = values.first { value -> value > 2 }
+        fun nullable(values: Sequence<Int>): Int? = values.firstOrNull { it > 2 }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
     /// KUU-1413: sum()/average() remain rejected for element types that have
     /// no numeric Sequence overload (e.g. String, generic T), matching
     /// kotlinc's unresolved-reference diagnostics.

@@ -1,33 +1,45 @@
-import Batteries.Data.List.Basic
-
 namespace ParserProofs.Runtime.DescriptionTransport
 
-def byteArrayOf (bytes : List UInt8) : ByteArray := bytes.toByteArray
-
-def stringOfBytes (bytes : List UInt8) : Option String :=
-  String.fromUTF8? (byteArrayOf bytes)
-
-def readU64 (bytes : List UInt8) (pos : Nat) : Option (Nat × Nat) :=
-  if pos + 8 <= bytes.length then
-    some ((((bytes.drop pos).take 8).zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0), pos + 8)
+def readU64 (bytes : ByteArray) (pos : Nat) : Option (Nat × Nat) :=
+  if h : pos + 8 ≤ bytes.size then
+    let v : UInt64 :=
+      bytes[pos].toUInt64 |||
+      (bytes[pos + 1].toUInt64 <<< 8) |||
+      (bytes[pos + 2].toUInt64 <<< 16) |||
+      (bytes[pos + 3].toUInt64 <<< 24) |||
+      (bytes[pos + 4].toUInt64 <<< 32) |||
+      (bytes[pos + 5].toUInt64 <<< 40) |||
+      (bytes[pos + 6].toUInt64 <<< 48) |||
+      (bytes[pos + 7].toUInt64 <<< 56)
+    some (v.toNat, pos + 8)
   else
     none
 
-def readBool (bytes : List UInt8) (pos : Nat) : Option (Bool × Nat) :=
+def readBool (bytes : ByteArray) (pos : Nat) : Option (Bool × Nat) :=
   match readU64 bytes pos with
   | some (0, next) => some (false, next)
   | some (1, next) => some (true, next)
   | _ => none
 
-def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) := do
+def readFlag (bytes : ByteArray) (pos : Nat) : Option (Bool × Nat) := do
+  let (value, next) ← readU64 bytes pos
+  some (value != 0, next)
+
+def readByteBool (bytes : ByteArray) (pos : Nat) : Option (Bool × Nat) :=
+  if h : pos < bytes.size then
+    some (bytes[pos] != 0, pos + 1)
+  else
+    none
+
+def readString (bytes : ByteArray) (pos : Nat) : Option (String × Nat) := do
   let (count, afterLength) ← readU64 bytes pos
-  if afterLength + count <= bytes.length then do
-    let text ← stringOfBytes ((bytes.drop afterLength).take count)
+  if afterLength + count ≤ bytes.size then do
+    let text ← String.fromUTF8? (bytes.extract afterLength (afterLength + count))
     some (text, afterLength + count)
   else
     none
 
-def readOptionalString (bytes : List UInt8) (pos : Nat) : Option (Option String × Nat) :=
+def readOptionalString (bytes : ByteArray) (pos : Nat) : Option (Option String × Nat) :=
   match readU64 bytes pos with
   | none => none
   | some (0, next) => some (none, next)
@@ -36,25 +48,57 @@ def readOptionalString (bytes : List UInt8) (pos : Nat) : Option (Option String 
     some (some text, next)
   | some _ => none
 
-def readStrings (bytes : List UInt8) (pos : Nat) : Nat → Option (List String × Nat)
-  | 0 => some ([], pos)
-  | count + 1 => do
+private def readStringsLoop (bytes : ByteArray) (pos : Nat) :
+    Nat → Array String → Option (List String × Nat)
+  | 0, acc => some (acc.toList, pos)
+  | count + 1, acc => do
     let (text, next) ← readString bytes pos
-    let (texts, finish) ← readStrings bytes next count
-    some (text :: texts, finish)
+    readStringsLoop bytes next count (acc.push text)
 
-def readStringList (bytes : List UInt8) (pos : Nat) : Option (List String × Nat) := do
+def readStrings (bytes : ByteArray) (pos : Nat) (count : Nat) : Option (List String × Nat) :=
+  if count == 0 then
+    some ([], pos)
+  else if pos + count * 8 ≤ bytes.size then
+    readStringsLoop bytes pos count (Array.mkEmpty count)
+  else
+    none
+
+def readStringList (bytes : ByteArray) (pos : Nat) : Option (List String × Nat) := do
   let (count, afterCount) ← readU64 bytes pos
   readStrings bytes afterCount count
 
-def packChunk (chunk : List UInt8) : UInt64 :=
-  UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
+def pushU64LE (out : ByteArray) (value : Nat) : ByteArray :=
+  let v := UInt64.ofNat value
+  out
+    |>.push v.toUInt8
+    |>.push (v >>> 8).toUInt8
+    |>.push (v >>> 16).toUInt8
+    |>.push (v >>> 24).toUInt8
+    |>.push (v >>> 32).toUInt8
+    |>.push (v >>> 40).toUInt8
+    |>.push (v >>> 48).toUInt8
+    |>.push (v >>> 56).toUInt8
 
-def packBytes (bytes : List UInt8) : Array UInt64 :=
-  let packed := ((bytes.toChunks 8).map packChunk).toArray
-  #[UInt64.ofNat bytes.length] ++ packed
+def pushStringFrame (out : ByteArray) (text : String) : ByteArray :=
+  let utf8 := text.toUTF8
+  pushU64LE out utf8.size ++ utf8
+
+def packByteArray (bytes : ByteArray) : Array UInt64 := Id.run do
+  let total := bytes.size
+  let wordCount := (total + 7) / 8
+  let mut words : Array UInt64 := Array.mkEmpty (wordCount + 1)
+  words := words.push (UInt64.ofNat total)
+  for w in [0:wordCount] do
+    let base := w * 8
+    let mut word : UInt64 := 0
+    for b in [0:8] do
+      let idx := base + b
+      if h : idx < total then
+        word := word ||| (bytes[idx].toUInt64 <<< UInt64.ofNat (b * 8))
+    words := words.push word
+  return words
 
 def packString (text : String) : Array UInt64 :=
-  packBytes text.toUTF8.toList
+  packByteArray text.toUTF8
 
 end ParserProofs.Runtime.DescriptionTransport

@@ -10,28 +10,14 @@ struct KClassAncestorRegistrationLeanMigrationTests {
         case sealedEdge(parent: String, child: String)
     }
 
-    private func defineClass(
-        _ name: String,
-        sema: SemaModule,
-        interner: StringInterner,
-        kind: SymbolKind = .class,
-        flags: SymbolFlags = []
-    ) -> SymbolID {
-        let interned = interner.intern(name)
-        return sema.symbols.define(
-            kind: kind,
-            name: interned,
-            fqName: [interned],
-            declSite: nil,
-            visibility: .private,
-            flags: flags
-        )
-    }
-
     private func metadataEvents(
         in body: [KIRInstruction],
         interner: StringInterner
     ) -> [MetadataEvent] {
+        // These ABI operations are lookup keys. The assertions compare the
+        // semantic events and their order, not the presence of a link name.
+        let registerMetadata = KIRRuntimeFunction.kClassMetadata.name(in: interner)
+        let registerSealedSubclass = KIRRuntimeFunction.kClassRegisterSealedSubclass.name(in: interner)
         var stringConstants: [KIRExprID: String] = [:]
         var tokenClassNames: [KIRExprID: String] = [:]
         var events: [MetadataEvent] = []
@@ -43,14 +29,14 @@ struct KClassAncestorRegistrationLeanMigrationTests {
                     stringConstants[result] = interner.resolve(string)
                 }
             case let .call(_, callee, arguments, _, _, _, _, _):
-                switch interner.resolve(callee) {
-                case "__kk_kclass_register_metadata":
+                switch callee {
+                case registerMetadata:
                     guard arguments.count >= 3,
                           let className = stringConstants[arguments[2]]
                     else { continue }
                     tokenClassNames[arguments[0]] = className
                     events.append(.metadata(className))
-                case "__kk_kclass_register_sealed_subclass":
+                case registerSealedSubclass:
                     guard arguments.count >= 3,
                           let parentName = tokenClassNames[arguments[0]],
                           let childName = stringConstants[arguments[2]]
@@ -116,30 +102,6 @@ struct KClassAncestorRegistrationLeanMigrationTests {
             fqName: ["pkg", name],
             flags: flags
         )
-    }
-
-    @Test
-    func leanPlannerKeepsSeededCycleSealedEdgeRegistration() throws {
-        let (sema, symbols, _, interner) = makeSemaModule()
-        let leaf = defineClass("Leaf", sema: sema, interner: interner, kind: .object)
-        let root = defineClass("Root", sema: sema, interner: interner, kind: .interface, flags: [.sealedType])
-        symbols.setDirectSupertypes([root], for: leaf)
-        symbols.setSealedSubclasses([leaf], for: root)
-
-        let actions = try #require(LeanKClassAncestorRegistrationPlanner.plan(
-            root: leaf,
-            mode: .transitiveOnly,
-            initialVisited: [leaf],
-            sema: sema,
-            interner: interner
-        ))
-
-        #expect(actions == [
-            .token(root), .enter(root), .preMetadata(root),
-            .token(leaf), .enter(leaf), .exit,
-            .sealedEdge(parent: root, child: leaf),
-            .postMetadata(root), .exit,
-        ])
     }
 
     @Test

@@ -20,6 +20,10 @@ let compilerCoreSwiftSettings: [SwiftSetting] = {
 
 let allTestTargets: [Target] = [
     .testTarget(
+        name: "CompilerProcessSupportTests",
+        dependencies: ["CompilerProcessSupport"]
+    ),
+    .testTarget(
         name: "CompilerCoreTests",
         dependencies: ["CompilerCore", "CompilerTestSupport", "GoldenHarnessSupport", "TestStdlibCache"],
         path: "Tests/CompilerCoreTests",
@@ -150,9 +154,10 @@ let package = Package(
             name: "CompilerSyntaxModel",
             swiftSettings: compilerCoreSwiftSettings
         ),
+        .target(name: "CompilerProcessSupport"),
         .target(
             name: "CompilerCore",
-            dependencies: ["CompilerSyntaxModel", "RuntimeABI", "SHA256Support"],
+            dependencies: ["CompilerProcessSupport", "CompilerSyntaxModel", "RuntimeABI", "SHA256Support"],
             resources: [
                 .copy("Stdlib"),
                 .copy("LeanParserResources"),

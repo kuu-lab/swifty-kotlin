@@ -448,7 +448,12 @@ extension DataFlowSemaPhase {
                     scope: classScope, interner: interner
                 )
             }
-            if symbols.symbol(symbol)?.flags.contains(.valueType) == true {
+            // Worker still uses its bundled package extension for this slice.
+            // Synthesizing a nominal toString would shadow it and format the
+            // private runtime handle instead of keeping the existing routing.
+            if symbols.symbol(symbol)?.flags.contains(.valueType) == true,
+               !(sourceManager.origin(of: file.fileID) == .bundledStdlib
+                   && fqName == KnownCompilerNames(interner: interner).kotlinNativeConcurrentWorkerFQName) {
                 // Collect after explicit members so an override suppresses synthesis.
                 collectSyntheticToString(
                     ownerSymbol: symbol,
@@ -785,7 +790,8 @@ extension DataFlowSemaPhase {
                    types: types,
                    interner: interner
                ),
-               !BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner) {
+               !BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner),
+               !BundledDeclarationIndex.keepsCPointerGetInExtensionScope(key, interner: interner) {
                 symbols.setParentSymbol(receiverSymbol, for: symbol)
 
                 // KSP-443: Runtime-linked bundled extension functions are registered

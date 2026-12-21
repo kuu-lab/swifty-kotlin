@@ -41,7 +41,7 @@ struct TypedAnnotationMetadataTests {
         @Named(value = "x\\n" + "y", codes = [3, 4]) class Tagged
         """
         try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: true, allowDefaultStdlibLibrary: true)
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
             let ast = try #require(context.ast)
@@ -84,7 +84,7 @@ struct TypedAnnotationMetadataTests {
         fun nested(): Holder.Nested = Holder.Nested("explicit")
         """
         try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: true, allowDefaultStdlibLibrary: true)
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
             let sema = try #require(context.sema)
@@ -118,7 +118,7 @@ struct TypedAnnotationMetadataTests {
         @Tag([1, 2], ["a", "b"]) class Tagged
         """
         try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: true, allowDefaultStdlibLibrary: true)
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         }
@@ -135,7 +135,7 @@ struct TypedAnnotationMetadataTests {
         @OptIn(Marker::class) @ExperimentalTag fun safeRootUsage() {}
         @OptIn(Marker::class) @Outer(ExperimentalTag()) fun safeNestedUsage() {}
         """
-        let context = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], allowDefaultStdlibLibrary: true)
+        let context = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let diagnostics = context.diagnosticsWithCode("KSWIFTK-SEMA-OPT-IN")
         #expect(diagnostics.count == 2, "\(context.diagnostics.diagnostics)")
         #expect(diagnostics.allSatisfy { $0.message.contains("Marker") })
@@ -158,7 +158,7 @@ struct TypedAnnotationMetadataTests {
         fun main() { Tagged::class.findAnnotation<Int>() }
         """
         try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: true, allowDefaultStdlibLibrary: true)
             try runSema(context)
             #expect(context.diagnostics.diagnostics.contains { $0.message.contains("compile-time constants") })
             let lookupOffset = try #require(source.range(of: "Tagged::class.findAnnotation<Int>()")).lowerBound
@@ -491,5 +491,59 @@ struct AnnotationFactoryResolvedClassifierTests {
                 && !$0.message.contains("$annotationResolved")
                 && $0.primaryRange?.start.file == usageFile
         }, "\(errors)")
+    }
+}
+
+extension AnnotationRetentionMetadataTests {
+
+    @Test
+    func canonicalizesOnlyMatchingRetentionEntryImports() {
+        let interner = StringInterner()
+        let fileID = FileID(rawValue: 0)
+        let location = SourceLocation(file: fileID, offset: 0)
+        let range = SourceRange(start: location, end: location)
+        func entryImport(_ path: [String], as alias: String? = nil) -> ImportDecl {
+            ImportDecl(range: range, path: path.map(interner.intern), alias: alias.map(interner.intern))
+        }
+        let enumPath = ["kotlin", "annotation", "AnnotationRetention"]
+        let file = ASTFile(
+            fileID: fileID, packageFQName: [],
+            imports: [
+                entryImport(["somewhere", "elsewhere", "OtherRetention", "RUNTIME"], as: "Bin"),
+                entryImport(["kotlin", "annotation.AnnotationRetention", "RUNTIME"], as: "Bin"),
+                entryImport(enumPath + ["BINARY"], as: "Bin"),
+                entryImport(enumPath + ["SOURCE"], as: "Bin"),
+                entryImport(enumPath + ["SOURCE"], as: "Café"),
+                entryImport(enumPath + ["BINARY"], as: "RUNTIME"),
+                entryImport(enumPath + ["UNKNOWN"], as: "Bad"),
+                entryImport(enumPath + ["SOURCE"], as: "Bad"),
+                entryImport(enumPath + ["SOURCE"]),
+                entryImport(enumPath + ["RUNTIME"], as: "Live"),
+            ],
+            topLevelDecls: [], scriptBody: []
+        )
+        let binary = "kotlin.annotation.AnnotationRetention.BINARY"
+        let source = "kotlin.annotation.AnnotationRetention.SOURCE"
+        let runtime = "kotlin.annotation.AnnotationRetention.RUNTIME"
+        let spellings = [
+            " va\u{0301}lue  =\u{2003}((\tBin\u{00A0}))\r\n",
+            "((Cafe\u{0301}))",
+            "((AnnotationRetention.RUNTIME))",
+            "source=((SOURCE))",
+            "((Bad))",
+            "value=((Live))",
+            "=(Bin)",
+            "Bin=",
+            "(Bin)(Bin)",
+            "value=(Bin",
+        ]
+        let result = canonicalRetentionArguments(spellings, file: file, interner: interner)
+        #expect(result == [
+            " va\u{0301}lue  =\(binary)", source, "((AnnotationRetention.RUNTIME))",
+            "source=((SOURCE))", "((Bad))", "value=\(runtime)", "=\(binary)", "Bin=\(binary)",
+            "(Bin)(Bin)", "value=(Bin",
+        ])
+        #expect(Array(result[0].utf8) == Array(" va\u{0301}lue  =\(binary)".utf8))
+        #expect(canonicalRetentionArguments(spellings, file: nil, interner: interner) == spellings)
     }
 }

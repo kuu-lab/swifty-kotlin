@@ -338,7 +338,7 @@ struct IterableFlattenNestedVarianceInferenceTests {
             println(listOf(setOf(1)).flatten())
             println(listOf(1..3, 4..5).flatten())
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }

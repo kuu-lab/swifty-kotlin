@@ -82,6 +82,25 @@ struct ResolvedSupertypeDiagnosticsLeanMigrationTests {
         }, "\(ctx.diagnostics.diagnostics)")
     }
 
+    @Test
+    func interfaceWithMoreThan4096SupertypesStillReportsTheClassEntry() throws {
+        let interfaceNames = (0 ..< 4_096).map { "I\($0)" }
+        let source = interfaceNames.map { "interface \($0)" }.joined(separator: "\n") + """
+
+            open class Base
+            interface Wide : \(interfaceNames.joined(separator: ", ")), Base
+            """
+        let ctx = try makeContext(for: source)
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0438")
+        let expectedOffset = source.utf8.distance(
+            from: source.startIndex,
+            to: try #require(source.range(of: ", Base", options: .backwards)).lowerBound
+        ) + 2
+
+        #expect(diagnostics.count == 1, "\(diagnostics)")
+        #expect(diagnostics.first?.primaryRange?.start.offset == expectedOffset, "\(diagnostics)")
+    }
+
     private func makeContext(for source: String) throws -> CompilationContext {
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path

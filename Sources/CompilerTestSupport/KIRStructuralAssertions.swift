@@ -9,12 +9,12 @@ enum KIRRuntimeFunction {
     case functionInvoke(arity: Int), functionCreate(arity: Int), functionTagArity
     case functionSetDescription, functionCopyDescription, callableName, tagKFunction, tagKProperty
     case kcallableRegister, callableRefSetIdentity, callableAdapterSetIdentity
-    case kClassCreate, kClassCreateArray, kClassOf, kClassFindAssociatedObject, kClassMetadata, kClassCast, kClassSafeCast
+    case kClassCreate, kClassCreateArray, kClassOf, kClassFindAssociatedObject, kClassMetadata, kClassRegisterSealedSubclass, kClassCast, kClassSafeCast
     case arrayComponentType, arrayComponentElement
     case observableCreate, opIs, opCast, opSafeCast
     case rangeFirst, rangeLast, floatingRangeEndpoint
     case doubleRangeStart, doubleRangeEndInclusive, floatRangeStart, floatRangeEndInclusive
-    case unboxInt, unboxDouble, unboxFloat
+    case unboxInt, unboxDouble, unboxFloat, doubleToFloat, floatToDoubleBits
     case intToByte, intToShort, intToUByte, intToUShort, intToChar
     case regexCreateWithOption, regexCreateWithOptions
     case mapGet, mapIsEmpty, mapKeys
@@ -52,6 +52,7 @@ enum KIRRuntimeFunction {
         case .kClassOf: linkName = "__kk_kclass_of"
         case .kClassFindAssociatedObject: linkName = "__kk_kclass_find_associated_object"
         case .kClassMetadata: linkName = "__kk_kclass_register_metadata"
+        case .kClassRegisterSealedSubclass: linkName = "__kk_kclass_register_sealed_subclass"
         case .kClassCast: linkName = "__kk_kclass_cast"
         case .kClassSafeCast: linkName = "__kk_kclass_safeCast"
         case .observableCreate: linkName = "kk_observable_create"
@@ -68,6 +69,8 @@ enum KIRRuntimeFunction {
         case .unboxInt: linkName = "kk_unbox_int"
         case .unboxDouble: linkName = "kk_unbox_double"
         case .unboxFloat: linkName = "kk_unbox_float"
+        case .doubleToFloat: linkName = "kk_double_to_float"
+        case .floatToDoubleBits: linkName = "__kk_float_to_double_bits"
         case .intToByte: linkName = "kk_int_to_byte"
         case .intToShort: linkName = "kk_int_to_short"
         case .intToUByte: linkName = "kk_int_to_ubyte"

@@ -333,10 +333,6 @@ extension CallTypeChecker {
             return sema.types.anyType
         }
 
-        if memberName == knownNames.find {
-            return sema.types.makeNullable(receiverElementType)
-        }
-
         if memberName == knownNames.firstNotNullOf {
             if let expectedType {
                 return sema.types.makeNonNullable(expectedType)
@@ -368,14 +364,9 @@ extension CallTypeChecker {
             )
         }
 
-        if memberName == knownNames.single {
-            return receiverElementType
-        }
-
         if memberName == knownNames.getOrNull
             || memberName == knownNames.elementAtOrNull
             || isSequenceReceiver && (memberName == knownNames.firstOrNull || memberName == knownNames.lastOrNull)
-            || memberName == knownNames.singleOrNull
         {
             return sema.types.makeNullable(receiverElementType)
         }
@@ -438,7 +429,6 @@ extension CallTypeChecker {
             || memberName == knownNames.minOrNull
             || memberName == knownNames.maxByOrNull
             || memberName == knownNames.minByOrNull
-            || memberName == knownNames.singleOrNull
         {
             return sema.types.makeNullable(receiverElementType)
         }

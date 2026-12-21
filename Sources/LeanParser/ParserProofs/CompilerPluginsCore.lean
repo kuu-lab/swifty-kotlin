@@ -673,6 +673,56 @@ def findByteLoop (bytes : List UInt8) (pos finish : Nat) (needle : UInt8) : Nat 
     else
       none
 
+private def findByteFastGo (rem : List UInt8) (pos finish : Nat) (needle : UInt8) :
+    Nat → Option Nat
+  | 0 => none
+  | fuel + 1 =>
+    if pos < finish then
+      let (byte, nextRem) : UInt8 × List UInt8 := match rem with
+        | [] => (0, [])
+        | b :: rest => (b, rest)
+      if byte == needle then
+        some pos
+      else
+        findByteFastGo nextRem (pos + 1) finish needle fuel
+    else
+      none
+
+private theorem findByteFastGo_eq (bytes : List UInt8) (pos finish : Nat) (needle : UInt8)
+    (fuel : Nat) :
+    findByteFastGo (bytes.drop pos) pos finish needle fuel =
+      findByteLoop bytes pos finish needle fuel := by
+  induction fuel generalizing pos with
+  | zero => rfl
+  | succ fuel ih =>
+    simp only [findByteFastGo, findByteLoop]
+    split
+    · by_cases hlt : pos < bytes.length
+      · have hdrop : bytes.drop pos = bytes[pos] :: bytes.drop (pos + 1) :=
+          List.drop_eq_getElem_cons hlt
+        have hget : bytes.getD pos 0 = bytes[pos] := by
+          simp [List.getD_eq_getElem?_getD, hlt]
+        rw [hdrop, hget]
+        simp only [ih]
+      · have hdrop : bytes.drop pos = [] := List.drop_eq_nil_of_le (by omega)
+        have hdrop_next : bytes.drop (pos + 1) = [] := List.drop_eq_nil_of_le (by omega)
+        have hget : bytes.getD pos 0 = 0 := by
+          simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega : bytes.length ≤ pos)]
+        rw [hdrop, hget]
+        have h := ih (pos + 1)
+        rw [hdrop_next] at h
+        simp only [h]
+    · rfl
+
+private def findByteLoopFast (bytes : List UInt8) (pos finish : Nat) (needle : UInt8)
+    (fuel : Nat) : Option Nat :=
+  findByteFastGo (bytes.drop pos) pos finish needle fuel
+
+@[csimp] private theorem findByteLoop_eq_fast : @findByteLoop = @findByteLoopFast := by
+  funext bytes pos finish needle fuel
+  symm
+  exact findByteFastGo_eq bytes pos finish needle fuel
+
 def findByte (bytes : List UInt8) (start : Nat) (needle : UInt8) : Option Nat :=
   findByteLoop bytes start bytes.length needle (bytes.length + 1)
 

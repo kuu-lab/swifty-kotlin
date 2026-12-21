@@ -25,10 +25,10 @@ A / B は字句参照による保守的な抽出で、動的 prefix の過大一
 
 `DEAD-CDECL-TEST-HOOK` は各宣言に付記済み。
 
-## 未処置
+## 後続の処置
 
-前回までの増分のうち後継経路が確認できたもの（旧 C bridge 9 件）は `RuntimeABISpec` の登録ごと削除済み。残りは配線の担当確認待ち。
+前回までの増分のうち後継経路が確認できたもの（旧 C bridge 9 件）は `RuntimeABISpec` の登録ごと削除済み。下記はスナップショット作成後の対応です。
 
 | シンボル | 区分 | 経緯 | 見立て |
 |---|---|---|---|
-| `__kk_class_get_name` | B | #9114（KUU-2357）で JVM lambda の enclosing class メタデータ用に追加。compiler の emit 経路はまだ無い。 | 配線待ちの可能性。担当を確認してから判断。 |
+| `__kk_class_get_name` | B | #9114（KUU-2357）で JVM lambda の enclosing class メタデータ用に追加。compiler の emit 経路はまだ無い。 | 未使用の内部 export と ABI 登録を削除。公開の `Class.getName()` は既存の `__kk_java_class_get_name` 経由で維持。 |

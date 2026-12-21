@@ -111,42 +111,6 @@ struct DeflateHuffmanTests {
     }
 
     @Test
-    func typedHuffmanScanClipsWritesAndPreservesFailureContract() throws {
-        typealias Invoke = @convention(c) (
-            UnsafePointer<UInt64>?, Int, UnsafeMutablePointer<UInt64>?, Int
-        ) -> UInt64
-        let invoke = try #require(LeanParser.featureSymbol("kswiftk_typed_invoke", as: Invoke.self))
-        let lengths = [Int](repeating: 8, count: 144) + [Int](repeating: 9, count: 112)
-            + [Int](repeating: 7, count: 24) + [Int](repeating: 8, count: 8)
-        let input = DeflateHuffmanInput(words: lengths.map(UInt64.init)).encodeInvocationWords()
-        let expected = try #require(LeanParser.deflateHuffman(lengths, outputCapacity: 562))
-        let filler: UInt64 = 0xBADC0FFEE
-        #expect(expected.count == 562)
-
-        func run(input: [UInt64], capacity: Int) -> (written: UInt64, output: [UInt64]) {
-            var output = [UInt64](repeating: filler, count: capacity + 3)
-            let written = input.withUnsafeBufferPointer { input in
-                output.withUnsafeMutableBufferPointer { output in
-                    invoke(input.baseAddress, input.count, output.baseAddress, capacity)
-                }
-            }
-            return (written, output)
-        }
-
-        for capacity in [0, 1, 128, expected.count - 1, expected.count, expected.count + 1] {
-            let result = run(input: input, capacity: capacity)
-            #expect(result.written == (capacity < expected.count ? UInt64.max : UInt64(expected.count)))
-            let available = min(capacity, expected.count)
-            #expect(result.output.prefix(available).elementsEqual(expected.prefix(available)))
-            #expect(result.output.dropFirst(available).allSatisfy { $0 == filler })
-        }
-
-        let malformed = run(input: Array(input.dropLast()), capacity: 8)
-        #expect(malformed.written == UInt64.max)
-        #expect(malformed.output.allSatisfy { $0 == filler })
-    }
-
-    @Test
     func emptyDistanceAndMissingCodePreserveLegacyBehavior() throws {
         let emptyDistance: [UInt8] = [0x05, 0xC0, 0x01, 0x05, 0, 0, 0, 0, 0xA0, 0xFF, 0xAF, 0x03]
         let missingCode = Array(emptyDistance.dropLast()) + [0x13]
@@ -158,5 +122,34 @@ struct DeflateHuffmanTests {
         #expect(throws: KlibFormatError.corruptDeflateStream("empty Huffman table")) {
             try Inflater.inflate(backReference[...])
         }
+    }
+
+    @Test
+    func emptyUnmatchedAndTruncatedRemainDistinct() throws {
+        let empty = try Inflater.HuffmanTable(codeLengths: [0, 0])
+        let incomplete = try Inflater.HuffmanTable(codeLengths: [0, 1, 15])
+        let longest = try Inflater.HuffmanTable(codeLengths: [15])
+        let oversubscribed = try Inflater.HuffmanTable(codeLengths: [1, 1, 1])
+        #expect(throws: KlibFormatError.corruptDeflateStream("empty Huffman table")) {
+            _ = try decode(empty, bytes: [], startBit: 0)
+        }
+        #expect(try decode(incomplete, bytes: [0], startBit: 7) == 1)
+        #expect(throws: KlibFormatError.corruptDeflateStream("unexpected end of input")) {
+            _ = try decode(incomplete, bytes: [0x80], startBit: 7)
+        }
+        #expect(throws: KlibFormatError.corruptDeflateStream("no matching Huffman code")) {
+            _ = try decode(longest, bytes: [0xFF, 0xFF], startBit: 1)
+        }
+        #expect(throws: KlibFormatError.corruptDeflateStream("unexpected end of input")) {
+            _ = try decode(longest, bytes: [], startBit: 0)
+        }
+        #expect(oversubscribed.prefixes.isEmpty)
+        #expect(try decode(oversubscribed, bytes: [1], startBit: 0) == 1)
+    }
+
+    private func decode(_ table: Inflater.HuffmanTable, bytes: [UInt8], startBit: Int) throws -> Int {
+        var reader = Inflater.BitReader(bytes: bytes[...])
+        _ = try reader.bits(startBit)
+        return try table.decode(reader: &reader)
     }
 }

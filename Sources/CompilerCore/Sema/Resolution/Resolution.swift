@@ -92,6 +92,88 @@ extension OverloadResolver {
         )
     }
 
+    /// If refinement made the selector return types equivalent, reapply ordinary
+    /// specificity. Do not prefer one merely compatible selector result over a
+    /// different one: e.g. an instantiated `() -> Int` versus `() -> Any`.
+    func mostSpecificCandidateWithEquivalentRefinedLambdaResults(
+        candidates: [SymbolID],
+        call: CallExpr,
+        lambdaArgumentIndex: Int,
+        implicitReceiverType: TypeID?,
+        candidateArgumentTypes: [SymbolID: [Int: TypeID]],
+        resultIsDiscarded: Bool,
+        requiresUnconstrainedNullaryGenericLambda: Bool = false,
+        ctx: SemaModule
+    ) -> SymbolID? {
+        let (viable, failures) = evaluateCandidates(
+            candidates,
+            call: call,
+            expectedType: nil,
+            implicitReceiverType: implicitReceiverType,
+            candidateArgumentTypes: candidateArgumentTypes,
+            ignoredLambdaReturnTypeArgumentIndices: [],
+            resultIsDiscarded: resultIsDiscarded,
+            ctx: ctx
+        )
+        if requiresUnconstrainedNullaryGenericLambda,
+           !viable.allSatisfy({ candidate in
+               hasUnconstrainedNullaryGenericLambda(
+                   candidate, at: lambdaArgumentIndex, types: ctx.types, symbols: ctx.symbols
+               )
+           }) {
+            return nil
+        }
+        let selectorResults = viable.compactMap { candidate -> TypeID? in
+            guard let parameterIndex = candidate.parameterMapping[lambdaArgumentIndex],
+                  candidate.instantiatedParameterTypes.indices.contains(parameterIndex),
+                  case let .functionType(selector) = ctx.types.kind(
+                      of: candidate.instantiatedParameterTypes[parameterIndex]
+                  )
+            else { return nil }
+            return selector.returnType
+        }
+        guard selectorResults.count == candidates.count,
+              let resultType = selectorResults.first,
+              selectorResults.dropFirst().allSatisfy({ $0 == resultType })
+        else { return nil }
+        return selectResult(
+            from: viable,
+            call: call,
+            typeSystem: ctx.types,
+            candidateFailures: failures,
+            preserveMemberExtensionAmbiguity: false,
+            preferInferredArguments: true
+        ).chosenCallee
+    }
+
+    private func hasUnconstrainedNullaryGenericLambda(
+        _ candidate: ViableCandidate,
+        at lambdaArgumentIndex: Int,
+        types: TypeSystem,
+        symbols: SymbolTable
+    ) -> Bool {
+        let signature = candidate.signature
+        guard signature.receiverType == nil, signature.contextParameterTypes.isEmpty,
+              signature.typeParameterSymbols.count == 1, signature.classTypeParameterCount == 0,
+              let typeParameter = signature.typeParameterSymbols.first,
+              let parameterIndex = candidate.parameterMapping[lambdaArgumentIndex],
+              signature.parameterTypes.indices.contains(parameterIndex),
+              !candidate.usesVararg,
+              case let .functionType(lambda) = types.kind(of: signature.parameterTypes[parameterIndex]),
+              lambda.receiver == nil, lambda.contextReceivers.isEmpty, lambda.params.isEmpty,
+              lambda.nullability == .nonNull, !lambda.isSuspend, !lambda.isCallableReference,
+              lambda.throws.isEmpty,
+              case let .typeParam(result) = types.kind(of: lambda.returnType),
+              result.symbol == typeParameter, result.capture == nil, result.nullability == .nonNull
+        else { return false }
+        let bounds = signature.typeParameterUpperBoundsList.flatMap { $0 }
+            + symbols.typeParameterUpperBounds(for: typeParameter)
+        return bounds.allSatisfy { $0 == types.makeNullable(types.anyType) }
+            && !signature.parameterTypes.enumerated().contains { index, type in
+                index != parameterIndex && types.typeContainsTypeParam(type, symbol: typeParameter)
+            }
+    }
+
     /// Derives a partial type-variable substitution for `signature`'s type
     /// parameters from known argument types and explicitly typed lambda inputs.
     /// Used to seed a lambda argument's expected type before the lambda literal

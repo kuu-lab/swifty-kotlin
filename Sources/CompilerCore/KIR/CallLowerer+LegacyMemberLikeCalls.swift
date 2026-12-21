@@ -488,21 +488,6 @@ extension CallLowerer {
             return lowered
         }
 
-        if let lowered = lowerLegacyRangeMemberRead(
-            exprID,
-            receiverExpr: receiverExpr,
-            calleeName: calleeName,
-            args: args,
-            ast: ast,
-            sema: sema,
-            interner: interner,
-            loweredReceiverID: loweredReceiverID,
-            result: result,
-            instructions: &instructions
-        ) {
-            return lowered
-        }
-
         if let storedObjectProperty = tryLowerObjectLiteralStoredPropertyRead(
             exprID,
             loweredReceiverID: loweredReceiverID,
@@ -534,7 +519,9 @@ extension CallLowerer {
             exprID,
             loweredReceiverID: loweredReceiverID,
             receiverExpr: receiverExpr,
+            calleeName: calleeName,
             args: args,
+            ast: ast,
             sema: sema,
             arena: arena,
             interner: interner,
@@ -556,19 +543,6 @@ extension CallLowerer {
             instructions: &instructions
         ) {
             return storedMemberProperty
-        }
-
-        if let lowered = lowerLegacyRangeStepMember(
-            receiverExpr: receiverExpr,
-            calleeName: calleeName,
-            args: args,
-            sema: sema,
-            interner: interner,
-            loweredReceiverID: loweredReceiverID,
-            result: result,
-            instructions: &instructions
-        ) {
-            return lowered
         }
 
         if let lowered = lowerLegacyPrimitiveMemberOperatorCall(
@@ -605,22 +579,6 @@ extension CallLowerer {
             return lowered
         }
 
-        if let lowered = lowerLegacyAnyFallbackMemberCall(
-            exprID,
-            receiverExpr: receiverExpr,
-            calleeNameStr: calleeNameStr,
-            args: args,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            loweredReceiverID: loweredReceiverID,
-            loweredArgIDs: loweredArgIDs,
-            result: result,
-            instructions: &instructions
-        ) {
-            return lowered
-        }
-
         if let lowered = lowerLegacyPrimitiveConversionCall(
             exprID,
             receiverExpr: receiverExpr,
@@ -631,33 +589,6 @@ extension CallLowerer {
             arena: arena,
             loweredReceiverID: loweredReceiverID,
             result: result,
-            instructions: &instructions
-        ) {
-            return lowered
-        }
-
-        if let lowered = lowerLegacyStringLengthCall(
-            receiverExpr: receiverExpr,
-            calleeName: calleeName,
-            args: args,
-            sema: sema,
-            interner: interner,
-            loweredReceiverID: loweredReceiverID,
-            result: result,
-            instructions: &instructions
-        ) {
-            return lowered
-        }
-
-        if let lowered = lowerLegacyCharCodeCall(
-            receiverExpr: receiverExpr,
-            calleeNameStr: calleeNameStr,
-            args: args,
-            sema: sema,
-            interner: interner,
-            loweredReceiverID: loweredReceiverID,
-            result: result,
-            chosenCallee: chosenCalleeForArgumentAdaptation,
             instructions: &instructions
         ) {
             return lowered
@@ -815,6 +746,19 @@ extension CallLowerer {
             ) {
                 return lowered
             }
+            if emitUnresolvedSequenceConstrainOnce(
+                receiverExpr: receiverExpr,
+                memberName: calleeName,
+                sourceArgumentCount: args.count,
+                hasSourceBackedFunctionBinding: isSourceBackedTerminalCall,
+                receiver: loweredReceiverID,
+                result: result,
+                sema: sema,
+                interner: interner,
+                instructions: &instructions
+            ) {
+                return result
+            }
             if let lowered = lowerLegacySequenceIterableZeroArgFallback(
                 receiverExpr: receiverExpr,
                 calleeName: calleeName,
@@ -905,7 +849,8 @@ extension CallLowerer {
             sourceArgumentIDs: loweredArgIDs,
             sourceArgExprs: args.map(\.expr),
             sourceArgLabels: args.map(\.label),
-            callExprID: exprID
+            callExprID: exprID,
+            ast: ast
         )
         return result
     }

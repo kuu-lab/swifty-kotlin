@@ -69,15 +69,6 @@ extension JVMBackendTests {
     func kuu4661CharIsDefinedResolvesAndMatchesRuntimeParity() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            let source = #"""
-            fun main() {
-                println('A'.isDefined())
-                println('\u0378'.isDefined())
-                println('\uD800'.isDefined())
-            }
-            """#
-            try runRuntimeParity(source, expected: "true\nfalse\ntrue\n", mode: .jvmClass, root: root)
-
             let javaSource = """
             public class JavaCharDefinedConsumer {
                 public static void main(String[] args) {

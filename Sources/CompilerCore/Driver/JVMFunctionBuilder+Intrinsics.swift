@@ -10,6 +10,15 @@ extension JVMProgramBuilder {
             let object: JVMValueType = .reference("java/lang/Object", nullable: true)
             return JVMForeignMethod(owner: "java/lang/System", name: "arraycopy", descriptor: "(Ljava/lang/Object;ILjava/lang/Object;II)V", parameters: [object, .int, object, .int, .int], result: .unit, isStatic: true, isInterface: false, isAbstract: false)
         }
+        // The Kotlin declaration models the concrete containsAll inherited from
+        // AbstractCollection (or java.util.AbstractCollection in our runtime).
+        // Preserve normal virtual dispatch when called on a concrete subclass.
+        if let symbol = sema.symbols.symbol(symbolID), symbol.kind == .function,
+           symbol.fqName.map(context.interner.resolve) == ["kotlin", "collections", "AbstractSet", "containsAll"],
+           symbol.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) == true {
+            let collection: JVMValueType = .reference("java/util/Collection", nullable: false)
+            return JVMForeignMethod(owner: "kotlin/collections/AbstractSet", name: "containsAll", descriptor: "(Ljava/util/Collection;)Z", parameters: [collection], result: .boolean, isStatic: false, isInterface: false, isAbstract: false)
+        }
         // `Any()` maps here rather than in builtinName: supertype planning
         // relies on builtinName leaving kotlin/Any unmapped to skip it.
         guard let symbol = sema.symbols.symbol(symbolID), symbol.kind == .constructor,
@@ -66,7 +75,10 @@ extension JVMFunctionBuilder {
         return object
     }
     func intrinsicCall(_ symbolID: SymbolID, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
-        if let method = program.builtinMethod(symbolID) { return JVMIntrinsicResult(value: try foreign(method, receiver: nil, args: args, id: id)) }
+        if let method = program.builtinMethod(symbolID) {
+            let receiver = try method.isConstructor || method.isStatic ? nil : instance(id)
+            return JVMIntrinsicResult(value: try foreign(method, receiver: receiver, args: args, id: id))
+        }
         guard let symbol = program.sema.symbols.symbol(symbolID), symbol.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) ?? true else { return nil }
         if let result = try resultCompanionCall(symbolID, args: args, id: id) { return result }
         if let result = try stringCompanionFormatCall(symbolID, receiver: nil, args: args, id: id) { return result }

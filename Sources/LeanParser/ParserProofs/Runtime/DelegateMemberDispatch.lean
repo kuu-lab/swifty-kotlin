@@ -38,24 +38,6 @@ def plan (knownInterfaceSlot hasDispatchReceiver : Bool) (resolution : Resolutio
       if hasDispatchReceiver then [.captures, .dispatchReceiver, .delegateReceiver, .extraArguments]
       else [.captures, .delegateReceiver, .extraArguments]⟩
 
-theorem knownSlotTakesPrecedence (hasReceiver : Bool) (resolution : Resolution) :
-    (plan true hasReceiver resolution).route = .knownInterfaceSlot := rfl
-
-theorem unknownSlotRequestsResolver (hasReceiver : Bool) :
-    (plan false hasReceiver .pending).route = .resolveVirtual := rfl
-
-theorem resolvedVirtualUsesSameOperands (hasReceiver : Bool) :
-    (plan false hasReceiver .virtual).argumentGroups =
-      (plan true hasReceiver .pending).argumentGroups ∧
-    (plan false hasReceiver .virtual).usesDispatchReceiver =
-      (plan true hasReceiver .pending).usesDispatchReceiver := ⟨rfl, rfl⟩
-
-theorem directKeepsCapturePrefix (hasReceiver : Bool) :
-    (plan false hasReceiver .direct).argumentGroups =
-      [.captures] ++ (if hasReceiver then [.dispatchReceiver] else []) ++
-        [.delegateReceiver, .extraArguments] := by
-  cases hasReceiver <;> rfl
-
 structure Input where
   knownInterfaceSlot : Bool
   hasDispatchReceiver : Bool

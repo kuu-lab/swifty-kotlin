@@ -1,6 +1,110 @@
 import kotlin.properties.Delegates
 import kotlin.reflect.KProperty
 
+// KUU-3404: constructor arguments must run before the class companion initializer.
+val logger = StringBuilder()
+
+inline fun <T> logged(message: String, result: () -> T): T {
+    logger.append(message)
+    return result()
+}
+
+class A(val first: String, val second: String) {
+    init { logger.append("A.<init>;") }
+    companion object { init { logger.append("A.<clinit>;") } }
+}
+
+val local = A(logged("args;") { "O" }, "K")
+
+private fun caseCompanionConstructorArgumentInitializationOrder() {
+    println(logger.toString())
+}
+
+enum class MigrationEnumCompanionD { A, B; companion object { fun f(): Int = 1 } }
+private fun case_enum_companion_class_name() {
+    println(MigrationEnumCompanionD.f())
+}
+
+enum class MigrationEnumDirection {
+    NORTH, SOUTH, EAST, WEST;
+
+    companion object {
+        val label: String = "compass"
+        fun count(): Int = 4
+        fun opposite(direction: MigrationEnumDirection): MigrationEnumDirection = when (direction) {
+            MigrationEnumDirection.NORTH -> MigrationEnumDirection.SOUTH
+            MigrationEnumDirection.SOUTH -> MigrationEnumDirection.NORTH
+            MigrationEnumDirection.EAST -> MigrationEnumDirection.WEST
+            MigrationEnumDirection.WEST -> MigrationEnumDirection.EAST
+        }
+    }
+}
+
+class MigrationEnumPlain { companion object { fun g(): Int = 2 } }
+
+private fun case_enum_companion_and_synthetic_members() {
+    println(MigrationEnumPlain.g())
+    println(MigrationEnumDirection.count())
+    println(MigrationEnumDirection.label)
+    println(MigrationEnumDirection.opposite(MigrationEnumDirection.NORTH))
+    println(MigrationEnumDirection.NORTH)
+    println(MigrationEnumDirection.values().size)
+    println(MigrationEnumDirection.valueOf("SOUTH"))
+    println(MigrationEnumDirection.entries)
+}
+
+interface MigrationEnumShape {
+    val side: Int
+    fun area(scale: Int): Int
+    fun label(): String = "shape"
+}
+enum class MigrationEnumSquare(override val side: Int) : MigrationEnumShape {
+    SMALL(2), BIG(5);
+    override fun area(scale: Int): Int = side * side * scale
+}
+fun migrationEnumShapeTotal(vararg shapes: MigrationEnumShape): Int = shapes.sumOf { it.area(1) }
+
+private fun case_enum_interface_dispatch_collections_vararg() {
+    val shapes: List<MigrationEnumShape> = listOf(MigrationEnumSquare.SMALL, MigrationEnumSquare.BIG)
+    println(shapes.map { it.area(2) })
+    println(shapes.map { it.label() })
+    val array: Array<MigrationEnumShape> = arrayOf(MigrationEnumSquare.BIG)
+    println(array.map { it.side })
+    println(migrationEnumShapeTotal(MigrationEnumSquare.SMALL, MigrationEnumSquare.BIG))
+    val direct: MigrationEnumShape = MigrationEnumSquare.BIG
+    println(direct.area(1))
+}
+
+// KUU-3812: `KFunctionN.returnType` on a callable reference to a *generic*
+// function needs an ABI-only adapter (erased parameter inputs), but the
+// value still exposes KCallable reflection metadata. Previously the adapter
+// hid KCallable identity, so `.returnType` fell back to an itable dispatch
+// and crashed with KSWIFTK-RUNTIME-0001. The return type renders the literal
+// type variable (`T`, `kotlin.Pair<T, U>`), matching JVM kotlin-reflect.
+fun <T> foo(x: T) = x
+fun <T, U> pair(a: T, b: U): Pair<T, U> = Pair(a, b)
+fun plain(x: Int) = x + 1
+
+private fun caseGenericKFunctionReturnType() {
+    val bar: kotlin.reflect.KFunction1<Int, Int> = ::foo
+    println(bar.returnType.toString())
+    println(bar.parameters[0].type.toString())
+
+    // A different instantiation of the same generic reference still renders
+    // the declared type variable, not the written type argument.
+    val asString: kotlin.reflect.KFunction1<String, String> = ::foo
+    println(asString.returnType.toString())
+
+    // Multi-parameter generic functions render nested type variables.
+    val p: kotlin.reflect.KFunction2<Int, String, Pair<Int, String>> = ::pair
+    println(p.returnType.toString())
+
+    // Non-generic references keep qualified concrete rendering.
+    val q: kotlin.reflect.KFunction1<Int, Int> = ::plain
+    println(q.returnType.toString())
+    println(bar.toString())
+}
+
 private interface TextSource {
     val text: String
     fun render(): String = "[$text]"
@@ -14,6 +118,197 @@ private class PrefixedText(
 ) : TextSource by delegate {
     override val text: String
         get() = "$prefix:${delegate.text}"
+}
+
+interface ExtensionPropertyContract {
+    val Int.a: String
+    fun Int.foo(): String
+}
+
+class ExtensionPropertyImplementation : ExtensionPropertyContract {
+    override val Int.a: String get() = "interface property"
+    override fun Int.foo(): String = "interface function"
+    val ordinary: String = "member property"
+}
+
+val Int.packageProperty: String get() = "package extension property"
+
+class LocalExtensionProperty {
+    val Int.local: String get() = "class member extension property"
+    fun read(): String = 1.local
+}
+
+fun caseInterfaceMemberExtensionProperty(): String = with(ExtensionPropertyImplementation()) {
+    if (1.foo() == "interface function"
+        && 1.a == "interface property"
+        && 1.packageProperty == "package extension property"
+        && ordinary == "member property"
+        && LocalExtensionProperty().read() == "class member extension property"
+    ) {
+        "OK"
+    } else {
+        "FAIL"
+    }
+}
+
+open class PBase(protected val off: Int)
+
+class PDerived : PBase(10) {
+    val Int.score: Int
+        get() = this + off
+    fun use() { println(2.score) }
+}
+
+class Scores(private val off: Int) {
+    private var stored: Int = 0
+    val Int.score: Int
+        get() = this + this@Scores.off
+    val Int.relay: Int
+        get() = score
+    var Int.total: Int
+        get() = this + stored + off
+        set(value) { stored = value - this - off }
+    val String.label: String
+        get() = this + off
+    fun use() {
+        println(2.score)
+        3.total = 20
+        println(3.total)
+        3.total += 4
+        println(3.total)
+        println(stored)
+        println("score=".label)
+        val n: Int? = 2
+        println(n?.score)
+        val block = { 3.score }
+        println(block())
+        println(4.relay)
+    }
+}
+
+open class VirtualBase {
+    protected var stored: Int = 0
+    open val Int.score: Int get() = this + 10
+    open var Int.total: Int
+        get() = this + stored
+        set(value) { stored = value - this }
+    fun use() {
+        println(2.score)
+        2.total = 42
+        println(2.total)
+        2.total += 4
+        println(2.total)
+        println(stored)
+    }
+}
+
+class VirtualDerived : VirtualBase() {
+    override val Int.score: Int get() = this + 20
+    override var Int.total: Int
+        get() = this + stored + 20
+        set(value) { stored = value - this - 20 }
+}
+
+open class VirtualProperty4Base {
+    open var p: Int = 1
+}
+class VirtualProperty4Derived : VirtualProperty4Base() {
+    override var p: Int = 2
+}
+private fun caseBug223IntPropertyBoxing() {
+    val b: VirtualProperty4Base = VirtualProperty4Derived()
+    println(b.p)
+    b.p = 99
+    println(b.p)
+}
+
+abstract class VirtualProperty6Shape {
+    abstract val area: Double
+    fun doubledArea(): Double = area * 2.0
+}
+class VirtualProperty6Square(private val side: Double) : VirtualProperty6Shape() {
+    override val area: Double get() = side * side
+}
+private fun caseBug223AbstractPropertyInsideBaseMethod() {
+    val shape: VirtualProperty6Shape = VirtualProperty6Square(3.0)
+    println(shape.doubledArea())
+}
+
+open class VirtualProperty7Base {
+    open val p = "bp"
+}
+class VirtualProperty7Derived : VirtualProperty7Base() {
+    override val p = "dp"
+}
+private fun caseBug223DirectReceiverRead() {
+    val d = VirtualProperty7Derived()
+    println(d.p)
+}
+
+// BUG-227: an open/abstract/override *class* property (stored, custom-getter,
+// or custom-setter) read or written through a base-typed reference must
+// dispatch to the actual runtime type's accessor, exactly like an ordinary
+// open/override method already does. Before the fix, every access resolved
+// the accessor purely from the receiver's static type, so a base-typed
+// reference always observed the base declaration's own storage — basic
+// class inheritance polymorphism was broken for properties.
+open class VirtualProperty8Base {
+    open val p = "bp"
+    open fun f() = "base"
+}
+
+class VirtualProperty8Derived : VirtualProperty8Base() {
+    override val p = "dp"
+    override fun f() = "derived"
+}
+
+open class VirtualProperty8GetterBase {
+    open val p: String get() = "bp"
+}
+
+class VirtualProperty8GetterDerived : VirtualProperty8GetterBase() {
+    override val p: String get() = "dp"
+}
+
+open class VirtualProperty8SetterBase {
+    open var p: String = "base-init"
+        set(value) { field = "base:" + value }
+}
+
+class VirtualProperty8SetterDerived : VirtualProperty8SetterBase() {
+    override var p: String = "derived-init"
+        set(value) { field = "derived:" + value }
+}
+
+abstract class VirtualProperty8Shape {
+    abstract val area: Double
+}
+
+class VirtualProperty8Square(val side: Double) : VirtualProperty8Shape() {
+    override val area: Double get() = side * side
+}
+
+private fun caseBug223ClassPropertyVirtualDispatch() {
+    val b: VirtualProperty8Base = VirtualProperty8Derived()
+    println(b.p)
+    println(b.f())
+
+    val g: VirtualProperty8GetterBase = VirtualProperty8GetterDerived()
+    println(g.p)
+
+    val s: VirtualProperty8SetterBase = VirtualProperty8SetterDerived()
+    s.p = "x"
+    println(s.p)
+
+    val shape: VirtualProperty8Shape = VirtualProperty8Square(3.0)
+    println(shape.area)
+}
+
+fun caseMemberExtensionPropertyReceivers() {
+    PDerived().use()
+    Scores(7).use()
+    Scores(11).use()
+    VirtualDerived().use()
 }
 
 fun caseClassDelegation(): String {
@@ -383,6 +678,124 @@ fun case_codegen_kuu_2090_generic_interface_property_setter() {
     println(b.v)
 }
 
+open class DefaultArgumentBase { open fun f(x: Int = 1) = "A$x" }
+class DefaultArgumentDerived : DefaultArgumentBase() { override fun f(x: Int) = "B$x" }
+private fun caseClassOverrideInheritsBaseDefaultArgument() {
+    val a: DefaultArgumentBase = DefaultArgumentDerived()
+    println(a.f())
+    println(a.f(2))
+    println(DefaultArgumentDerived().f())
+    println(DefaultArgumentBase().f())
+}
+
+interface DefaultArgumentInterface { fun m(x: Int = 5): String }
+class DefaultArgumentImpl : DefaultArgumentInterface { override fun m(x: Int) = "IC$x" }
+private fun caseInterfaceOverrideInheritsBaseDefaultArgument() {
+    val i: DefaultArgumentInterface = DefaultArgumentImpl()
+    println(i.m())
+    println(DefaultArgumentImpl().m())
+    println(DefaultArgumentImpl().m(9))
+}
+
+class CapturingIteratorOwner(private val limit: Int) : MutableIterable<Int> {
+    override fun iterator(): MutableIterator<Int> {
+        return object : MutableIterator<Int> {
+            var index = 0
+
+            override fun hasNext(): Boolean = index < limit
+            override fun next(): Int = index++
+            override fun remove() {}
+        }
+    }
+}
+
+private fun caseObjectLiteralCapturesPrimaryConstructorProperty() {
+    val iterator: MutableIterator<Int> = CapturingIteratorOwner(3).iterator()
+    println(iterator.hasNext())
+    println(iterator.next())
+    println(iterator.hasNext())
+    println(iterator.next())
+    println(iterator.hasNext())
+    println(iterator.next())
+    println(iterator.hasNext())
+}
+
+class C { fun f(): Int = 1 }
+
+fun viaCollection(xs: Collection<Any?>): List<String> = xs.filterIsInstance<String>()
+fun viaSet(xs: Set<Any?>): List<Int> = xs.filterIsInstance<Int>()
+fun viaIterable(xs: Iterable<Any?>): List<String> = xs.filterIsInstance<String>()
+
+private fun caseFilterIsInstanceOnCollectionAndSetReceiversLinks() {
+    println(viaCollection(setOf("a", 1, null, "b")))
+    println(viaSet(setOf("a", 1, 2)))
+    println(viaIterable(listOf("x", 3)))
+    println(C::class.members.filterIsInstance<kotlin.reflect.KFunction<*>>().any { it.name == "f" })
+}
+
+open class ParityHashMapSubclassObjectLiteralIndexedAssignmentA : HashMap<String, String>()
+fun box(): String {
+    (object : ParityHashMapSubclassObjectLiteralIndexedAssignmentA() {})["OK"] = "OK"
+    val a = object : ParityHashMapSubclassObjectLiteralIndexedAssignmentA() {}
+    a["OK"] = "OK"
+    return a["OK"]!!
+}
+private fun caseHashMapSubclassObjectLiteralIndexedAssignment() { println(box()) }
+
+private fun caseLinkedHashMapPropertiesPreserveInsertionOrder() {
+    val map: LinkedHashMap<Int, String> = linkedMapOf(3 to "c", 1 to "a", 2 to "b")
+    println(map.size)
+    println(map.keys.joinToString(","))
+    println(map.values.joinToString(","))
+    println(map.entries.size)
+}
+
+private fun caseMapDestructuringUnboxesPrimitiveValues() {
+    val edgeWeights = mapOf("B" to 7.0)
+    for ((vertex, edgeWeight) in edgeWeights) {
+        println("$vertex: ${5.0 + edgeWeight}")
+    }
+}
+
+object Foo {
+    var log = ""
+    var x: Int
+        get() = 0
+        set(value) { log += "s" }
+    fun writeImplicitly(): Int {
+        x = 5
+        return x
+    }
+}
+
+object Delegated {
+    val z: Int by lazy { 7 }
+}
+
+private fun caseNamedObjectImplicitSetterAndLazyDelegateAccess() {
+    println(Foo.writeImplicitly())
+    println(Foo.log)
+    println(Delegated.z)
+    println(Delegated.z)
+}
+
+private fun caseHashMapPropertiesDoNotUseNominalVtable() {
+    val map: HashMap<Int, String> = hashMapOf(1 to "a")
+    println(map.size)
+    println(map.keys.joinToString(","))
+    println(map.values.joinToString(","))
+    println(map.entries.size)
+}
+
+private fun caseMapViewIterationUsesRuntimeLinks() {
+    val m = mapOf("k" to "v")
+    for (e in m.entries) { println("e:${e.key}->${e.value}") }
+    for (k in m.keys) { println("k:$k") }
+    for (v in m.values) { println("v:$v") }
+    val mm = mutableMapOf("a" to 1)
+    for (e in mm.entries) { println("me:${e.key}->${e.value}") }
+}
+
 private fun caseEdgeLazyOfValueRead() {
     val value = lazyOf(42)
     println(value.value)
@@ -748,7 +1161,125 @@ private fun caseEdgeComparableMaxOfMinOfUserDefinedCompareTo() {
     println(minOf(v1, v2))
 }
 
+// KUU-3681: A generic interface override must box value-class return values.
+
+@JvmInline
+value class X(val x: Any)
+
+interface IFoo<T> {
+    fun foo(): T
+}
+
+class T2 : IFoo<X> {
+    override fun foo(): X = X("O")
+}
+
+private fun caseGenericOverrideValueClassReturn() {
+    println("[kuu_3681_generic_override_value_class_return]")
+    val t: IFoo<X> = T2()
+    val r: Any = t.foo()
+    println(r is X)
+    println((r as X).x)
+}
+
+// KUU-3771: an erased-ABI property read (`val i: T`) on a generic value class
+// must claim the unboxed payload, not re-tag the payload as the value class —
+// the KUU-3670 claim checkcast (kk_op_cast against the erased bound) then
+// observes the payload and `IC<T:Int>(42).i` returns 42 instead of throwing
+// a spurious ClassCastException (KUU-3409 recurrence).
+
+@JvmInline
+value class IC<T: Int>(val i: T)
+
+fun <T: IC<Int>> take(t: T) = t.i
+
+private fun caseGenericValueClassErasedRead() {
+    println("[kuu_3771_generic_value_class_erased_read]")
+    val ic = IC(42)
+    println(ic.i)
+    println(IC(7).i)
+    val j: Int = ic.i + 1
+    println(j)
+
+    // The same claim checkcast applies through the erased-ABI edges that can
+    // leave the tagged primitive box in a nominally non-null value-class slot.
+    val icn: IC<Int>? = IC(9)
+    println(icn?.i)
+    println(icn!!.i)
+    val icNull: IC<Int>? = null
+    println(icNull?.i)
+    val a: Any = IC(42)
+    println((a as IC<Int>).i)
+    println(take(IC(11)))
+}
+
+class ReceiverStorageDelegate(private var current: Int) {
+    operator fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>): Int = current
+    operator fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: Int) { current = value }
+}
+
+var receiverStorageTopLevelValue: Int by ReceiverStorageDelegate(1)
+
+object ReceiverStorageSingleton {
+    var value: Int by ReceiverStorageDelegate(2)
+}
+
+class ReceiverStorageHolder(initial: Int) {
+    var value: Int by ReceiverStorageDelegate(initial)
+}
+
+private fun caseDelegateHandleReceiverStorage() {
+    val first = ReceiverStorageHolder(3)
+    val second = ReceiverStorageHolder(4)
+    first.value = 5
+    second.value = 6
+    println(first.value)
+    println(second.value)
+
+    receiverStorageTopLevelValue = 7
+    println(receiverStorageTopLevelValue)
+    ReceiverStorageSingleton.value = 8
+    println(ReceiverStorageSingleton.value)
+
+    val firstObject = object {
+        var value: Int by ReceiverStorageDelegate(9)
+    }
+    val secondObject = object {
+        var value: Int by ReceiverStorageDelegate(10)
+    }
+    firstObject.value = 11
+    secondObject.value = 12
+    println(firstObject.value)
+    println(secondObject.value)
+}
+
 fun main() {
+    println("[delegate_handle_receiver_storage]")
+    caseDelegateHandleReceiverStorage()
+    println("[map_view_iteration_uses_runtime_links]")
+    caseMapViewIterationUsesRuntimeLinks()
+    println("[hash_map_properties_do_not_use_nominal_vtable]")
+    caseHashMapPropertiesDoNotUseNominalVtable()
+    println("[filter_is_instance_on_collection_and_set_receivers_links]")
+    caseFilterIsInstanceOnCollectionAndSetReceiversLinks()
+    println("[hash_map_subclass_object_literal_indexed_assignment]")
+    caseHashMapSubclassObjectLiteralIndexedAssignment()
+    println("[linked_hash_map_properties_preserve_insertion_order]")
+    caseLinkedHashMapPropertiesPreserveInsertionOrder()
+    println("[map_destructuring_unboxes_primitive_values]")
+    caseMapDestructuringUnboxesPrimitiveValues()
+    caseDataClassFloatingEquality()
+    caseDataClassScalarEquality()
+    caseDataClassComponentAndOverflowHash()
+    caseInnerReadsItsOwnOuter()
+    println("[named_object_implicit_setter_and_lazy_delegate_access]")
+    caseNamedObjectImplicitSetterAndLazyDelegateAccess()
+    println("[object_literal_captures_primary_constructor_property]")
+    caseObjectLiteralCapturesPrimaryConstructorProperty()
+    println("[interface_override_inherits_base_default_argument]")
+    caseInterfaceOverrideInheritsBaseDefaultArgument()
+    println("[class_override_inherits_base_default_argument]")
+    caseClassOverrideInheritsBaseDefaultArgument()
     println("[edge_lazy_of_value_read]")
     caseEdgeLazyOfValueRead()
     println("[edge_lazy_block_value_read]")
@@ -804,6 +1335,8 @@ fun main() {
     println("[edge_comparable_max_of_min_of_user_defined_compare_to]")
     caseEdgeComparableMaxOfMinOfUserDefinedCompareTo()
 
+    caseGenericOverrideValueClassReturn()
+    caseGenericValueClassErasedRead()
     println("[kuu_2914_virtual_call_during_super_init]")
     case_codegen_kuu_2914_virtual_call_during_super_init()
     println("[object_literal_member_nested_interface_delegation] ${case_codegen_object_literal_member_nested_interface_delegation()}")
@@ -816,6 +1349,17 @@ fun main() {
     case_codegen_interface_stored_property_dispatch()
     println("[kuu_2090_generic_interface_property_setter]")
     case_codegen_kuu_2090_generic_interface_property_setter()
+    println("[bug223_int_property_boxing]")
+    caseBug223IntPropertyBoxing()
+    println("[bug223_abstract_property_inside_base_method]")
+    caseBug223AbstractPropertyInsideBaseMethod()
+    println("[bug223_direct_receiver_read]")
+    caseBug223DirectReceiverRead()
+    println("[bug223_class_property_virtual_dispatch]")
+    caseBug223ClassPropertyVirtualDispatch()
+    println("[interface_member_extension_property] ${caseInterfaceMemberExtensionProperty()}")
+    println("[member_extension_property_receivers]")
+    caseMemberExtensionPropertyReceivers()
     println("[class_delegation] ${caseClassDelegation()}")
     println("[local_class_capture] ${caseLocalClassCapture()}")
     println("[local_subclass_inherited_capture] ${caseLocalSubclassInheritedCapture()}")
@@ -824,5 +1368,91 @@ fun main() {
     println("[kuu_2960_inline_inner_outer]")
     caseKuu2960InlineInnerOuter()
     println("[kuu_2960_generic_inner_outer]")
+    println("[kuu_3812_generic_kfunction_return_type]")
+    caseGenericKFunctionReturnType()
+    println("[kuu_3404_companion_constructor_argument_init_order]")
+    caseCompanionConstructorArgumentInitializationOrder()
     caseKuu2960GenericInnerOuter()
+    println("[enum_companion_class_name]")
+    case_enum_companion_class_name()
+    println("[enum_companion_and_synthetic_members]")
+    case_enum_companion_and_synthetic_members()
+    println("[enum_interface_dispatch_collections_vararg]")
+    case_enum_interface_dispatch_collections_vararg()
+}
+
+data class LoweredDouble(val value: Double)
+data class LoweredFloat(val value: Float)
+data class LoweredNullableDouble(val value: Double?)
+data class LoweredNullableFloat(val value: Float?)
+data class LoweredNullableScalars(val i: Int?, val l: Long?, val b: Boolean?)
+data class LoweredMixedScalars(val i: Int, val l: Long, val d: Double, val nullable: Double?)
+data class LoweredHash(val x: Int, val y: Int)
+
+private fun caseDataClassFloatingEquality() {
+    val otherDoubleNaN = Double.fromBits(0x7ff8000000000001L)
+    val otherFloatNaN = Float.fromBits(0x7fc00001)
+    println("[data_class_double_equality] " +
+        listOf(LoweredDouble(Double.NaN) == LoweredDouble(otherDoubleNaN),
+            LoweredDouble(-0.0) == LoweredDouble(0.0),
+            LoweredDouble(2.0) == LoweredDouble(2.0),
+            LoweredDouble(2.0) == LoweredDouble(3.0)))
+    println("[data_class_float_equality] " +
+        listOf(LoweredFloat(Float.NaN) == LoweredFloat(otherFloatNaN),
+            LoweredFloat(-0.0f) == LoweredFloat(0.0f),
+            LoweredFloat(2.0f) == LoweredFloat(2.0f),
+            LoweredFloat(2.0f) == LoweredFloat(3.0f)))
+    println("[data_class_nullable_double_equality] " +
+        listOf(LoweredNullableDouble(null) == LoweredNullableDouble(null),
+            LoweredNullableDouble(null) == LoweredNullableDouble(0.0),
+            LoweredNullableDouble(Double.NaN) == LoweredNullableDouble(otherDoubleNaN),
+            LoweredNullableDouble(-0.0) == LoweredNullableDouble(0.0)))
+    println("[data_class_nullable_float_equality] " +
+        listOf(LoweredNullableFloat(null) == LoweredNullableFloat(null),
+            LoweredNullableFloat(null) == LoweredNullableFloat(0.0f),
+            LoweredNullableFloat(Float.NaN) == LoweredNullableFloat(otherFloatNaN),
+            LoweredNullableFloat(-0.0f) == LoweredNullableFloat(0.0f)))
+}
+
+private fun caseDataClassScalarEquality() {
+    val absent = LoweredNullableScalars(null, null, null)
+    val present = LoweredNullableScalars(1000, 1000L, true)
+    println("[data_class_nullable_scalars] " +
+        listOf(absent == LoweredNullableScalars(null, null, null),
+            present == LoweredNullableScalars(1000, 1000L, true),
+            present == LoweredNullableScalars(null, 1000L, true),
+            present == LoweredNullableScalars(1000, 999L, true),
+            present == LoweredNullableScalars(1000, 1000L, false)))
+    val mixed = LoweredMixedScalars(7, 8, Double.NaN, -0.0)
+    println("[data_class_mixed_scalars] " +
+        listOf(mixed == LoweredMixedScalars(7, 8, Double.NaN, -0.0),
+            mixed == LoweredMixedScalars(6, 8, Double.NaN, -0.0),
+            mixed == LoweredMixedScalars(7, 9, Double.NaN, -0.0),
+            mixed == LoweredMixedScalars(7, 8, 1.0, -0.0),
+            mixed == LoweredMixedScalars(7, 8, Double.NaN, 0.0),
+            mixed == LoweredMixedScalars(7, 8, Double.NaN, null)))
+}
+
+data class LoweredComponent(val value: Int) {
+    val Int.value: Int get() = this + 100
+    fun extensionValue() = 4.value
+}
+
+private fun caseDataClassComponentAndOverflowHash() {
+    val instance = LoweredComponent(17)
+    val (value) = instance
+    println("[data_class_component] ${value}:${instance.extensionValue()}")
+    println("[data_class_hash_overflow] ${LoweredHash(Int.MAX_VALUE, Int.MAX_VALUE).hashCode()}")
+}
+
+private class LoweredOuter(private val x: Int) {
+    inner class Inner(private val y: Int) {
+        fun sum() = x + y
+    }
+}
+
+private fun caseInnerReadsItsOwnOuter() {
+    val first = LoweredOuter(100).Inner(3)
+    val second = LoweredOuter(-20).Inner(7)
+    println("[inner_outer_link] ${first.sum()}:${second.sum()}:${first.sum()}")
 }

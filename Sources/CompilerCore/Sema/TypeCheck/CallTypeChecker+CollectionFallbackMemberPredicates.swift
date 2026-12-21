@@ -244,13 +244,18 @@ extension CallTypeChecker {
             return false
         }
         switch memberName {
+        case knownNames.first where isSequenceReceiver:
+            // The synthetic Sequence.first only models the zero-argument
+            // overload. Let the declared predicate overload infer its lambda
+            // parameter and generic return type through ordinary resolution.
+            return argCount == 0
         case knownNames.iterator, knownNames.asSequence,
              knownNames.asIterable,
              knownNames.toList, knownNames.toTypedArray, knownNames.reversed,
             knownNames.asReversed, knownNames.sorted,
              knownNames.distinct, knownNames.withIndex,
-             knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending, knownNames.filterIsInstance,
-             knownNames.firstOrNull, knownNames.lastOrNull, knownNames.singleOrNull, knownNames.sort,
+             knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending,
+             knownNames.firstOrNull, knownNames.lastOrNull, knownNames.sort,
              knownNames.toMutableList, knownNames.sum, knownNames.average,
              knownNames.requireNoNulls:
             return argCount == 0
@@ -262,7 +267,7 @@ extension CallTypeChecker {
             return argCount == 0
         case knownNames.get, knownNames.getOrNull,
              knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast, knownNames.binarySearch,
-             knownNames.sortedBy, knownNames.find, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed, knownNames.take, knownNames.drop,
+             knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed, knownNames.take, knownNames.drop,
              knownNames.sortedByDescending, knownNames.sortedWith,
              knownNames.sortBy, knownNames.sortByDescending, knownNames.distinctBy,
              knownNames.maxBy, knownNames.minBy, knownNames.maxByOrNull, knownNames.minByOrNull,
@@ -323,8 +328,7 @@ extension CallTypeChecker {
             return argCount == 1 || argCount == 2 || argCount == 3 || argCount == 4
         case knownNames.chunked:
             return argCount == 1 || argCount == 2
-        case knownNames.count, knownNames.first, knownNames.last,
-             knownNames.single:
+        case knownNames.count:
             return argCount == 0 || argCount == 1
         default:
             return true

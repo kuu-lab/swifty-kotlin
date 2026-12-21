@@ -44,7 +44,7 @@ struct RuntimeJvmClassMappingTests {
             #expect(javaClass != __kk_kclass_java_class(kclass))
             #expect(__kk_kclass_java_object_type(kclass) == javaClass)
             #expect(__kk_class_kotlin(javaClass) == kclass)
-            #expect(extractString(from: UnsafeMutableRawPointer(bitPattern: __kk_class_get_name(javaClass))) == expectedName)
+            #expect(extractString(from: UnsafeMutableRawPointer(bitPattern: __kk_java_class_get_name(javaClass))) == expectedName)
             #expect(extractString(from: UnsafeMutableRawPointer(bitPattern: __kk_class_canonical_name(javaClass))) == expectedName)
             #expect(runtimeJavaClassToStringText(javaClass) == "class \(expectedName)")
         }
@@ -191,7 +191,7 @@ struct RuntimeJvmClassMappingTests {
         let enclosingClass = __kk_class_get_enclosing_class(javaClass)
 
         #expect(enclosingClass != runtimeNullSentinelInt)
-        #expect(extractString(from: UnsafeMutableRawPointer(bitPattern: __kk_class_get_name(enclosingClass))) == "LambdaInPackageKt")
+        #expect(extractString(from: UnsafeMutableRawPointer(bitPattern: __kk_java_class_get_name(enclosingClass))) == "LambdaInPackageKt")
         #expect(__kk_class_get_enclosing_class(enclosingClass) == runtimeNullSentinelInt)
 
         _ = runtimeReleaseObject(javaClass)

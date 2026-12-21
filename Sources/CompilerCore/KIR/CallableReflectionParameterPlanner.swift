@@ -16,6 +16,38 @@ struct CallableReflectionParameterPlan: Equatable {
     let kind: Int
 }
 
+struct CallableReflectionArgumentLayout {
+    struct Slot: Equatable {
+        let abiIndex: Int
+        let publicIndex: Int
+        let valueParameterIndex: Int?
+    }
+
+    let publicOrder: [Slot]
+    let abiOrder: [Slot]
+
+    init(parameterCount: Int, receiverCount: Int, contextParameterCount: Int, unboundMemberFunction: Bool) {
+        let firstValueIndex = receiverCount + contextParameterCount
+        var abiIndices = Array(0 ..< parameterCount)
+        // Kotlin reflection orders context parameters before the extension receiver.
+        // Native member-extension calls take the extension receiver first.
+        if unboundMemberFunction, receiverCount == 2, contextParameterCount > 0,
+           firstValueIndex <= parameterCount
+        {
+            abiIndices.remove(at: 1)
+            abiIndices.insert(1, at: firstValueIndex - 1)
+        }
+        let slots = abiIndices.enumerated().map { publicIndex, abiIndex in
+            Slot(abiIndex: abiIndex, publicIndex: publicIndex,
+                 valueParameterIndex: abiIndex >= firstValueIndex ? abiIndex - firstValueIndex : nil)
+        }
+        publicOrder = slots
+        var abiSlots = slots
+        for slot in slots { abiSlots[slot.abiIndex] = slot }
+        abiOrder = abiSlots
+    }
+}
+
 enum CallableReflectionParameterPlanner {
     static func plan(
         parameterCount: Int,
