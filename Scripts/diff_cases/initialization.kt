@@ -139,6 +139,162 @@ fun makeSuperInitCapture14(): SuperInitCapture14Base {
 }
 private fun caseSuperConstructorLocalFunctionCapture() { println(makeSuperInitCapture14().fn()) }
 
+class NestedInitBag {
+    object M {
+        val m = 5
+    }
+}
+
+fun nestedInitUseNested() = NestedInitBag.M.m
+
+private fun caseNestedObjectProperties() {
+    println(nestedInitUseNested())
+}
+
+class NestedInitHolder {
+    fun read() = M.read()
+
+    object M {
+        val number = 5
+        val label = "ready"
+        var count = 3
+        init { println("M init") }
+        fun read() = label + ":" + number + ":" + count
+    }
+}
+
+object NestedInitOuter {
+    init { println("Outer init") }
+    fun read() = N.n
+    object N {
+        val n = 7
+        init { println("N init") }
+    }
+}
+
+class NestedInitLayers {
+    class Middle {
+        object Deep {
+            val value = 9
+            init { println("Deep init") }
+        }
+    }
+}
+
+class NestedInitConstants {
+    object Values {
+        const val C = 11
+        val value = 12
+        init { println("Values init") }
+    }
+}
+
+class NestedInitUnused {
+    object Never {
+        init { println("unused init") }
+    }
+}
+
+private fun caseNestedObjectLazyInitialization() {
+    println(NestedInitConstants.Values.C)
+    println("before non-const")
+    println(NestedInitHolder().read())
+    NestedInitHolder.M.count += 1
+    println(NestedInitHolder.M.read())
+    println(NestedInitHolder.M === NestedInitHolder.M)
+    println(NestedInitOuter.N.n)
+    println(NestedInitOuter.read())
+    println(NestedInitLayers.Middle.Deep.value)
+    println(NestedInitLayers.Middle.Deep.value)
+    println(NestedInitConstants.Values.value)
+    println(NestedInitConstants.Values.C)
+    println(NestedInitConstants.Values.value)
+}
+
+// Adapted from Kotlin 2.3.10 compiler/testData/codegen/box/constructorCall/regularConstructorCallEvaluationOrder.kt.
+var nestedCtorOrderLog = ""
+
+fun <T> nestedCtorOrderLogged(msg: String, value: T): T {
+    nestedCtorOrderLog += msg
+    return value
+}
+
+class NestedCtorOrderFoo(i: Int, j: Int) {
+    init {
+        nestedCtorOrderLog += "<init>"
+    }
+
+    companion object {
+        init {
+            nestedCtorOrderLog += "<clinit>"
+        }
+    }
+}
+
+fun nestedCtorOrderBox(): String {
+    NestedCtorOrderFoo(nestedCtorOrderLogged("i", 1), nestedCtorOrderLogged("j", 2))
+    val result = nestedCtorOrderLog
+    return if (result == "<clinit>ij<init>") "OK" else "Fail: '$result'"
+}
+
+var nestedCtorOrderEvents = ""
+
+fun nestedCtorOrderRecord(label: String): Int {
+    nestedCtorOrderEvents += label
+    return 1
+}
+
+class NestedCtorOrdered(first: Int, second: Int) {
+    companion object {
+        init {
+            nestedCtorOrderEvents += "C"
+        }
+    }
+
+    init {
+        nestedCtorOrderEvents += "I"
+    }
+}
+
+class NestedCtorPlain(value: Int) {
+    init {
+        nestedCtorOrderEvents += "I"
+    }
+}
+
+class NestedCtorExplicitOrdered(value: Int) {
+    companion object {
+        init {
+            nestedCtorOrderEvents += "C"
+        }
+    }
+
+    init {
+        nestedCtorOrderEvents += "I"
+    }
+}
+
+private fun caseConstructorCompanionInitBeforeArgs() {
+    println(nestedCtorOrderBox())
+
+    nestedCtorOrderEvents = ""
+    NestedCtorOrdered(nestedCtorOrderRecord("A"), nestedCtorOrderRecord("B"))
+    val first = nestedCtorOrderEvents
+    NestedCtorOrdered(nestedCtorOrderRecord("C"), nestedCtorOrderRecord("D"))
+    val repeated = nestedCtorOrderEvents
+
+    nestedCtorOrderEvents = ""
+    NestedCtorPlain(nestedCtorOrderRecord("P"))
+    val noCompanion = nestedCtorOrderEvents
+
+    nestedCtorOrderEvents = ""
+    NestedCtorExplicitOrdered.Companion
+    NestedCtorExplicitOrdered(nestedCtorOrderRecord("X"))
+    val afterExplicit = nestedCtorOrderEvents
+
+    println("$first|$repeated|$noCompanion|$afterExplicit")
+}
+
 private fun caseSuperclassInitializationOrder(): String {
     classInitializationEvents.clear()
     InitializationChild()
@@ -176,5 +332,11 @@ fun main() {
     caseSuperConstructorLocalFunctionCapture()
     println("[top_level_initialization] ${caseTopLevelInitialization()}")
     println("[initialization_order] ${initializationEvents.joinToString(",")}")
+    println("[NestedObjectProperties]")
+    caseNestedObjectProperties()
+    println("[NestedObjectLazyInitialization]")
+    caseNestedObjectLazyInitialization()
+    println("[ConstructorCompanionInitBeforeArgs]")
+    caseConstructorCompanionInitBeforeArgs()
     println("[superclass_initialization_order] ${caseSuperclassInitializationOrder()}")
 }
