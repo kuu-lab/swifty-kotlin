@@ -2578,6 +2578,48 @@ private fun case_stdlib_kotlin_collections_MutableIterable_MutableIterable_n() {
     println(set)
 }
 
+private class PredicateTrackingIterator(private val values: ArrayList<Int>) : MutableIterator<Int> {
+    private var index = 0
+
+    override fun hasNext(): Boolean = index < values.size
+
+    override fun next(): Int = values[index++]
+
+    override fun remove() {
+        values.removeAt(--index)
+    }
+}
+
+private class PredicateTrackingIterable(private val values: ArrayList<Int>) : MutableIterable<Int> {
+    override fun iterator(): MutableIterator<Int> = PredicateTrackingIterator(values)
+}
+
+private fun caseCodegenMutableIterablePredicateOperationsMutateRuntimeCollections() {
+    val list = mutableListOf(1, 2, 3)
+    val listIterable: MutableIterable<Int> = list
+    println(listIterable.removeAll { it == 2 })
+    println(list)
+
+    val set = mutableSetOf(1, 2, 3)
+    val setIterable: MutableIterable<Int> = set
+    println(setIterable.retainAll { it != 2 })
+    println(set)
+
+    val customValues = arrayListOf(1, 2, 3)
+    println(PredicateTrackingIterable(customValues).removeAll { it == 2 })
+    println(customValues)
+}
+
+private fun caseCodegenMutableMapEntriesPredicateOperationsMutateMap() {
+    val retained = mutableMapOf(1 to "a", 2 to "b", 3 to "c")
+    println(retained.entries.retainAll { it.key == 2 })
+    println(retained)
+
+    val removed = mutableMapOf(1 to "a", 2 to "b", 3 to "c")
+    println(removed.entries.removeAll { it.value != "b" })
+    println(removed)
+}
+
 private fun case_stdlib_kotlin_collections_MutableMap_MutableEntry_MutableEntry_n() {
     val map: MutableMap<String, Int> = mutableMapOf("key" to 1)
     val entry = map.iterator().next()
@@ -4247,6 +4289,10 @@ fun main() {
     caseBundledIterableFactoryLaziness()
     println("[stdlib_kotlin_collections_MutableIterable_MutableIterable_n]")
     case_stdlib_kotlin_collections_MutableIterable_MutableIterable_n()
+    println("[codegen_mutable_iterable_predicate_operations_mutate_runtime_collections]")
+    caseCodegenMutableIterablePredicateOperationsMutateRuntimeCollections()
+    println("[codegen_mutable_map_entries_predicate_operations_mutate_map]")
+    caseCodegenMutableMapEntriesPredicateOperationsMutateMap()
     println("[stdlib_kotlin_collections_MutableMap_MutableEntry_MutableEntry_n]")
     case_stdlib_kotlin_collections_MutableMap_MutableEntry_MutableEntry_n()
     println("[stdlib_kotlin_collections_MutableMap_n]")
