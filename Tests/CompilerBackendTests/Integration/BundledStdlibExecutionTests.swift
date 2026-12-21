@@ -157,21 +157,6 @@ struct BundledStdlibExecutionTests {
     }
 
     @Test
-    func testForInRangePrintsSequence() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                for (i in 1..4) {
-                    print(i)
-                }
-                println()
-            }
-            """,
-            expectedOutput: "1234\n"
-        )
-    }
-
-    @Test
     func testListFilterMapPrintsExpectedOutput() throws {
         try compileAndRunKotlin(
             """

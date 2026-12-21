@@ -216,6 +216,134 @@ private fun caseULongNarrowLiteralIncDecBoxing() {
     println(narrowULongBox())
 }
 
+private fun caseIntRangeStepReturnsProgression() {
+    println((1..10).step(3))
+    println((1..10) step 3)
+    println((1..3).step(2))
+    println((1..10).step(4).toString())
+    println((1..3).step(1))
+    val range: IntRange = 1..10
+    val progression = range.step(3)
+    println(progression)
+    println(progression.step)
+    println(progression.toList())
+    val erased: Any = progression
+    println(erased)
+    println(erased is IntProgression)
+    println(erased is IntRange)
+    println((1..10).step(3).step(2))
+    println((10 downTo 1).step(3))
+    println((5..3).step(2))
+    println((1L..10L).step(3))
+    println(('a'..'z').step(3))
+    println((1u..10u).step(3))
+    println((1uL..10uL).step(3))
+}
+
+private fun caseUIntRangeMembershipAndAggregates() {
+    val empty: UIntRange = 5u..1u
+    println(empty.isEmpty())
+    println(empty.firstOrNull())
+    println(empty.lastOrNull())
+    println(empty.sum())
+    println(empty.count())
+    println(empty.toList())
+    println(empty.contains(3u))
+
+    val range: UIntRange = 1u..5u
+    println(range.isEmpty())
+    println(range.first)
+    println(range.last)
+    println(range.firstOrNull())
+    println(range.lastOrNull())
+    println(range.count())
+    println(range.sum())
+    println(range.toList())
+    println(range.contains(3u))
+    println(range.contains(10u))
+    println(range.reversed().toList())
+    println(range.sorted())
+    println((5u downTo 1u).sorted())
+
+    val maxR: UIntRange = (UInt.MAX_VALUE - 2u)..UInt.MAX_VALUE
+    println(maxR.count())
+    println(maxR.last)
+    println(maxR.contains(UInt.MAX_VALUE))
+    println(maxR.sum())
+    println(maxR.toList())
+}
+
+private fun caseUnsignedRangeMembershipOperator() {
+    println(3u in (1u..5u))
+    println(7u in (1u..5u))
+    println(7u !in (1u..5u))
+    println(3uL in (1uL..5uL))
+    println(7uL in (1uL..5uL))
+    println(7uL !in (1uL..5uL))
+    println(3 in (1..5))
+    println(7 !in (1..5))
+    println('c' in ('a'..'e'))
+    println('z' in ('a'..'e'))
+}
+
+private fun caseFloatingPointRangeMembershipAndStringification() {
+    // KUU-748 regression: a range literal used directly as the
+    // `in` receiver must keep its floating-point element type.
+    println(0.5 in 0.0..1.0)
+    println(0.0 in 0.0..1.0)
+    println(1.0 in 0.0..1.0)
+    println(1.5 in 0.0..1.0)
+    println(0.5f in 0.0f..1.0f)
+    println(1.5 in 1.0..2.0)
+
+    val doubleClosed = 1.0..10.50
+    println(doubleClosed.start)
+    println(doubleClosed.endInclusive)
+    println(10.50 in doubleClosed)
+    println(doubleClosed.contains(10.50))
+    println(doubleClosed.isEmpty())
+    println(doubleClosed.toString())
+    println(doubleClosed)
+    println(0.5 !in doubleClosed)
+    println((1.0..Double.NaN).isEmpty())
+
+    val floatClosed = 1.0f..10.50f
+    println(floatClosed.start)
+    println(floatClosed.endInclusive)
+    println(10.50f in floatClosed)
+    println(floatClosed.contains(10.50f))
+    println(floatClosed.isEmpty())
+    println(floatClosed.toString())
+    println(floatClosed)
+    println(0.5f !in floatClosed)
+    println((1.0f..Float.NaN).isEmpty())
+
+    val doubleOpen = 1.0..<10.50
+    println(10.0 in doubleOpen)
+    println(5.0f in doubleOpen)
+    println(doubleOpen.contains(5.0f))
+    println(10.50 in doubleOpen)
+    println(doubleOpen.contains(10.50))
+    println(doubleOpen.isEmpty())
+    println(doubleOpen.toString())
+    println(doubleOpen)
+
+    val floatOpen = 1.0f..<10.50f
+    println(10.0f in floatOpen)
+    println(10.50f in floatOpen)
+    println(floatOpen.contains(10.50f))
+    println(floatOpen.isEmpty())
+    println(floatOpen.toString())
+    println(floatOpen)
+}
+
+private fun caseForInRangePrintSequence() {
+    for (i in 1..4) {
+        print(i)
+    }
+    println()
+}
+
 private fun case_range_int_map_indexed() {
     println((1..4).mapIndexed { index, value -> index + value })
     println((1..1).mapIndexed { index, value -> index + value })
@@ -1178,6 +1306,16 @@ fun main() {
     case_range_int_reduce()
     println("[range_int_declining_map_indexed]")
     case_range_int_declining_map_indexed()
+    println("[int_range_step_returns_progression]")
+    caseIntRangeStepReturnsProgression()
+    println("[u_int_range_membership_and_aggregates]")
+    caseUIntRangeMembershipAndAggregates()
+    println("[unsigned_range_membership_operator]")
+    caseUnsignedRangeMembershipOperator()
+    println("[floating_point_range_membership_and_stringification]")
+    caseFloatingPointRangeMembershipAndStringification()
+    println("[for_in_range_print_sequence]")
+    caseForInRangePrintSequence()
     println("[range_long_min_erased_iteration]")
     case_range_long_min_erased_iteration()
     println("[array_mutation_range] ${caseArrayMutationAndRange()}")
