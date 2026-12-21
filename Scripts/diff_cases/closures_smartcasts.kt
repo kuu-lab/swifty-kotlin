@@ -152,6 +152,12 @@ private fun caseObjectLiteralCaptureLambdaParamExecution() {
     println(p.provide())
 }
 
+private fun caseMigratedNestedEscapingFunctionBooleanComparison() {
+    val f: (Int) -> (String) -> Boolean = { m -> { s -> s.length * m > 10 } }
+    println(f(2)("hello"))
+    println(f(2)("hi"))
+}
+
 interface ClosureState7Counter {
     fun increment(): Int
 }
@@ -518,6 +524,8 @@ fun main() {
     caseObjectLiteralCaptureShadowingExecution()
     println("[object_literal_capture_lambda_param_execution]")
     caseObjectLiteralCaptureLambdaParamExecution()
+    println("[migrated_nested_escaping_function_type_boolean_comparison]")
+    caseMigratedNestedEscapingFunctionBooleanComparison()
     println("[object_literal_capture_independent_instances_execution]")
     caseObjectLiteralCaptureIndependentInstancesExecution()
     println("[nested_object_literal_lazy_delegate_capture_execution]")

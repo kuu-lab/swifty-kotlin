@@ -73,6 +73,20 @@ private fun caseReifiedInlineCastCaughtRuntime() {
     }
 }
 
+private fun caseMigratedCatchNoWhenBranchMatchedException() {
+    try {
+        throw NoWhenBranchMatchedException("missing")
+    } catch (e: NoWhenBranchMatchedException) {
+        println("no-when")
+    }
+
+    try {
+        throw NoWhenBranchMatchedException()
+    } catch (e: RuntimeException) {
+        println("runtime")
+    }
+}
+
 inline fun <reified T> reifiedInlineCastSuccessRuntimeReifiedCast(value: Any?): T {
     return value as T
 }
@@ -152,6 +166,8 @@ fun main() {
     caseClassCastSiblingDiscrimination()
     println("[reified_inline_cast_caught_runtime]")
     caseReifiedInlineCastCaughtRuntime()
+    println("[migrated_catch_no_when_branch_matched_exception]")
+    caseMigratedCatchNoWhenBranchMatchedException()
     println("[reified_inline_cast_success_runtime]")
     caseReifiedInlineCastSuccessRuntime()
     println("[inline_lambda_cast_caught_runtime]")
