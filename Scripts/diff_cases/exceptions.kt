@@ -177,6 +177,42 @@ open class ClassCastSiblingDiscriminationAnimal
 class ClassCastSiblingDiscriminationDog : ClassCastSiblingDiscriminationAnimal()
 class ClassCastSiblingDiscriminationCat : ClassCastSiblingDiscriminationAnimal()
 
+object ObjectAccessors {
+    var value: Int = 0
+        get() {
+            require(false) { "object getter" }
+            return field
+        }
+        set(value) {
+            require(false) { "object setter" }
+            field = value
+        }
+}
+class ClassAccessors {
+    var value: Int = 0
+        get() {
+            require(false) { "class getter" }
+            return field
+        }
+        set(value) {
+            require(false) { "class setter" }
+            field = value
+        }
+}
+private fun casePropertyAccessorExceptions() {
+    println("[property_accessor_exceptions]")
+    try { ObjectAccessors.value = 1 }
+    catch (error: IllegalArgumentException) { println(error.message) }
+    try { ObjectAccessors.value }
+    catch (error: IllegalArgumentException) { println(error.message) }
+
+    val instance = ClassAccessors()
+    try { instance.value = 1 }
+    catch (error: IllegalArgumentException) { println(error.message) }
+    try { instance.value }
+    catch (error: IllegalArgumentException) { println(error.message) }
+}
+
 private fun caseClassCastSiblingDiscrimination() {
     val animal: ClassCastSiblingDiscriminationAnimal = ClassCastSiblingDiscriminationDog()
     try {
@@ -407,6 +443,7 @@ fun main() {
     caseMigratedCodegenCatchesConcurrentModificationException()
     println("[class_cast_sibling_discrimination]")
     caseClassCastSiblingDiscrimination()
+    casePropertyAccessorExceptions()
     println("[reified_inline_cast_caught_runtime]")
     caseReifiedInlineCastCaughtRuntime()
     println("[migrated_catch_no_when_branch_matched_exception]")
