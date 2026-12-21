@@ -803,6 +803,66 @@ class CapturingIteratorOwner(private val limit: Int) : MutableIterable<Int> {
     }
 }
 
+open class ObjCtor1Multi {
+    val label: String
+    constructor(v: Int) { label = "int:" + v }
+    constructor(s: String) { label = "str:" + s }
+    open fun describe(): String = "base:" + label
+}
+fun objectCtor1MakeFromInt(v: Int): ObjCtor1Multi = object : ObjCtor1Multi(v) {
+    override fun describe(): String = "over:" + label
+}
+fun objectCtor1MakeFromString(s: String): ObjCtor1Multi = object : ObjCtor1Multi(s) {
+    override fun describe(): String = "over:" + label
+}
+private fun caseObjectLiteralSuperCtorOverload() {
+    println(objectCtor1MakeFromInt(7).describe())
+    println(objectCtor1MakeFromString("hi").describe())
+}
+
+open class ObjCtor2Base(val v: Int) { open fun f(): String = "base:" + v }
+fun objectCtor2Make(x: Int): () -> ObjCtor2Base = { object : ObjCtor2Base(x) { override fun f(): String = "anon:" + v } }
+private fun caseObjectLiteralLambdaSuperCtorCapture() {
+    val factory = objectCtor2Make(42)
+    val obj = factory()
+    println(obj.v)
+    println(obj.f())
+}
+
+open class ObjCtor3Fixed {
+    val answer: Int = 42
+    open fun describe(): String = "Fixed(" + answer + ")"
+}
+fun objectCtor3MakeFixed(): ObjCtor3Fixed = object : ObjCtor3Fixed() {}
+private fun caseEmptyObjectLiteralNoCtorArgs() {
+    val fixed = objectCtor3MakeFixed()
+    println(fixed.answer)
+    println(fixed.describe())
+}
+
+open class ObjCtor4Counter(val start: Int) { val doubled: Int = start * 2 }
+fun objectCtor4MakeLater(start: Int): () -> ObjCtor4Counter = { object : ObjCtor4Counter(start) {} }
+private fun caseEmptyObjectLiteralLambdaCapture() {
+    val counter = objectCtor4MakeLater(11)()
+    println(counter.start)
+    println(counter.doubled)
+}
+
+interface ObjCtor5Tagged
+open class ObjCtor5Counter(val start: Int) { open fun describe(): String = "Counter(" + start + ")" }
+open class ObjCtor5Holder<V>(val item: V)
+fun objectCtor5MakeTagged(): ObjCtor5Tagged = object : ObjCtor5Tagged {}
+fun objectCtor5MakeHolder(v: Int): ObjCtor5Holder<Int> = object : ObjCtor5Holder<Int>(v) {}
+fun objectCtor5MakeBoth(n: Int): ObjCtor5Counter = object : ObjCtor5Counter(n), ObjCtor5Tagged {}
+private fun caseEmptyObjectLiteralSupertypeRegistration() {
+    val anyTagged: Any = objectCtor5MakeTagged()
+    println(anyTagged is ObjCtor5Tagged)
+    println(objectCtor5MakeHolder(8).item)
+    val both = objectCtor5MakeBoth(3)
+    println(both.describe())
+    println(both is ObjCtor5Tagged)
+}
+
 private fun caseObjectLiteralCapturesPrimaryConstructorProperty() {
     val iterator: MutableIterator<Int> = CapturingIteratorOwner(3).iterator()
     println(iterator.hasNext())
@@ -1348,6 +1408,16 @@ private fun caseDelegateHandleReceiverStorage() {
 }
 
 fun main() {
+    println("[object_literal_super_ctor_overload]")
+    caseObjectLiteralSuperCtorOverload()
+    println("[object_literal_lambda_super_ctor_capture]")
+    caseObjectLiteralLambdaSuperCtorCapture()
+    println("[empty_object_literal_no_ctor_args]")
+    caseEmptyObjectLiteralNoCtorArgs()
+    println("[empty_object_literal_lambda_capture]")
+    caseEmptyObjectLiteralLambdaCapture()
+    println("[empty_object_literal_supertype_registration]")
+    caseEmptyObjectLiteralSupertypeRegistration()
     println("[delegate_handle_receiver_storage]")
     caseDelegateHandleReceiverStorage()
     println("[map_view_iteration_uses_runtime_links]")
