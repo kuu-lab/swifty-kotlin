@@ -1,4 +1,5 @@
 import ParserProofs.InlineLowering
+import ParserProofs.Runtime.InlineLoweringRuntime
 
 namespace ParserProofs.Tests.InlineCopyTargetTypeUpdate
 
@@ -20,5 +21,12 @@ private def input (placeholder sourceUnit returnMatch targetExists targetTyped t
 #guard decide (input false false true true true false) == .rebindTarget
 #guard decide (input false false true true true true) == .keep
 #guard decide (input false false false false false false) == .keep
+
+#guard (ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI.run
+  (input true true true false false false)).decision == 0
+#guard (ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI.run
+  (input true false false true false false)).decision == 1
+#guard (ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI.run
+  (input true false false false false false)).decision == 2
 
 end ParserProofs.Tests.InlineCopyTargetTypeUpdate

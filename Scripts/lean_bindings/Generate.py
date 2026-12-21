@@ -36,6 +36,14 @@ LEGACY_WORD_PLAN_EXPORTS = {
         "kswiftk_lean_parser_class_ref_receiver_nullability",
         "kswiftk_lean_class_ref_receiver_nullability_compute",
     ),
+    "ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI.run": (
+        "kswiftk_lean_parser_inline_copy_target_type_update",
+        "kswiftk_lean_inline_copy_target_type_update_compute",
+    ),
+    "ParserProofs.Runtime.InlinePrimitiveInvokeResultsFFI.run": (
+        "kswiftk_lean_parser_inline_primitive_invoke_results",
+        "kswiftk_lean_inline_primitive_invoke_results_compute",
+    ),
 }
 
 
