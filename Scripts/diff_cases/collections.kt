@@ -1124,6 +1124,82 @@ private fun case_list_indexed_ops() {
     println(scanned) // [0, 0, 2, 8]
 }
 
+private fun caseCodegenCollectionRunningFoldIndexedUsesListRuntime() {
+    val values = listOf(1, 2, 3)
+    println(values.runningFoldIndexed(10) { index, acc, value -> acc + index + value })
+    println(listOf<Int>().runningFoldIndexed(7) { index, acc, value -> acc + index + value })
+}
+
+private fun printRunningReductions(values: List<Int>) {
+    println(values.runningReduce { acc, value -> acc + value })
+}
+
+private fun caseCodegenCollectionRunningReduceUsesListRuntimeForParameterReceiver() {
+    printRunningReductions(listOf(1, 2, 3))
+    println(listOf<Int>().runningReduce { acc, value -> acc + value })
+}
+
+private fun printIndexedRunningReductions(values: List<Int>) {
+    println(values.runningReduceIndexed { index, acc, value -> acc + index + value })
+}
+
+private fun caseCodegenCollectionRunningReduceIndexedUsesListRuntimeForParameterReceiver() {
+    printIndexedRunningReductions(listOf(1, 2, 3))
+    println(listOf<Int>().runningReduceIndexed { index, acc, value -> acc + index + value })
+}
+
+private fun printScans(values: List<Int>) {
+    println(values.scan(10) { acc, value -> acc + value })
+}
+
+private fun caseCodegenCollectionScanUsesListRuntimeForParameterReceiver() {
+    printScans(listOf(1, 2, 3))
+    println(listOf<Int>().scan(7) { acc, value -> acc + value })
+}
+
+private fun caseCodegenCollectionScanIndexedUsesListRuntime() {
+    val empty = listOf<Int>().scanIndexed(100) { index, acc, value -> acc + index + value }
+    println(empty)
+
+    val single = listOf(5).scanIndexed(100) { index, acc, value -> acc + index + value }
+    println(single)
+
+}
+
+private fun printShuffled(values: List<Int>) {
+    println(values.shuffled().sorted())
+    println(values.shuffled(kotlin.random.Random(42)).sorted())
+}
+
+private fun caseCodegenCollectionShuffledPreservesElementsForListReceivers() {
+    printShuffled(listOf(3, 1, 2))
+    println(listOf(6, 4, 5).shuffled().sorted())
+    println(listOf<Int>().shuffled())
+}
+
+private fun printSingleOrNull(values: List<Int>) {
+    println(values.singleOrNull() ?: -1)
+}
+
+private fun caseCodegenListSingleOrNullUsesRuntimeHelper() {
+    printSingleOrNull(listOf(42))
+    printSingleOrNull(emptyList<Int>())
+    printSingleOrNull(listOf(1, 2))
+
+    println(listOf("only").singleOrNull() ?: "missing")
+    println(emptyList<String>().singleOrNull() ?: "missing")
+    println(listOf("a", "b").singleOrNull() ?: "missing")
+}
+
+private fun printSingle(values: List<Int>) {
+    println(values.single())
+}
+
+private fun caseCodegenListSingleUsesRuntimeHelper() {
+    printSingle(listOf(42))
+    println(listOf("only").single())
+}
+
 private fun case_list_ksp429_surface() {
     val values = listOf(1, 2, 3)
     println(listOf("a" to 1, "b" to 2, "a" to 3).toMap())
@@ -4548,6 +4624,22 @@ fun main() {
     caseMigratedMutableCollectionChecksAndCastsMatchKotlin()
     println("[list_ksp429_surface]")
     case_list_ksp429_surface()
+    println("[codegen_collection_running_fold_indexed_uses_list_runtime]")
+    caseCodegenCollectionRunningFoldIndexedUsesListRuntime()
+    println("[codegen_collection_running_reduce_uses_list_runtime_for_parameter_receiver]")
+    caseCodegenCollectionRunningReduceUsesListRuntimeForParameterReceiver()
+    println("[codegen_collection_running_reduce_indexed_uses_list_runtime_for_parameter_receiver]")
+    caseCodegenCollectionRunningReduceIndexedUsesListRuntimeForParameterReceiver()
+    println("[codegen_collection_scan_uses_list_runtime_for_parameter_receiver]")
+    caseCodegenCollectionScanUsesListRuntimeForParameterReceiver()
+    println("[codegen_collection_scan_indexed_uses_list_runtime]")
+    caseCodegenCollectionScanIndexedUsesListRuntime()
+    println("[codegen_collection_shuffled_preserves_elements_for_list_receivers]")
+    caseCodegenCollectionShuffledPreservesElementsForListReceivers()
+    println("[codegen_list_single_or_null_uses_runtime_helper]")
+    caseCodegenListSingleOrNullUsesRuntimeHelper()
+    println("[codegen_list_single_uses_runtime_helper]")
+    caseCodegenListSingleUsesRuntimeHelper()
     println("[list_max_min_with]")
     case_list_max_min_with()
     println("[list_sort_extrema_preserve_comparator_selector_and_equal_rank_order]")
