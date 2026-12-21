@@ -1222,6 +1222,76 @@ private fun case_string_replace_first_kotlin_char_folding() {
     println("${surrogate[0].code},${surrogate[1].code},${surrogate[2].code},${surrogate[3].code}")
 }
 
+class MigrationNumberMoney0(private val cents: Int) : Number() {
+    override fun toDouble(): Double = cents / 100.0
+    override fun toFloat(): Float = (cents / 100.0).toFloat()
+    override fun toLong(): Long = (cents / 100).toLong()
+    override fun toInt(): Int = cents / 100
+    override fun toShort(): Short = (cents / 100).toShort()
+    override fun toByte(): Byte = (cents / 100).toByte()
+}
+
+fun migrationNumberDescribe(n: Number): Double = n.toDouble()
+
+private fun case_number_coexist() {
+    val n: Number = 42
+    println(n.toInt())
+
+    val m: Number = MigrationNumberMoney0(750)
+    println(migrationNumberDescribe(m))
+}
+
+@Suppress("DEPRECATION", "DEPRECATION_ERROR")
+private fun case_number_primitive_char() {
+    val n: Number = 65
+    println(n.toChar())
+    val d: Number = 65.9
+    println(d.toChar())
+    val l: Number = 66L
+    println(l.toChar())
+    val f: Number = 67.5f
+    println(f.toChar())
+    val b: Number = (-1).toByte()
+    println(b.toChar().code)
+    val s: Number = (-1).toShort()
+    println(s.toChar().code)
+}
+
+@Suppress("DEPRECATION", "DEPRECATION_ERROR")
+fun <T : Number> migrationNumberFirstChar(a: T, b: T): Char = if (a.toInt() >= b.toInt()) a.toChar() else b.toChar()
+
+private fun case_number_generic_char() {
+    println(migrationNumberFirstChar(66, 65))
+}
+
+class MigrationNumberMoney3(private val cents: Int) : Number() {
+    override fun toDouble(): Double = cents / 100.0
+    override fun toFloat(): Float = (cents / 100.0).toFloat()
+    override fun toLong(): Long = (cents / 100).toLong()
+    override fun toInt(): Int = cents / 100
+    override fun toShort(): Short = (cents / 100).toShort()
+    override fun toByte(): Byte = (cents / 100).toByte()
+}
+
+@Suppress("DEPRECATION", "DEPRECATION_ERROR")
+private fun case_number_subclass_default_char() {
+    val n: Number = 66
+    println(n.toChar())
+    val m: Number = MigrationNumberMoney3(6700)
+    println(m.toChar())
+}
+
+fun <T : Number?> migrationNullableNumberConvert(value: T): Int? = value?.toInt()
+fun <T : Number?> migrationNullableNumberConvertAfterNullCheck(value: T): Int? =
+    if (value == null) null else value.toInt()
+
+private fun case_number_nullable_generic() {
+    println(migrationNullableNumberConvert<Int?>(null))
+    println(migrationNullableNumberConvert<Int?>(42))
+    println(migrationNullableNumberConvertAfterNullCheck<Int?>(null))
+    println(migrationNullableNumberConvertAfterNullCheck<Int?>(42))
+}
+
 private fun case_string_decimal_parsing_byte() {
     println("42".toByte())
     println("-42".toByte())
@@ -1635,6 +1705,16 @@ fun main() {
     case_string_replace_ignore_case()
     println("[string_replace_first_kotlin_char_folding]")
     case_string_replace_first_kotlin_char_folding()
+    println("[number_coexist]")
+    case_number_coexist()
+    println("[number_primitive_char]")
+    case_number_primitive_char()
+    println("[number_generic_char]")
+    case_number_generic_char()
+    println("[number_subclass_default_char]")
+    case_number_subclass_default_char()
+    println("[number_nullable_generic]")
+    case_number_nullable_generic()
     println("[string_decimal_parsing_byte]")
     case_string_decimal_parsing_byte()
     println("[string_decimal_parsing_short]")

@@ -9,101 +9,6 @@ import Testing
 struct CodegenBackendNumberConversionDispatchTests {
 
     @Test
-    func testPrimitiveAndUserDefinedNumberSubclassCoexist() throws {
-        let source = """
-        class Money(private val cents: Int) : Number() {
-            override fun toDouble(): Double = cents / 100.0
-            override fun toFloat(): Float = (cents / 100.0).toFloat()
-            override fun toLong(): Long = (cents / 100).toLong()
-            override fun toInt(): Int = cents / 100
-            override fun toShort(): Short = (cents / 100).toShort()
-            override fun toByte(): Byte = (cents / 100).toByte()
-        }
-
-        fun describe(n: Number): Double = n.toDouble()
-
-        fun main() {
-            val n: Number = 42
-            println(n.toInt())
-
-            val m: Number = Money(750)
-            println(describe(m))
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "PrimitiveAndUserNumberSubclassCoexist",
-            expected: "42\n7.5\n"
-        )
-    }
-
-    @Test
-    func testNumberTypedPrimitiveDispatchesToChar() throws {
-        let source = """
-        @Suppress("DEPRECATION", "DEPRECATION_ERROR")
-        fun main() {
-            val n: Number = 65
-            println(n.toChar())
-            val d: Number = 65.9
-            println(d.toChar())
-            val l: Number = 66L
-            println(l.toChar())
-            val f: Number = 67.5f
-            println(f.toChar())
-            val b: Number = (-1).toByte()
-            println(b.toChar().code)
-            val s: Number = (-1).toShort()
-            println(s.toChar().code)
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "NumberTypedPrimitiveToChar",
-            expected: "A\nA\nB\nC\n65535\n65535\n"
-        )
-    }
-
-    @Test
-    func testErasedNumberBoundDispatchesToChar() throws {
-        let source = """
-        @Suppress("DEPRECATION", "DEPRECATION_ERROR")
-        fun <T : Number> firstChar(a: T, b: T): Char = if (a.toInt() >= b.toInt()) a.toChar() else b.toChar()
-
-        fun main() {
-            println(firstChar(66, 65))
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "ErasedNumberBoundToChar", expected: "B\n")
-    }
-
-    @Test
-    func testUserNumberSubclassInheritsToCharDefault() throws {
-        let source = """
-        class Money(private val cents: Int) : Number() {
-            override fun toDouble(): Double = cents / 100.0
-            override fun toFloat(): Float = (cents / 100.0).toFloat()
-            override fun toLong(): Long = (cents / 100).toLong()
-            override fun toInt(): Int = cents / 100
-            override fun toShort(): Short = (cents / 100).toShort()
-            override fun toByte(): Byte = (cents / 100).toByte()
-        }
-
-        @Suppress("DEPRECATION", "DEPRECATION_ERROR")
-        fun main() {
-            val n: Number = 66
-            println(n.toChar())
-            val m: Number = Money(6700)
-            println(m.toChar())
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "UserNumberSubclassInheritsToChar",
-            expected: "B\nC\n"
-        )
-    }
-
-    @Test
     func testUserNumberSubclassToCharOverrideWins() throws {
         let source = """
         class Weird(private val raw: Int) : Number() {
@@ -131,25 +36,5 @@ struct CodegenBackendNumberConversionDispatchTests {
         )
     }
 
-    @Test
-    func testNullableGenericNumberSafeCallHandlesNullAndBoxedPrimitive() throws {
-        let source = """
-        fun <T : Number?> convert(value: T): Int? = value?.toInt()
-        fun <T : Number?> convertAfterNullCheck(value: T): Int? =
-            if (value == null) null else value.toInt()
-
-        fun main() {
-            println(convert<Int?>(null))
-            println(convert<Int?>(42))
-            println(convertAfterNullCheck<Int?>(null))
-            println(convertAfterNullCheck<Int?>(42))
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "NullableGenericNumberSafeCall",
-            expected: "null\n42\nnull\n42\n"
-        )
-    }
 }
 #endif
