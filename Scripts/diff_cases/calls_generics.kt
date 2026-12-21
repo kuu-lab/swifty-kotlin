@@ -1224,7 +1224,39 @@ private fun caseNullableFunctionTypedLocalInvoke() {
     println(z?.invoke(3))
 }
 
+class UnitReceiver { fun touch() {} }
+
+fun emptyUnit(): Unit? = null
+fun presentUnit(): Unit? = Unit
+private fun caseBundledNullableUnitValues() {
+    var unit: Unit? = null
+    println(unit)
+    println(emptyUnit())
+    println(unit?.toString())
+    println(unit ?: Unit)
+    val erased: Any? = unit
+    println(erased)
+    unit = Unit
+    println(unit)
+    println(unit?.toString())
+    println(presentUnit())
+    val boxed: Any? = unit
+    println(boxed)
+    unit = null
+    println(unit)
+    val absent: UnitReceiver? = null
+    val present: UnitReceiver? = UnitReceiver()
+    println(absent?.touch())
+    println(present?.touch())
+    val callback: () -> Unit? = { null }
+    println(callback())
+    println(typeOf<Unit?>().isMarkedNullable)
+    println(typeOf<Unit>().isMarkedNullable)
+}
+
 fun main() {
+    println("[bundled_nullable_unit]")
+    caseBundledNullableUnitValues()
     println("[function_typed_property_invocation]")
     caseFunctionTypedPropertyInvocation()
     println("[function_typed_property_unit_return]")
