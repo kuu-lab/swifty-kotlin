@@ -45,6 +45,146 @@ fun caseErasedComparableDispatch(): String {
     return "${maxOfTwo(bronze, gold).rank}|${bronze < gold}|${gold <= bronze}"
 }
 
+fun produceIdentityUnit(): Unit {}
+fun produceBoxedIdentityUnit(): Any? = produceIdentityUnit()
+fun produceNullableIdentityUnit(): Unit? = produceIdentityUnit()
+
+private fun caseBoxedUnitIdentity() {
+    println("[boxed_unit_identity]")
+    // JetBrains unit/kt4212.kt: Unit? vs Any? must agree
+    if (produceBoxedIdentityUnit() != produceNullableIdentityUnit()) { println("Fail"); return }
+
+    val u: Unit = produceIdentityUnit()
+    val ua: Any = u
+    val uq: Unit? = produceIdentityUnit()
+    println(ua === Unit)
+    println(produceBoxedIdentityUnit() == produceNullableIdentityUnit())
+    println(uq === Unit)
+    println(uq === ua)
+    println((u as Any) === (Unit as Any))
+    println("OK")
+}
+
+private fun caseBoxedBooleanAndCharIdentity() {
+    println("[boxed_boolean_and_char_identity]")
+    fun boolCheck(x: Any) = x === true
+    println(boolCheck(true))
+    val b: Boolean = true
+    val ba: Any = b
+    println(ba === b)
+    println(ba !== true)
+
+    val c: Char = 'a'
+    val ca: Any = c
+    println(ca === c)
+    println(('\u007F' as Any) === ('\u007F' as Any))
+    println(('\u0080' as Any) === ('\u0080' as Any))
+}
+
+enum class BoxedIdentityEnum { A, B, C }
+enum class OtherBoxedIdentityEnum { A, B }
+
+fun getBoxedIdentityEnumA(): Any = BoxedIdentityEnum.A
+fun getOtherIdentityEnumA(): OtherBoxedIdentityEnum = OtherBoxedIdentityEnum.A
+fun sameBoxedIdentity(x: Any?, y: Any?) = x === y
+
+private fun caseBoxedEnumSingletonIdentity() {
+    println("[boxed_enum_singleton_identity]")
+    val e: BoxedIdentityEnum = BoxedIdentityEnum.A
+    val e2: BoxedIdentityEnum? = BoxedIdentityEnum.A
+    val en: BoxedIdentityEnum? = null
+    val a: Any = BoxedIdentityEnum.A
+    val nullableA: Any? = BoxedIdentityEnum.A
+    val nullableB: Any? = BoxedIdentityEnum.A
+
+    println(a === e)
+    println(a === getBoxedIdentityEnumA())          // repeated Any boxing -> sameBoxedIdentity entry
+    println(sameBoxedIdentity(BoxedIdentityEnum.A, BoxedIdentityEnum.A))
+    println(nullableA === nullableB)
+    println(e2 === a)
+    println(e2 == a)
+    println(en === a)
+    println(e2 == null)
+    println(en == null)
+    println((e as Any) == getOtherIdentityEnumA())  // different enum class -> false
+    println(e == a)
+    println(e2 == a)
+    println(en == a)
+
+    // values()/entries/valueOf resolve to the sameBoxedIdentity entry box
+    println(BoxedIdentityEnum.values()[0] === BoxedIdentityEnum.A)
+    println(BoxedIdentityEnum.entries[0] === BoxedIdentityEnum.A)
+    println(BoxedIdentityEnum.valueOf("A") === BoxedIdentityEnum.A)
+}
+
+enum class BoxedEnumCollectionEntry { A, B, C }
+
+private fun caseBoxedEnumCollectionsAndWhen() {
+    println("[boxed_enum_collections_and_when]")
+    val e: BoxedEnumCollectionEntry = BoxedEnumCollectionEntry.A
+    val e2: BoxedEnumCollectionEntry? = BoxedEnumCollectionEntry.A
+    val en: BoxedEnumCollectionEntry? = null
+
+    val l = listOf(BoxedEnumCollectionEntry.A, BoxedEnumCollectionEntry.B)
+    println(l[0] === BoxedEnumCollectionEntry.A)
+    println(l.contains(BoxedEnumCollectionEntry.A))
+    println(l.contains(e2))
+    println(mapOf(BoxedEnumCollectionEntry.A to 1)[BoxedEnumCollectionEntry.A])
+    println(setOf(BoxedEnumCollectionEntry.A, BoxedEnumCollectionEntry.A, BoxedEnumCollectionEntry.B).size)
+    println(BoxedEnumCollectionEntry.values()[0] === BoxedEnumCollectionEntry.A)
+    println(BoxedEnumCollectionEntry.valueOf("A") === BoxedEnumCollectionEntry.A)
+    println(listOf(BoxedEnumCollectionEntry.A) == listOf(BoxedEnumCollectionEntry.A))
+    println(listOf(BoxedEnumCollectionEntry.A) == listOf(BoxedEnumCollectionEntry.B))
+
+    println(when (e) { BoxedEnumCollectionEntry.A -> "a"; else -> "other" })
+    println(when (e2) { BoxedEnumCollectionEntry.A -> "a"; else -> "other" })
+    println(when (en) { BoxedEnumCollectionEntry.A -> "a"; null -> "null"; else -> "other" })
+}
+
+enum class BoxedErasedReceiverLevel { O, K }
+
+private fun Any?.dispatchBoxedErasedReceiver(): String {
+    when (this) {
+        is String -> return this
+        is BoxedErasedReceiverLevel -> {
+            when (this) {
+                BoxedErasedReceiverLevel.O -> return BoxedErasedReceiverLevel.O.name
+                BoxedErasedReceiverLevel.K -> return BoxedErasedReceiverLevel.K.name
+            }
+        }
+        else -> return "fail"
+    }
+}
+
+private fun Any?.describeBoxedErasedReceiver(tag: String = "d"): String = when (this) {
+    BoxedErasedReceiverLevel.O -> "O-$tag"
+    BoxedErasedReceiverLevel.K -> "K-$tag"
+    else -> "other-$tag"
+}
+
+private fun BoxedErasedReceiverLevel?.describeNullableBoxedEnumReceiver(): String = when (this) {
+    BoxedErasedReceiverLevel.O -> "O-null"
+    null -> "is-null"
+    else -> "other-null"
+}
+
+private fun Any?.isBoxedEnumLevelReceiver(): Boolean = this is BoxedErasedReceiverLevel
+
+private fun caseEnumBoxingAtErasedExtensionReceivers() {
+    println("[enum_boxing_erased_extension_receivers]")
+    println(BoxedErasedReceiverLevel.O.dispatchBoxedErasedReceiver())
+    println(BoxedErasedReceiverLevel.K.dispatchBoxedErasedReceiver())
+    println("str".dispatchBoxedErasedReceiver())
+    println(null.dispatchBoxedErasedReceiver())
+    println(BoxedErasedReceiverLevel.O.describeBoxedErasedReceiver())
+    println(BoxedErasedReceiverLevel.O.describeBoxedErasedReceiver("x9"))
+    println(BoxedErasedReceiverLevel.O.describeNullableBoxedEnumReceiver())
+    val n: BoxedErasedReceiverLevel? = null
+    println(n.describeNullableBoxedEnumReceiver())
+    println(BoxedErasedReceiverLevel.O.isBoxedEnumLevelReceiver())
+    println("s".isBoxedEnumLevelReceiver())
+}
+
 interface EnumIfacePropListOfHasCode { val code: Int }
 enum class EnumIfacePropListOfSt(override val code: Int) : EnumIfacePropListOfHasCode { OK(200), NF(404) }
 
@@ -295,6 +435,11 @@ private fun caseIntersectionSmartCastMemberDispatch() {
 
 fun main() {
     println("[interface_default_dispatch] ${caseInterfaceDefaultDispatch()}")
+    caseBoxedUnitIdentity()
+    caseBoxedBooleanAndCharIdentity()
+    caseBoxedEnumSingletonIdentity()
+    caseBoxedEnumCollectionsAndWhen()
+    caseEnumBoxingAtErasedExtensionReceivers()
     println("[value_class_generic_dispatch] ${caseValueClassGenericDispatch()}")
     println("[erased_comparable_dispatch] ${caseErasedComparableDispatch()}")
 
