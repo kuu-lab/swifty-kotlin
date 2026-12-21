@@ -3552,6 +3552,25 @@ private fun caseEdgeKotlinTextChunkedSequenceTransformEdgeCases() {
     println("abc".chunkedSequence(10) { _: CharSequence -> "single" }.toList())
 }
 
+private fun caseStringTakeIfTakeUnless() {
+    // takeIf: returns receiver String if predicate is true, else null
+    println("hello".takeIf { it.isNotEmpty() })   // hello
+    println("".takeIf { it.isNotEmpty() })        // null
+    println("kotlin".takeIf { it.length > 3 })   // kotlin
+    println("hi".takeIf { it.length > 5 })       // null
+
+    // takeUnless: returns receiver String if predicate is false, else null
+    println("hello".takeUnless { it.isEmpty() })  // hello
+    println("".takeUnless { it.isEmpty() })       // null
+    println("kotlin".takeUnless { it.length > 10 })  // kotlin
+    println("hello world".takeUnless { it.length > 5 })  // null
+}
+
+private fun casePrintlnWithoutArguments() {
+    println()
+    println("after")
+}
+
 private fun caseEdgeKotlinTextLinesEdgeCases() {
     // empty string
     println("".lines())
@@ -3806,6 +3825,10 @@ fun main() {
     caseEdgeKotlinTextChunkedSequenceTransformEdgeCases()
     println("[edge_kotlin_text_lines_edge_cases]")
     caseEdgeKotlinTextLinesEdgeCases()
+    println("[string_take_if_take_unless]")
+    caseStringTakeIfTakeUnless()
+    println("[println_without_arguments]")
+    casePrintlnWithoutArguments()
     println("[edge_string_builder_append_range_edge_cases]")
     caseEdgeStringBuilderAppendRangeEdgeCases()
     println("[edge_string_builder_delete_at_edge_cases]")
