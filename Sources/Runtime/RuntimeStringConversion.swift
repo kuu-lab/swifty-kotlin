@@ -353,7 +353,6 @@ public func __kk_string_toLongOrNull(_ strRaw: Int) -> Int {
     }
 }
 
-@_cdecl("__kk_string_toLong_radix")
 public func __kk_string_toLong_radix(_ strRaw: Int, _ radix: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
     return runtimeThrowingBridge(outThrown) {
@@ -369,7 +368,6 @@ public func __kk_string_toLong_radix(_ strRaw: Int, _ radix: Int, _ outThrown: U
     }
 }
 
-@_cdecl("__kk_string_toLongOrNull_radix")
 public func __kk_string_toLongOrNull_radix(
     _ strRaw: Int,
     _ radix: Int,
