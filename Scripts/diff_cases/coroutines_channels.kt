@@ -17,6 +17,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ticker
+import kotlinx.coroutines.ObsoleteCoroutinesApi
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -87,6 +89,14 @@ private suspend fun caseChannelAndStructuredConcurrency(): String = coroutineSco
     }
     producer.join()
     values.joinToString(",")
+}
+
+@OptIn(ObsoleteCoroutinesApi::class)
+private fun caseFirstChannelTickerValue() = runBlocking {
+    val t = ticker(10, 0)
+    t.receive()
+    t.cancel()
+    println("ticker-ok")
 }
 
 private suspend fun caseMutexContention(): String = coroutineScope {
@@ -344,6 +354,8 @@ private fun caseMigratedSemaphoreReleaseBeyondPermitsIsCatchableIllegalStateExce
 
 private fun runChannelCases() = runBlocking {
     println("[channel_structured_concurrency] ${caseChannelAndStructuredConcurrency()}")
+    println("[first_channel_ticker_value]")
+    caseFirstChannelTickerValue()
     println("[mutex_contention] ${caseMutexContention()}")
     println("[semaphore_limit] ${caseSemaphoreLimit()}")
     caseBundledMutexWithLock()
