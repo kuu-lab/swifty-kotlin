@@ -702,13 +702,7 @@ extension LeanParser {
 // MARK: - MemberTransformInference
 
 extension LeanParser {
-    private typealias MemberTransformInferenceEntry = @convention(c) (
-        UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8
-    ) -> UInt32
-
-    private static let memberTransformInferenceEntry = featureSymbol(
-        "kswiftk_lean_member_transform_inference", as: MemberTransformInferenceEntry.self
-    )
+    private static let memberTransformInferenceScalar = MemberTransformInferenceFFIScalar(resolve: resolveFeatureSymbol)
 
     static func memberTransformInference(
         operation: UInt8,
@@ -719,18 +713,18 @@ extension LeanParser {
         isFallback: UInt8,
         emittedError: UInt8
     ) -> UInt32 {
-        guard let decide = memberTransformInferenceEntry else {
+        guard let scalar = memberTransformInferenceScalar else {
             preconditionFailure("Lean member transform inference is unavailable")
         }
-        return decide(
-            operation,
-            expectedUseful,
-            expectedSequence,
-            iterableAvailable,
-            sequenceAvailable,
-            isFallback,
-            emittedError
-        )
+        return scalar.call(MemberTransformInferenceFFIInput(
+            operation: operation,
+            expectedUseful: expectedUseful,
+            expectedSequence: expectedSequence,
+            iterableAvailable: iterableAvailable,
+            sequenceAvailable: sequenceAvailable,
+            isFallback: isFallback,
+            emittedError: emittedError
+        ))?.decision ?? UInt32.max
     }
 }
 

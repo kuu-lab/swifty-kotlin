@@ -96,5 +96,22 @@ def compute (operation expectedUseful expectedSequence iterableAvailable sequenc
   decide operation.toNat (expectedUseful != 0) (expectedSequence != 0) (iterableAvailable != 0)
     (sequenceAvailable != 0) (isFallback != 0) (emittedError != 0)
 
+structure Input where
+  operation : UInt8
+  expectedUseful : UInt8
+  expectedSequence : UInt8
+  iterableAvailable : UInt8
+  sequenceAvailable : UInt8
+  isFallback : UInt8
+  emittedError : UInt8
+
+structure Result where
+  decision : UInt32
+
+-- @describe scalar ParserProofs.Runtime.MemberTransformInferenceFFI.run
+def run (input : Input) : Result :=
+  ⟨compute input.operation input.expectedUseful input.expectedSequence input.iterableAvailable
+    input.sequenceAvailable input.isFallback input.emittedError⟩
+
 end ParserProofs.Runtime.MemberTransformInferenceFFI
 end

@@ -99,6 +99,16 @@ LEGACY_SCALAR_EXPORTS = {
         ("actions", "UInt8"),
         "int32_t", "-1",
     ),
+    "ParserProofs.Runtime.MemberTransformInferenceFFI.run": (
+        "kswiftk_lean_member_transform_inference",
+        (
+            ("operation", "UInt8"), ("expectedUseful", "UInt8"), ("expectedSequence", "UInt8"),
+            ("iterableAvailable", "UInt8"), ("sequenceAvailable", "UInt8"), ("isFallback", "UInt8"),
+            ("emittedError", "UInt8"),
+        ),
+        ("decision", "UInt32"),
+        "uint32_t", "UINT32_MAX",
+    ),
 }
 
 
