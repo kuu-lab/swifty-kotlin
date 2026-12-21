@@ -1536,6 +1536,17 @@ private fun case_string_toboolean() {
     }
 }
 
+private class TrimResult(val value: String)
+
+private fun caseStringVarargTrimReturnTypes() {
+    val start = "0x".trimStart('0')
+    val both = "[x]".trim('[', ']')
+    val end = "x0".trimEnd('0')
+    println(TrimResult(start).value)
+    println(TrimResult(both).value)
+    println(TrimResult(end).value)
+}
+
 private fun case_string_trimstart_trimend() {
     println("  hello  ".trimStart())
     println("  hello  ".trimEnd())
@@ -2065,6 +2076,8 @@ fun main() {
     case_string_toboolean()
     println("[string_trimstart_trimend]")
     case_string_trimstart_trimend()
+    println("[string_vararg_trim_return_types]")
+    caseStringVarargTrimReturnTypes()
     println("[string_utf16_normalization]")
     case_string_utf16_normalization()
     println("[string_zip]")
