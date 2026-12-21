@@ -4,6 +4,128 @@ import kotlin.reflect.full.memberExtensionFunctions
 fun String.decorate(prefix: String = ">", vararg suffixes: String): String =
     prefix + this + suffixes.joinToString()
 
+interface Greeter {
+    fun greet(name: String): String
+}
+open class Base {
+    open fun who(): String = "base"
+}
+class Derived : Base() {
+    override fun who(): String = "derived"
+}
+class MemberDispatchHost : Greeter {
+    override fun greet(name: String): String = "hi $name"
+    fun add(a: Int, b: Int = 10): Int = a + b
+    fun <T> generic(x: T): T = x
+    fun varargy(vararg xs: Int): Int = xs.size
+    suspend fun susp(): Int = 1
+}
+data class Point(val name: String, var age: Int)
+
+private fun caseClassMemberDispatchReceiver() {
+    val members = MemberDispatchHost::class.members.filterIsInstance<kotlin.reflect.KFunction<*>>()
+    fun find(n: String) = members.first { it.name == n }
+    val c = MemberDispatchHost()
+    println(find("greet").call(c, "bob"))
+    println(find("add").call(c, 1, 2))
+    val addParams = find("add").parameters
+    println(find("add").callBy(mapOf(addParams[0] to c, addParams[1] to 1)))
+    println(find("generic").call(c, 42))
+    println(find("varargy").call(c, intArrayOf(1, 2, 3)))
+    addParams.forEach { println("${it.index}:${it.name}:${it.kind}") }
+    val baseWho = Base::class.members.first { it.name == "who" }
+    println(baseWho.call(Derived()))
+    println(baseWho.call(Base()))
+    val shapeGreet = Greeter::class.members.filterIsInstance<kotlin.reflect.KFunction<*>>()
+        .first { it.name == "greet" }
+    println(shapeGreet.call(c, "zed"))
+    try {
+        find("susp").call(c)
+        println("susp-ok")
+    } catch (e: Throwable) {
+        println("susp-err")
+    }
+    // Synthetic componentN members take the receiver the same way.
+    val component1 = Point::class.members.first { it.name == "component1" }
+    println(component1.call(Point("n", 9)))
+    val copy = Point::class.members.first { it.name == "copy" }
+    val p = Point("a", 1)
+    val copied = copy.call(p, "b", 2) as Point
+    println(copied.name)
+    println(copied.age)
+    println(copied == Point("b", 2))
+}
+
+class VisibilityBox<T>(val v: T) {
+    fun publicFn(): Int = 1
+    private fun privateFn(): String = "p"
+    internal fun internalFn(): T? = null
+    protected fun protectedFn(): Boolean = true
+    val publicProp: List<Int> = emptyList()
+    private val privateProp: T? = null
+    fun String.extFn(): Int = length
+}
+private fun caseClassMemberVisibilityAndReturnTypes() {
+    val k = VisibilityBox::class
+    val byName = k.members.associateBy { it.name }
+    for (n in listOf("publicFn", "privateFn", "internalFn", "protectedFn", "publicProp", "privateProp", "extFn")) {
+        println("$n vis=" + byName[n]?.visibility)
+    }
+    val publicFn = byName["publicFn"] as kotlin.reflect.KFunction<*>
+    println("publicFn rt=" + publicFn.returnType + " cls=" + publicFn.returnType.classifier + " null=" + publicFn.returnType.isMarkedNullable)
+    val internalFn = byName["internalFn"] as kotlin.reflect.KFunction<*>
+    println("internalFn rt=" + internalFn.returnType + " null=" + internalFn.returnType.isMarkedNullable)
+    val publicProp = byName["publicProp"] as kotlin.reflect.KProperty<*>
+    println("publicProp rt=" + publicProp.returnType + " args=" + publicProp.returnType.arguments)
+    val ctor = k.constructors.first()
+    println("ctor rt=" + ctor.returnType + " cls=" + ctor.returnType.classifier + " vis=" + ctor.visibility)
+    val extFn = byName["extFn"] as kotlin.reflect.KFunction<*>
+    println("extFn rt cls=" + extFn.returnType.classifier + " vis=" + extFn.visibility)
+}
+
+interface Generic<T>
+interface Refined : Generic<String>
+enum class Choice : Generic<String> { One }
+annotation class Marker
+open class Parent<T>
+class WithParent : Parent<String>(), Refined
+class WithInterface : Generic<String>
+class Plain
+
+private fun caseKClassSupertypeDisplay() {
+    println(Any::class.supertypes)
+    println(Choice::class.supertypes)
+    println(Marker::class.supertypes)
+    println(Refined::class.supertypes)
+    println(WithParent::class.supertypes)
+    println(WithInterface::class.supertypes)
+    println(Plain::class.supertypes)
+}
+
+class C(val v: Int) { var w: Int = 0 }
+
+private fun casePropertyAccessorParameterIdentity() {
+    val getter = C::v.getter
+    val getterParameter = getter.parameters[0]
+    println(getterParameter == C::v.parameters[0])
+    println(getterParameter == C::v.getter.parameters[0])
+    println(getterParameter.hashCode() == C::v.getter.parameters[0].hashCode())
+    println(getterParameter)
+
+    val setter = C::w.setter
+    val setterReceiver = setter.parameters[0]
+    println(setterReceiver == C::w.parameters[0])
+    println(setterReceiver == C::w.setter.parameters[0])
+    println(setterReceiver)
+    println(setter.parameters[1])
+    println(setter.parameters[1] == C::w.setter.parameters[1])
+
+    println(getter.callBy(mapOf(getter.parameters[0] to C(6))))
+    val target = C(0)
+    setter.callBy(mapOf(setter.parameters[0] to target, setter.parameters[1] to 9))
+    println(target.w)
+}
+
 class ParameterHost {
     var text: String = ""
         set(customName) { field = customName }
@@ -58,7 +180,7 @@ private fun primitiveValueClassExtension() {
 open class P
 interface I1
 interface I2
-class C : P(), I1, I2
+class KClassFlagsShapeWitness : P(), I1, I2
 interface SubI : I1
 class WithComp { companion object { val v = 1 } }
 class Outer { class Nested { class Deep } inner class Inn }
@@ -71,16 +193,16 @@ class Flags {
 private fun caseKClassSupertypesAndCallableFlags() {
     val observed = mutableListOf<String>()
     fun record(value: Any?) { observed.add(value.toString()) }
-    record(C::class.supertypes.size)
+    record(KClassFlagsShapeWitness::class.supertypes.size)
     record(SubI::class.supertypes.size)
     record(Int::class.supertypes.size)
     record(List::class.supertypes.size)
-    record(C::class.supertypes)
+    record(KClassFlagsShapeWitness::class.supertypes)
     record(Int::class.supertypes)
     record(SubI::class.supertypes)
     record(Outer::class.nestedClasses.map { it.simpleName })
     record(WithComp::class.nestedClasses.map { it.simpleName })
-    record(C::class.visibility)
+    record(KClassFlagsShapeWitness::class.visibility)
     record(Mut::class.members.any { it.name == "m" })
     record(Flags::il.isInline)
     record(Flags::plus.isOperator)
@@ -125,6 +247,14 @@ fun main() {
     val receiver = ParameterHost()
     setter.call(receiver, "updated")
     println(receiver.text)
+    println("[class_member_dispatch_receiver]")
+    caseClassMemberDispatchReceiver()
+    println("[class_member_visibility_and_return_types]")
+    caseClassMemberVisibilityAndReturnTypes()
+    println("[k_class_supertype_display]")
+    caseKClassSupertypeDisplay()
+    println("[property_accessor_parameter_identity]")
+    casePropertyAccessorParameterIdentity()
     typedContextMemberExtension()
     primitiveValueClassExtension()
 }
