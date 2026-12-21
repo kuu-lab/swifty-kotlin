@@ -2,6 +2,7 @@
 // DIFF_SKIP_NATIVE: Preserve the explicit official Kotlin classpath contract.
 // DIFF_JVM_RUNTIME_PARITY: official-class-with-classpath
 
+import kotlin.text.Charsets
 import java.math.BigDecimal
 import kotlin.text.toBigDecimal as parseDecimal
 
@@ -51,9 +52,24 @@ private fun caseTypeCastException() {
     check(rowsTypeCastException == listOf("bad type cast", "null", "true", "true", "cast"))
 }
 
+private val rowsStringToByteArrayWithCharset = mutableListOf<String>()
+private fun <T> observeStringToByteArrayWithCharset(value: T) {
+    val text = value.toString()
+    rowsStringToByteArrayWithCharset.add(text)
+    println(text)
+}
+
+private fun caseStringToByteArrayWithCharset() {
+    observeStringToByteArrayWithCharset("é".toByteArray(Charsets.UTF_8).contentToString())
+    observeStringToByteArrayWithCharset("é".toByteArray(Charsets.ISO_8859_1).contentToString())
+}
+
 fun main() {
     println("[big_decimal_alias_and_reference]")
     caseBigDecimalAliasAndReference()
     println("[type_cast_exception]")
     caseTypeCastException()
+    println("[string_to_byte_array_charset]")
+    caseStringToByteArrayWithCharset()
+    check(rowsStringToByteArrayWithCharset == listOf("[-61, -87]", "[-23]"))
 }
