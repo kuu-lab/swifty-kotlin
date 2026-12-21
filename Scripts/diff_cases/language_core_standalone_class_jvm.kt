@@ -243,6 +243,121 @@ private fun caseTailrecConstructorArgumentsAbandonUninitializedReceivers() {
 
 tailrec fun Int?.f(n:Int):Int?=if(n==0)this else this?.f(n-1); private fun caseTailrecNullableExtensionSafeCallsPreserveNull(){observeCaseLine(7.f(100000));val x:Int?=null;observeCaseLine(x.f(1))}
 
+fun <T : Double> carrierSquareDouble(v: T) = v * v
+fun <T : Double> carrierWidenDouble(v: T): Double = v * 1.0
+fun <T : Float> floatSquare(v: T) = v * v
+fun <T : Float> floatWiden(v: T): Double = v * 1.0
+fun <T : Int> intSquare(v: T) = v * v
+fun <T : Int> intWiden(v: T): Double = v * 1.0
+fun <T : Long> longSquare(v: T) = v * v
+fun <T : Long> longWiden(v: T): Double = v * 1.0
+fun <T : Byte> byteSquare(v: T) = v * v
+fun <T : Short> shortSquare(v: T) = v * v
+fun <T : Char> next(v: T) = v + 1
+fun <T : Char> distance(v: T) = v - v
+fun <T : Double> carrierLowerDouble(v: T) = v < 3.0
+fun <T : Float> converted(v: T): Double = v.toDouble()
+private fun caseGenericNumericCarriersUnboxBeforePromotion() {
+    observeCaseLine(carrierSquareDouble(2.0)); observeCaseLine(carrierWidenDouble(2.0))
+    observeCaseLine(floatSquare(2.0f)); observeCaseLine(floatWiden(2.0f))
+    observeCaseLine(intSquare(2)); observeCaseLine(intWiden(2))
+    observeCaseLine(longSquare(2L)); observeCaseLine(longWiden(2L))
+    observeCaseLine(byteSquare(2.toByte())); observeCaseLine(shortSquare(2.toShort()))
+    observeCaseLine(next('b')); observeCaseLine(distance('b'))
+    observeCaseLine(carrierLowerDouble(2.0)); observeCaseLine(converted(2.0f))
+    val nullable: Double? = 2.0
+    observeCaseLine(nullable!! * nullable!!)
+    val erased: Any = 1.0
+    try { observeCaseLine(erased as Int) } catch (e: ClassCastException) { observeCaseLine("cast") }
+}
+
+fun numericReceiver(v: Byte?): Byte? { observeCaseFragment("R"); return v }
+fun numericArgument(): Double { observeCaseFragment("A"); return 2.0 }
+fun Byte.compareTo(other: String): Int = other.length
+fun <T : Comparable<T>> numericCompare(a: T, b: T) = a.compareTo(b)
+private fun caseNumericCarrierSafeCompareToUsesEvaluatedReceiver() {
+    observeCaseLine(numericReceiver(1)?.compareTo(numericArgument()))
+    observeCaseLine(numericReceiver(null)?.compareTo(numericArgument()))
+    val short: Short? = -32768
+    observeCaseLine(short?.compareTo(-32768.5f))
+    observeCaseLine(short?.compareTo(32767L))
+    val absent: Short? = null
+    observeCaseLine(absent?.compareTo(numericArgument()))
+    val comparator: (Byte, Double) -> Int = { a, b -> a.compareTo(b) }
+    observeCaseLine(comparator(-128, -127.5))
+    observeCaseLine(numericCompare(1.toByte(), 2.toByte()))
+    val comparable: Comparable<Byte> = 1.toByte()
+    observeCaseLine(comparable.compareTo(2.toByte()))
+    observeCaseLine(1.toByte().compareTo("abcd"))
+}
+
+fun <T : Byte> byteEcho(v: T): T = v
+fun <T : Short> shortEcho(v: T): T = v
+fun <T : Long> longEcho(v: T): T = v
+fun <T : Byte?> nullableEcho(v: T): T = v
+fun <T> identity(v: T): T = v
+fun pick(v: Int): Int = 1
+fun <T : Byte> pick(v: T): String = "generic"
+private fun caseGenericSignedIntegerBoundsAcceptFittingConstants() {
+    observeCaseLine(byteEcho(127)); observeCaseLine(byteEcho(-128))
+    observeCaseLine(shortEcho(32767)); observeCaseLine(shortEcho(-32768))
+    observeCaseLine(longEcho(1)); observeCaseLine(nullableEcho(1)); observeCaseLine(identity(1)); observeCaseLine(pick(1))
+}
+
+fun <T : Int> shift(v: T): Char { var c = 'a'; c += v; return c }
+fun <T : Int> primitiveLowerChar(v: T): Char { var c = 'b'; c -= v; return c }
+class Letters(var letter: Char)
+fun <T : Int> propertyShift(v: T): Char { val box = Letters('a'); box.letter += v; return box.letter }
+fun <T : Double> compound(v: T): Double { var result = 1.0; result += v; return result }
+fun <T : Float> floatCompound(v: T): Float { var result = 1.0f; result *= v; return result }
+fun <T : Long> longCompound(v: T): Long { var result = 1L; result += v; return result }
+fun <T : Int> primitiveCompare(v: T): Int = v.compareTo(3.0)
+fun <T : Byte> byteCompare(v: T): Int = v.compareTo(3L)
+fun <T : Short> shortCompare(v: T): Int = v.compareTo(3.0f)
+fun <T : Int> T.compareTo(other: String): T = this
+fun <T : Int> extension(v: T): T = v.compareTo("tag")
+class Counter(var result: Int) {
+    operator fun plusAssign(other: Double) { result += 7 }
+}
+fun <T : Double> custom(v: T): Int { val c = Counter(0); c += v; return c.result }
+private fun casePrimitiveBoundCompoundAndComparisonPreserveUserDispatch() {
+    observeCaseLine(compound(2.0)); observeCaseLine(floatCompound(2.0f)); observeCaseLine(longCompound(2L))
+    observeCaseLine(primitiveCompare(2)); observeCaseLine(byteCompare(2)); observeCaseLine(shortCompare(2))
+    observeCaseLine(extension(5)); observeCaseLine(custom(2.0))
+    observeCaseLine(shift(1)); observeCaseLine(primitiveLowerChar(1)); observeCaseLine(propertyShift(1))
+}
+
+class Custom : Comparable<Byte> { override fun compareTo(other: Byte): Int = -77 }
+fun <T : Comparable<T>> generic(a: T, b: T) = a.compareTo(b)
+fun unknown(): Comparable<Byte> { observeCaseFragment("U"); return (-128).toByte() }
+fun source(): Byte { observeCaseFragment("S"); return (-128).toByte() }
+fun comparableArgument(): Byte { observeCaseFragment("A"); return 127.toByte() }
+fun comparableReceiver(): Comparable<Byte> { observeCaseFragment("R"); return Custom() }
+private fun caseImmutableComparablePrimitiveBoxesUseDirectComparison() {
+    val byte: Comparable<Byte> = source()
+    val short: Comparable<Short> = 32767.toShort()
+    observeCaseLine(byte.compareTo(comparableArgument())); observeCaseLine(short.compareTo((-32768).toShort()))
+    observeCaseLine(generic((-128).toByte(), 127.toByte()))
+    var mutable: Comparable<Byte> = (-128).toByte()
+    observeCaseLine(mutable.compareTo(127.toByte())); mutable = Custom()
+    observeCaseLine(mutable.compareTo(127.toByte()))
+    val value: Comparable<Byte> = unknown()
+    observeCaseLine(value.compareTo(127.toByte()))
+    val custom: Comparable<Byte> = Custom()
+    observeCaseLine(custom.compareTo(127.toByte()))
+    val captured: Comparable<Byte> = (-128).toByte()
+    val closure: () -> Int = { captured.compareTo(127.toByte()) }
+    observeCaseLine(closure())
+    observeCaseLine(comparableReceiver().compareTo(comparableArgument()))
+}
+
+class NullableComparableBox<T : Comparable<T>?>(val v: T?) {
+    fun isGreater(o: T?): Boolean = v != null && o != null && v > o
+}
+private fun caseNullableComparableUpperBoundComparisonAfterNullChecks() {
+    observeCaseLine(NullableComparableBox(1).isGreater(0))
+}
+
 fun main() {
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
@@ -284,4 +399,28 @@ fun main() {
     standaloneOutput = ""
     caseTailrecNullableExtensionSafeCallsPreserveNull()
     if (!standaloneOutput.equals("7\nnull\n")) throw IllegalStateException("Unexpected tailrec_nullable_extension_safe_calls_preserve_null output")
+    println("[generic_numeric_carriers_unbox_before_promotion]")
+    standaloneOutput = ""
+    caseGenericNumericCarriersUnboxBeforePromotion()
+    if (!standaloneOutput.equals("4.0\n2.0\n4.0\n2.0\n4\n2.0\n4\n2.0\n4\n4\nc\n0\ntrue\n2.0\n4.0\ncast\n")) throw IllegalStateException("Unexpected generic_numeric_carriers_unbox_before_promotion output")
+    println("[numeric_carrier_safe_compare_to_uses_evaluated_receiver]")
+    standaloneOutput = ""
+    caseNumericCarrierSafeCompareToUsesEvaluatedReceiver()
+    if (!standaloneOutput.equals("RA-1\nRnull\n1\n-1\nnull\n-1\n-1\n-1\n4\n")) throw IllegalStateException("Unexpected numeric_carrier_safe_compare_to_uses_evaluated_receiver output")
+    println("[generic_signed_integer_bounds_accept_fitting_constants]")
+    standaloneOutput = ""
+    caseGenericSignedIntegerBoundsAcceptFittingConstants()
+    if (!standaloneOutput.equals("127\n-128\n32767\n-32768\n1\n1\n1\n1\n")) throw IllegalStateException("Unexpected generic_signed_integer_bounds_accept_fitting_constants output")
+    println("[primitive_bound_compound_and_comparison_preserve_user_dispatch]")
+    standaloneOutput = ""
+    casePrimitiveBoundCompoundAndComparisonPreserveUserDispatch()
+    if (!standaloneOutput.equals("3.0\n2.0\n3\n-1\n-1\n-1\n5\n7\nb\na\nb\n")) throw IllegalStateException("Unexpected primitive_bound_compound_and_comparison_preserve_user_dispatch output")
+    println("[immutable_comparable_primitive_boxes_use_direct_comparison]")
+    standaloneOutput = ""
+    caseImmutableComparablePrimitiveBoxesUseDirectComparison()
+    if (!standaloneOutput.equals("SA-1\n1\n-255\n-255\n-77\nU-255\n-77\n-255\nRA-77\n")) throw IllegalStateException("Unexpected immutable_comparable_primitive_boxes_use_direct_comparison output")
+    println("[nullable_comparable_upper_bound_comparison_after_null_checks]")
+    standaloneOutput = ""
+    caseNullableComparableUpperBoundComparisonAfterNullChecks()
+    if (!standaloneOutput.equals("true\n")) throw IllegalStateException("Unexpected nullable_comparable_upper_bound_comparison_after_null_checks output")
 }

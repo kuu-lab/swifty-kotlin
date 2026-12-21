@@ -48,16 +48,5 @@ extension JVMBackendTests {
         try assertJVMOutput(source, expected: "true\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nLRtrue\ntrue\ntrue\nfalse\nfalse\ntrue\n", mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
     }
 
-    @Test
-    func nullableComparableUpperBoundComparisonAfterNullChecks() throws {
-        try assertJVM("""
-        class Box<T : Comparable<T>?>(val v: T?) {
-            fun isGreater(o: T?): Boolean = v != null && o != null && v > o
-        }
-        fun main() {
-            println(Box(1).isGreater(0))
-        }
-        """, "true\n", mode: .jvmClass)
-    }
 }
 #endif
