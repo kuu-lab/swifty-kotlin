@@ -997,6 +997,122 @@ private fun caseImplicitTextLengthPropertiesUseTheirBoundReceivers() {
     observeCaseLine(M4TextLengthHolder(900).run())
 }
 
+var reads = 0
+var writes = 0
+var stored = 10
+var value: Int
+    get() { reads++; return stored }
+    set(v) { writes++; stored = v }
+var normalizedReads = 0
+var normalized: Int = 10
+    get() { normalizedReads++; return field }
+    set(v) { field = v * 2 }
+class M4IncrementHolder {
+    var reads = 0
+    var writes = 0
+    var stored = 0
+    var value: Int
+        get() { reads++; return stored }
+        set(v) { writes++; stored = v }
+}
+var receiverCalls = 0
+val holder = M4IncrementHolder()
+fun makeHolder(): M4IncrementHolder { receiverCalls++; return holder }
+private fun casePropertyIncrementDecrementUsesCachedReadsAndSetterResults() {
+    observeCaseLine(value++); observeCaseLine("$reads,$writes,$stored")
+    observeCaseLine(++value); observeCaseLine("$reads,$writes,$stored")
+    observeCaseLine(value--); observeCaseLine("$reads,$writes,$stored")
+    observeCaseLine(--value); observeCaseLine("$reads,$writes,$stored")
+    observeCaseLine(++normalized); observeCaseLine(normalizedReads)
+    observeCaseLine(normalized++); observeCaseLine(normalizedReads)
+    observeCaseLine(makeHolder().value++)
+    observeCaseLine("$receiverCalls,${holder.reads},${holder.writes},${holder.stored}")
+    observeCaseLine(++makeHolder().value)
+    observeCaseLine("$receiverCalls,${holder.reads},${holder.writes},${holder.stored}")
+    value = value + 1
+    observeCaseLine("$reads,$writes,$stored")
+}
+
+interface I
+operator fun I.invoke(): String = "extension"
+class M4NominalC : I
+object H { val value = M4NominalC() }
+interface F { operator fun invoke(): String }
+abstract class M4NominalBase(val fn: F)
+object M4NominalTest : M4NominalBase(object : F {
+    override fun invoke(): String = M4NominalTest.ok()
+}) { fun ok(): String = "member" }
+var m4NominalTrace = ""
+open class M4NominalAction {
+    open operator fun invoke(value: Int = 3): Int { m4NominalTrace += "i"; return value + 10 }
+}
+class M4NominalDerived : M4NominalAction() {
+    override operator fun invoke(value: Int): Int { m4NominalTrace += "v"; return value + 20 }
+}
+class M4NominalOwner {
+    val action: M4NominalAction get() { m4NominalTrace += "g"; return M4NominalDerived() }
+}
+class M4NominalBox<T>(val action: T)
+fun owner(): M4NominalOwner { m4NominalTrace += "r"; return M4NominalOwner() }
+fun argument(): Int { m4NominalTrace += "a"; return 2 }
+private fun caseNominalPropertyInvocationsReadGetterBeforeArguments() {
+    observeCaseLine(H.value()); observeCaseLine(H.value.invoke()); observeCaseLine(H?.value())
+    observeCaseLine(M4NominalTest.fn()); observeCaseLine(M4NominalTest.fn.invoke())
+    observeCaseLine(owner().action(argument())); observeCaseLine(m4NominalTrace)
+    m4NominalTrace = ""
+    observeCaseLine(owner().action()); observeCaseLine(m4NominalTrace)
+    m4NominalTrace = ""
+    val absent: M4NominalOwner? = null
+    observeCaseLine(absent?.action(argument())); observeCaseLine(m4NominalTrace)
+    val present: M4NominalOwner? = M4NominalOwner()
+    observeCaseLine(present?.action(value = argument())); observeCaseLine(m4NominalTrace)
+    observeCaseLine(M4NominalBox(M4NominalDerived()).action(4))
+}
+
+fun traced(label: String, value: Int): Int {
+    observeCaseLine(label)
+    return value
+}
+
+enum class M4InitMode(val code: Int, val extra: Int = traced("primary-default", 20)) {
+    PLAIN(extra = traced("extra", 2), code = traced("code", 1)),
+    PRIMARY_BODY(code = traced("body-code", 3)) {
+        init { observeCaseLine("primary-body") }
+        override fun read(): Int = code + extra + 100
+    },
+    SECONDARY("plain"),
+    SECONDARY_BODY(label = "child") {
+        init { observeCaseLine("secondary-body") }
+        override fun read(): Int = code + extra + 200
+    },
+    SECONDARY_EXPLICIT(bonus = traced("bonus", 4), label = "explicit") {
+        init { observeCaseLine("explicit-body") }
+    };
+
+    init { observeCaseLine("base:" + code) }
+    constructor(label: String, bonus: Int = traced("secondary-default", 30))
+        : this(traced(label, bonus), 0) {
+        observeCaseLine("secondary:" + label)
+    }
+    open fun read(): Int = code + extra
+}
+
+enum class SecondaryOnly {
+    FIRST(1) { init { observeCaseLine("only-body") } },
+    SECOND(label = "only-delegated");
+
+    constructor(code: Int) { observeCaseLine("only:" + code) }
+    constructor(label: String) : this(traced(label, 2))
+}
+
+private fun caseEnumEntryInitializationPreservesArgumentBodyAndOrdinalOrder() {
+    for (mode in M4InitMode.values()) {
+        observeCaseLine(mode.name + ":" + mode.ordinal + ":" + mode.read())
+    }
+    observeCaseLine(SecondaryOnly.FIRST.ordinal)
+    observeCaseLine(SecondaryOnly.SECOND.ordinal)
+}
+
 fun main() {
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
@@ -1182,4 +1298,16 @@ fun main() {
     standaloneOutput = ""
     caseImplicitTextLengthPropertiesUseTheirBoundReceivers()
     if (!standaloneOutput.equals("3\n4\n5\n7\n4\n")) throw IllegalStateException("Unexpected implicit_text_length_properties_use_their_bound_receivers output")
+    println("[property_increment_decrement_uses_cached_reads_and_setter_results]")
+    standaloneOutput = ""
+    casePropertyIncrementDecrementUsesCachedReadsAndSetterResults()
+    if (!standaloneOutput.equals("10\n1,1,11\n12\n3,2,12\n12\n4,3,11\n10\n6,4,10\n22\n2\n22\n3\n0\n1,1,1,1\n2\n2,3,2,2\n7,5,11\n")) throw IllegalStateException("Unexpected property_increment_decrement_uses_cached_reads_and_setter_results output")
+    println("[nominal_property_invocations_read_getter_before_arguments]")
+    standaloneOutput = ""
+    caseNominalPropertyInvocationsReadGetterBeforeArguments()
+    if (!standaloneOutput.equals("extension\nextension\nextension\nmember\nmember\n22\nrgav\n23\nrgv\nnull\n\n22\ngav\n24\n")) throw IllegalStateException("Unexpected nominal_property_invocations_read_getter_before_arguments output")
+    println("[enum_entry_initialization_preserves_argument_body_and_ordinal_order]")
+    standaloneOutput = ""
+    caseEnumEntryInitializationPreservesArgumentBodyAndOrdinalOrder()
+    if (!standaloneOutput.equals("extra\ncode\nbase:1\nbody-code\nprimary-default\nbase:3\nprimary-body\nsecondary-default\nplain\nbase:30\nsecondary:plain\nsecondary-default\nchild\nbase:30\nsecondary:child\nsecondary-body\nbonus\nexplicit\nbase:4\nsecondary:explicit\nexplicit-body\nPLAIN:0:3\nPRIMARY_BODY:1:123\nSECONDARY:2:30\nSECONDARY_BODY:3:230\nSECONDARY_EXPLICIT:4:4\nonly:1\nonly-body\nonly-delegated\nonly:2\n0\n1\n")) throw IllegalStateException("Unexpected enum_entry_initialization_preserves_argument_body_and_ordinal_order output")
 }
