@@ -165,6 +165,130 @@ private fun case_list_associate_group_hofs() {
     println(values.zip(listOf(1, 2, 3, 4)).unzip())
 }
 
+private fun caseCodegenCollectionConstructorsCopySourceElements() {
+    val source: Collection<Int> = listOf(1, 2)
+    val copiedList = ArrayList(source)
+    copiedList.add(3)
+    println(source.size)
+    println(copiedList.size)
+    println(copiedList.contains(3))
+    println(source.contains(3))
+
+    val duplicated: Collection<Int> = listOf(1, 2, 2)
+    val hashCopy = HashSet(duplicated)
+    hashCopy.add(4)
+    println(hashCopy.size)
+    println(hashCopy.contains(1))
+    println(duplicated.size)
+
+    val sourceSet: Set<Int> = setOf(2, 1)
+    val linkedCopy = LinkedHashSet(sourceSet)
+    linkedCopy.add(5)
+    println(linkedCopy.contains(2))
+    println(sourceSet.contains(5))
+}
+
+private fun caseCodegenCollectionCopiesProduceIndependentMutableAndSetViews() {
+    val sourceList = listOf(1, 2, 2)
+    val copiedList = sourceList.toMutableList()
+    copiedList.add(3)
+    println(sourceList)
+    println(copiedList)
+
+    val copiedSet = sourceList.toSet()
+    println(copiedSet)
+    println(copiedSet.contains(2))
+
+    val sourceMap = mapOf("a" to 1)
+    val copiedMap = sourceMap.toMutableMap()
+    copiedMap["b"] = 2
+    println(sourceMap)
+    println(copiedMap)
+}
+
+private fun caseCodegenListToMapKeepsLastValueForDuplicateKeys() {
+    val map = listOf(1 to "one", 2 to "two", 1 to "uno").toMap()
+    println(map.size)
+    println(map[1])
+    println(map[2])
+    println(map.containsKey(3))
+}
+
+private fun caseCodegenListKSP429SurfaceUsesBundledImplementations() {
+    val values = listOf(1, 2, 3)
+    println((null as List<Int>?).orEmpty())
+
+
+    val buffer = StringBuilder()
+    values.joinTo(buffer, separator = "|", prefix = "<", postfix = ">")
+    println(buffer.toString())
+    println(values.joinToString())
+    println(values.joinToString(" | "))
+    println(values.joinToString(prefix = "<", postfix = ">"))
+
+    val nullableValues: List<Int>? = values
+    println(nullableValues?.joinToString(","))
+    println(nullableValues?.joinToString(prefix = "<", postfix = ">"))
+}
+
+private fun caseCodegenListUnionUsesRuntimeSetOperation() {
+    val values: List<Int> = listOf(1, 2, 2, 3)
+    val other: List<Int> = listOf(3, 4, 2, 5)
+    val unioned = values.union(other)
+    println(unioned.size)
+    println(unioned.contains(1))
+    println(unioned.contains(4))
+    println(unioned.contains(9))
+}
+
+private fun caseCodegenCollectionAndIterableToMutableListReturnIndependentCopies() {
+    val sourceCollection: Collection<Int> = listOf(1, 2, 3)
+    val collectionCopy = sourceCollection.toMutableList()
+    collectionCopy.add(4)
+    println(sourceCollection)
+    println(collectionCopy)
+
+    val sourceIterable: Iterable<Int> = setOf(3, 1, 2)
+    val iterableCopy = sourceIterable.toMutableList()
+    iterableCopy.add(9)
+    println(sourceIterable)
+    println(iterableCopy)
+}
+
+private fun caseCodegenCollectionToListCopiesListAndSetReceivers() {
+    val sourceList = listOf(1, 2, 3)
+    val copiedList = sourceList.toList()
+    println(copiedList)
+
+    val sourceSet = setOf(3, 1, 3, 2)
+    val copiedSetList = sourceSet.toList()
+    println(copiedSetList)
+    println(copiedSetList.contains(2))
+}
+
+private fun caseCodegenCollectionToTypedArrayCopiesListAndSetReceivers() {
+    val sourceCollection: Collection<Int> = listOf(1, 2, 3)
+    val copiedArray = sourceCollection.toTypedArray()
+    println(copiedArray.toList())
+    copiedArray[0] = 9
+    println(sourceCollection)
+    println(copiedArray.toList())
+
+    val sourceSet: Collection<Int> = setOf(3, 1, 3, 2)
+    val setArray = sourceSet.toTypedArray()
+    println(setArray.toList())
+    println(setArray.size)
+}
+
+private fun caseCodegenIterableToMutableSetDeduplicatesAndReturnsIndependentCopy() {
+    val sourceIterable: Iterable<Int> = listOf(3, 1, 2, 1)
+    val mutableSet = sourceIterable.toMutableSet()
+    mutableSet.add(9)
+    println(sourceIterable)
+    println(mutableSet)
+    println(mutableSet.contains(1))
+}
+
 private fun case_list_binary_search() {
     val list = listOf(1, 2, 3, 4, 5)
     println(list.binarySearch(3))
@@ -2649,6 +2773,24 @@ fun main() {
     case_list_associate_group_hofs()
     println("[list_binary_search]")
     case_list_binary_search()
+    println("[codegen_collection_constructors_copy_source_elements]")
+    caseCodegenCollectionConstructorsCopySourceElements()
+    println("[codegen_collection_copies_produce_independent_mutable_and_set_views]")
+    caseCodegenCollectionCopiesProduceIndependentMutableAndSetViews()
+    println("[codegen_list_to_map_keeps_last_value_for_duplicate_keys]")
+    caseCodegenListToMapKeepsLastValueForDuplicateKeys()
+    println("[codegen_list_k_s_p429_surface_uses_bundled_implementations]")
+    caseCodegenListKSP429SurfaceUsesBundledImplementations()
+    println("[codegen_list_union_uses_runtime_set_operation]")
+    caseCodegenListUnionUsesRuntimeSetOperation()
+    println("[codegen_collection_and_iterable_to_mutable_list_return_independent_copies]")
+    caseCodegenCollectionAndIterableToMutableListReturnIndependentCopies()
+    println("[codegen_collection_to_list_copies_list_and_set_receivers]")
+    caseCodegenCollectionToListCopiesListAndSetReceivers()
+    println("[codegen_collection_to_typed_array_copies_list_and_set_receivers]")
+    caseCodegenCollectionToTypedArrayCopiesListAndSetReceivers()
+    println("[codegen_iterable_to_mutable_set_deduplicates_and_returns_independent_copy]")
+    caseCodegenIterableToMutableSetDeduplicatesAndReturnsIndependentCopy()
     println("[list_binary_search_comparator]")
     case_list_binary_search_comparator()
     println("[CompareByStringSelector]")
