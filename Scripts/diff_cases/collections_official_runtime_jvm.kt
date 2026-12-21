@@ -139,6 +139,52 @@ private fun caseGenericArraySortByCompilesAndRuns() {
     observeFreshGenericArraySortByCompilesAndRuns(arrayOf("a", "bb", "c").sortedByDescending { if (it.length == 1) null else it.length })
 }
 
+private val extraIterablePredicatesMatchKotlinStdlibRows = mutableListOf<String>()
+private fun <T> observeExtraIterablePredicatesMatchKotlinStdlib(value: T) {
+    val text = value.toString()
+    extraIterablePredicatesMatchKotlinStdlibRows.add(text)
+    println(text)
+}
+
+fun nonLocalReturnFromAny(): Int {
+    listOf(1, 2, 3).any { if (it == 2) return 20; false }
+    return -1
+}
+
+private fun caseIterablePredicatesMatchKotlinStdlib() {
+    val values = listOf(1, 2, 3)
+    val iterable: Iterable<Int> = values
+    val collection: Collection<Int> = values
+    val lazyIterable: Iterable<Int> = sequenceOf(1, 2, 3).asIterable()
+
+    observeExtraIterablePredicatesMatchKotlinStdlib(values.any { it > 2 })
+    observeExtraIterablePredicatesMatchKotlinStdlib(iterable.none { it > 5 })
+    observeExtraIterablePredicatesMatchKotlinStdlib(collection.all { it > 0 })
+    observeExtraIterablePredicatesMatchKotlinStdlib(lazyIterable.any { it == 2 })
+    observeExtraIterablePredicatesMatchKotlinStdlib(values.any { it > 5 })
+    observeExtraIterablePredicatesMatchKotlinStdlib(iterable.all { it < 3 })
+    observeExtraIterablePredicatesMatchKotlinStdlib(collection.none { it == 2 })
+    observeExtraIterablePredicatesMatchKotlinStdlib(emptyList<Int>().any { it > 0 })
+    observeExtraIterablePredicatesMatchKotlinStdlib(emptyList<Int>().all { it > 0 })
+    observeExtraIterablePredicatesMatchKotlinStdlib(emptyList<Int>().none { it > 0 })
+
+    observeExtraIterablePredicatesMatchKotlinStdlib(values.any())
+    observeExtraIterablePredicatesMatchKotlinStdlib(emptyList<Int>().any())
+    observeExtraIterablePredicatesMatchKotlinStdlib(values.none())
+    observeExtraIterablePredicatesMatchKotlinStdlib(emptyList<Int>().none())
+
+    var anyCalls = 0
+    observeExtraIterablePredicatesMatchKotlinStdlib(values.any { anyCalls++; it == 2 })
+    observeExtraIterablePredicatesMatchKotlinStdlib(anyCalls)
+    var allCalls = 0
+    observeExtraIterablePredicatesMatchKotlinStdlib(values.all { allCalls++; it < 2 })
+    observeExtraIterablePredicatesMatchKotlinStdlib(allCalls)
+    var noneCalls = 0
+    observeExtraIterablePredicatesMatchKotlinStdlib(values.none { noneCalls++; it == 2 })
+    observeExtraIterablePredicatesMatchKotlinStdlib(noneCalls)
+    observeExtraIterablePredicatesMatchKotlinStdlib(nonLocalReturnFromAny())
+}
+
 fun main() {
     println("[collectionIndexPropertiesUseKotlinGetters]")
     caseCollectionIndexPropertiesUseKotlinGetters()
@@ -184,4 +230,8 @@ fun main() {
     freshGenericArraySortByCompilesAndRunsRows.clear()
     caseGenericArraySortByCompilesAndRuns()
     check(freshGenericArraySortByCompilesAndRunsRows == listOf("[2, 1]", "[2, 1]", "[bb, a, c]"))
+    println("[iterablePredicatesMatchKotlinStdlib]")
+    extraIterablePredicatesMatchKotlinStdlibRows.clear()
+    caseIterablePredicatesMatchKotlinStdlib()
+    check(extraIterablePredicatesMatchKotlinStdlibRows == listOf("true", "true", "true", "true", "false", "false", "false", "false", "true", "true", "true", "false", "false", "true", "true", "2", "false", "2", "false", "2", "20"))
 }
