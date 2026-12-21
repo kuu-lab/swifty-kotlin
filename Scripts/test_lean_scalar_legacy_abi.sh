@@ -56,6 +56,10 @@ operations = [
             ["iterableAvailable", "UInt8"], ["sequenceAvailable", "UInt8"], ["isFallback", "UInt8"],
             ["emittedError", "UInt8"],
         ], ["decision", "UInt32"]),
+        *( (feature, [
+            ["count", "UInt8"], ["first", "UInt8"], ["second", "UInt8"],
+            ["third", "UInt8"], ["fourth", "UInt8"], ["fifth", "UInt8"],
+        ], ["encoded", "UInt32"]) for feature in ("LexerUnicodeEscape", "LexerUTF8Scalar") ),
     )
 ]
 generate_scalars(operations, out)
@@ -63,7 +67,7 @@ text = (out / "TypedScalar.c").read_text()
 wide = re.findall(r"^extern uint64_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
 narrow = re.findall(r"^extern uint16_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
 small = re.findall(r"^extern uint8_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
-assert (len(wide), len(narrow), len(small)) == (2, 6, 3)
+assert (len(wide), len(narrow), len(small)) == (4, 6, 3)
 
 # The historical ABI is a pinned contract, not an alias of the wider generated ABI.
 broken = copy.deepcopy(operations)
@@ -96,6 +100,8 @@ uint8_t kswiftk_lean_lsp_reference_symbol(uint8_t, uint8_t, uint8_t, uint8_t);
 uint8_t kswiftk_lean_parser_callable_conflict_comparison(uint8_t, uint8_t, uint8_t);
 int32_t kswiftk_lean_parser_when_coverage_input_selection(uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t);
 uint32_t kswiftk_lean_member_transform_inference(uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t);
+uint64_t kswiftk_lean_parser_scan_unicode_escape(uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t);
+uint64_t kswiftk_lean_parser_scan_utf8_scalar(uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t);
 #include "TypedScalar.c"
 
 static bool prepared;
@@ -173,6 +179,23 @@ uint64_t {wide[1]}(uint8_t o, uint8_t u, uint8_t s, uint8_t i, uint8_t q, uint8_
     return receiverResult;
 }}
 
+uint64_t {wide[2]}(uint8_t count, uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint8_t e) {{
+    assert(count == 5 && a == 255 && b == 1 && c == 2 && d == 3 && e == 4);
+    ++calls;
+    return receiverResult;
+}}
+
+uint64_t {wide[3]}(uint8_t count, uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint8_t e) {{
+    assert(count == 5 && a == 255 && b == 1 && c == 2 && d == 3 && e == 4);
+    ++calls;
+    return receiverResult;
+}}
+
+static void checkByteScans(uint64_t expected) {{
+    assert(kswiftk_lean_parser_scan_unicode_escape(5, 255, 1, 2, 3, 4) == expected);
+    assert(kswiftk_lean_parser_scan_utf8_scalar(5, 255, 1, 2, 3, 4) == expected);
+}}
+
 static void checkParser(int32_t predicate, int32_t dispatch) {{
     assert(kswiftk_lean_parser_classify_before_newline(UINT8_MAX) == predicate);
     assert(kswiftk_lean_parser_classify_split_on_newline(UINT8_MAX) == predicate);
@@ -189,6 +212,7 @@ int main(void) {{
     assert(kswiftk_lean_parser_callable_conflict_comparison(65, UINT8_MAX, 7) == UINT8_MAX);
     assert(kswiftk_lean_parser_when_coverage_input_selection(5, 1, 2, UINT8_MAX, 4, 5, 0) == -1);
     assert(kswiftk_lean_member_transform_inference(4, 0, 2, UINT8_MAX, 4, 5, 1) == UINT32_MAX);
+    checkByteScans(UINT64_MAX);
     assert(calls == 0);
     prepared = true;
     boundaryResult = 1;
@@ -201,6 +225,9 @@ int main(void) {{
     assert(kswiftk_lean_parser_when_coverage_input_selection(5, 1, 2, UINT8_MAX, 4, 5, 0) == 32);
     receiverResult = 0x01020304;
     assert(kswiftk_lean_member_transform_inference(4, 0, 2, UINT8_MAX, 4, 5, 1) == 0x01020304);
+    checkByteScans(0x01020304);
+    receiverResult = 0;
+    checkByteScans(0);
     receiverResult = UINT32_MAX;
     contextResult = 2;
     assert(kswiftk_lean_jvm_implicit_receiver_plan(1) == UINT32_MAX);
@@ -216,7 +243,8 @@ int main(void) {{
     assert(kswiftk_lean_parser_callable_conflict_comparison(65, UINT8_MAX, 7) == UINT8_MAX);
     assert(kswiftk_lean_parser_when_coverage_input_selection(5, 1, 2, UINT8_MAX, 4, 5, 0) == -1);
     assert(kswiftk_lean_member_transform_inference(4, 0, 2, UINT8_MAX, 4, 5, 1) == UINT32_MAX);
-    assert(calls == 22);
+    checkByteScans(UINT64_MAX);
+    assert(calls == 28);
 }}
 """)
 PY
