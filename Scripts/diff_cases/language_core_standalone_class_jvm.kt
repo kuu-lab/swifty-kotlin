@@ -1138,6 +1138,21 @@ private fun caseM9MultipleMasksWideValuesAndThrowingDefaults() {
     observeCaseLine(direct(n = 42))
 }
 
+object Log { var attempts = 0 }
+object Failed {
+    init { Log.attempts++; throw IllegalStateException("failed") }
+    fun value(): Int = 1
+}
+enum class Broken { VALUE { init { Log.attempts++; throw IllegalStateException("entry") } } }
+private fun caseSingletonAndEnumInitializationFailuresAreCachedByJVM() {
+    for (i in 1..2) {
+        try { observeCaseLine(Failed.value()) } catch (failure: Throwable) { observeCaseLine(Log.attempts) }
+    }
+    for (i in 1..2) {
+        try { observeCaseLine(Broken.VALUE) } catch (failure: Throwable) { observeCaseLine(Log.attempts) }
+    }
+}
+
 fun main() {
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
@@ -1343,4 +1358,8 @@ fun main() {
     standaloneOutput = ""
     caseM9MultipleMasksWideValuesAndThrowingDefaults()
     if (!standaloneOutput.equals("100\n68\n42\n40\n3.5\nwide\n42\ncaught\nnull\nprovided\ndirect\nstop\n42\n")) throw IllegalStateException("Unexpected m9_multiple_masks_wide_values_and_throwing_defaults output")
+    println("[singleton_and_enum_initialization_failures_are_cached_by_j_v_m]")
+    standaloneOutput = ""
+    caseSingletonAndEnumInitializationFailuresAreCachedByJVM()
+    if (!standaloneOutput.equals("1\n1\n2\n2\n")) throw IllegalStateException("Unexpected singleton_and_enum_initialization_failures_are_cached_by_j_v_m output")
 }
