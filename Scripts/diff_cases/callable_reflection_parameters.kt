@@ -37,6 +37,18 @@ private fun typedContextMemberExtension() {
 @JvmInline
 value class ExtensionCode(val raw: Int)
 
+fun sourceWords(vararg words: String): Array<out String> = words
+
+private fun caseCallByToTypedArray() {
+    println("[call_by_to_typed_array]")
+    val reference = ::sourceWords
+    val parameter = reference.parameters[0]
+    val emptyArray = emptyList<String>().toTypedArray()
+    val populatedArray = listOf("typed").toTypedArray()
+    println("empty:" + reference.callBy(mapOf(parameter to emptyArray)).size)
+    println("populated:" + reference.callBy(mapOf(parameter to populatedArray)).joinToString())
+}
+
 class ValueHost {
     context(contextName: String?)
     fun ExtensionCode.render(optional: String? = null): String =
@@ -98,6 +110,7 @@ private fun caseKClassSupertypesAndCallableFlags() {
 }
 
 fun main() {
+    caseCallByToTypedArray()
     caseKClassSupertypesAndCallableFlags()
     val extension = String::decorate
     for (parameter in extension.parameters) {
