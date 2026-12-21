@@ -682,6 +682,36 @@ fun makeNamed(): Named = object : Named {
     override val name: String = "kotlin"
 }
 
+private interface interfacepropertydefault1Holder { val value: Int }
+private fun interfacepropertydefault1Make(): interfacepropertydefault1Holder = object : interfacepropertydefault1Holder { override val value: Int = 42 }
+private fun caseObjectExpressionStoredPropertyReadThroughInterface() { println(interfacepropertydefault1Make().value) }
+
+private interface interfacepropertydefault2Holder { val value: Int }
+private class interfacepropertydefault2Impl : interfacepropertydefault2Holder { override val value: Int = 42 }
+private fun interfacepropertydefault2Make(): interfacepropertydefault2Holder = interfacepropertydefault2Impl()
+private fun caseNamedClassStoredPropertyReadThroughInterface() { println(interfacepropertydefault2Make().value) }
+
+private interface interfacepropertydefault3Holder { val value: Int }
+private class interfacepropertydefault3Impl : interfacepropertydefault3Holder { override val value: Int = 42 }
+private fun interfacepropertydefault3UseHolder(h: interfacepropertydefault3Holder): Int = h.value
+private fun caseInterfaceTypedParameterPropertyRead() { println(interfacepropertydefault3UseHolder(interfacepropertydefault3Impl())) }
+
+private interface interfacepropertydefault4Holder { val value: Int }
+private fun interfacepropertydefault4Make(): interfacepropertydefault4Holder = object : interfacepropertydefault4Holder { override val value: Int get() = 42 }
+private fun caseCustomGetterPropertyReadThroughInterface() { println(interfacepropertydefault4Make().value) }
+
+private interface interfacepropertydefault5Holder {
+    val value: Int
+    fun doubled(): Int = value * 2
+    fun sum(other: interfacepropertydefault5Holder): Int = value + other.value
+}
+private class interfacepropertydefault5Impl : interfacepropertydefault5Holder { override val value: Int = 21 }
+private fun caseImplicitReceiverPropertyReadInsideInterfaceDefaultMethod() {
+    val holder: interfacepropertydefault5Holder = interfacepropertydefault5Impl()
+    println(holder.doubled())
+    println(holder.sum(interfacepropertydefault5Impl()))
+}
+
 fun case_codegen_interface_stored_property_dispatch() {
     println(makeObject().value)
     println(makeObjectComputed().value)
@@ -1598,6 +1628,16 @@ fun main() {
     case_codegen_kuu_2876_inherited_class_property_itable()
     println("[interface_stored_property_dispatch]")
     case_codegen_interface_stored_property_dispatch()
+    println("[object_expression_stored_property_read_through_interface]")
+    caseObjectExpressionStoredPropertyReadThroughInterface()
+    println("[named_class_stored_property_read_through_interface]")
+    caseNamedClassStoredPropertyReadThroughInterface()
+    println("[interface_typed_parameter_property_read]")
+    caseInterfaceTypedParameterPropertyRead()
+    println("[custom_getter_property_read_through_interface]")
+    caseCustomGetterPropertyReadThroughInterface()
+    println("[implicit_receiver_property_read_inside_interface_default_method]")
+    caseImplicitReceiverPropertyReadInsideInterfaceDefaultMethod()
     println("[kuu_2090_generic_interface_property_setter]")
     case_codegen_kuu_2090_generic_interface_property_setter()
     println("[bug223_int_property_boxing]")
