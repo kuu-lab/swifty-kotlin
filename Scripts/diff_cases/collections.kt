@@ -550,6 +550,124 @@ private fun caseBuildFamilyFreezesReceiverLeakedFromBuilder() {
     println(readOnlyMap)
 }
 
+private fun caseMigratedListOfValuesPassJvmErasedMutableListChecks() {
+    println(listOf(1) is MutableList<*>)
+    println(listOf(1) as MutableList<*>)
+
+    val erased: Any = listOf(1)
+    println(erased is MutableList<*>)
+    println(erased as MutableList<*>)
+    println(mutableListOf(1) is List<*>)
+
+    try {
+        (erased as MutableList<Int>).add(2)
+        println("mutable")
+    } catch (_: UnsupportedOperationException) {
+        println("read-only")
+    }
+}
+
+// KUU-3668 / JetBrains compiler/testData/codegen/box/basics/kt7972.kt:
+// an erased `MutableList<E>` `is` check lets a wrong-typed element into a
+// `MutableList<Int>`. Kotlin/JVM then throws ClassCastException on the
+// checkcast it emits where the typed `get` result is claimed, and throws
+// UnsupportedOperationException when a frozen `listOf` result is mutated.
+fun <E> List<E>.addAnything(element: E) {
+    if (this is MutableList<E>) {
+        this.add(element)
+    }
+}
+
+fun box(): String {
+    val list = arrayListOf(1, 2)
+    list.addAnything("string")
+    try {
+        val x = list[2]
+        return "FAIL: $x"
+    } catch (e: ClassCastException) {
+        return "OK"
+    }
+}
+
+private fun caseMigratedIndexedGetOnPollutedListThrowsClassCastException() {
+    println(box())
+
+    val list = arrayListOf(1, 2)
+    list.addAnything("string")
+    try {
+        val x = list.get(2)
+        println("FAIL: $x")
+    } catch (e: ClassCastException) {
+        println("OK")
+    }
+    println(list[0])
+    println(list.size)
+
+    try {
+        list[2] += 1
+        println("FAIL: no throw")
+    } catch (e: ClassCastException) {
+        println("CCE")
+    }
+
+    val frozen = listOf(1, 2)
+    try {
+        frozen.addAnything("string")
+        println("FAIL: no throw")
+    } catch (e: UnsupportedOperationException) {
+        println("UOE")
+    }
+    println(frozen is MutableList<*>)
+    println(frozen[0])
+}
+
+class ReadOnlyListWrapper : List<String> by ArrayList<String>()
+class MutableListWrapper : MutableList<String> by ArrayList<String>()
+
+inline fun <reified T> isInstance(value: Any): Boolean = value is T
+inline fun <reified T> cast(value: Any): T = value as T
+inline fun <reified T> safeCast(value: Any): T? = value as? T
+
+private fun caseMigratedMutableCollectionChecksAndCastsMatchKotlin() {
+    val readOnly: Any = ReadOnlyListWrapper()
+    val mutable: Any = MutableListWrapper()
+
+    println(readOnly is MutableList<*>)
+    println(mutable is MutableList<*>)
+    println(isInstance<MutableList<*>>(readOnly))
+    println(isInstance<MutableList<*>>(mutable))
+
+    try {
+        readOnly as MutableList<*>
+        println("cast missed")
+    } catch (e: ClassCastException) {
+        println("cast caught")
+    }
+    try {
+        cast<MutableList<*>>(readOnly)
+        println("reified cast missed")
+    } catch (e: ClassCastException) {
+        println("reified cast caught")
+    }
+    println((mutable as MutableList<*>).size)
+    println(cast<MutableList<*>>(mutable).size)
+
+    println((readOnly as? MutableList<*>) == null)
+    println((mutable as? MutableList<*>)?.size)
+    println(safeCast<MutableList<*>>(readOnly) == null)
+    println(safeCast<MutableList<*>>(mutable)?.size)
+
+    val map = HashMap<String, String>()
+    map["key"] = "value"
+    val entry: Any = map.entries.first()
+    println(entry is MutableMap.MutableEntry<*, *>)
+    println(isInstance<MutableMap.MutableEntry<*, *>>(entry))
+    println((entry as MutableMap.MutableEntry<String, String>).key)
+    println(cast<MutableMap.MutableEntry<String, String>>(entry).key)
+    println((entry as? MutableMap.MutableEntry<*, *>)?.value)
+    println(safeCast<MutableMap.MutableEntry<*, *>>(entry)?.value)
+}
+
 private fun caseReadOnlyMapRejectsMutableMapCastAndFrozenMutation() {
     val m = mapOf("a" to 1)
     try {
@@ -2998,6 +3116,12 @@ fun main() {
     caseBuildFamilyFreezesReceiverLeakedFromBuilder()
     println("[read_only_map_rejects_mutable_map_cast_and_frozen_mutation]")
     caseReadOnlyMapRejectsMutableMapCastAndFrozenMutation()
+    println("[migrated_list_of_values_pass_jvm_erased_mutable_list_checks]")
+    caseMigratedListOfValuesPassJvmErasedMutableListChecks()
+    println("[migrated_indexed_get_on_polluted_list_throws_class_cast_exception]")
+    caseMigratedIndexedGetOnPollutedListThrowsClassCastException()
+    println("[migrated_mutable_collection_checks_and_casts_match_kotlin]")
+    caseMigratedMutableCollectionChecksAndCastsMatchKotlin()
     println("[list_ksp429_surface]")
     case_list_ksp429_surface()
     println("[list_max_min_with]")
