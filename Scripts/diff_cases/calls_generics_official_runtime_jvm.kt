@@ -181,6 +181,116 @@ private fun caseKuu2703DefaultedTopLevelCallableReference() {
     observeGenericsOfficial(reifiedDefaultReference("reified"))
 }
 
+private val extraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturnsRows = mutableListOf<String>()
+private fun <T> observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(value: T) {
+    val text = value.toString()
+    extraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturnsRows.add(text)
+    println(text)
+}
+
+interface ShadowValue { fun value(): Int }
+fun lambdaShadow() {
+    val x = 1
+    fun read(): Int = x
+    if (true) {
+        val x = 2
+        val delayed = { read() }
+        observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(delayed())
+        observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(x)
+    }
+}
+fun objectShadow() {
+    val x = 3
+    fun read(): Int = x
+    if (true) {
+        val x = 4
+        val delayed = object: ShadowValue { override fun value(): Int = read() }
+        observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(delayed.value())
+        observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(x)
+    }
+}
+fun localChainShadow() {
+    val x = 5
+    fun read(): Int = x
+    if (true) {
+        val x = 6
+        fun delayed(): Int = read()
+        observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(delayed())
+        observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(x)
+    }
+}
+
+inline fun invokeLocal(block: () -> Int): Int { block(); return 99 }
+fun ordinaryReturn(): Int {
+    val result = invokeLocal(fun(): Int { return 5 })
+    return result
+}
+fun counter(): () -> Int {
+    var count = 0
+    return fun(): Int { count++; return count }
+}
+fun retained(): () -> Int {
+    val value = 7
+    fun local(): Int = value
+    return ::local
+}
+fun nestedReference(): () -> (() -> Int) {
+    val value = 8
+    fun local(): Int = value
+    return { ::local }
+}
+interface ReadValue { fun value(): Int }
+fun escapedObject(): ReadValue {
+    val value = 30
+    fun local(): Int = value
+    return object: ReadValue { override fun value(): Int = local() }
+}
+class Owner(val base: Int) {
+    fun create(): () -> Int {
+        val extra = 2
+        return fun(): Int { return base + extra }
+    }
+}
+private fun caseLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns() {
+    lambdaShadow(); objectShadow(); localChainShadow()
+    val triple = fun(x: Int): Int { if (x < 0) return 0; return x * 3 }
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(triple(2)); observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(triple(-2))
+    val offset = 10
+    val captured = fun(x: Int): Int = x + offset
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(captured(5))
+    val receiver = fun Int.(): String { return "OK" }
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(1.receiver())
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(ordinaryReturn())
+    var shared = 0
+    val increment = fun(): Int { shared++; return shared }
+    val addTen = fun(): Int { shared += 10; return shared }
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(increment()); observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(addTen()); observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(increment()); observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(shared)
+    val escaped = counter()
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(escaped()); observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(escaped())
+    fun factorial(n: Int): Int { if (n < 2) return 1; return n * factorial(n - 1) }
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(factorial(5))
+    val initial = 2
+    fun sum(n: Int): Int = if (n == 0) initial else n + sum(n - 1)
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(sum(3))
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(retained()())
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(nestedReference()()())
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(Owner(20).create()())
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(escapedObject().value())
+    fun <T> same(value: T): T = value
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(same(13))
+    val typed: (String) -> String = ::same
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(typed("same"))
+    var seed = 4
+    fun defaulted(value: Int = seed): Int = value + 1
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(defaulted()); seed = 8; observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(defaulted()); observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(defaulted(9))
+    fun pick(value: Int): String = "int"
+    fun pick(value: String): String = "string"
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(pick(1)); observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(pick("one"))
+    val throughLambda = { sum(2) }
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(throughLambda())
+    observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(listOf(1, 2, 3).map(fun(x: Int): Int { return x * x }))
+}
+
 fun main() {
     println("[localFunctionCapturesKeepReceiversAndSharedCell]")
     officialGenericsResults.clear()
@@ -238,4 +348,8 @@ fun main() {
     check(officialGenericsResults == listOf(
         "7", "11", "7", "13", "reified"
     ))
+    println("[localFunctionsPreserveEnvironmentsRecursionAndNormalReturns]")
+    extraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturnsRows.clear()
+    caseLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns()
+    check(extraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturnsRows == listOf("1", "2", "3", "4", "5", "6", "6", "0", "15", "OK", "99", "1", "11", "12", "12", "1", "2", "120", "8", "7", "8", "22", "30", "13", "same", "5", "9", "10", "int", "string", "5", "[1, 4, 9]"))
 }
