@@ -1068,7 +1068,6 @@ public func __kk_math_floor_float(_ v: Int) -> Int {
 }
 
 
-@_cdecl("__kk_math_exp_float")
 public func __kk_math_exp_float(_ value: Int) -> Int {
     kk_float_to_bits(Float(exp(Double(kk_bits_to_float(value)))))
 }
@@ -1077,7 +1076,6 @@ public func __kk_math_expm1_float(_ value: Int) -> Int {
     kk_float_to_bits(expm1f(kk_bits_to_float(value)))
 }
 
-@_cdecl("__kk_math_ln_float")
 public func __kk_math_ln_float(_ value: Int) -> Int {
     kk_float_to_bits(log(kk_bits_to_float(value)))
 }
@@ -1086,12 +1084,10 @@ public func __kk_math_ln1p_float(_ value: Int) -> Int {
     kk_float_to_bits(log1pf(kk_bits_to_float(value)))
 }
 
-@_cdecl("__kk_math_log2_float")
 public func __kk_math_log2_float(_ value: Int) -> Int {
     kk_float_to_bits(log2(kk_bits_to_float(value)))
 }
 
-@_cdecl("__kk_math_log10_float")
 public func __kk_math_log10_float(_ value: Int) -> Int {
     kk_float_to_bits(log10(kk_bits_to_float(value)))
 }
