@@ -833,6 +833,36 @@ private fun case_list_hof_transform_type_tag() {
     println(listOf('a', 'b', 'c', 'd').windowed(2) { it[0] })
 }
 
+private fun caseCodegenListLastIndexOfUsesRuntimeHelper() {
+    val ints: List<Int> = listOf(1, 2, 3, 2)
+    println(ints.lastIndexOf(2))
+    println(ints.lastIndexOf(4))
+
+    val words: List<String> = listOf("alpha", "beta", "alpha")
+    println(words.lastIndexOf("alpha"))
+    println(words.lastIndexOf("gamma"))
+}
+
+private fun caseCodegenListLastOrNullUsesRuntimeHelper() {
+    val ints = listOf(1, 2, 3)
+    println(ints.lastOrNull() ?: -1)
+
+    val emptyInts = emptyList<Int>()
+    println(emptyInts.lastOrNull() ?: -1)
+
+    val words = listOf("alpha", "beta")
+    println(words.lastOrNull() ?: "missing")
+
+    val emptyWords = emptyList<String>()
+    println(emptyWords.lastOrNull() ?: "missing")
+}
+
+private fun caseCodegenMapValuesFirstAndLast() {
+    val map = mutableMapOf("k" to 1)
+    println(map.values.first())
+    println(map.values.last())
+}
+
 private fun case_list_index_of() {
     val list = listOf(1, 2, 3, 2, 1)
     println(list.indexOf(2))
@@ -4634,6 +4664,12 @@ fun main() {
     case_list_hof_transform_type_tag()
     println("[list_index_of]")
     case_list_index_of()
+    println("[codegen_list_last_index_of_uses_runtime_helper]")
+    caseCodegenListLastIndexOfUsesRuntimeHelper()
+    println("[codegen_list_last_or_null_uses_runtime_helper]")
+    caseCodegenListLastOrNullUsesRuntimeHelper()
+    println("[codegen_map_values_first_and_last]")
+    caseCodegenMapValuesFirstAndLast()
     println("[list_indexed]")
     case_list_indexed()
     println("[list_indexed_helpers]")
