@@ -1567,13 +1567,29 @@ extension CallLowerer {
         let receiverType = receiver.type(in: sema) ?? sema.types.anyType
         let linkName: String?
         if let chosenCallee {
-            guard let selectedLink = sema.symbols.externalLinkName(for: chosenCallee),
-                  selectedLink == "kk_any_member_to_string"
-                      || selectedLink == "kk_any_member_hashCode"
-                      || selectedLink == "kk_any_member_equals",
-                  hasTaggedAnyMemberReceiver(receiverType, sema: sema, interner: interner)
+            guard hasTaggedAnyMemberReceiver(receiverType, sema: sema, interner: interner)
             else { return false }
-            linkName = selectedLink
+            let knownNames = KnownCompilerNames(interner: interner)
+            if let member = sema.symbols.symbol(chosenCallee),
+               member.kind == .function,
+               member.flags.contains(.abstractType),
+               member.fqName == knownNames.kotlinReflectKClassFQName + [knownNames.equals],
+               sema.bundledIndex.contains(ownerFQName: knownNames.kotlinReflectKClassFQName,
+                                          name: knownNames.equals, arity: 1),
+               isKClassReceiverType(receiverType, sema: sema, interner: interner)
+            {
+                // The bundled KClass declaration is abstract; its identity
+                // implementation is the same tagged runtime route as Any.
+                // A direct call to the abstract artifact stub returns false.
+                linkName = "kk_any_member_equals"
+            } else {
+                guard let selectedLink = sema.symbols.externalLinkName(for: chosenCallee),
+                      selectedLink == "kk_any_member_to_string"
+                          || selectedLink == "kk_any_member_hashCode"
+                          || selectedLink == "kk_any_member_equals"
+                else { return false }
+                linkName = selectedLink
+            }
         } else {
             linkName = unresolvedAnyMemberLinkName(
                 memberName: calleeName,
