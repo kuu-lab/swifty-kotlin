@@ -1,3 +1,5 @@
+import kotlin.random.Random
+
 // KUU-3600: a prefix increment with an omitted extension-operator argument
 // must call the default-argument stub even when no postfix increment precedes it.
 class A
@@ -265,6 +267,156 @@ fun caseArrayMutationAndRange(): String {
         values[index] *= index
     }
     return values[3].toString()
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedChecks() {
+    val uInts = uintArrayOf(4u, 8u, 15u)
+    println(uInts.toList().contains(uInts.random()))
+    println(uInts.toList().contains(uInts.random(Random(42))))
+    println(uInts.randomOrNull() != null)
+    println(uInts.toList().contains(uInts.randomOrNull(Random(7)) ?: 0u))
+    println(uintArrayOf().randomOrNull() == null)
+    println(ulongArrayOf(7uL).random() == 7uL)
+    println(ubyteArrayOf(9u).randomOrNull(Random(3)) == 9u.toUByte())
+    println(ushortArrayOf(11u).random() == 11u.toUShort())
+    try {
+        ubyteArrayOf().random(Random(1))
+        println(false)
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+}
+
+private fun caseArrayRandomOverloads() {
+    val ints = intArrayOf(3, 1, 4, 1, 5, 9)
+    println(ints.toList().contains(ints.random()))
+    println(ints.toList().contains(ints.random(Random(42))))
+    println(ints.randomOrNull() != null)
+    println(ints.toList().contains(ints.randomOrNull(Random(7)) ?: -1))
+    println(intArrayOf().randomOrNull() == null)
+    try {
+        intArrayOf().random()
+        println(false)
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+
+    println(longArrayOf(2L).random() == 2L)
+    println(byteArrayOf(5).randomOrNull() == 5.toByte())
+    println(shortArrayOf(6).randomOrNull(Random(1)) == 6.toShort())
+    println(charArrayOf('z').random() == 'z')
+    println(booleanArrayOf(true).randomOrNull())
+    println(floatArrayOf(1.5f).random() == 1.5f)
+    println(doubleArrayOf(2.5).randomOrNull(Random(2)) == 2.5)
+
+    val strings = arrayOf("a", "b", "c")
+    println(strings.toList().contains(strings.randomOrNull() ?: "q"))
+    println(strings.randomOrNull(Random(9)) != null)
+    println(emptyArray<Int>().randomOrNull() == null)
+    try {
+        emptyArray<Int>().random()
+        println(false)
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+
+    unsignedChecks()
+}
+
+private fun IntArray.indexOf(value: String): String = value
+private fun IntArray.lastIndexOf(value: String): String = value
+private fun IntArray.fill(value: String): String = value
+private fun IntArray.sortedBy(value: String): String = value
+private fun IntArray.sortedWith(value: String): String = value
+
+private fun casePrimitiveArrayUserExtensions() {
+    val a = intArrayOf(3, 1, 2)
+    println(a.indexOf("user index"))
+    println(a.lastIndexOf("user last index"))
+    println(a.fill("user fill"))
+    println(a.sortedBy("user sortedBy"))
+    println(a.sortedWith("user sortedWith"))
+    println(a.indexOf(1))
+    println(a.lastIndexOf(1))
+    println(a.sortedBy { it })
+    println(a.sortedWith(compareBy { it }))
+    a.fill(4, 0, 1)
+    println(a.toList())
+}
+
+private open class Animal(val name: String)
+private class Dog(name: String) : Animal(name)
+private interface Speaker { fun speak(): String }
+private class Parrot : Speaker { override fun speak() = "squawk" }
+
+private inline fun tryStore(label: String, block: () -> Unit) {
+    try {
+        block()
+        println("$label: stored")
+    } catch (e: Exception) {
+        println("$label: ${e::class.simpleName}")
+    }
+}
+
+private fun caseCovariantArrayViewStores() {
+    val ints: Array<Number> = arrayOf(1, 2, 3)
+    tryStore("c1") { (ints as Array<Any?>)[0] = "str" }
+    val strs = arrayOf("a", "b")
+    tryStore("c2") { (strs as Array<Any?>)[0] = 42 }
+    val boxed: Array<Int> = intArrayOf(1).toTypedArray()
+    tryStore("c3") { (boxed as Array<Any?>)[0] = "s2" }
+    ints[0] = 7
+    println(ints[0])
+    strs[0] = "ok"
+    println(strs[0])
+    val anys: Array<Any> = arrayOf<Any>(1, "x")
+    anys[0] = "str"
+    anys[1] = 42
+    println("${anys[0]} ${anys[1]}")
+    val ia = intArrayOf(1, 2)
+    ia[0] = 9
+    println(ia[0])
+    val m = arrayOf(1, 2)
+    tryStore("set") { (m as Array<Any?>).set(0, "x") }
+    val ns: Array<String?> = arrayOfNulls<String?>(2)
+    ns[0] = "v"
+    ns[1] = null
+    println("${ns[0]} ${ns[1] == null}")
+    val nums: Array<Number> = arrayOf<Number>(1, 2.5)
+    nums[0] = 7
+    nums[1] = 3.14
+    println("${nums[0]} ${nums[1]}")
+    tryStore("numstr") { (nums as Array<Any?>)[0] = "s" }
+    val animals: Array<Animal> = arrayOf<Animal>(Dog("d"))
+    animals[0] = Dog("d2")
+    println(animals[0].name)
+    tryStore("parrot") { (animals as Array<Any?>)[0] = Parrot() }
+    val speakers: Array<Speaker> = arrayOf<Speaker>(Parrot())
+    speakers[0] = Parrot()
+    println(speakers[0].speak())
+    tryStore("dogsp") { (speakers as Array<Any?>)[0] = Dog("x") }
+    val chars = arrayOf('a', 'b')
+    chars[0] = 'z'
+    println(chars[0])
+    tryStore("charint") { (chars as Array<Any?>)[0] = 1 }
+    val longs = arrayOf(1L, 2L)
+    longs[0] = 9L
+    println(longs[0])
+    tryStore("longdbl") { (longs as Array<Any?>)[0] = 1.5 }
+    tryStore("longok") { (longs as Array<Any?>)[0] = 8L }
+    val strs2 = arrayOf("a", "b")
+    tryStore("fill") { (strs2 as Array<Any?>).fill(42) }
+    val dst: Array<Any?> = arrayOfNulls<Any?>(2)
+    (arrayOf(1, 2) as Array<Any?>).copyInto(dst)
+    println("${dst[0]} ${dst[1]}")
+    val nested = arrayOf(arrayOf(1), arrayOf(2))
+    tryStore("nested-ok-type") { (nested as Array<Any?>)[0] = arrayOf(3) }
+    tryStore("nested-bad") { (nested as Array<Any?>)[0] = "not-an-array" }
+}
+
+private fun caseIntArrayJoinToString() {
+    println(arrayOf(7, 8, 9).joinToString("-"))
 }
 
 private fun caseArrayJoinToStringDefault() {
@@ -946,6 +1098,14 @@ fun main() {
     caseArrayJoinToStringEmpty()
     println("[list_array_join_to_string_edge_cases]")
     caseListArrayJoinToStringEdgeCases()
+    println("[array_random_overloads]")
+    caseArrayRandomOverloads()
+    println("[primitive_array_user_extensions]")
+    casePrimitiveArrayUserExtensions()
+    println("[covariant_array_view_stores]")
+    caseCovariantArrayViewStores()
+    println("[int_array_join_to_string]")
+    caseIntArrayJoinToString()
     println("[array_any_all_none_capturing_and_empty]")
     caseArrayAnyAllNoneCapturingAndEmpty()
     println("[long_array_to_mutable_list_preserves_min_value_instead_of_null]")

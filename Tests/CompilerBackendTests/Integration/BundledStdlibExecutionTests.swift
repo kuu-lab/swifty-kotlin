@@ -215,18 +215,6 @@ struct BundledStdlibExecutionTests {
     }
 
     @Test
-    func testArrayIntJoinToStringPrintsExpectedOutput() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                println(arrayOf(7, 8, 9).joinToString("-"))
-            }
-            """,
-            expectedOutput: "7-8-9\n"
-        )
-    }
-
-    @Test
     func testGenericHigherOrderFunctionInfersUnitAndValueLambdaReturnType() throws {
         try compileAndRunKotlin(
             """
