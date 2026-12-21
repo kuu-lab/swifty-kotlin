@@ -553,4 +553,7 @@ theorem commaInsideFunctionTypeDoesNotSplit (depth : LambdaParameterDepth)
     isLambdaParameterBoundary .comma depth = false := by
   simp [isLambdaParameterBoundary, LambdaParameterDepth.isTopLevel, Nat.ne_of_gt nested]
 
+private def inputFromKinds (kinds : List Kind) : Input :=
+  ⟨kinds.length, fun index => { kind := (kinds[index]?).getD .eof }⟩
+
 end TypeArguments.FFI
