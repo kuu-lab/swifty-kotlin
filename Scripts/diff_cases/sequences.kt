@@ -1097,6 +1097,34 @@ private fun case_sequence_indexed_zip() {
     println(diffs.toList())  // [2, 3, 4]
 }
 
+class MyBuffer : Appendable {
+    private val inner = StringBuilder()
+    override fun append(value: Char): Appendable {
+        inner.append(value)
+        return this
+    }
+    override fun append(value: CharSequence?): Appendable {
+        inner.append(value?.toString() ?: "null")
+        return this
+    }
+    override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable {
+        inner.append(value?.toString()?.substring(startIndex, endIndex) ?: "null")
+        return this
+    }
+    override fun toString(): String = inner.toString()
+}
+
+private fun caseMigratedSequenceJoinToDispatchesToUserAppendable() {
+    val buffer = MyBuffer()
+    val returned = sequenceOf(1, 2, 3).joinTo(buffer, "|", "<", ">")
+    println(returned.toString())
+    println(returned === buffer)
+    val target: Appendable = buffer
+    target.append('!')
+    target.append("xyz", 1, 2)
+    println(buffer.toString())
+}
+
 private fun case_sequence_join_to_ksp621() {
     val seq = sequenceOf(1, 2, 3, 4, 5)
 
@@ -1678,6 +1706,8 @@ fun main() {
     case_sequence_join_to_ksp621()
     println("[sequence_lazy]")
     case_sequence_lazy()
+    println("[migrated_sequence_join_to_dispatches_to_user_appendable]")
+    caseMigratedSequenceJoinToDispatchesToUserAppendable()
     println("[sequence_minuselement]")
     case_sequence_minuselement()
     println("[sequence_plus_minus_collection_inputs]")
