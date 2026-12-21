@@ -2,6 +2,37 @@
 // DIFF_SKIP_NATIVE: This suite checks both JVM library implementations.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+private fun caseIterableSignedSum() {
+    val byteSum: Int = listOf(127.toByte(), 1.toByte()).sum()
+    val shortSum: Int = listOf(32767.toShort(), 1.toShort()).sum()
+    val intSum: Int = listOf(Int.MAX_VALUE, 1).sum()
+    val longSum: Long = listOf(Long.MAX_VALUE, 1L).sum()
+    val floatSum: Float = listOf(1.25f, 2.75f).sum()
+    val doubleSum: Double = listOf(1.25, 2.75).sum()
+    val widened: Iterable<Int> = 1..5
+    check(byteSum == 128 && shortSum == 32768)
+    check(intSum == Int.MIN_VALUE && longSum == Long.MIN_VALUE)
+    check(floatSum == 4.0f && doubleSum == 4.0)
+    check(widened.sum() == 15)
+    println(byteSum)
+    println(shortSum)
+    println(intSum)
+    println(longSum)
+    println(floatSum)
+    println(doubleSum)
+    println(widened.sum())
+    check(emptyList<Byte>().sum() == 0)
+    check(emptyList<Short>().sum() == 0)
+    check(emptyList<Int>().sum() == 0)
+    check(emptyList<Long>().sum() == 0L)
+    check(emptyList<Float>().sum() == 0.0f)
+    check(emptyList<Double>().sum() == 0.0)
+    println("empty sums are zero")
+    check(listOf(Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY).sum().isNaN())
+    check(listOf(Double.NaN, 1.0).sum().isNaN())
+    println("non-finite sums propagate")
+}
+
 private fun caseGroupingAggregate() {
     val grouping = listOf("apple", "banana", "avocado", "blueberry", "cherry")
         .groupingBy { it.substring(0, 1) }
@@ -231,6 +262,8 @@ fun main() {
     caseArrayExtrema()
     println("[iterable_first_or_null_stops_at_first_match]")
     caseIterableFirstOrNullStopsAtFirstMatch()
+    println("[iterable_signed_sum]")
+    caseIterableSignedSum()
     println("[hash_map_factory_order_after_growth]")
     caseHashMapFactoryOrderAfterGrowth()
     println("[int_array_slice_array_boundaries]")
