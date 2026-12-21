@@ -238,7 +238,7 @@ sema	^CompilerCoreSemaTests\.AbstractMemberDelegationTests/
 sema	^CompilerCoreSemaTests\.AnnotatedFunctionTypeLeanTests/
 sema	^CompilerCoreSemaTests\.AnnotationFactoryStagesLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.AnnotationRepeatabilityLeanTests/
-sema	^CompilerCoreSemaTests\.AnonymousExposureLeanMigrationTests/
+sema	^CompilerCoreSemaTests\.ObjectDeclarationExposureTests/
 sema	^CompilerCoreSemaTests\.ArrayConstructorTargetLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.ArraySourceBackedCandidatesLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.BuilderReceiverConstraintsLeanMigrationTests/
@@ -279,7 +279,6 @@ sema	^CompilerCoreSemaTests\.MemberRuntimeDispatchTests/
 sema	^CompilerCoreSemaTests\.MemberRuntimeDispatchTests/testStringRuntimeDispatch
 sema	^CompilerCoreSemaTests\.NestedClassifierSelectionTests/
 sema	^CompilerCoreSemaTests\.NullableAnyExtensionFallbackLeanTests/
-sema	^CompilerCoreSemaTests\.ObjectOwnerPositionLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.OnlyInputTypesLeanTests/
 sema	^CompilerCoreSemaTests\.OperatorEligibilityTests/
 sema	^CompilerCoreSemaTests\.OrdinaryLambdaReturnTypeLeanTests/
