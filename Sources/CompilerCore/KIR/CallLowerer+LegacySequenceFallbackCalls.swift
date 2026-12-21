@@ -183,11 +183,7 @@ extension CallLowerer {
             && !isConcreteCollectionLikeType(nonNullReceiverType, sema: sema, interner: interner)
         if useSequenceRuntimeForTerminalFallback || useIterableRuntimeForTerminalFallback {
             let toListID = interner.intern("toList")
-            let sortedID = interner.intern("sorted")
-            let sortedDescendingID = interner.intern("sortedDescending")
-            let filterNotNullID = interner.intern("filterNotNull")
             let requireNoNullsID = interner.intern("requireNoNulls")
-            let withIndexID = interner.intern("withIndex")
             let firstID = interner.intern("first")
             let firstOrNullID = interner.intern("firstOrNull")
             let lastID = interner.intern("last")
@@ -198,7 +194,6 @@ extension CallLowerer {
             let toMutableListID = interner.intern("toMutableList")
             let toMutableSetID = interner.intern("toMutableSet")
             let toSortedSetID = interner.intern("toSortedSet")
-            let toHashSetID = interner.intern("toHashSet")
             let unzipID = interner.intern("unzip")
             let anyID = interner.intern("any")
             let noneID = interner.intern("none")
@@ -219,18 +214,8 @@ extension CallLowerer {
                 useIterableRuntimeForTerminalFallback
                     ? interner.intern("__kk_collection_toList")
                     : seqToListCallee
-            case sortedID:
-                interner.intern("kk_sequence_sorted")
-            case sortedDescendingID:
-                interner.intern("kk_sequence_sortedDescending")
-            case interner.intern("shuffled") where args.isEmpty:
-                interner.intern("kk_sequence_shuffled")
-            case filterNotNullID:
-                interner.intern("kk_sequence_filterNotNull")
             case requireNoNullsID:
                 interner.intern("kk_sequence_requireNoNulls")
-            case withIndexID:
-                interner.intern("kk_sequence_withIndex")
             case firstID:
                 seqFirstCallee
             case firstOrNullID:
@@ -260,8 +245,6 @@ extension CallLowerer {
                     : "kk_sequence_toMutableSet")
             case toSortedSetID:
                 interner.intern("kk_sequence_toSortedSet")
-            case toHashSetID:
-                interner.intern("kk_sequence_toHashSet")
             case unzipID:
                 interner.intern("kk_sequence_unzip")
             case anyID:

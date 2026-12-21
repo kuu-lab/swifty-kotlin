@@ -450,7 +450,7 @@ extension CallLowerer {
             arguments.insert(loweredReceiverID, at: 0)
             return
         }
-        if sequenceConstrainOnceCompatibilityCallee(
+        if sequenceReceiverOnlyCompatibilityCallee(
             memberName: calleeName, receiverExpr: receiverExpr, receiverType: receiverType,
             sourceArgumentCount: arguments.count, sema: sema, interner: interner
         ) != nil {

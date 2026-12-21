@@ -3,9 +3,11 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct SequenceConstrainOnceFallbackTests {
-    @Test
-    func memberLoweringPreservesCompatibilityABIAndSourceBinding() throws {
+struct SequenceReceiverOnlyFallbackTests {
+    @Test(arguments: [
+        "constrainOnce", "sorted", "sortedDescending", "filterNotNull", "withIndex", "toHashSet", "shuffled",
+    ])
+    func memberLoweringPreservesCompatibilityABIAndSourceBinding(_ memberName: String) throws {
         let fixture = makeKIRDirectLoweringFixture()
         let interner = fixture.interner
         let sequence = defineSemanticSymbol(
@@ -17,13 +19,14 @@ struct SequenceConstrainOnceFallbackTests {
             nullability: .nullable
         )))
         let loweredReceiver = fixture.kirArena.appendTemporary(type: sequenceType)
-        let calleeName = interner.intern("constrainOnce")
+        let calleeName = interner.intern(memberName)
+        let runtimeName = "kk_sequence_" + memberName
         let range = makeRange()
         let sequenceReceiver = appendTypedExpr(.intLiteral(0, range), type: sequenceType, fixture: fixture)
         let markedIterable = appendTypedExpr(.intLiteral(0, range), type: fixture.types.anyType, fixture: fixture)
         let unrelated = appendTypedExpr(.intLiteral(0, range), type: fixture.types.intType, fixture: fixture)
         fixture.bindings.markCollectionExpr(markedIterable)
-        let tentative = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["synthetic", "constrainOnce"])
+        let tentative = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["synthetic", memberName])
         let source = fixture.symbols.define(
             kind: .function, name: calleeName, fqName: [interner.intern("source"), calleeName],
             declSite: range, visibility: .public
@@ -82,7 +85,7 @@ struct SequenceConstrainOnceFallbackTests {
                 continue
             }
             #expect(symbol == nil)
-            #expect(interner.resolve(callee) == "kk_sequence_constrainOnce")
+            #expect(interner.resolve(callee) == runtimeName)
             #expect(arguments == [loweredReceiver])
             #expect(returned == result)
             #expect(!canThrow)
@@ -99,13 +102,28 @@ struct SequenceConstrainOnceFallbackTests {
         #expect(args == [loweredReceiver])
 
         let argument = appendTypedExpr(.intLiteral(1, range), type: fixture.types.intType, fixture: fixture)
+        if memberName == "shuffled" {
+            let (_, randomInstructions) = lower(receiver: sequenceReceiver, args: [CallArgument(expr: argument)])
+            guard case let .call(symbol, callee, arguments, _, canThrow, thrown, _, _) =
+                try #require(randomInstructions.last)
+            else {
+                Issue.record("Expected the explicit random overload to keep the two-argument bridge")
+                return
+            }
+            #expect(symbol == nil)
+            #expect(interner.resolve(callee) == "kk_sequence_shuffled_random")
+            #expect(arguments.count == 2)
+            #expect(arguments.first == loweredReceiver)
+            #expect(!canThrow)
+            #expect(thrown == nil)
+        }
         for (_, instructions) in [
             lower(receiver: unrelated),
             lower(receiver: sequenceReceiver, args: [CallArgument(expr: argument)]),
         ] {
             #expect(!instructions.contains {
                 guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
-                return interner.resolve(callee) == "kk_sequence_constrainOnce"
+                return interner.resolve(callee) == runtimeName
             })
         }
     }
