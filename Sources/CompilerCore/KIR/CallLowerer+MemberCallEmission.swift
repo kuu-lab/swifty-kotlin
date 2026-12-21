@@ -1727,7 +1727,10 @@ extension CallLowerer {
             return nil
         }
 
+        // Preserve the selected Kotlin array overload. An unresolved or
+        // synthetic pair call can still use the bridge, which can read arrays.
         if calleeName == knownNames.zip,
+           usesKotlinZipPairOverload(chosenCallee, sema: sema),
            let firstArgument = sourceArgExprs.first,
            let firstArgumentType = sema.bindings.exprTypes[firstArgument],
            isGenericKotlinArrayType(
