@@ -300,6 +300,49 @@ private fun case_sequence_firstnotnullofornull() {
     } ?: "missing")
 }
 
+var nonEdgeSequenceMapRuntimeCounter = 0
+
+private fun caseSequenceMapRuntime() {
+    val mapped = sequenceOf(1, 2, 3, 4)
+        .map { nonEdgeSequenceMapRuntimeCounter++; it * 3 }
+
+    println(mapped.take(2).toList())
+    println(nonEdgeSequenceMapRuntimeCounter)
+    println(mapped.toList())
+}
+
+var nonEdgeSequenceMapIndexedRuntimeCounter = 0
+
+private fun caseSequenceMapIndexedRuntime() {
+    val mapped = sequenceOf(10, 20, 30, 40)
+        .mapIndexed { index, value -> nonEdgeSequenceMapIndexedRuntimeCounter++; index + value }
+
+    println(mapped.take(2).toList())
+    println(nonEdgeSequenceMapIndexedRuntimeCounter)
+    println(mapped.toList())
+}
+
+private fun caseSequenceMapNotNullRuntime() {
+    val mapped = sequenceOf(1, 2, 3, 4).mapNotNull {
+        if (it % 2 == 0) it * 10 else null
+    }
+    println(mapped.toList())
+}
+
+var nonEdgeSequenceMapIndexedNotNullRuntimeCounter = 0
+
+private fun caseSequenceMapIndexedNotNullRuntime() {
+    val mapped = sequenceOf(10, 20, 30, 40)
+        .mapIndexedNotNull { index, value ->
+            nonEdgeSequenceMapIndexedNotNullRuntimeCounter++
+            if (index % 2 == 0) index + value else null
+        }
+
+    println(mapped.take(1).toList())
+    println(nonEdgeSequenceMapIndexedNotNullRuntimeCounter)
+    println(mapped.toList())
+}
+
 private fun case_sequence_flatmap_indexed() {
     val iterableResult = sequenceOf(1, 2)
         .flatMapIndexed { index, value -> listOf(index, value * 10) }
@@ -724,6 +767,14 @@ fun main() {
     case_sequence_firstnotnullof()
     println("[sequence_firstnotnullofornull]")
     case_sequence_firstnotnullofornull()
+    println("[SequenceMapRuntime]")
+    caseSequenceMapRuntime()
+    println("[SequenceMapIndexedRuntime]")
+    caseSequenceMapIndexedRuntime()
+    println("[SequenceMapNotNullRuntime]")
+    caseSequenceMapNotNullRuntime()
+    println("[SequenceMapIndexedNotNullRuntime]")
+    caseSequenceMapIndexedNotNullRuntime()
     println("[sequence_flatmap_indexed]")
     case_sequence_flatmap_indexed()
     println("[sequence_fold_reduce_indexed]")
