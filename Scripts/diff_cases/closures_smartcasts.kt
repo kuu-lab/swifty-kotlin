@@ -473,6 +473,74 @@ fun caseKuu3183CapturedVarFinally() {
     println(kuu3183CapturedStyleBox())
 }
 
+inline fun <T> outerLambdaReturnEvaluate(action: () -> T): T = action()
+fun outerLambdaReturnPlain(action: () -> Int): Int = action()
+private fun caseOuterLambdaReturnsPreserveDestinationAndCleanup() {
+    println(outerLambdaReturnEvaluate<Int> outer@{
+        outerLambdaReturnEvaluate<Int> { return@outer 377 }
+        println("unreachable")
+        0
+    })
+    println(outerLambdaReturnEvaluate outer@{
+        outerLambdaReturnEvaluate { return@outer 378 }
+    })
+    println(outerLambdaReturnEvaluate<String> outer@{
+        outerLambdaReturnEvaluate<Int> { return@outer "outer" }
+        "unreachable"
+    })
+    println(outerLambdaReturnEvaluate<Int> outer@{
+        try {
+            outerLambdaReturnEvaluate<Int> {
+                try {
+                    return@outer 379
+                } finally {
+                    println("inner-finally")
+                }
+            }
+            0
+        } finally {
+            println("outer-finally")
+        }
+    })
+    outerLambdaReturnEvaluate<Unit> outer@{
+        outerLambdaReturnEvaluate<Unit> { return@outer }
+        println("unreachable-unit")
+    }
+    println(outerLambdaReturnEvaluate<Int> outer@{
+        val inner = outerLambdaReturnEvaluate<Int> outer@{ return@outer 7 }
+        inner + 1
+    })
+    println(run outer@{
+        run { return@outer 380L }
+        0L
+    })
+    println(run<Int?> outer@{
+        run { return@outer null }
+        0
+    })
+    println(outerLambdaReturnEvaluate<Int> outer@{
+        val first = outerLambdaReturnEvaluate<Int> {
+            if (false) return@outer 381
+            9
+        }
+        first + 1
+    })
+    try {
+        println(outerLambdaReturnEvaluate<Int> outer@{
+            outerLambdaReturnEvaluate<Int> { return@outer 382 }
+            0
+        })
+        println("after")
+    } finally {
+        println("caller-finally")
+    }
+    println(outerLambdaReturnPlain outer@{
+        outerLambdaReturnEvaluate<Int> { return@outer 383 }
+        0
+    })
+    println("done")
+}
+
 private var kuu3183CapturedSetResult = "fail"
 
 fun <T, R> kuu3183MyWith(receiver: T, block: T.() -> R): R = receiver.block()
@@ -504,6 +572,8 @@ fun caseKuu3183ObjectInitExtensionSet() {
 fun main() {
     println("[unbraced_if_assignments]")
     case_codegen_unbraced_if_assignments()
+    println("[outer_lambda_returns_preserve_destination_and_cleanup]")
+    caseOuterLambdaReturnsPreserveDestinationAndCleanup()
     println("[kuu_1867_uninitialized_val_if_else]")
     case_codegen_kuu_1867_uninitialized_val_if_else()
     println("[object_literal_capture_val_param_execution]")
