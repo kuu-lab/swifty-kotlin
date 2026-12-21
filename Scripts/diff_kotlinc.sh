@@ -76,7 +76,7 @@ jvm_runtime_parity_mode() {
 
 jvm_uses_only_official_runtime() {
   case "$1" in
-    official-class|official-jar|official-class-with-classpath|official-jar-with-classpath|official-class-with-stdlib) return 0 ;;
+    official-class|official-jar|official-class-with-classpath|official-jar-with-classpath|official-class-with-stdlib|official-class-stdlib-runtime) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -200,10 +200,11 @@ run_jvm_official_runtime_parity() {
   mode="${profile#official-}"
   mode="${mode%-with-classpath}"
   mode="${mode%-with-stdlib}"
+  mode="${mode%-stdlib-runtime}"
   official="$(official_jvm_runtime "$file")" || return 1
   # Historical stdlib-only probes deliberately omit kotlin-reflect at both
   # compilation and execution and use stock kotlinc without context flags.
-  if [[ "$profile" == official-class-with-stdlib ]]; then
+  if [[ "$profile" == official-class-with-stdlib || "$profile" == official-class-stdlib-runtime ]]; then
     official="${official%%:*}"
     reference_flags=()
   fi
