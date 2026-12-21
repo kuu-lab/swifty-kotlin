@@ -514,6 +514,57 @@ fun printSlices(values: List<Int>) {
     println(values.slice(listOf(3, 1, 3)))
 }
 
+private fun caseCharRangeJoinToStringOverloads() {
+    println(('a'..'e').joinToString())
+    println(('a'..'e').joinToString("-"))
+    println(('a'..'e').joinToString(prefix = "<", postfix = ">") { it.uppercase() })
+    val r = 'x'..'z'
+    println(r.joinToString(separator = ""))
+    val n: CharRange? = 'k'..'m'
+    println(n?.joinToString("/"))
+}
+
+private fun caseIntRangeAndProgressionIterableMembers() {
+    val r = 1..6
+    val p = 1..10 step 3
+    println(r.elementAt(2))
+    println(p.elementAt(2))
+    println(r.indexOf(4))
+    println(p.indexOf(7))
+    println(r.lastIndexOf(5))
+    println(p.lastIndexOf(10))
+    println(r.asIterable().toList())
+    println(p.asSequence().toList())
+    println(r.toSet())
+    println(p.toMutableList())
+    println(r.joinToString())
+    println(p.joinToString("|"))
+    println(r.maxOrNull())
+    println(p.maxOrNull())
+    println(r.sumOf { it * 2 })
+    println(p.sumOf { it })
+    println(r.zip(p))
+    println(r.associateWith { it * it })
+    println(p.partition { it % 2 == 0 })
+    println(r.takeWhile { it < 4 })
+    println(p.dropWhile { it < 5 })
+    println(r.distinct())
+    println(p.sortedDescending())
+    println(r.flatMap { listOf(it, -it) })
+    println(p.flatMap { sequenceOf(it, it) })
+    println(r.intersect(p))
+    println(r.union(p))
+    println(r.subtract(p))
+    println(p.withIndex().toList())
+    println(r.shuffled(kotlin.random.Random(1)).size)
+    println(r.average())
+    println(p.average())
+    println(r.count { it % 2 == 0 })
+    println(p.count { it > 3 })
+    println((0 until 4).sumOf { it.toLong() })
+    println((5 downTo 1).takeWhile { it > 2 })
+}
+
 private fun caseCollectionSlice() {
     printSlices(listOf(10, 20, 30, 40, 50))
     println(listOf("a", "b", "c").slice(0..1))
@@ -992,6 +1043,10 @@ fun main() {
     caseCollectionFlatMapToRangeTransform()
     println("[collection_flat_map_indexed_range_transform]")
     caseCollectionFlatMapIndexedRangeTransform()
+    println("[char_range_join_to_string_overloads]")
+    caseCharRangeJoinToStringOverloads()
+    println("[int_range_and_progression_iterable_members]")
+    caseIntRangeAndProgressionIterableMembers()
     println("[collection_slice]")
     caseCollectionSlice()
     println("[explicit_byte_and_short_array_elements]")
