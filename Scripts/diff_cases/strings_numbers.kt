@@ -36,6 +36,33 @@ private fun case_number_typed_primitive_dispatches_all_conversions() {
     println(d.toByte())
 }
 
+private fun caseIntegralMaxOfByteThreeArg() {
+    val a: Byte = 3
+    val b: Byte = 7
+    val c: Byte = 5
+    println(maxOf(a, b, c))
+}
+
+private fun caseIntegralMinMaxOfIntTwoArg() {
+    val a = 8
+    val b = 4
+    println(maxOf(a, b))
+    println(minOf(a, b))
+}
+
+private fun caseIntegralMaxOfLongTwoArg() {
+    println(maxOf(3L, 7L))
+    val a = 100L
+    val b = 400L
+    println(maxOf(a, b))
+}
+
+private fun caseIntegralMinOfByteTwoArg() {
+    val a: Byte = 3
+    val b: Byte = 7
+    println(minOf(a, b))
+}
+
 private fun case_is_check_distinguishes_int_and_long_through_any() {
     val i: Any = 42
     println(i is Int)
@@ -1732,6 +1759,14 @@ fun main() {
     println("[unsigned_narrowing_regression] ${caseUnsignedNarrowingRegression()}")
     println("[boxed_numeric_sentinels] ${caseBoxedNumericSentinels()}")
 
+    println("[integral_max_of_byte_three_arg]")
+    caseIntegralMaxOfByteThreeArg()
+    println("[integral_min_max_of_int_two_arg]")
+    caseIntegralMinMaxOfIntTwoArg()
+    println("[integral_max_of_long_two_arg]")
+    caseIntegralMaxOfLongTwoArg()
+    println("[integral_min_of_byte_two_arg]")
+    caseIntegralMinOfByteTwoArg()
     println("[string_api_contract_negative_pad]")
     case_string_api_contract_negative_pad()
     println("[string_builder]")
