@@ -2260,6 +2260,34 @@ private fun case_stdlib_kotlin_collections_Set_n() {
     println(values)
 }
 
+private fun case_set_hof_max_or_null() {
+    println(setOf(3, 1, 4, 2).maxOrNull())
+}
+
+private fun case_set_hof_max_or_null_empty() {
+    println(setOf<Int>().maxOrNull())
+}
+
+private fun case_set_hof_min_or_null() {
+    println(setOf(3, 1, 4, 2).minOrNull())
+}
+
+private fun case_set_hof_min_or_null_empty() {
+    println(setOf<Int>().minOrNull())
+}
+
+private fun case_set_hof_sorted() {
+    println(setOf(3, 1, 4, 2).sorted())
+}
+
+private fun case_set_hof_sorted_descending() {
+    println(setOf(3, 1, 4, 2).sortedDescending())
+}
+
+private fun case_set_hof_count_predicate() {
+    println(setOf(1, 2, 3, 4).count { it % 2 == 0 })
+}
+
 private fun case_stdlib_kotlin_collections_n_ArrayList() {
     val input: Collection<Int> = listOf(1, 2, 3)
     val empty = ArrayList<Int>()
@@ -3178,6 +3206,20 @@ fun main() {
     case_set_hof_any()
     println("[set_hof_for_each]")
     case_set_hof_for_each()
+    println("[set_hof_max_or_null]")
+    case_set_hof_max_or_null()
+    println("[set_hof_max_or_null_empty]")
+    case_set_hof_max_or_null_empty()
+    println("[set_hof_min_or_null]")
+    case_set_hof_min_or_null()
+    println("[set_hof_min_or_null_empty]")
+    case_set_hof_min_or_null_empty()
+    println("[set_hof_sorted]")
+    case_set_hof_sorted()
+    println("[set_hof_sorted_descending]")
+    case_set_hof_sorted_descending()
+    println("[set_hof_count_predicate]")
+    case_set_hof_count_predicate()
     println("[stdlib_kotlin_collections_n_ArrayList]")
     case_stdlib_kotlin_collections_n_ArrayList()
     println("[stdlib_kotlin_collections_n_HashMap]")
