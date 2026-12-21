@@ -1,3 +1,100 @@
+private fun iterableloopdefault1F(xs: Iterable<Int>) {
+    for (x in xs) {
+        println(x)
+    }
+}
+
+private fun caseIterableInterfaceForLoopIteration() {
+    iterableloopdefault1F(listOf(0, 2, 4))
+}
+
+private fun iterableloopdefault2Pick(s: String, indices: Iterable<Int>): String {
+    val sb = StringBuilder()
+    for (i in indices) {
+        sb.append(s[i])
+    }
+    return sb.toString()
+}
+
+private fun caseIterableInterfaceForLoopElementIsUnboxedPrimitive() {
+    println(iterableloopdefault2Pick("abcdef", listOf(1, 3, 5)))
+}
+
+private fun iterableloopdefault3Sum(xs: Collection<Int>): Int {
+    var total = 0
+    for (x in xs) {
+        total += x
+    }
+    return total
+}
+
+private fun caseCollectionInterfaceForLoopIteration() {
+    println(iterableloopdefault3Sum(listOf(1, 2, 3)))
+    println(iterableloopdefault3Sum(setOf(4, 5)))
+}
+
+private fun iterableloopdefault4F(xs: Iterable<Int>) {
+    for (x in xs) {
+        if (x == 2) continue
+        if (x == 4) break
+        println(x)
+    }
+}
+
+private fun caseIterableInterfaceForLoopContinueAndBreak() {
+    iterableloopdefault4F(listOf(1, 2, 3, 4, 5))
+}
+
+private class iterableloopdefault5Counter(val n: Int) : Iterable<Int> {
+    override fun iterator(): Iterator<Int> = iterableloopdefault5CounterIterator(n)
+}
+
+private class iterableloopdefault5CounterIterator(val n: Int) : Iterator<Int> {
+    var i = 0
+    override fun hasNext(): Boolean = i < n
+    override fun next(): Int {
+        val v = i
+        i = i + 1
+        return v
+    }
+}
+
+private fun caseSourceIterableClassForLoopIteration() {
+    for (x in iterableloopdefault5Counter(3)) {
+        println(x)
+    }
+}
+
+private class iterableloopdefault6Pairs(val n: Int) : Iterable<Pair<Int, Int>> {
+    override fun iterator(): Iterator<Pair<Int, Int>> = iterableloopdefault6PairsIterator(n)
+}
+
+private class iterableloopdefault6PairsIterator(val n: Int) : Iterator<Pair<Int, Int>> {
+    var i = 0
+    override fun hasNext(): Boolean = i < n
+    override fun next(): Pair<Int, Int> {
+        val v = i
+        i = i + 1
+        return Pair(v, v * 2)
+    }
+}
+
+private fun caseSourceIterableClassForLoopDestructuring() {
+    for ((a, b) in iterableloopdefault6Pairs(3)) {
+        println("" + a + ":" + b)
+    }
+}
+
+private fun iterableloopdefault7F(ps: Iterable<Pair<Int, String>>) {
+    for ((a, b) in ps) {
+        println("" + a + b)
+    }
+}
+
+private fun caseIterableInterfaceForLoopDestructuring() {
+    iterableloopdefault7F(listOf(Pair(1, "a"), Pair(2, "b")))
+}
+
 fun caseNonLocalReturnFinally(): String {
     val events = mutableListOf<String>()
     fun find(): String {
@@ -375,6 +472,20 @@ fun main() {
     println("[top_level_extension_for_loop]")
     caseTopLevelExtensionForLoop()
     println("[nonlocal_return_finally] ${caseNonLocalReturnFinally()}")
+    println("[iterable_interface_for_loop_iteration]")
+    caseIterableInterfaceForLoopIteration()
+    println("[iterable_interface_for_loop_element_is_unboxed_primitive]")
+    caseIterableInterfaceForLoopElementIsUnboxedPrimitive()
+    println("[collection_interface_for_loop_iteration]")
+    caseCollectionInterfaceForLoopIteration()
+    println("[iterable_interface_for_loop_continue_and_break]")
+    caseIterableInterfaceForLoopContinueAndBreak()
+    println("[source_iterable_class_for_loop_iteration]")
+    caseSourceIterableClassForLoopIteration()
+    println("[source_iterable_class_for_loop_destructuring]")
+    caseSourceIterableClassForLoopDestructuring()
+    println("[iterable_interface_for_loop_destructuring]")
+    caseIterableInterfaceForLoopDestructuring()
     println("[break_continue] ${caseBreakContinueEvaluation()}")
 }
 
