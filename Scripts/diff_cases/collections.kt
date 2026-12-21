@@ -1335,6 +1335,34 @@ private fun case_list_to_array_basic() {
     println(bytes.toList())
 }
 
+private fun caseCollectionWindowedEdgeCases() {
+    val numbers: Iterable<Int> = listOf(1, 2, 3, 4, 5)
+
+    val defaultStep = numbers.windowed(3) { window ->
+        window.sum()
+    }
+    println(defaultStep)
+
+    val explicitStep = numbers.windowed(3, 2) { window ->
+        window.sum()
+    }
+    println(explicitStep)
+
+    val partialWindows = numbers.windowed(3, 2, true) { window ->
+        window.sum()
+    }
+    println(partialWindows)
+}
+
+private fun caseCollectionChunkedEdgeCases() {
+    val numbers = listOf(1, 2, 3, 4, 5)
+    println(numbers.chunked(2))
+    println(numbers.chunked(3) { chunk ->
+        chunk.sum()
+    })
+    println(emptyList<Int>().chunked(2))
+}
+
 private fun case_list_windowed_invalid_size() {
     val list = listOf(1, 2, 3, 4)
     try {
@@ -2790,6 +2818,10 @@ fun main() {
     case_list_sorted_variants()
     println("[list_sumof_maxby_minby]")
     case_list_sumof_maxby_minby()
+    println("[CollectionWindowedEdgeCases]")
+    caseCollectionWindowedEdgeCases()
+    println("[CollectionChunkedEdgeCases]")
+    caseCollectionChunkedEdgeCases()
     println("[list_sumof_numeric]")
     case_list_sumof_numeric()
     println("[list_to_array]")
