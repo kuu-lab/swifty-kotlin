@@ -443,6 +443,25 @@ class NullChecks<T> {
     fun identical(value: T): Boolean = null === value
     fun distinct(value: T): Boolean = null !== value
 }
+private class NominalFunctionIncrement : Function1<Int, Int> {
+    override fun invoke(value: Int): Int = value + 1
+}
+
+private class NominalFunctionConstant : Function0<Int> {
+    override fun invoke(): Int = 42
+    fun callSelf(): Int = this()
+}
+
+private fun caseFunctionNominalTypeDispatch() {
+    val simple: Function1<Int, Int> = { it + 1 }
+    val qualified: kotlin.Function1<Int, Int> = simple
+    val implementation: Function1<Int, Int> = NominalFunctionIncrement()
+    println(simple(1))
+    println(qualified(2))
+    println(implementation(3))
+    println(NominalFunctionConstant().callSelf())
+}
+
 private fun caseGenericNullComparisonsRespectNullableTypeArguments() {
     val checks = NullChecks<Long?>()
     println(checks.equal(null))
@@ -877,6 +896,8 @@ fun main() {
     caseValueClassDoubleSurvivesErasedMapAndAnyToString()
     println("[user_callable_implementations_keep_source_dispatch]")
     caseUserCallableImplementationsKeepSourceDispatch()
+    println("[function_nominal_type_dispatch]")
+    caseFunctionNominalTypeDispatch()
     println("[reference_vararg_array_higher_order_functions]")
     caseReferenceVarargArrayHigherOrderFunctions()
     println("[boolean_to_string_sam_reference_uses_boolean_receiver]")
