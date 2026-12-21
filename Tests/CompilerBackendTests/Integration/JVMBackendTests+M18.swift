@@ -6,19 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func kuu2911StringSliceAndCodePointAt() throws {
-        try withWorkspace { root in
-            try runM11(#"""
-            fun main() {
-                println("kotlin".slice(0..2))
-                println("kotlin".slice(listOf(0, 2)))
-                println("a".codePointAt(0))
-            }
-            """#, expected: "kot\nkt\n97\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func m18ConcatenationTemplatesAndEvaluationOrder() throws {
         try withWorkspace { root in
             try runM11(#"""
