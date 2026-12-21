@@ -1579,6 +1579,20 @@ private fun printLongShifts(value: Long, amount: Int) {
     println(value ushr amount)
 }
 
+private fun caseCodegenCompilesMinOfLongEdgeCases() {
+    println(minOf(3L, 7L))
+    println(minOf(-10L, -3L))
+    println(minOf(0L, 0L))
+    println(minOf(Long.MIN_VALUE, Long.MAX_VALUE))
+}
+
+private fun minLong(a: Long, b: Long): Long = minOf(a, b)
+
+private fun caseCodegenMinOfLongReturnsCorrectType() {
+    val result: Long = minLong(100L, 200L)
+    println(result)
+}
+
 private fun case_shift_amount_masking() {
     var one = 1
     println(one shl 32)
@@ -1869,6 +1883,10 @@ fun main() {
     case_is_check_distinguishes_int_and_long_through_any()
     println("[when_is_branch_distinguishes_int_and_long_through_any]")
     case_when_is_branch_distinguishes_int_and_long_through_any()
+    println("[codegen_compiles_min_of_long_edge_cases]")
+    caseCodegenCompilesMinOfLongEdgeCases()
+    println("[codegen_min_of_long_returns_correct_type]")
+    caseCodegenMinOfLongReturnsCorrectType()
     println("[safe_cast_returns_null_for_mismatched_numeric_type]")
     case_safe_cast_returns_null_for_mismatched_numeric_type()
     println("[cast_throws_class_cast_exception_for_mismatched_numeric_type]")
