@@ -350,6 +350,13 @@ fun case_codegen_kuu_1867_uninitialized_val_if_else() {
     println(referenceValue(false))
 }
 
+private inline fun <T> applyCapturedProducer(block: () -> T): T = block()
+
+private fun caseInlineCapturedLambdaProducer() {
+    val prefix = "capture:"
+    println(applyCapturedProducer { prefix + "kept" })
+}
+
 // Preserves source regression mutable_capture_conditional_initialization.kt.
 private inline fun visit(action: () -> Unit) = action()
 
@@ -854,6 +861,8 @@ fun main() {
     caseLocalOwnerInnerConstructor()
     println("[kuu1853_nullable_string_assignment]")
     case_codegen_kuu1853_nullable_string_assignment()
+    println("[inline_captured_lambda_producer]")
+    caseInlineCapturedLambdaProducer()
     println("[smartcast_capture] ${caseSmartCastCapture()}")
     println("[mutable_capture] ${caseMutableClosureCapture()}")
     caseRequireLambdaSingleCaptureMember()
