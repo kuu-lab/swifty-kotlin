@@ -241,6 +241,24 @@ package struct KnownCompilerNames {
     let ulongProgression: InternedString
 
     let regex: InternedString
+    let findAll: InternedString
+    let pattern: InternedString
+    let groupValues: InternedString
+    let component1: InternedString
+    let component2: InternedString
+    let next: InternedString
+    let toRegex: InternedString
+    let lines: InternedString
+    let lineSequence: InternedString
+    let trim: InternedString
+    let trimStart: InternedString
+    let trimEnd: InternedString
+    let ifBlank: InternedString
+    let ifEmpty: InternedString
+    let matches: InternedString
+    let split: InternedString
+    let replaceFirst: InternedString
+    let appendText: InternedString
     let sequence: InternedString
     let continuation: InternedString
     let suspendCoroutine: InternedString
@@ -1201,6 +1219,24 @@ package struct KnownCompilerNames {
         kotlinTextCodeFQName = ["kotlin", "text", "code"].map(interner.intern)
         kotlinCollectionsSizeGetFQName = ["kotlin", "collections", "size", "$get"].map(interner.intern)
         kotlinLengthGetFQName = ["kotlin", "length", "$get"].map(interner.intern)
+        findAll = interner.intern("findAll")
+        pattern = interner.intern("pattern")
+        groupValues = interner.intern("groupValues")
+        component1 = interner.intern("component1")
+        component2 = interner.intern("component2")
+        next = interner.intern("next")
+        toRegex = interner.intern("toRegex")
+        lines = interner.intern("lines")
+        lineSequence = interner.intern("lineSequence")
+        trim = interner.intern("trim")
+        trimStart = interner.intern("trimStart")
+        trimEnd = interner.intern("trimEnd")
+        ifBlank = interner.intern("ifBlank")
+        ifEmpty = interner.intern("ifEmpty")
+        matches = interner.intern("matches")
+        split = interner.intern("split")
+        replaceFirst = interner.intern("replaceFirst")
+        appendText = interner.intern("appendText")
         kotlinTextRegexCompanionFQName = [kotlin, kotlinText, regex, interner.intern("Companion")]
         kotlinTextRegexOptionFQName = [kotlin, kotlinText, interner.intern("RegexOption")]
         kotlinTextCharDirectionalityFQName = [kotlin, kotlinText, interner.intern("CharDirectionality")]
