@@ -773,9 +773,8 @@ extension DataFlowSemaPhase {
             // StringSplitJoin.kt) even when the declaring package differs from the
             // receiver owner package. Skip private extensions so they retain
             // file-private visibility rather than being gated by the receiver class.
-            // Also skip functions whose synthetic runtime stub is intentionally retained
-            // as a migration bridge (e.g. List.first), so call sites keep routing
-            // through the kk_* ABI entry.
+            // CPointer.get remains a lexical extension so normal operator
+            // precedence is preserved.
             if declaration.visibility != .private,
                let receiverType,
                let receiverSymbol = BundledDeclarationIndex.receiverOwnerSymbol(
@@ -790,7 +789,6 @@ extension DataFlowSemaPhase {
                    types: types,
                    interner: interner
                ),
-               !BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner),
                !BundledDeclarationIndex.keepsCPointerGetInExtensionScope(key, interner: interner) {
                 symbols.setParentSymbol(receiverSymbol, for: symbol)
 

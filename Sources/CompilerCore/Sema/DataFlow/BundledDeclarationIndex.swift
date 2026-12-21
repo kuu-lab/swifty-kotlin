@@ -198,9 +198,6 @@ package struct BundledDeclarationIndex: Sendable {
                 interner: interner
             )
             else { continue }
-            guard !Self.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner) else {
-                continue
-            }
             guard !Self.isSyntheticAliasForSourceBackedMember(symbol, symbols: symbols) else {
                 continue
             }
@@ -662,29 +659,6 @@ package struct BundledDeclarationIndex: Sendable {
         key.arity == 1
             && interner.resolve(key.name) == "get"
             && key.ownerFQName.map(interner.resolve) == ["kotlinx", "cinterop", "CPointer"]
-    }
-
-    static func isRuntimeBackedSyntheticRetainedOverlap(
-        _ key: BundledMemberKey,
-        interner: StringInterner
-    ) -> Bool {
-        let ownerFQName = key.ownerFQName.map { interner.resolve($0) }
-        if ownerFQName == ["kotlin", "comparisons"] {
-            return isRuntimeBackedComparisonsSyntheticRetainedOverlap(key, interner: interner)
-        }
-        return false
-    }
-
-    private static func isRuntimeBackedComparisonsSyntheticRetainedOverlap(
-        _ key: BundledMemberKey,
-        interner: StringInterner
-    ) -> Bool {
-        switch interner.resolve(key.name) {
-        case "compareBy":
-            return key.arity == 1 || key.arity == 2 || key.arity == 3
-        default:
-            return false
-        }
     }
 
     private static func buildKeys(
@@ -1531,9 +1505,6 @@ enum BundledSyntheticStubRegistration {
             interner: interner
         )
         let key = BundledMemberKey(ownerFQName: ownerFQName, name: name, arity: arity)
-        if BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner) {
-            return false
-        }
         guard bundledIndex.contains(key) else {
             return false
         }
