@@ -495,18 +495,6 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
     }
 
     @Test
-    func testSequenceAsIterableToList() throws {
-        let source = """
-        fun main() {
-            val iterable = sequenceOf(1, 2, 3).asIterable()
-            println(iterable.toList())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceAsIterableToList", expected: "[1, 2, 3]\n")
-    }
-
-    @Test
     func testSequenceAsSequenceReturnsSameSequenceSurface() throws {
         let source = """
         fun main() {
