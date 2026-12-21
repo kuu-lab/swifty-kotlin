@@ -212,16 +212,11 @@ package enum NativeVTableRootABIPlanner {
 }
 
 extension LeanParser {
-    private static let nativeVTableRootABIEntry = featureSymbol(
-        "kswiftk_lean_parser_native_vtable_root_abi", as: WordPlan.self
-    )
-
     static func nativeVTableRootABISelection(
         slot: Int,
         candidates: [NativeVTableRootABICandidate]
     ) -> Int? {
-        guard let entry = nativeVTableRootABIEntry,
-              let encodedSlot = UInt64(exactly: slot),
+        guard let encodedSlot = UInt64(exactly: slot),
               let encodedCandidateCount = UInt64(exactly: candidates.count)
         else { return nil }
 
@@ -250,15 +245,9 @@ extension LeanParser {
             input.append(candidate.hasRecoverableABI ? 1 : 0)
         }
 
-        var output: [UInt64] = [UInt64.max]
-        let wordCount = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard wordCount == 1, output[0] <= encodedCandidateCount else { return nil }
-        guard output[0] > 0 else { return nil }
-        return Int(exactly: output[0] - 1)
+        guard let result = runScan(NativeVTableRootABIFFIInput(words: input)),
+              result.valid, result.selection > 0, result.selection <= encodedCandidateCount else { return nil }
+        return Int(exactly: result.selection - 1)
     }
 }
 
