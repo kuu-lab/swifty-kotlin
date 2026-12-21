@@ -1,6 +1,7 @@
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.ArrayList
 import java.util.Collections
+import java.util.Random
 import java.util.stream.IntStream
 import java.util.UUID
 import kotlin.uuid.Uuid
@@ -181,7 +182,21 @@ fun main() {
     println("[java_system_output_formatting]")
     caseJavaSystemOutputFormatting()
     println("[int_stream_average_overflow] ${caseIntStreamAverageOverflow()}")
+    println("[JavaUtilRandomMembers]")
+    caseJavaUtilRandomMembers()
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
     println("[collection_copy_constructor_delegation]")
     caseCollectionCopyConstructorDelegation()
+}
+
+private fun caseJavaUtilRandomMembers() {
+    println(Random().nextInt(100) in 0..99)
+    val r = Random(42)
+    println(r.nextInt(100))
+    println(r.nextInt(100))
+    println(Random(42).nextInt())
+    println(Random(42L).nextLong())
+    println(Random(42).nextDouble())
+    println(Random(42).nextBoolean())
+    println(Random(42).nextInt(5, 10))
 }
