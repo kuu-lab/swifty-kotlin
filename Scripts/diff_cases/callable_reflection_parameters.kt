@@ -1,5 +1,8 @@
 import kotlin.reflect.*
 import kotlin.reflect.full.memberExtensionFunctions
+import kotlin.reflect.KClass
+import kotlin.reflect.typeOf
+import kotlin.reflect.full.starProjectedType
 
 fun String.decorate(prefix: String = ">", vararg suffixes: String): String =
     prefix + this + suffixes.joinToString()
@@ -13,6 +16,24 @@ class MemberExtensionHost {
     context(suffix: String)
     fun String.decorateMember(prefix: String = ">", vararg suffixes: String): String =
         prefix + this + suffixes.joinToString() + suffix
+}
+
+private fun caseTypeOfNothingKotlinName() {
+    println(typeOf<Nothing?>())
+    println(typeOf<List<Nothing>>())
+    println(typeOf<List<Nothing?>>())
+    println(typeOf<Map<String, Nothing>>())
+    val classifier = typeOf<List<Nothing>>().arguments[0].type!!.classifier as KClass<*>
+    println(classifier)
+    println(classifier.qualifiedName)
+    println(classifier.simpleName)
+    println(classifier == Nothing::class)
+    println(Nothing::class)
+    println(Nothing::class.qualifiedName)
+    println(Nothing::class.simpleName)
+    println(Nothing::class.starProjectedType)
+    println(kotlin.RuntimeException::class)
+    println(typeOf<List<java.lang.Void?>>())
 }
 
 class MixedReceiverHost(private val label: String) {
@@ -140,4 +161,6 @@ fun main() {
     println(receiver.text)
     typedContextMemberExtension()
     primitiveValueClassExtension()
+    println("[type_of_nothing_kotlin_name]")
+    caseTypeOfNothingKotlinName()
 }
