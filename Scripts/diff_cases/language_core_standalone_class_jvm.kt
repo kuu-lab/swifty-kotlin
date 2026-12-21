@@ -684,6 +684,56 @@ private fun caseTakeUnlessEarlyReturnInsideTryReadsFinallyAssignment() {
     observeCaseLine(e)
 }
 
+interface Api<T> { fun number(input: T, suffix: String = "!"): String }
+open class IntBase { fun number(input: Int, suffix: String): String = "$input$suffix" }
+class IntLeaf: IntBase(), Api<Int> { fun implicit(): String = number(12) }
+open class LongBase { fun number(input: Long, suffix: String): String = "$input$suffix" }
+class LongLeaf: LongBase(), Api<Long>
+open class DoubleBase { fun number(input: Double, suffix: String): String = "$input$suffix" }
+class DoubleLeaf: DoubleBase(), Api<Double>
+private fun caseInheritedGenericDefaultsBoxPrimitiveArguments() {
+    val leaf = IntLeaf()
+    observeCaseLine(leaf.number(9))
+    observeCaseLine(leaf.number(input = 10))
+    observeCaseLine(leaf.number(11, "?"))
+    observeCaseLine(leaf.implicit())
+    val api: Api<Int> = leaf
+    observeCaseLine(api.number(13))
+    val present: IntLeaf? = leaf
+    val absent: IntLeaf? = null
+    observeCaseLine(present?.number(14))
+    observeCaseLine(absent?.number(15))
+    observeCaseLine(LongLeaf().number(21L))
+    observeCaseLine(DoubleLeaf().number(1.5))
+}
+
+// Int and Long bit helpers exposed by the bundled JVM stdlib.
+private fun caseIntegerBitOperationsExecuteFromBundledJVMStdlib() {
+    observeCaseLine(5.countOneBits())
+    observeCaseLine(16.countTrailingZeroBits())
+    observeCaseLine(8.countLeadingZeroBits())
+    observeCaseLine(1.rotateLeft(3))
+    observeCaseLine(16.rotateRight(2))
+
+    observeCaseLine(0.countOneBits())
+    observeCaseLine((-1).countOneBits())
+    observeCaseLine(0.countLeadingZeroBits())
+    observeCaseLine(Int.MIN_VALUE.countTrailingZeroBits())
+    observeCaseLine(0L.countOneBits())
+    observeCaseLine((-1L).countOneBits())
+    observeCaseLine(0L.countLeadingZeroBits())
+    observeCaseLine(Long.MIN_VALUE.countTrailingZeroBits())
+
+    observeCaseLine(1.rotateLeft(-1))
+    observeCaseLine(1.rotateRight(32))
+    observeCaseLine(1L.rotateLeft(-1))
+    observeCaseLine(1L.rotateRight(64))
+    observeCaseLine(1.rotateLeft(Int.MIN_VALUE))
+    observeCaseLine(1.rotateRight(Int.MAX_VALUE))
+    observeCaseLine(1L.rotateLeft(Int.MIN_VALUE))
+    observeCaseLine(1L.rotateRight(Int.MAX_VALUE))
+}
+
 fun main() {
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
@@ -813,4 +863,12 @@ fun main() {
     standaloneOutput = ""
     caseTakeUnlessEarlyReturnInsideTryReadsFinallyAssignment()
     if (!standaloneOutput.equals("\n11\n")) throw IllegalStateException("Unexpected take_unless_early_return_inside_try_reads_finally_assignment output")
+    println("[inherited_generic_defaults_box_primitive_arguments]")
+    standaloneOutput = ""
+    caseInheritedGenericDefaultsBoxPrimitiveArguments()
+    if (!standaloneOutput.equals("9!\n10!\n11?\n12!\n13!\n14!\nnull\n21!\n1.5!\n")) throw IllegalStateException("Unexpected inherited_generic_defaults_box_primitive_arguments output")
+    println("[integer_bit_operations_execute_from_bundled_j_v_m_stdlib]")
+    standaloneOutput = ""
+    caseIntegerBitOperationsExecuteFromBundledJVMStdlib()
+    if (!standaloneOutput.equals("2\n4\n28\n8\n4\n0\n32\n32\n31\n0\n64\n64\n63\n-2147483648\n1\n-9223372036854775808\n1\n1\n2\n1\n2\n")) throw IllegalStateException("Unexpected integer_bit_operations_execute_from_bundled_j_v_m_stdlib output")
 }
