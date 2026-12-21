@@ -392,6 +392,7 @@ package struct KnownCompilerNames {
     let removeAll: InternedString
     let requireNoNulls: InternedString
     let retainAll: InternedString
+    let indexLabel: InternedString
     let removeFirst: InternedString
     let removeLast: InternedString
     let removeFirstOrNull: InternedString
@@ -1232,6 +1233,7 @@ package struct KnownCompilerNames {
         kotlinRangesClosedRangeFQName = [kotlin, kotlinRanges, interner.intern("ClosedRange")]
         kotlinRangesULongRangeFQName = [kotlin, kotlinRanges, ulongRange]
         kotlinRangesULongProgressionFQName = [kotlin, kotlinRanges, ulongProgression]
+        indexLabel = interner.intern("index")
         kotlinSequencesSequenceScopeFQName = [kotlin, kotlinSequences, sequenceScope]
         kotlinSequencesBuilderIteratorFQName = [kotlin, kotlinSequences, interner.intern("BuilderIterator")]
         kotlinPropertiesDelegatesFQName = ["kotlin", "properties", "Delegates"].map(interner.intern)

@@ -157,7 +157,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     requireMutableListReceiver: true
                 )
                 resultType = receiverType
-            case knownNames.remove where args.count == 1 && args[0].label == interner.intern("index"):
+            case knownNames.remove where args.count == 1 && args[0].label == knownNames.indexLabel:
                 _ = driver.inferExpr(
                     args[0].expr,
                     ctx: ctx,
