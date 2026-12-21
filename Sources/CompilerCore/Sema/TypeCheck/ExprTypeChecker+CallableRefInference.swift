@@ -3051,12 +3051,7 @@ extension ExprTypeChecker {
         else {
             return false
         }
-        switch interner.resolve(symbol.name) {
-        case "KProperty0", "KMutableProperty0", "KProperty1", "KMutableProperty1":
-            return true
-        default:
-            return false
-        }
+        return KnownCompilerNames(interner: interner).isConcreteKPropertyReferenceName(symbol.name)
     }
 
     private func isConcreteKFunctionReferenceShape(
