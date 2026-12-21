@@ -86,7 +86,12 @@ public class AtomicLong private constructor() {
 
 @SinceKotlin("2.1")
 @kotlin.concurrent.atomics.ExperimentalAtomicApi
-public class AtomicReference<T> private constructor()
+public class AtomicReference<T> private constructor() {
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_ref_load")
+    public external fun load(): T
+}
 
 @kotlin.concurrent.atomics.ExperimentalAtomicApi
 @SinceKotlin("2.1")
