@@ -866,6 +866,79 @@ private fun caseInlineFunctionsExpandCallbacksAndNonLocalReturns() {
     observeCaseLine(wrap { 9 }())
 }
 
+fun trace(n: Int): Int { observeCaseLine(n); return n }
+open class Parent(open val number: Int) {
+    val copied = number
+    init { observeCaseLine(copied) }
+}
+class Child(override val number: Int): Parent(number)
+class Storage {
+    var value = trace(1)
+        get() { field += 1; return field }
+        set(v) { field = v * 2 }
+    init { value = 5; observeCaseLine(2) }
+    val fixed: Int
+    init { this.fixed = trace(3) }
+    var raw: Int
+        get() = field
+    init { raw = 4 }
+    constructor(n: Int) { value = n }
+    constructor(): this(6) { value = 7 }
+    fun readRaw(): Int = raw
+}
+private fun caseInitializationOrderCustomAccessorsAndConstructorChains() {
+    val child = Child(7)
+    observeCaseLine(child.number)
+    observeCaseLine(child.copied)
+    val store = Storage()
+    observeCaseLine(store.value)
+    observeCaseLine(store.fixed)
+    observeCaseLine(store.readRaw())
+    store.value += 1
+    observeCaseLine(store.value)
+}
+
+open class M4CovariantItem { open fun number(): Int = 1 }
+class ChildItem: M4CovariantItem() { override fun number(): Int = 2 }
+interface Factory { fun create(): M4CovariantItem; val current: M4CovariantItem }
+abstract class AbstractFactory: Factory {
+    abstract override fun create(): ChildItem
+    abstract override val current: ChildItem
+}
+class Maker: AbstractFactory() {
+    override fun create(): ChildItem = ChildItem()
+    override val current: ChildItem get() = ChildItem()
+}
+open class InheritedFactoryBase {
+    fun create(): ChildItem = ChildItem()
+    val current: ChildItem = ChildItem()
+}
+class InheritedMaker: InheritedFactoryBase(), Factory
+interface A { val amount: Int get() = 3; fun score(): Int = 4 }
+interface B: A
+class M4InterfaceSuperC: B {
+    override val amount: Int get() = super<B>.amount + 1
+    override fun score(): Int = super<B>.score() + 1
+}
+private fun caseAbstractClassesCovariantBridgesAndInterfaceSuper() {
+    val factory: Factory = Maker()
+    observeCaseLine(factory.create().number())
+    observeCaseLine(factory.current.number())
+    val abstractFactory: AbstractFactory = Maker()
+    observeCaseLine(abstractFactory.create().number())
+    val c: A = M4InterfaceSuperC()
+    observeCaseLine(c.amount)
+    observeCaseLine(c.score())
+    val inherited: Factory = InheritedMaker()
+    observeCaseLine(inherited.create().number())
+    observeCaseLine(inherited.current.number())
+}
+
+interface Getter<T> { fun get(): T }
+fun <T> getter(value: T): Getter<T> = object: Getter<T> { override fun get(): T = value }
+class Outer<T>(val value: T) { inner class Inner<U>(val other: U) { fun first(): T = value; fun second(): U = other } }
+private fun caseM9GenericAnonymousAndInnerClasses() { val x = Outer(42).Inner("inner"); observeCaseLine(x.first()); observeCaseLine(x.second()); observeCaseLine(getter("anonymous").get()) }
+
 fun main() {
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
@@ -1027,4 +1100,16 @@ fun main() {
     standaloneOutput = ""
     caseInlineFunctionsExpandCallbacksAndNonLocalReturns()
     if (!standaloneOutput.equals("23\n2\nguard\n42\nguard\n7\n42\n8\n9\n")) throw IllegalStateException("Unexpected inline_functions_expand_callbacks_and_non_local_returns output")
+    println("[initialization_order_custom_accessors_and_constructor_chains]")
+    standaloneOutput = ""
+    caseInitializationOrderCustomAccessorsAndConstructorChains()
+    if (!standaloneOutput.equals("0\n7\n0\n1\n2\n3\n15\n3\n4\n35\n")) throw IllegalStateException("Unexpected initialization_order_custom_accessors_and_constructor_chains output")
+    println("[abstract_classes_covariant_bridges_and_interface_super]")
+    standaloneOutput = ""
+    caseAbstractClassesCovariantBridgesAndInterfaceSuper()
+    if (!standaloneOutput.equals("2\n2\n2\n4\n5\n2\n2\n")) throw IllegalStateException("Unexpected abstract_classes_covariant_bridges_and_interface_super output")
+    println("[m9_generic_anonymous_and_inner_classes]")
+    standaloneOutput = ""
+    caseM9GenericAnonymousAndInnerClasses()
+    if (!standaloneOutput.equals("42\ninner\nanonymous\n")) throw IllegalStateException("Unexpected m9_generic_anonymous_and_inner_classes output")
 }
