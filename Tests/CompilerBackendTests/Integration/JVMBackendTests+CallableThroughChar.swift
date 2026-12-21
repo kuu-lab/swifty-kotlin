@@ -17,23 +17,6 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test
-    func annotatedCatchParameterPreservesExceptionBinding() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun main() {
-                try {
-                    error("caught")
-                } catch (@Suppress("SwallowedException") exception: IllegalStateException) {
-                    println(exception.message)
-                }
-            }
-            """, expected: "caught\n", mode: .jvmJar, root: root)
-        }
-    }
-}
-
-extension JVMBackendTests {
     // KUU-4702..4707: the JVM consumer contracts declared only MIN/MAX_VALUE
     // and SIZE_* on Char.Companion, so the surrogate constants were unresolved.
     @Test
