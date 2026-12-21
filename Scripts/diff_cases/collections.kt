@@ -23,6 +23,27 @@ private class Version(val major: Int, val minor: Int) : Comparable<Version> {
     }
 }
 
+class V(val x: Int) {
+    override fun toString(): String = "V$x"
+}
+data class D(val x: Int)
+data class W(val l: List<D>, val v: V)
+private fun caseCollectionRenderingCallsElementOverrides() {
+    println(V(1))
+    println(D(1))
+    println(listOf(V(1), V(2)))
+    println(listOf(D(1), D(2)))
+    println(setOf(V(1)))
+    println(mapOf("k" to V(1)))
+    println(mapOf(V(1) to "k"))
+    println(listOf(listOf(V(1))))
+    println("${listOf(V(1))}")
+    println(listOf(V(1)).joinToString())
+    println(W(listOf(D(1)), V(2)))
+    println(Pair(V(1), D(2)))
+    println(listOf(Pair(V(1), 2)))
+}
+
 fun caseUserComparableSorting(): String = listOf(
     Version(1, 5), Version(1, 2), Version(0, 9),
 ).sorted().joinToString(",") { "${it.major}.${it.minor}" }
@@ -3135,6 +3156,8 @@ fun main() {
 
     println("[builder_mutation] ${caseBuilderMutation()}")
     println("[generic_collection_hof] ${caseGenericCollectionHof()}")
+    println("[collection_rendering_calls_element_overrides]")
+    caseCollectionRenderingCallsElementOverrides()
     println("[user_comparable_sorting] ${caseUserComparableSorting()}")
 
     println("[list_access_basic]")
