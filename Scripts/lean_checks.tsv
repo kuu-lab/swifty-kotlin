@@ -209,7 +209,7 @@ sema	^CompilerCoreSemaTests\.AnnotationRepeatabilityLeanTests/
 sema	^CompilerCoreSemaTests\.AnonymousExposureLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.ArrayConstructorTargetLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.ArraySourceBackedCandidatesLeanMigrationTests/
-sema	^CompilerCoreSemaTests\.BuilderReceiverConstraintsLeanMigrationTests/
+sema	^CompilerCoreSemaTests\.GenericCallConstraintSelectionTests/
 sema	^CompilerCoreSemaTests\.BuiltinCompoundAssignmentLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.CallableReferenceBranchJoinLeanTests/
 sema	^CompilerCoreSemaTests\.CallableReferenceInferenceContextLeanTests/
@@ -229,7 +229,6 @@ sema	^CompilerCoreSemaTests\.DeferredMutationLeanTests/
 sema	^CompilerCoreSemaTests\.DelegateFactoryCandidateTiersTests/
 sema	^CompilerCoreSemaTests\.EnumEntryOverrideLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.ExperimentalAnnotationOptInLeanMigrationTests/
-sema	^CompilerCoreSemaTests\.ExplicitTypeArgumentAssignmentLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.FieldAnnotationStorageTests/
 sema	^CompilerCoreSemaTests\.CoroutineBuilderResolutionTests/
 sema	^CompilerCoreSemaTests\.FoldUninferredAccumulatorInferenceTests/
@@ -411,7 +410,6 @@ sema	^CompilerCoreSemaTests\.MangledTypeParameterIDsLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.MetadataConstValueCoderTests/
 sema	^CompilerCoreSemaTests\.MethodIdentityTests/
 sema	^CompilerCoreSemaTests\.MethodTypeParameterBoundsTests/(mergesSignatureAndSymbolTableBoundsInBinderOrder|handlesMissingSymbolTableAndClassOnlySignatures)
-sema	^CompilerCoreSemaTests\.NestedCallExpectedTypeLeanMigrationTests/(overloadRefinesNestedSelectorToTheExpectedElementType)
 sema	^CompilerCoreSemaTests\.NestedCallTypeContainmentLeanTests/(nestedFactoryBindsTheTypeInferredFromTheEarlierArgument)
 sema	^CompilerCoreSemaTests\.NominalInvokeApplicabilityTests/(bindsNominalPropertyInvokeUsingLambdaArity)
 sema	^CompilerCoreSemaTests\.ObjectLiteralOperatorInheritanceLeanTests/

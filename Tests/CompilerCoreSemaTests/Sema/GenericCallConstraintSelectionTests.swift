@@ -1,10 +1,36 @@
-#if canImport(Testing)
 @testable import CompilerCore
-import Testing
 @testable import CompilerTestSupport
+import Testing
 
 @Suite
-struct ExplicitTypeArgumentAssignmentLeanMigrationTests {
+struct GenericCallConstraintSelectionTests {}
+
+extension GenericCallConstraintSelectionTests {
+
+    @Test func memberExtensionReceiverInfersOuterAndInnerTypeArguments() throws {
+        let context = try semaContext(from: """
+        interface Outcome<out V, out E>
+        interface Scope<E> {
+            fun <V> Outcome<V, E>.bind(): V
+        }
+        fun <V, E> binding(block: Scope<E>.() -> V): Outcome<V, E> = null as Outcome<V, E>
+        fun parse(): Outcome<Int, String> = null as Outcome<Int, String>
+        fun inferred() = binding { parse().bind() + 1 }
+        """, includeStdlib: false)
+        let sema = try #require(context.sema)
+        let inferred = try #require(sema.symbols.lookup(fqName: [context.interner.intern("inferred")]))
+        let signature = try #require(sema.symbols.functionSignature(for: inferred))
+        let outcome = try #require(sema.symbols.lookup(fqName: [context.interner.intern("Outcome")]))
+        let expected = sema.types.make(.classType(ClassType(
+            classSymbol: outcome,
+            args: [.invariant(sema.types.intType), .invariant(sema.types.stringType)]
+        )))
+        #expect(signature.returnType == expected)
+    }
+}
+
+#if canImport(Testing)
+extension GenericCallConstraintSelectionTests {
 
     @Test
     func memberFunctionTypeArgumentsSkipClassParametersAndLeaveUnderscoreOpen() throws {
@@ -168,5 +194,33 @@ private struct ExplicitTypeArgumentFixture {
     func typeParamType(_ symbol: SymbolID) -> TypeID {
         sema.types.make(.typeParam(TypeParamType(symbol: symbol)))
     }
+}
+#endif
+
+#if canImport(Testing)
+extension GenericCallConstraintSelectionTests {
+    @Test
+    func overloadRefinesNestedSelectorToTheExpectedElementType() throws {
+        let context = try semaContext(from: """
+        class KeySelector<T>(val select: (T) -> Int)
+        fun <T> selectorBy(key: (T) -> Int): KeySelector<T> = KeySelector(key)
+        fun pick(value: Int, key: KeySelector<in Int>): Int = value
+        fun pick(value: Int): Int = 0
+        fun pick(value: Int, limit: String): Int = 1
+        fun main(): Int = pick(3, selectorBy { -it })
+        """, includeStdlib: false)
+        let sema = try #require(context.sema)
+        let ast = try #require(context.ast)
+        let selector = try #require(nameRefCallExprID(named: "selectorBy", in: ast, interner: context.interner))
+        let pick = try #require(nameRefCallExprID(named: "pick", in: ast, interner: context.interner))
+        let chosen = try #require(sema.bindings.callBinding(for: pick)?.chosenCallee)
+        let parameters = try #require(sema.symbols.functionSignature(for: chosen)?.parameterTypes)
+        let result = try #require(sema.bindings.exprType(for: selector))
+        #expect(sema.bindings.callBinding(for: selector)?.substitutedTypeArguments == [sema.types.intType])
+        #expect(parameters.count == 2)
+        let key = try #require(parameters.last)
+        #expect(sema.types.isSubtype(result, key))
+    }
+
 }
 #endif
