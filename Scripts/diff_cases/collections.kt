@@ -807,6 +807,39 @@ private fun case_list_orempty() {
     println(noItems.orEmpty().size)
 }
 
+private fun caseCodegenCollectionReduceReadsIterableReceivers() {
+    println(setOf(1, 2, 3).reduce { acc, value -> acc + value })
+    val values: Iterable<Int> = setOf(2, 3, 4)
+    println(values.reduce { acc, value -> acc * value })
+}
+
+private fun product(values: List<Long>): Long = values.reduce(Long::times)
+private fun iterableProduct(values: Iterable<Long>): Long = values.reduce(Long::times)
+private fun iterableSum(values: Iterable<Long>): Long = values.reduce(Long::plus)
+
+private fun caseCodegenIterableReducePrimitiveOperatorCallableReferences() {
+    println(product(listOf(2L, 3L, 4L)))
+    println(iterableProduct(listOf(2L, 3L, 4L)))
+    println(iterableSum(listOf(2L, 3L, 4L)))
+}
+
+private fun caseCodegenCollectionReduceIndexedReadsIterableReceivers() {
+    println(setOf(1, 2, 3).reduceIndexed { index, acc, value -> index + acc - acc + value - value })
+    val values: Iterable<Int> = setOf(4, 5, 6)
+    println(values.reduceIndexed { index, acc, value -> index + acc - acc + value - value })
+}
+
+private fun caseCodegenCollectionReduceIndexedOrNullUsesListRuntime() {
+    val empty = listOf<Int>().reduceIndexedOrNull { index, acc, value -> acc + index * value }
+    println(empty)
+
+    val single = listOf(42).reduceIndexedOrNull { index, acc, value -> acc + index * value }
+    println(single)
+
+    val multi = listOf(1, 2, 3, 4).reduceIndexedOrNull { index, acc, value -> acc + index * value }
+    println(multi)
+}
+
 private fun case_list_reduce_indexed() {
     val list = listOf(1, 2, 3)
     val reduced = list.reduceIndexed { index, acc, value -> acc + index + value }
@@ -2481,6 +2514,14 @@ fun main() {
     case_list_orempty()
     println("[list_reduce_indexed]")
     case_list_reduce_indexed()
+    println("[codegen_collection_reduce_reads_iterable_receivers]")
+    caseCodegenCollectionReduceReadsIterableReceivers()
+    println("[codegen_iterable_reduce_primitive_operator_callable_references]")
+    caseCodegenIterableReducePrimitiveOperatorCallableReferences()
+    println("[codegen_collection_reduce_indexed_reads_iterable_receivers]")
+    caseCodegenCollectionReduceIndexedReadsIterableReceivers()
+    println("[codegen_collection_reduce_indexed_or_null_uses_list_runtime]")
+    caseCodegenCollectionReduceIndexedOrNullUsesListRuntime()
     println("[list_reversed_asreversed]")
     case_list_reversed_asreversed()
     println("[list_scan_reduce]")
