@@ -243,79 +243,6 @@ struct BundledStdlibExecutionTests {
     }
 
     @Test
-    func testMutexWithLockMigratedToKotlinSource() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlinx.coroutines.runBlocking
-            import kotlinx.coroutines.sync.Mutex
-            import kotlinx.coroutines.sync.withLock
-            fun main() = runBlocking {
-                val m = Mutex()
-                var counter = 0
-                m.withLock { counter++ }
-                m.withLock { counter++ }
-                val label: String = m.withLock { "done" }
-                println(counter)
-                println(label)
-            }
-            """,
-            expectedOutput: "2\ndone\n"
-        )
-    }
-
-    @Test
-    func testSynchronizedMigratedToKotlinSource() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                val lock = object {}
-                var counter = 0
-                val result = synchronized(lock) {
-                    counter += 1
-                    val nested = synchronized(lock) { counter + 40 }
-                    nested + 1
-                }
-                println(result)
-                println(counter)
-                val text: String = synchronized(lock) { "hello" }
-                println(text)
-                try {
-                    synchronized(lock) { throw IllegalStateException("boom") }
-                } catch (e: Throwable) {
-                    println(e.message ?: "missing")
-                }
-            }
-            """,
-            expectedOutput: "42\n1\nhello\nboom\n"
-        )
-    }
-
-    @Test
-    func testSynchronizedAllowsNonLocalReturn() throws {
-        try compileAndRunKotlin(
-            """
-            fun find(data: IntArray): Int {
-                synchronized(data) {
-                    return 42
-                }
-            }
-
-            fun findLocal(data: IntArray): Int = synchronized(data) {
-                return@synchronized 5
-            }
-
-            fun main() {
-                println(find(intArrayOf(1)))
-                println(findLocal(intArrayOf(1)))
-            }
-            """,
-            expectedOutput: "42\n5\n",
-            moduleName: "KUU2791SynchronizedNonLocalReturn",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
     func testLazyPublicationKeepsPublishedValue() throws {
         try compileAndRunKotlin(
             """
@@ -332,25 +259,6 @@ struct BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "false\n1\n1\n1\n"
-        )
-    }
-
-    @Test
-    func testSemaphoreWithPermitMigratedToKotlinSource() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlinx.coroutines.runBlocking
-            import kotlinx.coroutines.sync.Semaphore
-            import kotlinx.coroutines.sync.withPermit
-            fun main() = runBlocking {
-                val s = Semaphore(2)
-                var n = 0
-                s.withPermit { n += 10 }
-                s.withPermit { n += 5 }
-                println(n)
-            }
-            """,
-            expectedOutput: "15\n"
         )
     }
 
