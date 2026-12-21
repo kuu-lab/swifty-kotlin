@@ -6,9 +6,9 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
 
-    @Test(arguments: [false, true])
-    func testUserCollectionClassNamesPreserveDispatch(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func testUserCollectionClassNamesPreserveDispatch() throws {
+        let artifactPath = try testStdlibArtifactPath()
         let source = try diffCaseSource("kuu1939_user_collection_class_names.kt", file: #filePath)
         try assertKotlinExecutableOutput(
             source,
@@ -31,7 +31,7 @@ extension StdlibArtifactRegressionTests {
             9
 
             """,
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )

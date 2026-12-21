@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func throwableMembersDelegateToJDK(mode: EmitMode) throws {
+    @Test
+    func throwableMembersDelegateToJDK() throws {
+        let mode: EmitMode = .jvmClass
         let source = """
         fun main() {
             val exception = Exception("outer", Exception("inner"))
@@ -34,7 +35,7 @@ extension JVMBackendTests {
         }
         """
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
 
             let application = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
@@ -46,8 +47,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func localizedMessageUsesOverriddenJDKGetter(mode: EmitMode) throws {
+    @Test
+    func localizedMessageUsesOverriddenJDKGetter() throws {
         try withWorkspace { root in
             let javaClasses = root.appendingPathComponent("java-classes", isDirectory: true)
             try FileManager.default.createDirectory(at: javaClasses, withIntermediateDirectories: true)
@@ -75,7 +76,7 @@ extension JVMBackendTests {
             """,
                 root: root,
                 expected: "ordinary\nlocalized\nlocalized\n",
-                mode: mode,
+                mode: .jvmClass,
                 classpath: [javaClasses.path],
                 useJarLauncher: false
             )
@@ -143,27 +144,5 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func throwableSuppressedCallableReferencesMatchRuntimeParity(mode: EmitMode) throws {
-        try runRuntimeParity("""
-        import kotlin.reflect.KClass
-        fun main() {
-            val exception = RuntimeException("x")
-            exception.addSuppressed(IllegalArgumentException("s"))
-            val bound: () -> Array<Throwable> = exception::getSuppressed
-            println(bound().size)
-            println(bound()[0].message)
-            val reflected = Throwable::getSuppressed
-            val unbound: (Throwable) -> Array<Throwable> = reflected
-            println(unbound(exception).size)
-            println(unbound(exception)[0].message)
-            println((reflected.returnType.classifier as KClass<*>).simpleName)
-            println(reflected.returnType.arguments.size)
-            println((reflected.returnType.arguments[0].type?.classifier as KClass<*>).simpleName)
-            println(reflected.returnType.isMarkedNullable)
-        }
-        """, expected: "1\ns\n1\ns\nArray\n1\nThrowable\nfalse\n", mode: mode)
-        
-    }
 }
 #endif

@@ -27,10 +27,13 @@ extension OverloadResolver {
         substitution: [TypeVarID: TypeID],
         typeVarBySymbol: [SymbolID: TypeVarID],
         range: SourceRange,
-        typeSystem: TypeSystem
+        typeSystem: TypeSystem,
+        deferredVariables: Set<TypeVarID> = []
     ) -> Diagnostic? {
         for typeParamSymbol in signature.typeParameterSymbols {
-            guard let typeVar = typeVarBySymbol[typeParamSymbol] else {
+            guard let typeVar = typeVarBySymbol[typeParamSymbol],
+                  !deferredVariables.contains(typeVar)
+            else {
                 continue
             }
             let resolved = substitution[typeVar]

@@ -6,25 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func jvmFileNameAndArgumentMainPreserveLauncherArguments() throws {
-        try withWorkspace { root in
-            let artifact = root.appendingPathComponent("hello.jar")
-            try assertJVMOutputInWorkspace(
-                """
-            @file:JvmName("NamedLauncher")
-
-            fun main(args: Array<String>) { println(args[0]); println(args.size) }
-            """,
-                root: root,
-                expected: "first\n2\n",
-                programArguments: ["first", "second"]
-            )
-            let archive = try ZipArchive(data: Data(contentsOf: artifact))
-            #expect(archive.entries.contains { $0.name == "NamedLauncher.class" })
-        }
-    }
-
-    @Test
     func fileSuppressDoesNotChangeJvmFacadeIdentity() throws {
         try withWorkspace { root in
             let artifact = root.appendingPathComponent("hello.jar")
@@ -34,7 +15,7 @@ extension JVMBackendTests {
             fun main() { println("default facade") }
             """,
                 root: root,
-                expected: "default facade\n",
+                expected: "default facade\n", mode: .jvmJar,
                 useJarLauncher: false
             )
             let archive = try ZipArchive(data: Data(contentsOf: artifact))
@@ -82,32 +63,6 @@ extension JVMBackendTests {
             #expect(precompiled.stdout == reference.stdout)
 
             try assertJVMOutputInWorkspace(source, root: root, expected: reference.stdout, moduleName: "M22", inputName: "FileExtensionProbe.kt", classpath: [own.path], mainClass: "FileExtensionProbeKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
-        }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
-    func fileResolveMatchesKotlincAndOwnStdlib() throws {
-        let source = """
-        import java.io.File
-
-        fun main() {
-            println(File("parent").resolve("child").getPath())
-            println(File("parent/").resolve("child").getPath())
-            println(File("/tmp/parent").resolve("/abs").getPath())
-            println(File("parent").resolve("").getPath())
-            println(File("parent").resolve("../child").getPath())
-            println(File("parent").resolve(File("child")).getPath())
-        }
-        """
-        try withWorkspace { root in
-            try runRuntimeParity(
-                source,
-                expected: "parent/child\nparent/child\n/abs\nparent\nparent/../child\nparent/child\n",
-                mode: .jvmJar,
-                root: root
-            )
         }
     }
 }

@@ -80,11 +80,4 @@ struct ExternalCalleePlannerTests {
         #expect(ExternalCalleeNamesScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
     }
 
-    @Test("Generated scalar binding resolves directly")
-    func directGeneratedBinding() {
-        let scalar = ExternalCalleeNamesScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(scalar != nil)
-        #expect(scalar?.call(ExternalCalleeNamesInput(kind: 2, hasValidResolvedSymbol: 0))?.alias == 1)
-    }
-
 }

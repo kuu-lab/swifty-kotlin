@@ -30,7 +30,7 @@ struct ConstructorClassOptInTests {
         @ConstructorMarker class PrimaryBox(val value: Int)
         \(optedIn ? "@OptIn(ConstructorMarker::class)" : "")
         fun caller() { ExperimentalBox(); ExperimentalBox(7); PrimaryBox(9) }
-        """, expecting: expectedCount == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], allowDefaultStdlibLibrary: true)
+        """, expecting: expectedCount == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let diagnostics = context.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.message.contains("ConstructorMarker")
         }
@@ -130,7 +130,7 @@ struct ConstructorDelegationNamedVarargArrayTests {
         """
         TestStdlibCache.shared.prepare()
         _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
-        let ctx = try semaContext(from: [source], allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: [source], includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }

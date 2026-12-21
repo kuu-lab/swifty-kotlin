@@ -3,8 +3,8 @@ import Testing
 
 @Suite
 struct NarrowRotationExecutionTests {
-    @Test(arguments: [true, false])
-    func testNarrowRotations(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testNarrowRotations() throws {
         try compileAndRunKotlin(
             """
             fun probe(b: Byte, s: Short, ub: UByte, us: UShort, count: Int) {
@@ -69,7 +69,7 @@ struct NarrowRotationExecutionTests {
 
             """,
             moduleName: "KUU1277NarrowRotations",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

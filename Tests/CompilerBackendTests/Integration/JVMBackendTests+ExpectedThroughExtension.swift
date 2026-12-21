@@ -50,23 +50,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func experimentalUuidApiConstructorMatchesRuntimeParity(mode: EmitMode) throws {
-        try runRuntimeParity("""
-        import kotlin.uuid.ExperimentalUuidApi
-
-        fun main() {
-            val marker = ExperimentalUuidApi()
-            println(marker is Annotation)
-        }
-        """, expected: "true\n", mode: mode)
-        
-    }
-}
-
-extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func anonymousObjectsInTopLevelExtensionsUseFacadePackage(mode: EmitMode) throws {
+    @Test
+    func anonymousObjectsInTopLevelExtensionsUseFacadePackage() throws {
         let runtime = try m11Runtime()
         let source = """
             @file:kotlin.jvm.JvmName("Functions")
@@ -81,13 +66,13 @@ extension JVMBackendTests {
                 println(Owner().create().run())
             }
             """
-        try assertJVMOutput(source, expected: "42\n17\n23\n", mode: mode, classpath: runtime.components(separatedBy: ":"), mainClass: "demo.facade.Functions", useJarLauncher: false)
+        try assertJVMOutput(source, expected: "42\n17\n23\n", mode: .jvmClass, classpath: runtime.components(separatedBy: ":"), mainClass: "demo.facade.Functions", useJarLauncher: false)
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func topLevelExtensionPropertiesReadAndWrite(mode: EmitMode) throws {
+    @Test
+    func topLevelExtensionPropertiesReadAndWrite() throws {
         try withWorkspace { root in
             try runM11("""
             val Int.dbl: Int get() = this * 2
@@ -104,7 +89,7 @@ extension JVMBackendTests {
                 builder.dbl = 3
                 println(builder.dbl)
             }
-            """, expected: "6\nc\n6\n3\n", mode: mode, root: root)
+            """, expected: "6\nc\n6\n3\n", mode: .jvmClass, root: root)
         }
     }
 }

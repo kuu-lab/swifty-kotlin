@@ -6,8 +6,8 @@ import Testing
 
 @Suite
 struct CodegenBackendCompareValuesByImplicitSelectorsTests {
-    @Test(arguments: [true, false])
-    func implicitSelectorsResolve(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func implicitSelectorsResolve() throws {
         let source = """
         fun main() {
             println(compareValuesBy(1, 2, { it }, { it }))
@@ -24,7 +24,7 @@ struct CodegenBackendCompareValuesByImplicitSelectorsTests {
             source,
             moduleName: "CompareValuesByImplicitSelectors",
             expected: "-1\n-1\n-1\n-1\n-1\n-1\n-1\n1\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

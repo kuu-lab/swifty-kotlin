@@ -29,19 +29,14 @@ struct MutableMapMemberSourceContractTests {
         let sema = try #require(ctx.sema)
         let ownerName = ["kotlin", "collections", "MutableMap"].map(ctx.interner.intern)
         let owner = try #require(sema.symbols.lookup(fqName: ownerName))
-        let membersToCheck: [(String, SemaRuntimeFunction)] = [
-            ("entries", .mapEntries), ("keys", .mapKeys), ("values", .mapValues),
-            ("put", .mutableMapPut), ("putAll", .mutableMapPutAll), ("remove", .mutableMapRemove), ("clear", .mutableMapClear),
-        ]
-        for (name, bridge) in membersToCheck {
+        let membersToCheck = ["entries", "keys", "values", "put", "putAll", "remove", "clear"]
+        for name in membersToCheck {
             let members = sema.symbols.lookupAll(fqName: ownerName + [ctx.interner.intern(name)]).filter {
                 sema.symbols.parentSymbol(for: $0) == owner
             }
             #expect(members.count == 1, "Duplicate MutableMap.\(name)")
             let member = try #require(members.first)
             #expect(sema.symbols.isSourceBackedSymbol(member))
-            let link = runtimeABIName(bridge)
-            #expect(sema.symbols.externalLinkName(for: member) == link)
             #expect(sema.symbols.symbol(member)?.flags.contains(.importedLibrary) == useArtifact)
             if !useArtifact {
                 #expect(sema.symbols.symbol(member)?.flags.contains(.synthetic) == false)
@@ -208,11 +203,13 @@ struct MutableListDispatchContractTests {
 @Suite
 struct MutableSetBulkDispatchContractTests {
     @Test
-    func iterableAndSequenceAddAllBindToSourceExtensions() throws {
+    func nonCollectionAddAllOverloadsBindToSourceExtensions() throws {
         let ctx = try semaContext(from: """
-        fun probe(set: MutableSet<Int>, iterable: Iterable<Int>, sequence: Sequence<Int>) {
+        fun probe(set: MutableSet<Int>, iterable: Iterable<Int>, sequence: Sequence<Int>, array: Array<Int>, hashSet: HashSet<Int>) {
             set.addAll(iterable)
             set.addAll(sequence)
+            set.addAll(elements = array)
+            hashSet.addAll(array)
         }
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
@@ -232,13 +229,16 @@ struct MutableSetBulkDispatchContractTests {
             #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == nil)
             checked += 1
         }
-        #expect(checked == 2)
+        #expect(checked == 4)
     }
 
     @Test
     func addAllExtensionsRejectWrongElementTypesAndProjections() throws {
         let ctx = try semaContext(from: """
         fun wrongIterable(set: MutableSet<Int>, input: Iterable<String>) { set.addAll(input) }
+        fun wrongArray(set: MutableSet<Int>, input: Array<String>) { set.addAll(input) }
+        fun projectedArray(set: MutableSet<out Int>, input: Array<Int>) { set.addAll(input) }
+        fun wrongLabel(set: MutableSet<Int>, input: Array<Int>) { set.addAll(wrong = input) }
         fun wrongSequence(set: MutableSet<Int>, input: Sequence<String>) { set.addAll(input) }
         fun projected(set: MutableSet<out Int>, input: Iterable<Int>) { set.addAll(input) }
         fun star(set: MutableSet<*>, input: Sequence<Int>) { set.addAll(input) }
@@ -261,7 +261,7 @@ struct MutableSetBulkDispatchContractTests {
             #expect(sema.bindings.exprTypes[ExprID(rawValue: Int32(index))] == sema.types.errorType)
             checked += 1
         }
-        #expect(checked == 9)
+        #expect(checked == 12)
     }
 
     @Test
@@ -318,34 +318,25 @@ struct MutableCollectionDispatchContractTests {
         let ownerFQName = ["kotlin", "collections", "MutableCollection"].map(ctx.interner.intern)
         let owner = try #require(sema.symbols.lookup(fqName: ownerFQName))
         let layout = try #require(sema.symbols.nominalLayout(for: owner))
-        let members: [(name: String, bridge: SemaRuntimeFunction)] = [
-            ("add", .mutableCollectionAddThrowing),
-            ("addAll", .mutableCollectionAddAllThrowing),
-            ("clear", .mutableCollectionClearThrowing),
-            ("remove", .mutableCollectionRemoveThrowing),
-            ("removeAll", .mutableCollectionRemoveAllThrowing),
-            ("retainAll", .mutableCollectionRetainAllThrowing),
-        ]
-        for (slot, memberContract) in members.enumerated() {
-            let (name, bridge) = memberContract
+        let members = ["add", "addAll", "clear", "remove", "removeAll", "retainAll"]
+        for (slot, name) in members.enumerated() {
             let member = try #require(sema.symbols.lookup(fqName: ownerFQName + [ctx.interner.intern(name)]))
             #expect(sema.symbols.isSourceBackedSymbol(member))
             #expect(sema.symbols.symbol(member)?.flags.contains(.synthetic) == false)
             #expect(layout.vtableSlots[member] == slot)
-            #expect(sema.symbols.externalLinkName(for: member) == runtimeABIName(bridge))
         }
         let ast = try #require(ctx.ast)
         var bound = Set<String>()
         for (index, expr) in ast.arena.exprs.enumerated() {
             guard case let .memberCall(_, name, _, _, _) = expr,
-                  members.contains(where: { $0.name == ctx.interner.resolve(name) }),
+                  members.contains(ctx.interner.resolve(name)),
                   let binding = sema.bindings.callBinding(for: ExprID(rawValue: Int32(index))),
                   let symbol = sema.symbols.symbol(binding.chosenCallee),
                   symbol.fqName.dropLast().elementsEqual(ownerFQName)
             else { continue }
             bound.insert(ctx.interner.resolve(name))
         }
-        #expect(bound == Set(members.map(\.name)))
+        #expect(bound == Set(members))
     }
 }
 

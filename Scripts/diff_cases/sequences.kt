@@ -1,3 +1,167 @@
+private fun case_stdlib_kotlin_collections_Sequence_n() {
+    val source = sequenceOf("first" to 1, "second" to 2, "first" to 3)
+    val fresh: Map<String, Int> = source.toMap()
+    println(fresh)
+
+    val destination = mutableMapOf("existing" to 0, "first" to -1)
+    val returned: MutableMap<String, Int> = source.toMap(destination)
+    println(returned === destination)
+    println(destination)
+
+    val nullable: Map<String?, Int?> = sequenceOf(
+        Pair<String?, Int?>(null, null),
+        Pair<String?, Int?>("x", 1),
+        Pair<String?, Int?>(null, 2)
+    ).toMap()
+    println(nullable)
+
+    val emptyDestination = mutableMapOf("keep" to 7)
+    emptySequence<Pair<String, Int>>().toMap(emptyDestination)
+    println(emptyDestination)
+}
+
+private fun caseGenerateSequenceChar() {
+    println(generateSequence('A') { null }.toList())
+    println(generateSequence('A') { if (it == 'A') 'B' else null }.toList())
+}
+
+private fun caseGenerateSequenceDouble() {
+    println(generateSequence(1.5) { if (it == 1.5) 2.5 else null }.toList())
+}
+
+private fun caseGenerateSequenceInt() {
+    println(generateSequence(1) { if (it < 3) it + 1 else null }.toList())
+}
+
+private fun caseGenerateSequenceZero() {
+    println(generateSequence(0) { null }.toList())
+}
+
+enum class SequenceSeedDirection { NORTH }
+
+private fun caseGenerateSequenceEnum() {
+    println(generateSequence(SequenceSeedDirection.NORTH) { null }.toList())
+}
+
+private fun caseGenerateSequenceNoArg() {
+    println(generateSequence { null }.toList())
+}
+
+private fun caseSequenceBuilderPrimitives() {
+    println(sequence { yield('X'); yield('Y') }.toList())
+    println(sequence { yield(1.5); yield(2.5) }.toList())
+}
+
+interface Seq<out T> {
+    operator fun iterator(): Iterator<T>
+}
+
+fun <T, R> Seq<T>.mapManual(transform: (T) -> R): Seq<R> {
+    val source = this
+    val t = transform
+    return object : Seq<R> {
+        override fun iterator(): Iterator<R> {
+            val src = source
+            val tr = t
+            val it = src.iterator()
+            return object : Iterator<R> {
+                override fun hasNext(): Boolean = it.hasNext()
+                override fun next(): R = tr(it.next())
+            }
+        }
+    }
+}
+
+fun makeSeq(limit: Int): Seq<Int> = object : Seq<Int> {
+    override fun iterator(): Iterator<Int> {
+        val l = limit
+        return object : Iterator<Int> {
+            var count = 0
+            override fun hasNext(): Boolean = count < l
+            override fun next(): Int {
+                val r = count
+                count++
+                return r
+            }
+        }
+    }
+}
+
+private fun caseForInGenericObjectExpressionSequenceExecution() {
+    val mapped = makeSeq(3).mapManual { it * 10 }
+    for (i in mapped) {
+        println(i)
+    }
+}
+
+private fun caseSequenceToMapOneShotRuntime() {
+    var pairEvaluations = 0
+    val destination = mutableMapOf<Int, Int>()
+    sequenceOf(1, 2, 3).map {
+        pairEvaluations += 1
+        it to it
+    }.toMap(destination)
+    println(pairEvaluations)
+    println(destination)
+
+    val oneShot = listOf(1 to "one", 2 to "two").iterator().asSequence()
+    println(oneShot.toMap())
+    try {
+        oneShot.toMap()
+        println("unexpected")
+    } catch (error: IllegalStateException) {
+        println("one-shot")
+    }
+}
+
+private fun caseSequenceToMapExceptionRuntime() {
+    var sourcePairEvaluations = 0
+    try {
+        sequenceOf(1, 2, 3).map {
+            sourcePairEvaluations += 1
+            if (it == 2) throw IllegalStateException("boom")
+            it to it
+        }.toMap()
+        println("unexpected")
+    } catch (error: IllegalStateException) {
+        println("caught")
+    }
+    println(sourcePairEvaluations)
+
+    var runtimePairEvaluations = 0
+    try {
+        listOf(1, 2, 3).asSequence().map {
+            runtimePairEvaluations += 1
+            if (it == 2) throw IllegalStateException("boom")
+            it to it
+        }.toMap()
+        println("unexpected")
+    } catch (error: IllegalStateException) {
+        println("caught-runtime")
+    }
+    println(runtimePairEvaluations)
+}
+
+class CountingSeq : Sequence<Int> {
+    var pulls = 0
+    var marker = 41
+
+    override fun iterator(): Iterator<Int> = object : Iterator<Int> {
+        private var cur = 0
+        override fun hasNext(): Boolean { pulls++; return cur < 5 }
+        override fun next(): Int { cur++; return cur }
+    }
+}
+
+private fun caseObjectLiteralIteratorMutatesOuterReceiverProperties() {
+    val s = CountingSeq()
+    val it = s.iterator()
+    println(it.hasNext())
+    println(it.next())
+    println(it.next())
+    println("pulls=${s.pulls} marker=${s.marker}")
+}
+
 fun caseSequenceCaptureAndLaziness(): String {
     val visited = mutableListOf<Int>()
     var factor = 2
@@ -19,6 +183,14 @@ fun caseSequenceShortCircuit(): String {
         .onEach { visited += it }
         .first { it == 3 }
     return "$first|${visited.joinToString(",")}"
+}
+
+private fun caseSequenceFirstPredicate(): String {
+    val values = generateSequence(0) { if (it < 4) it + 1 else null }
+    val implicit: Int = values.first { it > 2 }
+    val explicit: Int = values.first { value -> value > 2 }
+    val missing: Int? = values.firstOrNull { it > 4 }
+    return "$implicit|$explicit|$missing"
 }
 
 fun caseYieldAllLaziness(): String {
@@ -458,9 +630,56 @@ private fun case_sequence_yieldall_range() {
     println(sequence { yieldAll(setOf(1, 2, 3)) }.toList())
 }
 
+private fun case_codegen_sequence_foreach_order() {
+    sequenceOf(1, 2, 3).forEach { value -> println(value) }
+}
+
+private fun case_codegen_sequence_foreach_empty() {
+    emptySequence<Int>().forEach { value -> println(value) }
+    println("done")
+}
+
+private fun case_codegen_sequence_foreach_after_filter() {
+    sequenceOf(1, 2, 3, 4, 5)
+        .filter { value -> value % 2 == 0 }
+        .forEach { value -> println(value) }
+}
+
 fun main() {
+    println("[generate_sequence_char]")
+    caseGenerateSequenceChar()
+    println("[generate_sequence_double]")
+    caseGenerateSequenceDouble()
+    println("[generate_sequence_int]")
+    caseGenerateSequenceInt()
+    println("[generate_sequence_zero]")
+    caseGenerateSequenceZero()
+    println("[generate_sequence_enum]")
+    caseGenerateSequenceEnum()
+    println("[generate_sequence_no_arg]")
+    caseGenerateSequenceNoArg()
+    println("[sequence_builder_primitives]")
+    caseSequenceBuilderPrimitives()
+    println("[for_in_generic_object_expression_sequence_execution]")
+    caseForInGenericObjectExpressionSequenceExecution()
+    println("[stdlib_kotlin_collections_Sequence_n]")
+    case_stdlib_kotlin_collections_Sequence_n()
+    println("[sequence_to_map_one_shot_runtime]")
+    caseSequenceToMapOneShotRuntime()
+    println("[sequence_to_map_exception_runtime]")
+    caseSequenceToMapExceptionRuntime()
+    println("[object_literal_iterator_mutates_outer_receiver_properties]")
+    caseObjectLiteralIteratorMutatesOuterReceiverProperties()
+    println("[sequence_foreach_order]")
+    case_codegen_sequence_foreach_order()
+    println("[sequence_foreach_empty]")
+    case_codegen_sequence_foreach_empty()
+    println("[sequence_foreach_after_filter]")
+    case_codegen_sequence_foreach_after_filter()
+
     println("[sequence_capture_laziness] ${caseSequenceCaptureAndLaziness()}")
     println("[sequence_short_circuit] ${caseSequenceShortCircuit()}")
+    println("[sequence_first_predicate] ${caseSequenceFirstPredicate()}")
     println("[yield_all_laziness] ${caseYieldAllLaziness()}")
 
     println("[sequence_destination_to]")
@@ -511,4 +730,17 @@ fun main() {
     case_sequence_withindex()
     println("[sequence_yieldall_range]")
     case_sequence_yieldall_range()
+    println("[sequence_flatmap_callbacks]")
+    case_sequence_flatmap_callbacks()
+}
+
+private fun case_sequence_flatmap_callbacks() {
+    println(sequenceOf(1, 2).flatMap { listOf(it, it + 1) }.toList())
+    val multiplier = 3
+    val offset = 5
+    println(sequenceOf(1, 2).flatMap { listOf(it * multiplier + offset) }.toList())
+    println(sequenceOf(2, 4).flatMapIndexed { index, value -> listOf(index + value) }.toList())
+    fun collect(transform: (Int) -> Iterable<Int>): List<Int> =
+        sequenceOf(1, 2).flatMap(transform).toList()
+    println(collect { listOf(it * 2) })
 }

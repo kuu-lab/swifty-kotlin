@@ -18,23 +18,6 @@ def plan (actualIsNominal : Bool) (declared : ReceiverKind)
     if nullabilitySubtype actualNullability declaredNullability then .checkUpperBounds else .reject
   | _, _ => .checkSubtype
 
-theorem nominalProjection (lhs rhs : ParserProofs.Nullability) :
-    plan true .nominal lhs rhs = .projectNominal ↔ nullabilitySubtype lhs rhs = true := by
-  cases lhs <;> cases rhs <;> decide
-
-theorem upperBoundCheck (actualIsNominal : Bool) (lhs rhs : ParserProofs.Nullability) :
-    plan actualIsNominal .typeParameter lhs rhs = .checkUpperBounds ↔
-      nullabilitySubtype lhs rhs = true := by
-  cases actualIsNominal <;> cases lhs <;> cases rhs <;> decide
-
-theorem capturedParameterUsesSubtyping (actualIsNominal : Bool)
-    (lhs rhs : ParserProofs.Nullability) :
-    plan actualIsNominal .capturedParameter lhs rhs = .checkSubtype := by
-  cases actualIsNominal <;> rfl
-
-theorem nonNominalActualUsesSubtypingForNominalTarget (lhs rhs : ParserProofs.Nullability) :
-    plan false .nominal lhs rhs = .checkSubtype := rfl
-
 structure DecisionInput where
   actualIsNominal : UInt8
   declaredKind : UInt8

@@ -594,34 +594,23 @@ section
 namespace ParserProofs.Runtime.NativeSymbolRefResolution
 
 structure Input where
-  hasParameter : UInt8
-  hasInternalFunction : UInt8
-  hasGlobal : UInt8
-  hasExternalFunction : UInt8
+  hasParameter : Bool
+  hasInternalFunction : Bool
+  hasGlobal : Bool
+  hasExternalFunction : Bool
 
 structure Result where
-  candidateCode : UInt8
-  failureActionCode : UInt8
-
-private def candidateCode : ParserProofs.NativeSymbolRefResolution.Candidate → UInt8
-  | .zero => 0
-  | .parameter => 1
-  | .internalFunction => 2
-  | .global => 3
-  | .externalFunction => 4
-
-private def failureActionCode : ParserProofs.NativeSymbolRefResolution.FailureAction → UInt8
-  | .continueSearch => 1
-  | .returnZero => 2
+  candidate : ParserProofs.NativeSymbolRefResolution.Candidate
+  failureAction : ParserProofs.NativeSymbolRefResolution.FailureAction
 
 -- @describe scalar ParserProofs.Runtime.NativeSymbolRefResolution.run
 def run (input : Input) : Result :=
   let candidate := ParserProofs.NativeSymbolRefResolution.select
-    (input.hasParameter != 0)
-    (input.hasInternalFunction != 0)
-    (input.hasGlobal != 0)
-    (input.hasExternalFunction != 0)
-  ⟨candidateCode candidate, failureActionCode (ParserProofs.NativeSymbolRefResolution.failureAction candidate)⟩
+    input.hasParameter
+    input.hasInternalFunction
+    input.hasGlobal
+    input.hasExternalFunction
+  ⟨candidate, ParserProofs.NativeSymbolRefResolution.failureAction candidate⟩
 
 end ParserProofs.Runtime.NativeSymbolRefResolution
 
@@ -684,21 +673,16 @@ Record-shaped NominalAlignment decision for the generated scalar binding.
 namespace ParserProofs.Runtime.NominalAlignment
 
 structure DecisionInput where
-  nullabilityOk : UInt8
-  sameSymbol : UInt8
-  reachable : UInt8
+  nullabilityOk : Bool
+  sameSymbol : Bool
+  reachable : Bool
 
 structure DecisionResult where
-  tag : UInt8
-
-private def isValid (tag : UInt8) : Bool := tag != 0
+  alignment : ParserProofs.Alignment
 
 -- @describe scalar ParserProofs.Runtime.NominalAlignment.run
 def run (input : DecisionInput) : DecisionResult :=
-  match ParserProofs.alignNominal (isValid input.nullabilityOk) (isValid input.sameSymbol) (isValid input.reachable) with
-  | .reject => ⟨0⟩
-  | .direct => ⟨1⟩
-  | .lifted => ⟨2⟩
+  ⟨ParserProofs.alignNominal input.nullabilityOk input.sameSymbol input.reachable⟩
 
 end ParserProofs.Runtime.NominalAlignment
 

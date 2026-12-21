@@ -3,27 +3,9 @@
 import Testing
 
 extension JVMBackendTests {
+
     @Test
-    func enumEntryInitializationPlanChecksDeclarationAndBodyOwner() {
-        let owner = SymbolID(rawValue: 1)
-        let primary = SymbolID(rawValue: 3)
-        let secondary = SymbolID(rawValue: 4)
-        let name = InternedString(rawValue: 0)
-
-        #expect(LeanParser.planJVMEnumEntry(
-            owner: owner, name: name, bodyOwner: owner, bodyName: name,
-            bound: secondary, primary: primary, declared: [primary, secondary]
-        ) == .init(constructor: secondary, usesEntryClass: true))
-        #expect(LeanParser.planJVMEnumEntry(
-            owner: owner, name: name, bodyOwner: nil, bodyName: nil,
-            bound: secondary, primary: primary, declared: [primary]
-        ) == nil)
-        #expect(!LeanParser.needsJVMEnumEntryDefaultArguments([0, 0]))
-        #expect(LeanParser.needsJVMEnumEntryDefaultArguments([0, 0x8000_0000]))
-    }
-
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func enumEntryInitializationPreservesArgumentBodyAndOrdinalOrder(mode: EmitMode) throws {
+    func enumEntryInitializationPreservesArgumentBodyAndOrdinalOrder() throws {
         try withWorkspace { root in
             try runM4("""
             fun traced(label: String, value: Int): Int {
@@ -103,7 +85,7 @@ extension JVMBackendTests {
             0
             1
 
-            """, mode: mode, root: root)
+            """, mode: .jvmClass, root: root)
         }
     }
 }

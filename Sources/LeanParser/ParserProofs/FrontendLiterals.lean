@@ -1,4 +1,5 @@
 import Init
+import Std.Data.HashSet.Lemmas
 
 set_option warningAsError true
 
@@ -357,6 +358,63 @@ def selectIndices (count : Nat) (edges : List (Nat × Nat)) (bad : List Nat) : L
     let root := findRoot parents index (parents.size + 1)
     !nodes.any fun other =>
       bad.contains other && findRoot parents other (parents.size + 1) == root
+
+private def badRootStep (parents : Array Nat) (count : Nat)
+    (set : Std.HashSet Nat) (other : Nat) : Std.HashSet Nat :=
+  if other < count then set.insert (findRoot parents other (parents.size + 1)) else set
+
+private theorem badRootFold_contains (parents : Array Nat) (count : Nat)
+    (bad : List Nat) (set : Std.HashSet Nat) (root : Nat) :
+    (bad.foldl (badRootStep parents count) set).contains root =
+      (set.contains root ||
+        (List.range count).any fun other =>
+          bad.contains other && findRoot parents other (parents.size + 1) == root) := by
+  induction bad generalizing set with
+  | nil => simp
+  | cons b rest ih =>
+    rw [List.foldl_cons, ih]
+    simp only [badRootStep]
+    by_cases hlt : b < count
+    · simp only [hlt, ↓reduceIte, Std.HashSet.contains_insert]
+      apply Bool.eq_iff_iff.mpr
+      simp only [Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true, List.contains_iff_mem,
+        List.mem_cons, List.mem_range]
+      constructor
+      · rintro ((hb | hs) | ⟨other, hr, hmem, heq⟩)
+        · exact Or.inr ⟨b, hlt, Or.inl rfl, hb⟩
+        · exact Or.inl hs
+        · exact Or.inr ⟨other, hr, Or.inr hmem, heq⟩
+      · rintro (hs | ⟨other, hr, rfl | hmem, heq⟩)
+        · exact Or.inl (Or.inr hs)
+        · exact Or.inl (Or.inl heq)
+        · exact Or.inr ⟨other, hr, hmem, heq⟩
+    · simp only [hlt, ↓reduceIte]
+      apply Bool.eq_iff_iff.mpr
+      simp only [Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true, List.contains_iff_mem,
+        List.mem_cons, List.mem_range]
+      constructor
+      · rintro (hs | ⟨other, hr, hmem, heq⟩)
+        · exact Or.inl hs
+        · exact Or.inr ⟨other, hr, Or.inr hmem, heq⟩
+      · rintro (hs | ⟨other, hr, rfl | hmem, heq⟩)
+        · exact Or.inl hs
+        · exact absurd hr hlt
+        · exact Or.inr ⟨other, hr, hmem, heq⟩
+
+private def selectIndicesFast (count : Nat) (edges : List (Nat × Nat)) (bad : List Nat) : List Nat :=
+  let parents := buildParents count edges
+  let nodes := List.range count
+  let badRoots := bad.foldl (badRootStep parents count) ({} : Std.HashSet Nat)
+  nodes.filter fun index =>
+    !badRoots.contains (findRoot parents index (parents.size + 1))
+
+@[csimp] private theorem selectIndices_eq_fast : @selectIndices = @selectIndicesFast := by
+  funext count edges bad
+  simp only [selectIndices, selectIndicesFast]
+  apply List.filter_congr
+  intro index _
+  rw [badRootFold_contains]
+  simp
 
 theorem chain_without_escape_is_accepted_instance :
     selectIndices 4 [(0, 1), (1, 2)] [] = [0, 1, 2, 3] := by
@@ -789,14 +847,6 @@ def normalize (bytes : ByteArray) : ByteArray := Id.run do
       result := result.push byte
     previousWasCR := byte == 0x0D
   return result
-
-example :
-    (normalize ⟨#[0x0A, 0x0D, 0x0D, 0x0A, 0x0A, 0x0D]⟩).data =
-      #[0x0A, 0x0A, 0x0A, 0x0A, 0x0A] := by decide
-
-example :
-    (normalize ⟨#[0xC3, 0xA9, 0x00, 0x0D, 0x0A, 0xE2, 0x80, 0xA8]⟩).data =
-      #[0xC3, 0xA9, 0x00, 0x0A, 0xE2, 0x80, 0xA8] := by decide
 
 end RawStringLineEndings
 

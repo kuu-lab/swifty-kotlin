@@ -444,7 +444,7 @@ struct ImportedMetadataVisibilityTests {
             "abstract class Leak : kotlin.native.ref.WeakReferenceImpl()",
         ]
         for source in sources {
-            let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-0044", atLeast: true)], emit: .executable, allowDefaultStdlibLibrary: true)
+            let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-0044", atLeast: true)], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
             #expect(ctx.options.stdlibLibraryPath != nil)
             #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0044" },
                     "\(ctx.diagnostics.diagnostics)")

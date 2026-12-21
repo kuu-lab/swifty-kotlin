@@ -256,8 +256,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
               ((allowCollectionReceiver && isCollectionReceiver)
                 || (allowNominalIterableReceiver
                     ? (isIterableReceiver || !isCollectionReceiver)
-                    : (isCollectionReceiver || (isIterableReceiver && (calleeStr == "none"
-                    || calleeStr == "drop"
+                    : (isCollectionReceiver || (isIterableReceiver && (calleeStr == "drop"
                     || calleeStr == "dropWhile"
                     || calleeStr == "runningReduce"
                     || calleeStr == "runningReduceIndexed"
@@ -268,7 +267,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     || calleeStr == "associateTo"
                     || calleeStr == "associateByTo"
                     || calleeStr == "associateWithTo"
-                    || calleeStr == "find"
                     || isIterableFilterFamilyHOF))))
                 || (allowConcreteForEachReceiver
                     && ((isListReceiver && !isEnumEntriesReceiver) || isSetReceiver)))

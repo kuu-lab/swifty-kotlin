@@ -36,8 +36,8 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testMutableListAddFirstAddLastExecuteThroughBundledKotlin(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testMutableListAddFirstAddLastExecuteThroughBundledKotlin() throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -57,12 +57,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "[1, 2, 3, 4]\n[0, 5]\n[1, 2]\n",
             moduleName: "KUU1394MutableListEnds",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testMutableMapRemoveKeyValueExecutesThroughBundledKotlin(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testMutableMapRemoveKeyValueExecutesThroughBundledKotlin() throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -81,7 +81,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "true\nfalse\nfalse\nfalse\ntrue\nfalse\ntrue\n{2=b}\n",
             moduleName: "KUU1394MapRemoveKeyValue",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

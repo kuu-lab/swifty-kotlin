@@ -212,6 +212,55 @@ def lpsEntryRangesGo (tokens : List LPSToken) (entryStart idx : Nat) (depth : LP
 def lpsEntryRanges (tokens : List LPSToken) : List (Nat × Nat) :=
   lpsEntryRangesGo tokens 0 0 LPSDepth.zero [] (tokens.length + 1)
 
+private def lpsEntryRangesFastGo :
+    List LPSToken → Nat → Nat → LPSDepth → List (Nat × Nat) → List (Nat × Nat)
+  | [], entryStart, idx, _, revAcc =>
+    (if entryStart < idx then (entryStart, idx) :: revAcc else revAcc).reverse
+  | tok :: rest, entryStart, idx, depth, revAcc =>
+    let isSplit := tok.cls == .comma && depth.atTop
+    let depth' := depth.track tok.cls
+    if isSplit then
+      lpsEntryRangesFastGo rest (idx + 1) (idx + 1) depth' ((entryStart, idx) :: revAcc)
+    else
+      lpsEntryRangesFastGo rest entryStart (idx + 1) depth' revAcc
+
+private def lpsEntryRangesFast (tokens : List LPSToken) : List (Nat × Nat) :=
+  lpsEntryRangesFastGo tokens 0 0 LPSDepth.zero []
+
+private theorem lpsEntryRangesFastGo_eq (tokens : List LPSToken) (entryStart idx : Nat)
+    (depth : LPSDepth) (revAcc : List (Nat × Nat)) (fuel : Nat)
+    (hidx : idx ≤ tokens.length) (hfuel : tokens.length - idx < fuel) :
+    lpsEntryRangesFastGo (tokens.drop idx) entryStart idx depth revAcc =
+      lpsEntryRangesGo tokens entryStart idx depth revAcc.reverse fuel := by
+  induction fuel generalizing entryStart idx depth revAcc with
+  | zero => omega
+  | succ fuel ih =>
+    rw [lpsEntryRangesGo]
+    by_cases hlt : idx < tokens.length
+    · have hdrop : tokens.drop idx = tokens[idx] :: tokens.drop (idx + 1) :=
+        List.drop_eq_getElem_cons hlt
+      have htok : lpsTok tokens idx = tokens[idx] := by
+        simp [lpsTok, List.getD_eq_getElem?_getD, hlt]
+      rw [hdrop, lpsEntryRangesFastGo, htok]
+      simp only [hlt, ↓reduceIte]
+      by_cases hsplit : (tokens[idx].cls == .comma && depth.atTop) = true
+      · simp only [hsplit, ↓reduceIte]
+        have h := ih (idx + 1) (idx + 1) (depth.track tokens[idx].cls)
+          ((entryStart, idx) :: revAcc) (by omega) (by omega)
+        simpa [List.reverse_cons] using h
+      · simp only [hsplit, Bool.false_eq_true, ↓reduceIte]
+        exact ih entryStart (idx + 1) (depth.track tokens[idx].cls) revAcc (by omega) (by omega)
+    · have heq : idx = tokens.length := by omega
+      subst heq
+      simp [lpsEntryRangesFastGo]
+      by_cases hstart : entryStart < tokens.length <;> simp [hstart]
+
+@[csimp] private theorem lpsEntryRanges_eq_fast : @lpsEntryRanges = @lpsEntryRangesFast := by
+  funext tokens
+  symm
+  simpa [lpsEntryRangesFast, lpsEntryRanges] using
+    lpsEntryRangesFastGo_eq tokens 0 0 LPSDepth.zero [] (tokens.length + 1) (Nat.zero_le _) (by omega)
+
 def lpsIsValVar (cls : LPSCls) : Bool := cls == .valKw || cls == .varKw
 
 /-- First top-level `=` scanning indices [idx, endIdx). -/
@@ -223,6 +272,53 @@ def lpsFindAssign (tokens : List LPSToken) (idx endIdx : Nat) (depth : LPSDepth)
       let tok := lpsTok tokens idx
       if tok.cls == .assign && depth.atTop then some idx
       else lpsFindAssign tokens (idx + 1) endIdx (depth.track tok.cls) fuel
+
+private def lpsFindAssignFastGo (rem : List LPSToken) (idx endIdx : Nat) (depth : LPSDepth) :
+    Nat → Option Nat
+  | 0 => none
+  | fuel + 1 =>
+    if idx >= endIdx then none
+    else
+      let (tok, nextRem) : LPSToken × List LPSToken := match rem with
+        | [] => (⟨.other, false⟩, [])
+        | t :: rest => (t, rest)
+      if tok.cls == .assign && depth.atTop then some idx
+      else lpsFindAssignFastGo nextRem (idx + 1) endIdx (depth.track tok.cls) fuel
+
+private theorem lpsFindAssignFastGo_eq (tokens : List LPSToken) (idx endIdx : Nat) (depth : LPSDepth)
+    (fuel : Nat) :
+    lpsFindAssignFastGo (tokens.drop idx) idx endIdx depth fuel =
+      lpsFindAssign tokens idx endIdx depth fuel := by
+  induction fuel generalizing idx depth with
+  | zero => rfl
+  | succ fuel ih =>
+    simp only [lpsFindAssignFastGo, lpsFindAssign]
+    split
+    · rfl
+    · by_cases hlt : idx < tokens.length
+      · have hdrop : tokens.drop idx = tokens[idx] :: tokens.drop (idx + 1) :=
+          List.drop_eq_getElem_cons hlt
+        have htok : lpsTok tokens idx = tokens[idx] := by
+          simp [lpsTok, List.getD_eq_getElem?_getD, hlt]
+        rw [hdrop, htok]
+        simp only [ih]
+      · have hdrop : tokens.drop idx = [] := List.drop_eq_nil_of_le (by omega)
+        have hdrop_next : tokens.drop (idx + 1) = [] := List.drop_eq_nil_of_le (by omega)
+        have htok : lpsTok tokens idx = ⟨.other, false⟩ := by
+          simp [lpsTok, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega : tokens.length ≤ idx)]
+        rw [hdrop, htok]
+        have h := ih (idx + 1) (depth.track .other)
+        rw [hdrop_next] at h
+        simp only [h]
+
+private def lpsFindAssignFast (tokens : List LPSToken) (idx endIdx : Nat) (depth : LPSDepth)
+    (fuel : Nat) : Option Nat :=
+  lpsFindAssignFastGo (tokens.drop idx) idx endIdx depth fuel
+
+@[csimp] private theorem lpsFindAssign_eq_fast : @lpsFindAssign = @lpsFindAssignFast := by
+  funext tokens idx endIdx depth fuel
+  symm
+  exact lpsFindAssignFastGo_eq tokens idx endIdx depth fuel
 
 /-- Skip leading annotations through the oracle. -/
 def lpsSkipAnnotationsGo (tokens : List LPSToken) (oracles : LPSOracles) (endIdx idx : Nat) :
@@ -247,6 +343,55 @@ def lpsCloseIndexGo (tokens : List LPSToken) (opener closer : LPSCls) (endIdx id
       else if tok.cls == closer then
         if depth == 1 then some idx else lpsCloseIndexGo tokens opener closer endIdx (idx + 1) (depth - 1) fuel
       else lpsCloseIndexGo tokens opener closer endIdx (idx + 1) depth fuel
+
+private def lpsCloseIndexFastGo (rem : List LPSToken) (opener closer : LPSCls)
+    (endIdx idx depth : Nat) : Nat → Option Nat
+  | 0 => none
+  | fuel + 1 =>
+    if idx >= endIdx then none
+    else
+      let (tok, nextRem) : LPSToken × List LPSToken := match rem with
+        | [] => (⟨.other, false⟩, [])
+        | t :: rest => (t, rest)
+      if tok.cls == opener then lpsCloseIndexFastGo nextRem opener closer endIdx (idx + 1) (depth + 1) fuel
+      else if tok.cls == closer then
+        if depth == 1 then some idx else lpsCloseIndexFastGo nextRem opener closer endIdx (idx + 1) (depth - 1) fuel
+      else lpsCloseIndexFastGo nextRem opener closer endIdx (idx + 1) depth fuel
+
+private theorem lpsCloseIndexFastGo_eq (tokens : List LPSToken) (opener closer : LPSCls)
+    (endIdx idx depth fuel : Nat) :
+    lpsCloseIndexFastGo (tokens.drop idx) opener closer endIdx idx depth fuel =
+      lpsCloseIndexGo tokens opener closer endIdx idx depth fuel := by
+  induction fuel generalizing idx depth with
+  | zero => rfl
+  | succ fuel ih =>
+    simp only [lpsCloseIndexFastGo, lpsCloseIndexGo]
+    split
+    · rfl
+    · by_cases hlt : idx < tokens.length
+      · have hdrop : tokens.drop idx = tokens[idx] :: tokens.drop (idx + 1) :=
+          List.drop_eq_getElem_cons hlt
+        have htok : lpsTok tokens idx = tokens[idx] := by
+          simp [lpsTok, List.getD_eq_getElem?_getD, hlt]
+        rw [hdrop, htok]
+        simp only [ih]
+      · have hdrop : tokens.drop idx = [] := List.drop_eq_nil_of_le (by omega)
+        have hdrop_next : tokens.drop (idx + 1) = [] := List.drop_eq_nil_of_le (by omega)
+        have htok : lpsTok tokens idx = ⟨.other, false⟩ := by
+          simp [lpsTok, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega : tokens.length ≤ idx)]
+        rw [hdrop, htok]
+        simp only [show ∀ d, lpsCloseIndexFastGo [] opener closer endIdx (idx + 1) d fuel =
+            lpsCloseIndexGo tokens opener closer endIdx (idx + 1) d fuel from fun d => by
+          simpa [hdrop_next] using ih (idx + 1) d]
+
+private def lpsCloseIndexGoFast (tokens : List LPSToken) (opener closer : LPSCls)
+    (endIdx idx depth fuel : Nat) : Option Nat :=
+  lpsCloseIndexFastGo (tokens.drop idx) opener closer endIdx idx depth fuel
+
+@[csimp] private theorem lpsCloseIndexGo_eq_fast : @lpsCloseIndexGo = @lpsCloseIndexGoFast := by
+  funext tokens opener closer endIdx idx depth fuel
+  symm
+  exact lpsCloseIndexFastGo_eq tokens opener closer endIdx idx depth fuel
 
 def lpsCloseIndex (tokens : List LPSToken) (openIdx endIdx : Nat) : Option Nat :=
   let opener := lpsTok tokens openIdx

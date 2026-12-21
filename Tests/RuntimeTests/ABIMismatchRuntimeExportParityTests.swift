@@ -150,10 +150,6 @@ struct ABIMismatchRuntimeExportParityTests {
             RuntimeABISpec.charSequenceLengthSpec,
             // KSP-426: source-backed in ListSortingHOF.kt / ListExtremaHOF.kt;
             // retained only in RuntimeABISpec and test-only compatibility shims.
-            RuntimeABISpec.listMaxSpec,
-            RuntimeABISpec.listMaxOrNullSpec,
-            RuntimeABISpec.listMinSpec,
-            RuntimeABISpec.listMinOrNullSpec,
             RuntimeABISpec.listMaxBySpec,
             RuntimeABISpec.listMaxByOrNullSpec,
             RuntimeABISpec.listMinBySpec,
@@ -179,11 +175,6 @@ struct ABIMismatchRuntimeExportParityTests {
             RuntimeABISpec.listSortedByDescendingSpec,
             RuntimeABISpec.listSortedByPrimitiveSpec,
             RuntimeABISpec.listSortedByDescendingPrimitiveSpec,
-            // KSP-1511: shuffled/shuffled(Random) source-backed in
-            // ListSortingHOF.kt; retained only in RuntimeABISpec (same
-            // treatment as the KSP-426 block above).
-            RuntimeABISpec.listShuffledSpec,
-            RuntimeABISpec.listShuffledRandomSpec,
             RuntimeABISpec.listZipTransformSpec,
             // KSP-445: Sequence reduce-indexed compatibility specs.
             RuntimeABISpec.sequenceReduceIndexedSpec,
@@ -197,24 +188,14 @@ struct ABIMismatchRuntimeExportParityTests {
             // allowed here pending a decision on pruning the spec.
             // (`mapNotNull`/`filterNot` had no shim or reference at all and
             // were pruned outright.)
-            RuntimeABISpec.mapAllSpec,
-            RuntimeABISpec.mapAnySpec,
-            RuntimeABISpec.mapCountSpec,
             RuntimeABISpec.mapNoneSpec,
             RuntimeABISpec.mapFilterSpec,
-            RuntimeABISpec.mapFilterKeysSpec,
             RuntimeABISpec.mapFilterValuesSpec,
-            RuntimeABISpec.mapFlatMapSpec,
             RuntimeABISpec.mapForEachSpec,
-            RuntimeABISpec.mapMapSpec,
-            RuntimeABISpec.mapMapKeysSpec,
             RuntimeABISpec.mapMapKeysToSpec,
-            RuntimeABISpec.mapMapValuesSpec,
             RuntimeABISpec.mapMapValuesToSpec,
             RuntimeABISpec.mapMaxByOrNullSpec,
-            RuntimeABISpec.mapMinByOrNullSpec,
             RuntimeABISpec.mapMinusSpec,
-            RuntimeABISpec.mapPlusSpec,
         ]
         return Set(try canonicalSpecs.map { try $0.requireRegistration().name })
     }

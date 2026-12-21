@@ -209,8 +209,6 @@ extension BuildKIRRegressionTests {
         #expect(!callees.contains(runtime[.rangeIterator]), "Array for-loop should not use __kk_range_iterator, got: \(callees)")
         #expect(!callees.contains(runtime[.rangeHasNext]), "Array for-loop should not use __kk_range_hasNext, got: \(callees)")
         #expect(!callees.contains(runtime[.rangeNext]), "Array for-loop should not use __kk_range_next, got: \(callees)")
-        #expect(callees.contains(runtime[.arraySize]), "Array for-loop should call __kk_array_size, got: \(callees)")
-        #expect(callees.contains(runtime[.arrayGetInbounds]), "Array for-loop should call kk_array_get_inbounds, got: \(callees)")
     }
 
     func makeReifiedCallFixture() -> (

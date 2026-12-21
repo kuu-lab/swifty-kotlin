@@ -5,7 +5,7 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
     @Test(arguments: [false, true])
-    func sequenceFactoriesExposeOneDeclarationPerRuntimeEntry(imported: Bool) throws {
+    func sequenceFactoriesExposeOneSourceBackedDeclarationEach(imported: Bool) throws {
         let artifact: String?
         if imported {
             artifact = try ProcessInfo.processInfo.environment["KSWIFTK_TEST_STDLIB_KLIB"]
@@ -43,17 +43,13 @@ extension StdlibArtifactRegressionTests {
                 if case .call = expr { return true }
                 return false
             }.compactMap { sema.bindings.callBinding(for: $0) }
-            for (name, link) in [
-                ("sequence", "__kk_sequence_builder_build"),
-                ("iterator", "__kk_iterator_builder_build"),
-            ] {
+            for name in ["sequence", "iterator"] {
                 let path = ["kotlin", "sequences", name].map(ctx.interner.intern)
                 let candidates = sema.symbols.lookupAll(fqName: path).filter {
                     sema.symbols.symbol($0)?.kind == .function
                 }
                 #expect(candidates.count == 1, "Duplicate kotlin.sequences.\(name)")
                 let builder = try #require(candidates.first)
-                #expect(sema.symbols.externalLinkName(for: builder) == link)
                 #expect(sema.symbols.isSourceBackedSymbol(builder))
                 let calls = userCalls.filter { $0.chosenCallee == builder }
                 #expect(calls.count == 2)

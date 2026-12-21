@@ -1,6 +1,6 @@
 # kotlinc E2E suites
 
-Each root `.kt` file is a small domain suite. Keep interacting behavior together
+Prefer the 24 existing shared domain suites for new and migrated cases. Keep interacting behavior together
 in `fun caseXxx()` functions and call them from `main()`. Single-result cases
 print one `[case_name] <result>` line. Retained multi-observation bug cases
 print `[case_name]` before their output. `kotlinc` is the reference: the runner
@@ -25,3 +25,37 @@ header `// XFAIL: reason` allows only a successful-run stdout mismatch; matching
 output reports XPASS and fails the run. Use it only for a tracked difference
 and remove it when the case matches `kotlinc`. The same backend markers apply
 to single-file runs. Nightly CI uses Kotlin 2.4.20 with JDK 21.
+
+Suites migrated from Swift's `runRuntimeParity` can opt in with
+`// DIFF_JVM_RUNTIME_PARITY: class` (or `jar` for former jar-mode tests),
+alongside the usual JVM and native-skip markers. Use one default-package
+source with one `main`, the default JVM facade, and no extra classpath
+dependencies. Both compilers' artifacts run against both official
+and self-hosted stdlib, with zero exit status, empty stderr and exact stdout
+parity required. Keep fixed case contracts as Kotlin assertions and do not use
+`XFAIL` for this mode. Ordinary JVM suites keep their existing runner path.
+
+
+## Standalone exceptions
+
+Keep a case standalone only when combining it would change the execution
+contract or the selected backends, or when a Swift test requires the original
+source as its exact compile input. Document the specific reason, keep the
+existing backend markers, and merge the case into its domain once the separate
+contract is no longer needed. Do not fold the ten independent compile-reject
+inputs into executable suites.
+
+- `collections_class_runtime_parity_jvm.kt` and
+  `collections_jar_runtime_parity_jvm.kt` are strict JVM-only suites with
+  different emission modes. They compare official and self-hosted runtimes.
+- `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
+  domain would lose Wasm coverage, and adding a Wasm marker would opt every
+  other case in that domain in.
+- `runtime_exit.kt` checks the actual process exit status, 23, which cannot be
+  isolated from other cases in the same executable.
+- `ast_incdec_evaluation_order.kt` is also consumed as a no-stdlib Swift test
+  input. `callable_reflection_parameters.kt` and
+  `sequence_terminal_contracts.kt` are exact-source Swift execution fixtures.
+- `sequence_aliased_calls.kt` is an exact-source Swift fixture; aliasing
+  `first` and `firstOrNull` would hide their ordinary implicit imports in a
+  shared source file.

@@ -73,30 +73,30 @@ section
 namespace ParserProofs.Runtime.VirtualDispatchVtable
 
 structure Input where
-  extensionAccessor : UInt8
-  anyRuntimeBridge : UInt8
-  internalMember : UInt8
-  finalMember : UInt8
-  virtualMemberFlag : UInt8
-  ownerHasSubtypes : UInt8
-  ownerAbstract : UInt8
-  ownerOpen : UInt8
+  extensionAccessor : Bool
+  anyRuntimeBridge : Bool
+  internalMember : Bool
+  finalMember : Bool
+  virtualMemberFlag : Bool
+  ownerHasSubtypes : Bool
+  ownerAbstract : Bool
+  ownerOpen : Bool
 
 structure Result where
-  useVtable : UInt8
+  useVtable : Bool
 
 -- @describe scalar ParserProofs.Runtime.VirtualDispatchVtable.run
 def run (input : Input) : Result :=
-  ⟨if VirtualDispatch.usesVtable {
-      extensionAccessor := input.extensionAccessor != 0
-      anyRuntimeBridge := input.anyRuntimeBridge != 0
-      internalMember := input.internalMember != 0
-      finalMember := input.finalMember != 0
-      virtualMemberFlag := input.virtualMemberFlag != 0
-      ownerHasSubtypes := input.ownerHasSubtypes != 0
-      ownerAbstract := input.ownerAbstract != 0
-      ownerOpen := input.ownerOpen != 0
-    } then 1 else 0⟩
+  ⟨VirtualDispatch.usesVtable {
+      extensionAccessor := input.extensionAccessor
+      anyRuntimeBridge := input.anyRuntimeBridge
+      internalMember := input.internalMember
+      finalMember := input.finalMember
+      virtualMemberFlag := input.virtualMemberFlag
+      ownerHasSubtypes := input.ownerHasSubtypes
+      ownerAbstract := input.ownerAbstract
+      ownerOpen := input.ownerOpen
+    }⟩
 
 end ParserProofs.Runtime.VirtualDispatchVtable
 end

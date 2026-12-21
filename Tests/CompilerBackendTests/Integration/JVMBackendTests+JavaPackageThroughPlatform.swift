@@ -53,7 +53,7 @@ extension JVMBackendTests {
                 }
             }
             """.write(to: root.appendingPathComponent("Drawables.java"), atomically: true, encoding: .utf8)
-            let classes = root.appendingPathComponent("classes").path
+            let classes = root.appendingPathComponent("dependencies").path
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Drawables.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
             let source = """

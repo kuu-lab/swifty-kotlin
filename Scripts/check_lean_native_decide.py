@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Keep explicit production Lean native decisions within the reviewed per-file budget."""
+
+import os
+from pathlib import Path, PurePosixPath
+import re
+import sys
+
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = Path("Sources/LeanParser/ParserProofs")
+BASELINE = Path("Scripts/lean_native_decide_baseline.tsv")
+TOKEN = re.compile(
+    r"""(?P<char>'(?:[^'\\
+]|\\.)')|"""
+    r'--|/-|(?P<raw>r(?P<hashes>#*)")|(?P<string>")|(?P<flag>[+-][a-zA-Z][\w]*)(?![!?])'
+    r'|(?P<word>[\w\'!?]+)|(?P<symbol>:=|[^\s])'
+)
+QUOTED = re.compile(r'(?:[^"\\]|\\[\s\S])*"')
+BLOCK_DELIMITER = re.compile(r"/-|-/")
+
+
+def code_tokens(source: str):
+    """Yield Lean tokens, treating literals as opaque and skipping nested comments."""
+    offset, line = 0, 1
+    while match := TOKEN.search(source, offset):
+        line += source.count("\n", offset, match.start())
+        start = match.start()
+        end = match.end()
+        if match[0] == "--":
+            newline = source.find("\n", end)
+            end = len(source) if newline == -1 else newline
+        elif match[0] == "/-":
+            depth = 1
+            while depth:
+                marker = BLOCK_DELIMITER.search(source, end)
+                if marker is None:
+                    raise ValueError(f"line {line}: unterminated Lean block comment")
+                end = marker.end()
+                depth += 1 if marker[0] == "/-" else -1
+        elif match["raw"]:
+            terminator = '"' + match["hashes"]
+            close = source.find(terminator, end)
+            if close == -1:
+                raise ValueError(f"line {line}: unterminated Lean raw string")
+            end = close + len(terminator)
+        elif match["string"]:
+            close = QUOTED.match(source, end)
+            if close is None:
+                raise ValueError(f"line {line}: unterminated Lean string")
+            end = close.end()
+        elif match["word"] or match["flag"] or match["symbol"]:
+            yield match[0], line
+        if match["char"] or match["raw"] or match["string"]:
+            yield "<literal>", line
+        line += source.count("\n", start, end)
+        offset = end
+
+
+def literal_true(tokens: list[str], start: int) -> bool:
+    """Match a literal true or Bool.true, optionally parenthesized."""
+    cursor = start
+    while cursor < len(tokens) and tokens[cursor] == "(":
+        cursor += 1
+    if tokens[cursor:cursor + 3] == ["Bool", ".", "true"]:
+        end = cursor + 3
+    elif tokens[cursor:cursor + 1] == ["true"]:
+        end = cursor + 1
+    else:
+        return False
+    return (tokens[end:end + cursor - start] == [")"] * (cursor - start)
+            and tokens[end + cursor - start:end + cursor - start + 1] in ([","], ["}"]))
+
+
+def native_decide_option(tokens: list[str], start: int) -> bool:
+    """Recognize +native and explicit literal true in an inline decide config.
+
+    This lexical guard does not elaborate arbitrary configuration expressions or macros.
+    """
+    cursor = start
+    closing = {"(": ")", "{": "}", "[": "]"}
+    while cursor < len(tokens):
+        if re.fullmatch(r"[+-][a-zA-Z]\w*", tokens[cursor]):
+            if tokens[cursor] == "+native":
+                return True
+            cursor += 1
+            continue
+        if tokens[cursor:cursor + 4] != ["(", "config", ":=", "{"]:
+            return False
+        cursor += 4
+        delimiters = [")", "}"]
+        while cursor < len(tokens) and delimiters:
+            token = tokens[cursor]
+            if (len(delimiters) == 2 and tokens[cursor - 1] in {"{", ","}
+                    and tokens[cursor:cursor + 2] == ["native", ":="]
+                    and literal_true(tokens, cursor + 2)):
+                return True
+            if token in closing:
+                delimiters.append(closing[token])
+            elif token == delimiters[-1]:
+                delimiters.pop()
+            cursor += 1
+    return False
+
+
+def uses(path: Path) -> list[int]:
+    located = list(code_tokens(path.read_text(encoding="utf-8")))
+    tokens = [token for token, _ in located]
+    return [
+        line for index, (token, line) in enumerate(located)
+        if token == "native_decide"
+        or (token == "decide" and native_decide_option(tokens, index + 1))
+    ]
+
+
+def read_baseline(root: Path) -> dict[Path, int]:
+    limits: dict[Path, int] = {}
+    for number, line in enumerate((root / BASELINE).read_text(encoding="utf-8").splitlines(), 1):
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split("\t")
+        if len(fields) != 2 or not re.fullmatch(r"[1-9][0-9]*", fields[1]):
+            raise ValueError(f"{BASELINE}:{number}: expected relative path<TAB>positive count")
+        name = PurePosixPath(fields[0])
+        if name.is_absolute() or ".." in name.parts or name.as_posix() != fields[0] or name.suffix != ".lean":
+            raise ValueError(f"{BASELINE}:{number}: invalid relative Lean path {fields[0]!r}")
+        path = Path(name)
+        if path in limits:
+            raise ValueError(f"{BASELINE}:{number}: duplicate path {name}")
+        limits[path] = int(fields[1])
+    return limits
+
+
+def check(root: Path) -> list[str]:
+    base = root / SOURCE
+    if not base.is_dir() or base.is_symlink():
+        raise ValueError(f"{SOURCE}: missing or symlinked production proof root")
+    limits = read_baseline(root)
+    violations: list[str] = []
+    # os.walk reports unreadable paths instead of silently dropping them.
+    def fail(error: OSError) -> None:
+        raise error
+
+    paths = sorted(
+        Path(directory) / name
+        for directory, directories, files in os.walk(base, onerror=fail)
+        for name in directories + files
+    )
+    for path in paths:
+        relative = path.relative_to(base)
+        if path.is_symlink():
+            violations.append(f"{SOURCE / relative}: cannot check a symlinked proof source")
+        elif path.is_file() and path.suffix == ".lean":
+            try:
+                lines = uses(path)
+            except (OSError, ValueError) as error:
+                violations.append(f"{SOURCE / relative}: {error}")
+                continue
+            allowed = limits.get(relative, 0)
+            if len(lines) > allowed:
+                violations.append(
+                    f"{SOURCE / relative}:{lines[0]}: {len(lines)} native decision uses exceed "
+                    f"the reviewed limit of {allowed} (lines {', '.join(map(str, lines))}). "
+                    "Use kernel-checked decide or a structural proof."
+                )
+    return violations
+
+
+def main() -> int:
+    try:
+        violations = check(ROOT)
+    except (OSError, ValueError) as error:
+        violations = [str(error)]
+    if violations:
+        print("\n".join(violations), file=sys.stderr)
+        return 1
+    print("Production Lean native decisions stay within its reviewed per-file budget.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

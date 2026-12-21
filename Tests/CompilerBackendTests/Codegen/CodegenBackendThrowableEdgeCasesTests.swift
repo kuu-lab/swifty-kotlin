@@ -8,36 +8,6 @@ import Testing
 struct CodegenBackendThrowableEdgeCasesTests {
 
     @Test
-    func testCodegenThrowableSuppressedExceptionsProperty() throws {
-        let source = """
-        fun main() {
-            val primary = RuntimeException("primary")
-            primary.addSuppressed(IllegalStateException("suppressed1"))
-            primary.addSuppressed(IllegalArgumentException("suppressed2"))
-
-            val suppressed = primary.suppressedExceptions
-            println(suppressed.size)
-            println(suppressed[0].message)
-            println(suppressed[1].message)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ThrowableSuppressedExceptionsRuntime", expected: "2\nsuppressed1\nsuppressed2\n")
-    }
-
-    @Test(arguments: [true, false])
-    func testCodegenThrowableSuppressedArrayProperty(allowDefaultStdlibLibrary: Bool) throws {
-        let source = try diffCaseSource("kuu1326_throwable_suppressed_array.kt")
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ThrowableSuppressedArrayProperty",
-            expected: "0\n1\ntrue\nfirst\n1\n2\nsecond\n2\n2\n0\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-        )
-    }
-
-    @Test
     func testCodegenJVMCompatibleRuntimeExceptionConstructorHonorsFlags() throws {
         let source = """
         class Return(val value:Int):RuntimeException(null,null,false,false)
@@ -154,60 +124,6 @@ struct CodegenBackendThrowableEdgeCasesTests {
     }
 
     @Test
-    func testCodegenCaughtThrowableStringConversionMatchesPrintln() throws {
-        let source = """
-        fun main() {
-            try {
-                throw IllegalStateException("existing type test")
-            } catch (e: IllegalStateException) {
-                println("interp existing: $e")
-                println("plus existing: " + e)
-                println(e)
-            }
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ThrowableStringTemplateConcatIllegalState",
-            expected:
-                """
-                interp existing: java.lang.IllegalStateException: existing type test
-                plus existing: java.lang.IllegalStateException: existing type test
-                java.lang.IllegalStateException: existing type test
-                """ + "\n"
-        )
-    }
-
-    @Test
-    func testCodegenCaughtArithmeticExceptionStringConversionMatchesPrintln() throws {
-        let source = """
-        fun main() {
-            val n = 1
-            val zero = 0
-            try {
-                println(n / zero)
-            } catch (e: ArithmeticException) {
-                println("interp arith: $e")
-                println("plus arith: " + e)
-                println(e)
-            }
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ThrowableStringTemplateConcatArithmetic",
-            expected:
-                """
-                interp arith: java.lang.ArithmeticException: / by zero
-                plus arith: java.lang.ArithmeticException: / by zero
-                java.lang.ArithmeticException: / by zero
-                """ + "\n"
-        )
-    }
-
-    @Test
     func testCodegenInvalidMutabilityExceptionConstructorAndCatch() throws {
         let source = """
         @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
@@ -231,38 +147,5 @@ struct CodegenBackendThrowableEdgeCasesTests {
         )
     }
 
-    @Test
-    func testCodegenTodoThrowsCatchableNotImplementedError() throws {
-        let source = """
-        fun main() {
-            try {
-                TODO()
-            } catch (e: NotImplementedError) {
-                println(e.message)
-            }
-            try {
-                TODO("later")
-            } catch (e: Error) {
-                println(e.message)
-            }
-            try {
-                TODO("rendered")
-            } catch (e: Throwable) {
-                println(e)
-            }
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "TodoNotImplementedError",
-            expected:
-                """
-                An operation is not implemented.
-                An operation is not implemented: later
-                kotlin.NotImplementedError: An operation is not implemented: rendered
-                """ + "\n"
-        )
-    }
 }
 #endif

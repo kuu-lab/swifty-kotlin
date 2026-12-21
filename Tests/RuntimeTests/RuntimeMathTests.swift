@@ -5,24 +5,17 @@ import Testing
 
 @Suite
 struct RuntimeMathTests {
-    @Test func testExpm1Double() {
-        #expect(abs(doubleFromBits(__kk_math_expm1(doubleToBits(0.0))) - 0.0) <= 1e-12)
-        #expect(abs(doubleFromBits(__kk_math_expm1(doubleToBits(1.0))) - expm1(1.0)) <= 1e-12)
+    @Test(arguments: [0.0, 1.0])
+    func testExpm1AndLn1pDouble(value: Double) {
+        #expect(abs(doubleFromBits(__kk_math_expm1(doubleToBits(value))) - expm1(value)) <= 1e-12)
+        #expect(abs(doubleFromBits(__kk_math_ln1p(doubleToBits(value))) - log1p(value)) <= 1e-12)
     }
 
-    @Test func testLn1pDouble() {
-        #expect(abs(doubleFromBits(__kk_math_ln1p(doubleToBits(0.0))) - 0.0) <= 1e-12)
-        #expect(abs(doubleFromBits(__kk_math_ln1p(doubleToBits(1.0))) - log1p(1.0)) <= 1e-12)
-    }
-
-    @Test func testExpm1Float() {
-        #expect(abs(floatFromBits(__kk_math_expm1_float(floatToBits(0.0))) - 0.0) <= 1e-6)
-        #expect(abs(floatFromBits(__kk_math_expm1_float(floatToBits(1.0))) - expm1f(1.0)) <= 1e-5)
-    }
-
-    @Test func testLn1pFloat() {
-        #expect(abs(floatFromBits(__kk_math_ln1p_float(floatToBits(0.0))) - 0.0) <= 1e-6)
-        #expect(abs(floatFromBits(__kk_math_ln1p_float(floatToBits(1.0))) - log1pf(1.0)) <= 1e-6)
+    @Test(arguments: [0.0, 1.0])
+    func testExpm1AndLn1pFloat(value: Float) {
+        let expTolerance: Float = value == 0 ? 1e-6 : 1e-5
+        #expect(abs(floatFromBits(__kk_math_expm1_float(floatToBits(value))) - expm1f(value)) <= expTolerance)
+        #expect(abs(floatFromBits(__kk_math_ln1p_float(floatToBits(value))) - log1pf(value)) <= 1e-6)
     }
 
     @Test func testRoundDouble() {
@@ -90,8 +83,8 @@ struct RuntimeMathTests {
         _ = __kk_float_roundToLong(floatToBits(Float.nan), &thrown)
         #expect(thrown != 0, "roundToLong(NaN) must throw IllegalArgumentException")
         #expect(__kk_float_roundToLong(floatToBits(Float.infinity), nil) == Int(Int64.max))
-        #expect(__kk_float_roundToLong(floatToBits(-Float.infinity), nil) == Int(Int64.min))
         let rawMin = __kk_float_roundToLong(floatToBits(-Float.infinity), nil)
+        #expect(rawMin == Int(Int64.min))
         #expect(kk_unbox_long(rawMin) == Int(Int64.min), "-Inf.roundToLong() must unbox to Long.MIN_VALUE")
         #expect(__kk_float_roundToLong(floatToBits(-1.5), nil) == -1)
         #expect(__kk_float_roundToLong(floatToBits(-2.5), nil) == -2)
@@ -107,10 +100,10 @@ struct RuntimeMathTests {
         _ = __kk_double_roundToLong(doubleToBits(Double.nan), &thrown)
         #expect(thrown != 0, "roundToLong(NaN) must throw IllegalArgumentException")
         #expect(__kk_double_roundToLong(doubleToBits(Double.infinity), nil) == Int(Int64.max))
-        #expect(__kk_double_roundToLong(doubleToBits(-Double.infinity), nil) == Int(Int64.min))
         // Int.min == runtimeNullSentinelInt: verify the raw return passes through
         // kk_unbox_long without being misread as null (regression for Long.MIN_VALUE bug).
         let rawMin = __kk_double_roundToLong(doubleToBits(-Double.infinity), nil)
+        #expect(rawMin == Int(Int64.min))
         #expect(kk_unbox_long(rawMin) == Int(Int64.min), "-Inf.roundToLong() must unbox to Long.MIN_VALUE")
         #expect(__kk_double_roundToLong(doubleToBits(-1.5), nil) == -1)
         #expect(__kk_double_roundToLong(doubleToBits(-2.5), nil) == -2)

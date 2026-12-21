@@ -5,7 +5,7 @@ import Testing
 @Suite
 struct StringRuntimeDispatchLeanMigrationTests {
     @Test
-    func stringMemberCallsUseSelectedRuntimeTargets() throws {
+    func stringMemberCallsForwardArgumentsAndPreserveThrowingBehavior() throws {
         let context = try kirContext(from: """
         fun dispatchStringToDouble(text: String): Double = text.toDouble()
         fun dispatchStringToDoubleOrNull(text: String): Double? = text.toDoubleOrNull()
@@ -13,22 +13,22 @@ struct StringRuntimeDispatchLeanMigrationTests {
         """, includeStdlib: true)
         let module = try #require(context.kir)
 
-        let cases: [(function: String, linkName: String, argumentCount: Int, canThrow: Bool)] = [
-            ("dispatchStringToDouble", "__kk_string_toDouble_flat", 1, true),
-            ("dispatchStringToDoubleOrNull", "__kk_string_toDoubleOrNull_flat", 1, false),
-            ("dispatchStringMatchesRegex", "__kk_string_matches_regex_flat", 2, false),
+        let cases: [(function: String, canThrow: Bool)] = [
+            ("dispatchStringToDouble", true),
+            ("dispatchStringToDoubleOrNull", false),
+            ("dispatchStringMatchesRegex", false),
         ]
         for testCase in cases {
             let function = try findKIRFunction(named: testCase.function, in: module, interner: context.interner)
-            let calls = function.body.compactMap { instruction -> (arguments: [KIRExprID], canThrow: Bool)? in
-                guard case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction,
-                      context.interner.resolve(callee) == testCase.linkName
-                else { return nil }
-                return (arguments, canThrow)
+            let parameters = function.params.map { KIRExprKind.symbolRef($0.symbol) }
+            let forwardingCalls = kirCalls(in: function.body).filter { call in
+                call.arguments.compactMap(module.arena.expr) == parameters
             }
-            #expect(calls.count == 1, "Expected one call to \(testCase.linkName) in \(testCase.function)")
-            #expect(calls.first?.arguments.count == testCase.argumentCount)
-            #expect(calls.first?.canThrow == testCase.canThrow)
+            let call = try #require(forwardingCalls.first, "Expected forwarding of the receiver and arguments")
+            #expect(forwardingCalls.count == 1)
+            #expect(call.canThrow == testCase.canThrow)
+            let result = try #require(call.result)
+            #expect(function.body.contains(.returnValue(result)))
         }
     }
 }

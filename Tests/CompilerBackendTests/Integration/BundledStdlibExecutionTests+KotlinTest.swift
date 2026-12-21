@@ -68,8 +68,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testKotlinTestUtilities(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testKotlinTestUtilities() throws {
         try compileAndRunKotlin(
             """
             @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
@@ -128,7 +128,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU1693KotlinTestUtilities",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

@@ -4,8 +4,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func intRangeUntilExpressionsMatchKotlinAndExposeJavaAbi(mode: EmitMode) throws {
+    @Test
+    func intRangeUntilExpressionsMatchKotlinAndExposeJavaAbi() throws {
+        let mode: EmitMode = .jvmClass
         let runtime = try m11Runtime()
         try withWorkspace { root in
             let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
@@ -26,7 +27,7 @@ extension JVMBackendTests {
             """,
                 root: root,
                 expected: "[1, 2, 3]\ntrue\ntrue\n[-2147483648]\n[2147483646]\ntrue\ntrue\n[1, 2, 3]\n[1, 2, 3]\n",
-                mode: mode,
+                mode: .jvmClass,
                 classpath: runtime.components(separatedBy: ":"),
                 useJarLauncher: false
             )
@@ -49,6 +50,33 @@ extension JVMBackendTests {
             #expect(javaExecution.exitCode == 0, "\(javaExecution.stderr)")
             #expect(javaExecution.stdout == "1..<4\n")
             #expect(javaExecution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func forLoopEvaluatesUserDefinedUntilBeforeIteratingItsRange() throws {
+        let runtime = try m11Runtime()
+        try withWorkspace { root in
+            try assertJVMOutputInWorkspace(
+                """
+                package sample
+
+                fun Int.until(ignored: Int): IntRange {
+                    println("user until")
+                    return 5..6
+                }
+
+                fun main() {
+                    for (i in 1.until(4)) println(i)
+                }
+                """,
+                root: root,
+                expected: "user until\n5\n6\n",
+                mode: .jvmClass,
+                classpath: runtime.components(separatedBy: ":"),
+                mainClass: "sample.HelloKt",
+                useJarLauncher: false
+            )
         }
     }
 

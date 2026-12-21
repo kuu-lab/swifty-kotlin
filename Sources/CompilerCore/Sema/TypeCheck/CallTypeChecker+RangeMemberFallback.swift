@@ -143,8 +143,9 @@ extension CallTypeChecker {
         let isUIntRange = rangeKind.isUIntRangeLike
         let isULongRange = rangeKind.isULongRangeLike
 
-        if args.isEmpty,
-           [knownNames.step, knownNames.start, knownNames.end, knownNames.endExclusive].contains(calleeName),
+        if args.isEmpty, !ctx.ast.arena.isExplicitCall(id),
+           [knownNames.step, knownNames.start, knownNames.end, knownNames.endInclusive,
+            knownNames.endExclusive, knownNames.first, knownNames.last].contains(calleeName),
            let propertyResult = driver.helpers.lookupMemberProperty(
                named: calleeName,
                receiverType: sema.types.makeNonNullable(receiverType ?? sema.types.anyType),
@@ -771,6 +772,25 @@ extension CallTypeChecker {
             isULongRange: rangeKind.isULongRangeLike
         )
 
+        // Use the same declared parameter slots for expected types and call
+        // binding, including reordered named arguments and omitted defaults.
+        var parameterMapping: [Int: Int] = [:]
+        var nextPositionalParameter = 0
+        for (index, arg) in args.enumerated() {
+            if let label = arg.label,
+               let namedIndex = signature.valueParameterSymbols.firstIndex(where: {
+                   sema.symbols.symbol($0)?.name == label
+               })
+            {
+                parameterMapping[index] = namedIndex
+                // Resume positional arguments after the named parameter.
+                nextPositionalParameter = namedIndex + 1
+            } else {
+                parameterMapping[index] = nextPositionalParameter
+                nextPositionalParameter += 1
+            }
+        }
+
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
         var rConcrete: TypeID?
 
@@ -823,18 +843,11 @@ extension CallTypeChecker {
                 let expectedType: TypeID?
                 if calleeName == knownNames.fold || calleeName == knownNames.foldIndexed {
                     expectedType = nil
-                } else if calleeName == knownNames.windowed {
-                    let windowedParameterIndex: Int = {
-                        guard let label = arg.label else { return index }
-                        if interner.resolve(label) == "step" { return 1 }
-                        if interner.resolve(label) == "partialWindows" { return 2 }
-                        return index
-                    }()
-                    expectedType = (windowedParameterIndex == 1 ? sema.types.intType : (windowedParameterIndex == 2 ? sema.types.booleanType : nil))
-                } else if calleeName == knownNames.chunked || calleeName == knownNames.take || calleeName == knownNames.drop {
-                    expectedType = sema.types.intType
                 } else {
-                    expectedType = nil
+                    let parameterIndex = parameterMapping[index] ?? index
+                    expectedType = parameterIndex < signature.parameterTypes.count
+                        ? signature.parameterTypes[parameterIndex]
+                        : nil
                 }
 
                 _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: expectedType)
@@ -848,28 +861,6 @@ extension CallTypeChecker {
         var substitutions: [TypeVarID: TypeID] = [:]
         for (_, typeVar) in typeVarBySymbol {
             substitutions[typeVar] = concreteR
-        }
-
-        // Named arguments (e.g. `windowed(4, partialWindows = false)`) must map
-        // to their declared parameter, not to their source position; otherwise
-        // the omitted defaults (`step`) are mis-detected and the value lands in
-        // the wrong parameter.
-        var parameterMapping: [Int: Int] = [:]
-        var nextPositionalParameter = 0
-        for (index, arg) in args.enumerated() {
-            if let label = arg.label,
-               let namedIndex = signature.valueParameterSymbols.firstIndex(where: {
-                   sema.symbols.symbol($0)?.name == label
-               })
-            {
-                parameterMapping[index] = namedIndex
-                // A positional argument following a named one continues from
-                // the parameter after it (`windowed(4, step = 2, true)`).
-                nextPositionalParameter = namedIndex + 1
-            } else {
-                parameterMapping[index] = nextPositionalParameter
-                nextPositionalParameter += 1
-            }
         }
 
         let resolved = ResolvedCall(

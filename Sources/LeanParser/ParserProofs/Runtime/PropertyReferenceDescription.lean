@@ -23,7 +23,7 @@ def readOwnerKind (kind : Nat) : Option OwnerKind :=
   | 6 => some .other
   | _ => none
 
-def parseInput (bytes : List UInt8) : Option PropertyReferenceFacts := do
+def parseInput (bytes : ByteArray) : Option PropertyReferenceFacts := do
   let (memberName, afterMemberName) ← readString bytes 0
   let (isMutable, afterMutable) ← readBool bytes afterMemberName
   let (returnTypeName, afterReturnType) ← readString bytes afterMutable
@@ -32,7 +32,7 @@ def parseInput (bytes : List UInt8) : Option PropertyReferenceFacts := do
   let ownerKind ← readOwnerKind rawOwnerKind
   let (ownerQualifiedName, afterOwnerName) ← readString bytes afterOwnerKind
   let (extensionReceiver, finish) ← readOptionalString bytes afterOwnerName
-  if finish == bytes.length then
+  if finish == bytes.size then
     some ⟨memberName, isMutable, returnTypeName, hasPropertySymbol,
       ownerKind, ownerQualifiedName, extensionReceiver⟩
   else
@@ -40,7 +40,7 @@ def parseInput (bytes : List UInt8) : Option PropertyReferenceFacts := do
 
 -- @describe word
 def run (input : ScanInput) : ScanResult :=
-  match parseInput input.bytes.toList with
+  match parseInput input.bytes with
   | none => ⟨#[0]⟩
   | some facts => ⟨packString (renderPropertyReference facts)⟩
 

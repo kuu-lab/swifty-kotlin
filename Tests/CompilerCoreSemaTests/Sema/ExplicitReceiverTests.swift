@@ -203,7 +203,7 @@ struct ExplicitReceiverFunctionInvocationSyntaxTests {
     }
 
     @Test
-    func charCodeValuesUseThePropertyInvokeBridge() throws {
+    func charCodePropertyValueIsInvokedThroughUserInvokeOperator() throws {
         let ctx = try kirContext(from: """
         operator fun Int.invoke(delta: Int): Int = this + delta
         fun read(): Int = 'a'.code(20)
@@ -215,7 +215,6 @@ struct ExplicitReceiverFunctionInvocationSyntaxTests {
             if case let .call(_, callee, _, _, _, _, _, _) = instruction { return ctx.interner.resolve(callee) }
             return nil
         }
-        #expect(calls.filter { $0 == "kk_char_code" }.count == 1)
         #expect(calls.filter { $0 == "invoke" }.count == 1)
     }
 
@@ -508,6 +507,6 @@ struct ExplicitBackingFieldTypeRefinementTests {
 
     private func makeContext(_ source: String) -> CompilationContext {
         TestStdlibCache.shared.prepare()
-        return makeContextFromSource(source, allowDefaultStdlibLibrary: true)
+        return makeContextFromSource(source, includeStdlib: true, allowDefaultStdlibLibrary: true)
     }
 }

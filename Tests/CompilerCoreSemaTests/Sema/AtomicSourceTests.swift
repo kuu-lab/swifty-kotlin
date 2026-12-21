@@ -5,7 +5,121 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite(.serialized)
+struct AtomicBooleanSourceMigrationTests {
+    @Test
+    func testCanonicalAtomicBooleanLoadUsesMemberAndKeepsExplicitAlias() throws {
+        let ctx = try semaContext(from: """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import kotlin.concurrent.atomics.AtomicBoolean
+        import kotlin.concurrent.atomics.load as legacyLoad
+
+        fun read(flag: AtomicBoolean): Boolean = flag.load()
+        fun legacyRead(flag: AtomicBoolean): Boolean = flag.legacyLoad()
+        """, includeStdlib: true)
+
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let package = ["kotlin", "concurrent", "atomics"].map(ctx.interner.intern)
+        let atomicBoolean = try #require(sema.symbols.lookupAll(
+            fqName: package + [ctx.interner.intern("AtomicBoolean")]
+        ).first { sema.symbols.symbol($0)?.kind == .class })
+
+        func chosenCallee(_ name: String) throws -> SymbolID {
+            let calleeName = ctx.interner.intern(name)
+            let call = ast.arena.exprs.indices.lazy.compactMap { index -> ExprID? in
+                let expr = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(expr),
+                      ctx.sourceManager.origin(of: range.start.file) == .user,
+                      callee == calleeName
+                else { return nil }
+                return expr
+            }.first
+            return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
+        }
+
+        let member = try chosenCallee("load")
+        #expect(sema.symbols.parentSymbol(for: member) == atomicBoolean)
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.booleanType)
+
+        let alias = try chosenCallee("legacyLoad")
+        #expect(alias != member)
+        #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern("load")])
+    }
+}
+
+@Suite(.serialized)
 struct AtomicIntSourceMigrationTests {
+    @Test
+    func testCanonicalAtomicIntOperationsUseMembersWithoutExtensionImports() throws {
+        let ctx = try semaContext(from: """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import kotlin.concurrent.atomics.AtomicInt
+        import kotlin.concurrent.atomics.load as legacyLoad
+        import kotlin.concurrent.atomics.store as legacyStore
+        import kotlin.concurrent.atomics.exchange as legacyExchange
+        import kotlin.concurrent.atomics.compareAndExchange as legacyCompareAndExchange
+        import kotlin.concurrent.atomics.fetchAndAdd as legacyFetchAndAdd
+        import kotlin.concurrent.atomics.addAndFetch as legacyAddAndFetch
+        import kotlin.concurrent.atomics.toString as legacyToString
+
+        fun useAtomic(value: AtomicInt) {
+            val read: Int = value.load()
+            val stored: Unit = value.store(newValue = 24)
+            val previous: Int = value.exchange(newValue = 7)
+            val swapped: Boolean = value.compareAndSet(newValue = 11, expectedValue = 7)
+            val observed: Int = value.compareAndExchange(newValue = 99, expectedValue = 11)
+            val fetched: Int = value.fetchAndAdd(delta = 4)
+            val added: Int = value.addAndFetch(delta = -3)
+            value.legacyLoad()
+            value.legacyStore(newValue = 1)
+            value.legacyExchange(2)
+            value.legacyCompareAndExchange(2, 3)
+            value.legacyFetchAndAdd(4)
+            value.legacyAddAndFetch(-3)
+            val rendered: String = value.toString()
+            val legacyRendered: String = value.legacyToString()
+        }
+        """, includeStdlib: true)
+
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let atomicInt = try #require(sema.symbols.lookupAll(
+            fqName: ["kotlin", "concurrent", "atomics", "AtomicInt"].map(ctx.interner.intern)
+        ).first { sema.symbols.symbol($0)?.kind == .class })
+        func chosenCallee(_ name: String) throws -> SymbolID {
+            let call = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+                let expr = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(expr),
+                      ctx.sourceManager.origin(of: range.start.file) == .user,
+                      callee == ctx.interner.intern(name)
+                else { return nil }
+                return expr
+            }.first
+            return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
+        }
+
+        for name in ["load", "store", "exchange", "compareAndSet", "compareAndExchange", "fetchAndAdd", "addAndFetch", "toString"] {
+            let member = try chosenCallee(name)
+            #expect(sema.symbols.parentSymbol(for: member) == atomicInt, "Expected nominal member for \(name)")
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+        }
+        for (alias, name) in [
+            ("legacyLoad", "load"), ("legacyStore", "store"), ("legacyExchange", "exchange"),
+            ("legacyCompareAndExchange", "compareAndExchange"),
+            ("legacyFetchAndAdd", "fetchAndAdd"), ("legacyAddAndFetch", "addAndFetch"),
+            ("legacyToString", "toString"),
+        ] {
+            let extensionSymbol = try chosenCallee(alias)
+            let member = try chosenCallee(name)
+            #expect(extensionSymbol != member)
+            #expect(sema.symbols.symbol(extensionSymbol)?.fqName ==
+                ["kotlin", "concurrent", "atomics", name].map(ctx.interner.intern))
+        }
+    }
+
     @Test
     func testAtomicIntConstructorIsSourceBackedAtCanonicalPackage() throws {
         let source = """
@@ -50,7 +164,6 @@ struct AtomicIntSourceMigrationTests {
         #expect(symbol.visibility == .public)
         #expect(!symbol.flags.contains(.synthetic))
         #expect(sema.symbols.isSourceBackedSymbol(factory))
-        #expect(sema.symbols.externalLinkName(for: factory) == runtimeABIName(.atomicIntCreate))
         let sourceFileID = try #require(sema.symbols.sourceFileID(for: factory))
         #expect(ctx.sourceManager.path(of: sourceFileID) == "__bundled_kotlin/concurrent/atomics/AtomicInt/Stdlib.kt")
 
@@ -120,7 +233,6 @@ struct AtomicIntSourceMigrationTests {
         #expect(factoryInfo.visibility == .public)
         #expect(!factoryInfo.flags.contains(.synthetic))
         #expect(sema.symbols.isSourceBackedSymbol(factory))
-        #expect(sema.symbols.externalLinkName(for: factory) == runtimeABIName(.atomicIntCreate))
 
         let sourceFileID = try #require(sema.symbols.sourceFileID(for: factory))
         #expect(ctx.sourceManager.path(of: sourceFileID) == "__bundled_kotlin/concurrent/AtomicInt/Stdlib.kt")
@@ -148,6 +260,59 @@ struct AtomicIntSourceMigrationTests {
 
 @Suite(.serialized)
 struct AtomicLongSourceMigrationTests {
+    @Test
+    func testCanonicalAtomicLongOperationsUseMembersWithExplicitAliases() throws {
+        let ctx = try semaContext(from: """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import kotlin.concurrent.atomics.AtomicLong
+        import kotlin.concurrent.atomics.load as legacyLoad
+        import kotlin.concurrent.atomics.exchange as legacyExchange
+        import kotlin.concurrent.atomics.compareAndExchange as legacyCompareAndExchange
+
+        fun read(flag: AtomicLong): Long = flag.load()
+        fun legacyRead(flag: AtomicLong): Long = flag.legacyLoad()
+        fun swap(flag: AtomicLong): Long = flag.exchange(newValue = 6L)
+        fun legacySwap(flag: AtomicLong): Long = flag.legacyExchange(newValue = 6L)
+        fun cas(flag: AtomicLong): Long = flag.compareAndExchange(newValue = 6L, expectedValue = 0L)
+        fun legacyCas(flag: AtomicLong): Long = flag.legacyCompareAndExchange(0L, 6L)
+        """, includeStdlib: true)
+
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let package = ["kotlin", "concurrent", "atomics"].map(ctx.interner.intern)
+        let atomicLong = try #require(sema.symbols.lookupAll(
+            fqName: package + [ctx.interner.intern("AtomicLong")]
+        ).first { sema.symbols.symbol($0)?.kind == .class })
+
+        func chosenCallee(_ name: String) throws -> SymbolID {
+            let calleeName = ctx.interner.intern(name)
+            let call = ast.arena.exprs.indices.lazy.compactMap { index -> ExprID? in
+                let expr = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(expr),
+                      ctx.sourceManager.origin(of: range.start.file) == .user,
+                      callee == calleeName
+                else { return nil }
+                return expr
+            }.first
+            return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
+        }
+
+        for (memberName, aliasName) in [
+            ("load", "legacyLoad"), ("exchange", "legacyExchange"),
+            ("compareAndExchange", "legacyCompareAndExchange"),
+        ] {
+            let member = try chosenCallee(memberName)
+            #expect(sema.symbols.parentSymbol(for: member) == atomicLong)
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+            #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.longType)
+
+            let alias = try chosenCallee(aliasName)
+            #expect(alias != member)
+            #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern(memberName)])
+        }
+    }
+
     @Test
     func testConstructorIsSourceBackedAndKeepsTheRuntimeLink() throws {
         let ctx = try semaContext(from: """
@@ -189,7 +354,6 @@ struct AtomicLongSourceMigrationTests {
         #expect(factoryInfo.visibility == .public)
         #expect(!factoryInfo.flags.contains(.synthetic))
         #expect(sema.symbols.isSourceBackedSymbol(factory))
-        #expect(sema.symbols.externalLinkName(for: factory) == runtimeABIName(.atomicLongCreate))
 
         let sourceFileID = try #require(sema.symbols.sourceFileID(for: factory))
         #expect(ctx.sourceManager.path(of: sourceFileID) == "__bundled_kotlin/concurrent/AtomicLong/Stdlib.kt")
@@ -257,7 +421,6 @@ struct AtomicLongSourceMigrationTests {
         #expect(factoryInfo.visibility == .public)
         #expect(!factoryInfo.flags.contains(.synthetic))
         #expect(sema.symbols.isSourceBackedSymbol(factory))
-        #expect(sema.symbols.externalLinkName(for: factory) == runtimeABIName(.atomicLongCreate))
         let sourceFileID = try #require(sema.symbols.sourceFileID(for: factory))
         #expect(ctx.sourceManager.path(of: sourceFileID) == "__bundled_kotlin/concurrent/atomics/AtomicLong/Stdlib.kt")
 
@@ -338,7 +501,6 @@ struct AtomicReferenceSourceMigrationTests {
         #expect(symbol.visibility == .public)
         #expect(!symbol.flags.contains(.synthetic))
         #expect(sema.symbols.isSourceBackedSymbol(factory))
-        #expect(sema.symbols.externalLinkName(for: factory) == runtimeABIName(.atomicRefCreate))
         let sourceFileID = try #require(sema.symbols.sourceFileID(for: factory))
         #expect(ctx.sourceManager.path(of: sourceFileID) == "__bundled_kotlin/concurrent/atomics/AtomicReference/Stdlib.kt")
 

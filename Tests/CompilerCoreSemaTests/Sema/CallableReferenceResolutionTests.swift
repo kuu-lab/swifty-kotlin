@@ -278,7 +278,7 @@ struct CallableReferenceLocalClassTests {
             }
         }
         fun main() { println(C().bar()) }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         let errors = ctx.errorDiagnostics
         let ast = try #require(ctx.ast)
@@ -437,9 +437,9 @@ struct CallableReferenceMemberPropertyFunctionOverloadTests {
         #expect(ambiguousReferences.count == 4, "Expected all four overloaded references to be rejected: \(errors)")
     }
 
-    @Test(arguments: [false, true])
-    func expectedTypeSelectsSameNamedPropertyOrFunction(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func expectedTypeSelectsSameNamedPropertyOrFunction() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: """
         import kotlin.reflect.KProperty1
 
@@ -453,7 +453,7 @@ struct CallableReferenceMemberPropertyFunctionOverloadTests {
             val propertyFunction: (A) -> Int = A::x
             val function: (A) -> String = A::x
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")

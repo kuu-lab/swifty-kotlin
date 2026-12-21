@@ -1,5 +1,3 @@
-import Std
-
 namespace ParserProofs.ArtifactGenerationPruning
 
 def deletionIndices (modificationTimes : List Float) (currentIndex maxGenerations : Nat)

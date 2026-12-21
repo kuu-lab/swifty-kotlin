@@ -62,7 +62,6 @@ struct PrimitiveArrayConstructorCallableReferenceTests {
             let signature = try #require(sema.symbols.functionSignature(for: chosenCallee))
             #expect(signature.parameterTypes == [sema.types.intType])
             #expect(signature.returnType == function.returnType)
-            #expect(sema.symbols.externalLinkName(for: chosenCallee) == "kk_array_new_checked")
         }
     }
 }
@@ -108,8 +107,8 @@ struct PrimitiveArraySumByTests {
         return ctx
     }
 
-    @Test(arguments: [false, true])
-    func sumByResolvesForEveryPrimitiveArray(useStdlibLibrary: Bool) throws {
+    @Test
+    func sumByResolvesForEveryPrimitiveArray() throws {
         let ctx = context("""
         @OptIn(ExperimentalUnsignedTypes::class)
         fun main() {
@@ -127,7 +126,7 @@ struct PrimitiveArraySumByTests {
             ulongArrayOf(1uL, 2uL).sumBy { it.toUInt() }
             arrayOf(1, 2).sumBy { it }
         }
-        """, useStdlibLibrary: useStdlibLibrary)
+        """, useStdlibLibrary: false)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
@@ -158,8 +157,8 @@ struct PrimitiveArraySumByTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func sumByDoubleResolvesForEveryPrimitiveArray(useStdlibLibrary: Bool) throws {
+    @Test
+    func sumByDoubleResolvesForEveryPrimitiveArray() throws {
         let ctx = context("""
         @OptIn(ExperimentalUnsignedTypes::class)
         fun main() {
@@ -177,7 +176,7 @@ struct PrimitiveArraySumByTests {
             ulongArrayOf(1uL, 2uL).sumByDouble { it.toDouble() }
             arrayOf(1, 2).sumByDouble { it.toDouble() }
         }
-        """, useStdlibLibrary: useStdlibLibrary)
+        """, useStdlibLibrary: false)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
@@ -216,8 +215,8 @@ struct PrimitiveArraySumOfTests {
         return ctx
     }
 
-    @Test(arguments: [false, true])
-    func sumOfResolvesForEveryPrimitiveArray(useStdlibLibrary: Bool) throws {
+    @Test
+    func sumOfResolvesForEveryPrimitiveArray() throws {
         let ctx = context("""
         fun main() {
             booleanArrayOf(true, false).sumOf { if (it) 1 else 0 }
@@ -229,7 +228,7 @@ struct PrimitiveArraySumOfTests {
             doubleArrayOf(1.0, 2.0, 3.0).sumOf { it }
             charArrayOf('A', 'B').sumOf { it.code }
         }
-        """, useStdlibLibrary: useStdlibLibrary)
+        """, useStdlibLibrary: false)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 

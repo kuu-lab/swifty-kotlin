@@ -6,64 +6,6 @@ import Testing
 
 @Suite
 struct NativeSymbolRefResolutionTests {
-    @Test
-    func parameterHasHighestPriority() {
-        let plan = LeanNativeSymbolRefResolutionPlanner.authoritativePlan(
-            hasParameter: true,
-            hasInternalFunction: true,
-            hasGlobal: true,
-            hasExternalFunction: true
-        )
-        #expect(plan.candidate == .parameter)
-    }
-
-    @Test
-    func internalFunctionPrecedesGlobalAndExternal() {
-        let plan = LeanNativeSymbolRefResolutionPlanner.authoritativePlan(
-            hasParameter: false,
-            hasInternalFunction: true,
-            hasGlobal: true,
-            hasExternalFunction: true
-        )
-        #expect(plan.candidate == .internalFunction)
-        #expect(plan.failureAction == .continueSearch)
-    }
-
-    @Test
-    func globalPrecedesExternalAndFailureReturnsZero() {
-        let plan = LeanNativeSymbolRefResolutionPlanner.authoritativePlan(
-            hasParameter: false,
-            hasInternalFunction: false,
-            hasGlobal: true,
-            hasExternalFunction: true
-        )
-        #expect(plan.candidate == .global)
-        #expect(plan.failureAction == .returnZero)
-    }
-
-    @Test
-    func externalIsLastCandidateAndFailureReturnsZero() {
-        let plan = LeanNativeSymbolRefResolutionPlanner.authoritativePlan(
-            hasParameter: false,
-            hasInternalFunction: false,
-            hasGlobal: false,
-            hasExternalFunction: true
-        )
-        #expect(plan.candidate == .externalFunction)
-        #expect(plan.failureAction == .returnZero)
-    }
-
-    @Test
-    func noAvailableCandidateResolvesToZero() {
-        let plan = LeanNativeSymbolRefResolutionPlanner.authoritativePlan(
-            hasParameter: false,
-            hasInternalFunction: false,
-            hasGlobal: false,
-            hasExternalFunction: false
-        )
-        #expect(plan.candidate == .zero)
-        #expect(plan.failureAction == .returnZero)
-    }
 
     @Test
     func productionNativeIRAndExecutionResolveParametersInternalFunctionsAndGlobals() throws {

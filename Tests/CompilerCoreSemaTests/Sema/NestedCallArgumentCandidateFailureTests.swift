@@ -559,7 +559,7 @@ struct NestedCallArgumentCandidateFailureTests {
 
     private func makeContext(_ source: String) -> CompilationContext {
         TestStdlibCache.shared.prepare()
-        return makeContextFromSource(source, allowDefaultStdlibLibrary: true)
+        return makeContextFromSource(source, includeStdlib: true, allowDefaultStdlibLibrary: true)
     }
 
     private func expectStringChooseAndFactoryBindings(in context: CompilationContext) throws {

@@ -300,7 +300,92 @@ struct NativeCInteropPointerElementOpsTests {
     }
 
     @Test(arguments: [false, true])
-    func arrayPointerSetPlusAndGetPointerResolve(library: Bool) throws {
+    func sourceAndImportedPointerGetKeepReturnTypesAndExtensionPrecedence(library: Bool) throws {
+        let ctx = try context("""
+        @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+        package pointerownership
+        import kotlinx.cinterop.*
+
+        fun byteIndex(pointer: CPointer<ByteVar>): Byte = pointer[0]
+        fun byteMember(pointer: CPointer<ByteVar>): Byte = pointer.get(0)
+        fun byteLong(pointer: CPointer<ByteVar>): ByteVar = pointer[0L]
+        fun intIndex(pointer: CPointer<IntVar>): IntVar = pointer[0]
+        fun intLong(pointer: CPointer<IntVar>): IntVar = pointer.get(0L)
+        fun <T : CPointed> genericIndex(pointer: CPointer<T>): T = pointer[0]
+        fun <T : CPointed> genericLong(pointer: CPointer<T>): T = pointer[0L]
+        fun userPriority(pointer: CPointer<IntVar>): IntVar {
+            operator fun CPointer<IntVar>.get(index: Int): IntVar = this.pointed
+            val index = pointer[0]
+            return pointer.get(index.value)
+        }
+        """, library: library)
+        #expect(ctx.errorDiagnostics.isEmpty, "(ctx.errorDiagnostics)")
+        #expect(!ctx.diagnosticsWithCode("KSWIFTK-SEMA-0102").contains {
+            $0.message.contains("CPointer") && $0.message.contains("'get'")
+        })
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let get = ctx.interner.intern("get")
+        let bundled = ["kotlinx", "cinterop", "get"].map(ctx.interner.intern)
+        let link = "kk_cpointer_get"
+        var genericInt = 0
+        var genericLong = 0
+        var specializedByte = 0
+        var user = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(id, in: ctx), let expr = ast.arena.expr(id) else { continue }
+            switch expr {
+            case .indexedAccess: break
+            case let .memberCall(_, name, _, _, _) where name == get: break
+            default: continue
+            }
+            let chosen = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(chosen))
+            let signature = try #require(sema.symbols.functionSignature(for: chosen))
+            if symbol.fqName != bundled {
+                #expect(symbol.flags.contains(.localFunction))
+                user += 1
+                continue
+            }
+            #expect(sema.symbols.isSourceBackedSymbol(chosen))
+            #expect(symbol.flags.contains(.importedLibrary) == library)
+            if sema.symbols.externalLinkName(for: chosen) == link {
+                #expect(signature.typeParameterSymbols.count == 1)
+                if case .typeParam = sema.types.kind(of: signature.returnType) {} else {
+                    Issue.record("Generic pointer access must return a variable view")
+                }
+                if signature.parameterTypes == [sema.types.intType] {
+                    genericInt += 1
+                } else {
+                    #expect(signature.parameterTypes == [sema.types.longType])
+                    genericLong += 1
+                }
+            } else {
+                #expect(signature.returnType == sema.types.make(.primitive(.byte, .nonNull)))
+                #expect(signature.parameterTypes == [sema.types.intType])
+                specializedByte += 1
+            }
+        }
+        #expect(genericInt == 2)
+        #expect(genericLong == 3)
+        #expect(specializedByte == 2)
+        #expect(user == 2)
+    }
+
+    @Test
+    func genericPointerGetStillResolvesWithoutStdlib() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.*
+            fun <T : CPointed> byInt(pointer: CPointer<T>): T = pointer[0]
+            fun <T : CPointed> byLong(pointer: CPointer<T>): T = pointer[0L]
+            """, includeStdlib: false)
+        #expect(ctx.errorDiagnostics.isEmpty, "(ctx.errorDiagnostics)")
+    }
+
+    @Test
+    func arrayPointerSetPlusAndGetPointerResolve() throws {
         let ctx = try context("""
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
         import kotlinx.cinterop.*
@@ -316,13 +401,13 @@ struct NativeCInteropPointerElementOpsTests {
                 val stepped = arr + 2L
             }
         }
-        """, library: library)
+        """, library: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
-    @Test(arguments: [false, true])
-    func primitiveVarKindsAcceptSetAndPlus(library: Bool) throws {
+    @Test
+    func primitiveVarKindsAcceptSetAndPlus() throws {
         let ctx = try context("""
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
         import kotlinx.cinterop.*
@@ -354,13 +439,13 @@ struct NativeCInteropPointerElementOpsTests {
                 val raw = ints.rawValue
             }
         }
-        """, library: library)
+        """, library: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
-    @Test(arguments: [false, true])
-    func pointerElementArraySetAndPlusResolve(library: Bool) throws {
+    @Test
+    func pointerElementArraySetAndPlusResolve() throws {
         let ctx = try context("""
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
         import kotlinx.cinterop.*
@@ -375,7 +460,7 @@ struct NativeCInteropPointerElementOpsTests {
                 val element = ptrs[0]
             }
         }
-        """, library: library)
+        """, library: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }

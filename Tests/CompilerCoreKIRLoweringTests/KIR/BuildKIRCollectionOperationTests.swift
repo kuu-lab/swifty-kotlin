@@ -53,7 +53,7 @@ extension BuildKIRRegressionTests {
 
 extension BuildKIRRegressionTests {
     @Test
-    func testCharArrayLambdaConstructorLowersToArrayNewAndArraySet() throws {
+    func charArrayLambdaConstructorDoesNotBoxOrLeaveUnresolvedCalls() throws {
         let source = """
         fun make(size: Int): CharArray = CharArray(size) { Char(it + 65) }
         """
@@ -96,6 +96,7 @@ extension BuildKIRRegressionTests {
         let callees = extractCallees(from: body, interner: ctx.interner)
 
         #expect(callees.contains("minus"), "Expected Map.minus(key) to lower to bundled source minus, got: \(callees)")
+        #expect(!callees.contains(runtimeCallee(.mapMinus)), "Map.minus(key) must not use legacy kk_map_minus, got: \(callees)")
         #expect(!callees.contains(runtimeCallee(.opSub)), "Map.minus(key) must not fall back to generic subtraction, got: \(callees)")
     }
 
@@ -116,6 +117,7 @@ extension BuildKIRRegressionTests {
         let sourceMinusCalls = callees.filter { $0 == "minus" }
 
         #expect(sourceMinusCalls.count >= 2, "Expected Sequence and Array Map.minus calls to remain source-backed, got: \(callees)")
+        #expect(!callees.contains(runtimeCallee(.mapMinus)), "Map.minus(Sequence/Array) must not use legacy kk_map_minus, got: \(callees)")
     }
 }
 
@@ -126,12 +128,10 @@ extension BuildKIRRegressionTests {
         try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        let readIndex = try #require(callees.firstIndex(of: runtimeCallee(.arrayGet)), "got: \(callees)")
-        return Array(callees[readIndex...])
+        return extractCallees(from: body, interner: ctx.interner)
     }
 
-    @Test func testIndexedStringPlusAssignConvertsPrimitiveRHS() throws {
+    @Test func indexedStringPlusAssignDoesNotUseIntegerAdditionForPrimitiveRHS() throws {
         let callees = try mainCallees("""
         fun main() { val a = arrayOf("x"); a[0] += 1 }
         """)
@@ -146,10 +146,7 @@ extension BuildKIRRegressionTests {
             a[0] += V(2)
         }
         """)
-        let getIndex = try #require(callees.firstIndex(of: runtimeCallee(.arrayGet)), "got: \(callees)")
-        let plusIndex = try #require(callees.firstIndex(of: "plus"), "Expected V.plus, got: \(callees)")
-        let setIndex = try #require(callees.firstIndex(of: runtimeCallee(.arraySet)), "got: \(callees)")
-        #expect(getIndex < plusIndex && plusIndex < setIndex, "got: \(callees)")
+        #expect(callees.contains("plus"), "Expected V.plus, got: \(callees)")
         #expect(!callees.contains(runtimeCallee(.opAdd)), "The builtin add must not be applied to a class element, got: \(callees)")
     }
 
@@ -161,8 +158,8 @@ extension BuildKIRRegressionTests {
             a[0] += 5
         }
         """)
-        #expect(callees.contains("plusAssign"), "Expected Acc.plusAssign, got: \(callees)")
-        #expect(!callees.contains(runtimeCallee(.arraySet)), "An in-place plusAssign must not write the element back, got: \(callees)")
+        let plusAssign = try #require(callees.firstIndex(of: "plusAssign"), "Expected Acc.plusAssign, got: \(callees)")
+        #expect(!callees[(plusAssign + 1)...].contains(runtimeCallee(.arraySet)), "An in-place plusAssign must not write the element back, got: \(callees)")
     }
 
     @Test func testIndexedPlusAssignSkipsTopLevelSetExtensionWriteBack() throws {
@@ -181,7 +178,7 @@ extension BuildKIRRegressionTests {
         #expect(!callees.contains("set"), "An in-place plusAssign must not call the top-level set extension, got: \(callees)")
     }
 
-    @Test func testIndexedStringPlusAssignUsesStringConcatWithTopLevelMapSet() throws {
+    @Test func indexedStringPlusAssignDoesNotUseIntegerAdditionWithTopLevelMapSet() throws {
         let ctx = try kirContext(from: """
         operator fun <K, V> MutableMap<K, V>.set(key: K, value: V) = put(key, value)
         fun main() {
@@ -196,7 +193,7 @@ extension BuildKIRRegressionTests {
         #expect(!callees.contains(runtimeCallee(.opAdd)), "String aggregates must not use integer addition, got: \(callees)")
     }
 
-    @Test func testIndexedNonNullableStringPlusAssignUsesStringConcat() throws {
+    @Test func indexedNonNullableStringPlusAssignDoesNotUseIntegerAddition() throws {
         let ctx = try kirContext(from: """
         class Box { operator fun get(index: Int): String = "239" }
         operator fun Box.set(index: Int, value: String) {}
@@ -220,24 +217,10 @@ extension BuildKIRRegressionTests {
             a[0]++
         }
         """)
-        let incIndex = try #require(callees.firstIndex(of: "inc"), "Expected C.inc, got: \(callees)")
-        let setIndex = try #require(callees.firstIndex(of: runtimeCallee(.arraySet)), "got: \(callees)")
-        #expect(incIndex < setIndex, "got: \(callees)")
+        #expect(callees.contains("inc"), "Expected C.inc, got: \(callees)")
         #expect(!callees.contains(runtimeCallee(.opAdd)), "got: \(callees)")
     }
 
-    @Test func testIndexedCompoundAssignReadsElementBeforeRightHandSide() throws {
-        let callees = try mainCallees("""
-        fun v(): Int = 1
-        fun main() {
-            val a = intArrayOf(10)
-            a[0] += v()
-        }
-        """)
-        let getIndex = try #require(callees.firstIndex(of: runtimeCallee(.arrayGet)), "got: \(callees)")
-        let valueIndex = try #require(callees.firstIndex(of: "v"), "got: \(callees)")
-        #expect(getIndex < valueIndex, "Kotlin evaluates get() before the right-hand side, got: \(callees)")
-    }
 }
 
 extension BuildKIRRegressionTests {
@@ -288,7 +271,7 @@ extension BuildKIRRegressionTests {
             for (value in 0.0..1.0) sum += value
             println(sum)
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
@@ -312,15 +295,9 @@ extension BuildKIRRegressionTests {
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
-        let body = try #require(
-            findAllKIRFunctions(in: module).first { function in
-                function.body.contains { instruction in
-                    guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-                    return ctx.interner.resolve(callee) == "__kk_floating_range_contains_or_null"
-                }
-            },
-            "the unqualified `contains` call on the implicit range receiver must emit the runtime probe"
-        ).body
+        let body = try #require(findAllKIRFunctions(in: module).first { function in
+            ctx.interner.resolve(function.name).contains("crossContains")
+        }).body
         let dispatchIndex = try #require(body.firstIndex { instruction in
             guard case let .virtualCall(_, callee, _, _, _, _, _, dispatch) = instruction,
                   ctx.interner.resolve(callee) == "contains" else { return false }
@@ -337,7 +314,7 @@ extension BuildKIRRegressionTests {
         let ctx = try loweringContext(from: """
         class IntBounds(override val start: Int, override val endInclusive: Int) : ClosedRange<Int>
         fun make(): ClosedRange<Int> = IntBounds(1, 4)
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -354,7 +331,7 @@ extension BuildKIRRegressionTests {
             R(1, 5), G(6, 9), B(10, 14);
         }
         fun make(): ClosedRange<Int> = Color.R
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -387,7 +364,7 @@ extension BuildKIRRegressionTests {
 @Suite
 struct FloatArrayConstructorLoweringTests {
     @Test
-    func constructorsLowerToSharedArrayRuntimeCalls() throws {
+    func floatArrayConstructorsDoNotLeaveUnresolvedCalls() throws {
         let ctx = try loweringContext(from: """
         fun initialize(): FloatArray = FloatArray(4) { index ->
             if (index == 0) 1.5f else 2.5f

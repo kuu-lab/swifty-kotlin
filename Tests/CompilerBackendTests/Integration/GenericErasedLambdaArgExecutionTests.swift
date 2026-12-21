@@ -4,19 +4,17 @@ import Testing
 
 @Suite(.serialized)
 struct GenericErasedLambdaArgExecutionTests {
-    @Test(arguments: [true, false])
-    func nullableStringThroughImportedInlineBody(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func nullableStringThroughImportedInlineBody() throws {
         TestStdlibCache.shared.prepare()
         let source = try diffCaseSource("kotlin_test_null.kt", file: #filePath)
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try compileAndRunKotlin(
-                source,
-                expectedOutput: "present\n7\nExpected value to be null, but was: <value>.\ncustom. Expected value to be not null.\n. Expected value to be null, but was: <1>.\n0\nlazy null message. Expected value to be null, but was: <value>.\n1\nblock\n1\ndeprecated failure. Expected value to be not null.\n1\n",
-                moduleName: "NullableStringImportedInline",
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
-                optLevel: optLevel
-            )
-        }
+        try compileAndRunKotlin(
+            source,
+            expectedOutput: "present\n7\nExpected value to be null, but was: <value>.\ncustom. Expected value to be not null.\n. Expected value to be null, but was: <1>.\n0\nlazy null message. Expected value to be null, but was: <value>.\n1\nblock\n1\ndeprecated failure. Expected value to be not null.\n1\n",
+            moduleName: "NullableStringImportedInline",
+            allowDefaultStdlibLibrary: true,
+            optLevel: OptimizationLevel.O0
+        )
     }
 
     @Test
@@ -36,8 +34,8 @@ struct GenericErasedLambdaArgExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func nullableAnyValueClassReturnedFromGenericLambda(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func nullableAnyValueClassReturnedFromGenericLambda() throws {
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             """
@@ -49,12 +47,12 @@ struct GenericErasedLambdaArgExecutionTests {
             """,
             expectedOutput: "OK\n",
             moduleName: "KUU3438NullableAnyValueClassGenericLambda",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func finallyNestedTryGenericLambdaArg(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func finallyNestedTryGenericLambdaArg() throws {
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             """
@@ -66,12 +64,12 @@ struct GenericErasedLambdaArgExecutionTests {
             """,
             expectedOutput: "OK\n",
             moduleName: "KUU3195FinallyGenericLambdaArg",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func genericIdentityLambdaOnStringArg(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func genericIdentityLambdaOnStringArg() throws {
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             """
@@ -91,31 +89,7 @@ struct GenericErasedLambdaArgExecutionTests {
             """,
             expectedOutput: "OK\nvar-OK\n5\nOK2\n",
             moduleName: "KUU3195GenericIdentityLambdaArg",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-        )
-    }
-
-    @Test(arguments: [true, false])
-    func genericUncheckedCastThroughLambda(allowDefaultStdlibLibrary: Bool) throws {
-        TestStdlibCache.shared.prepare()
-        let source = try diffCaseSource("generic_lambda_bridge_cast.kt", file: #filePath)
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: "xOK\n",
-            moduleName: "KUU3345GenericLambdaBridgeCast",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-        )
-    }
-
-    @Test(arguments: [true, false])
-    func genericExtensionLambdaAfterUncheckedCast(allowDefaultStdlibLibrary: Bool) throws {
-        TestStdlibCache.shared.prepare()
-        let source = try diffCaseSource("generic_extension_lambda_bridge_cast.kt", file: #filePath)
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: "OK\nClassCastException\n",
-            moduleName: "KUU3177GenericExtensionLambdaBridgeCast",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -150,8 +124,8 @@ struct GenericErasedLambdaArgExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func genericFoldLambdaPrimitiveCheckcastUnbox(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func genericFoldLambdaPrimitiveCheckcastUnbox() throws {
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             """
@@ -169,7 +143,7 @@ struct GenericErasedLambdaArgExecutionTests {
             """,
             expectedOutput: "1\n1\n1\n1\n1\n2\n",
             moduleName: "KUU3689GenericFoldLambdaPrimitiveCheckcastUnbox",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

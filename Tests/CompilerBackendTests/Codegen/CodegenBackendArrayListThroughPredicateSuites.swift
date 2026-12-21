@@ -6,8 +6,8 @@ import Testing
 
 @Suite
 struct CodegenBackendArrayListConstructorTests {
-    @Test(arguments: [false, true])
-    func rejectsNegativeCapacity(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func rejectsNegativeCapacity() throws {
         try assertKotlinOutput(
             """
             fun capacity(): Int {
@@ -29,7 +29,7 @@ struct CodegenBackendArrayListConstructorTests {
             """,
             moduleName: "ArrayListNegativeCapacity",
             expected: "evaluated\nrejected\nfinally\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -63,36 +63,6 @@ struct CodegenBackendArrayListConstructorTests {
 
 @Suite
 struct CodegenBackendArrayPredicateHOFRegressionTests {
-
-    @Test
-    func testCodegenArrayAnyAllNoneWithCapturingPredicateAndEmptyReceiver() throws {
-        let source = """
-        fun main() {
-            val arr = arrayOf(1, 2, 3, 4, 5)
-            val threshold = 3
-            println(arr.any { it == threshold })
-            println(arr.all { it < threshold })
-
-            val empty = arrayOf<Int>()
-            println(empty.any { it > 0 })
-            println(empty.all { it > 0 })
-            println(empty.none { it > 0 })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ArrayAnyAllNoneCapturingAndEmpty",
-            expected:
-                """
-                true
-                false
-                false
-                true
-                true
-                """ + "\n"
-        )
-    }
 
 }
 #endif

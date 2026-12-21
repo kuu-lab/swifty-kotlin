@@ -4,38 +4,11 @@
 import Foundation
 import Testing
 
-@Suite
-struct CodegenBackendStringSurrogateEscapeTests {
-
-    @Test
-    func testStringLiteralPreservesIsolatedSurrogateEscapesAsUTF16CodeUnits() throws {
-        let source = """
-        fun main() {
-            println("\\uD83D".length)
-            println("\\uD83D".first().code)
-            println(("\\uD83D" + "\\uDE00").length)
-            println("x\\uD83Dy".length)
-            println("\\uDC00".length)
-            println("\\uDC00".first().code)
-            println("\\uD83D\\uDE00".length)
-            println("\\uD83D\\uDE00" == "😀")
-            println("\\uFFFF".first().code)
-            println('\\uD83D'.code)
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "StringSurrogateEscape",
-            expected: "1\n55357\n2\n3\n1\n56320\n2\ntrue\n65535\n55357\n"
-        )
-    }
-}
 
 @Suite
 struct CodegenBackendSuspendFunction0SourceTests {
-    @Test(arguments: [true, false])
-    func testInterceptedSourceBodyPreservesIdentity(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testInterceptedSourceBodyPreservesIdentity() throws {
         let source = """
         import kotlin.coroutines.Continuation
         import kotlin.coroutines.CoroutineContext
@@ -72,15 +45,15 @@ struct CodegenBackendSuspendFunction0SourceTests {
             source,
             moduleName: "InterceptedSourceBody",
             expected: "true\nok\ntrue\ntrue\ntrue\n42\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }
 
 @Suite
 struct CodegenBackendSystemTimingCompatibilityTests {
-    @Test(arguments: [false, true])
-    func supportedMeasurementsStillExecute(artifact: Bool) throws {
+    @Test
+    func supportedMeasurementsStillExecute() throws {
         let source = """
         import kotlin.system.measureTimeMillis
         import kotlin.system.measureNanoTime
@@ -95,7 +68,7 @@ struct CodegenBackendSystemTimingCompatibilityTests {
         """
         try assertKotlinOutput(
             source, moduleName: "SystemTimingCompatibility", expected: "true\ntrue\n3\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

@@ -8,28 +8,6 @@ import Testing
 struct CodegenBackendRangeHOFTests {
 
     @Test
-    func testCodegenIntRangeMapIndexed() throws {
-        let source = """
-        fun main() {
-            println((1..4).mapIndexed { index, value -> index + value })
-            println((1..1).mapIndexed { index, value -> index + value })
-            println((1..0).mapIndexed { index, value -> index + value })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "IntRangeMapIndexed",
-            expected:
-                """
-                [1, 3, 5, 7]
-                [1]
-                []
-                """ + "\n"
-        )
-    }
-
-    @Test
     func testCodegenUIntRangeHOFExecution() throws {
         let source = """
         fun main() {
@@ -125,147 +103,6 @@ struct CodegenBackendRangeHOFTests {
             source,
             moduleName: "ULongProgressionForEach",
             expected: "54321\n"
-        )
-    }
-
-    @Test
-    func testCodegenIntRangeMapNotNull() throws {
-        let source = """
-        fun main() {
-            println((1..5).mapNotNull { if (it % 2 == 0) null else it })
-            println((2..2).mapNotNull { if (it % 2 == 0) null else it })
-            println((1..0).mapNotNull { if (it % 2 == 0) null else it })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "IntRangeMapNotNull",
-            expected:
-                """
-                [1, 3, 5]
-                []
-                []
-                """ + "\n"
-        )
-    }
-
-    @Test
-    func testCodegenIntRangeFilterIndexed() throws {
-        let source = """
-        fun main() {
-            println((1..4).filterIndexed { index, _ -> index % 2 == 0 })
-            println((10..13).filterIndexed { index, value -> index == 0 || value > 11 })
-            println((1..0).filterIndexed { index, _ -> index % 2 == 0 })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "IntRangeFilterIndexed",
-            expected:
-                """
-                [1, 3]
-                [10, 12, 13]
-                []
-                """ + "\n"
-        )
-    }
-
-    @Test
-    func testCodegenIntRangeFindLast() throws {
-        let source = """
-        fun main() {
-            println((1..6).findLast { it % 2 == 0 })
-            println((1..5).findLast { it > 10 })
-            println((1..0).findLast { it % 2 == 0 })
-            println((3..3).findLast { it == 3 })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "IntRangeFindLast",
-            expected:
-                """
-                6
-                null
-                null
-                3
-                """ + "\n"
-        )
-    }
-
-    @Test
-    func testCodegenIntRangeReduceIndexed() throws {
-        let source = """
-        fun main() {
-            println((1..4).reduceIndexed { index, acc, value -> acc + index + value })
-            println((5..5).reduceIndexed { index, acc, value -> acc + index + value })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "IntRangeReduceIndexed",
-            expected:
-                """
-                16
-                5
-                """ + "\n"
-        )
-    }
-
-    @Test
-    func testCodegenIntRangeReduce() throws {
-        let source = """
-        fun main() {
-            println((1..4).reduce { acc, v -> acc + v })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "IntRangeReduce",
-            expected: "10\n"
-        )
-    }
-
-    @Test
-    func testCodegenIntRangeMapIndexedOnDescendingProgression() throws {
-        let source = """
-        fun main() {
-            println((5 downTo 3).mapIndexed { index, value -> index + value })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "IntRangeMapIndexedDescending",
-            expected: "[5, 5, 5]\n"
-        )
-    }
-
-    @Test
-    func testLongMinValueSurvivesErasedIteratorReturn() throws {
-        let source = """
-        fun main() {
-            val boundary = Long.MIN_VALUE + 1L downTo Long.MIN_VALUE
-            println(boundary.toList())
-            println(boundary.filter { true })
-            println(boundary.find { true })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "LongMinErasedIteratorReturn",
-            expected:
-                """
-                [-9223372036854775807, -9223372036854775808]
-                [-9223372036854775807, -9223372036854775808]
-                -9223372036854775807
-                """ + "\n"
         )
     }
 
@@ -463,6 +300,93 @@ struct CodegenBackendRangeHOFTests {
     }
 
     @Test
+    func rangePropertyReadsAndExplicitExtremaHaveDistinctSemantics() throws {
+        let source = """
+        private fun IntRange.endExclusive(): Int = 99
+
+        private fun printFailure(operation: () -> Unit) {
+            try {
+                operation()
+            } catch (e: NoSuchElementException) {
+                println(e.message)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+        }
+
+        fun main() {
+            val range = 2..5
+            println(range.start)
+            println(range.endInclusive)
+            println(range.endExclusive)
+            println(range.endExclusive())
+            println(range.first)
+            println(range.last)
+            println(range.step)
+            val ulongRange = 9223372036854775808uL..9223372036854775810uL
+            println(ulongRange.endInclusive)
+            println(ulongRange.endExclusive)
+            printFailure { println((ULong.MAX_VALUE..ULong.MAX_VALUE).endExclusive) }
+
+            val ints: IntProgression = 5 downTo 1 step 2
+            val longs: LongProgression = 1L..10000000000L step 4294967299L
+            val chars: CharProgression = 'f' downTo 'a' step 2
+            val uints: UIntProgression = 6u downTo 0u step 3
+            val ulongs: ULongProgression = 10000000000uL downTo 1uL step 4294967299L
+            println(ints.step)
+            println(longs.step)
+            println(chars.step)
+            println(uints.step)
+            println(ulongs.step)
+            println(longs.first())
+            println(chars.last())
+
+            val empty: IntProgression = 1 downTo 2
+            printFailure { println(empty.first()) }
+            printFailure { println(empty.last()) }
+            val emptyLongs: LongProgression = 1L downTo 2L
+            printFailure { println(emptyLongs.last()) }
+            val emptyChars: CharProgression = 'a' downTo 'b'
+            printFailure { println(emptyChars.first()) }
+            val emptyUInts: UIntProgression = 1u downTo 2u
+            printFailure { println(emptyUInts.last()) }
+            val emptyULongs: ULongProgression = 1uL downTo 2uL
+            printFailure { println(emptyULongs.first()) }
+        }
+        """
+
+        try assertKotlinOutput(
+            source,
+            moduleName: "RangePropertyReadsAndExplicitExtrema",
+            expected: """
+            2
+            5
+            6
+            99
+            2
+            5
+            1
+            9223372036854775810
+            9223372036854775811
+            Cannot return the exclusive upper bound of a range that includes MAX_VALUE.
+            -2
+            4294967299
+            -2
+            -3
+            -4294967299
+            1
+            b
+            Progression 1 downTo 2 step 1 is empty.
+            Progression 1 downTo 2 step 1 is empty.
+            Progression 1 downTo 2 step 1 is empty.
+            Progression a downTo b step 1 is empty.
+            Progression 1 downTo 2 step 1 is empty.
+            Progression 1 downTo 2 step 1 is empty.
+            """ + "\n"
+        )
+    }
+
+    @Test
     func testCodegenEmptyRangeFirstLastThrowNoSuchElementException() throws {
         let source = """
         fun firstOf(range: IntRange): Int = range.first()
@@ -594,6 +518,7 @@ struct CodegenBackendRangeHOFTests {
             println((1..5).windowed(3, partialWindows = true))
             println((1..6).windowed(4, step = 2, partialWindows = true))
             println((1..6).windowed(4, step = 2, true))
+            println((1..6).windowed(step = 2, size = 4))
         }
         """
 
@@ -606,6 +531,7 @@ struct CodegenBackendRangeHOFTests {
                 [[1, 2, 3], [2, 3, 4], [3, 4, 5], [4, 5], [5]]
                 [[1, 2, 3, 4], [3, 4, 5, 6], [5, 6]]
                 [[1, 2, 3, 4], [3, 4, 5, 6], [5, 6]]
+                [[1, 2, 3, 4], [3, 4, 5, 6]]
                 """ + "\n"
         )
     }

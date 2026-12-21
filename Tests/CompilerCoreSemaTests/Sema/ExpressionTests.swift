@@ -325,7 +325,7 @@ struct ExpressionBodyElseBranchNewlineTests {
             fun inferred(x: Boolean) = if (x) 0 else
                 1
             """
-        ], allowDefaultStdlibLibrary: true)
+        ], includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")

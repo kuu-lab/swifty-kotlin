@@ -1,52 +1,10 @@
 #if canImport(Testing)
 @testable import CompilerCore
-import Foundation
 import Testing
 @testable import CompilerTestSupport
 
 @Suite
 struct CollectionHOFRewriteLeanTests {
-
-    @Test
-    func collectionLoweringUsesLeanPlansForZipFamilyCalls() throws {
-        let source = """
-        fun main() {
-            val values = listOf(1, 2, 3)
-            values.zip(listOf("a", "b"))
-            values.zip(arrayOf("x", "y"))
-        }
-        """
-        try withTemporaryFile(contents: source) { path in
-            let stdlibLibraryPath = ProcessInfo.processInfo.environment["KSWIFTK_TEST_STDLIB_KLIB"]
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "CollectionHOFRewriteLean",
-                emit: .kirDump,
-                includeStdlib: true,
-                stdlibLibraryPath: stdlibLibraryPath
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
-
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let calls = body.compactMap { instruction -> (String, [KIRExprID], Bool, KIRExprID?)? in
-                switch instruction {
-                case let .call(_, callee, arguments, _, canThrow, thrownResult, _, _):
-                    return (ctx.interner.resolve(callee), arguments, canThrow, thrownResult)
-                case let .virtualCall(_, callee, _, arguments, _, canThrow, thrownResult, _):
-                    return (ctx.interner.resolve(callee), arguments, canThrow, thrownResult)
-                default:
-                    return nil
-                }
-            }
-            let names = calls.map(\.0)
-
-            #expect(names.filter { $0 == "__kk_list_zip" }.count == 1, "KIR callees: \(names)")
-            #expect(calls.first { $0.0 == "__kk_list_zip" }?.2 == false)
-            #expect(names.contains { $0.contains("zip") && $0 != "__kk_list_zip" })
-        }
-    }
 
     @Test
     func directCallLoweringUsesLeanPlansForTransformsAndTrackedResults() throws {
@@ -126,21 +84,16 @@ struct CollectionHOFRewriteLeanTests {
             }
             return (interner.resolve(callee), arguments, canThrow, thrownResult)
         }
-        #expect(calls.filter { $0.0 == "__kk_list_zip" }.count == 2)
-        #expect(calls.filter { $0.0 == "__kk_list_zip_transform" }.count == 2)
-        #expect(calls.filter { $0.0 == "__kk_list_zipWithNext" }.count == 1)
-        #expect(calls.filter { $0.0 == "__kk_list_zipWithNextTransform" }.count == 2)
         #expect(calls.filter { $0.0 == "zip" }.count == 2)
         #expect(calls.contains { $0.0 == "zip" && $0.1 == [list, otherArray] })
         #expect(calls.contains { $0.0 == "zip" && $0.1 == [list, otherArray, transform] })
 
-        let zipTransforms = calls.filter { $0.0 == "__kk_list_zip_transform" }
-        #expect(zipTransforms.allSatisfy { $0.2 && $0.3 != nil })
-        #expect(zipTransforms.contains { $0.1.last == environment })
-        let nextTransforms = calls.filter { $0.0 == "__kk_list_zipWithNextTransform" }
-        #expect(nextTransforms.allSatisfy { $0.2 && $0.3 != nil })
-        #expect(nextTransforms.contains { $0.1.last == environment })
-        #expect(calls.contains { $0.0 == "__kk_list_zip" && $0.1.first == zipTransformResult })
+        // Transformed calls must keep their environment and distinct thrown
+        // results, regardless of the chosen implementation symbol.
+        for thrown in [zipCapturedThrown, nextCapturedThrown] {
+            #expect(calls.contains { $0.1.last == environment && $0.2 && $0.3 == thrown })
+        }
+        #expect(calls.contains { $0.1.first == zipTransformResult })
         for copiedResult in [plainZipResult, zipTransformResult, zipCapturedResult, nextResult, nextTransformResult, nextCapturedResult] {
             #expect(lowered.body.contains {
                 if case let .copy(_, to) = $0 { return to == copiedResult }

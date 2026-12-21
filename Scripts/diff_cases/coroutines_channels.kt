@@ -1,3 +1,10 @@
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.channels.produce
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -77,9 +84,45 @@ private suspend fun caseCapturedLaunches(): String = coroutineScope {
     "$bare|$dispatched|$scoped|$first"
 }
 
-fun main() = runBlocking {
+private fun caseCallbackFlowProducerIsActive() = runBlocking {
+    println("[callback_flow_producer_is_active]")
+    callbackFlow<Int> {
+        println(isActive)
+        println(coroutineContext[Job]?.isActive)
+        val producer = this
+        launch { producer.close() }
+        awaitClose { }
+    }.collect { }
+    println("done")
+}
+
+private fun caseChannelFlowAndProduceProducerIsActive() = runBlocking {
+    println("[channel_flow_and_produce_producer_is_active]")
+    channelFlow<Int> {
+        println(isActive)
+        println(coroutineContext[Job]?.isActive)
+        send(1)
+        close()
+    }.collect { println(it) }
+    val produced = produce<Int> {
+        println(isActive)
+        println(coroutineContext[Job]?.isActive)
+        send(2)
+        close()
+    }
+    for (value in produced) { println(value) }
+    println("done")
+}
+
+private fun runChannelCases() = runBlocking {
     println("[channel_structured_concurrency] ${caseChannelAndStructuredConcurrency()}")
     println("[mutex_contention] ${caseMutexContention()}")
     println("[semaphore_limit] ${caseSemaphoreLimit()}")
     println("[captured_launches] ${caseCapturedLaunches()}")
+}
+
+fun main() {
+    caseCallbackFlowProducerIsActive()
+    caseChannelFlowAndProduceProducerIsActive()
+    runChannelCases()
 }

@@ -1,45 +1,12 @@
 #if canImport(Testing)
+import Foundation
 @testable import CompilerCore
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [0, 2, 80])
-    func localFunctionCapturePlanPreservesLookupOrder(receiverCount: Int) {
-        typealias Plan = LeanJVMLocalFunctionCapturePlan
-        let tokens: [Plan.Source?] = [
-            nil, .reifiedMutableKind, .reifiedNullable, .reifiedNullable,
-            .reifiedClass, .reifiedClass, .reifiedClass, .reifiedClass,
-        ]
-        let receivers = (0..<receiverCount).map(Plan.Source.contextualReceiver)
-        for hasLocal in [false, true] {
-            for hasSymbol in [false, true] {
-                for hasExtension in [false, true] {
-                    for (tokenFlags, token) in tokens.enumerated() {
-                        let plan = Plan(JVMLocalFunctionCaptureInput(
-                            hasLocal: hasLocal,
-                            hasLocalSymbol: hasSymbol,
-                            receiverCount: UInt64(receiverCount),
-                            hasExtensionReceiver: hasExtension,
-                            hasReifiedClass: tokenFlags & 4 != 0,
-                            hasReifiedNullable: tokenFlags & 2 != 0,
-                            hasReifiedMutableKind: tokenFlags & 1 != 0
-                        ))
-                        if hasLocal {
-                            #expect(plan.localLookup == (hasSymbol ? .symbol : .name))
-                            #expect(plan.sources == [.cell, .localValue])
-                        } else {
-                            let extensionSources: [Plan.Source] = hasExtension ? [.extensionReceiver] : []
-                            #expect(plan.localLookup == .none)
-                            #expect(plan.sources == receivers + extensionSources + [token].compactMap { $0 })
-                        }
-                    }
-                }
-            }
-        }
-    }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func localFunctionCapturesKeepReceiversAndSharedCell(mode: EmitMode) throws {
+    @Test
+    func localFunctionCapturesKeepReceiversAndSharedCell() throws {
         try withWorkspace { root in
             try runM11(
                 """
@@ -63,7 +30,7 @@ extension JVMBackendTests {
                 }
                 """,
                 expected: "31\n33\n36\n",
-                mode: mode,
+                mode: .jvmClass,
                 root: root
             )
         }

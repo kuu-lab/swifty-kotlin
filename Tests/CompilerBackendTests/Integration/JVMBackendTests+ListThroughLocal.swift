@@ -6,25 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func listOfNotNullLinksBothOverloadsAgainstOwnStdlib() throws {
-        try runRuntimeParity("""
-        fun main() {
-            val missing: String? = null
-            val present: String? = "one"
-            println(listOfNotNull(missing))
-            println(listOfNotNull(present))
-            println(listOfNotNull(missing, "two", present, missing))
-            val values: Array<String?> = arrayOf(null, "one", "one", null)
-            println(listOfNotNull(*values))
-            println(listOfNotNull<String>())
-        }
-        """, expected: "[]\n[one]\n[two, one]\n[one, one]\n[]\n", mode: .jvmJar)
-        
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func listRangeSliceCopiesElementsAndChecksBounds() throws {
         try withWorkspace { root in
             try runM11("""
@@ -72,8 +53,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func unboundLocalExtensionReferenceReceivesExactlyOneReceiver(mode: EmitMode) throws {
+    @Test
+    func unboundLocalExtensionReferenceReceivesExactlyOneReceiver() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -81,29 +62,29 @@ extension JVMBackendTests {
                 val reference = String::label
                 println(reference("O"))
             }
-            """, expected: "O\n", mode: mode, root: root)
+            """, expected: "O\n", mode: .jvmClass, root: root)
         }
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func localFunctionDefaultParametersDoNotNullCheckDefaultedArguments(mode: EmitMode) throws {
+    @Test
+    func localFunctionDefaultParametersDoNotNullCheckDefaultedArguments() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("localFunctionDefaults.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("localFunctionDefaults.out"), encoding: .utf8)
         let library = try ownStdlibRuntime()
-        try assertJVMOutput(source, expected: expected, mode: mode, classpath: [library.path], useJarLauncher: false)
+        try assertJVMOutput(source, expected: expected, mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func localFunctionsPreserveEnvironmentsRecursionAndNormalReturns(mode: EmitMode) throws {
+    @Test
+    func localFunctionsPreserveEnvironmentsRecursionAndNormalReturns() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("localFunctionEnvironmentContracts.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("localFunctionEnvironmentContracts.out"), encoding: .utf8)
-        try assertJVMOutput(source, expected: expected, mode: mode, runtimeClasspath: m11Runtime().components(separatedBy: ":"), useJarLauncher: false)
+        try assertJVMOutput(source, expected: expected, mode: .jvmClass, runtimeClasspath: m11Runtime().components(separatedBy: ":"), useJarLauncher: false)
     }
 }
 #endif

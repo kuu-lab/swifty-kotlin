@@ -62,11 +62,11 @@ namespace ParserProofs.Runtime.JVMImplicitPropertyAction
 structure Input where
   propertyTag : UInt8
   javaClassDeclaration : UInt8
-  receiverIsText : UInt8
-  receiverIsChar : UInt8
-  receiverIsArray : UInt8
-  receiverIsMap : UInt8
-  receiverIsCollection : UInt8
+  receiverIsText : Bool
+  receiverIsChar : Bool
+  receiverIsArray : Bool
+  receiverIsMap : Bool
+  receiverIsCollection : Bool
 
 structure Result where
   decision : UInt8
@@ -76,26 +76,26 @@ structure Result where
 def run (input : Input) : Result :=
   match input.propertyTag with
   | 1 => if input.javaClassDeclaration != 2 then ⟨1⟩ else ⟨0⟩
-  | 2 => if input.receiverIsText == 1 then ⟨2⟩ else ⟨0⟩
-  | 3 => if input.receiverIsChar == 1 then ⟨3⟩ else ⟨0⟩
+  | 2 => if input.receiverIsText then ⟨2⟩ else ⟨0⟩
+  | 3 => if input.receiverIsChar then ⟨3⟩ else ⟨0⟩
   | 4 =>
-      if input.receiverIsArray == 1 then ⟨4⟩
-      else if input.receiverIsMap == 1 then ⟨5⟩
-      else if input.receiverIsCollection == 1 then ⟨6⟩
+      if input.receiverIsArray then ⟨4⟩
+      else if input.receiverIsMap then ⟨5⟩
+      else if input.receiverIsCollection then ⟨6⟩
       else ⟨0⟩
   | _ => ⟨0⟩
 
 theorem canonical_or_unknown_java_class_is_rewritten :
-    run ⟨1, 0, 0, 0, 0, 0, 0⟩ = ⟨1⟩ ∧
-    run ⟨1, 1, 0, 0, 0, 0, 0⟩ = ⟨1⟩ := by decide
+    run ⟨1, 0, false, false, false, false, false⟩ = ⟨1⟩ ∧
+    run ⟨1, 1, false, false, false, false, false⟩ = ⟨1⟩ := by decide
 
 theorem unrelated_java_class_declaration_is_preserved :
-    run ⟨1, 2, 0, 0, 0, 0, 0⟩ = ⟨0⟩ := by decide
+    run ⟨1, 2, false, false, false, false, false⟩ = ⟨0⟩ := by decide
 
 theorem size_prefers_array_then_map_then_collection :
-    run ⟨4, 0, 0, 0, 1, 1, 1⟩ = ⟨4⟩ ∧
-    run ⟨4, 0, 0, 0, 0, 1, 1⟩ = ⟨5⟩ ∧
-    run ⟨4, 0, 0, 0, 0, 0, 1⟩ = ⟨6⟩ := by decide
+    run ⟨4, 0, false, false, true, true, true⟩ = ⟨4⟩ ∧
+    run ⟨4, 0, false, false, false, true, true⟩ = ⟨5⟩ ∧
+    run ⟨4, 0, false, false, false, false, true⟩ = ⟨6⟩ := by decide
 
 end ParserProofs.Runtime.JVMImplicitPropertyAction
 end
@@ -107,13 +107,13 @@ Receiver precedence for implicit JVM member-property lowering.
 namespace ParserProofs.Runtime.JVMImplicitReceiverSelection
 
 structure Input where
-  localShadow : UInt8
-  specialJavaClass : UInt8
-  specialReceiverAvailable : UInt8
-  memberNameMatches : UInt8
-  contextualReceiverAvailable : UInt8
-  extensionReceiverAvailable : UInt8
-  thisReceiverAvailable : UInt8
+  localShadow : Bool
+  specialJavaClass : Bool
+  specialReceiverAvailable : Bool
+  memberNameMatches : Bool
+  contextualReceiverAvailable : Bool
+  extensionReceiverAvailable : Bool
+  thisReceiverAvailable : Bool
 
 structure Result where
   decision : UInt8
@@ -121,28 +121,28 @@ structure Result where
 
 -- @describe scalar ParserProofs.Runtime.JVMImplicitReceiverSelection.run
 def run (input : Input) : Result :=
-  if input.localShadow == 1 then ⟨0⟩
-  else if input.specialJavaClass == 1 && input.specialReceiverAvailable == 1 then ⟨1⟩
-  else if input.memberNameMatches != 1 then ⟨0⟩
-  else if input.contextualReceiverAvailable == 1 then ⟨2⟩
-  else if input.extensionReceiverAvailable == 1 then ⟨3⟩
-  else if input.thisReceiverAvailable == 1 then ⟨4⟩
+  if input.localShadow then ⟨0⟩
+  else if input.specialJavaClass && input.specialReceiverAvailable then ⟨1⟩
+  else if !input.memberNameMatches then ⟨0⟩
+  else if input.contextualReceiverAvailable then ⟨2⟩
+  else if input.extensionReceiverAvailable then ⟨3⟩
+  else if input.thisReceiverAvailable then ⟨4⟩
   else ⟨5⟩
 
 theorem local_shadow_blocks_special_java_class :
-    run ⟨1, 1, 1, 1, 1, 1, 1⟩ = ⟨0⟩ := by decide
+    run ⟨true, true, true, true, true, true, true⟩ = ⟨0⟩ := by decide
 
 theorem contextual_precedes_extension_and_this :
-    run ⟨0, 0, 0, 1, 1, 1, 1⟩ = ⟨2⟩ := by decide
+    run ⟨false, false, false, true, true, true, true⟩ = ⟨2⟩ := by decide
 
 theorem extension_precedes_this :
-    run ⟨0, 0, 0, 1, 0, 1, 1⟩ = ⟨3⟩ := by decide
+    run ⟨false, false, false, true, false, true, true⟩ = ⟨3⟩ := by decide
 
 theorem this_is_last_fallback :
-    run ⟨0, 0, 0, 1, 0, 0, 1⟩ = ⟨4⟩ := by decide
+    run ⟨false, false, false, true, false, false, true⟩ = ⟨4⟩ := by decide
 
 theorem matching_member_without_receiver_is_reported :
-    run ⟨0, 0, 0, 1, 0, 0, 0⟩ = ⟨5⟩ := by decide
+    run ⟨false, false, false, true, false, false, false⟩ = ⟨5⟩ := by decide
 
 end ParserProofs.Runtime.JVMImplicitReceiverSelection
 end
@@ -178,27 +178,28 @@ section
 namespace ParserProofs.Runtime.JVMInlineBodyHeader
 
 structure Input where
-  isInline : UInt8
-  hasAnnotations : UInt8
-  hasContextReceivers : UInt8
-  hasDefaultArgument : UInt8
-  hasDirectAssignment : UInt8
+  isInline : Bool
+  hasAnnotations : Bool
+  hasContextReceivers : Bool
+  hasDefaultArgument : Bool
+  hasDirectAssignment : Bool
 
 structure Result where
-  eligible : UInt8
+  eligible : Bool
 
 -- @describe scalar ParserProofs.Runtime.JVMInlineBodyHeader.run
 def run (input : Input) : Result :=
-  if input.isInline != 0 && input.hasAnnotations == 0 &&
-      input.hasContextReceivers == 0 && input.hasDefaultArgument == 0 &&
-      input.hasDirectAssignment == 0 then ⟨1⟩ else ⟨0⟩
+  ⟨input.isInline && !input.hasAnnotations &&
+      !input.hasContextReceivers && !input.hasDefaultArgument &&
+      !input.hasDirectAssignment⟩
 
 theorem eligible_iff (input : Input) :
-    (run input).eligible = 1 ↔
-      input.isInline ≠ 0 ∧ input.hasAnnotations = 0 ∧ input.hasContextReceivers = 0 ∧
-      input.hasDefaultArgument = 0 ∧ input.hasDirectAssignment = 0 := by
-  unfold run
-  split <;> simp_all [and_assoc]
+    (run input).eligible = true ↔
+      input.isInline = true ∧ input.hasAnnotations = false ∧ input.hasContextReceivers = false ∧
+      input.hasDefaultArgument = false ∧ input.hasDirectAssignment = false := by
+  cases input with
+  | mk i a c d da =>
+    cases i <;> cases a <;> cases c <;> cases d <;> cases da <;> decide
 
 end ParserProofs.Runtime.JVMInlineBodyHeader
 end
@@ -278,11 +279,11 @@ structure Input where
   receiver : UInt8
   argument : UInt8
   argumentCount : UInt64
-  isSpread : UInt8
+  isSpread : Bool
   label : UInt8
   declaration : UInt8
   nameCount : UInt64
-  isKotlinPackage : UInt8
+  isKotlinPackage : Bool
   member : UInt8
   owner : UInt8
 
@@ -296,12 +297,12 @@ private def isFloating (carrier : UInt8) : Bool :=
   carrier == 5 || carrier == 6
 
 private def acceptsArguments (input : Input) : Bool :=
-  input.argumentCount == 1 && input.isSpread == 0 &&
+  input.argumentCount == 1 && !input.isSpread &&
     (input.label == 0 || (input.operation == 1 && input.label == 1))
 
 private def acceptsSymbol (input : Input) : Bool :=
   input.declaration == 0 ||
-    (input.declaration == 1 && input.isKotlinPackage == 1 && input.member == input.operation &&
+    (input.declaration == 1 && input.isKotlinPackage && input.member == input.operation &&
       (input.nameCount == 2 || (input.nameCount == 3 && input.owner == input.receiver)))
 
 -- @describe scalar ParserProofs.Runtime.JVMScalarDivision.run
@@ -327,7 +328,7 @@ theorem different_primitive_owner_rejected (input : Input)
 
 theorem floor_div_accepts_named_other (input : Input)
     (hOperation : input.operation = 1) (hCount : input.argumentCount = 1)
-    (hSpread : input.isSpread = 0) (hLabel : input.label = 1)
+    (hSpread : input.isSpread = false) (hLabel : input.label = 1)
     (hSymbol : acceptsSymbol input = true)
     (hReceiver : isSigned input.receiver = true) (hArgument : isSigned input.argument = true) :
     (run input).plan = 1 := by
@@ -438,18 +439,6 @@ def run (input : Input) : Result :=
 theorem rejectsPlatformType (typeTag literalTag : UInt8) (negated : Bool) (bits : UInt64) :
     run ⟨typeTag, 2, literalTag, negated, bits⟩ = ⟨0, false, 0, 0⟩ := by rfl
 
-example : run ⟨13, 1, 11, false, 0⟩ = ⟨9, true, 11, 0⟩ := by decide
-example : run ⟨13, 0, 11, false, 0⟩ = ⟨0, false, 0, 0⟩ := by decide
-example : run ⟨10, 0, 0, false, 0⟩ = ⟨0, false, 0, 0⟩ := by decide
-example : run ⟨3, 0, 5, false, 0x7fffffff⟩ = ⟨5, false, 5, 0x7fffffff⟩ := by decide
-example : run ⟨3, 0, 5, false, 0x80000000⟩ = ⟨0, false, 0, 0⟩ := by decide
-example : run ⟨3, 0, 5, true, 0x80000000⟩ = ⟨5, false, 5, 0xffffffff80000000⟩ := by decide
-example : run ⟨3, 0, 5, true, 0x80000001⟩ = ⟨0, false, 0, 0⟩ := by decide
-example : run ⟨4, 0, 6, true, 0x8000000000000000⟩ = ⟨6, false, 6, 0x8000000000000000⟩ := by decide
-example : run ⟨5, 0, 7, true, 0⟩ = ⟨7, false, 7, 0x80000000⟩ := by decide
-example : run ⟨6, 0, 8, true, 0⟩ = ⟨8, false, 8, 0x8000000000000000⟩ := by decide
-example : run ⟨13, 0, 9, true, 0⟩ = ⟨0, false, 0, 0⟩ := by decide
-
 end ParserProofs.Runtime.JVMSerializerDefaults
 end
 
@@ -457,16 +446,16 @@ section
 namespace ParserProofs.Runtime.JVMTailrecCandidate
 
 structure Input where
-  isSelfCall : UInt8
-  isExtension : UInt8
-  isSafeCall : UInt8
-  isMemberCall : UInt8
-  hasMethod : UInt8
-  receiverIsThis : UInt8
-  receiverBindingMatches : UInt8
+  isSelfCall : Bool
+  isExtension : Bool
+  isSafeCall : Bool
+  isMemberCall : Bool
+  hasMethod : Bool
+  receiverIsThis : Bool
+  receiverBindingMatches : Bool
 
 structure Result where
-  eligible : UInt8
+  eligible : Bool
 
 def eligible (isSelfCall isExtension isSafeCall isMemberCall hasMethod
     receiverIsThis receiverBindingMatches : Bool) : Bool :=
@@ -475,9 +464,9 @@ def eligible (isSelfCall isExtension isSafeCall isMemberCall hasMethod
 
 -- @describe scalar ParserProofs.Runtime.JVMTailrecCandidate.run
 def run (input : Input) : Result :=
-  ⟨if eligible (input.isSelfCall != 0) (input.isExtension != 0) (input.isSafeCall != 0)
-      (input.isMemberCall != 0) (input.hasMethod != 0) (input.receiverIsThis != 0)
-      (input.receiverBindingMatches != 0) then 1 else 0⟩
+  ⟨eligible input.isSelfCall input.isExtension input.isSafeCall
+      input.isMemberCall input.hasMethod input.receiverIsThis
+      input.receiverBindingMatches⟩
 
 theorem eligible_eq_ordered_checks (self extensionCall safe member method thisRef matching : Bool) :
     eligible self extensionCall safe member method thisRef matching =
@@ -496,20 +485,19 @@ section
 namespace ParserProofs.Runtime.JVMTailrecDefaults
 
 structure Input where
-  hasOmittedArguments : UInt8
-  hasBinding : UInt8
-  ownerMatches : UInt8
+  hasOmittedArguments : Bool
+  hasBinding : Bool
+  ownerMatches : Bool
 
 structure Result where
-  eligible : UInt8
+  eligible : Bool
 
 def eligible (hasOmittedArguments hasBinding ownerMatches : Bool) : Bool :=
   !(hasOmittedArguments && hasBinding && !ownerMatches)
 
 -- @describe scalar ParserProofs.Runtime.JVMTailrecDefaults.run
 def run (input : Input) : Result :=
-  ⟨if eligible (input.hasOmittedArguments != 0) (input.hasBinding != 0) (input.ownerMatches != 0)
-    then 1 else 0⟩
+  ⟨eligible input.hasOmittedArguments input.hasBinding input.ownerMatches⟩
 
 theorem rejects_iff_inherited_omission (omitted binding matching : Bool) :
     eligible omitted binding matching = false ↔

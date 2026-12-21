@@ -1,4 +1,4 @@
-import Std.Data.HashSet
+import Std.Data.HashSet.Lemmas
 import ParserProofs.NativeLinker
 
 set_option warningAsError true
@@ -423,6 +423,50 @@ def explicitMappingErrorFrom (parameterCount : Nat) (arguments : List ArgumentFa
     else
       explicitMappingErrorFrom parameterCount rest (sourceIndex + 1) (index :: supplied)
 
+private def explicitMappingErrorFromFastGo (parameterCount : Nat) (arguments : List ArgumentFacts)
+    (sourceIndex : Nat) (supplied : Std.HashSet Nat) : Option PlanError :=
+  match arguments with
+  | [] => none
+  | argument :: rest =>
+    let index := parameterIndex argument sourceIndex
+    if parameterCount ≤ index then
+      some .invalidArgumentMapping
+    else if supplied.contains index then
+      some .duplicateArgumentMapping
+    else
+      explicitMappingErrorFromFastGo parameterCount rest (sourceIndex + 1) (supplied.insert index)
+
+private def explicitMappingErrorFromFast (parameterCount : Nat) (arguments : List ArgumentFacts)
+    (sourceIndex : Nat) (supplied : List Nat) : Option PlanError :=
+  explicitMappingErrorFromFastGo parameterCount arguments sourceIndex (Std.HashSet.ofList supplied)
+
+private theorem explicitMappingErrorFromFastGo_eq (parameterCount : Nat)
+    (arguments : List ArgumentFacts) (sourceIndex : Nat)
+    (supplied : List Nat) (set : Std.HashSet Nat)
+    (hset : ∀ k, set.contains k = supplied.contains k) :
+    explicitMappingErrorFromFastGo parameterCount arguments sourceIndex set =
+      explicitMappingErrorFrom parameterCount arguments sourceIndex supplied := by
+  induction arguments generalizing sourceIndex supplied set with
+  | nil => rfl
+  | cons argument rest ih =>
+    rw [explicitMappingErrorFromFastGo, explicitMappingErrorFrom]
+    by_cases hbound : parameterCount ≤ parameterIndex argument sourceIndex
+    · simp [hbound]
+    · simp only [hbound, ↓reduceIte, hset (parameterIndex argument sourceIndex)]
+      by_cases hdup : supplied.contains (parameterIndex argument sourceIndex) = true
+      · simp [List.contains_iff_mem.mp hdup]
+      · simp only [hdup, Bool.false_eq_true, ↓reduceIte]
+        apply ih
+        intro k
+        by_cases hk : k = parameterIndex argument sourceIndex <;> simp [hk, Ne.symm, hset k]
+
+@[csimp] private theorem explicitMappingErrorFrom_eq_fast :
+    @explicitMappingErrorFrom = @explicitMappingErrorFromFast := by
+  funext parameterCount arguments sourceIndex supplied
+  symm
+  exact explicitMappingErrorFromFastGo_eq parameterCount arguments sourceIndex supplied
+    (Std.HashSet.ofList supplied) (by simp)
+
 def explicitStepsFrom (parameters : List ParameterFacts) (arguments : List ArgumentFacts)
     (sourceIndex : Nat) : List ExplicitStep :=
   match arguments with
@@ -431,6 +475,39 @@ def explicitStepsFrom (parameters : List ParameterFacts) (arguments : List Argum
     let index := parameterIndex argument sourceIndex
     let parameter := parameters.getD index fallbackParameterFacts
     ⟨sourceIndex, index, explicitAction parameter argument⟩ :: explicitStepsFrom parameters rest (sourceIndex + 1)
+
+private def explicitStepsFromFastGo (parameters : Array ParameterFacts)
+    (arguments : List ArgumentFacts) (sourceIndex : Nat) (revAcc : List ExplicitStep) :
+    List ExplicitStep :=
+  match arguments with
+  | [] => revAcc.reverse
+  | argument :: rest =>
+    let index := parameterIndex argument sourceIndex
+    let parameter := parameters.getD index fallbackParameterFacts
+    explicitStepsFromFastGo parameters rest (sourceIndex + 1)
+      (⟨sourceIndex, index, explicitAction parameter argument⟩ :: revAcc)
+
+private def explicitStepsFromFast (parameters : List ParameterFacts)
+    (arguments : List ArgumentFacts) (sourceIndex : Nat) : List ExplicitStep :=
+  explicitStepsFromFastGo parameters.toArray arguments sourceIndex []
+
+private theorem explicitStepsFromFastGo_eq (parameters : Array ParameterFacts)
+    (arguments : List ArgumentFacts) (sourceIndex : Nat) (revAcc : List ExplicitStep) :
+    explicitStepsFromFastGo parameters arguments sourceIndex revAcc =
+      revAcc.reverse ++ explicitStepsFrom parameters.toList arguments sourceIndex := by
+  induction arguments generalizing sourceIndex revAcc with
+  | nil => simp [explicitStepsFromFastGo, explicitStepsFrom]
+  | cons argument rest ih =>
+    simp only [explicitStepsFromFastGo, explicitStepsFrom, ih, List.reverse_cons, List.append_assoc,
+      Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD, Array.getElem?_toList,
+      List.singleton_append]
+
+@[csimp] private theorem explicitStepsFrom_eq_fast :
+    @explicitStepsFrom = @explicitStepsFromFast := by
+  funext parameters arguments sourceIndex
+  symm
+  simpa [explicitStepsFromFast] using
+    explicitStepsFromFastGo_eq parameters.toArray arguments sourceIndex []
 
 def suppliedParameters (arguments : List ArgumentFacts) (sourceIndex : Nat) : List Nat :=
   match arguments with
@@ -446,6 +523,37 @@ def missingDefaultErrorFrom (parameters : List ParameterFacts) (index : Nat) (su
     else
       missingDefaultErrorFrom rest (index + 1) supplied
 
+private def missingDefaultErrorFromFastGo (parameters : List ParameterFacts) (index : Nat)
+    (supplied : Std.HashSet Nat) : Option PlanError :=
+  match parameters with
+  | [] => none
+  | parameter :: rest =>
+    if !supplied.contains index && !parameter.hasDefault then
+      some .missingDefaultExpression
+    else
+      missingDefaultErrorFromFastGo rest (index + 1) supplied
+
+private theorem missingDefaultErrorFromFastGo_eq (parameters : List ParameterFacts) (index : Nat)
+    (supplied : List Nat) (set : Std.HashSet Nat)
+    (hset : ∀ k, set.contains k = supplied.contains k) :
+    missingDefaultErrorFromFastGo parameters index set =
+      missingDefaultErrorFrom parameters index supplied := by
+  induction parameters generalizing index with
+  | nil => rfl
+  | cons parameter rest ih =>
+    simp only [missingDefaultErrorFromFastGo, missingDefaultErrorFrom, hset index, ih]
+
+private def missingDefaultErrorFromFast (parameters : List ParameterFacts) (index : Nat)
+    (supplied : List Nat) : Option PlanError :=
+  missingDefaultErrorFromFastGo parameters index (Std.HashSet.ofList supplied)
+
+@[csimp] private theorem missingDefaultErrorFrom_eq_fast :
+    @missingDefaultErrorFrom = @missingDefaultErrorFromFast := by
+  funext parameters index supplied
+  symm
+  exact missingDefaultErrorFromFastGo_eq parameters index supplied
+    (Std.HashSet.ofList supplied) (by simp)
+
 def defaultStepsFrom (parameters : List ParameterFacts) (index : Nat) (supplied : List Nat) : List DefaultStep :=
   match parameters with
   | [] => []
@@ -454,6 +562,41 @@ def defaultStepsFrom (parameters : List ParameterFacts) (index : Nat) (supplied 
       defaultStepsFrom rest (index + 1) supplied
     else
       ⟨index, defaultAction parameter⟩ :: defaultStepsFrom rest (index + 1) supplied
+
+private def defaultStepsFromFastGo (parameters : List ParameterFacts) (index : Nat)
+    (supplied : Std.HashSet Nat) (revAcc : List DefaultStep) : List DefaultStep :=
+  match parameters with
+  | [] => revAcc.reverse
+  | parameter :: rest =>
+    if supplied.contains index then
+      defaultStepsFromFastGo rest (index + 1) supplied revAcc
+    else
+      defaultStepsFromFastGo rest (index + 1) supplied (⟨index, defaultAction parameter⟩ :: revAcc)
+
+private theorem defaultStepsFromFastGo_eq (parameters : List ParameterFacts) (index : Nat)
+    (supplied : List Nat) (set : Std.HashSet Nat) (revAcc : List DefaultStep)
+    (hset : ∀ k, set.contains k = supplied.contains k) :
+    defaultStepsFromFastGo parameters index set revAcc =
+      revAcc.reverse ++ defaultStepsFrom parameters index supplied := by
+  induction parameters generalizing index revAcc with
+  | nil => simp [defaultStepsFromFastGo, defaultStepsFrom]
+  | cons parameter rest ih =>
+    simp only [defaultStepsFromFastGo, defaultStepsFrom, hset index]
+    cases supplied.contains index
+    · simp only [Bool.false_eq_true, ↓reduceIte, ih, List.reverse_cons, List.append_assoc,
+        List.singleton_append]
+    · simp only [↓reduceIte, ih]
+
+private def defaultStepsFromFast (parameters : List ParameterFacts) (index : Nat)
+    (supplied : List Nat) : List DefaultStep :=
+  defaultStepsFromFastGo parameters index (Std.HashSet.ofList supplied) []
+
+@[csimp] private theorem defaultStepsFrom_eq_fast :
+    @defaultStepsFrom = @defaultStepsFromFast := by
+  funext parameters index supplied
+  symm
+  simpa [defaultStepsFromFast] using
+    defaultStepsFromFastGo_eq parameters index supplied (Std.HashSet.ofList supplied) [] (by simp)
 
 def planInlineArguments (parameters : List ParameterFacts) (arguments : List ArgumentFacts) : PlanResult :=
   match explicitMappingErrorFrom parameters.length arguments 0 [] with

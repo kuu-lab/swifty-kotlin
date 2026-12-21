@@ -92,6 +92,88 @@ extension OverloadResolver {
         )
     }
 
+    /// If refinement made the selector return types equivalent, reapply ordinary
+    /// specificity. Do not prefer one merely compatible selector result over a
+    /// different one: e.g. an instantiated `() -> Int` versus `() -> Any`.
+    func mostSpecificCandidateWithEquivalentRefinedLambdaResults(
+        candidates: [SymbolID],
+        call: CallExpr,
+        lambdaArgumentIndex: Int,
+        implicitReceiverType: TypeID?,
+        candidateArgumentTypes: [SymbolID: [Int: TypeID]],
+        resultIsDiscarded: Bool,
+        requiresUnconstrainedNullaryGenericLambda: Bool = false,
+        ctx: SemaModule
+    ) -> SymbolID? {
+        let (viable, failures) = evaluateCandidates(
+            candidates,
+            call: call,
+            expectedType: nil,
+            implicitReceiverType: implicitReceiverType,
+            candidateArgumentTypes: candidateArgumentTypes,
+            ignoredLambdaReturnTypeArgumentIndices: [],
+            resultIsDiscarded: resultIsDiscarded,
+            ctx: ctx
+        )
+        if requiresUnconstrainedNullaryGenericLambda,
+           !viable.allSatisfy({ candidate in
+               hasUnconstrainedNullaryGenericLambda(
+                   candidate, at: lambdaArgumentIndex, types: ctx.types, symbols: ctx.symbols
+               )
+           }) {
+            return nil
+        }
+        let selectorResults = viable.compactMap { candidate -> TypeID? in
+            guard let parameterIndex = candidate.parameterMapping[lambdaArgumentIndex],
+                  candidate.instantiatedParameterTypes.indices.contains(parameterIndex),
+                  case let .functionType(selector) = ctx.types.kind(
+                      of: candidate.instantiatedParameterTypes[parameterIndex]
+                  )
+            else { return nil }
+            return selector.returnType
+        }
+        guard selectorResults.count == candidates.count,
+              let resultType = selectorResults.first,
+              selectorResults.dropFirst().allSatisfy({ $0 == resultType })
+        else { return nil }
+        return selectResult(
+            from: viable,
+            call: call,
+            typeSystem: ctx.types,
+            candidateFailures: failures,
+            preserveMemberExtensionAmbiguity: false,
+            preferInferredArguments: true
+        ).chosenCallee
+    }
+
+    private func hasUnconstrainedNullaryGenericLambda(
+        _ candidate: ViableCandidate,
+        at lambdaArgumentIndex: Int,
+        types: TypeSystem,
+        symbols: SymbolTable
+    ) -> Bool {
+        let signature = candidate.signature
+        guard signature.receiverType == nil, signature.contextParameterTypes.isEmpty,
+              signature.typeParameterSymbols.count == 1, signature.classTypeParameterCount == 0,
+              let typeParameter = signature.typeParameterSymbols.first,
+              let parameterIndex = candidate.parameterMapping[lambdaArgumentIndex],
+              signature.parameterTypes.indices.contains(parameterIndex),
+              !candidate.usesVararg,
+              case let .functionType(lambda) = types.kind(of: signature.parameterTypes[parameterIndex]),
+              lambda.receiver == nil, lambda.contextReceivers.isEmpty, lambda.params.isEmpty,
+              lambda.nullability == .nonNull, !lambda.isSuspend, !lambda.isCallableReference,
+              lambda.throws.isEmpty,
+              case let .typeParam(result) = types.kind(of: lambda.returnType),
+              result.symbol == typeParameter, result.capture == nil, result.nullability == .nonNull
+        else { return false }
+        let bounds = signature.typeParameterUpperBoundsList.flatMap { $0 }
+            + symbols.typeParameterUpperBounds(for: typeParameter)
+        return bounds.allSatisfy { $0 == types.makeNullable(types.anyType) }
+            && !signature.parameterTypes.enumerated().contains { index, type in
+                index != parameterIndex && types.typeContainsTypeParam(type, symbol: typeParameter)
+            }
+    }
+
     /// Derives a partial type-variable substitution for `signature`'s type
     /// parameters from known argument types and explicitly typed lambda inputs.
     /// Used to seed a lambda argument's expected type before the lambda literal
@@ -1747,12 +1829,28 @@ extension OverloadResolver {
             return .rejected
         }
 
+        // The input-only overload probe erased the selector's return. A
+        // variable exclusively inferred there is pending, not uninferable.
+        // The full applicability solve must still infer it and check bounds.
+        let deferredLambdaReturnVariables: Set<TypeVarID> = if ignoredLambdaReturnTypeArgumentIndices.isEmpty {
+            []
+        } else {
+            pendingLambdaReturnVariables(
+                for: signature,
+                call: call,
+                parameterMapping: parameterMapping,
+                ignoredArgumentIndices: ignoredLambdaReturnTypeArgumentIndices,
+                typeVarBySymbol: typeVarBySymbol,
+                typeSystem: ctx.types
+            )
+        }
         if let inferDiag = checkForUninferredTypeVariables(
             signature: signature,
             substitution: substitution,
             typeVarBySymbol: typeVarBySymbol,
             range: call.range,
-            typeSystem: ctx.types
+            typeSystem: ctx.types,
+            deferredVariables: deferredLambdaReturnVariables
         ) {
             return .constraintFailure(inferDiag)
         }
@@ -2392,6 +2490,45 @@ extension OverloadResolver {
         default:
             return nil
         }
+    }
+
+    private func pendingLambdaReturnVariables(
+        for signature: FunctionSignature,
+        call: CallExpr,
+        parameterMapping: [Int: Int],
+        ignoredArgumentIndices: Set<Int>,
+        typeVarBySymbol: [SymbolID: TypeVarID],
+        typeSystem: TypeSystem
+    ) -> Set<TypeVarID> {
+        var inputTypes = signature.contextReceiverTypes + signature.contextParameterTypes
+            + (signature.receiverType.map { [$0] } ?? [])
+        var ignoredReturnTypes: [TypeID] = []
+        for (argumentIndex, parameterIndex) in parameterMapping {
+            let parameter = signature.parameterTypes[parameterIndex]
+            if ignoredArgumentIndices.contains(argumentIndex),
+               case let .functionType(argument) = typeSystem.kind(of: call.args[argumentIndex].type),
+               case let .functionType(function) = typeSystem.kind(of: parameter),
+               function.isSuspend || !argument.isSuspend
+            {
+                let inputs = function.contextReceivers + (function.receiver.map { [$0] } ?? []) + function.params
+                let argumentCount = argument.contextReceivers.count + argument.params.count + (argument.receiver == nil ? 0 : 1)
+                if inputs.count == argumentCount {
+                    inputTypes.append(contentsOf: inputs)
+                    ignoredReturnTypes.append(function.returnType)
+                    continue
+                }
+            }
+            inputTypes.append(parameter)
+        }
+        guard !ignoredReturnTypes.isEmpty else { return [] }
+        return Set(typeVarBySymbol.compactMap { symbol, variable in
+            let relevantParameter = [symbol: variable]
+            func mentionsParameter(_ type: TypeID) -> Bool {
+                containsTypeVariable(type, typeVarBySymbol: relevantParameter, typeSystem: typeSystem)
+            }
+            return ignoredReturnTypes.contains(where: mentionsParameter)
+                && !inputTypes.contains(where: mentionsParameter) ? variable : nil
+        })
     }
 
     private func appendLambdaInputConstraintsIgnoringReturn(

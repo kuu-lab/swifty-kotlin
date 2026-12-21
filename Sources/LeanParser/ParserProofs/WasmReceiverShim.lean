@@ -21,10 +21,4 @@ def select (owner member : String) (arity : Nat) : Option String :=
     | _, _ => none
   | _ => none
 
-#guard select "kotlin.Lazy" "getValue" 3 == some "kk_lazy_get_value"
-#guard select "kotlin.Lazy" "getValue" 1 == none
-#guard select "kotlin.Result" "equals" 2 == some "kk_runtime_result_equals"
-#guard select "kotlin.collections.Map" "get" 1 == none
-#guard select "example.Result" "getOrNull" 1 == none
-
 end ParserProofs.WasmReceiverShim

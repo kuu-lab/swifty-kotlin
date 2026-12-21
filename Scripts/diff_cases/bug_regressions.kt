@@ -51,6 +51,57 @@ private fun case_kuu1326_no_when_branch_matched_exception() {
     println(NoWhenBranchMatchedException(null, null).cause == null)
 }
 
+private fun caseThrowableSuppressedExceptionsRuntime() {
+    val primary = RuntimeException("primary")
+    primary.addSuppressed(IllegalStateException("suppressed1"))
+    primary.addSuppressed(IllegalArgumentException("suppressed2"))
+
+    val suppressed = primary.suppressedExceptions
+    println(suppressed.size)
+    println(suppressed[0].message)
+    println(suppressed[1].message)
+}
+
+private fun caseThrowableStringTemplateConcatIllegalState() {
+    try {
+        throw IllegalStateException("existing type test")
+    } catch (e: IllegalStateException) {
+        println("interp existing: $e")
+        println("plus existing: " + e)
+        println(e)
+    }
+}
+
+private fun caseThrowableStringTemplateConcatArithmetic() {
+    val n = 1
+    val zero = 0
+    try {
+        println(n / zero)
+    } catch (e: ArithmeticException) {
+        println("interp arith: $e")
+        println("plus arith: " + e)
+        println(e)
+    }
+}
+
+private fun caseTodoNotImplementedError() {
+    try {
+        TODO()
+    } catch (e: NotImplementedError) {
+        println(e.message)
+    }
+    try {
+        TODO("later")
+    } catch (e: Error) {
+        println(e.message)
+    }
+    try {
+        TODO("rendered")
+    } catch (e: Throwable) {
+        println(e)
+    }
+}
+
 // KUU-1326: Throwable API parity with Kotlin/JVM.
 private fun case_kuu1326_throwable_suppressed_array() {
     val primary: Throwable = RuntimeException("primary")
@@ -830,10 +881,64 @@ private fun case_kuu_3667_map_indexed_write_valid() {
     var i = 1
     arr[i] = 6
     arr[0] += 2
+    val previous = arr[1]++
     val l = mutableListOf(1)
     l[0] = 9
     println(m["a"])
     println(arr[0].toString() + arr[1].toString() + l[0].toString())
+    println(previous)
+}
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+context(s: String)
+fun edgeCrossinlineFoo() = s
+
+fun edgeCrossinlineBar(f: () -> String) = f()
+
+inline fun edgeCrossinlineBaz(crossinline f: () -> String) = edgeCrossinlineBar { f() }
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+context(_: String)
+fun edgeCrossinlineQux() = edgeCrossinlineBaz { edgeCrossinlineFoo() }
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun caseCrossinlineContextParameterCapture() {
+    println(context("OK") { edgeCrossinlineQux() })
+}
+
+class EdgeGenericContextBox<E>(val x: E)
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+class EdgeGenericContextA<X, Y : Number> {
+    context(box: EdgeGenericContextBox<X>, y: Y)
+    fun foo(): String = box.x.toString() + y.toString()
+}
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun caseGenericMemberContextParameters() {
+    with(EdgeGenericContextBox("OK")) {
+        with(56) {
+            println(EdgeGenericContextA<String, Int>().foo())
+        }
+    }
+}
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+context(a: String, b: Int)
+fun edgeNamedArgsFunction(x: Int = 0) = "$a$b$x"
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun caseNamedArgumentMultipleContextParameters() {
+    with("S") { with(4) { println(edgeNamedArgsFunction(x = 2)) } }
+}
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+context(string: String, strings: List<String>)
+fun edgeReorderedNamedArgsFunction(x: Any, y: Int = 0): List<Any> = listOf(string, strings, x, y)
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun caseReorderedNamedArgumentsMultipleContextParameters() {
+    with("c1") { with(listOf("c2")) { println(edgeReorderedNamedArgsFunction(y = 1, x = listOf(1))) } }
 }
 
 // Regression (KUU-3781): an expression-bodied anonymous function carrying a
@@ -1197,6 +1302,61 @@ private fun case_kuu_753_fqn_kotlin_members() {
     println("hello".toByteArray(kotlin.text.Charsets.UTF_8).size)
 }
 
+private fun caseIntOverflowArithmetic() {
+    println(Int.MAX_VALUE + 1)
+    println(Int.MIN_VALUE - 1)
+    println(Int.MAX_VALUE * 2)
+    println(100000 * 100000)
+    println(-Int.MIN_VALUE)
+    println(Int.MIN_VALUE / -1)
+    println(Int.MIN_VALUE % -1)
+}
+
+fun edgeIntOverflowAddOne(x: Int): Int = x + 1
+fun edgeIntOverflowSquare(x: Int): Int = x * x
+fun edgeIntOverflowNegate(x: Int): Int = -x
+
+private fun caseIntOverflowRuntime() {
+    println(edgeIntOverflowAddOne(Int.MAX_VALUE))
+    println(edgeIntOverflowSquare(100000))
+    println(edgeIntOverflowNegate(Int.MIN_VALUE))
+    var acc = 1
+    for (i in 0 until 31) {
+        acc *= 2
+    }
+    println(acc)
+}
+
+private fun caseIntShiftSemantics() {
+    println(1 shl 31)
+    println(1 shl 32)
+    println(1 shl 33)
+    println(-1 ushr 28)
+    println(-1 ushr 0)
+    println(-8 shr 1)
+    println(256 shr 4)
+    println(Int.MIN_VALUE shr 31)
+    println(Int.MIN_VALUE ushr 31)
+}
+
+private fun caseIntBitwiseSemantics() {
+    println(0xFF and 0x0F)
+    println(0xF0 or 0x0F)
+    println(0b1010 xor 0b0110)
+    println(0.inv())
+    println(255.inv())
+}
+
+private fun caseLongArithmetic64Bit() {
+    println(2147483647L + 1L)
+    println(1000000000L * 1000000000L)
+    println(1L shl 40)
+    println(Long.MAX_VALUE)
+    val i = 2000000000
+    val l = 3000000000L
+    println(i + l)
+}
+
 private fun case_kuu_819_long_range_boundary_iteration() {
     // KUU-819: signed range iteration must terminate at the inclusive
     // endpoint instead of wrapping to the opposite boundary.
@@ -1268,6 +1428,146 @@ private fun case_kuu_965_fqn_comparisons_minof() {
     println(kotlin.comparisons.maxOf("abc", "abd"))
     println(kotlin.comparisons.minOf(3, 2, 1, comparator = kotlin.comparisons.naturalOrder<Int>()))
     println(kotlin.comparisons.maxOf(3, 2, 1, comparator = kotlin.comparisons.naturalOrder<Int>()))
+}
+
+fun primitiveComparison1ByteComparisons(b: Byte, s: Short, i: Int, l: Long, f: Float, d: Double) {
+    println(b.compareTo(b))
+    println(b.compareTo(s))
+    println(b.compareTo(i))
+    println(b.compareTo(l))
+    println(b.compareTo(f))
+    println(b.compareTo(d))
+}
+fun primitiveComparison1ShortComparisons(s: Short, b: Byte, i: Int, l: Long, f: Float, d: Double) {
+    println(s.compareTo(b))
+    println(s.compareTo(s))
+    println(s.compareTo(i))
+    println(s.compareTo(l))
+    println(s.compareTo(f))
+    println(s.compareTo(d))
+}
+private fun caseNarrowPrimitiveCompareTo() {
+    primitiveComparison1ByteComparisons(1, 2, 2, 2L, 1.5f, 1.5)
+    primitiveComparison1ShortComparisons(2, 1, 3, 3L, 2.5f, 2.5)
+    println(1.toByte().compareTo(2))
+    println(1.toShort().compareTo(2))
+    println(Byte.MIN_VALUE.compareTo(Byte.MAX_VALUE))
+    println(Short.MAX_VALUE.compareTo(Short.MIN_VALUE))
+    println(Byte.MAX_VALUE.compareTo(Long.MIN_VALUE))
+    println(Short.MIN_VALUE.compareTo(Long.MAX_VALUE))
+    println(Short.MAX_VALUE.compareTo(65536L))
+    println(Byte.MIN_VALUE.compareTo(-128.0))
+    println(0.toByte().compareTo(-0.0))
+    println(0.toShort().compareTo(-0.0f))
+    println(1.toByte().compareTo(Double.NaN))
+    println(1.toShort().compareTo(Float.POSITIVE_INFINITY))
+}
+
+fun <T : Comparable<T>> primitiveComparison2Compare(a: T, b: T): Int = a.compareTo(b)
+fun primitiveComparison2Receiver(value: Byte?): Byte? {
+    println("receiver")
+    return value
+}
+fun primitiveComparison2Argument(): Double {
+    println("argument")
+    return 2.0
+}
+private fun caseNarrowPrimitiveCompareToSafeCall() {
+    println(primitiveComparison2Receiver(1)?.compareTo(primitiveComparison2Argument()))
+    println(primitiveComparison2Receiver(null)?.compareTo(primitiveComparison2Argument()))
+    val short: Short? = -32768
+    println(short?.compareTo(Long.MAX_VALUE))
+    println(short?.compareTo(-32768.5f))
+    val absent: Short? = null
+    println(absent?.compareTo(primitiveComparison2Argument()))
+    println(primitiveComparison2Compare(Byte.MIN_VALUE, Byte.MAX_VALUE))
+    println(primitiveComparison2Compare(Short.MAX_VALUE, Short.MIN_VALUE))
+    val byteComparable: Comparable<Byte> = Byte.MIN_VALUE
+    val shortComparable: Comparable<Short> = Short.MAX_VALUE
+    println(byteComparable.compareTo(Byte.MAX_VALUE))
+    println(shortComparable.compareTo(Short.MIN_VALUE))
+    val comparator: (Byte, Double) -> Int = { a, b -> a.compareTo(b) }
+    println(comparator(-128, -127.5))
+}
+
+private fun caseMixedFloatingPointCompareTo() {
+    println(1.5.compareTo(2))
+    println(1.5.compareTo(2L))
+    println(2.0.compareTo(3))
+    println(1.5f.compareTo(2))
+    println(1.5f.compareTo(2.0))
+    println(2.0.compareTo(4607182418800017408L))
+    println(1.5.compareTo(2f))
+    println(1.5f.compareTo(2L))
+    val byte: Byte = 2
+    val short: Short = 2
+    println(1.5.compareTo(byte))
+    println(1.5.compareTo(short))
+    println(1.5f.compareTo(byte))
+    println(1.5f.compareTo(short))
+}
+
+fun primitiveComparison4CompareDouble(a: Double, b: Long): Int = a.compareTo(b)
+fun primitiveComparison4CompareFloat(a: Float, b: Double): Int = a.compareTo(b)
+private fun caseMixedFloatingPointCompareToEdges() {
+    println(primitiveComparison4CompareDouble(-1.5, -2L))
+    println(primitiveComparison4CompareDouble(2.0, 2L))
+    println(primitiveComparison4CompareDouble(9007199254740992.0, 9007199254740993L))
+    println(16777216f.compareTo(16777217))
+    println(16777216f.compareTo(16777217L))
+    println(primitiveComparison4CompareFloat(16777216f, 16777217.0))
+    println(16777217.0.compareTo(16777216f))
+    println(Double.NaN.compareTo(2))
+    println(Float.NaN.compareTo(Double.NaN))
+    println(Float.POSITIVE_INFINITY.compareTo(Long.MAX_VALUE))
+    println(Double.NEGATIVE_INFINITY.compareTo(Long.MIN_VALUE))
+    println((-0.0).compareTo(0))
+    println((-0.0f).compareTo(0L))
+    println((-0.0f).compareTo(0.0))
+    println(0.0.compareTo(-0.0f))
+}
+
+fun primitiveComparison5Receiver(value: Float?): Float? {
+    println("receiver")
+    return value
+}
+fun primitiveComparison5Argument(): Double {
+    println("argument")
+    return 2.0
+}
+private fun caseMixedFloatingPointCompareToSafeCall() {
+    println(primitiveComparison5Receiver(1.5f)?.compareTo(primitiveComparison5Argument()))
+    println(primitiveComparison5Receiver(null)?.compareTo(primitiveComparison5Argument()))
+    val double: Double? = 1.5
+    println(double?.compareTo(2))
+    val zero: Float? = -0.0f
+    println(zero?.compareTo(0.0))
+    val nan: Float? = Float.NaN
+    println(nan?.compareTo(Double.NaN))
+    val comparator: (Float, Double) -> Int = { a, b -> a.compareTo(b) }
+    println(comparator(1.5f, 2.0))
+}
+
+private fun casePrimitiveCompareTo() {
+    // Int — direct member call
+    println(10.compareTo(20))
+    println(20.compareTo(10))
+    println(7.compareTo(7))
+    // Int — inside a (Int, Int) -> Int lambda
+    val cmpInt: (Int, Int) -> Int = { x, y -> x.compareTo(y) }
+    println(cmpInt(30, 5))
+    // Long
+    println(100L.compareTo(200L))
+    // Double — direct and inside a (Double, Double) -> Int lambda
+    println(2.5.compareTo(1.5))
+    val cmpDouble: (Double, Double) -> Int = { x, y -> x.compareTo(y) }
+    println(cmpDouble(1.0, 9.0))
+    // Float — direct and inside a (Float, Float) -> Int lambda
+    println(2.5f.compareTo(1.5f))
+    val cmpFloat: (Float, Float) -> Int = { x, y -> x.compareTo(y) }
+    println(cmpFloat(1.0f, 9.0f))
+    // Boolean (false < true)
+    println(false.compareTo(true))
 }
 
 private fun case_kuu_999_closed_floating_point_range_members() {
@@ -1349,11 +1649,54 @@ private fun case_kuu_range_until_min_bound() {
     val c = 'x' until '\u0000'; println("${c.first.code} ${c.last.code} ${c.isEmpty()}")
 }
 
+// Preserves source regression kuu4593_definitely_null_assertion_member.kt.
+// KUU-4593: Member accesses on a definitely-null `!!` receiver resolve
+// against the asserted declared type and still throw NullPointerException.
+class Box(val foo: Int) {
+    fun bar(): Int = foo
+}
+
+fun case_codegen_kuu4593_definitely_null_assertion_member() {
+    var b: Box? = Box(1)
+    b = null
+    try {
+        println(b!!.foo)
+    } catch (e: NullPointerException) {
+        println("prop-npe")
+    }
+
+    var l: List<Int>? = listOf(1, 2, 3)
+    l = null
+    try {
+        println(l!!.size)
+    } catch (e: NullPointerException) {
+        println("size-npe")
+    }
+
+    var c: Box? = Box(2)
+    c = null
+    try {
+        println(c!!.bar())
+    } catch (e: NullPointerException) {
+        println("fun-npe")
+    }
+}
+
 fun main() {
+    println("[kuu4593_definitely_null_assertion_member]")
+    case_codegen_kuu4593_definitely_null_assertion_member()
     println("[kuu1142_private_use_surrogate_collision]")
     case_kuu1142_private_use_surrogate_collision()
     println("[kuu1326_no_when_branch_matched_exception]")
     case_kuu1326_no_when_branch_matched_exception()
+    println("[ThrowableSuppressedExceptionsRuntime]")
+    caseThrowableSuppressedExceptionsRuntime()
+    println("[ThrowableStringTemplateConcatIllegalState]")
+    caseThrowableStringTemplateConcatIllegalState()
+    println("[ThrowableStringTemplateConcatArithmetic]")
+    caseThrowableStringTemplateConcatArithmetic()
+    println("[TodoNotImplementedError]")
+    caseTodoNotImplementedError()
     println("[kuu1326_throwable_suppressed_array]")
     case_kuu1326_throwable_suppressed_array()
     println("[kuu1366_arraydeque_list_hierarchy]")
@@ -1421,6 +1764,14 @@ fun main() {
     case_kuu_3649_callref_primitive_arg()
     println("[kuu_3667_map_indexed_write_valid]")
     case_kuu_3667_map_indexed_write_valid()
+    println("[CrossinlineContextParameterCapture]")
+    caseCrossinlineContextParameterCapture()
+    println("[GenericMemberContextParameters]")
+    caseGenericMemberContextParameters()
+    println("[NamedArgumentMultipleContextParameters]")
+    caseNamedArgumentMultipleContextParameters()
+    println("[ReorderedNamedArgumentsMultipleContextParameters]")
+    caseReorderedNamedArgumentsMultipleContextParameters()
     println("[kuu_3781_context_anonymous_fun_expr_body]")
     case_kuu_3781_context_anonymous_fun_expr_body()
     println("[kuu_3781_context_block_no_optin]")
@@ -1451,10 +1802,32 @@ fun main() {
     case_kuu_601_reversed_for_in()
     println("[kuu_753_fqn_kotlin_members]")
     case_kuu_753_fqn_kotlin_members()
+    println("[int_overflow_arithmetic]")
+    caseIntOverflowArithmetic()
+    println("[int_overflow_runtime]")
+    caseIntOverflowRuntime()
+    println("[int_shift_semantics]")
+    caseIntShiftSemantics()
+    println("[int_bitwise_semantics]")
+    caseIntBitwiseSemantics()
+    println("[long_arithmetic64_bit]")
+    caseLongArithmetic64Bit()
     println("[kuu_819_long_range_boundary_iteration]")
     case_kuu_819_long_range_boundary_iteration()
     println("[kuu_965_fqn_comparisons_minof]")
     case_kuu_965_fqn_comparisons_minof()
+    println("[narrow_primitive_compare_to]")
+    caseNarrowPrimitiveCompareTo()
+    println("[narrow_primitive_compare_to_safe_call]")
+    caseNarrowPrimitiveCompareToSafeCall()
+    println("[mixed_floating_point_compare_to]")
+    caseMixedFloatingPointCompareTo()
+    println("[mixed_floating_point_compare_to_edges]")
+    caseMixedFloatingPointCompareToEdges()
+    println("[mixed_floating_point_compare_to_safe_call]")
+    caseMixedFloatingPointCompareToSafeCall()
+    println("[primitive_compare_to]")
+    casePrimitiveCompareTo()
     println("[kuu_999_closed_floating_point_range_members]")
     case_kuu_999_closed_floating_point_range_members()
     println("[kuu_range_progression_step1_equality]")
@@ -1463,4 +1836,14 @@ fun main() {
     case_kuu_range_until_empty_step()
     println("[kuu_range_until_min_bound]")
     case_kuu_range_until_min_bound()
+    println("[tailrec_rebound_callback]")
+    case_tailrec_rebound_callback()
+}
+
+private fun case_tailrec_rebound_callback() {
+    tailrec fun rebind(n: Int, callback: (Int) -> Int): Int {
+        if (n == 0) return callback(n)
+        return rebind(n - 1) { value -> callback(value + 1) }
+    }
+    println(rebind(2) { it })
 }

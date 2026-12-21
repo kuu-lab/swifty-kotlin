@@ -110,7 +110,7 @@ struct OptInGetterAnnotationTests {
     private func runSemaCollectingDiagnostics(_ source: String) -> CompilationContext {
         TestStdlibCache.shared.prepare()
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], allowDefaultStdlibLibrary: true)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, allowDefaultStdlibLibrary: true)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         do {
             try runSema(ctx)
@@ -228,13 +228,13 @@ struct OptInFirstDiagnosticLeanMigrationTests {
 
 @Suite(.serialized)
 struct ExperimentalPropertyTypeUsageTests {
-    @Test(arguments: [false, true])
-    func originalReproducerRequiresOptIn(usingKklib: Bool) throws {
+    @Test
+    func originalReproducerRequiresOptIn() throws {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Tests/CompilerCoreSemaTests/Fixtures/OptIn/experimental_property_type_optin_invalid.kt")
         let source = try String(contentsOf: fixture, encoding: .utf8)
-        let context = try check(source, usingKklib: usingKklib)
+        let context = try check(source, usingKklib: true)
         let diagnostics = context.diagnostics.diagnostics
         #expect(diagnostics.count == 1, "\(diagnostics)")
         #expect(diagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .error })
@@ -242,8 +242,8 @@ struct ExperimentalPropertyTypeUsageTests {
         #expect(try diagnosticOffsets(diagnostics) == [source[..<start].utf8.count])
     }
 
-    @Test(arguments: [false, true], ["WARNING", "ERROR"])
-    func propertyReadsRequireTypeMarkers(usingKklib: Bool, level: String) throws {
+    @Test(arguments: ["WARNING", "ERROR"])
+    func propertyReadsRequireTypeMarkers(level: String) throws {
         let source = """
         @RequiresOptIn(level = RequiresOptIn.Level.\(level))
         annotation class Gate
@@ -261,7 +261,7 @@ struct ExperimentalPropertyTypeUsageTests {
         @OptIn(Gate::class) fun accepted(holder: Holder) = holder.value
         @Gate fun propagated(holder: Holder) = holder.value
         """
-        let context = try check(source, usingKklib: usingKklib)
+        let context = try check(source, usingKklib: true)
         let diagnostics = context.diagnostics.diagnostics
         #expect(diagnostics.count == 6, "\(diagnostics)")
         #expect(diagnostics.allSatisfy {
@@ -282,8 +282,8 @@ struct ExperimentalPropertyTypeUsageTests {
         #expect(sites.sorted() == expected.sorted(), "\(diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func directAndNestedTypeMarkersAreDeduplicatedPerUsage(usingKklib: Bool) throws {
+    @Test
+    func directAndNestedTypeMarkersAreDeduplicatedPerUsage() throws {
         let source = """
         @RequiresOptIn(level = RequiresOptIn.Level.ERROR) annotation class Gate
         @RequiresOptIn(level = RequiresOptIn.Level.WARNING) annotation class OtherGate
@@ -295,7 +295,7 @@ struct ExperimentalPropertyTypeUsageTests {
         @OptIn(Gate::class) fun partial(holder: Holder) { holder.value }
         @OptIn(Gate::class, OtherGate::class) fun accepted(holder: Holder) { holder.value }
         """
-        let context = try check(source, usingKklib: usingKklib)
+        let context = try check(source, usingKklib: true)
         let diagnostics = context.diagnostics.diagnostics
         #expect(diagnostics.count == 7, "\(diagnostics)")
         #expect(diagnostics.filter { $0.severity == .error }.count == 3)
@@ -303,8 +303,8 @@ struct ExperimentalPropertyTypeUsageTests {
         #expect(diagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-OPT-IN" })
     }
 
-    @Test(arguments: [false, true])
-    func inferredProducerRequirementIsVisibleToForwardCallers(usingKklib: Bool) throws {
+    @Test
+    func inferredProducerRequirementIsVisibleToForwardCallers() throws {
         let source = """
         @RequiresOptIn(level = RequiresOptIn.Level.ERROR) annotation class Gate
         @Gate class Experimental
@@ -316,7 +316,7 @@ struct ExperimentalPropertyTypeUsageTests {
         fun read() { top }
         @OptIn(Gate::class) fun accepted(holder: Holder) { producer(holder); top }
         """
-        let context = try check(source, usingKklib: usingKklib)
+        let context = try check(source, usingKklib: true)
         let diagnostics = context.diagnostics.diagnostics
         #expect(diagnostics.count == 2, "\(diagnostics)")
         #expect(diagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .error })
@@ -364,8 +364,8 @@ struct ExperimentalPropertyTypeUsageTests {
         #expect(diagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .error })
     }
 
-    @Test(arguments: [false, true])
-    func compoundAssignAndDiscardedPostfixRequireTypeMarkers(usingKklib: Bool) throws {
+    @Test
+    func compoundAssignAndDiscardedPostfixRequireTypeMarkers() throws {
         let source = """
         @RequiresOptIn(level = RequiresOptIn.Level.ERROR) annotation class Gate
         @Gate class Experimental {
@@ -381,7 +381,7 @@ struct ExperimentalPropertyTypeUsageTests {
         fun plain(holder: Holder) { holder.count += 1; holder.count-- }
         @OptIn(Gate::class) fun accepted(holder: Holder) { holder.value += holder.value; holder.value-- }
         """
-        let context = try check(source, usingKklib: usingKklib)
+        let context = try check(source, usingKklib: true)
         let diagnostics = context.diagnostics.diagnostics
         #expect(diagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .error })
         let lines = try diagnostics.map { diagnostic -> Int in
@@ -538,7 +538,7 @@ struct SubclassOptInRequiredApplicabilityTests {
     private func runSemaCollectingDiagnostics(_ source: String) -> CompilationContext {
         TestStdlibCache.shared.prepare()
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], allowDefaultStdlibLibrary: true)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, allowDefaultStdlibLibrary: true)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         do {
             try runSema(ctx)

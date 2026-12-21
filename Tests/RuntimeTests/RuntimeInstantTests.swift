@@ -16,6 +16,37 @@ struct RuntimeInstantTests {
     }
 
     @Test
+    func testInstantFactoriesAndArithmeticPreserveNominalCastIdentity() {
+        let token = nominalTypeToken(for: "kotlin.time.Instant")
+        let instant = kk_instant_from_epoch_millis(1_000)
+        let second = kk_instant_from_epoch_seconds(2, 0)
+        let duration = kk_instant_until(instant, second)
+        let date = kk_instant_to_foundation_date(instant)
+        let clock = kk_time_source_as_clock(0, instant)
+        let instants = [
+            instant,
+            second,
+            kk_instant_now(),
+            kk_clock_system_now(),
+            kk_clock_now(clock),
+            kk_foundation_date_to_kotlin_instant(date),
+            kk_instant_plus_duration(instant, duration),
+            kk_instant_minus_duration(second, duration),
+        ]
+        for value in instants {
+            var thrown = 0
+            #expect(kk_op_is(value, token) != 0)
+            #expect(kk_op_cast(value, token, &thrown) == value)
+            #expect(thrown == 0)
+        }
+        #expect(kk_op_is(date, token) == 0)
+        #expect(kk_op_is(duration, token) == 0)
+        var thrown = 0
+        #expect(kk_op_cast(date, token, &thrown) == 0)
+        #expect(throwableBox(from: thrown)?.exceptionFQName == "kotlin.ClassCastException")
+    }
+
+    @Test
     func testInstantHashCodeMatchesKotlinFormula() {
         let instant = kk_instant_from_epoch_seconds(1, 500_000_000)
 

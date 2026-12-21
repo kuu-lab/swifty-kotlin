@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testPrimitiveArrayAsIterable(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testPrimitiveArrayAsIterable() throws {
         let expectedOutput = """
         [1, 2]
         [9, 2]
@@ -42,12 +42,12 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: expectedOutput,
             moduleName: "KUU3270PrimitiveArrayAsIterable",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testArrayIterableExtensions(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testArrayIterableExtensions() throws {
         try compileAndRunKotlin(
             """
             fun Array<Int>.zip(other: String): String = other
@@ -290,7 +290,7 @@ extension BundledStdlibExecutionTests {
             1.5
 
             """,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

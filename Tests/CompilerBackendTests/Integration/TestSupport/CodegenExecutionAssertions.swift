@@ -4,6 +4,26 @@
 @testable import CompilerTestSupport
 import Foundation
 import Testing
+import TestStdlibCache
+
+func prepareCodegenDefaultStdlib(
+    emit: EmitMode,
+    includeStdlib: Bool,
+    allowDefaultStdlibLibrary: Bool,
+    stdlibLibraryPath: String?,
+    prepareTestStdlibCache: Bool,
+    prepare: () -> Void = { TestStdlibCache.shared.prepare() }
+) {
+    if prepareTestStdlibCache && CompilerOptions.shouldUseDefaultStdlib(
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        includeStdlib: includeStdlib,
+        stdlibOnly: false,
+        stdlibLibraryPath: stdlibLibraryPath,
+        emit: emit
+    ) {
+        prepare()
+    }
+}
 
 func runCodegenPipeline(
     inputPath: String,
@@ -11,24 +31,27 @@ func runCodegenPipeline(
     emit: EmitMode = .executable,
     outputPath: String,
     irFlags: [String] = [],
-    optLevel: OptimizationLevel = .O0,
+    optLevel: OptimizationLevel? = nil,
     allowDefaultStdlibLibrary: Bool = true,
     stdlibLibraryPath: String? = nil,
     includeStdlib: Bool = true,
     frontendFlags: [String] = [],
     prepareTestStdlibCache: Bool = true
 ) throws -> CompilationContext {
-    // The backend wrapper eagerly prepares stdlib even when this input opts out.
-    let target = includeStdlib && prepareTestStdlibCache
-        ? defaultTargetTriple()
-        : CompilerTestSupport.defaultTargetTriple()
+    prepareCodegenDefaultStdlib(
+        emit: emit,
+        includeStdlib: includeStdlib,
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        stdlibLibraryPath: stdlibLibraryPath,
+        prepareTestStdlibCache: prepareTestStdlibCache
+    )
     let options = CompilerOptions(
         moduleName: moduleName,
         inputs: [inputPath],
         outputPath: outputPath,
         emit: emit,
-        target: target,
-        optLevel: optLevel,
+        target: CompilerTestSupport.defaultTargetTriple(),
+        optLevel: TestOptimization.resolve(emit: emit, explicit: optLevel),
         frontendFlags: frontendFlags,
         irFlags: irFlags,
         includeStdlib: includeStdlib,
@@ -60,7 +83,7 @@ func assertKotlinOutput(
     _ source: String,
     moduleName: String,
     expected: String,
-    optLevel: OptimizationLevel = .O0,
+    optLevel: OptimizationLevel = TestOptimization.defaultLevel,
     includeStdlib: Bool = true,
     allowDefaultStdlibLibrary: Bool = true,
     prepareTestStdlibCache: Bool = true,
@@ -97,7 +120,7 @@ func runKotlinExecutable(
     inputPath: String,
     moduleName: String = "TestModule",
     searchPaths: [String] = [],
-    optLevel: OptimizationLevel = .O0,
+    optLevel: OptimizationLevel = TestOptimization.defaultLevel,
     irFlags: [String] = [],
     frontendFlags: [String] = [],
     includeStdlib: Bool = true,
@@ -110,16 +133,20 @@ func runKotlinExecutable(
     let outputBase = FileManager.default.temporaryDirectory
         .appendingPathComponent(UUID().uuidString).path
     defer { try? FileManager.default.removeItem(atPath: outputBase) }
-    let target = includeStdlib && prepareTestStdlibCache
-        ? defaultTargetTriple()
-        : CompilerTestSupport.defaultTargetTriple()
+    prepareCodegenDefaultStdlib(
+        emit: .executable,
+        includeStdlib: includeStdlib,
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        stdlibLibraryPath: stdlibLibraryPath,
+        prepareTestStdlibCache: prepareTestStdlibCache
+    )
     let options = CompilerOptions(
         moduleName: moduleName,
         inputs: [inputPath],
         outputPath: outputBase,
         emit: .executable,
         searchPaths: searchPaths,
-        target: target,
+        target: CompilerTestSupport.defaultTargetTriple(),
         optLevel: optLevel,
         frontendFlags: frontendFlags,
         irFlags: irFlags,
@@ -155,7 +182,7 @@ func runKotlinExecutable(
     _ source: String,
     moduleName: String = "TestModule",
     searchPaths: [String] = [],
-    optLevel: OptimizationLevel = .O0,
+    optLevel: OptimizationLevel = TestOptimization.defaultLevel,
     irFlags: [String] = [],
     frontendFlags: [String] = [],
     includeStdlib: Bool = true,
@@ -191,7 +218,7 @@ func assertKotlinExecutableOutput(
     expected: String,
     expectEmptyStderr: Bool = false,
     searchPaths: [String] = [],
-    optLevel: OptimizationLevel = .O0,
+    optLevel: OptimizationLevel = TestOptimization.defaultLevel,
     irFlags: [String] = [],
     frontendFlags: [String] = [],
     includeStdlib: Bool = true,
@@ -228,7 +255,7 @@ func assertKotlinExecutableOutput(
     expected: String,
     expectEmptyStderr: Bool = false,
     searchPaths: [String] = [],
-    optLevel: OptimizationLevel = .O0,
+    optLevel: OptimizationLevel = TestOptimization.defaultLevel,
     irFlags: [String] = [],
     frontendFlags: [String] = [],
     includeStdlib: Bool = true,
@@ -258,4 +285,37 @@ func assertKotlinExecutableOutput(
         #expect(result.stderr.isEmpty, "\(result.stderr)", sourceLocation: sourceLocation)
     }
 }
+
+@Suite
+struct CodegenSharedStdlibPreparationTests {
+    @Test
+    func preparesOnlyWhenThePipelineCanUseTheSharedArtifact() {
+        func preparations(
+            emit: EmitMode = .executable,
+            includeStdlib: Bool = true,
+            allowDefault: Bool = true,
+            explicitPath: String? = nil,
+            prepareCache: Bool = true
+        ) -> Int {
+            var count = 0
+            prepareCodegenDefaultStdlib(
+                emit: emit,
+                includeStdlib: includeStdlib,
+                allowDefaultStdlibLibrary: allowDefault,
+                stdlibLibraryPath: explicitPath,
+                prepareTestStdlibCache: prepareCache
+            ) { count += 1 }
+            return count
+        }
+
+        #expect(preparations() == 1)
+        #expect(preparations(emit: .kirDump) == 1)
+        #expect(preparations(includeStdlib: false) == 0)
+        #expect(preparations(allowDefault: false) == 0)
+        #expect(preparations(explicitPath: "/explicit.kklib") == 0)
+        #expect(preparations(emit: .jvmJar) == 0)
+        #expect(preparations(prepareCache: false) == 0)
+    }
+}
+
 #endif

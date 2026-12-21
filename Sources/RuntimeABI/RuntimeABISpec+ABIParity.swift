@@ -14,7 +14,6 @@ public extension RuntimeABISpec {
         abiParity.nt("__kk_kclass_java_primitive_type", "kclassRaw"),
         abiParity.nt("__kk_kclass_java_object_type", "kclassRaw"),
         abiParity.nt("__kk_any_javaClass", "receiverRaw"),
-        abiParity.nt("__kk_class_get_name", "classRaw"),
         abiParity.nt("__kk_class_get_enclosing_class", "classRaw"),
         abiParity.nt("__kk_class_get_enclosing_constructor", "classRaw"),
         abiParity.nt("__kk_class_get_enclosing_method", "classRaw"),
@@ -167,8 +166,6 @@ public extension RuntimeABISpec {
         abiParity.th("__kk_range_drop", "rangeRaw n outThrown"),
         abiParity.nt("__kk_range_sorted", "rangeRaw"),
         abiParity.th("__kk_range_take", "rangeRaw n outThrown"),
-        abiParity.th("kk_regex_matches_flat", "regexRaw data:nullableConstUInt8Pointer length byteCount hash"),
-
         abiParity.th("__kk_sequence_input_stream_new", "firstRaw secondRaw"),
         abiParity.th("__kk_sequence_input_stream_read", "streamRaw outThrown"),
         abiParity.nt("kk_stable_ref_create", "objectRaw"),

@@ -23,6 +23,10 @@ public class IncorrectDereferenceException : RuntimeException {
 }
 
 @kotlin.experimental.ExperimentalNativeApi
+@KsSymbolName("kk_native_identityHashCode")
+public external fun kotlin.Any?.identityHashCode(): Int
+
+@kotlin.experimental.ExperimentalNativeApi
 public typealias ReportUnhandledExceptionHook = (Throwable) -> Unit
 
 @kotlin.experimental.ExperimentalNativeApi

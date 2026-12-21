@@ -40,12 +40,12 @@ public enum LeanBoxingDecisionPlanner {
         boxedReturnType: (TypeID, TypeID) -> TypeID?
     ) -> Bool {
         let shapeInput = FunctionValueBoxShapeInput(
-            boxIsSuspend: box.isSuspend ? 1 : 0,
-            expectedIsSuspend: expected.isSuspend ? 1 : 0,
+            boxIsSuspend: box.isSuspend,
+            expectedIsSuspend: expected.isSuspend,
             boxContextCount: UInt64(box.contextReceivers.count),
             expectedContextCount: UInt64(expected.contextReceivers.count),
-            boxHasReceiver: box.receiver == nil ? 0 : 1,
-            expectedHasReceiver: expected.receiver == nil ? 0 : 1,
+            boxHasReceiver: box.receiver != nil,
+            expectedHasReceiver: expected.receiver != nil,
             boxParameterCount: UInt64(box.params.count),
             expectedParameterCount: UInt64(expected.params.count)
         )
@@ -54,28 +54,28 @@ public enum LeanBoxingDecisionPlanner {
         else {
             preconditionFailure("Lean function value box ABI shape decision failed")
         }
-        guard shape.compatible != 0 else { return false }
+        guard shape.compatible else { return false }
 
         let boxParameters = box.contextReceivers + (box.receiver.map { [$0] } ?? []) + box.params
         let expectedParameters = expected.contextReceivers + (expected.receiver.map { [$0] } ?? []) + expected.params
         for (boxParameter, expectedParameter) in zip(boxParameters, expectedParameters) {
             let input = FunctionValueBoxParameterInput(
-                expectedIsErased: isErasedParameter(expectedParameter) ? 1 : 0,
+                expectedIsErased: isErasedParameter(expectedParameter),
                 boxTypeID: UInt32(bitPattern: boxParameter.rawValue),
                 expectedTypeID: UInt32(bitPattern: expectedParameter.rawValue)
             )
             guard let parameter = scalars.functionValueBoxParameter.call(input) else {
                 preconditionFailure("Lean function value box ABI parameter decision failed")
             }
-            guard parameter.compatible != 0 else { return false }
+            guard parameter.compatible else { return false }
         }
 
-        let input = FunctionValueBoxReturnInput(boxIsNonNullValue: isNonNullValueReturn(box.returnType) ? 1 : 0)
+        let input = FunctionValueBoxReturnInput(boxIsNonNullValue: isNonNullValueReturn(box.returnType))
         guard let result = scalars.functionValueBoxReturn.call(input) else {
             preconditionFailure("Lean function value box ABI return decision failed")
         }
-        let compatibleWithoutBox = result.compatibleWithoutBox != 0
-        let compatibleWithBox = result.compatibleWithBox != 0
+        let compatibleWithoutBox = result.compatibleWithoutBox
+        let compatibleWithBox = result.compatibleWithBox
         guard compatibleWithoutBox != compatibleWithBox else { return compatibleWithoutBox }
         return boxedReturnType(box.returnType, expected.returnType) == nil ? compatibleWithoutBox : compatibleWithBox
     }
@@ -116,12 +116,19 @@ public enum LeanNullAssertPlanner {
 
     public static func decision(_ input: Input) -> Decision? {
         guard let encoded = LeanParser.nullAssertDecision(
-            probeCannotBeNull: input.probeCannotBeNull ? 1 : 0, hasMessage: input.hasMessage ? 1 : 0,
-            hasPrimitiveUnbox: input.hasPrimitiveUnbox ? 1 : 0, hasValueClassUnbox: input.hasValueClassUnbox ? 1 : 0
-        ),
-              let probe = ProbeRoute(rawValue: UInt64(encoded.probeRoute)),
-              let result = ResultRoute(rawValue: UInt64(encoded.resultRoute))
-        else { return nil }
+            probeCannotBeNull: input.probeCannotBeNull, hasMessage: input.hasMessage,
+            hasPrimitiveUnbox: input.hasPrimitiveUnbox, hasValueClassUnbox: input.hasValueClassUnbox
+        ) else { return nil }
+        let probe: ProbeRoute = switch encoded.probeRoute {
+        case .skipProbe: .skipProbe
+        case .notnull: .notnull
+        case .notnullMsg: .notnullMsg
+        }
+        let result: ResultRoute = switch encoded.resultRoute {
+        case .copyOperand: .copyOperand
+        case .primitiveUnbox: .primitiveUnbox
+        case .valueClassUnbox: .valueClassUnbox
+        }
         return Decision(probeRoute: probe, resultRoute: result)
     }
 
@@ -145,8 +152,11 @@ public enum LeanPhysicalTypeLowering {
     }
 
     public static func physicalRepr(isStringStruct: Bool) -> PhysicalRepr? {
-        guard let tag = LeanParser.physicalReprTag(isStringStruct: isStringStruct ? 1 : 0) else { return nil }
-        return PhysicalRepr(rawValue: UInt64(tag))
+        guard let repr = LeanParser.physicalReprTag(isStringStruct: isStringStruct) else { return nil }
+        return switch repr {
+        case .int64Scalar: .int64Scalar
+        case .stringStructAggregate: .stringStructAggregate
+        }
     }
 
 
@@ -159,7 +169,13 @@ public enum LeanPhysicalTypeLowering {
     }
 
     public static func fieldIndex(_ field: StringField) -> Int? {
-        guard let index = LeanParser.physicalFieldIndexTag(field: UInt8(field.rawValue)), index <= 3 else { return nil }
+        let leanField: LeanBindings.StringField = switch field {
+        case .data: .data
+        case .length: .length
+        case .byteCount: .byteCount
+        case .hash: .hash
+        }
+        guard let index = LeanParser.physicalFieldIndexTag(field: leanField), index <= 3 else { return nil }
         return Int(index)
     }
 
@@ -252,20 +268,25 @@ public enum LeanValueClassReadPlanner {
 
     public static func plan(_ input: Input) -> Plan? {
         guard let encoded = LeanParser.valueClassReadPlan(
-            executingConstructorThis: input.executingConstructorThis ? 1 : 0,
-            valueClassReceiver: input.valueClassReceiver ? 1 : 0,
-            nullableUnderlyingReceiver: input.nullableUnderlyingReceiver ? 1 : 0,
-            nullableUnderlyingRepresentation: input.nullableUnderlyingRepresentation ? 1 : 0,
-            primitivePayloadUnbox: input.primitivePayloadUnbox ? 1 : 0,
-            nullableReferenceBackedReceiver: input.nullableReferenceBackedReceiver ? 1 : 0,
-            nonNullValueClassReceiver: input.nonNullValueClassReceiver ? 1 : 0,
-            receiverAlreadyRawPayload: input.receiverAlreadyRawPayload ? 1 : 0
-        ),
-              let action = Action(rawValue: UInt64(encoded.action))
-        else { return nil }
+            executingConstructorThis: input.executingConstructorThis,
+            valueClassReceiver: input.valueClassReceiver,
+            nullableUnderlyingReceiver: input.nullableUnderlyingReceiver,
+            nullableUnderlyingRepresentation: input.nullableUnderlyingRepresentation,
+            primitivePayloadUnbox: input.primitivePayloadUnbox,
+            nullableReferenceBackedReceiver: input.nullableReferenceBackedReceiver,
+            nonNullValueClassReceiver: input.nonNullValueClassReceiver,
+            receiverAlreadyRawPayload: input.receiverAlreadyRawPayload
+        ) else { return nil }
+        let action: Action = switch encoded.action {
+        case .keepRuntimeRead: .keepRuntimeRead
+        case .copyNullableUnderlyingRawPayload: .copyNullableUnderlyingRawPayload
+        case .normalizePrimitivePayload: .normalizePrimitivePayload
+        case .unboxNullableReferenceBox: .unboxNullableReferenceBox
+        case .copyPayload: .copyPayload
+        }
         return Plan(
             action: action,
-            usesZeroClassID: encoded.usesZeroClassID != 0,
+            usesZeroClassID: encoded.usesZeroClassID,
             nonNullCopyMarksRawPayload: input.nonNullValueClassReceiver
         )
     }

@@ -19,7 +19,7 @@ struct VarargTrailingLambdaResolutionTests {
             return builder.value
         }
         fun use() = \(call)
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -35,7 +35,7 @@ struct VarargTrailingLambdaResolutionTests {
             prefix { value = 31 }
             prefix("x", 1, 2, 3) { value = 37 }
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -51,7 +51,7 @@ struct VarargTrailingLambdaResolutionTests {
             host.build(1, 2, 3) { value = 23 }
             nullable?.build { value = 31 }
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -62,7 +62,7 @@ struct VarargTrailingLambdaResolutionTests {
         fun pick(vararg values: Int, action: Builder.(Int) -> Unit = {}): Int = 0
         fun pick(vararg values: String, action: Builder.(String) -> Unit = {}): Int = 0
         fun use() = pick(1, 2, 3) { n: Int -> value = n }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -71,7 +71,7 @@ struct VarargTrailingLambdaResolutionTests {
         let ctx = try semaContext(from: """
         fun <T> identity(value: T): T = value
         fun use() { identity { 17 } }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -89,7 +89,7 @@ struct VarargTrailingLambdaResolutionTests {
             host.apply {}
             nullable?.apply {}
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -101,7 +101,7 @@ struct VarargTrailingLambdaResolutionTests {
         let ctx = try semaContext(from: """
         fun actions(vararg items: () -> Unit, action: () -> Unit = {}) {}
         fun use() { \(calls) }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -123,7 +123,7 @@ struct VarargTrailingLambdaResolutionTests {
         class Builder { var value: Int = 0 }
         fun build(vararg values: Int, action: Builder.() -> Unit = {}): Int = 0
         fun use() = \(call)
-        """, expecting: [.error(atLeast: true)], allowDefaultStdlibLibrary: true)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(ctx.diagnostics.hasError, "Expected \(call) to be rejected")
     }
 
@@ -137,7 +137,7 @@ struct VarargTrailingLambdaResolutionTests {
         class Builder { var value: Int = 0 }
         \(declaration)
         fun use() = invalid { value = 17 }
-        """, expecting: [.error(atLeast: true)], allowDefaultStdlibLibrary: true)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(ctx.diagnostics.hasError, "Expected invalid trailing lambda to be rejected")
     }
 }
@@ -237,15 +237,15 @@ struct VarargCallArgumentResolutionTests {
         #expect(binding.parameterMapping == [0: 0, 1: 1, 2: 2])
     }
 
-    @Test(arguments: [false, true])
-    func annotationVarargAcceptsNamedArrayLiteral(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func annotationVarargAcceptsNamedArrayLiteral() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: """
         annotation class A(vararg val v: Int)
         @A(1, 2, 3) fun positional() = 1
         @A(v = [4, 5]) fun named() = 2
         fun main() { println(positional() + named()) }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: useLibrary)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -331,7 +331,7 @@ struct VarargSpreadTypeCheckingTests {
         let ctx = try semaContext(from: """
         fun f(vararg v: Int) = v.size
         fun use(values: IntArray) { f(*values) }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, "Expected IntArray spread to be accepted, got: \(ctx.diagnostics.diagnostics)")
     }
@@ -341,7 +341,7 @@ struct VarargSpreadTypeCheckingTests {
         let ctx = try semaContext(from: """
         fun f(vararg v: Int) = v.size
         fun use() { f(*5) }
-        """, expecting: [.error(atLeast: true)], allowDefaultStdlibLibrary: true)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(ctx.diagnostics.hasError, "Expected `f(*5)` to be rejected")
     }

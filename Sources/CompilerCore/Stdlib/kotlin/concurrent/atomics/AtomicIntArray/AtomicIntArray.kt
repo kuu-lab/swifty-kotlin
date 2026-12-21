@@ -7,11 +7,22 @@ import kotlin.internal.KsSymbolName
 @KsSymbolName("kk_atomic_int_array_size")
 private external fun __kkSize(array: AtomicIntArray): Int
 
+@KsSymbolName("__kk_atomic_int_array_load")
+private external fun __kkLoadAt(array: AtomicIntArray, index: Int): Int
+
 @SinceKotlin("2.1")
 @ExperimentalAtomicApi
 public class AtomicIntArray private constructor() {
     public val size: Int
         get() = __kkSize(this)
+
+    public fun loadAt(index: Int): Int {
+        val length = this.size
+        if (index < 0 || index >= length) {
+            throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
+        }
+        return __kkLoadAt(this, index)
+    }
 
     public override fun toString(): String {
         val builder = StringBuilder()

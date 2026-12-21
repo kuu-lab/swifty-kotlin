@@ -255,6 +255,7 @@ extension CallTypeChecker {
         preInferredArgumentTypes: [Int: TypeID] = [:],
         withContextExpectedLambdaType: TypeID?,
         receiverType: TypeID? = nil,
+        isSafeMemberCall: Bool = false,
         expectedTypeOverrides: inout [Int: TypeID],
         lambdaContextOverrides: inout [Int: TypeInferenceContext]
     ) -> Set<Int> {
@@ -444,18 +445,31 @@ extension CallTypeChecker {
                                       })
                               })
                     {
-                        let substitution = [returnTypeVariable: seed]
+                        // A safe-call Elvis branch only constrains the non-null
+                        // result. A legitimately nullable callback may still
+                        // produce null before the outer Elvis selects its RHS.
+                        let callbackSeed = isSafeMemberCall && ctx.isElvisBranchExpectedTypeHint && !hasNonNullBound
+                            ? sema.types.makeNullable(seed) : seed
+                        let substitution = [returnTypeVariable: callbackSeed]
                         guard bounds.allSatisfy({ bound in
                             let substitutedBound = sema.types.substituteTypeParameters(
                                 in: bound, substitution: substitution, typeVarBySymbol: typeVarBySymbol
                             )
                             return ctx.resolver.containsTypeVariable(
                                 substitutedBound, typeVarBySymbol: typeVarBySymbol, typeSystem: sema.types
-                            ) || sema.types.isSubtype(seed, substitutedBound)
+                            ) || sema.types.isSubtype(callbackSeed, substitutedBound)
                         }) else { continue }
                         let callbackExpectedReturn = sema.types.substituteTypeParameters(
                             in: functionType.returnType, substitution: substitution, typeVarBySymbol: typeVarBySymbol
                         )
+                        if isSafeMemberCall,
+                           sema.types.nullability(of: callbackExpectedReturn) == .nullable,
+                           case .lambdaLiteral = ast.arena.expr(args[argumentIndex].expr)
+                        {
+                            var lambdaContext = lambdaContextOverrides[argumentIndex] ?? ctx
+                            lambdaContext.safeCallLambdaReturnUpperBoundExpr = args[argumentIndex].expr
+                            lambdaContextOverrides[argumentIndex] = lambdaContext
+                        }
                         expectedTypeOverrides[argumentIndex] = sema.types.make(.functionType(FunctionType(
                             contextReceivers: functionType.contextReceivers,
                             receiver: functionType.receiver,
@@ -549,6 +563,7 @@ extension CallTypeChecker {
                 let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
                 var substitution: [TypeVarID: TypeID] = [:]
                 var conflictingTypeVariables: Set<TypeVarID> = []
+                var covariantResultVariables: Set<SymbolID> = []
                 func recordExpectedTypeSeed(_ typeParam: TypeParamType, expectedType: TypeID) {
                     guard let typeVar = typeVarBySymbol[typeParam.symbol] else { return }
                     let contextualType = typeParam.nullability == .nonNull
@@ -626,6 +641,12 @@ extension CallTypeChecker {
                        typeVarBySymbol[returnTypeParam.symbol] != nil
                     {
                         recordExpectedTypeSeed(returnTypeParam, expectedType: expectedArgType)
+                        if !isLiftedReturn,
+                           case .out = sema.types.composedProjection(
+                               declarationVariance: expectedVariances[index], useSite: expectedArg
+                           ) {
+                            covariantResultVariables.insert(returnTypeParam.symbol)
+                        }
                     } else {
                         switch sema.types.composedProjection(
                             declarationVariance: expectedVariances[index], useSite: expectedArg
@@ -666,6 +687,44 @@ extension CallTypeChecker {
                 guard let parameterMapping = parameterMappingForCallArguments(args, in: signature, callRange: callRange, ctx: ctx) else {
                     continue
                 }
+                // The contextual argument of a covariant result is an upper
+                // bound, not the callback's input when a direct sibling already
+                // supplies a narrower type: Sequence<Any> from (1) { it + 1 }.
+                var narrowerSiblingVariables: Set<SymbolID> = []
+                if !covariantResultVariables.isEmpty {
+                    for index in args.indices where !args[index].isSpread {
+                        guard let parameterIndex = parameterMapping[index],
+                              let parameter = contextualCallArgumentType(
+                                  args[index], parameterIndex: parameterIndex, in: signature, ctx: ctx
+                              ),
+                              case let .typeParam(typeParam) = sema.types.kind(of: parameter),
+                              covariantResultVariables.contains(typeParam.symbol),
+                              let variable = typeVarBySymbol[typeParam.symbol],
+                              let contextualType = substitution[variable]
+                        else { continue }
+
+                        let siblingType: TypeID? = if let inferred = preInferredArgumentTypes[index] {
+                            inferred
+                        } else {
+                            switch ast.arena.expr(args[index].expr) {
+                            case let .intLiteral(value, _) where Int32(exactly: value) != nil:
+                                sema.types.intType
+                            case .longLiteral:
+                                sema.types.longType
+                            case let .nameRef(name, _):
+                                locals[name]?.type
+                            default:
+                                nil
+                            }
+                        }
+                        guard let siblingType,
+                              siblingType != sema.types.errorType,
+                              sema.types.isSubtype(siblingType, contextualType),
+                              !sema.types.isSubtype(contextualType, siblingType)
+                        else { continue }
+                        narrowerSiblingVariables.insert(typeParam.symbol)
+                    }
+                }
                 for index in args.indices {
                     let isLambda: Bool = if case .lambdaLiteral = ast.arena.expr(args[index].expr) {
                         true
@@ -682,6 +741,18 @@ extension CallTypeChecker {
                           )
                     else {
                         continue
+                    }
+                    if isLambda,
+                       case let .functionType(function) = sema.types.kind(of: parameterType) {
+                        let inputs = function.params + function.contextReceivers
+                            + (function.receiver.map { [$0] } ?? [])
+                        if narrowerSiblingVariables.contains(where: { symbol in
+                            inputs.contains(where: { sema.types.typeContainsTypeParam($0, symbol: symbol) })
+                        }) {
+                            // Ordinary argument probing can now seed the callback
+                            // from the sibling rather than the wider result hint.
+                            continue
+                        }
                     }
                     let substitutedType = sema.types.substituteTypeParameters(
                         in: parameterType,

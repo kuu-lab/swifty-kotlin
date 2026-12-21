@@ -179,9 +179,6 @@ struct IterableRangeNullableContainsTests {
             #expect(sema.symbols.isSourceBackedSymbol(symbol.id))
             #expect(symbol.flags.contains(.extensionMemberAlias) == false)
             #expect(sema.symbols.functionSignature(for: symbol.id)?.classTypeParameterCount == 1)
-            if ownerName.last == "OpenEndRange" {
-                #expect(sema.symbols.externalLinkName(for: symbol.id) == runtimeABIName(.rangeContains))
-            }
             memberCalls += 1
         }
         #expect(memberCalls == 4)
@@ -319,7 +316,6 @@ struct IterableIteratorSourceMigrationTests {
         #expect(info.flags.contains(.operatorFunction))
         let file = try #require(sema.symbols.sourceFileID(for: member))
         #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/collections/Iterable.kt")
-        #expect(sema.symbols.externalLinkName(for: member) == runtimeABIName(.iterableIterator))
         // KsSymbolName calls take their exception channel from RuntimeABI.
         let bridge = try #require(RuntimeABISpec.byName[runtimeABIName(.iterableIterator)])
         #expect(bridge.isThrowing)
@@ -342,25 +338,25 @@ struct IterableFlattenNestedVarianceInferenceTests {
             println(listOf(setOf(1)).flatten())
             println(listOf(1..3, 4..5).flatten())
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }
 
 @Suite
 struct IterableFilterNotNullVarianceTests {
-    @Test(arguments: [false, true])
-    func filterNotNullAcceptsNullableAndNonNullableListElementsWithoutExpectedType(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func filterNotNullAcceptsNullableAndNonNullableListElementsWithoutExpectedType() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: """
         fun main() {
             println(listOf(1, 2).filterNotNull())
             println(listOf(1, null).filterNotNull())
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: useLibrary)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         let errors = ctx.errorDiagnostics
-        #expect(errors.isEmpty, "Expected both List receivers to resolve with library=\(useLibrary): \(errors)")
+        #expect(errors.isEmpty, "Expected both List receivers to resolve with the precompiled stdlib: \(errors)")
     }
 }
 

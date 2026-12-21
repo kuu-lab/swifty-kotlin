@@ -337,15 +337,17 @@ struct VirtualDispatchCodegenTests {
         try LoweringPhase().run(ctx)
 
         let lowered = try findKIRFunction(named: "main", in: module, interner: interner)
-        let callees = lowered.body.compactMap { instruction -> String? in
-            switch instruction {
-            case let .call(_, callee, _, _, _, _, _, _):
-                return interner.resolve(callee)
-            default:
-                return nil
-            }
+        let dispatchIndex = try #require(lowered.body.firstIndex(where: isVirtualCall))
+        guard case let .virtualCall(_, _, _, _, result?, _, _, _) = lowered.body[dispatchIndex] else {
+            Issue.record("Virtual call must produce a result")
+            return
         }
-        #expect(callees.contains(try runtimeABICallee("unbox_int_static")), "Expected kk_unbox_int_static call for Any? -> Int unboxing after virtualCall, got: \(callees)")
+        #expect(module.arena.exprType(result) == anyNullableType)
+        #expect(module.arena.exprType(resultExpr) == intType)
+        #expect(lowered.body.dropFirst(dispatchIndex + 1).contains { instruction in
+            guard case let .call(_, _, arguments, converted, canThrow, _, _, _) = instruction else { return false }
+            return arguments == [result] && converted == resultExpr && !canThrow
+        })
     }
 
     @Test
@@ -496,8 +498,8 @@ struct VirtualDispatchCodegenTests {
         let irPath = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".ll").path
         try backend.emitLLVMIR(module: fixture.module, outputIRPath: irPath, interner: fixture.interner)
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
-        let vtableLookup = try runtimeABICallee("vtable_lookup")
-        #expect(ir.contains(vtableLookup) || ir.contains(RuntimeABISpec.compilerGeneratedLinkNamePrefix), "IR should contain vtable dispatch or emitted functions")
+        #expect(ir.range(of: #"\bcall\s+[^\n]*\s%[^\s(]+\("#, options: .regularExpression) != nil,
+                "IR should contain an indirect call through the selected method pointer")
     }
 }
 #endif

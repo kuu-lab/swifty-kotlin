@@ -48,7 +48,7 @@ KSwiftK は Swift 製 Kotlin コンパイラであり、ネイティブ・JVM・
 
 - デーモンはソケット親ディレクトリの所有者・種別を確認し権限を 0700 にする。既存ソケットの所有者・種別・待受状態を確認し、要求サイズは 4 MiB に制限する（Sources/KSwiftKCLI/CompileDaemon.swift）。これだけで全ての接続元検証を保証するとは扱わない。
 - 増分キャッシュにはパス・所有者・権限を検証する仕組みがあり、信頼できない状態はキャッシュミスとする方針が文書化されている（Sources/CompilerCore/Driver/IncrementalCacheTrust.swift、TrustedFileSystem.swift、docs/incremental-compilation.md）。
-- 外部コマンド探索は絶対パスの信頼できるディレクトリ・実行ファイルに限定する処理を含む（Sources/CompilerCore/Driver/CommandRunner.swift）。
+- 外部コマンド探索は絶対パスの信頼できるディレクトリ・実行ファイルに限定する処理を含む（Sources/CompilerProcessSupport/CommandRunner.swift）。
 - JSON-RPC にはフレーム解析と長さの検査がある（Sources/LSPServer/JSONRPC.swift）。各制限の十分性はスキャンで判断する。
 - PR 用 CI は contents: read を宣言し、外部 Actions をコミットで固定するチェックを含む（.github/workflows/ci.yml）。他ワークフロー・実行基盤に同じ保証があるとは仮定しない。
 

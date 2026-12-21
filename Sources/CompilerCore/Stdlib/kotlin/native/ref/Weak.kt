@@ -10,6 +10,14 @@ public class WeakReference<T : Any> @KsSymbolName("kk_weak_ref_create") construc
     @ExperimentalNativeApi
     public val value: T?
         get() = __weakReferenceGet(this)
+
+    @ExperimentalNativeApi
+    public fun clear() {
+        __weakReferenceClear(this)
+    }
+
+    @ExperimentalNativeApi
+    public fun get(): T? = __weakReferenceGet(this)
 }
 
 // Declared with the receiver's own type parameter (not `Any?` + an unchecked
@@ -29,6 +37,7 @@ internal var WeakReference<*>.pointer: WeakReferenceImpl?
     get() = null
     set(newValue) {}
 
+// Retain the legacy extensions for explicit imports from earlier KSwiftK versions.
 @ExperimentalNativeApi
 public fun <T : Any> WeakReference<T>.clear() {
     __weakReferenceClear(this)

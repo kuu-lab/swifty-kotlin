@@ -3,8 +3,6 @@ import Testing
 
 @Suite("Suppression range planner")
 struct SuppressionRangePlannerTests {
-    private typealias Entry = LeanSuppressionRangePlanner.Entry
-
     @Test("DiagnosticEngine honors the suppression decision through the production path")
     func engineIntegration() {
         let engine = DiagnosticEngine()

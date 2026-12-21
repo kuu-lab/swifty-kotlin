@@ -88,7 +88,7 @@ extension CallTypeChecker {
             )
         case .objectInstance, .sealedSubclasses, .constructors:
             return bindKClassNativeProperty(
-                id, name: calleeName, argument: classRefTargetType, sema: sema, interner: interner
+                id, action: plan.action, name: calleeName, argument: classRefTargetType, sema: sema, interner: interner
             )
         // KSP-496: `properties` (unlike memberProperties/declaredMemberProperties)
         // stays a compiler special case — it isn't a real kotlin-stdlib name, and
@@ -186,7 +186,7 @@ extension CallTypeChecker {
         case .objectInstance, .sealedSubclasses, .constructors:
             let argumentType = plan.argumentType == .any ? sema.types.anyType : kClassArgumentType
             return bindKClassNativeProperty(
-                id, name: calleeName, argument: argumentType, sema: sema, interner: interner
+                id, action: plan.action, name: calleeName, argument: argumentType, sema: sema, interner: interner
             )
         case .java:
             return bindKClassJavaPropertyAccess(
@@ -394,14 +394,14 @@ extension CallTypeChecker {
     }
 
     private func bindKClassNativeProperty(
-        _ id: ExprID, name: InternedString, argument: TypeID,
+        _ id: ExprID, action: KClassMemberCallPolicy.Action, name: InternedString, argument: TypeID,
         sema: SemaModule, interner: StringInterner
     ) -> TypeID? {
         let result: TypeID
-        switch interner.resolve(name) {
-        case "objectInstance":
+        switch action {
+        case .objectInstance:
             result = sema.types.makeNullable(argument)
-        case "sealedSubclasses":
+        case .sealedSubclasses:
             guard let kClassSymbol = sema.types.kClassInterfaceSymbol else { return nil }
             let element = sema.types.make(.classType(ClassType(
                 classSymbol: kClassSymbol, args: [.out(argument)], nullability: .nonNull
@@ -409,7 +409,7 @@ extension CallTypeChecker {
             result = makeSyntheticListType(
                 symbols: sema.symbols, types: sema.types, interner: interner, elementType: element
             )
-        case "constructors":
+        case .constructors:
             guard let function = sema.symbols.lookup(fqName: ["kotlin", "reflect", "KFunction"].map(interner.intern)),
                   let collection = sema.symbols.lookup(fqName: ["kotlin", "collections", "Collection"].map(interner.intern))
             else { return nil }
@@ -419,7 +419,7 @@ extension CallTypeChecker {
             result = sema.types.make(.classType(ClassType(
                 classSymbol: collection, args: [.invariant(element)], nullability: .nonNull
             )))
-        default:
+        case .ordinary, .java, .js, .javaClass, .properties, .isInstance:
             return nil
         }
         if let kClassSymbol = sema.types.kClassInterfaceSymbol,

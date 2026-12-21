@@ -159,7 +159,7 @@ struct TypeParameterUpperBoundArgumentTests {
         fun <E : String?> innerString(x: E): Serializer<E> = Serializer(x)
         fun <E : String?> outerString(x: E): Serializer<E> = innerString<E>(x)
         """
-        let ctx = try semaContext(from: source, allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(ctx.options.stdlibLibraryPath != nil)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }

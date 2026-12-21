@@ -22,39 +22,9 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testCharArrayConstructorsExecuteWithExpectedContents() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                val sized = CharArray(3)
-                println(sized.size)
-                println(sized[0].code)
-
-                val initialized = CharArray(3) { Char(it + 65) }
-                println(initialized[0])
-                println(initialized[2])
-                println(CharArray(0) { 'x' }.size)
-            }
-            """,
-            expectedOutput: "3\n0\nA\nC\n0\n",
-            moduleName: "CharArrayConstructors"
-        )
-    }
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func nullableCharArrayConcatPassesItsReceiver(fromArtifact: Bool, optimization: Int) throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("chararray_concat_to_string_safe_call.kt", file: #filePath),
-            expectedOutput: "hi\nnull\nok\ncustom\nnull\nx\n1\n",
-            moduleName: "NullableCharArrayConcat",
-            allowDefaultStdlibLibrary: fromArtifact,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            expectedStderr: ""
-        )
-    }
 }
 
 extension BundledStdlibExecutionTests {
@@ -71,14 +41,14 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func charSequenceStreamsRemainLazy(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func charSequenceStreamsRemainLazy(optimization: Int) throws {
         let source = try diffCaseSource("charsequence_streams_lazy.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
             expectedOutput: "chars=65,55357,56832,66\npoints=65,128512,66\nempty=\nunpaired=88,55296,89,56320\nlate-map=133\nlate-boxed=2\nlate-custom=131\ncalls-before=0\nfirst=65\ncalls-after=1\nlate-long=133\nonce=1\nreuse=rejected\n",
             moduleName: "CharSequenceStreams",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )

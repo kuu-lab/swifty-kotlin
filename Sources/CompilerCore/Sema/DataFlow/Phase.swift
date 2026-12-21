@@ -283,6 +283,9 @@ final class DataFlowSemaPhase: CompilerPhase {
                 files: filesToCollect, bundledIndex: bundledIndex
             )
         }
+        registerMissingCInteropPointerGetFallbacks(
+            symbols: symbols, types: types, interner: ctx.interner
+        )
         // Validate before normalization erases projections in function aliases.
         for alias in symbols.allSymbols() where alias.kind == .typeAlias
             && !alias.flags.contains(.importedLibrary)
@@ -298,16 +301,6 @@ final class DataFlowSemaPhase: CompilerPhase {
             symbols: symbols,
             interner: ctx.interner,
             bundledIndex: bundledIndex
-        )
-        let kotlinCollectionsPackage = [
-            ctx.interner.intern("kotlin"),
-            ctx.interner.intern("collections"),
-        ]
-        registerMutableCollectionArrayAddAllMembers(
-            symbols: symbols,
-            types: types,
-            interner: ctx.interner,
-            kotlinCollectionsPkg: kotlinCollectionsPackage
         )
         // KSP-1332: the source declaration spells this as List<KTypeProjection>,
         // while the compiler's residual List model represents covariant uses
@@ -338,7 +331,8 @@ final class DataFlowSemaPhase: CompilerPhase {
             symbols: symbols,
             types: types,
             diagnostics: ctx.diagnostics,
-            interner: ctx.interner
+            interner: ctx.interner,
+            sourceManager: ctx.sourceManager
         )
         assignCompilationModuleFQNames(
             symbols: symbols,
@@ -562,6 +556,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                 retained = cached
             } else {
                 retained = BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner)
+                    || BundledDeclarationIndex.keepsCPointerGetInExtensionScope(key, interner: interner)
                 retainedOverlaps[key] = retained
             }
             guard !retained else { continue }

@@ -15,6 +15,14 @@ import kotlin.internal.KsSymbolName
 // source declaration supplies the public nominal type and Companion while the
 // existing bridge extensions below expose its value operations.
 public class Instant private constructor() {
+    public override fun equals(other: Any?): Boolean =
+        this == other
+
+    public override fun hashCode(): Int =
+        this.epochSeconds.hashCode() + 51 * this.nanosecondsOfSecond
+
+    public override fun toString(): String = instantFormatIso(this)
+
     public companion object {}
 }
 
@@ -50,15 +58,7 @@ public operator fun Instant.minus(other: Instant): Duration =
 public fun Instant.elapsed(): Duration =
     Duration(this.__kk_instant_until(Instant.now()))
 
-public fun Instant.equals(other: Any?): Boolean =
-    this == other
-
-public fun Instant.hashCode(): Int =
-    this.epochSeconds.hashCode() + 51 * this.nanosecondsOfSecond
-
 public fun Instant.toEpochMilliseconds(): Long = instantEpochMilliseconds(this)
-
-public fun Instant.toString(): String = instantFormatIso(this)
 
 @KsSymbolName("kk_instant_now")
 private external fun __kk_instant_now(): Instant

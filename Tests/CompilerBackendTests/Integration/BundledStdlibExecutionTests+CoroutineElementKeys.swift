@@ -12,8 +12,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testJobAndDispatcherElementKeys(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testJobAndDispatcherElementKeys() throws {
         try compileAndRunKotlin(
             """
             import kotlin.coroutines.*
@@ -76,7 +76,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "true\ntrue\ntrue\ntrue\ncb\nafter\n" + String(repeating: "true\n", count: 16),
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

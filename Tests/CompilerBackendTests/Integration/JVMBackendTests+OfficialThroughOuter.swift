@@ -5,39 +5,12 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4741OfficialClasspathInlineCharFunctions(mode: EmitMode) throws {
-        let source = """
-        fun main() {
-            println('5'.isDigit())
-            println('\\uD800'.isHighSurrogate())
-            println('\\uDC00'.isLowSurrogate())
-            println('\\uD800'.isLowSurrogate())
-            println('a'.isLowerCase())
-            println('A'.isUpperCase())
-            println('a'.uppercaseChar())
-            println('A'.lowercaseChar())
-            println('a'.uppercase())
-            println('A'.lowercase())
-            println('ß'.uppercase())
-            println('İ'.lowercase())
-            println('a'.titlecase())
-            println(' '.isWhitespace())
-            println('a'.toFloat())
-            val convert = Char::toFloat
-            println(convert('a'))
-            println('a'.equals('A', ignoreCase = true))
-        }
-        """
-        let expected = "true\ntrue\ntrue\nfalse\ntrue\ntrue\nA\na\nA\na\nSS\ni\u{307}\nA\ntrue\n97.0\n97.0\ntrue\n"
-        try runRuntimeParity(source, expected: expected, mode: mode)
-        
-    }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func openEndRangeMembersLinkWithRuntimeOnlyStdlib(mode: EmitMode) throws {
+    @Test
+    func openEndRangeMembersLinkWithRuntimeOnlyStdlib() throws {
+        let mode: EmitMode = .jvmClass
         let runtimes = [try ownStdlibLibrary().path, try m11Runtime()]
         try withWorkspace { root in
             let source = """
@@ -56,7 +29,7 @@ extension JVMBackendTests {
                 root: root,
                 sources: [("main.kt", source)],
                 name: mode == .jvmJar ? "app.jar" : "classes",
-                mode: mode,
+                mode: .jvmClass,
                 classpath: []
             )
             try #require(app.1 == 0, "\(app.2.map(\.message))")

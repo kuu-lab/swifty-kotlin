@@ -21,7 +21,535 @@ fun caseMutableClosureCapture(): String {
     return "$first|$second|$count"
 }
 
+// Preserves source regression unbraced_if_assignments.kt.
+private fun choose(flag: Boolean): Int {
+    var value = 0
+    if (flag) value = 1 else value = 2
+    return value
+}
+
+private fun nested(outer: Boolean, inner: Boolean): Int {
+    var value = 0
+    if (outer) value = if (inner) 10 else 20 else value = 30
+    return value
+}
+
+private fun dangling(outer: Boolean, inner: Boolean): Int {
+    var value = 0
+    if (outer) if (inner) value = 1 else value = 2 else value = 3
+    return value
+}
+
+private fun comparison(flag: Boolean, input: Int): Boolean {
+    var value = false
+    if (flag) value = input < 0 else value = true
+    return value
+}
+
+private fun template(outer: Boolean, input: Int): String {
+    var value = ""
+    if (outer) value = "${if (input > 0) 1 else 2}" else value = "outer"
+    return value
+}
+
+interface ClosureState1Greeter {
+    fun greet(): String
+}
+
+fun closureState1MakeGreeter(name: String): ClosureState1Greeter {
+    return object : ClosureState1Greeter {
+        override fun greet(): String {
+            return "Hello, " + name
+        }
+    }
+}
+
+private fun caseObjectLiteralCaptureValParamExecution() {
+    val g = closureState1MakeGreeter("World")
+    println(g.greet())
+}
+
+interface ClosureState2T {
+    fun result(): String
+}
+class ClosureState2A(val x: String) {
+    fun foo(): ClosureState2T = object : ClosureState2T {
+        val bar = x
+        override fun result(): String = bar
+    }
+}
+private fun caseObjectLiteralPropertyInitializerCapturesOuterProperty() {
+    println(ClosureState2A("OK").foo().result())
+}
+
+class ClosureState3ConstGetter(val value: Int) {
+    private fun fetch(index: Int): Int = value + index
+    fun call(): Int {
+        val o = object : Any() {
+            fun get(): Int = fetch(1)
+        }
+        return o.get()
+    }
+}
+
+private fun caseObjectLiteralEnclosingPrivateMemberCallExecution() {
+    println(ClosureState3ConstGetter(41).call())
+}
+
+interface ClosureState4Counter {
+    fun increment(): Int
+}
+
+fun closureState4MakeCounter(start: Int): ClosureState4Counter {
+    var count = start
+    return object : ClosureState4Counter {
+        override fun increment(): Int {
+            count = count + 1
+            return count
+        }
+    }
+}
+
+private fun caseObjectLiteralCaptureVarMutationExecution() {
+    val c = closureState4MakeCounter(10)
+    println(c.increment())
+    println(c.increment())
+    println(c.increment())
+}
+
+interface ClosureState5Box {
+    fun value(): Int
+}
+
+fun closureState5MakeBox(): ClosureState5Box {
+    val x = 100
+    return object : ClosureState5Box {
+        val x = 5
+        override fun value(): Int {
+            return x
+        }
+    }
+}
+
+private fun caseObjectLiteralCaptureShadowingExecution() {
+    println(closureState5MakeBox().value())
+}
+
+interface ClosureState6Provider {
+    fun provide(): Int
+}
+
+fun closureState6MakeProvider(block: () -> Int): ClosureState6Provider {
+    return object : ClosureState6Provider {
+        override fun provide(): Int {
+            return block()
+        }
+    }
+}
+
+private fun caseObjectLiteralCaptureLambdaParamExecution() {
+    val p = closureState6MakeProvider { 42 }
+    println(p.provide())
+}
+
+interface ClosureState7Counter {
+    fun increment(): Int
+}
+
+fun closureState7MakeCounter(start: Int): ClosureState7Counter {
+    var count = start
+    return object : ClosureState7Counter {
+        override fun increment(): Int {
+            count = count + 1
+            return count
+        }
+    }
+}
+
+private fun caseObjectLiteralCaptureIndependentInstancesExecution() {
+    val a = closureState7MakeCounter(0)
+    val b = closureState7MakeCounter(100)
+    println(a.increment())
+    println(b.increment())
+    println(a.increment())
+    println(b.increment())
+}
+
+interface ClosureState8Matcher { fun check(): Boolean }
+interface ClosureState8Outer { fun inner(): ClosureState8Matcher }
+
+fun closureState8TopLevel(pattern: String): ClosureState8Matcher = object : ClosureState8Matcher {
+    private val suffix: String? by lazy { pattern.takeIf { it == "x" } }
+    override fun check() = suffix != null
+}
+
+fun closureState8Nested(pattern: String): ClosureState8Matcher = object : ClosureState8Outer {
+    override fun inner(): ClosureState8Matcher = object : ClosureState8Matcher {
+        private val suffix: String? by lazy { pattern.takeIf { it == "x" } }
+        override fun check() = suffix != null
+    }
+}.inner()
+
+private fun caseNestedObjectLiteralLazyDelegateCaptureExecution() {
+    println(if (closureState8TopLevel("x").check()) "OK" else "FAIL")
+    println(if (closureState8Nested("x").check()) "OK" else "FAIL")
+}
+
+fun case_codegen_unbraced_if_assignments() {
+    println(choose(true))
+    println(choose(false))
+    println(nested(true, true))
+    println(nested(true, false))
+    println(nested(false, true))
+    println(dangling(true, true))
+    println(dangling(true, false))
+    println(dangling(false, true))
+    var total = 0
+    for (index in 0..3) {
+        if (index % 2 == 0) total += 1 else total += 10
+    }
+    println(total)
+    println(comparison(true, -1))
+    println(comparison(true, 1))
+    println(comparison(false, -1))
+    println(comparison(false, 1))
+    println(template(true, 1))
+    println(template(true, -1))
+    println(template(false, 1))
+}
+
+// Preserves source regression kuu_1867_uninitialized_val_if_else.kt.
+enum class Event { START, TEXT, CDATA, END }
+
+private fun event(cdata: Boolean): Event {
+    val result: Event
+    if (cdata) result = Event.CDATA else result = Event.TEXT
+    return result
+}
+
+private fun integerValue(flag: Boolean): Int {
+    val result: Int
+    if (flag) result = 42 else result = 17
+    return result
+}
+
+private fun referenceValue(flag: Boolean): String {
+    val result: String
+    if (flag) result = "alpha" else result = "beta"
+    return result
+}
+
+fun case_codegen_kuu_1867_uninitialized_val_if_else() {
+    println(event(true))
+    println(event(false))
+    println(integerValue(true))
+    println(integerValue(false))
+    println(referenceValue(true))
+    println(referenceValue(false))
+}
+
+// Preserves source regression mutable_capture_conditional_initialization.kt.
+private inline fun visit(action: () -> Unit) = action()
+
+private fun CodegenMutableCaptureConditionalInitializationchoose(first: Boolean): String {
+    var value = ""
+    if (first) visit { value += "a" } else visit { value += "b" }
+    return value
+}
+
+private fun select(mode: Int): Int {
+    var value = 10
+    when (mode) {
+        0 -> visit { value += 1 }
+        1 -> visit { value += 2 }
+        else -> visit { value += 3 }
+    }
+    return value
+}
+
+open class InnerCapture1C<T> {
+    inner class A<U>(val x: T?, val y: U)
+    class D : InnerCapture1C<Nothing>() {
+        fun f() = A<String>(null, "OK")
+    }
+}
+private fun caseKUU3574InnerConstructorOuterTypeArguments() { println(InnerCapture1C.D().f().y) }
+
+class InnerCapture2Outer<OP> {
+    inner class Inner<IP>
+    fun <T> withInner(block: Inner<T>.() -> String) = Inner<T>().block()
+}
+fun <TT> innerCapture2WithOuter(block: InnerCapture2Outer<TT>.() -> String) = InnerCapture2Outer<TT>().block()
+fun innerCapture2Box() = innerCapture2WithOuter<Int> { withInner<Boolean> { "OK" } }
+private fun caseKUU3608GenericUnqualifiedInnerClass() { println(innerCapture2Box()) }
+
+open class InnerCapture3Father(val param: String) {
+    abstract inner class InClass {
+        fun work(): String = param
+    }
+
+    inner class Child(p: String) : InnerCapture3Father(p) {
+        inner class Child2 : InnerCapture3Father.InClass()
+
+        inner class Child2ViaSecondary : InnerCapture3Father.InClass {
+            constructor() : super()
+        }
+
+        fun localExtendsInner(): InClass {
+            class Local : InnerCapture3Father.InClass()
+            return Local()
+        }
+    }
+}
+
+private fun caseKUU2846InnerExtendsOuterInner() {
+    val child = InnerCapture3Father("fail").Child("OK")
+    println(child.Child2().work())
+    println(child.Child2ViaSecondary().work())
+    println(child.localExtendsInner().work())
+}
+
+class InnerCapture4Outer(val value: Int) {
+    fun fetch(index: Int): Int = value + index
+    inner class Inner {
+        fun compute(): Int = fetch(1)
+    }
+}
+private fun caseInnerClassOuterReceiverCall() = println(InnerCapture4Outer(7).Inner().compute())
+
+open class InnerCapture5Outer private constructor(val s: String) {
+    inner class Inner : InnerCapture5Outer("O") {
+        fun foo() = this.s + this@InnerCapture5Outer.s
+    }
+    class Nested : InnerCapture5Outer("K")
+    fun bar() = Inner()
+}
+private fun caseQualifiedThisWhenInnerExtendsOuter() { println(InnerCapture5Outer.Nested().bar().foo()) }
+
+interface InnerCapture6Getter<E> {
+    fun fetch(index: Int): E
+}
+class InnerCapture6ConstGetter(val value: Int) : InnerCapture6Getter<Int> {
+    override fun fetch(index: Int): Int = value + index
+    fun call(): Int {
+        val result = object : Any() {
+            fun compute(): Int = fetch(3)
+        }
+        return result.compute()
+    }
+}
+private fun caseAnonymousObjectOuterReceiverCall() = println(InnerCapture6ConstGetter(7).call())
+
+class InnerCapture7A(val x: String) {
+    fun value(): String {
+        return object {
+            inner class Y {
+                val y = x
+            }
+            fun value() = Y().y
+        }.value()
+    }
+}
+private fun caseInnerClassInsideAnonymousObjectOuterCapture() { println(InnerCapture7A("OK").value()) }
+
+class InnerCapture8Generic<T>(val t: T) {
+    fun foo(): T {
+        val o1 = object {
+            inner class InnerLocal1 {
+                fun bar(): T {
+                    val o2 = object {
+                        inner class InnerLocal2 {
+                            fun baz(): T = t
+                        }
+                    }
+                    return o2.InnerLocal2().baz()
+                }
+            }
+        }
+        return o1.InnerLocal1().bar()
+    }
+}
+private fun caseKUU3556NestedInnerClassGenericCapture() { println(InnerCapture8Generic("OK").foo()) }
+
+class InnerCapture9Host {
+    val a = 1
+    fun calculate(): Int {
+        class Owner {
+            val b = 2
+            inner class Child {
+                val c = 3
+                fun value() = this@InnerCapture9Host.a + this@Owner.b + this.c
+            }
+        }
+        return Owner().Child().value()
+    }
+}
+fun String.innerCapture9Bar(): String {
+    open class Local { fun result() = this@innerCapture9Bar }
+    class ExtensionOwner {
+        inner class Inner : Local() {
+            fun owner() = this@ExtensionOwner
+        }
+    }
+    return ExtensionOwner().Inner().result()
+}
+private fun caseLocalOwnerInnerConstructor() {
+    println(InnerCapture9Host().calculate())
+    println("OK".innerCapture9Bar())
+}
+
+fun case_codegen_mutable_capture_conditional_initialization() {
+    println(CodegenMutableCaptureConditionalInitializationchoose(true))
+    println(CodegenMutableCaptureConditionalInitializationchoose(false))
+    println(CodegenMutableCaptureConditionalInitializationchoose(false))
+    println(CodegenMutableCaptureConditionalInitializationchoose(true))
+    println(select(0))
+    println(select(1))
+    println(select(2))
+    println(select(1))
+}
+
+// Preserves source regression kuu1853_nullable_string_assignment.kt.
+fun case_codegen_kuu1853_nullable_string_assignment() {
+    var s: String? = null
+    s = if (true) "x" else "y"
+    println(s)
+
+    var s2: String? = null
+    s2 = "direct"
+    println(s2)
+
+    var number: Int? = null
+    number = 1
+    println(number)
+
+    var flag: Boolean? = null
+    flag = true
+    println(flag)
+
+    var initialized: String? = "initial"
+    initialized = "updated"
+    println(initialized)
+}
+
+private abstract class Kuu3183ClosureBase(val fn: () -> String)
+
+private class Kuu3183ClosureOuter {
+    val ok = "OK"
+    inner class Inner : Kuu3183ClosureBase(::ok)
+}
+
+fun caseKuu3183BoundReference() {
+    println(Kuu3183ClosureOuter().Inner().fn())
+}
+
+private class Kuu3183CapturedStyle {
+    data class Style(
+        val color: Int? = null,
+        val underlined: Boolean? = null,
+        val separator: String = ""
+    )
+
+    init {
+        var flag: Boolean? = null
+        val receiver: String = "123"
+        try {
+            receiver.let {
+                flag = false
+            }
+        } finally {
+            receiver.hashCode()
+        }
+        val style = Style(null, flag, "123")
+    }
+}
+
+private fun kuu3183CapturedStyleBox(): String {
+    Kuu3183CapturedStyle()
+    return "OK"
+}
+
+fun caseKuu3183CapturedVarFinally() {
+    println(kuu3183CapturedStyleBox())
+}
+
+private var kuu3183CapturedSetResult = "fail"
+
+fun <T, R> kuu3183MyWith(receiver: T, block: T.() -> R): R = receiver.block()
+
+private object Kuu3183CapturedSetReceiver {
+    operator fun Any?.get(key: String) = "OK"
+    operator fun Any?.set(key: String, value: String) {
+        kuu3183CapturedSetResult = value
+    }
+}
+
+private object Kuu3183CapturedSet {
+    fun bar() = kuu3183MyWith(Kuu3183CapturedSetReceiver) {
+        val x = object {
+            init {
+                38["Hello!"] = "OK"
+            }
+        }
+        kuu3183CapturedSetResult
+    }
+}
+
+private fun kuu3183CapturedSetBox(): String = Kuu3183CapturedSet.bar()
+
+fun caseKuu3183ObjectInitExtensionSet() {
+    println(kuu3183CapturedSetBox())
+}
+
 fun main() {
+    println("[unbraced_if_assignments]")
+    case_codegen_unbraced_if_assignments()
+    println("[kuu_1867_uninitialized_val_if_else]")
+    case_codegen_kuu_1867_uninitialized_val_if_else()
+    println("[object_literal_capture_val_param_execution]")
+    caseObjectLiteralCaptureValParamExecution()
+    println("[object_literal_property_initializer_captures_outer_property]")
+    caseObjectLiteralPropertyInitializerCapturesOuterProperty()
+    println("[object_literal_enclosing_private_member_call_execution]")
+    caseObjectLiteralEnclosingPrivateMemberCallExecution()
+    println("[object_literal_capture_var_mutation_execution]")
+    caseObjectLiteralCaptureVarMutationExecution()
+    println("[object_literal_capture_shadowing_execution]")
+    caseObjectLiteralCaptureShadowingExecution()
+    println("[object_literal_capture_lambda_param_execution]")
+    caseObjectLiteralCaptureLambdaParamExecution()
+    println("[object_literal_capture_independent_instances_execution]")
+    caseObjectLiteralCaptureIndependentInstancesExecution()
+    println("[nested_object_literal_lazy_delegate_capture_execution]")
+    caseNestedObjectLiteralLazyDelegateCaptureExecution()
+    println("[mutable_capture_conditional_initialization]")
+    case_codegen_mutable_capture_conditional_initialization()
+    println("[kuu3574_inner_constructor_outer_type_arguments]")
+    caseKUU3574InnerConstructorOuterTypeArguments()
+    println("[kuu3608_generic_unqualified_inner_class]")
+    caseKUU3608GenericUnqualifiedInnerClass()
+    println("[kuu2846_inner_extends_outer_inner]")
+    caseKUU2846InnerExtendsOuterInner()
+    println("[inner_class_outer_receiver_call]")
+    caseInnerClassOuterReceiverCall()
+    println("[qualified_this_when_inner_extends_outer]")
+    caseQualifiedThisWhenInnerExtendsOuter()
+    println("[anonymous_object_outer_receiver_call]")
+    caseAnonymousObjectOuterReceiverCall()
+    println("[inner_class_inside_anonymous_object_outer_capture]")
+    caseInnerClassInsideAnonymousObjectOuterCapture()
+    println("[kuu3556_nested_inner_class_generic_capture]")
+    caseKUU3556NestedInnerClassGenericCapture()
+    println("[local_owner_inner_constructor]")
+    caseLocalOwnerInnerConstructor()
+    println("[kuu1853_nullable_string_assignment]")
+    case_codegen_kuu1853_nullable_string_assignment()
     println("[smartcast_capture] ${caseSmartCastCapture()}")
     println("[mutable_capture] ${caseMutableClosureCapture()}")
+    println("[kuu_3183_bound_reference]")
+    caseKuu3183BoundReference()
+    println("[kuu_3183_captured_var_finally]")
+    caseKuu3183CapturedVarFinally()
+    println("[kuu_3183_object_init_extension_set]")
+    caseKuu3183ObjectInitExtensionSet()
 }

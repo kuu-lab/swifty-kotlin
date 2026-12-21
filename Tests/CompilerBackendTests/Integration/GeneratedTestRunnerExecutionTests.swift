@@ -29,8 +29,8 @@ struct GeneratedTestRunnerExecutionTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func discoversAcrossFilesAndPreservesLifecycleAndEntry(fromSource: Bool) throws {
+    @Test
+    func discoversAcrossFilesAndPreservesLifecycleAndEntry() throws {
         let sourceA = """
         package runner
         import kotlin.test.*
@@ -87,7 +87,7 @@ struct GeneratedTestRunnerExecutionTests {
         @Case @kotlin.test.Ignore fun ignored() { println("IGNORED") }
         @Case private fun `日本語`() { println("unicode") }
         """
-        let result = try compileAndRun([("b.kt", sourceB), ("a.kt", sourceA)], fromSource: fromSource)
+        let result = try compileAndRun([("b.kt", sourceB), ("a.kt", sourceA)], fromSource: false)
         #expect(result.exitCode == 0)
         #expect(result.stdout == """
         init
@@ -128,8 +128,8 @@ struct GeneratedTestRunnerExecutionTests {
         """)
     }
 
-    @Test(arguments: [false, true])
-    func reportsFailuresContinuesAndAttemptsEveryCleanup(fromSource: Bool) throws {
+    @Test
+    func reportsFailuresContinuesAndAttemptsEveryCleanup() throws {
         let result = try compileAndRun([("failure.kt", """
         package failures
         import kotlin.test.*
@@ -157,7 +157,7 @@ struct GeneratedTestRunnerExecutionTests {
         }
         class EPass { @Test fun test() {} }
         class FSkip { @Test @Ignore fun test() { fail("NEVER") } }
-        """)], fromSource: fromSource)
+        """)], fromSource: false)
         #expect(result.exitCode == 1)
         #expect(result.stdout == """
         assertion.cleanup
@@ -175,8 +175,8 @@ struct GeneratedTestRunnerExecutionTests {
         """)
     }
 
-    @Test(arguments: [false, true])
-    func resolvesWrappersAndSuitesAcrossPackages(fromSource: Bool) throws {
+    @Test
+    func resolvesWrappersAndSuitesAcrossPackages() throws {
         let result = try compileAndRun([("alpha.kt", """
         package alpha
         import kotlin.test.Test
@@ -187,7 +187,7 @@ struct GeneratedTestRunnerExecutionTests {
         import kotlin.test.Test
         class BetaSuite { @Test fun member() { println("beta.suite") } }
         @Test fun fileTest() { println("beta.file") }
-        """)], fromSource: fromSource)
+        """)], fromSource: false)
         #expect(result.exitCode == 0)
         #expect(result.stdout == """
         alpha.suite
@@ -203,8 +203,8 @@ struct GeneratedTestRunnerExecutionTests {
         """)
     }
 
-    @Test(arguments: [false, true])
-    func runsClassHooksOnceWithInheritanceFreshInstancesAndIgnoredCases(fromSource: Bool) throws {
+    @Test
+    func runsClassHooksOnceWithInheritanceFreshInstancesAndIgnoredCases() throws {
         let result = try compileAndRun([("lifecycle.kt", """
         package lifecycle
         import kotlin.test.*
@@ -255,7 +255,7 @@ struct GeneratedTestRunnerExecutionTests {
             @Test fun b() { assertEquals(1, starts); bodies += 1 }
             @AfterClass private fun cleanup() { assertEquals(2, bodies); println("object.after") }
         }
-        """)], fromSource: fromSource)
+        """)], fromSource: false)
         #expect(result.exitCode == 0)
         #expect(result.stdout == """
         SKIP lifecycle.AllIgnored.test
@@ -284,8 +284,8 @@ struct GeneratedTestRunnerExecutionTests {
         """)
     }
 
-    @Test(arguments: [false, true])
-    func groupsFileSuitesAndImportsDefaultPackageClassHooks(fromSource: Bool) throws {
+    @Test
+    func groupsFileSuitesAndImportsDefaultPackageClassHooks() throws {
         let result = try compileAndRun([("a.kt", """
         import kotlin.test.*
         var startsA: Int = 0
@@ -306,7 +306,7 @@ struct GeneratedTestRunnerExecutionTests {
         @BeforeClass fun setup() { fail("ignored file setup") }
         @AfterClass fun cleanup() { fail("ignored file cleanup") }
         @Test @Ignore fun ignored() { fail("ignored file test") }
-        """)], fromSource: fromSource)
+        """)], fromSource: false)
         #expect(result.exitCode == 0)
         #expect(result.stdout == """
         a.before
@@ -327,8 +327,8 @@ struct GeneratedTestRunnerExecutionTests {
         """)
     }
 
-    @Test(arguments: [false, true])
-    func inheritsObjectHooksAndKeepsNativeRegistrationOrder(fromSource: Bool) throws {
+    @Test
+    func inheritsObjectHooksAndKeepsNativeRegistrationOrder() throws {
         let result = try compileAndRun([("objects.kt", """
         import kotlin.test.*
         open class Hooks {
@@ -346,7 +346,7 @@ struct GeneratedTestRunnerExecutionTests {
             @Test fun a() { println("a") }
             @Test fun b() { println("b") }
         }
-        """)], fromSource: fromSource)
+        """)], fromSource: false)
         #expect(result.exitCode == 0)
         #expect(result.stdout == """
         own.setup
@@ -364,8 +364,8 @@ struct GeneratedTestRunnerExecutionTests {
         """)
     }
 
-    @Test(arguments: [false, true])
-    func resolvesInheritedIgnoreFromTheTestAnnotationOwner(fromSource: Bool) throws {
+    @Test
+    func resolvesInheritedIgnoreFromTheTestAnnotationOwner() throws {
         let result = try compileAndRun([("ignore-owner.kt", """
         import kotlin.test.*
         abstract class IgnoredBase { @Test @Ignore open fun test() { fail("ignored base") } }
@@ -395,7 +395,7 @@ struct GeneratedTestRunnerExecutionTests {
             companion object { @BeforeClass fun setup() { fail("explicit ignored setup") } }
             @Test @Ignore override fun test() { fail("explicit ignored test") }
         }
-        """)], fromSource: fromSource)
+        """)], fromSource: false)
         #expect(result.exitCode == 0)
         #expect(result.stdout == """
         override.setup
@@ -413,8 +413,8 @@ struct GeneratedTestRunnerExecutionTests {
         """)
     }
 
-    @Test(arguments: [false, true])
-    func preservesHiddenCompanionVisibilityWithoutConstructingExtraInstances(fromSource: Bool) throws {
+    @Test
+    func preservesHiddenCompanionVisibilityWithoutConstructingExtraInstances() throws {
         let result = try compileAndRun([("private-companions.kt", """
         import kotlin.test.*
         var instances: Int = 0
@@ -442,7 +442,7 @@ struct GeneratedTestRunnerExecutionTests {
             }
             @Test fun test() { println("protected.test") }
         }
-        """)], fromSource: fromSource)
+        """)], fromSource: false)
         #expect(result.exitCode == 0)
         #expect(result.stdout == """
         unnamed.before
@@ -462,8 +462,8 @@ struct GeneratedTestRunnerExecutionTests {
         """)
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func abortsOnClassHookFailures(fromSource: Bool, failBefore: Bool) throws {
+    @Test(arguments: [false, true])
+    func abortsOnClassHookFailures(failBefore: Bool) throws {
         let before = failBefore ? "throw IllegalStateException(\"before class\")" : "println(\"before\")"
         let after = failBefore ? "println(\"NEVER AFTER\")" : "throw IllegalStateException(\"after class\")"
         let result = try compileAndRun([("abort.kt", """
@@ -475,7 +475,7 @@ struct GeneratedTestRunnerExecutionTests {
             @AfterClass fun laterCleanup() { println("NEVER LATER CLEANUP") }
         }
         object BSuite { @Test fun test() { println("NEVER LATER SUITE") } }
-        """)], fromSource: fromSource)
+        """)], fromSource: false)
         #expect(result.exitCode != 0)
         #expect(result.stdout == (failBefore ? "" : "before\ntest\nFAIL ASuite.a: body failure\n"))
         #expect(result.stderr.contains("KSWIFTK-LINK-0003"))

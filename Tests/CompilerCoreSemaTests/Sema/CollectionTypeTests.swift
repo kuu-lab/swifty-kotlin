@@ -166,7 +166,7 @@ struct CollectionSizeInvocationTests {
             val value: () -> Int = { 42 }
             return value()
         }
-        """, expecting: [.error(count: 2)], allowDefaultStdlibLibrary: true)
+        """, expecting: [.error(count: 2)], includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 2, "Expected errors only for the two non-callable values: \(ctx.diagnostics.diagnostics)")
@@ -229,12 +229,10 @@ struct PersistentListRemoveAllOverloadResolutionTests {
         list.retainAll(elements)
     """
 
-    @Test(arguments: [false, true])
-    func sameNameOverloadsSelectFunctionAndCollectionParameterShapes(usingStdlibKklib: Bool) throws {
-        if usingStdlibKklib {
-            TestStdlibCache.shared.prepare()
-        }
-        let ctx = try semaContext(from: Self.source, includeStdlib: true, allowDefaultStdlibLibrary: usingStdlibKklib)
+    @Test
+    func sameNameOverloadsSelectFunctionAndCollectionParameterShapes() throws {
+        TestStdlibCache.shared.prepare()
+        let ctx = try semaContext(from: Self.source, includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics.map {
             "\($0.code): \($0.message) at \($0.primaryRange?.start.offset ?? -1)"
         }

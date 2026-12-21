@@ -43,8 +43,9 @@ final class KotlinParser {
             )
         }
 
-        let skippedCount = LeanParser.recoverySkipCount(self, inBlock: inBlock, fromNestingLimit: true)
-            ?? (stream.atEOF() ? 0 : 1)
+        let skippedCount = requireLeanResult(
+            LeanParser.recoverySkipCount(self, inBlock: inBlock, fromNestingLimit: true)
+        )
         var children: [SyntaxChild] = []
         var range = RangeAccumulator()
         for _ in 0..<skippedCount {

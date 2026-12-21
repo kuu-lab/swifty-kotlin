@@ -113,10 +113,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
         }
         sema.bindings.markCollectionExpr(id)
-        let resultType = plan.nullableElementResult
+        let finalType = plan.wrapResultForSafeCall
             ? sema.types.makeNullable(collectionElementType)
             : collectionElementType
-        let finalType = plan.wrapResultForSafeCall ? sema.types.makeNullable(resultType) : resultType
         sema.bindings.bindExprType(id, type: finalType)
         return finalType
     }
@@ -435,89 +434,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         return nil
     }
 
-    func inferFilterIsInstanceSpecial(locals _: inout LocalBindings) -> TypeID? {
-
-        if calleeName == knownNames.filterIsInstance,
-           args.isEmpty,
-           !isMapReceiver,
-           isCollectionReceiver || isIterableReceiver || isSequenceReceiver
-        {
-            let filterType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) ?? sema.types.anyType
-            let receiverElementType = resolvedCollectionElementType(
-                receiverID: receiverID,
-                receiverType: receiverType,
-                sema: sema,
-                interner: interner,
-                ctx: ctx)
-            let resultType = if isSequenceReceiver {
-                makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: filterType
-                )
-            } else if let listSymbol = sema.symbols.lookupByShortName(interner.intern("List")).first {
-                sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(filterType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                sema.types.anyType
-            }
-            if resultType != sema.types.anyType {
-                let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-                sema.bindings.markCollectionExpr(id)
-                let didBindSource: Bool = if isSequenceReceiver {
-                    bindBundledSequenceDestinationSourceFunction(
-                        typeArguments: [filterType],
-                        parameterMapping: [:]
-                    )
-                } else if receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver {
-                    bindBundledListSourceFunction(typeArguments: [filterType], parameterMapping: [:])
-                        || bindBundledIterableSourceFunction(
-                            typeArguments: [filterType], enforceTypeParameterCount: true, allowCollectionReceiver: true
-                        )
-                } else {
-                    bindBundledIterableSourceFunction(
-                        typeArguments: [filterType],
-                        enforceTypeParameterCount: true,
-                        allowNominalIterableReceiver: true,
-                        allowCollectionReceiver: true
-                    )
-                }
-                let ownerFQName = isSequenceReceiver
-                    ? [interner.intern("kotlin"), interner.intern("sequences")]
-                    : KnownCompilerNames(interner: interner).kotlinCollectionsListFQName
-                if !didBindSource,
-                   let chosenCallee = sema.symbols.lookupAll(fqName: ownerFQName + [calleeName]).first(where: { symbolID in
-                       guard let signature = sema.symbols.functionSignature(for: symbolID),
-                             signature.parameterTypes.count == args.count
-                       else {
-                           return false
-                       }
-                       if let signatureReceiver = signature.receiverType,
-                          sema.symbols.isSourceBackedSymbol(symbolID),
-                          receiverClassifier.isConcreteListLikeType(signatureReceiver),
-                          !receiverClassifier.isConcreteListLikeType(receiverType) {
-                           return false
-                       }
-                       return true
-                   }) {
-                    sema.bindings.bindCall(id, binding: CallBinding(
-                        chosenCallee: chosenCallee,
-                        substitutedTypeArguments: [receiverElementType, filterType],
-                        parameterMapping: [:]
-                    ))
-                    sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
-                }
-                sema.bindings.bindExprType(id, type: finalType)
-                return finalType
-            }
-        }
-        return nil
-    }
-
     func inferToCollectionSpecial(locals: inout LocalBindings) -> TypeID? {
         if calleeName == knownNames.toCollection,
            args.count == 1,
@@ -627,74 +543,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
             sema.bindings.markCollectionExpr(id)
             let finalType = safeCall ? sema.types.makeNullable(destinationType) : destinationType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        }
-        return nil
-    }
-
-    func inferFilterNotNullSpecial(locals _: inout LocalBindings) -> TypeID? {
-
-        if calleeName == knownNames.filterNotNull,
-           args.isEmpty,
-           !isMapReceiver,
-           isCollectionReceiver || isIterableReceiver || isSequenceReceiver
-        {
-            let receiverElementType = resolvedCollectionElementType(
-                receiverID: receiverID,
-                receiverType: receiverType,
-                sema: sema,
-                interner: interner,
-                ctx: ctx)
-            let resultElementType = sema.types.makeNonNullable(receiverElementType)
-            let resultType: TypeID = if isSequenceReceiver {
-                makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: resultElementType
-                )
-            } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(resultElementType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                sema.types.anyType
-            }
-            if isSequenceReceiver {
-                let memberFQName = [
-                    interner.intern("kotlin"),
-                    interner.intern("sequences"),
-                    calleeName,
-                ]
-                if let chosenCallee = sema.symbols.lookupAll(fqName: memberFQName).first(where: { candidate in
-                    guard let symbol = sema.symbols.symbol(candidate),
-                          symbol.kind == .function,
-                          sema.symbols.isSourceBackedSymbol(candidate),
-                          let signature = sema.symbols.functionSignature(for: candidate),
-                          signature.parameterTypes.count == args.count,
-                          let signatureReceiver = signature.receiverType
-                    else {
-                        return false
-                    }
-                    return receiverClassifier.isSequenceLikeType(signatureReceiver)
-                }) {
-                    sema.bindings.bindCall(id, binding: CallBinding(
-                        chosenCallee: chosenCallee,
-                        substitutedTypeArguments: [resultElementType],
-                        parameterMapping: [:]
-                    ))
-                    sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
-                }
-            } else if receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver {
-                _ = bindBundledListSourceFunction(typeArguments: [resultElementType])
-            } else {
-                _ = bindBundledIterableSourceFunction(typeArguments: [resultElementType])
-            }
-            sema.bindings.markCollectionExpr(id)
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
         }

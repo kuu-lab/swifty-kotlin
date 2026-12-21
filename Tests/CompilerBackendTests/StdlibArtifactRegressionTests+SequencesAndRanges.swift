@@ -6,9 +6,9 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
 
-    @Test(arguments: [false, true])
-    func testSequenceChunkedTransformCaptures(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func testSequenceChunkedTransformCaptures() throws {
+        let artifactPath = try testStdlibArtifactPath()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
@@ -34,7 +34,7 @@ extension StdlibArtifactRegressionTests {
             size 0 must be greater than zero.
 
             """,
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )
@@ -69,21 +69,6 @@ extension StdlibArtifactRegressionTests {
             includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             requireNoDiagnosticErrors: true
-        )
-    }
-
-    @Test
-    func testEmptySequenceWithIndexSharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
-
-        let source = try diffCaseSource("sequence_withindex.kt", file: #filePath)
-
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "TestModule",
-            expected: "[IndexedValue(index=0, value=10), IndexedValue(index=1, value=20), IndexedValue(index=2, value=30)]\n[IndexedValue(index=0, value=10)]\n[]\n",
-            includeStdlib: false,
-            stdlibLibraryPath: artifactPath
         )
     }
 

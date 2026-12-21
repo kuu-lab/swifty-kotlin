@@ -190,7 +190,7 @@ struct SignedPrimitiveRangeToTests {
                 println(x)
             }
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }
@@ -321,7 +321,7 @@ struct FloatingPointRangeCollectionTests {
             range.map { 1 }
             range.step(1)
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], allowDefaultStdlibLibrary: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 4, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
@@ -344,7 +344,7 @@ struct FloatingPointRangeCollectionTests {
                 println(x)
             }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], allowDefaultStdlibLibrary: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 3, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
@@ -362,7 +362,7 @@ struct FloatingPointRangeCollectionTests {
             println((1u..10u step 2).toList())
             println((1uL..10uL step 2).toList())
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -384,7 +384,7 @@ struct FloatingPointRangeCollectionTests {
             val ints: List<Int> = (1..3).toList()
             val longs: List<Long> = (1L..3L).toList()
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -394,7 +394,7 @@ struct FloatingPointRangeCollectionTests {
         let ctx = try semaContext(from: """
         operator fun Double.rangeTo(end: String): String = end
         fun test(): String = 1.0.."custom"
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

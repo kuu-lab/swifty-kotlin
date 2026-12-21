@@ -303,19 +303,11 @@ extension CallTypeChecker {
             }
         }
 
-        let isULongProgressionFirstLastMember = request.knownNames.progressionFirstLastMemberNames
-            .contains(request.calleeName)
-            && request.args.isEmpty
-            && sourceLevelRangeMemberReceiverKind(
-                receiverExpr: request.receiverID,
-                receiverType: lookupReceiverType,
-                sema: request.sema,
-                interner: request.interner
-            ) == .ulongProgression
-        let rangeSourceMemberLookupType: TypeID? = if !isSuperCall,
-                                                      (isBundledRangeSourceMember(request.calleeName, interner: request.interner)
-                                                          || isULongProgressionFirstLastMember)
-        {
+        let progressionExtremumLookupType = isSuperCall ? nil
+            : progressionExtremumSourceLookupType(request, receiverType: lookupReceiverType)
+        let rangeSourceMemberLookupType: TypeID? = if let progressionExtremumLookupType {
+            progressionExtremumLookupType
+        } else if !isSuperCall, isBundledRangeSourceMember(request.calleeName, interner: request.interner) {
             sourceLevelRangeMemberLookupType(
                 receiverExpr: request.receiverID,
                 receiverType: lookupReceiverType,
@@ -561,7 +553,7 @@ extension CallTypeChecker {
             lookupReceiverType: lookupReceiverType,
             memberLookupType: memberLookupType,
             rangeSourceMemberLookupType: rangeSourceMemberLookupType,
-            isULongProgressionFirstLastMember: isULongProgressionFirstLastMember,
+            isSourceBackedProgressionExtremum: progressionExtremumLookupType != nil,
             isLongRangeLiteralContainsCall: isLongRangeLiteralContainsCall,
             callableReferenceFunctionType: callableReferenceFunctionType,
             locals: locals,

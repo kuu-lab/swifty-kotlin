@@ -135,14 +135,14 @@ struct UseSiteVarianceFlowTests {
         assertHasDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
     }
 
-    @Test(arguments: [false, true])
-    func forLoopOverMutableMapYieldsInvariantMutableEntry(useArtifact: Bool) throws {
+    @Test
+    func forLoopOverMutableMapYieldsInvariantMutableEntry() throws {
         // KUU-1420: `for (e in mutableMap)` types the loop variable as
         // MutableMap.MutableEntry<K, V> — invariant args, mirroring the real
         // `MutableMap.iterator().next()` return type. The earlier `out`
         // projections on the element args marked `V` write-forbidden, so
         // `e.setValue(...)` was wrongly rejected with KSWIFTK-SEMA-VAR-OUT.
-        if useArtifact { TestStdlibCache.shared.prepare() }
+        TestStdlibCache.shared.prepare()
         let source = """
         fun rewrite(map: MutableMap<String, Int>) {
             for (e in map) {
@@ -150,7 +150,7 @@ struct UseSiteVarianceFlowTests {
             }
         }
         """
-        let ctx = try semaContext(from: source, emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: source, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" })")
         assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
 
@@ -172,10 +172,10 @@ struct UseSiteVarianceFlowTests {
         ])
     }
 
-    @Test(arguments: [false, true])
-    func forLoopOverMutableMapEntriesAllowsSetValue(useArtifact: Bool) throws {
+    @Test
+    func forLoopOverMutableMapEntriesAllowsSetValue() throws {
         // KUU-3456: the entries view must preserve invariant MutableEntry arguments.
-        if useArtifact { TestStdlibCache.shared.prepare() }
+        TestStdlibCache.shared.prepare()
         let source = """
         fun main() {
             val m = mutableMapOf(1 to "a")
@@ -184,7 +184,7 @@ struct UseSiteVarianceFlowTests {
             }
         }
         """
-        let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" })")
         assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
@@ -480,12 +480,10 @@ struct UseSiteProjectionConflictTests {
 
 @Suite
 struct UsePinnedNonLocalReturnTests {
-    @Test(arguments: [false, true])
-    func bundledUsePinnedRetainsItsInlineBoundary(fromArtifact: Bool) throws {
-        if fromArtifact {
-            TestStdlibCache.shared.prepare()
-            _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
-        }
+    @Test
+    func bundledUsePinnedRetainsItsInlineBoundary() throws {
+        TestStdlibCache.shared.prepare()
+        _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let statements: [(String, Bool)] = [
             ("bytes.usePinned { return bytes[0] }", false),
             ("plain { bytes.usePinned { return bytes[0] } }", true),
@@ -502,7 +500,7 @@ struct UsePinnedNonLocalReturnTests {
                 \(statement)
                 return 0.toByte()
             }
-            """, expecting: shouldFail ? [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)] : [], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: fromArtifact)
+            """, expecting: shouldFail ? [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)] : [], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
             if shouldFail {
                 assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
             } else {

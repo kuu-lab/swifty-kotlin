@@ -938,21 +938,6 @@ extension KotlinParser {
         LeanParser.offsetPastTypeArguments(self, from: offset)
     }
 
-    private enum TailScanAction: UInt64 {
-        case none = 0
-        case breakLoop = 1
-        case stopUnexpectedBy = 2
-        case consumeFunctionAnnotation = 3
-        case consumeGenericAnnotation = 4
-        case consumeDelegateBrace = 5
-        case parseInnerBlock = 6
-        case parseOuterBlock = 7
-        case consumeToken = 8
-        case continueLoop = 9
-        case returnImmediately = 10
-        case forceConsume = 11
-    }
-
     private func tailScanSetBit(_ bit: Int, when value: Bool, into bits: inout UInt64) {
         if value { bits |= UInt64(1) << UInt64(bit) }
     }
@@ -1001,9 +986,7 @@ extension KotlinParser {
         func packedState(
             atTopLevel: Bool,
             postConsumeStillGrouped: Bool = false,
-            annotationComplete: Bool = false,
-            expectsTypeName: Bool = false,
-            canStartTypeName: Bool = false
+            annotationComplete: Bool = false
         ) -> UInt64 {
             var state: UInt64 = 0
             tailScanSetBit(0, when: inBlock, into: &state)
@@ -1027,8 +1010,6 @@ extension KotlinParser {
             tailScanSetBit(18, when: lastConsumedToken?.kind == .symbol(.dot), into: &state)
             tailScanSetBit(19, when: lastConsumedToken?.kind == .symbol(.questionDot), into: &state)
             tailScanSetBit(20, when: lastConsumedToken?.kind == .keyword(.object), into: &state)
-            tailScanSetBit(21, when: expectsTypeName, into: &state)
-            tailScanSetBit(22, when: canStartTypeName, into: &state)
             tailScanSetBit(23, when: annotationComplete, into: &state)
             tailScanSetBit(24, when: postConsumeStillGrouped, into: &state)
             return state
@@ -1047,74 +1028,82 @@ extension KotlinParser {
                 annotationPrefixLength = end
                 annotationComplete = true
             }
-            let canStartTypeName = stopsAtFunctionDelegation
-                && LeanParser.canStartTypeName(self, after: lastConsumedToken?.kind)
-            let expectsTypeName = functionTypeNameAfterAnnotation || canStartTypeName
-
-            var oracle: UInt64 = 0
-            if allowsPropertyDelegation, atTopLevel, depth.angle == 0, !sawAssignment,
-               lastConsumedToken?.kind != .symbol(.dot),
-               lastConsumedToken?.kind != .symbol(.questionDot)
-            {
-                tailScanSetBit(0, when: LeanParser.isExplicitBackingFieldStart(self), into: &oracle)
-            }
-            if !inBlock, !children.isEmpty, atTopLevel, hasLeadingNewline(token),
-               token.kind == .keyword(.this)
-            {
-                let continuesAfterPreviousToken = lastConsumedToken.map {
-                    LeanParser.continuesExpressionAfterNewline(self, kind: $0.kind)
-                } ?? false
-                tailScanSetBit(1, when: continuesAfterPreviousToken, into: &oracle)
-                if !continuesAfterPreviousToken {
-                    let pendingInfix = endsWithPendingInfixOperator(children)
-                    tailScanSetBit(2, when: pendingInfix, into: &oracle)
-                    if !pendingInfix {
-                        tailScanSetBit(3, when: endsWithControlFlowCondition(children), into: &oracle)
-                    }
-                }
-            }
-            if atTopLevel {
-                let stops = shouldStopStatementBefore(token, inBlock: inBlock)
-                tailScanSetBit(4, when: stops, into: &oracle)
-                if stops {
-                    let objectExpression = LeanParser.isObjectExpressionStart(self)
-                    tailScanSetBit(5, when: objectExpression, into: &oracle)
-                    if !objectExpression {
-                        tailScanSetBit(6, when: LeanParser.isGenuineDeclarationBoundary(self), into: &oracle)
-                    }
-                }
-                if token.kind == .symbol(.at) {
-                    tailScanSetBit(7, when: startsGenuineDeclaration(at: 0), into: &oracle)
-                }
-            }
-            if token.kind == .symbol(.lBrace), atTopLevel,
-               (allowsClassDelegation && sawSupertypeColon
-                   || allowsPropertyDelegation && sawAssignment)
-            {
-                tailScanSetBit(8, when: delegateBraceTracker.braceContinuesDelegateExpression(), into: &oracle)
-            }
-
-            let state = packedState(
-                atTopLevel: atTopLevel,
-                annotationComplete: annotationComplete,
-                expectsTypeName: expectsTypeName,
-                canStartTypeName: canStartTypeName
+            let nextToken = stream.peek(1)
+            let tokenBits = tailScanTokenBits(token)
+            let nextTokenBits = tailScanTokenBits(nextToken)
+            let state = packedState(atTopLevel: atTopLevel, annotationComplete: annotationComplete)
+            let local = LeanParser.tailLocalScan(
+                token, next: nextToken, previousKind: lastConsumedToken?.kind,
+                tokenBits: tokenBits, nextTokenBits: nextTokenBits, stateBits: state
             )
-            let input: [UInt64] = [
-                0,
-                tailScanTokenBits(token),
-                tailScanTokenBits(stream.peek(1)),
-                state,
-                oracle
-            ]
-            let action: TailScanAction
-            if let encoded = LeanParser.tailScanDecision(input),
-               let decoded = TailScanAction(rawValue: encoded)
-            {
-                action = decoded
+
+            let action: LeanBindings.PTSAction
+            if let localAction = local?.action {
+                action = localAction
             } else {
-                reportUnavailableLeanParser()
-                action = .breakLoop
+                let canStartTypeName = local?.canStartTypeName ?? (
+                    stopsAtFunctionDelegation
+                        && LeanParser.canStartTypeName(self, after: lastConsumedToken?.kind)
+                )
+                var oracle: UInt64 = 0
+                if allowsPropertyDelegation, atTopLevel, depth.angle == 0, !sawAssignment,
+                   lastConsumedToken?.kind != .symbol(.dot),
+                   lastConsumedToken?.kind != .symbol(.questionDot)
+                {
+                    tailScanSetBit(0, when: local?.backingField ?? LeanParser.isExplicitBackingFieldStart(self), into: &oracle)
+                }
+                if !inBlock, !children.isEmpty, atTopLevel, hasLeadingNewline(token),
+                   token.kind == .keyword(.this)
+                {
+                    let continuesAfterPreviousToken = lastConsumedToken.map {
+                        LeanParser.continuesExpressionAfterNewline(self, kind: $0.kind)
+                    } ?? false
+                    tailScanSetBit(1, when: continuesAfterPreviousToken, into: &oracle)
+                    if !continuesAfterPreviousToken {
+                        let pendingInfix = endsWithPendingInfixOperator(children)
+                        tailScanSetBit(2, when: pendingInfix, into: &oracle)
+                        if !pendingInfix {
+                            tailScanSetBit(3, when: endsWithControlFlowCondition(children), into: &oracle)
+                        }
+                    }
+                }
+                if atTopLevel {
+                    let stops = local?.stops ?? shouldStopStatementBefore(token, inBlock: inBlock)
+                    tailScanSetBit(4, when: stops, into: &oracle)
+                    if stops {
+                        let objectExpression = LeanParser.isObjectExpressionStart(self)
+                        tailScanSetBit(5, when: objectExpression, into: &oracle)
+                        if !objectExpression {
+                            tailScanSetBit(6, when: LeanParser.isGenuineDeclarationBoundary(self), into: &oracle)
+                        }
+                    }
+                    if token.kind == .symbol(.at) {
+                        tailScanSetBit(7, when: startsGenuineDeclaration(at: 0), into: &oracle)
+                    }
+                }
+                if token.kind == .symbol(.lBrace), atTopLevel,
+                   (allowsClassDelegation && sawSupertypeColon
+                       || allowsPropertyDelegation && sawAssignment)
+                {
+                    tailScanSetBit(8, when: delegateBraceTracker.braceContinuesDelegateExpression(), into: &oracle)
+                }
+
+                var resolvedState = state
+                tailScanSetBit(21, when: functionTypeNameAfterAnnotation || canStartTypeName, into: &resolvedState)
+                tailScanSetBit(22, when: canStartTypeName, into: &resolvedState)
+                let input = TailScanInput(
+                    mode: 0,
+                    tokenBits: tokenBits,
+                    nextTokenBits: nextTokenBits,
+                    stateBits: resolvedState,
+                    oracleBits: oracle
+                )
+                if let decoded = LeanParser.tailScanDecision(input) {
+                    action = decoded
+                } else {
+                    reportUnavailableLeanParser()
+                    action = .break
+                }
             }
 
             if stopsAtFunctionDelegation, atTopLevel, !sawAssignment, action != .consumeFunctionAnnotation {
@@ -1126,7 +1115,7 @@ extension KotlinParser {
 
             var consumeNormally = false
             switch action {
-            case .breakLoop:
+            case .break:
                 break tailLoop
             case .returnImmediately:
                 return
@@ -1172,7 +1161,7 @@ extension KotlinParser {
                     continue tailLoop
                 }
                 break tailLoop
-            case .consumeToken, .continueLoop, .forceConsume, .none:
+            case .consumeToken, .continue, .forceConsume, .none:
                 consumeNormally = true
             }
 
@@ -1184,6 +1173,11 @@ extension KotlinParser {
                 progress = true
                 delegateBraceTracker.note(consumedToken.kind, atTopLevel: atTopLevel)
                 depth.track(token.kind)
+
+                if let postAction = local?.postAction {
+                    if postAction == .break { break tailLoop }
+                    continue tailLoop
+                }
 
                 let stillGrouped = !depth.isTopLevel || depth.template > 0
                 var postOracle: UInt64 = 0
@@ -1237,23 +1231,21 @@ extension KotlinParser {
                     atTopLevel: atTopLevel,
                     postConsumeStillGrouped: stillGrouped
                 )
-                let postInput: [UInt64] = [
-                    1,
-                    tailScanTokenBits(consumedToken),
-                    tailScanTokenBits(stream.peek()),
-                    postState,
-                    postOracle
-                ]
-                let postAction: TailScanAction
-                if let encoded = LeanParser.tailScanDecision(postInput),
-                   let decoded = TailScanAction(rawValue: encoded)
-                {
+                let postInput = TailScanInput(
+                    mode: 1,
+                    tokenBits: tailScanTokenBits(consumedToken),
+                    nextTokenBits: tailScanTokenBits(stream.peek()),
+                    stateBits: postState,
+                    oracleBits: postOracle
+                )
+                let postAction: LeanBindings.PTSAction
+                if let decoded = LeanParser.tailScanDecision(postInput) {
                     postAction = decoded
                 } else {
                     reportUnavailableLeanParser()
-                    postAction = .breakLoop
+                    postAction = .break
                 }
-                if postAction == .breakLoop {
+                if postAction == .break {
                     break tailLoop
                 }
             }
@@ -1263,17 +1255,15 @@ extension KotlinParser {
         let finalStops = shouldStopStatementBefore(stream.peek(), inBlock: inBlock)
         tailScanSetBit(4, when: finalStops, into: &finalOracle)
         let finalState = packedState(atTopLevel: false)
-        let finalInput: [UInt64] = [
-            2,
-            tailScanTokenBits(stream.peek()),
-            tailScanTokenBits(stream.peek(1)),
-            finalState,
-            finalOracle
-        ]
+        let finalInput = TailScanInput(
+            mode: 2,
+            tokenBits: tailScanTokenBits(stream.peek()),
+            nextTokenBits: tailScanTokenBits(stream.peek(1)),
+            stateBits: finalState,
+            oracleBits: finalOracle
+        )
         let forceConsume: Bool
-        if let encoded = LeanParser.tailScanDecision(finalInput),
-           let decoded = TailScanAction(rawValue: encoded)
-        {
+        if let decoded = LeanParser.tailScanDecision(finalInput) {
             forceConsume = decoded == .forceConsume
         } else {
             reportUnavailableLeanParser()
