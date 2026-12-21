@@ -202,8 +202,7 @@ sema	^CompilerCoreSemaTests\.ContractCallSiteEffectsTests/(conditionalEffectsNar
 sema	^CompilerCoreSemaTests\.NegatedBooleanContractTests/
 sema	^CompilerCoreSemaTests\.LeanFFIStdlibIndependentTests/
 sema	^CompilerCoreSemaTests\.(SnapshotTypeReferenceLeanTests|FunctionBodySemaSnapshotTests)/
-sema	^CompilerCoreSemaTests\.AbstractMemberDelegationLeanMigrationTests/
-sema	^CompilerCoreSemaTests\.AbstractMemberDelegationTraversalLeanMigrationTests/
+sema	^CompilerCoreSemaTests\.AbstractMemberDelegationTests/
 sema	^CompilerCoreSemaTests\.AnnotatedFunctionTypeLeanTests/
 sema	^CompilerCoreSemaTests\.AnnotationFactoryStagesLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.AnnotationRepeatabilityLeanTests/
