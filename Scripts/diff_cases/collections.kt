@@ -369,6 +369,78 @@ private fun case_list_ksp429_surface() {
     println(values.joinToString("/") { (it * 2).toString() })
 }
 
+private fun caseListSortExtremaPreserveComparatorSelectorAndEqualRankOrder() {
+    val words = listOf("bbb", "a", "cc")
+    println(words.sortedBy { it.length })
+    println(words.sortedByDescending { it.length })
+    println(words.sortedWith(compareBy { it.length }))
+    println(words.maxBy { it.length })
+    println(words.minBy { it.length })
+    println(words.maxOf { it.length })
+    println(words.minOf { it.length })
+    println(words.maxWith(compareBy { it.length }))
+    println(words.minWith(compareBy { it.length }))
+    println(words.maxOfWith(naturalOrder()) { it.length })
+    println(words.minOfWith(naturalOrder()) { it.length })
+
+    val ties = listOf("b2", "a1", "a2", "b1")
+    println(ties.sortedBy { it[0] })
+    println(ties.sortedWith(compareBy { it[0] }))
+    println(ties.sortedByDescending { it[0] })
+    println(ties.maxBy { it[0] })
+    println(ties.minBy { it[0] })
+    println(ties.maxWith(compareBy { it[0] }))
+    println(ties.minWith(compareBy { it[0] }))
+}
+
+private fun <T, R : Comparable<R>> List<T>.swA(keyFn: (T) -> R): List<T> =
+    this.sortedBy { keyFn(it) }
+
+private fun <T, R : Comparable<R>> List<T>.swC(keyFn: (T) -> R): List<R> =
+    this.map { keyFn(it) }.sortedBy { it }
+
+private fun <T> List<T>.swConcrete(keyFn: (T) -> Int): List<Int> =
+    this.map { keyFn(it) }.sortedBy { it }
+
+private fun caseGenericListSortingBoxesCallableReferenceKeys() {
+    val words = listOf("bbb", "a", "cc")
+    println(words.swA(String::length))
+    println(words.swC(String::length))
+    println(words.swC { it.length })
+    println(words.swConcrete(String::length))
+}
+
+private fun caseMinMaxOfWithNaturalOrderBoxesPrimitiveCandidates() {
+    println(minOf(3, 2, 1, comparator = naturalOrder<Int>()))
+    println(maxOf(3, 2, 1, comparator = naturalOrder<Int>()))
+    println(kotlin.comparisons.minOf(3, 2, 1, comparator = naturalOrder<Int>()))
+    println(kotlin.comparisons.maxOf(3, 2, 1, comparator = naturalOrder<Int>()))
+}
+
+private fun caseListSortedByDescendingOrdersNullKeysLast() {
+    val words = listOf("bb", "a", "ccc")
+    println(words.sortedByDescending { if (it.length == 1) null else it.length })
+}
+
+private fun caseListSortExtremaHandleEmptyInput() {
+    val empty = emptyList<String>()
+    println(empty.sorted())
+    println(empty.maxOrNull())
+    println(empty.minOrNull())
+    println(empty.maxByOrNull { it.length })
+    println(empty.minByOrNull { it.length })
+    println(empty.maxOfOrNull { it.length })
+    println(empty.minOfOrNull { it.length })
+    println(empty.maxWithOrNull(naturalOrder()))
+    println(empty.minWithOrNull(naturalOrder()))
+    println(empty.maxOfWithOrNull(naturalOrder()) { it.length })
+    println(empty.minOfWithOrNull(naturalOrder()) { it.length })
+    try { empty.max(); println("max-no-throw") } catch (e: NoSuchElementException) { println("max-throws") }
+    try { empty.min(); println("min-no-throw") } catch (e: NoSuchElementException) { println("min-throws") }
+    try { empty.maxOf { it.length }; println("maxOf-no-throw") } catch (e: NoSuchElementException) { println("maxOf-throws") }
+    try { empty.maxWith(naturalOrder()); println("maxWith-no-throw") } catch (e: NoSuchElementException) { println("maxWith-throws") }
+}
+
 private fun case_list_max_min_with() {
     val words = listOf("a", "bbb", "cc")
 
@@ -2029,6 +2101,16 @@ fun main() {
     case_list_ksp429_surface()
     println("[list_max_min_with]")
     case_list_max_min_with()
+    println("[list_sort_extrema_preserve_comparator_selector_and_equal_rank_order]")
+    caseListSortExtremaPreserveComparatorSelectorAndEqualRankOrder()
+    println("[generic_list_sorting_boxes_callable_reference_keys]")
+    caseGenericListSortingBoxesCallableReferenceKeys()
+    println("[min_max_of_with_natural_order_boxes_primitive_candidates]")
+    caseMinMaxOfWithNaturalOrderBoxesPrimitiveCandidates()
+    println("[list_sorted_by_descending_orders_null_keys_last]")
+    caseListSortedByDescendingOrdersNullKeysLast()
+    println("[list_sort_extrema_handle_empty_input]")
+    caseListSortExtremaHandleEmptyInput()
     println("[list_maxby_minby]")
     case_list_maxby_minby()
     println("[list_minof_float_double_nan]")
