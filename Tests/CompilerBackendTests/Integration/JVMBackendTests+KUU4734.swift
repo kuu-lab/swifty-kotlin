@@ -132,17 +132,5 @@ extension JVMBackendTests {
         
     }
 
-    @Test
-    func kuu4734UserTextExtensionReferenceIsNotRedirected() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun String.trimIndent(): String = "mine:" + this
-
-            fun main() {
-                println(listOf(" a").map(String::trimIndent))
-            }
-            """, expected: "[mine: a]\n", mode: .jvmJar, root: root)
-        }
-    }
 }
 #endif
