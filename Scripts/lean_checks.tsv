@@ -277,8 +277,8 @@ sema	^CompilerCoreTests\.ZipArchiveTests/
 sema	^CompilerCoreTests\.AndroidManifestMergerTests/
 sema	^CompilerCoreTests\.AndroidResourceOverlayPlanTests/
 sema	^CompilerCoreTests\.AndroidSDKLocatorTests/
-sema	^CompilerCoreTests\.AndroidXActivityViewModelLeanMigrationTests/
-sema	^CompilerCoreTests\.AndroidXContextServiceLeanMigrationTests/
+sema	^CompilerCoreTests\.AndroidXActivityViewModelTests/
+sema	^CompilerCoreTests\.AndroidXContextServiceTests/
 sema	^CompilerCoreTests\.AndroidXMLAttributeOrderTests/
 sema	^CompilerCoreTests\.AndroidXMLEscapeTests/
 sema	^CompilerCoreTests\.AssignmentOverloadEligibilityLeanMigrationTests/

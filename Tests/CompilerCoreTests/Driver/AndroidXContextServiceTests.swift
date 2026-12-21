@@ -1,8 +1,8 @@
 import Testing
 @testable import CompilerCore
 
-@Suite("AndroidX Context service Lean migration")
-struct AndroidXContextServiceLeanMigrationTests {
+@Suite("AndroidX Context service")
+struct AndroidXContextServiceTests {
     private let contextType = "Landroid/content/Context;"
     private let classType = "Ljava/lang/Class;"
     private let objectType = "Ljava/lang/Object;"
