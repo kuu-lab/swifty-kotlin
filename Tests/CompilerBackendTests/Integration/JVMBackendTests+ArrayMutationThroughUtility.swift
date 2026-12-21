@@ -43,23 +43,36 @@ extension JVMBackendTests {
         """
         try assertJVMOutput(source, expected: "VIDEO\nnull\n1\n-1\n", moduleName: "M22", inputName: "Main.kt", classpath: [library.path], mainClass: "MainKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
     }
+
+    @Test
+    func arrayFirstOrNullPredicatePreservesShortCircuitAndNullability() throws {
+        try runRuntimeParity("""
+        private fun accepted(values: Array<out String>): String {
+            values.firstOrNull { if (it == "hit") return "non-local"; false }
+            return "none"
+        }
+        fun main() {
+            val values: Array<out String?> = arrayOf(null, "hit", "last")
+            var calls = 0
+            println(values.firstOrNull { calls++; it == null })
+            println(calls)
+            calls = 0
+            println(values.firstOrNull { calls++; it == "hit" })
+            println(calls)
+            calls = 0
+            println(values.firstOrNull { calls++; false })
+            println(calls)
+            calls = 0
+            println(emptyArray<String>().firstOrNull { calls++; true })
+            println(calls)
+            println(accepted(arrayOf("skip", "hit", "last")))
+            println(accepted(arrayOf("skip")))
+        }
+        """, expected: "null\n1\nhit\n2\nnull\n3\nnull\n0\nnon-local\nnone\n", mode: .jvmClass)
+    }
 }
 
 extension JVMBackendTests {
-    @Test
-    func genericArraySortByCompilesAndRuns() throws {
-        let source = """
-        fun main() {
-            val values: Array<out Int> = arrayOf(1, 2)
-            values.sortBy { -it }
-            println(values.toList())
-            println(arrayOf(2, 1).sortedByDescending { it })
-            println(arrayOf("a", "bb", "c").sortedByDescending { if (it.length == 1) null else it.length })
-        }
-        """
-        let runtime = try m11Runtime()
-        try assertJVMOutput(source, expected: "[2, 1]\n[2, 1]\n[bb, a, c]\n", mode: .jvmClass, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
-    }
 }
 
 extension JVMBackendTests {

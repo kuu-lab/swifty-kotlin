@@ -18,6 +18,14 @@ final class RuntimeInstantBox {
     }
 }
 
+private let runtimeInstantNominalTypeID = runtimeStableNominalTypeID(fqName: "kotlin.time.Instant")
+
+/// Instant uses an opaque Swift box, but erased calls and Kotlin type checks
+/// still need its nominal identity. Keep the box layout and handle ABI intact.
+func registerRuntimeInstantBox(_ instant: RuntimeInstantBox) -> Int {
+    registerRuntimeObject(instant, typeID: runtimeInstantNominalTypeID)
+}
+
 final class RuntimeTimeSourceClockBox {
     let originEpochSeconds: Int64
     let originNanoOfSecond: Int32
@@ -150,7 +158,7 @@ private func runtimeInstantFromTimeSourceClock(_ clock: RuntimeTimeSourceClockBo
     )
     let elapsedSeconds = elapsedNanoseconds / 1_000_000_000
     let elapsedNanoAdjustment = Int32(elapsedNanoseconds % 1_000_000_000)
-    return registerRuntimeObject(RuntimeInstantBox(
+    return registerRuntimeInstantBox(RuntimeInstantBox(
         epochSeconds: saturatingAdd(clock.originEpochSeconds, elapsedSeconds),
         nanoOfSecond: clock.originNanoOfSecond + elapsedNanoAdjustment
     ))
@@ -168,7 +176,7 @@ public func kk_instant_now() -> Int {
     let fracSec = interval - Double(epochSec)
     let nano = Int32(fracSec * 1_000_000_000)
     let box = RuntimeInstantBox(epochSeconds: epochSec, nanoOfSecond: nano)
-    return registerRuntimeObject(box)
+    return registerRuntimeInstantBox(box)
 }
 
 @_cdecl("kk_clock_system_now")
@@ -189,7 +197,7 @@ public func kk_instant_from_epoch_millis(_ millis: Int) -> Int {
     let epochSec = Int64(millis) / 1_000
     let nanoRem = Int32(Int64(millis) % 1_000) * 1_000_000
     let box = RuntimeInstantBox(epochSeconds: epochSec, nanoOfSecond: nanoRem)
-    return registerRuntimeObject(box)
+    return registerRuntimeInstantBox(box)
 }
 
 
@@ -238,7 +246,7 @@ public func kk_instant_plus_duration(_ instantRaw: Int, _ durationRaw: Int) -> I
         epochSeconds: saturatingAdd(ibox.epochSeconds, addedSec),
         nanoOfSecond: ibox.nanoOfSecond + addedNano
     )
-    return registerRuntimeObject(result)
+    return registerRuntimeInstantBox(result)
 }
 
 @_cdecl("kk_instant_minus_duration")
@@ -253,7 +261,7 @@ public func kk_instant_minus_duration(_ instantRaw: Int, _ durationRaw: Int) -> 
         epochSeconds: saturatingAdd(ibox.epochSeconds, subSec == Int64.min ? Int64.max : -subSec),
         nanoOfSecond: ibox.nanoOfSecond - subNano
     )
-    return registerRuntimeObject(result)
+    return registerRuntimeInstantBox(result)
 }
 
 @_cdecl("kk_instant_compare")

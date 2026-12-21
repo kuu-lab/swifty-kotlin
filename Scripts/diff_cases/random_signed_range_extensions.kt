@@ -51,7 +51,43 @@ private fun caseDefaultRangeMaxima() {
     println(c.nextLong(Long.MAX_VALUE..Long.MAX_VALUE) == Long.MAX_VALUE)
 }
 
+private fun caseEdgeRandomNextLongRange() {
+    val r = Random(7)
+    val value = r.nextLong(10L..15L)
+    println(value >= 10L && value <= 15L)
+
+    try {
+        r.nextLong(15L..10L)
+        println(false)
+    } catch (_: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println(true)
+    }
+}
+
+private fun caseEdgeRandomNextIntRange() {
+    val r = Random(7)
+    val value = r.nextInt(10..15)
+    println(value >= 10 && value <= 15)
+    val range = 20..25
+    val variableRangeValue = r.nextInt(range)
+    println(variableRangeValue >= 20 && variableRangeValue <= 25)
+
+    try {
+        r.nextInt(15..10)
+        println(false)
+    } catch (_: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println(true)
+    }
+}
+
 fun main() {
+    println("[edge_random_next_long_range]")
+    caseEdgeRandomNextLongRange()
+    println("[edge_random_next_int_range]")
+    caseEdgeRandomNextIntRange()
+
     caseSeededAndEmptyRanges()
     caseVirtualDispatch()
     caseDefaultRangeMaxima()

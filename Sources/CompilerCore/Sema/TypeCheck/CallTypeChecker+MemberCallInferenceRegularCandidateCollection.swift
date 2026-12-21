@@ -522,7 +522,7 @@ extension CallTypeChecker {
                 sema: request.sema,
                 interner: request.interner
             )
-            let instantValueSemanticsCandidates = collectInstantValueSemanticsCandidates(
+            let legacyInstantCandidates = collectLegacyImportedInstantValueSemanticsCandidates(
                 named: request.calleeName,
                 receiverType: memberLookupType,
                 sema: request.sema,
@@ -601,12 +601,8 @@ extension CallTypeChecker {
                 standardMemberCandidates = scopedRangeUserCandidates
             } else if !rangeSourceCandidates.isEmpty {
                 standardMemberCandidates = rangeSourceCandidates
-            } else if !instantValueSemanticsCandidates.isEmpty {
-                // Instant's source-backed value-semantics extensions intentionally
-                // replace inherited Any members for a statically typed Instant.
-                // Without this preference, the nominal source shell makes
-                // Any.equals/hashCode/toString win before extension fallback.
-                standardMemberCandidates = instantValueSemanticsCandidates
+            } else if !legacyInstantCandidates.isEmpty {
+                standardMemberCandidates = legacyInstantCandidates
             } else if !bundledStdlibCandidates.isEmpty {
                 standardMemberCandidates = bundledStdlibCandidates
             } else {

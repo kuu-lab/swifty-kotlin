@@ -51,49 +51,6 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        do {
-            let longGetTypeParameterName = interner.intern("T")
-            let longGetTypeParameterFQName = cinteropPkg
-                + [interner.intern("get"), longGetTypeParameterName, interner.intern("$longIndex")]
-            let longGetTypeParameterSymbol: SymbolID = if let existing = symbols.lookup(
-                fqName: longGetTypeParameterFQName
-            ) {
-                existing
-            } else {
-                symbols.define(
-                    kind: .typeParameter,
-                    name: longGetTypeParameterName,
-                    fqName: longGetTypeParameterFQName,
-                    declSite: nil,
-                    visibility: .private,
-                    flags: [.synthetic]
-                )
-            }
-            symbols.setTypeParameterUpperBounds([cPointedType], for: longGetTypeParameterSymbol)
-            let longGetElementType = types.make(.typeParam(TypeParamType(
-                symbol: longGetTypeParameterSymbol,
-                nullability: .nonNull
-            )))
-            let longGetReceiverType = types.make(.classType(ClassType(
-                classSymbol: cPointerSymbol,
-                args: [.invariant(longGetElementType)],
-                nullability: .nonNull
-            )))
-            registerSyntheticNativeTopLevelFunction(
-                named: "get",
-                packageFQName: cinteropPkg,
-                receiverType: longGetReceiverType,
-                parameters: [(name: "index", type: types.longType)],
-                returnType: longGetElementType,
-                typeParameterSymbols: [longGetTypeParameterSymbol],
-                typeParameterUpperBoundsList: [[cPointedType]],
-                externalLinkName: "kk_cpointer_get",
-                flags: [.synthetic, .operatorFunction],
-                symbols: symbols,
-                interner: interner
-            )
-        }
-
         var elementKinds: [(pointee: TypeID, value: TypeID, setLinkName: String)] = []
         func appendElementKind(
             className: String,

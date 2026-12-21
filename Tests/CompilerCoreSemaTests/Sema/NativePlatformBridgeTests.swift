@@ -11,6 +11,44 @@ import Testing
 @Suite
 struct NativePlatformBridgeTests {
 
+    @Test(arguments: [true, false])
+    func nativeIdentityHashCodeResolvesWithOrWithoutBundledSource(includeStdlib: Bool) throws {
+        let ctx = try semaContext(from: """
+        @OptIn(kotlin.experimental.ExperimentalNativeApi::class)
+        fun probe(value: Any?): Int = value.identityHashCode()
+        """, includeStdlib: includeStdlib, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlin", "native", "identityHashCode"].map(ctx.interner.intern)
+        let call = try #require(sema.bindings.callBindings.first { expr, binding in
+            guard let range = ast.arena.exprRange(expr),
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
+            else { return false }
+            return sema.symbols.symbol(binding.chosenCallee)?.fqName == fqName
+        })
+        let chosen = call.value.chosenCallee
+        let declaration = try #require(sema.symbols.symbol(chosen))
+        let signature = try #require(sema.symbols.functionSignature(for: chosen))
+        #expect(sema.symbols.lookupAll(fqName: fqName).count == 1)
+        #expect(declaration.visibility == .public)
+        #expect(declaration.flags.contains(.synthetic) == !includeStdlib)
+        #expect(sema.symbols.isSourceBackedSymbol(chosen) == includeStdlib)
+        #expect(signature.receiverType == sema.types.makeNullable(sema.types.anyType))
+        #expect(signature.parameterTypes.isEmpty)
+        #expect(signature.returnType == sema.types.intType)
+        #expect(sema.symbols.externalLinkName(for: chosen) == "kk_native_identityHashCode")
+        #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
+    }
+
+    @Test
+    func nativeIdentityHashCodeStillRequiresExperimentalOptIn() throws {
+        let ctx = try semaContext(from: """
+        fun probe(value: Any?): Int = value.identityHashCode()
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN")], includeStdlib: true)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" })
+    }
+
     @Test
     func testKotlinNativeDefaultImportAndPosixPointerSurface() throws {
         let source = """

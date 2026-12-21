@@ -306,6 +306,18 @@ struct MemberRuntimeDispatchTests {
         }
     }
 
+    @Test func testStringRuntimeDispatchPreservesConversionAndRegexThrowingPolicy() throws {
+        for (member, arity, linkName, canThrow) in [
+            ("toDouble", 0, "__kk_string_toDouble_flat", true),
+            ("toDoubleOrNull", 0, "__kk_string_toDoubleOrNull_flat", false),
+            ("matches", 1, "__kk_string_matches_regex_flat", false),
+        ] {
+            let spec = try #require(LeanParser.stringRuntimeCall(memberName: member, arity: arity))
+            #expect(spec.runtimeLinkName == linkName)
+            #expect(spec.canThrow == canThrow)
+        }
+    }
+
     @Test func testStringRuntimeDispatchRejectsOtherReceiversAndArities() {
         for receiver in [MemberDispatchReceiverKind.charSequence, .list] {
             let key = MemberDispatchKey(receiverKind: receiver, memberName: "toDouble", arity: 0)

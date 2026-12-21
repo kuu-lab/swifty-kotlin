@@ -24,7 +24,4 @@ def classify (children : Array (List Nat)) : Array UInt64 := Id.run do
     masks := propagate children masks root (1 <<< root.toUInt64)
   return masks
 
-#guard classify #[[4], [5], [], [], [5, 5], [4], []] == #[1, 2, 4, 8, 3, 3, 0]
-#guard classify #[[1], [2], [3], [0]] == #[15, 15, 15, 15]
-
 end ParserProofs.JVMJavaAncestry

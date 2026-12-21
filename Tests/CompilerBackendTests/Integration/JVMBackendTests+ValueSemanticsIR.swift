@@ -22,7 +22,8 @@ extension JVMBackendTests {
             inputs: [path],
             outputPath: "/virtual/ValueSemanticsIR.jar",
             emit: .jvmJar,
-            target: .hostDefault()
+            target: .hostDefault(),
+            includeStdlib: false
         )
         let frontend = CompilerDriver().runFrontend(
             options: options,

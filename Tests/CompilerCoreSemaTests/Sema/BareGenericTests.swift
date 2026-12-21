@@ -178,7 +178,7 @@ struct BareGenericTypeAliasTypeCheckTests {
             if (test.toList() != test2) return "test.toList() != test2"
             return "OK"
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0062" })

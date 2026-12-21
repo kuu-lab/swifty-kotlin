@@ -36,6 +36,7 @@ struct LibMetadataSerializationTests {
             """,
         ],
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")

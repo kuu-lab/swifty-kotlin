@@ -1,6 +1,5 @@
 @testable import CompilerCore
 import Foundation
-import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
 
@@ -11,21 +10,19 @@ import Testing
 /// requiring the unqualified inherited-classifier lookup (KUU-3662).
 @Suite
 struct QualifiedNestedClassifierCallTests {
-    private func context(_ source: String, library: Bool) throws -> CompilationContext {
-        if library { TestStdlibCache.shared.prepare() }
-        let artifact = library ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+    private func context(_ source: String) throws -> CompilationContext {
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path
         let ctx = makeCompilationContext(
             inputs: [path], includeStdlib: false,
-            stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false
+            stdlibLibraryPath: nil, allowDefaultStdlibLibrary: false
         )
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         return ctx
     }
 
     private func expectResolves(_ source: String) throws {
-        let ctx = try context(source, library: false)
+        let ctx = try context(source)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected: \(ctx.diagnostics.diagnostics)")
     }

@@ -33,6 +33,33 @@ struct CompileExpectationTests {
         #expect(!artifactOptions.includeStdlib)
     }
 
+    @Test func multiSourceContextsRequireExplicitStdlibOptIn() {
+        let sources = ["fun answer(): Int = 42", "fun useAnswer(): Int = answer()"]
+
+        let defaults = makeContextFromSources(sources).options
+        #expect(!defaults.includeStdlib)
+        #expect(defaults.stdlibLibraryPath == nil)
+
+        let source = makeContextFromSources(sources, includeStdlib: true).options
+        #expect(source.includeStdlib)
+        #expect(source.stdlibLibraryPath == nil)
+
+        let automatic = makeContextFromSources(
+            sources,
+            includeStdlib: true,
+            allowDefaultStdlibLibrary: true
+        ).options
+        #expect(automatic.includeStdlib || automatic.stdlibLibraryPath != nil)
+
+        let disabled = makeContextFromSources(
+            sources,
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: true
+        ).options
+        #expect(!disabled.includeStdlib)
+        #expect(disabled.stdlibLibraryPath == nil)
+    }
+
     @Test func semaContextReturnsCompiledContextForCleanSource() throws {
         let ctx = try semaContext(
             from: "fun answer(): Int = 42",

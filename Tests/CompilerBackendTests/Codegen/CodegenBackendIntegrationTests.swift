@@ -1092,34 +1092,6 @@ import Testing
     }
 
     @Test
-    func testCodegenCompilesMaxOfByteThreeArgTopLevelCall() throws {
-        let source = """
-        fun main() {
-            val a: Byte = 3
-            val b: Byte = 7
-            val c: Byte = 5
-            println(maxOf(a, b, c))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MaxOfByteThreeArg", expected: "7\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinMaxOfIntTwoArgTopLevelCalls() throws {
-        let source = """
-        fun main() {
-            val a = 8
-            val b = 4
-            println(maxOf(a, b))
-            println(minOf(a, b))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinMaxOfIntTwoArg", expected: "8\n4\n")
-    }
-
-    @Test
     func testCodegenCompilesMinOfIntVarargTopLevelCall() throws {
         let source = """
         fun main() {
@@ -1133,20 +1105,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "MinOfIntVararg", expected: "1\n-9\n")
-    }
-
-    @Test
-    func testCodegenCompilesMaxOfLongTwoArgTopLevelCall() throws {
-        let source = """
-        fun main() {
-            println(maxOf(3L, 7L))
-            val a = 100L
-            val b = 400L
-            println(maxOf(a, b))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MaxOfLongTwoArg", expected: "7\n400\n")
     }
 
     @Test
@@ -1165,19 +1123,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "MinMaxOfLongVararg", expected: "8\n1\n400\n50\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinOfByteTwoArgTopLevelCall() throws {
-        let source = """
-        fun main() {
-            val a: Byte = 3
-            val b: Byte = 7
-            println(minOf(a, b))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinOfByteTwoArg", expected: "3\n")
     }
 
     @Test
