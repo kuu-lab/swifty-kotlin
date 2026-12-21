@@ -145,8 +145,6 @@ extension CallLowerer {
             }
 
             let rawRuntimeCallee: String? = switch calleeStr {
-            case "fill":
-                "kk_array_fill"
             case "firstNotNullOf":
                 "__kk_iterable_firstNotNullOf"
             case "firstNotNullOfOrNull":
