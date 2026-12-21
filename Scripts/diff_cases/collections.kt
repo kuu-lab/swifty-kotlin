@@ -2647,6 +2647,14 @@ fun main() {
     case_list_as_reversed()
     println("[list_associate_group_hofs]")
     case_list_associate_group_hofs()
+    println("[map_keys_collapses_duplicate_transformed_keys_keeping_the_last_write]")
+    caseMapKeysCollapsesDuplicateTransformedKeysKeepingTheLastWrite()
+    println("[filter_and_transform_preserve_insertion_order]")
+    caseFilterAndTransformPreserveInsertionOrder()
+    println("[map_and_flat_map_return_lists_in_iteration_order_while_filter_and_transform_return_maps]")
+    caseMapAndFlatMapReturnListsInIterationOrderWhileFilterAndTransformReturnMaps()
+    println("[lambda_exceptions_propagate_out_of_map_values_and_filter]")
+    caseLambdaExceptionsPropagateOutOfMapValuesAndFilter()
     println("[list_binary_search]")
     case_list_binary_search()
     println("[list_binary_search_comparator]")
@@ -2899,4 +2907,48 @@ fun main() {
     case_stdlib_kotlin_collections_n_linked()
     println("[stdlib_kotlin_collections_n_on]")
     case_stdlib_kotlin_collections_n_on()
+}
+
+private fun caseMapKeysCollapsesDuplicateTransformedKeysKeepingTheLastWrite() {
+    val m = mapOf(11 to "eleven", 1 to "one", 2 to "two")
+    val collapsed = m.mapKeys { it.key % 10 }
+    println(collapsed.size)
+    println(collapsed[1])
+}
+
+private fun caseFilterAndTransformPreserveInsertionOrder() {
+    val m = linkedMapOf(3 to "c", 1 to "a", 2 to "b", 4 to "d")
+    println(m.filterKeys { it != 1 }.keys.joinToString(","))
+    println(m.filterValues { it != "a" }.keys.joinToString(","))
+    println(m.mapValues { it.value.uppercase() }.keys.joinToString(","))
+}
+
+private fun caseMapAndFlatMapReturnListsInIterationOrderWhileFilterAndTransformReturnMaps() {
+    val m = linkedMapOf(1 to "a", 2 to "bb", 3 to "ccc")
+    val mapped: List<Int> = m.map { it.value.length }
+    println(mapped)
+    val flatMapped: List<Int> = m.flatMap { listOf(it.key, it.value.length) }
+    println(flatMapped)
+    val filtered: Map<Int, String> = m.filter { it.key > 1 }
+    println(filtered.size)
+    println(filtered[2])
+    val transformed: Map<Int, Int> = m.mapValues { it.value.length }
+    println(transformed.size)
+    println(transformed[3])
+}
+
+private fun caseLambdaExceptionsPropagateOutOfMapValuesAndFilter() {
+    val m = mapOf("a" to 1, "b" to 2, "c" to 3)
+    try {
+        m.mapValues { if (it.key == "b") throw RuntimeException("mapValues-boom") else it.value }
+        println("mapValues-no-throw")
+    } catch (e: RuntimeException) {
+        println("mapValues-caught: ${e.message}")
+    }
+    try {
+        m.filter { if (it.key == "c") throw RuntimeException("filter-boom") else it.value > 0 }
+        println("filter-no-throw")
+    } catch (e: RuntimeException) {
+        println("filter-caught: ${e.message}")
+    }
 }
