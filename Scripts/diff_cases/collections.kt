@@ -667,6 +667,53 @@ private fun case_list_indexed() {
     println(values.mapIndexed { index, value -> index + value })
 }
 
+private fun caseCodegenCollectionGenericMembersUseBundledSource() {
+    val collection: Collection<Int> = listOf(1, 2, 3)
+    println(collection.any())
+    println(collection.all { it > 0 })
+    println(collection.last())
+    println(collection.toList())
+    println(collection.size)
+    println(collection.isEmpty())
+    println(collection.toTypedArray().size)
+    println(collection.toCollection(mutableListOf(0)))
+
+    val iterable: Iterable<String> = setOf("x", "y")
+    println(iterable.any { it == "y" })
+    println(iterable.last())
+    println(iterable.toMutableList().size)
+
+    val set: Collection<String> = setOf("p", "q", "r")
+    println(set.size)
+    println(set.joinToString(prefix = "<", postfix = ">"))
+}
+
+private fun caseCodegenListIndexOfLastUsesRuntimeHelper() {
+    println(listOf(1, 4, 5, 6).indexOfLast { it % 2 == 0 })
+    println(listOf(1, 3, 5).indexOfLast { it % 2 == 0 })
+}
+
+private class CollectionSearchBag(val items: List<String>) : Iterable<String> {
+    override fun iterator(): Iterator<String> = items.iterator()
+}
+private fun caseIndexSearchAndSetOperationsResolveThroughOverloads() {
+    val limit = 4
+    val set = setOf("x", "yy", "zzz")
+    println(set.indexOfFirst { it.length == 2 })
+    println(mutableSetOf(1, 2, 3).indexOfLast { it < limit })
+    println((1..5).indexOfFirst { it > 2 })
+    println(sequenceOf(1, 2, 3, 2).indexOfLast { it == 2 })
+    println(CollectionSearchBag(listOf("p", "q", "p")).indexOfLast { it == "p" })
+    val a = listOf(1, 2, 3, 4)
+    val b = setOf(3, 4, 5)
+    println(a intersect b)
+    println(a union b)
+    println(a subtract b)
+    println(b.union(listOf(9)))
+    println(CollectionSearchBag(listOf("p", "q")).subtract(listOf("q")))
+    println((1..4).intersect(3..9))
+}
+
 private fun case_list_indexed_helpers() {
     val values = listOf("a", "bb")
     values.forEachIndexed { index, value ->
@@ -4236,6 +4283,12 @@ fun main() {
     case_list_indexed()
     println("[list_indexed_helpers]")
     case_list_indexed_helpers()
+    println("[codegen_collection_generic_members_use_bundled_source]")
+    caseCodegenCollectionGenericMembersUseBundledSource()
+    println("[codegen_list_index_of_last_uses_runtime_helper]")
+    caseCodegenListIndexOfLastUsesRuntimeHelper()
+    println("[index_search_and_set_operations_resolve_through_overloads]")
+    caseIndexSearchAndSetOperationsResolveThroughOverloads()
     println("[list_indexed_ops]")
     case_list_indexed_ops()
     println("[build_family_capacity_overloads_preserve_contents]")
