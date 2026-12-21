@@ -778,6 +778,63 @@ private fun caseConstructorCompanionInitBeforeArgs() {
     println("$first|$repeated|$noCompanion|$afterExplicit")
 }
 
+private open class InitInheritedBase(val label: String) {
+    var counter: Int = 7
+    init { counter = counter + 1 }
+}
+
+private class InitInheritedChild(label: String, val extra: Int) : InitInheritedBase(label) {
+    var own: Int = 3
+}
+
+private fun caseSubclassInheritedInitializers() {
+    val child = InitInheritedChild("root", 5)
+    println(child.label)
+    println(child.counter)
+    println(child.extra)
+    println(child.own)
+}
+
+private open class InitSecondaryCounter {
+    var hits: Int = 2
+}
+
+private class InitSecondaryOnly : InitSecondaryCounter {
+    var name: String = "secondary"
+
+    constructor() : super() { hits = hits + 5 }
+
+    constructor(extra: Int) : this() { hits = hits + extra }
+}
+
+private fun caseSecondaryConstructorBodyInitializers() {
+    val secondary = InitSecondaryOnly()
+    println(secondary.hits)
+    println(secondary.name)
+    println(InitSecondaryOnly(10).hits)
+}
+
+private class InitDelegationBox {
+    val total: Int
+
+    constructor(seed: Int) : this(seed, 0)
+
+    constructor(a: Int, b: Int) {
+        total = a + b
+    }
+}
+
+private fun caseConstructorDelegationSiblingOverload() {
+    println(InitDelegationBox(42).total)
+}
+
+private open class InitNestedReceiverBase(val s: String)
+private object InitNestedReceiverHost {
+    class Derived : InitNestedReceiverBase(this.foo())
+    fun foo() = "OK"
+}
+private fun caseNestedSuperConstructorObjectReceiver() { println(InitNestedReceiverHost.Derived().s) }
+
 private fun caseSuperclassInitializationOrder(): String {
     classInitializationEvents.clear()
     InitializationChild()
@@ -789,6 +846,14 @@ fun main() {
     caseSuperConstructorClosureCapture1()
     println("[super_constructor_closure_capture2]")
     caseSuperConstructorClosureCapture2()
+    println("[subclass_inherited_initializers]")
+    caseSubclassInheritedInitializers()
+    println("[secondary_constructor_body_initializers]")
+    caseSecondaryConstructorBodyInitializers()
+    println("[constructor_delegation_sibling_overload]")
+    caseConstructorDelegationSiblingOverload()
+    println("[nested_super_constructor_object_receiver]")
+    caseNestedSuperConstructorObjectReceiver()
     caseCompanionSuperclassInit()
     caseCompanionSuperinterfaceInit()
     println("[super_constructor_closure_capture3]")
