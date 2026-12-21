@@ -308,24 +308,6 @@ extension CallLowerer {
             let knownNames = KnownCompilerNames(interner: interner)
             return knownNames.sourceBackedArrayCopyFQNames.contains(symbol.fqName)
         }()
-        let isSourceBackedArrayConversionCall: Bool = {
-            let memberName = calleeNameStr
-            guard ["sliceArray", "reversedArray", "asList", "toTypedArray"].contains(memberName),
-                  let chosenCallee = chosenCalleeForArgumentAdaptation,
-                  chosenCallee != .invalid,
-                  let symbol = sema.symbols.symbol(chosenCallee),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(chosenCallee)
-            else {
-                return false
-            }
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            return isConcreteArrayLikeType(
-                sema.types.makeNonNullable(receiverType),
-                sema: sema,
-                interner: interner
-            )
-        }()
         let isSourceBackedArrayIterableCall: Bool = {
             guard let chosenCallee = chosenCalleeForArgumentAdaptation,
                   sema.symbols.isSourceBackedSymbol(chosenCallee),
@@ -690,7 +672,6 @@ extension CallLowerer {
                 args: args,
                 sema: sema,
                 interner: interner,
-                isSourceBackedArrayConversionCall: isSourceBackedArrayConversionCall,
                 isSourceBackedArrayCopyCall: isSourceBackedArrayCopyCall,
                 loweredReceiverID: loweredReceiverID,
                 result: result,

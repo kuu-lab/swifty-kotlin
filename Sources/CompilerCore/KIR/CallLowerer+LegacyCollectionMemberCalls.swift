@@ -450,7 +450,6 @@ extension CallLowerer {
         args: [CallArgument],
         sema: SemaModule,
         interner: StringInterner,
-        isSourceBackedArrayConversionCall: Bool,
         isSourceBackedArrayCopyCall: Bool,
         loweredReceiverID: KIRExprID,
         result: KIRExprID,
@@ -461,8 +460,6 @@ extension CallLowerer {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         if isConcreteArrayLikeType(nonNullReceiverType, sema: sema, interner: interner) {
             let runtimeCallee: String? = switch calleeNameStr {
-            case "toTypedArray":
-                isSourceBackedArrayConversionCall ? nil : "__kk_array_copyOf"
             case "copyOf":
                 isSourceBackedArrayCopyCall ? nil : "__kk_array_copyOf"
             case "concatToString":
