@@ -116,6 +116,133 @@ private fun caseSnapshotsShortCircuitAndIncrementResults() {
     observeCaseLine(a != "other")
 }
 
+private fun caseLocalTailrecFunctionsBecomeLoopsWithDefaults() {
+    tailrec fun tc(n: Int, acc: Int = 0): Int = if (n == 0) acc else tc(n - 1, acc + n)
+    observeCaseLine(tc(100))
+    observeCaseLine(tc(100000))
+}
+
+tailrec fun count(n: Int, sum: Long = 0L): Long =
+    if (n == 0) sum else count(n - 1, sum + n)
+tailrec fun rotate(n: Int, a: Int, b: Int): Int {
+    if (n == 0) return a * 10 + b
+    return rotate(n - 1, b, a)
+}
+var defaults = 0
+fun observeTailrecDefault(n: Int): Int { defaults++; return n }
+tailrec fun reset(n: Int, value: Int = observeTailrecDefault(n)): Int =
+    if (n == 0) value else reset(n - 1)
+tailrec fun Int.descend(): Int = if (this == 0) this else (this - 1).descend()
+open class Base { open fun count(n: Int): Int = n }
+class Final : Base() {
+    final tailrec override fun count(n: Int): Int = if (n == 0) 0 else count(n - 1)
+}
+private fun caseTailrecCallsBecomeLoopsWithDefaultsAndArgumentSnapshots() {
+    observeCaseLine(count(100000))
+    observeCaseLine(rotate(100001, 1, 2))
+    observeCaseLine(reset(3))
+    observeCaseLine(defaults)
+    observeCaseLine(100000.descend())
+    observeCaseLine(Final().count(100000))
+}
+
+tailrec fun loop(n: Int): Int {
+    while (n > 0) { return loop(n - 1) }
+    return 0
+}
+tailrec fun doLoop(n: Int): Int {
+    do { if (n > 0) return doLoop(n - 1) } while (false)
+    return 0
+}
+tailrec fun forLoop(n: Int): Int {
+    for (i in 0..0) { if (n > 0) return forLoop(n - 1) }
+    return 0
+}
+open class BaseDefault { open fun f(n: Int, value: Int = 7): Int = value }
+class InheritedDefault : BaseDefault() {
+    final tailrec override fun f(n: Int, value: Int): Int = if (n == 0) value else f(n - 1)
+}
+class ChangingReceiver(val value: Int) {
+    tailrec fun f(n: Int, result: Int = value): Int =
+        if (n == 0) result else ChangingReceiver(42).f(n - 1)
+}
+private fun caseTailrecLoopsAndOrdinaryMemberDefaultCalls() {
+    observeCaseLine(loop(100000))
+    observeCaseLine(doLoop(100000))
+    observeCaseLine(forLoop(100000))
+    observeCaseLine(InheritedDefault().f(2))
+    observeCaseLine(ChangingReceiver(7).f(1))
+}
+
+fun accept(n: Int): Int = n
+tailrec fun whileCondition(n:Int):Int {
+    while(if(n>0) return whileCondition(n-1) else false) {}
+    return 0
+}
+tailrec fun doCondition(n:Int):Int {
+    do {} while(if(n>0) return doCondition(n-1) else false)
+    return 0
+}
+tailrec fun forIterable(n:Int):Int {
+    for(i in if(n>0) return forIterable(n-1) else intArrayOf()) {}
+    return 0
+}
+tailrec fun ifCondition(n:Int):Int {
+    if(if(n>0) return ifCondition(n-1) else true) return 0
+    return 0
+}
+tailrec fun whenSubject(n:Int):Int {
+    when(if(n>0) return whenSubject(n-1) else 0) { else -> return 0 }
+}
+tailrec fun whenCondition(n:Int):Int {
+    when(n) { if(n>0) return whenCondition(n-1) else -1 -> return 0; else -> return 0 }
+}
+tailrec fun initializer(n:Int):Int {
+    val value=if(n>0) return initializer(n-1) else 0
+    return value
+}
+tailrec fun assignment(n:Int):Int {
+    var value=0
+    value=if(n>0) return assignment(n-1) else 0
+    return value
+}
+tailrec fun argument(n:Int):Int {
+    accept(if(n>0) return argument(n-1) else 0)
+    return 0
+}
+tailrec fun template(n:Int):Int {
+    val value="${if(n>0) return template(n-1) else 0}"
+    return value.length - 1
+}
+private fun caseTailrecExplicitReturnsInsideExpressionChildren() {
+    observeCaseLine(whileCondition(100000))
+    observeCaseLine(doCondition(100000))
+    observeCaseLine(forIterable(100000))
+    observeCaseLine(ifCondition(100000))
+    observeCaseLine(whenSubject(100000))
+    observeCaseLine(whenCondition(100000))
+    observeCaseLine(initializer(100000))
+    observeCaseLine(assignment(100000))
+    observeCaseLine(argument(100000))
+    observeCaseLine(template(100000))
+}
+
+var constructed = 0
+class Box(val value: Int) { init { constructed++ } }
+tailrec fun insideConstructor(n: Int): Int {
+    if (n == 0) return 0
+    val box = Box(Box(if (n > 0) return insideConstructor(n - 1) else 1).value)
+    return box.value
+}
+private fun caseTailrecConstructorArgumentsAbandonUninitializedReceivers() {
+    observeCaseLine(insideConstructor(100000))
+    observeCaseLine(constructed)
+    observeCaseLine(insideConstructor(-1))
+    observeCaseLine(constructed)
+}
+
+tailrec fun Int?.f(n:Int):Int?=if(n==0)this else this?.f(n-1); private fun caseTailrecNullableExtensionSafeCallsPreserveNull(){observeCaseLine(7.f(100000));val x:Int?=null;observeCaseLine(x.f(1))}
+
 fun main() {
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
@@ -133,4 +260,28 @@ fun main() {
     standaloneOutput = ""
     caseSnapshotsShortCircuitAndIncrementResults()
     if (!standaloneOutput.equals("11\n2\n3\n3\n4\nfalse\ntrue\nrhs\nfalse\nrhs\ntrue\nfalse\ntrue\ntrue\n")) throw IllegalStateException("Unexpected snapshots_short_circuit_and_increment_results output")
+    println("[local_tailrec_functions_become_loops_with_defaults]")
+    standaloneOutput = ""
+    caseLocalTailrecFunctionsBecomeLoopsWithDefaults()
+    if (!standaloneOutput.equals("5050\n705082704\n")) throw IllegalStateException("Unexpected local_tailrec_functions_become_loops_with_defaults output")
+    println("[tailrec_calls_become_loops_with_defaults_and_argument_snapshots]")
+    standaloneOutput = ""
+    caseTailrecCallsBecomeLoopsWithDefaultsAndArgumentSnapshots()
+    if (!standaloneOutput.equals("5000050000\n21\n0\n4\n0\n0\n")) throw IllegalStateException("Unexpected tailrec_calls_become_loops_with_defaults_and_argument_snapshots output")
+    println("[tailrec_loops_and_ordinary_member_default_calls]")
+    standaloneOutput = ""
+    caseTailrecLoopsAndOrdinaryMemberDefaultCalls()
+    if (!standaloneOutput.equals("0\n0\n0\n7\n42\n")) throw IllegalStateException("Unexpected tailrec_loops_and_ordinary_member_default_calls output")
+    println("[tailrec_explicit_returns_inside_expression_children]")
+    standaloneOutput = ""
+    caseTailrecExplicitReturnsInsideExpressionChildren()
+    if (!standaloneOutput.equals("0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n")) throw IllegalStateException("Unexpected tailrec_explicit_returns_inside_expression_children output")
+    println("[tailrec_constructor_arguments_abandon_uninitialized_receivers]")
+    standaloneOutput = ""
+    caseTailrecConstructorArgumentsAbandonUninitializedReceivers()
+    if (!standaloneOutput.equals("0\n0\n1\n2\n")) throw IllegalStateException("Unexpected tailrec_constructor_arguments_abandon_uninitialized_receivers output")
+    println("[tailrec_nullable_extension_safe_calls_preserve_null]")
+    standaloneOutput = ""
+    caseTailrecNullableExtensionSafeCallsPreserveNull()
+    if (!standaloneOutput.equals("7\nnull\n")) throw IllegalStateException("Unexpected tailrec_nullable_extension_safe_calls_preserve_null output")
 }
