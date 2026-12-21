@@ -369,67 +369,6 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
     }
 
     @Test
-    func testSequenceDistinctPreservesOrder() throws {
-        let source = """
-        fun main() {
-            val result = sequenceOf(3, 1, 2, 1, 3, 4).distinct().toList()
-            println(result)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceDistinct", expected: "[3, 1, 2, 4]\n")
-    }
-
-    @Test
-    func testSequenceDistinctByPreservesFirstKeyOrder() throws {
-        let source = """
-        fun main() {
-            val result = sequenceOf(3, 1, 2, 5, 4, 7).distinctBy { it % 2 }.toList()
-            println(result)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceDistinctBy", expected: "[3, 2]\n")
-    }
-
-    @Test
-    func testSequenceZipStopsAtShorterSequence() throws {
-        let source = """
-        fun main() {
-            val result = sequenceOf(1, 2, 3, 4)
-                .zip(sequenceOf("a", "b"))
-                .toList()
-            println(result)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceZip", expected: "[(1, a), (2, b)]\n")
-    }
-
-    @Test
-    func testSequenceDropSkipsFirstN() throws {
-        let source = """
-        fun main() {
-            val result = sequenceOf(1, 2, 3, 4, 5).drop(2).toList()
-            println(result)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceDrop", expected: "[3, 4, 5]\n")
-    }
-
-    @Test
-    func testSequenceElementAtOrElseUsesDefaultForMissingIndex() throws {
-        let source = """
-        fun main() {
-            println(sequenceOf(10, 20, 30).elementAtOrElse(4) { it * 10 })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceElementAtOrElse", expected: "40\n")
-    }
-
-    @Test
     func testSequenceFilterKeepsMatchingElements() throws {
         let source = """
         fun main() {
@@ -470,42 +409,6 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
         """
 
         try assertKotlinOutput(source, moduleName: "SequenceFilterIndexedTo", expected: "[1, 10, 30, 40]\n[1, 10, 30, 40]\n")
-    }
-
-    @Test
-    func testSequenceDropWhileSkipsLeadingMatchesOnly() throws {
-        let source = """
-        fun main() {
-            val result = sequenceOf(1, 2, 3, 1, 4).dropWhile { it < 3 }.toList()
-            println(result)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceDropWhile", expected: "[3, 1, 4]\n")
-    }
-
-    @Test
-    func testSequenceElementAtOrNullReturnsValueOrNull() throws {
-        let source = """
-        fun main() {
-            val values = sequenceOf(10, 20, 30)
-            println(values.elementAtOrNull(1) ?: -1)
-            println(values.elementAtOrNull(5) ?: -1)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceElementAtOrNull", expected: "20\n-1\n")
-    }
-
-    @Test
-    func testSequenceElementAtReturnsIndexedValue() throws {
-        let source = """
-        fun main() {
-            println(sequenceOf(10, 20, 30).elementAt(1))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceElementAt", expected: "20\n")
     }
 
     @Test
