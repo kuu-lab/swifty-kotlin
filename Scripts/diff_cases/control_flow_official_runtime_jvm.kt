@@ -284,6 +284,110 @@ private fun caseM11WhenGuardsNarrowTypesAndFallThroughInOrder() {
     observeControlOfficial(guardedElse(1.5))
 }
 
+private val freshAnnotatedSourcePreservesOperandsTypesAndControlFlowRows = mutableListOf<String>()
+private fun <T> observeFreshAnnotatedSourcePreservesOperandsTypesAndControlFlow(value: T) {
+    val text = value.toString()
+    freshAnnotatedSourcePreservesOperandsTypesAndControlFlowRows.add(text)
+    println(text)
+}
+
+class Value<T>(val item: @UnsafeVariance T)
+fun chooseAnnotatedGrammar(flag: Boolean): Int = if (flag) @Suppress("UNUSED") { 3 } else @Suppress("UNUSED") { 4 }
+fun choosePlain(flag: Boolean): Int = if (flag) { 3 } else { 4 }
+fun unary(): Int = @kotlin.Suppress("UNUSED") -7 + 9
+fun failure(): Int = @Suppress("UNUSED") throw IllegalArgumentException("annotated")
+private fun caseAnnotatedSourcePreservesOperandsTypesAndControlFlow() {
+    observeFreshAnnotatedSourcePreservesOperandsTypesAndControlFlow(chooseAnnotatedGrammar(true)); observeFreshAnnotatedSourcePreservesOperandsTypesAndControlFlow(chooseAnnotatedGrammar(false))
+    observeFreshAnnotatedSourcePreservesOperandsTypesAndControlFlow(choosePlain(true)); observeFreshAnnotatedSourcePreservesOperandsTypesAndControlFlow(choosePlain(false))
+    observeFreshAnnotatedSourcePreservesOperandsTypesAndControlFlow(unary())
+    var value = 1
+    observeFreshAnnotatedSourcePreservesOperandsTypesAndControlFlow(++@Suppress("UNUSED") value)
+    observeFreshAnnotatedSourcePreservesOperandsTypesAndControlFlow(@Suppress("UNUSED") ++value)
+    observeFreshAnnotatedSourcePreservesOperandsTypesAndControlFlow(-@Suppress("UNUSED") value)
+    @Suppress("UNUSED") val local = Value("type")
+    observeFreshAnnotatedSourcePreservesOperandsTypesAndControlFlow(local.item)
+    val obj = object { @Suppress("UNUSED") val item: Int = 5 }
+    observeFreshAnnotatedSourcePreservesOperandsTypesAndControlFlow(obj.item)
+    try { failure() } catch (e: IllegalArgumentException) { observeFreshAnnotatedSourcePreservesOperandsTypesAndControlFlow(e.message) }
+}
+
+private val freshAnonymousFunctionsPreserveLocalReturnsCapturesAndReceiversRows = mutableListOf<String>()
+private fun <T> observeFreshAnonymousFunctionsPreserveLocalReturnsCapturesAndReceivers(value: T) {
+    val text = value.toString()
+    freshAnonymousFunctionsPreserveLocalReturnsCapturesAndReceiversRows.add(text)
+    println(text)
+}
+
+inline fun consume(block: (Int) -> Int): Int { block(1); return 99 }
+fun outer(): Int {
+    val result = consume(fun(x: Int): Int { return x + 1 })
+    return result
+}
+private fun caseAnonymousFunctionsPreserveLocalReturnsCapturesAndReceivers() {
+    val triple = fun(x: Int): Int { if (x < 0) return 0; return x * 3 }
+    observeFreshAnonymousFunctionsPreserveLocalReturnsCapturesAndReceivers(triple(2)); observeFreshAnonymousFunctionsPreserveLocalReturnsCapturesAndReceivers(triple(-2))
+    val offset = 10
+    val capture = fun(x: Int): Int = x + offset
+    observeFreshAnonymousFunctionsPreserveLocalReturnsCapturesAndReceivers(capture(5))
+    val receiver = fun Int.(): String { return "OK" }
+    observeFreshAnonymousFunctionsPreserveLocalReturnsCapturesAndReceivers(1.receiver())
+    observeFreshAnonymousFunctionsPreserveLocalReturnsCapturesAndReceivers(outer())
+}
+
+private val freshGenericTrailingLambdasPreserveArgumentsAndReturnsRows = mutableListOf<String>()
+private fun <T> observeFreshGenericTrailingLambdasPreserveArgumentsAndReturns(value: T) {
+    val text = value.toString()
+    freshGenericTrailingLambdasPreserveArgumentsAndReturnsRows.add(text)
+    println(text)
+}
+
+inline fun <T> evaluate(block: () -> T): T = block()
+fun <K, V> result(block: () -> V): V = block()
+class Receiver { fun <T> member(block: () -> T): T = block() }
+fun nonLocal(): Int {
+    evaluate<Int> { return 11 }
+    return -1
+}
+private fun caseGenericTrailingLambdasPreserveArgumentsAndReturns() {
+    observeFreshGenericTrailingLambdasPreserveArgumentsAndReturns(evaluate<Int> { 7 })
+    observeFreshGenericTrailingLambdasPreserveArgumentsAndReturns(result<Int, String> { "two" })
+    observeFreshGenericTrailingLambdasPreserveArgumentsAndReturns(Receiver().member<Int> { 9 })
+    observeFreshGenericTrailingLambdasPreserveArgumentsAndReturns(evaluate<Int> marked@ { return@marked 12 })
+    observeFreshGenericTrailingLambdasPreserveArgumentsAndReturns(evaluate<Int>() marked@ { return@marked 13 })
+    observeFreshGenericTrailingLambdasPreserveArgumentsAndReturns(evaluate<Int> { return@evaluate 14 })
+    observeFreshGenericTrailingLambdasPreserveArgumentsAndReturns(nonLocal())
+    observeFreshGenericTrailingLambdasPreserveArgumentsAndReturns(1 < 2)
+    observeFreshGenericTrailingLambdasPreserveArgumentsAndReturns(3 > 2)
+}
+
+private val freshBundledJvmRequireAndTodoAreAvailableAndCatchableRows = mutableListOf<String>()
+private fun <T> observeFreshBundledJvmRequireAndTodoAreAvailableAndCatchable(value: T) {
+    val text = value.toString()
+    freshBundledJvmRequireAndTodoAreAvailableAndCatchableRows.add(text)
+    println(text)
+}
+
+fun checked(value: String?): Int {
+    requireNotNull(value)
+    return value.length
+}
+private fun caseBundledJvmRequireAndTodoAreAvailableAndCatchable() {
+    require(true)
+    observeFreshBundledJvmRequireAndTodoAreAvailableAndCatchable(checked("ok"))
+    try { require(false) }
+    catch (failure: IllegalArgumentException) { observeFreshBundledJvmRequireAndTodoAreAvailableAndCatchable(failure.message) }
+    try { require(false) { "lazy requirement" } }
+    catch (failure: IllegalArgumentException) { observeFreshBundledJvmRequireAndTodoAreAvailableAndCatchable(failure.message) }
+    try { requireNotNull(null as String?) }
+    catch (failure: IllegalArgumentException) { observeFreshBundledJvmRequireAndTodoAreAvailableAndCatchable(failure.message) }
+    try { requireNotNull(null as String?) { "lazy null requirement" } }
+    catch (failure: IllegalArgumentException) { observeFreshBundledJvmRequireAndTodoAreAvailableAndCatchable(failure.message) }
+    try { TODO() }
+    catch (failure: NotImplementedError) { observeFreshBundledJvmRequireAndTodoAreAvailableAndCatchable("caught") }
+    try { TODO("later") }
+    catch (failure: Error) { observeFreshBundledJvmRequireAndTodoAreAvailableAndCatchable(failure.message) }
+}
+
 fun main() {
     println("[labeledDestructuringLoopsHandleBreakContinueAndFinally]")
     officialControlResults.clear()
@@ -374,4 +478,20 @@ fun main() {
         "int",
         "other"
     ))
+    println("[annotatedSourcePreservesOperandsTypesAndControlFlow]")
+    freshAnnotatedSourcePreservesOperandsTypesAndControlFlowRows.clear()
+    caseAnnotatedSourcePreservesOperandsTypesAndControlFlow()
+    check(freshAnnotatedSourcePreservesOperandsTypesAndControlFlowRows == listOf("3", "4", "3", "4", "2", "2", "3", "-3", "type", "5", "annotated"))
+    println("[anonymousFunctionsPreserveLocalReturnsCapturesAndReceivers]")
+    freshAnonymousFunctionsPreserveLocalReturnsCapturesAndReceiversRows.clear()
+    caseAnonymousFunctionsPreserveLocalReturnsCapturesAndReceivers()
+    check(freshAnonymousFunctionsPreserveLocalReturnsCapturesAndReceiversRows == listOf("6", "0", "15", "OK", "99"))
+    println("[genericTrailingLambdasPreserveArgumentsAndReturns]")
+    freshGenericTrailingLambdasPreserveArgumentsAndReturnsRows.clear()
+    caseGenericTrailingLambdasPreserveArgumentsAndReturns()
+    check(freshGenericTrailingLambdasPreserveArgumentsAndReturnsRows == listOf("7", "two", "9", "12", "13", "14", "11", "true", "true"))
+    println("[bundledJvmRequireAndTodoAreAvailableAndCatchable]")
+    freshBundledJvmRequireAndTodoAreAvailableAndCatchableRows.clear()
+    caseBundledJvmRequireAndTodoAreAvailableAndCatchable()
+    check(freshBundledJvmRequireAndTodoAreAvailableAndCatchableRows == listOf("2", "Failed requirement.", "lazy requirement", "Required value was null.", "lazy null requirement", "caught", "An operation is not implemented: later"))
 }

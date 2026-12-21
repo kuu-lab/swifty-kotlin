@@ -51,23 +51,9 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test
-    func annotatedSourcePreservesOperandsTypesAndControlFlow() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("annotationSourceGrammar.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("annotationSourceGrammar.out"), encoding: .utf8)
-        try assertJVMOutput(source, expected: expected, mode: .jvmClass, runtimeClasspath: m11Runtime().components(separatedBy: ":"), useJarLauncher: false)
-    }
 }
 
 extension JVMBackendTests {
-    @Test
-    func anonymousFunctionsPreserveLocalReturnsCapturesAndReceivers() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("anonymousSourceGrammar.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("anonymousSourceGrammar.out"), encoding: .utf8)
-        try assertJVMOutput(source, expected: expected, mode: .jvmClass, runtimeClasspath: m11Runtime().components(separatedBy: ":"), useJarLauncher: false)
-    }
 }
 
 extension JVMBackendTests {
