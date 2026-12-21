@@ -24,6 +24,32 @@ private class InitializationChild : InitializationBase() {
     init { classInitializationEvents += "child" }
 }
 
+private open class NonvalIntBase(val transform: (Int) -> Int)
+private class NonvalCapturing(offset: Int) : NonvalIntBase({ it + offset })
+private class NonvalSecondary : NonvalIntBase {
+    constructor(offset: Int) : super({ it + offset })
+}
+private class NonvalDelegating(val transform: (Int) -> Int) {
+    constructor(offset: Int) : this(transform = { it + offset })
+}
+private class NonvalPropertyInit(offset: Int) {
+    val f: (Int) -> Int = { it + offset }
+}
+private class NonvalInitBlock(offset: Int) {
+    val f: (Int) -> Int
+    init {
+        f = { it + offset }
+    }
+}
+
+private fun caseNonvalConstructorParameterCapture() {
+    println(NonvalCapturing(3).transform(4))
+    println(NonvalSecondary(3).transform(4))
+    println(NonvalDelegating(5).transform(6))
+    println(NonvalPropertyInit(7).f(8))
+    println(NonvalInitBlock(9).f(10))
+}
+
 private fun caseTopLevelInitialization(): String = listOf(firstValue, secondValue, thirdValue).joinToString("|")
 
 open class SuperInitCapture1Base(val fn: () -> String)
@@ -789,6 +815,8 @@ fun main() {
     caseSuperConstructorOuterPropertyCapture()
     println("[super_constructor_local_function_capture]")
     caseSuperConstructorLocalFunctionCapture()
+    println("[nonval_constructor_parameter_capture]")
+    caseNonvalConstructorParameterCapture()
     println("[top_level_initialization] ${caseTopLevelInitialization()}")
     println("[initialization_order] ${initializationEvents.joinToString(",")}")
     println("[NestedObjectProperties]")
