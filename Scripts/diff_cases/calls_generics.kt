@@ -250,6 +250,27 @@ fun caseElvisGenericInference(): String {
     }
 }
 
+fun <T : Any?> nullableDefaultElvisSomeFunc(a: T, arg: T? = null): T = arg ?: a
+
+fun nullableDefaultElvisBox(): String {
+    var key: String? = null
+    key = nullableDefaultElvisSomeFunc("a")
+    if (key != "a") return "FAIL1"
+    key = nullableDefaultElvisSomeFunc("a", "b")
+    if (key != "b") return "FAIL2"
+
+    var key1: Int? = null
+    key1 = nullableDefaultElvisSomeFunc(42)
+    if (key1 != 42) return "FAIL3"
+    key1 = nullableDefaultElvisSomeFunc(42, 24)
+    if (key1 != 24) return "FAIL3"
+    return "OK"
+}
+
+private fun caseMigratedNullableGenericDefaultElvis() {
+    println(nullableDefaultElvisBox())
+}
+
 inline fun <reified T> forwardedEmpty(): Array<T> = arrayOf<T>()
 
 inline fun <reified T> capturedEmpty(): Array<T> {
@@ -875,6 +896,8 @@ fun main() {
     caseGenericFunctionValueMutableListAdd()
     println("[vararg_upcast] ${caseVarargUpcast()}")
     println("[elvis_generic_inference] ${caseElvisGenericInference()}")
+    println("[migrated_nullable_generic_default_elvis]")
+    caseMigratedNullableGenericDefaultElvis()
     println("[callable_reference_equality_coercion_to_unit]")
     caseCallableReferenceUnitCoercionEquality()
     println("[function_reference_name_call]")
