@@ -38,6 +38,34 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
+    func abstractSetContainsAllUsesInheritedAndOverriddenImplementations() throws {
+        try runRuntimeParity("""
+        private open class ProbeSet(private val elements: List<Int>): AbstractSet<Int>() {
+            override val size: Int get() = elements.size
+            override fun iterator(): Iterator<Int> = elements.iterator()
+            fun containsTwoViaImplicitReceiver(): Boolean = containsAll(listOf(2))
+        }
+        private class RejectingSet: ProbeSet(listOf(1, 2, 3)) {
+            override fun containsAll(elements: Collection<Int>): Boolean = false
+        }
+        fun main() {
+            val concrete = ProbeSet(listOf(1, 2, 3))
+            val erased: AbstractSet<Int> = concrete
+            val interfaceView: Set<Int> = concrete
+            val overridden: AbstractSet<Int> = RejectingSet()
+            println(concrete.containsAll(listOf(2, 2)))
+            println(erased.containsAll(listOf(4)))
+            println(interfaceView.containsAll(emptyList<Int>()))
+            println(overridden.containsAll(listOf(2)))
+            println(concrete.containsTwoViaImplicitReceiver())
+            println((overridden as RejectingSet).containsTwoViaImplicitReceiver())
+        }
+        """, expected: "true\nfalse\ntrue\nfalse\ntrue\nfalse\n", mode: .jvmClass)
+    }
+}
+
+extension JVMBackendTests {
+    @Test
     func ownStdlibAlsoPreservesReceiverAndNonLocalReturns() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
