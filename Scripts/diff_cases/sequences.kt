@@ -485,6 +485,149 @@ private fun case_sequence_reduce_indexed_or_null() {
     )
 }
 
+private fun caseSequenceAsSequenceLowering() {
+    println(intArrayOf(1, 2, 3).asSequence().map { it * 2 }.toList())
+    println(listOf(4, 5).asSequence().map { it * 2 }.toList())
+    println(SourceIterable(listOf(6, 7)).asSequence().toList())
+    println(SourceSequence(listOf(8, 9)).asSequence().toList())
+    println(CustomAsSequence(listOf(10, 11)).asSequence())
+}
+
+class SourceIterable(private val values: List<Int>) : Iterable<Int> {
+    override fun iterator(): Iterator<Int> = values.iterator()
+}
+
+class SourceSequence(private val values: List<Int>) : Sequence<Int> {
+    override fun iterator(): Iterator<Int> = values.iterator()
+}
+
+class CustomAsSequence(private val values: List<Int>) {
+    fun asSequence(): List<Int> = values.map { it + 100 }
+}
+
+private fun caseSequenceTakeDropRuntimePlan() {
+    var pulls = 0
+    val firstTwo = generateSequence(1) { value ->
+        pulls += 1
+        value + 1
+    }.take(2)
+    println("take-before:" + pulls)
+    println(firstTwo.toList())
+    println("take-after:" + pulls)
+
+    println(generateSequence(1) { it + 1 }.drop(2).take(2).toList())
+
+    val takeLimit = 4
+    var takePredicateCalls = 0
+    val takenWhile = generateSequence(1) { it + 1 }.takeWhile {
+        takePredicateCalls += 1
+        it < takeLimit
+    }
+    println("takeWhile-before:" + takePredicateCalls)
+    println(takenWhile.toList())
+    println("takeWhile-after:" + takePredicateCalls)
+
+    val dropLimit = 4
+    var dropPredicateCalls = 0
+    val droppedWhile = generateSequence(1) { it + 1 }.dropWhile {
+        dropPredicateCalls += 1
+        it < dropLimit
+    }.take(2)
+    println("dropWhile-before:" + dropPredicateCalls)
+    println(droppedWhile.toList())
+    println("dropWhile-after:" + dropPredicateCalls)
+
+    try {
+        generateSequence(1) { it + 1 }.take(-1).toList()
+    } catch (error: IllegalArgumentException) {
+        println("take-negative:" + error.message)
+    }
+    try {
+        generateSequence(1) { it + 1 }.drop(-1).toList()
+    } catch (error: IllegalArgumentException) {
+        println("drop-negative:" + error.message)
+    }
+
+    val takeFailure = IllegalStateException("take predicate")
+    try {
+        generateSequence(1) { it + 1 }.takeWhile {
+            if (it == 2) throw takeFailure
+            true
+        }.toList()
+    } catch (error: IllegalStateException) {
+        println("takeWhile-exception:" + error.message)
+    }
+
+    val dropFailure = IllegalStateException("drop predicate")
+    try {
+        generateSequence(1) { it + 1 }.dropWhile {
+            if (it == 2) throw dropFailure
+            true
+        }.toList()
+    } catch (error: IllegalStateException) {
+        println("dropWhile-exception:" + error.message)
+    }
+}
+
+var sequenceTerminalPulls = 0
+var sequenceTerminalVisits = 0
+
+fun sequenceTerminalMeasured(): Sequence<Int> = sequence {
+    sequenceTerminalPulls++
+    yield(1)
+    sequenceTerminalPulls++
+    yield(2)
+    sequenceTerminalPulls++
+    yield(3)
+}
+
+fun sequenceTerminalReport(result: Boolean) {
+    println("$result:$sequenceTerminalPulls:$sequenceTerminalVisits")
+    sequenceTerminalPulls = 0
+    sequenceTerminalVisits = 0
+}
+
+private fun caseSequenceLazyPredicates() {
+    sequenceTerminalReport(sequenceTerminalMeasured().any())
+    sequenceTerminalReport(sequenceTerminalMeasured().none())
+    sequenceTerminalReport(sequenceTerminalMeasured().any { sequenceTerminalVisits++; it == 2 })
+    sequenceTerminalReport(sequenceTerminalMeasured().all { sequenceTerminalVisits++; it == 1 })
+    sequenceTerminalReport(sequenceTerminalMeasured().none { sequenceTerminalVisits++; it == 2 })
+    sequenceTerminalReport(sequenceTerminalMeasured().none { sequenceTerminalVisits++; it == 5 })
+    sequenceTerminalReport(emptySequence<Int>().any())
+    sequenceTerminalReport(emptySequence<Int>().none())
+    sequenceTerminalReport(emptySequence<Int>().all { sequenceTerminalVisits++; false })
+    sequenceTerminalReport(emptySequence<Int>().any { sequenceTerminalVisits++; true })
+    sequenceTerminalReport(emptySequence<Int>().none { sequenceTerminalVisits++; true })
+}
+
+private fun caseSequenceTerminalPlanner() {
+    val empty = emptySequence<Int>()
+    println(empty.firstOrNull() ?: -1)
+    println(empty.lastOrNull() ?: -1)
+    println(empty.singleOrNull() ?: -1)
+    try { empty.first() } catch (e: NoSuchElementException) { println("empty-first") }
+    try { empty.last() } catch (e: NoSuchElementException) { println("empty-last") }
+    try { empty.single() } catch (e: NoSuchElementException) { println("empty-single") }
+
+    val one = sequenceOf(4)
+    println(one.single())
+    println(one.singleOrNull())
+
+    val multiple = sequenceOf(1, 2, 3)
+    println(multiple.first())
+    println(multiple.firstOrNull())
+    println(multiple.last())
+    println(multiple.lastOrNull())
+    println(multiple.singleOrNull() ?: -1)
+    try { multiple.single() } catch (e: IllegalArgumentException) { println("multiple-single") }
+
+    val source = Sequence { listOf(7, 8).iterator() }
+    println(source.first())
+    println(source.last())
+    println(source.singleOrNull() ?: -1)
+}
+
 private fun case_sequence_registration_source_backed() {
     val missing: Sequence<Int>? = null
     val present: Sequence<Int>? = sequenceOf(1, 2)
@@ -706,6 +849,14 @@ fun main() {
     case_sequence_plus_minus_collection_inputs()
     println("[sequence_reduce_indexed_or_null]")
     case_sequence_reduce_indexed_or_null()
+    println("[sequence_as_sequence_lowering]")
+    caseSequenceAsSequenceLowering()
+    println("[sequence_take_drop_runtime_plan]")
+    caseSequenceTakeDropRuntimePlan()
+    println("[lazy_predicate_pull_counts]")
+    caseSequenceLazyPredicates()
+    println("[terminal_empty_and_multiple]")
+    caseSequenceTerminalPlanner()
     println("[sequence_registration_source_backed]")
     case_sequence_registration_source_backed()
     println("[sequence_require_no_nulls]")
