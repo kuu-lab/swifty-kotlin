@@ -653,6 +653,15 @@ package struct KnownCompilerNames {
     let builtinFlowMemberNames: Set<InternedString>
     let flowChainMemberNames: Set<InternedString>
     let resultMemberNames: Set<InternedString>
+    let use: InternedString
+    let usePinned: InternedString
+    let useContents: InternedString
+    let onSuccess: InternedString
+    let onFailure: InternedString
+    let recover: InternedString
+    let forEachBlock: InternedString
+    let forEachLine: InternedString
+    let useLines: InternedString
     let arrayFallbackMemberNames: Set<InternedString>
     let workerExtensionMemberNames: Set<InternedString>
     let rangeTypeNames: Set<InternedString>
@@ -2021,6 +2030,15 @@ package struct KnownCompilerNames {
             "retry",
             "retryWhen",
         ].map { interner.intern($0) })
+        use = interner.intern("use")
+        usePinned = interner.intern("usePinned")
+        useContents = interner.intern("useContents")
+        onSuccess = interner.intern("onSuccess")
+        onFailure = interner.intern("onFailure")
+        recover = interner.intern("recover")
+        forEachBlock = interner.intern("forEachBlock")
+        forEachLine = interner.intern("forEachLine")
+        useLines = interner.intern("useLines")
         resultMemberNames = Set([
             "onSuccess",
             "onFailure",
