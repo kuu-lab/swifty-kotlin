@@ -5,6 +5,44 @@ import Testing
 @Suite
 struct AtomicLongArraySourceMigrationCodegenTests {
     @Test
+    func nominalLoadAtPreservesBoundsAndExplicitAlias() throws {
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import kotlin.concurrent.atomics.AtomicLongArray
+        import kotlin.concurrent.atomics.loadAt as legacyLoadAt
+
+        fun main() {
+            val array = AtomicLongArray(longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE))
+            println(array.loadAt(index = 0))
+            println(array.loadAt(index = 1))
+            println(array.legacyLoadAt(index = 0))
+            for (index in intArrayOf(-1, 2)) {
+                try {
+                    println(array.loadAt(index))
+                } catch (e: IndexOutOfBoundsException) {
+                    println(e.message)
+                }
+                try {
+                    println(array.legacyLoadAt(index))
+                } catch (e: IndexOutOfBoundsException) {
+                    println(e.message)
+                }
+            }
+            println(array)
+        }
+        """
+        let expected = "-9223372036854775808\n9223372036854775807\n-9223372036854775808\nIndex -1 out of bounds for length 2\nIndex -1 out of bounds for length 2\nIndex 2 out of bounds for length 2\nIndex 2 out of bounds for length 2\n[-9223372036854775808, 9223372036854775807]\n"
+        for useArtifact in [false, true] {
+            try assertKotlinOutput(
+                source,
+                moduleName: "AtomicLongArrayNominalLoadAt",
+                expected: expected,
+                allowDefaultStdlibLibrary: useArtifact
+            )
+        }
+    }
+
+    @Test
     func testAtomicLongArrayConstructorsPreserveAllocationAndCopySemantics() throws {
         let source = """
         @file:OptIn(kotlin.ExperimentalStdlibApi::class)
