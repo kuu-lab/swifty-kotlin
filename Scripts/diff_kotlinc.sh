@@ -192,6 +192,20 @@ only_jvm_launcher_notes() {
   [[ -z "$stderr" ]]
 }
 
+# Retain the compiler/timeout status before reporting a failed strict parity leg.
+# GNU timeout reports 124 for its deadline; a child can also return 124 itself.
+report_jvm_compile_failure() {
+  local file="$1" stage="$2" status="$3" stderr="$4"
+  local detail="exit=$status"
+  if [[ "$status" -eq 124 && -n "$TIMEOUT_BIN" ]]; then
+    detail="$detail; timeout status (limit=${COMPILE_TIMEOUT}s)"
+  elif [[ "$status" -eq 137 ]]; then
+    detail="$detail; possible SIGKILL (137 status)"
+  fi
+  echo "FAIL $file ($stage; $detail)"
+  sed -n '1,80p' "$stderr"
+}
+
 # The Swift runM11 contract: both producers run against official Kotlin jars;
 # only explicitly opted-in candidates compile with that classpath.
 run_jvm_official_runtime_parity() {
@@ -205,17 +219,19 @@ run_jvm_official_runtime_parity() {
   if [[ "$mode" == jar ]]; then candidate="$candidate.jar"; fi
   reference="$dir/reference.jar"
   cp "$file" "$dir/hello.kt" || return 1
-  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "$dir/hello.kt" -cp "$official" -d "$reference" \
+  if run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "$dir/hello.kt" -cp "$official" -d "$reference" \
       >"$dir/reference-compile.out" 2>"$dir/reference-compile.err"; then
-    echo "FAIL $file (official producer compilation)"
-    sed -n '1,80p' "$dir/reference-compile.err"
+    :
+  else
+    report_jvm_compile_failure "$file" "official producer compilation" "$?" "$dir/reference-compile.err"
     return 1
   fi
-  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit "$mode" -m JVMTest -jvm-target 1.8 \
+  if run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit "$mode" -m JVMTest -jvm-target 1.8 \
       "${CANDIDATE_FLAGS[@]}" "${candidate_classpath[@]}" "$dir/hello.kt" -o "$candidate" \
       >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err"; then
-    echo "FAIL $file (kswiftc official-runtime parity compilation)"
-    sed -n '1,80p' "$dir/candidate-compile.err"
+    :
+  else
+    report_jvm_compile_failure "$file" "kswiftc official-runtime parity compilation" "$?" "$dir/candidate-compile.err"
     return 1
   fi
   for artifact in "$reference" "$candidate"; do
@@ -247,21 +263,23 @@ run_jvm_runtime_parity() {
   # The opt-in suites are single default-package sources with a single main,
   # exactly the source layout of the Swift parity harness.
   cp "$file" "$dir/hello.kt" || return 1
-  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$reference" \
+  if run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$reference" \
       >"$dir/reference-compile.out" 2>"$dir/reference-compile.err"; then
-    echo "FAIL $file (official producer compilation)"
-    sed -n '1,80p' "$dir/reference-compile.err"
+    :
+  else
+    report_jvm_compile_failure "$file" "official producer compilation" "$?" "$dir/reference-compile.err"
     return 1
   fi
   for pairing in official own; do
     if [[ "$pairing" == official ]]; then runtime="$official"; else runtime="$JVM_STDLIB"; fi
     candidate="$dir/candidate-$pairing"
     if [[ "$mode" == jar ]]; then candidate="$candidate.jar"; fi
-    if ! run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit "$mode" --classpath "$runtime" \
+    if run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit "$mode" --classpath "$runtime" \
         "${CANDIDATE_FLAGS[@]}" "$dir/hello.kt" -o "$candidate" \
         >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err"; then
-      echo "FAIL $file (kswiftc producer, $pairing runtime compilation)"
-      sed -n '1,80p' "$dir/candidate-compile.err"
+      :
+    else
+      report_jvm_compile_failure "$file" "kswiftc producer, $pairing runtime compilation" "$?" "$dir/candidate-compile.err"
       return 1
     fi
     for artifact in "$reference" "$candidate"; do
