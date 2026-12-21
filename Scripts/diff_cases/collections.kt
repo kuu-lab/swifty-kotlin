@@ -2201,6 +2201,34 @@ private fun case_stdlib_kotlin_collections_HashSet_n_n() {
     }
 }
 
+private fun caseCodegenSetSortedByDirectCall() {
+    val m = mapOf("b" to "2", "a" to "1")
+    val sorted = m.entries.sortedBy { it.key }
+    println(sorted.joinToString(",") { "${it.key}=${it.value}" })
+}
+
+private data class SafeSetSortChainHolder(val options: Map<String, String>)
+
+private fun caseCodegenSetSortedByThroughSafeCallChain() {
+    val holder: SafeSetSortChainHolder? = SafeSetSortChainHolder(mapOf("b" to "2", "a" to "1"))
+    val sorted = holder?.options?.entries?.sortedBy { it.key }
+    if (sorted != null) {
+        println(sorted.joinToString(",") { "${it.key}=${it.value}" })
+    } else {
+        println("null")
+    }
+}
+
+private data class SafeSetSortLetHolder(val options: Map<String, String>)
+
+private fun caseCodegenSetSortedByInsideSafeCallLet() {
+    val holder: SafeSetSortLetHolder? = SafeSetSortLetHolder(mapOf("b" to "2", "a" to "1"))
+    val summary = holder?.options?.entries?.let { entries ->
+        entries.sortedBy { it.key }.joinToString(",") { "${it.key}=${it.value}" }
+    }
+    println("options=$summary")
+}
+
 private fun case_stdlib_kotlin_collections_IndexedValue_IndexedValue_n() {
     val entry: IndexedValue<String> = IndexedValue(7, "x")
     println(entry.index)
@@ -4100,6 +4128,12 @@ fun main() {
     case_stdlib_kotlin_collections_HashSet_HashSet_n()
     println("[stdlib_kotlin_collections_HashSet_n_n]")
     case_stdlib_kotlin_collections_HashSet_n_n()
+    println("[codegen_set_sorted_by_direct_call]")
+    caseCodegenSetSortedByDirectCall()
+    println("[codegen_set_sorted_by_through_safe_call_chain]")
+    caseCodegenSetSortedByThroughSafeCallChain()
+    println("[codegen_set_sorted_by_inside_safe_call_let]")
+    caseCodegenSetSortedByInsideSafeCallLet()
     println("[stdlib_kotlin_collections_IndexedValue_IndexedValue_n]")
     case_stdlib_kotlin_collections_IndexedValue_IndexedValue_n()
     caseBundledIterableIndexedZip()
