@@ -844,6 +844,83 @@ private fun case_kuu_3604_sumof_run_selector() {
     println(listOf(1, 2).sumOf { x -> run { x } })
 }
 
+// KUU-1982: parsed ULong values retain their unsigned identity at Any return boundaries.
+fun parsedULongCallbackShow(value: Any?) {
+    println("$value:${value is ULong}")
+}
+
+fun parsedULongCallback(block: () -> Any) { parsedULongCallbackShow(block()) }
+fun parsedULongNullableCallback(block: () -> Any?) { parsedULongCallbackShow(block()) }
+
+fun parsedULongInspect(text: String, radix: Int, expected: ULong) {
+    val parsed = text.toULong(radix)
+    println(parsed == expected)
+    val any: Any = parsed
+    val nullableAny: Any? = parsed
+    parsedULongCallbackShow(any)
+    parsedULongCallbackShow(nullableAny)
+    parsedULongCallback { text.toULong(radix) }
+    parsedULongNullableCallback { text.toULong(radix) }
+    parsedULongCallback { return@parsedULongCallback text.toULong(radix) }
+    val stored: () -> Any = { text.toULong(radix) }
+    val storedNullable: () -> Any? = { text.toULongOrNull(radix) }
+    parsedULongCallbackShow(stored())
+    parsedULongCallbackShow(storedNullable())
+}
+
+private fun caseKuu1982ParsedULongAnyCallbackReturns() {
+    parsedULongInspect("9223372036854775808", 10, 9223372036854775808uL)
+    parsedULongInspect("18446744073709551615", 10, 18446744073709551615uL)
+    parsedULongInspect("8000000000000000", 16, 9223372036854775808uL)
+    parsedULongInspect("ffffffffffffffff", 16, 18446744073709551615uL)
+    parsedULongCallback { "9223372036854775808".toULong() }
+    parsedULongCallback { "18446744073709551615".toULong() }
+    parsedULongNullableCallback { "9223372036854775808".toULongOrNull() }
+    parsedULongNullableCallback { "18446744073709551615".toULongOrNull() }
+    parsedULongNullableCallback { "invalid".toULongOrNull() }
+    parsedULongNullableCallback { null }
+    try {
+        parsedULongCallback { "18446744073709551616".toULong() }
+    } catch (e: NumberFormatException) {
+        println("NFE:${e.message}")
+    }
+    try {
+        parsedULongCallback { "1".toULong(1) }
+    } catch (e: IllegalArgumentException) {
+        println("IAE:${e.message}")
+    }
+}
+
+fun ulongLongBoundaryShow(x: Any?) {
+    println(x)
+}
+
+private fun caseULongLongAnyBoxingBoundary() {
+    val big: ULong = 9223372036854775808uL
+    val any: Any = big
+    println(any)
+
+    val nullU: ULong? = null
+    val anyNull: Any? = nullU
+    println(anyNull)
+    ulongLongBoundaryShow(nullU)
+
+    val presentU: ULong? = 9223372036854775808uL
+    val anyPresent: Any? = presentU
+    println(anyPresent)
+    ulongLongBoundaryShow(presentU)
+
+    val bigL: Long = Long.MIN_VALUE
+    val anyL: Any = bigL
+    println(anyL)
+
+    val nullL: Long? = null
+    ulongLongBoundaryShow(nullL)
+
+    val presentL: Long? = Long.MIN_VALUE
+    ulongLongBoundaryShow(presentL)
+}
+
 private fun case_kuu_3649_callref_primitive_arg() {
     // Callable-reference arguments crossing into the erased
     // `Any` member-bridge slot must be boxed: `Double` non-null bits
@@ -1760,6 +1837,10 @@ fun main() {
     case_kuu_3566_reflection_not_supported()
     println("[kuu_3604_sumof_run_selector]")
     case_kuu_3604_sumof_run_selector()
+    println("[kuu1982_parsed_ulong_any_callback_returns]")
+    caseKuu1982ParsedULongAnyCallbackReturns()
+    println("[ulong_long_any_boxing_boundary]")
+    caseULongLongAnyBoxingBoundary()
     println("[kuu_3649_callref_primitive_arg]")
     case_kuu_3649_callref_primitive_arg()
     println("[kuu_3667_map_indexed_write_valid]")
