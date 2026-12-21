@@ -830,8 +830,6 @@ private let stringParsingABI = RuntimeABISectionBuilder("String")
 /// intentionally omitted here to avoid duplicate `allFunctions` entries.
 public extension RuntimeABISpec {
     static let stringParsingFunctions: [RuntimeABIFunctionSpec] = [
-        stringParsingABI.nt("__kk_string_toShortOrNull", "strRaw"),
-        stringParsingABI.nt("__kk_string_toByteOrNull", "strRaw"),
         stringParsingABI.th("__kk_string_toBigDecimal", "strRaw outThrown"),
         stringParsingABI.th("__kk_string_toBigDecimalOrNull", "strRaw"),
         stringParsingABI.th("__kk_double_toBigDecimal", "value outThrown"),

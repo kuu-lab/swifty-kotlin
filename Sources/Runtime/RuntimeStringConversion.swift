@@ -416,7 +416,6 @@ public func __kk_string_toFloatOrNull(_ strRaw: Int) -> Int {
     return kk_box_float(runtimeFloatBitsToInt(parsed))
 }
 
-@_cdecl("__kk_string_toShort")
 public func __kk_string_toShort(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
     return runtimeThrowingBridge(outThrown) {
@@ -424,12 +423,10 @@ public func __kk_string_toShort(_ strRaw: Int, _ outThrown: UnsafeMutablePointer
     }
 }
 
-@_cdecl("__kk_string_toShortOrNull")
 public func __kk_string_toShortOrNull(_ strRaw: Int) -> Int {
     runtimeStringIntegerOrNull(strRaw, as: Int16.self, caller: #function) { Int($0) }
 }
 
-@_cdecl("__kk_string_toByte")
 public func __kk_string_toByte(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
     return runtimeThrowingBridge(outThrown) {
@@ -437,7 +434,6 @@ public func __kk_string_toByte(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<
     }
 }
 
-@_cdecl("__kk_string_toByte_radix")
 public func __kk_string_toByte_radix(
     _ strRaw: Int,
     _ radix: Int,
@@ -452,7 +448,6 @@ public func __kk_string_toByte_radix(
     }
 }
 
-@_cdecl("__kk_string_toByteOrNull")
 public func __kk_string_toByteOrNull(_ strRaw: Int) -> Int {
     runtimeStringIntegerOrNull(strRaw, as: Int8.self, caller: #function) { Int($0) }
 }
