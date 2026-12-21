@@ -114,6 +114,48 @@ private fun caseSequenceToMapOneShotRuntime() {
     }
 }
 
+private fun caseEmptySequenceTerminals() {
+    val empty = emptySequence<Int>()
+
+    println(empty.count())
+    println(empty.toList())
+    println(empty.firstOrNull())
+}
+
+private fun caseSequenceFirstRuntime() {
+    val result = sequenceOf(4, 5, 6).first()
+    println(result)
+}
+
+private fun caseSequenceFirstOnEmpty() {
+    try {
+        emptySequence<Int>().first()
+        println("unexpected")
+    } catch (e: NoSuchElementException) {
+        println("no-element")
+    }
+}
+
+private fun caseSequenceFirstOrNullRuntime() {
+    val result = sequenceOf(4, 5, 6).firstOrNull()
+    println(result)
+}
+
+private fun caseSequenceFirstOrNull() {
+    val result = emptySequence<Int>().firstOrNull()
+    println(result)
+    val result2 = sequenceOf(1, 2, 3).firstOrNull { it > 10 }
+    println(result2)
+}
+
+private fun caseAsSequenceFromList() {
+    val list = listOf(10, 20, 30)
+    val result = list.asSequence()
+        .map { it + 1 }
+        .toList()
+    println(result)
+}
+
 private fun caseSequenceToMapExceptionRuntime() {
     var sourcePairEvaluations = 0
     try {
@@ -716,6 +758,18 @@ fun main() {
     case_sequence_scan()
     println("[sequence_scan_indexed]")
     case_sequence_scan_indexed()
+    println("[EmptySequenceTerminals]")
+    caseEmptySequenceTerminals()
+    println("[SequenceFirstRuntime]")
+    caseSequenceFirstRuntime()
+    println("[SequenceFirstOnEmpty]")
+    caseSequenceFirstOnEmpty()
+    println("[SequenceFirstOrNullRuntime]")
+    caseSequenceFirstOrNullRuntime()
+    println("[SequenceFirstOrNull]")
+    caseSequenceFirstOrNull()
+    println("[AsSequenceFromList]")
+    caseAsSequenceFromList()
     println("[sequence_sumbydouble]")
     case_sequence_sumbydouble()
     println("[sequence_sumof]")
