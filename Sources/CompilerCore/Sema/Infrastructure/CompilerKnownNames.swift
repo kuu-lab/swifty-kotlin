@@ -392,6 +392,12 @@ package struct KnownCompilerNames {
     let removeAll: InternedString
     let requireNoNulls: InternedString
     let retainAll: InternedString
+    let removeFirst: InternedString
+    let removeLast: InternedString
+    let removeFirstOrNull: InternedString
+    let removeLastOrNull: InternedString
+    let reverse: InternedString
+    let shuffle: InternedString
     let reversed: InternedString
     let runningFold: InternedString
     let runningFoldIndexed: InternedString
@@ -1076,6 +1082,12 @@ package struct KnownCompilerNames {
         sequenceScope = interner.intern("SequenceScope")
         closedFloatingPointRange = interner.intern("ClosedFloatingPointRange")
         self.kotlin = kotlin
+        removeFirst = interner.intern("removeFirst")
+        removeLast = interner.intern("removeLast")
+        removeFirstOrNull = interner.intern("removeFirstOrNull")
+        removeLastOrNull = interner.intern("removeLastOrNull")
+        reverse = interner.intern("reverse")
+        shuffle = interner.intern("shuffle")
         enumIntrinsicFQNames = Set(WellKnownEnumIntrinsic.allCases.map {
             $0.fqNameParts.map(interner.intern)
         })

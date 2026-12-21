@@ -25,7 +25,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.types.anyType
             }
             let didBindSource: Bool
-            if calleeStr == "drop" {
+            if calleeName == knownNames.drop {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
                 didBindSource = bindBundledListSourceFunction(typeArguments: [collectionElementType])
                     || bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
@@ -126,19 +126,19 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         // generic collection/member resolver can select the fallback by name and
         // arity alone. The mutable receiver check also keeps List.asReversed()
         // read-only when the static receiver is only List<T>.
-        let isMutableListPredicateName = calleeStr == "removeAll" || calleeStr == "retainAll"
+        let isMutableListPredicateName = calleeName == knownNames.removeAll || calleeName == knownNames.retainAll
         let hasMutableListPredicateArgument = args.count == 1
             && (ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef ?? false)
         let isJVMSequencedCollectionMember = driver.compilationContext?.options.emit.isJVM == true
-            && (calleeStr == "removeFirst" || calleeStr == "removeLast")
+            && (calleeName == knownNames.removeFirst || calleeName == knownNames.removeLast)
         if isMutableListReceiver,
            !isJVMSequencedCollectionMember,
            (!isMutableListPredicateName || hasMutableListPredicateArgument),
            [
-               "asReversed", "remove", "removeFirst", "removeFirstOrNull",
-               "removeLast", "removeLastOrNull", "removeAll", "retainAll",
-               "reverse", "shuffle",
-           ].contains(calleeStr)
+               knownNames.asReversed, knownNames.remove, knownNames.removeFirst, knownNames.removeFirstOrNull,
+               knownNames.removeLast, knownNames.removeLastOrNull, knownNames.removeAll, knownNames.retainAll,
+               knownNames.reverse, knownNames.shuffle,
+           ].contains(calleeName)
         {
             let elementType = resolvedCollectionElementType(
                 receiverID: receiverID,
@@ -150,14 +150,14 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             let bound: Bool
             let resultType: TypeID
 
-            switch calleeStr {
-            case "asReversed" where args.isEmpty:
+            switch calleeName {
+            case knownNames.asReversed where args.isEmpty:
                 bound = bindBundledListSourceFunction(
                     typeArguments: mutableSourceArguments,
                     requireMutableListReceiver: true
                 )
                 resultType = receiverType
-            case "remove" where args.count == 1 && args[0].label == interner.intern("index"):
+            case knownNames.remove where args.count == 1 && args[0].label == interner.intern("index"):
                 _ = driver.inferExpr(
                     args[0].expr,
                     ctx: ctx,
@@ -169,22 +169,22 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     requireMutableListReceiver: true
                 )
                 resultType = elementType
-            case "removeFirst" where args.isEmpty,
-                 "removeLast" where args.isEmpty:
+            case knownNames.removeFirst where args.isEmpty,
+                 knownNames.removeLast where args.isEmpty:
                 bound = bindBundledListSourceFunction(
                     typeArguments: mutableSourceArguments,
                     requireMutableListReceiver: true
                 )
                 resultType = elementType
-            case "removeFirstOrNull" where args.isEmpty,
-                 "removeLastOrNull" where args.isEmpty:
+            case knownNames.removeFirstOrNull where args.isEmpty,
+                 knownNames.removeLastOrNull where args.isEmpty:
                 bound = bindBundledListSourceFunction(
                     typeArguments: mutableSourceArguments,
                     requireMutableListReceiver: true
                 )
                 resultType = sema.types.makeNullable(elementType)
-            case "removeAll" where args.count == 1,
-                 "retainAll" where args.count == 1:
+            case knownNames.removeAll where args.count == 1,
+                 knownNames.retainAll where args.count == 1:
                 let predicateType = sema.types.make(.functionType(FunctionType(
                     params: [elementType],
                     returnType: sema.types.booleanType
@@ -207,13 +207,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                 }
                 resultType = sema.types.booleanType
-            case "reverse" where args.isEmpty:
+            case knownNames.reverse where args.isEmpty:
                 bound = bindBundledListSourceFunction(
                     typeArguments: mutableSourceArguments,
                     requireMutableListReceiver: true
                 )
                 resultType = sema.types.unitType
-            case "shuffle" where args.isEmpty || args.count == 1:
+            case knownNames.shuffle where args.isEmpty || args.count == 1:
                 if let randomArg = args.first {
                     _ = driver.inferExpr(randomArg.expr, ctx: ctx, locals: &locals)
                 }
