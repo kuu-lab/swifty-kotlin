@@ -44,6 +44,29 @@ write_case() {
   printf '// DIFF_JVM\n// DIFF_JVM_RUNTIME_PARITY: %s\nfun main() {}\n' "$1" > "$repo/probe.kt"
   : > "$DIFF_TEST_ARGS"
 }
+# The original stdlib-only aggregate test explicitly omits reflect from
+# both compilers and both Java launches, and uses no context-parameter flag.
+write_case official-class-with-stdlib
+run
+stdlib="$repo/lib/kotlin-stdlib.jar"
+grep -Fq -- "candidate --emit class -m JVMTest -jvm-target 1.8 --classpath $stdlib " "$DIFF_TEST_ARGS"
+grep '^reference ' "$DIFF_TEST_ARGS" | grep -Fq -- "-cp $stdlib -d "
+test "$(grep '^java -Xverify:all -Dfile.encoding=UTF-8 ' "$DIFF_TEST_ARGS" | grep -Fc -- ":$stdlib HelloKt")" -eq 2
+test "$(wc -l < "$DIFF_TEST_ARGS" | tr -d ' ')" -eq 4
+if grep -Eq -- 'kotlin-reflect\.jar|-Xcontext-parameters' "$DIFF_TEST_ARGS"; then exit 1; fi
+for stderr in duplicate program; do
+  write_case official-class-with-stdlib
+  if output="$(DIFF_TEST_STDERR="$stderr" run 2>&1)"; then
+    echo "expected stdlib-only rejection of $stderr stderr" >&2
+    exit 1
+  fi
+  grep -Fq 'unexpected stderr' <<< "$output"
+done
+write_case official-class-with-stdlib
+{ printf '// XFAIL: disallowed\n'; cat "$repo/probe.kt"; } > "$repo/xfail.kt"
+mv "$repo/xfail.kt" "$repo/probe.kt"
+if output="$(run 2>&1)"; then echo "expected stdlib-only XFAIL rejection" >&2; exit 1; fi
+grep -Fq 'strict JVM runtime parity cannot use XFAIL' <<< "$output"
 for mode in class jar; do
   for profile in "official-$mode" "official-$mode-with-classpath"; do
     write_case "$profile"

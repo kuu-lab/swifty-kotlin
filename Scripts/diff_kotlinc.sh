@@ -76,7 +76,7 @@ jvm_runtime_parity_mode() {
 
 jvm_uses_only_official_runtime() {
   case "$1" in
-    official-class|official-jar|official-class-with-classpath|official-jar-with-classpath) return 0 ;;
+    official-class|official-jar|official-class-with-classpath|official-jar-with-classpath|official-class-with-stdlib) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -196,16 +196,25 @@ only_jvm_launcher_notes() {
 # only explicitly opted-in candidates compile with that classpath.
 run_jvm_official_runtime_parity() {
   local file="$1" dir="$2" profile="$3" mode official candidate reference artifact tag
-  local candidate_classpath=()
+  local candidate_classpath=() reference_flags=(-Xcontext-parameters)
   mode="${profile#official-}"
   mode="${mode%-with-classpath}"
+  mode="${mode%-with-stdlib}"
   official="$(official_jvm_runtime "$file")" || return 1
-  if [[ "$profile" == *-with-classpath ]]; then candidate_classpath=(--classpath "$official"); fi
+  # Historical stdlib-only probes deliberately omit kotlin-reflect at both
+  # compilation and execution and use stock kotlinc without context flags.
+  if [[ "$profile" == official-class-with-stdlib ]]; then
+    official="${official%%:*}"
+    reference_flags=()
+  fi
+  if [[ "$profile" == *-with-classpath || "$profile" == official-class-with-stdlib ]]; then
+    candidate_classpath=(--classpath "$official")
+  fi
   candidate="$dir/candidate"
   if [[ "$mode" == jar ]]; then candidate="$candidate.jar"; fi
   reference="$dir/reference.jar"
   cp "$file" "$dir/hello.kt" || return 1
-  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "$dir/hello.kt" -cp "$official" -d "$reference" \
+  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "${reference_flags[@]}" "$dir/hello.kt" -cp "$official" -d "$reference" \
       >"$dir/reference-compile.out" 2>"$dir/reference-compile.err"; then
     echo "FAIL $file (official producer compilation)"
     sed -n '1,80p' "$dir/reference-compile.err"

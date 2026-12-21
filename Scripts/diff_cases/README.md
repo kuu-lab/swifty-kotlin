@@ -35,6 +35,12 @@ and self-hosted stdlib, with zero exit status, empty stderr and exact stdout
 parity required. Keep fixed case contracts as Kotlin assertions and do not use
 `XFAIL` for this mode. Ordinary JVM suites keep their existing runner path.
 
+For former official-only class tests that explicitly use only the first
+`m11Runtime()` path, use `// DIFF_JVM_RUNTIME_PARITY: official-class-with-stdlib`.
+Both producers compile and run with official `kotlin-stdlib.jar` only (not
+`kotlin-reflect.jar`), and the stock compiler retains its original no-context-
+parameters option set. The existing official-only profiles are unchanged.
+
 
 ## Standalone exceptions
 
