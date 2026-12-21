@@ -257,14 +257,10 @@ extension CallTypeChecker {
         guard let memberTag = arrayMemberFallbackTag(calleeName, knownNames: knownNames) else {
             return nil
         }
-        let fallbackDecision = LeanParser.arrayMemberFallbackDecision(
+        let fallbackDecision = requireLeanResult(LeanParser.arrayMemberFallbackDecision(
             memberTag: memberTag,
-            argumentCount: args.count
-        ) ?? legacyArrayMemberFallbackDecision(
-            calleeName,
-            knownNames: knownNames,
-            argumentCount: args.count
-        )
+            argumentCount: min(args.count, Int(UInt8.max))
+        ))
         guard fallbackDecision.isSupported, fallbackDecision.hasValidArity else { return nil }
 
         // KSP-687: primitive-array source members are bundled Kotlin extensions, not
@@ -394,50 +390,6 @@ extension CallTypeChecker {
         default:
             nil
         }
-    }
-
-    private func legacyArrayMemberFallbackDecision(
-        _ calleeName: InternedString,
-        knownNames: KnownCompilerNames,
-        argumentCount: Int
-    ) -> ArrayMemberFallbackDecision {
-        let hasValidArity: Bool = switch calleeName {
-        case knownNames.toList, knownNames.toMutableList, knownNames.size, knownNames.isEmpty, knownNames.concatToString:
-            argumentCount == 0
-        case knownNames.copyOf:
-            (0...2).contains(argumentCount)
-        case knownNames.fill, knownNames.get, knownNames.contains:
-            argumentCount == 1
-        case knownNames.copyOfRange:
-            argumentCount == 2
-        case knownNames.copyInto:
-            (1...4).contains(argumentCount)
-        default:
-            false
-        }
-        let returnsCollection: Bool = switch calleeName {
-        case knownNames.toList, knownNames.toMutableList, knownNames.copyOf, knownNames.copyOfRange:
-            true
-        default:
-            false
-        }
-        let resultKind: UInt8 = switch calleeName {
-        case knownNames.size: 1
-        case knownNames.isEmpty, knownNames.contains: 2
-        case knownNames.fill: 3
-        case knownNames.concatToString: 4
-        case knownNames.get: 5
-        case knownNames.copyOf, knownNames.copyOfRange: 6
-        case knownNames.toList: 7
-        case knownNames.toMutableList: 8
-        default: 0
-        }
-        return ArrayMemberFallbackDecision(
-            isSupported: true,
-            hasValidArity: hasValidArity,
-            returnsCollection: returnsCollection,
-            resultKind: resultKind
-        )
     }
 
     private func materializeArrayMemberResultType(
