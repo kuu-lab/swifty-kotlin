@@ -454,6 +454,49 @@ private fun case_string_decode_to_string() {
     }
 }
 
+private fun case_match_group_index() {
+    val r = Regex("(\\w+)-(\\w+)")
+    val m = r.find("hello-world")
+    println(m?.groups?.get(0)?.value)
+    println(m?.groups?.get(1)?.value)
+    println(m?.groups?.get(2)?.value)
+}
+
+private fun case_match_group_named() {
+    val r = Regex("(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})")
+    val m = r.find("2025-06-09")
+    println(m?.groups?.get("year")?.value)
+    println(m?.groups?.get("month")?.value)
+    println(m?.groups?.get("day")?.value)
+    try {
+        println(m?.groups?.get("missing"))
+    } catch (e: IllegalArgumentException) {
+        println("invalid-name")
+    }
+}
+
+private fun case_match_group_size() {
+    val r = Regex("(\\w+)-(\\w+)-(\\w+)")
+    val m = r.find("a-b-c")
+    println(m?.groups?.size)
+    val r2 = Regex("\\w+")
+    val m2 = r2.find("hello")
+    println(m2?.groups?.size)
+}
+
+private fun case_match_group_regex_constructor() {
+    val r = Regex("\\w+")
+    println(r.containsMatchIn("hello world"))
+    println(r.matches("hello"))
+}
+
+private fun case_match_group_value_range() {
+    val group = MatchGroup("capture", 2..5)
+    println(group.value)
+    println(group.range.first)
+    println(group.range.last)
+}
+
 private fun case_string_encode_charset() {
     // encodeToByteArray() — always UTF-8
     val utf8 = "Hello".encodeToByteArray()
@@ -1516,6 +1559,16 @@ fun main() {
     case_string_collection_conversions()
     println("[string_decode_to_string]")
     case_string_decode_to_string()
+    println("[match_group_index]")
+    case_match_group_index()
+    println("[match_group_named]")
+    case_match_group_named()
+    println("[match_group_size]")
+    case_match_group_size()
+    println("[match_group_regex_constructor]")
+    case_match_group_regex_constructor()
+    println("[match_group_value_range]")
+    case_match_group_value_range()
     println("[string_encode_charset]")
     case_string_encode_charset()
     println("[string_encoding]")
