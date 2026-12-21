@@ -1,3 +1,11 @@
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.*
+import kotlinx.coroutines.CompletionHandler
+import kotlin.coroutines.suspendCoroutine
+import kotlin.coroutines.startCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.Continuation
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
@@ -321,6 +329,76 @@ private fun runFlowCases() = runBlocking {
     println("[reusable_builder_flows] ${caseReusableBuilderFlows()}")
 }
 
+// KUU-3330: a resumed suspend function with an erased payload returns Unit.
+private var continuation: Continuation<*>? = null
+
+private suspend fun <T> tx(block: () -> T): T =
+    suspendCoroutine { continuation = it; block() }
+
+private object Dummy
+
+private suspend fun suspect() {
+    tx { Dummy }
+}
+
+private fun caseSuspendUnitAfterResume() {
+    var result: Any? = null
+    var done = false
+    val completion = Continuation<Unit>(EmptyCoroutineContext) {}
+    (suspend { result = suspect(); done = true }).startCoroutine(completion)
+    (continuation as? Continuation<Dummy>)?.resume(Dummy)
+    val output = "result=$result done=$done"
+    check(output == "result=kotlin.Unit done=true") { output }
+    println("[suspend_unit_after_resume] $output")
+}
+
+// KUU-3973: preserve the stored nullable CompletionHandler import and forwarding.
+// Mirrors org.mobilenativefoundation.store.multicast5.Actor.actor: the
+// handler travels as a nullable `CompletionHandler?` parameter and is
+// registered on the launched job only when non-null.
+private fun CoroutineScope.completionHandlerActor(
+    onCompletion: CompletionHandler? = null,
+    block: suspend CoroutineScope.() -> Unit,
+): Job {
+    val job = launch { block() }
+    if (onCompletion != null) job.invokeOnCompletion(handler = onCompletion)
+    return job
+}
+
+private fun caseCompletionHandler() = runBlocking {
+    println("[completion_handler]")
+    // Stored handler fires once with a null cause on normal completion.
+    var completed = ""
+    val handler: CompletionHandler = { cause -> completed += if (cause == null) "ok" else "fail" }
+    completionHandlerActor(handler) { delay(1) }.join()
+    check("stored:$completed" == "stored:ok")
+    println("stored:$completed")
+
+    // A null handler skips registration; the actor body still runs.
+    var calls = 0
+    completionHandlerActor(null) { calls++ }.join()
+    check("no-handler:$calls" == "no-handler:1")
+    println("no-handler:$calls")
+
+    // The typealias is transparent: values convert both ways with the raw
+    // function type and a stored handler can be invoked directly.
+    val raw: (cause: Throwable?) -> Unit = handler
+    val aliased: CompletionHandler = raw
+    aliased(null)
+    check("invoked:$completed" == "invoked:okok")
+    println("invoked:$completed")
+
+    // Cancellation delivers a CancellationException cause to the handler.
+    var cancelCause = ""
+    val cancelled = completionHandlerActor(
+        { cause -> cancelCause = if (cause is CancellationException) "cancelled" else "other" }
+    ) { delay(1000) }
+    cancelled.cancel()
+    cancelled.join()
+    check("cancelled:$cancelCause" == "cancelled:cancelled")
+    println("cancelled:$cancelCause")
+}
+
 fun main() {
     runFlowCases()
     println("[coroutine_yield_fifo_order]")
@@ -331,4 +409,6 @@ fun main() {
     caseCoroutineStartUndispatched()
     println("[coroutine_start_default]")
     caseCoroutineStartDefault()
+    caseSuspendUnitAfterResume()
+    caseCompletionHandler()
 }
