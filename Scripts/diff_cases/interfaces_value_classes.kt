@@ -13,6 +13,48 @@ private interface KeySource {
     fun key(): UserKey
 }
 
+abstract class StringSetterBase {
+    abstract val x: String
+}
+interface StringSetterInterface {
+    var x: String
+}
+abstract class AbstractStringIntersection : StringSetterBase(), StringSetterInterface
+class ConcreteStringIntersection(override var x: String) : AbstractStringIntersection()
+
+enum class MutableEnum : StringSetterInterface {
+    A { override var x: String = "before" }
+}
+
+fun assignViaAbstractIntersection(c: AbstractStringIntersection) {
+    c.x = "intersection-ok"
+}
+
+private fun caseStringSetterAbstractIntersectionAndEnum() {
+    println("[string_setter_abstract_intersection_and_enum]")
+    val d = ConcreteStringIntersection("fail")
+    assignViaAbstractIntersection(d)
+    println(d.x)
+
+    val viaInterface: StringSetterInterface = MutableEnum.A
+    viaInterface.x = "enum-ok"
+    println(viaInterface.x)
+}
+
+abstract class NestedGenericStringBase<T : Any> {
+    abstract fun convert(input: String): T
+}
+class NestedGenericStringHolder {
+    object Impl : NestedGenericStringBase<String>() {
+        override fun convert(input: String): String = input
+    }
+}
+private fun caseNestedAbstractGenericStringDispatch() {
+    println("[nested_abstract_generic_string_dispatch]")
+    val b: NestedGenericStringBase<String> = NestedGenericStringHolder.Impl
+    println(b.convert("nested-ok"))
+}
+
 private class FixedKeySource(private val value: UserKey) : KeySource {
     override fun key(): UserKey = value
 }
@@ -145,6 +187,8 @@ fun main() {
     println("[interface_default_dispatch] ${caseInterfaceDefaultDispatch()}")
     println("[value_class_generic_dispatch] ${caseValueClassGenericDispatch()}")
     println("[erased_comparable_dispatch] ${caseErasedComparableDispatch()}")
+    caseStringSetterAbstractIntersectionAndEnum()
+    caseNestedAbstractGenericStringDispatch()
 
     println("[enum_interface_property_list] ${caseEnumInterfacePropertyList()}")
     println("[enum_interface_entry_override]")
