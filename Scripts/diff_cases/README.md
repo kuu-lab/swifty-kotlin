@@ -41,6 +41,12 @@ Both producers compile and run with official `kotlin-stdlib.jar` only (not
 `kotlin-reflect.jar`), and the stock compiler retains its original no-context-
 parameters option set. The existing official-only profiles are unchanged.
 
+For historical class tests that compile the candidate without an explicit
+classpath but still launch both producers with official stdlib only, use
+`// DIFF_JVM_RUNTIME_PARITY: official-class-stdlib-runtime`. This preserves
+the no-reflect callable-reference rendering contract; stock compilation
+uses the same stdlib-only classpath without context-parameter flags.
+
 
 ## Standalone exceptions
 
