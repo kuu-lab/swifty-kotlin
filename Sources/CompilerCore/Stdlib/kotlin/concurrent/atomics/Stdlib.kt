@@ -28,7 +28,22 @@ public class AtomicBoolean private constructor() {
     @SinceKotlin("2.1")
     @KsSymbolName("__kk_atomic_bool_compareAndExchange")
     public external fun compareAndExchange(expectedValue: Boolean, newValue: Boolean): Boolean
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    public fun compareAndSet(expectedValue: Boolean, newValue: Boolean): Boolean =
+        this.compareAndExchange(expectedValue, newValue) == expectedValue
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    public fun store(newValue: Boolean): Unit {
+        __kkAtomicBooleanStoreMember(this, newValue)
+    }
 }
+
+// The native store ABI returns an Int; the Kotlin member API returns Unit.
+@KsSymbolName("__kk_atomic_bool_store")
+private external fun __kkAtomicBooleanStoreMember(receiver: AtomicBoolean, newValue: Boolean): Int
 
 @SinceKotlin("2.1")
 @kotlin.concurrent.atomics.ExperimentalAtomicApi
