@@ -264,6 +264,9 @@ package struct KnownCompilerNames {
     let withTimeoutOrNull: InternedString
     let suspendCoroutineUninterceptedOrReturn: InternedString
     let flow: InternedString
+    let sample: InternedString
+    let combine: InternedString
+    let merge: InternedString
     let buffer: InternedString
     let debounce: InternedString
     let flowOn: InternedString
@@ -2019,6 +2022,9 @@ package struct KnownCompilerNames {
         flatMapConcat = interner.intern("flatMapConcat")
         flatMapMerge = interner.intern("flatMapMerge")
         flatMapLatest = interner.intern("flatMapLatest")
+        sample = interner.intern("sample")
+        combine = interner.intern("combine")
+        merge = interner.intern("merge")
         builtinFlowMemberNames = Set([
             "map",
             "filter",
