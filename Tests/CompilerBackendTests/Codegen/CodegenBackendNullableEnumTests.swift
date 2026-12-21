@@ -5,37 +5,6 @@ import Testing
 
 @Suite
 struct CodegenBackendNullableEnumTests {
-    @Test
-    func testNullableEnumNameOrdinal() throws {
-        let source = """
-        enum class Mode { FAST, SLOW }
-        fun getM(): Mode? = Mode.SLOW
-        fun main() {
-            val m = getM()
-            println("${m?.name} ${m?.ordinal}")
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "NullableEnumNameOrdinal",
-                               expected: "SLOW 1\n")
-    }
-
-    @Test
-    func testNullableEnumMethods() throws {
-        let source = """
-        enum class Mode(val tag: Int) { FAST(1), SLOW(2);
-            fun label() = "L$tag"
-        }
-        fun getM(): Mode? = Mode.SLOW
-        fun main() {
-            val m = getM()
-            println(m?.label())
-            if (m != null) println(m.label())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "NullableEnumMethods",
-                               expected: "L2\nL2\n")
-    }
-
     @Test(arguments: [false, true])
     func testNullableEnumUnwrapBoundaries(optimized: Bool) throws {
         let optLevel: OptimizationLevel = optimized ? .O2 : .O0

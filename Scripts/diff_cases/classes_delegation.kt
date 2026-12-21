@@ -705,6 +705,23 @@ fun case_codegen_kuu_2090_generic_interface_property_setter() {
 
 open class DefaultArgumentBase { open fun f(x: Int = 1) = "A$x" }
 class DefaultArgumentDerived : DefaultArgumentBase() { override fun f(x: Int) = "B$x" }
+private enum class NullableEnumNameMode { FAST, SLOW }
+private fun getNullableEnumName(): NullableEnumNameMode? = NullableEnumNameMode.SLOW
+private fun caseNullableEnumNameOrdinal() {
+    val m = getNullableEnumName()
+    println("${m?.name} ${m?.ordinal}")
+}
+
+private enum class NullableEnumLabelMode(val tag: Int) { FAST(1), SLOW(2);
+    fun label() = "L$tag"
+}
+private fun getNullableEnumLabel(): NullableEnumLabelMode? = NullableEnumLabelMode.SLOW
+private fun caseNullableEnumMethods() {
+    val m = getNullableEnumLabel()
+    println(m?.label())
+    if (m != null) println(m.label())
+}
+
 private fun caseClassOverrideInheritsBaseDefaultArgument() {
     val a: DefaultArgumentBase = DefaultArgumentDerived()
     println(a.f())
@@ -938,6 +955,10 @@ fun main() {
     caseObjectLiteralCapturesPrimaryConstructorProperty()
     println("[interface_override_inherits_base_default_argument]")
     caseInterfaceOverrideInheritsBaseDefaultArgument()
+    println("[nullable_enum_name_ordinal]")
+    caseNullableEnumNameOrdinal()
+    println("[nullable_enum_methods]")
+    caseNullableEnumMethods()
     println("[class_override_inherits_base_default_argument]")
     caseClassOverrideInheritsBaseDefaultArgument()
     caseGenericOverrideValueClassReturn()
