@@ -32,32 +32,6 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
     }
 
     @Test
-    func testSequenceMapTakeEvaluatesOnlyNeededElements() throws {
-        let source = """
-        var counter = 0
-
-        fun main() {
-            val result = sequenceOf(1, 2, 3, 4, 5)
-                .map { counter++; it * 2 }
-                .take(3)
-                .toList()
-            println(result)
-            println(counter)
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "SequenceMapTakeLazy",
-            expected:
-                """
-                [2, 4, 6]
-                3
-                """ + "\n"
-        )
-    }
-
-    @Test
     func testSequenceFilterTakeEvaluatesOnlyNeededElements() throws {
         let source = """
         var counter = 0
@@ -521,56 +495,6 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
     }
 
     @Test
-    func testSequenceTerminalOps() throws {
-            let source = """
-        fun main() {
-            val seq = sequenceOf(1, 2, 3, 4, 5)
-
-            println(seq.count())
-            println(seq.indexOf(3))
-            println(seq.indexOf(99))
-            println(seq.indexOfFirst { it % 2 == 0 })
-            println(seq.indexOfFirst { it > 10 })
-            println(seq.indexOfLast { it % 2 == 0 })
-            println(seq.indexOfLast { it > 10 })
-
-            var sum = 0
-            seq.forEach { sum += it }
-            println(sum)
-
-            val folded = seq.fold(0) { acc, x -> acc + x }
-            println(folded)
-
-            val foldedIndexed = seq.foldIndexed(0) { index, acc, x -> acc + index * x }
-            println(foldedIndexed)
-            val grouped = seq.groupBy { if (it % 2 == 0) "even" else "odd" }
-            println(grouped["odd"])
-            println(grouped["even"])
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "SequenceTerminalOps",
-            expected:
-                """
-                5
-                2
-                -1
-                1
-                -1
-                3
-                -1
-                15
-                15
-                40
-                [1, 3, 5]
-                [2, 4]
-                """ + "\n"
-        )
-    }
-
-    @Test
     func testEmptySequenceTerminals() throws {
         let source = """
         fun main() {
@@ -958,34 +882,6 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
                 [true]
                 [x]
                 """ + "\n"
-        )
-    }
-
-    @Test
-    func testSequenceFirstVariantsShortCircuitUnboundedGenerators() throws {
-        let source = """
-        fun main() {
-            var calls = 0
-            println(generateSequence(0) { calls++; it + 1 }.first())
-            println(calls)
-            println(generateSequence(0) { it + 1 }.first { it > 100000 })
-            println(generateSequence(0) { calls++; it + 1 }.firstOrNull())
-            println(calls)
-            println(generateSequence(0) { it + 1 }.firstOrNull { it > 100000 })
-            println(emptySequence<Int>().firstOrNull())
-            println(sequenceOf(1, 2).firstOrNull { it > 2 })
-            try {
-                emptySequence<Int>().first()
-            } catch (e: NoSuchElementException) {
-                println("empty")
-            }
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "SequenceFirstUnbounded",
-            expected: "0\n0\n100001\n0\n0\n100001\nnull\nnull\nempty\n"
         )
     }
 

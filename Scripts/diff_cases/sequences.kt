@@ -1541,6 +1541,12 @@ fun main() {
     case_sequence_yieldall_range()
     println("[sequence_flatmap_callbacks]")
     case_sequence_flatmap_callbacks()
+    println("[edge_sequence_terminal_ops]")
+    caseEdgeSequenceTerminalOps()
+    println("[edge_sequence_first_variants_unbounded]")
+    caseEdgeSequenceFirstVariantsUnbounded()
+    println("[SequenceMapTakeLazy]")
+    caseSequenceMapTakeLazy()
 }
 
 private fun case_sequence_flatmap_callbacks() {
@@ -1552,4 +1558,57 @@ private fun case_sequence_flatmap_callbacks() {
     fun collect(transform: (Int) -> Iterable<Int>): List<Int> =
         sequenceOf(1, 2).flatMap(transform).toList()
     println(collect { listOf(it * 2) })
+}
+
+private fun caseEdgeSequenceTerminalOps() {
+    val seq = sequenceOf(1, 2, 3, 4, 5)
+
+    println(seq.count())
+    println(seq.indexOf(3))
+    println(seq.indexOf(99))
+    println(seq.indexOfFirst { it % 2 == 0 })
+    println(seq.indexOfFirst { it > 10 })
+    println(seq.indexOfLast { it % 2 == 0 })
+    println(seq.indexOfLast { it > 10 })
+
+    var sum = 0
+    seq.forEach { sum += it }
+    println(sum)
+
+    val folded = seq.fold(0) { acc, x -> acc + x }
+    println(folded)
+
+    val foldedIndexed = seq.foldIndexed(0) { index, acc, x -> acc + index * x }
+    println(foldedIndexed)
+    val grouped = seq.groupBy { if (it % 2 == 0) "even" else "odd" }
+    println(grouped["odd"])
+    println(grouped["even"])
+}
+
+private fun caseEdgeSequenceFirstVariantsUnbounded() {
+    var calls = 0
+    println(generateSequence(0) { calls++; it + 1 }.first())
+    println(calls)
+    println(generateSequence(0) { it + 1 }.first { it > 100000 })
+    println(generateSequence(0) { calls++; it + 1 }.firstOrNull())
+    println(calls)
+    println(generateSequence(0) { it + 1 }.firstOrNull { it > 100000 })
+    println(emptySequence<Int>().firstOrNull())
+    println(sequenceOf(1, 2).firstOrNull { it > 2 })
+    try {
+        emptySequence<Int>().first()
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
+}
+
+var edgeSequenceMapTakeLazyCounter = 0
+
+private fun caseSequenceMapTakeLazy() {
+    val result = sequenceOf(1, 2, 3, 4, 5)
+        .map { edgeSequenceMapTakeLazyCounter++; it * 2 }
+        .take(3)
+        .toList()
+    println(result)
+    println(edgeSequenceMapTakeLazyCounter)
 }
