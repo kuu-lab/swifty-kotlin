@@ -266,6 +266,23 @@ package struct KnownCompilerNames {
     let flow: InternedString
     let emit: InternedString
     let emptyListFn: InternedString
+    let listOf: InternedString
+    let listOfNotNull: InternedString
+    let arrayListOf: InternedString
+    let emptySet: InternedString
+    let setOf: InternedString
+    let setOfNotNull: InternedString
+    let mutableSetOf: InternedString
+    let hashSetOf: InternedString
+    let linkedSetOf: InternedString
+    let emptyMap: InternedString
+    let mapOf: InternedString
+    let mutableMapOf: InternedString
+    let hashMapOf: InternedString
+    let linkedMapOf: InternedString
+    let arrayList: InternedString
+    let hashMap: InternedString
+    let emptyArray: InternedString
     let className: InternedString
     let isInitialized: InternedString
     let propertiesName: InternedString
@@ -2054,6 +2071,23 @@ package struct KnownCompilerNames {
             "equals",
             "compareTo",
         ].map { interner.intern($0) })
+        listOf = interner.intern("listOf")
+        listOfNotNull = interner.intern("listOfNotNull")
+        arrayListOf = interner.intern("arrayListOf")
+        emptySet = interner.intern("emptySet")
+        setOf = interner.intern("setOf")
+        setOfNotNull = interner.intern("setOfNotNull")
+        mutableSetOf = interner.intern("mutableSetOf")
+        hashSetOf = interner.intern("hashSetOf")
+        linkedSetOf = interner.intern("linkedSetOf")
+        emptyMap = interner.intern("emptyMap")
+        mapOf = interner.intern("mapOf")
+        mutableMapOf = interner.intern("mutableMapOf")
+        hashMapOf = interner.intern("hashMapOf")
+        linkedMapOf = interner.intern("linkedMapOf")
+        arrayList = interner.intern("ArrayList")
+        hashMap = interner.intern("HashMap")
+        emptyArray = interner.intern("emptyArray")
         workerExtensionMemberNames = Set([
             "asCPointer",
             "execute",
