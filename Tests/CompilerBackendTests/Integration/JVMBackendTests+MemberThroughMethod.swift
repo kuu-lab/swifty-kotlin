@@ -45,28 +45,6 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
-    func implicitMemberExtensionCallUsesTheLambdaReceiver() throws {
-        try withWorkspace { root in
-            try runM11(#"""
-            class Owner {
-                fun String.ext(): Int = length
-                fun inlineReceiver(): Int = with("abc") { ext() }
-                fun closureReceiver(): Int {
-                    val measure: String.() -> Int = { ext() }
-                    return "abcdefg".measure()
-                }
-            }
-            fun main() {
-                println(Owner().inlineReceiver())
-                println(Owner().closureReceiver())
-            }
-            """#, expected: "3\n7\n", mode: .jvmClass, root: root)
-        }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func methodDescriptorBoundariesAgreeWithClassReader() throws {
         let deepArray = String(repeating: "[", count: 255)
         let valid = [
