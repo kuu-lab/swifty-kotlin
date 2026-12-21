@@ -365,6 +365,38 @@ private fun caseArrayAnyAllNoneCapturingAndEmpty() {
     println(empty.none { it > 0 })
 }
 
+private fun casePortableArrayFlatMap() {
+    val arr = arrayOf(1, 2, 3)
+    val result = arr.flatMap { x -> listOf(x, x * 10) }
+    println(result)
+}
+
+private fun casePortableArrayMapIndexed() {
+    val arr = arrayOf(10, 20, 30)
+    // index=0: 0+10=10; index=1: 1+20=21; index=2: 2+30=32
+    println(arr.mapIndexed { index, value -> index + value })
+}
+
+private fun casePortableArrayFilterIndexed() {
+    val arr = arrayOf(10, 20, 30, 40)
+    println(arr.filterIndexed { index, value -> index % 2 == 0 })
+}
+
+private fun casePortableArrayMapNotNull() {
+    val arr = arrayOf(1, 2, 3, 4, 5)
+    println(arr.mapNotNull { if (it % 2 == 0) it * 10 else null })
+}
+
+private fun casePortableArrayFilterNot() {
+    val arr = arrayOf(1, 2, 3, 4, 5)
+    println(arr.filterNot { it % 2 == 0 })
+}
+
+private fun casePortableArrayFilterNotNull() {
+    val arr: Array<Int?> = arrayOf(1, null, 2, null, 3)
+    println(arr.filterNotNull())
+}
+
 private fun casePrimitiveArrayFlatMapRangeTransform() {
     println(intArrayOf(1, 2, 3).flatMap { 1..it })
     println(arrayOf(1, 2, 3).flatMap { 1..it })
@@ -2202,6 +2234,18 @@ fun main() {
     caseGenericArrayToMutableListStillWorks()
     println("[as_list_views_storage_while_to_mutable_list_copies_it]")
     caseAsListViewsStorageWhileToMutableListCopiesIt()
+    println("[portable_array_flat_map]")
+    casePortableArrayFlatMap()
+    println("[portable_array_map_indexed]")
+    casePortableArrayMapIndexed()
+    println("[portable_array_filter_indexed]")
+    casePortableArrayFilterIndexed()
+    println("[portable_array_map_not_null]")
+    casePortableArrayMapNotNull()
+    println("[portable_array_filter_not]")
+    casePortableArrayFilterNot()
+    println("[portable_array_filter_not_null]")
+    casePortableArrayFilterNotNull()
     println("[primitive_array_flat_map_range_transform]")
     casePrimitiveArrayFlatMapRangeTransform()
     println("[collection_plus_minus_range_receiver]")
