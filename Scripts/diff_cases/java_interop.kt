@@ -1,6 +1,15 @@
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.ArrayList
 import java.util.Collections
 import java.util.stream.IntStream
+
+private fun caseJavaAtomicIntegerDirectConstruction() {
+    val counter = AtomicInteger(0)
+    counter.incrementAndGet()
+    counter.incrementAndGet()
+    counter.addAndGet(3)
+    println(counter.get())
+}
 
 fun caseJavaCollectionSort(): String {
     val values = ArrayList<Int>()
@@ -66,6 +75,8 @@ private fun caseJavaLangWrapperStaticSurface() {
 
 fun main() {
     caseJavaLangWrapperStaticSurface()
+    println("[JavaAtomicIntegerDirectConstruction]")
+    caseJavaAtomicIntegerDirectConstruction()
     println("[java_collection_sort] ${caseJavaCollectionSort()}")
     println("[int_stream_average_overflow] ${caseIntStreamAverageOverflow()}")
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
