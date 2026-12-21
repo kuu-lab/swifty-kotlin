@@ -40,12 +40,15 @@ struct BackendSubPhaseTimingTests {
                     #expect(bytes == baseline)
                     let names = timer.phaseRecords[0].subRecords.map(\.name)
                     #expect(names.contains("init"))
-                    #expect(names.contains("prepareMetadata"))
+                    #expect(names.contains("fileFacades"))
+                    #expect(names.contains("linkInfo"))
+                    #expect(names.contains("reflectionRecords"))
                     #expect(names.contains("initEmitter"))
                     #expect(names.contains("emit"))
                     #expect(names.contains("write"))
                     #expect(names.contains("opt") == (emit != .llvmIR || optLevel != .O0))
-                    #expect(names.contains("writeLibraryMetadata") == (emit == .library))
+                    #expect(names.contains("inlineKIRArtifacts") == (emit == .library))
+                    #expect(names.contains("libraryMetadata") == (emit == .library))
                 } else {
                     baseline = bytes
                     #expect(ctx.phaseTimer == nil)
