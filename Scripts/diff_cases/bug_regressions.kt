@@ -941,6 +941,24 @@ private fun caseReorderedNamedArgumentsMultipleContextParameters() {
     with("c1") { with(listOf("c2")) { println(edgeReorderedNamedArgsFunction(y = 1, x = listOf(1))) } }
 }
 
+class Kuu3276ContextPlusAssignR(var i: Int)
+context(c: Int)
+operator fun Kuu3276ContextPlusAssignR.plusAssign(o: Kuu3276ContextPlusAssignR) { i += o.i + c }
+private fun caseKuu3276ContextPlusAssignLocal() {
+    val r = Kuu3276ContextPlusAssignR(0)
+    with(5) { r += Kuu3276ContextPlusAssignR(1) }
+    println(r.i)
+}
+
+class Kuu3276ContextPlusAssignCellArray(val item: Kuu3276ContextPlusAssignR) {
+    operator fun get(index: Int): Kuu3276ContextPlusAssignR = item
+}
+private fun caseKuu3276ContextPlusAssignIndexed() {
+    val values = Kuu3276ContextPlusAssignCellArray(Kuu3276ContextPlusAssignR(0))
+    with(5) { values[0] += Kuu3276ContextPlusAssignR(1) }
+    println(values[0].i)
+}
+
 // Regression (KUU-3781): an expression-bodied anonymous function carrying a
 // `context(...)` prefix and/or an extension receiver parses and evaluates
 // like its block-bodied form. kswiftc previously rejected it with
@@ -1772,6 +1790,10 @@ fun main() {
     caseNamedArgumentMultipleContextParameters()
     println("[ReorderedNamedArgumentsMultipleContextParameters]")
     caseReorderedNamedArgumentsMultipleContextParameters()
+    println("[kuu3276_context_plus_assign_local]")
+    caseKuu3276ContextPlusAssignLocal()
+    println("[kuu3276_context_plus_assign_indexed]")
+    caseKuu3276ContextPlusAssignIndexed()
     println("[kuu_3781_context_anonymous_fun_expr_body]")
     case_kuu_3781_context_anonymous_fun_expr_body()
     println("[kuu_3781_context_block_no_optin]")
