@@ -1,10 +1,10 @@
 // swiftlint:disable file_length
 
 extension CallLowerer {
-    /// These runtime entries take a receiver and, for scalar operations,
-    /// one ordinary argument. Callback adaptation, sentinel insertion, throwing
-    /// and Iterable-specific runtime links stay outside this route.
-    private func sequenceNonthrowingCompatibilityRuntimeCallee(
+    /// These compatibility routes use the ordinary member emitter's ABI.
+    /// The four callback routes already split fn/env and set canThrow in
+    /// that emitter. Sentinel and Iterable-specific links remain separate.
+    private func sequenceMemberCompatibilityRuntimeCallee(
         memberName: InternedString,
         sourceArgumentCount: Int,
         interner: StringInterner
@@ -24,6 +24,10 @@ extension CallLowerer {
         case 1:
             return switch memberName {
             case interner.intern("contains"): interner.intern("kk_sequence_contains")
+            case interner.intern("indexOfLast"): interner.intern("kk_sequence_indexOfLast")
+            case interner.intern("indexOfFirst"): interner.intern("kk_sequence_indexOfFirst")
+            case interner.intern("firstNotNullOfOrNull"): interner.intern("kk_sequence_firstNotNullOfOrNull")
+            case interner.intern("firstNotNullOf"): interner.intern("kk_sequence_firstNotNullOf")
             case interner.intern("indexOf"): interner.intern("kk_sequence_indexOf")
             case interner.intern("lastIndexOf"): interner.intern("kk_sequence_lastIndexOf")
             case interner.intern("elementAtOrNull"): interner.intern("kk_sequence_elementAtOrNull")
@@ -36,9 +40,9 @@ extension CallLowerer {
         }
     }
 
-    /// Shared receiver classification for the nonthrowing compatibility
-    /// operations. Resolved source declarations keep their normal binding.
-    func sequenceNonthrowingCompatibilityCallee(
+    /// Shared receiver classification for the compatibility operations.
+    /// Resolved source declarations keep their normal binding.
+    func sequenceMemberCompatibilityCallee(
         memberName: InternedString,
         receiverExpr: ExprID,
         receiverType: TypeID,
@@ -46,7 +50,7 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
-        guard let runtimeCallee = sequenceNonthrowingCompatibilityRuntimeCallee(
+        guard let runtimeCallee = sequenceMemberCompatibilityRuntimeCallee(
             memberName: memberName, sourceArgumentCount: sourceArgumentCount, interner: interner
         ) else { return nil }
         let nonNullType = sema.types.makeNonNullable(receiverType)
@@ -638,7 +642,7 @@ extension CallLowerer {
         // count on a set handle would return empty or 0). joinTo/joinToString also
         // resolve to bundled Kotlin source (KSP-435).
         if useSequenceRuntimeForCollectionFallback || useIterableRuntimeForCollectionFallback {
-            if let runtimeCallee = sequenceNonthrowingCompatibilityRuntimeCallee(
+            if let runtimeCallee = sequenceMemberCompatibilityRuntimeCallee(
                 memberName: memberName, sourceArgumentCount: hofArity, interner: interner
             ) {
                 return runtimeCallee
@@ -651,8 +655,6 @@ extension CallLowerer {
             let flatMapIndexedName = interner.intern("flatMapIndexed")
             let sortedByName = interner.intern("sortedBy")
             let sortedByDescendingName = interner.intern("sortedByDescending")
-            let firstNotNullOfName = interner.intern("firstNotNullOf")
-            let firstNotNullOfOrNullName = interner.intern("firstNotNullOfOrNull")
             let firstName = interner.intern("first")
             let firstOrNullName = interner.intern("firstOrNull")
             let lastName = interner.intern("last")
@@ -679,14 +681,6 @@ extension CallLowerer {
                 default:
                     return nil
                 }
-            case firstNotNullOfName:
-                return interner.intern("kk_sequence_firstNotNullOf")
-            case firstNotNullOfOrNullName:
-                return interner.intern("kk_sequence_firstNotNullOfOrNull")
-            case interner.intern("indexOfFirst"):
-                return interner.intern("kk_sequence_indexOfFirst")
-            case interner.intern("indexOfLast"):
-                return interner.intern("kk_sequence_indexOfLast")
             case interner.intern("elementAt"):
                 return interner.intern("kk_sequence_elementAt")
             case interner.intern("single"):
