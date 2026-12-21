@@ -1064,6 +1064,27 @@ private fun case_sequence_registration_source_backed() {
     println(iterator.next())
 }
 
+class StringBackedIntSequence(private val source: String) : Sequence<Int> {
+    override fun iterator(): Iterator<Int> {
+        val capturedSource = source
+        return object : Iterator<Int> {
+            private var index = 0
+
+            override fun hasNext(): Boolean = index < capturedSource.length
+
+            override fun next(): Int {
+                val value = index + 1
+                index++
+                return value
+            }
+        }
+    }
+}
+
+private fun caseStringBackedIntSequence() {
+    println(StringBackedIntSequence("abc").toList())
+}
+
 private fun case_sequence_require_no_nulls() {
     val cleaned = sequenceOf(1, 2, 3).requireNoNulls().toList()
     println(cleaned)
@@ -1403,6 +1424,8 @@ fun main() {
     case_sequence_reduce_indexed_or_null()
     println("[sequence_registration_source_backed]")
     case_sequence_registration_source_backed()
+    println("[StringBackedIntSequence]")
+    caseStringBackedIntSequence()
     println("[sequence_require_no_nulls]")
     case_sequence_require_no_nulls()
     println("[sequence_running_fold_indexed]")
