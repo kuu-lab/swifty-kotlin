@@ -733,6 +733,18 @@ def swift_append_encode_field(field, typ):
     return [f"        words.append({swift_word_encode_scalar(typ, f'self.{swift_f}')})"]
 
 
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.NativeJvmName.run": (
+        "kswiftk_lean_parser_native_jvm_name",
+        "kswiftk_lean_native_jvm_name_compute",
+    ),
+    "ParserProofs.Runtime.NativeCFunctionSymbol.run": (
+        "kswiftk_lean_parser_native_c_function_symbol",
+        "kswiftk_lean_native_c_function_symbol_compute",
+    ),
+})
+
+
 def swift_buffer_encode_field(field, typ, offset):
     swift_f = swift_ident(field)
     if is_option(typ):

@@ -457,24 +457,24 @@ opaque readInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
-private def readSegment (context : USize) (size start : Nat) (decode : UInt64 → α) :
-    IO (List α × Nat) := do
+private def readSegment (wordAt : Nat → UInt64) (size start : Nat) (decode : UInt64 → α) :
+    Except String (List α × Nat) := do
   if start >= size then
-    throw (IO.userError "Missing native C symbol segment length")
-  let count := (readInput context (UInt64.ofNat start)).toNat
+    throw "Missing native C symbol segment length"
+  let count := (wordAt start).toNat
   let first := start + 1
   if count > size - first then
-    throw (IO.userError "Truncated native C symbol segment")
+    throw "Truncated native C symbol segment"
   let mut reversed := []
   for i in [:count] do
-    reversed := decode (readInput context (UInt64.ofNat (first + i))) :: reversed
+    reversed := decode (wordAt (first + i)) :: reversed
   return (reversed.reverse, first + count)
 
-private def readByteSegments (context : USize) (size start : Nat) : IO (List (List UInt8)) := do
+private def readByteSegments (wordAt : Nat → UInt64) (size start : Nat) : Except String (List (List UInt8)) := do
   let mut index := start
   let mut reversed := []
   while index < size do
-    let (bytes, next) ← readSegment context size index UInt64.toUInt8
+    let (bytes, next) ← readSegment wordAt size index UInt64.toUInt8
     reversed := bytes :: reversed
     index := next
   return reversed.reverse
@@ -487,24 +487,66 @@ private def writeBytes (context : USize) (bytes : List UInt8) : IO UInt64 := do
     writeOutput context (UInt64.ofNat i) byte.toUInt64
   return UInt64.ofNat bytes.length
 
+private def jvmNameBytes (size : Nat) (wordAt : Nat → UInt64) : Except String (List UInt8) := do
+  let arguments ← readByteSegments wordAt size 0
+  return (selectJvmName arguments).getD []
+
+private def functionSymbolBytes (size : Nat) (wordAt : Nat → UInt64) : Except String (List UInt8) := do
+  if size == 0 then
+    throw "Missing native C symbol ID"
+  let id := (wordAt 0).toUInt32.toInt32
+  let (declaredName, jvmStart) ← readSegment wordAt size 1 decodeScalar
+  let (jvmName, facadeStart) ← readSegment wordAt size jvmStart decodeScalar
+  let (facade, namespaceStart) ← readSegment wordAt size facadeStart decodeScalar
+  let namespaceComponents ← readByteSegments wordAt size namespaceStart
+  let symbol := cFunctionSymbol id declaredName jvmName facade namespaceComponents
+  return symbol.toUTF8.toList
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  bytes : Array UInt64
+
+private def bindingResult (value : Except String (List UInt8)) : Result :=
+  match value with
+  | .error _ => ⟨false, #[]⟩
+  | .ok bytes => ⟨true, (bytes.map UInt8.toUInt64).toArray⟩
+
 @[export kswiftk_lean_native_jvm_name_compute]
 def computeJvmName (context : USize) (size : UInt64) : IO UInt64 := do
-  let arguments ← readByteSegments context size.toNat 0
-  writeBytes context ((selectJvmName arguments).getD [])
+  match jvmNameBytes size.toNat (fun index => readInput context index.toUInt64) with
+  | .error message => throw (IO.userError message)
+  | .ok bytes => writeBytes context bytes
 
 @[export kswiftk_lean_native_c_function_symbol_compute]
 def computeFunctionSymbol (context : USize) (size : UInt64) : IO UInt64 := do
-  if size == 0 then
-    throw (IO.userError "Missing native C symbol ID")
-  let id := (readInput context 0).toUInt32.toInt32
-  let (declaredName, jvmStart) ← readSegment context size.toNat 1 decodeScalar
-  let (jvmName, facadeStart) ← readSegment context size.toNat jvmStart decodeScalar
-  let (facade, namespaceStart) ← readSegment context size.toNat facadeStart decodeScalar
-  let namespaceComponents ← readByteSegments context size.toNat namespaceStart
-  let symbol := cFunctionSymbol id declaredName jvmName facade namespaceComponents
-  writeBytes context symbol.toUTF8.toList
+  match functionSymbolBytes size.toNat (fun index => readInput context index.toUInt64) with
+  | .error message => throw (IO.userError message)
+  | .ok bytes => writeBytes context bytes
 
 end ParserProofs.Runtime.NativeCFunctionSymbolFFI
+
+namespace ParserProofs.Runtime.NativeJvmName
+
+open ParserProofs.Runtime.NativeCFunctionSymbolFFI
+
+-- @describe word ParserProofs.Runtime.NativeJvmName.run
+def run (input : Input) : Result :=
+  bindingResult (jvmNameBytes input.words.size fun index => input.words.getD index 0)
+
+end ParserProofs.Runtime.NativeJvmName
+
+namespace ParserProofs.Runtime.NativeCFunctionSymbol
+
+open ParserProofs.Runtime.NativeCFunctionSymbolFFI
+
+-- @describe word ParserProofs.Runtime.NativeCFunctionSymbol.run
+def run (input : Input) : Result :=
+  bindingResult (functionSymbolBytes input.words.size fun index => input.words.getD index 0)
+
+end ParserProofs.Runtime.NativeCFunctionSymbol
 
 end
 
