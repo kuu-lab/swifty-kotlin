@@ -107,7 +107,33 @@ private fun caseCollectionMemberDispatch() {
     )
 }
 
+private fun caseIterableUnsignedSum() {
+    val byteSum: UInt = listOf(UByte.MAX_VALUE, 1.toUByte()).sum()
+    val shortSum: UInt = listOf(UShort.MAX_VALUE, 1.toUShort()).sum()
+    val intSum: UInt = listOf(UInt.MAX_VALUE, 1u).sum()
+    val longSum: ULong = listOf(ULong.MAX_VALUE, 1uL).sum()
+    val widened: Iterable<UInt> = listOf(1u, 2u)
+    check(byteSum == 256u && shortSum == 65536u)
+    check(intSum == 0u && longSum == 0uL)
+    check(widened.sum() == 3u)
+    check(listOf(1uL, 2uL).sum() == 3uL)
+    println(byteSum)
+    println(shortSum)
+    println(intSum)
+    println(longSum)
+    println(widened.sum())
+    println(listOf(1uL, 2uL).sum())
+    check(emptyList<UByte>().sum() == 0u)
+    check(emptyList<UShort>().sum() == 0u)
+    check(emptyList<UInt>().sum() == 0u)
+    check(emptyList<ULong>().sum() == 0uL)
+    println("empty unsigned sums are zero")
+}
+
+
 fun main() {
+    println("[iterable_unsigned_sum]")
+    caseIterableUnsignedSum()
     println("[implicit_collection_receiver]")
     caseImplicitCollectionReceiver()
     println("[hash_collection_stress]")
