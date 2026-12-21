@@ -421,6 +421,91 @@ private fun case_string_char_to_hashset() {
     println("aba".toHashSet())
 }
 
+@Suppress("KSWIFTK-SEMA-DEPRECATED")
+private fun caseKotlinTextSubSequenceEdgeCases() {
+    // normal subSequence (delegates to substring)
+    println("hello world".subSequence(6, 11))
+    println("hello world".subSequence(0, 5))
+
+    // empty result (start == end)
+    println("hello".subSequence(2, 2))
+
+    // single char
+    println("hello".subSequence(1, 2))
+
+    // whole string
+    println("hi".subSequence(0, 2))
+
+    // subSequence on empty string, start=0 end=0 OK
+    println("".subSequence(0, 0))
+
+    // out-of-range start: negative
+    try {
+        println("hello".subSequence(-1, 2))
+    } catch (e: Throwable) {
+        println("oob-subSequence-neg")
+    }
+
+    // out-of-range end beyond length
+    try {
+        println("hello".subSequence(0, 99))
+    } catch (e: Throwable) {
+        println("oob-subSequence-end")
+    }
+
+    // start > end
+    try {
+        println("hello".subSequence(3, 1))
+    } catch (e: Throwable) {
+        println("oob-subSequence-startgtend")
+    }
+}
+
+fun edgeTextChunkedRender(value: CharSequence, size: Int): List<String> {
+    return value.chunkedSequence(size).toList()
+}
+
+fun edgeTextChunkedRenderTransform(value: CharSequence, size: Int): List<String> {
+    return value.chunkedSequence(size) { chunk -> "" + chunk + "!" }.toList()
+}
+
+private fun caseKotlinTextChunkedSequenceEdgeCases() {
+    println("abcdef".chunkedSequence(2).toList())
+
+    val text: CharSequence = "abcde"
+    val chunks: kotlin.sequences.Sequence<String> = text.chunkedSequence(2)
+    println(chunks.toList())
+
+    println("".chunkedSequence(3).toList())
+    println("abc".chunkedSequence(10).toList())
+}
+
+fun edgeTextWindowedRender(value: CharSequence, size: Int, step: Int, partial: Boolean): List<String> {
+    return value.windowedSequence(size, step, partial).toList()
+}
+
+private fun caseKotlinTextWindowedSequenceEdgeCases() {
+    println(edgeTextWindowedRender("abcdef", 3, 2, false))
+    println(edgeTextWindowedRender("abcdef", 3, 2, true))
+    println(edgeTextWindowedRender("ab", 5, 1, false))
+    println(edgeTextWindowedRender("ab", 5, 1, true))
+    println("hello".windowedSequence(2, 1, false).toList())
+}
+
+fun edgeTextWindowedLengths(value: CharSequence): List<Int> {
+    return value.windowedSequence(3, 2, true) { it.length }.toList()
+}
+
+fun edgeTextWindowedTagged(value: String): List<String> {
+    return value.windowedSequence(size = 2, step = 1, partialWindows = false) { window -> "" + window + "!" }.toList()
+}
+
+private fun caseKotlinTextWindowedSequenceTransformEdgeCases() {
+    println(edgeTextWindowedLengths("abcdef"))
+    println("ab".windowedSequence(5, 1, true) { it.length }.toList())
+    println(edgeTextWindowedTagged("hello"))
+}
+
 private fun case_string_chunked_windowed_transform() {
     println("abcdefg".chunked(3) { it.length })
     println("abcde".windowed(3, 2, true) { it.length })
@@ -3612,6 +3697,14 @@ fun main() {
     case_string_builder_ksp311()
     println("[string_char_to_hashset]")
     case_string_char_to_hashset()
+    println("[KotlinTextSubSequenceEdgeCases]")
+    caseKotlinTextSubSequenceEdgeCases()
+    println("[KotlinTextChunkedSequenceEdgeCases]")
+    caseKotlinTextChunkedSequenceEdgeCases()
+    println("[KotlinTextWindowedSequenceEdgeCases]")
+    caseKotlinTextWindowedSequenceEdgeCases()
+    println("[KotlinTextWindowedSequenceTransformEdgeCases]")
+    caseKotlinTextWindowedSequenceTransformEdgeCases()
     println("[string_chunked_windowed_transform]")
     case_string_chunked_windowed_transform()
     println("[string_collection_conversions]")
