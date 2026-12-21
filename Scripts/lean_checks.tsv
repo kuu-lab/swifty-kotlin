@@ -325,14 +325,14 @@ sema	^CompilerCoreTests\.JavaCollectionsPlatformTests/(signatureRequiresMatching
 sema	^CompilerCoreTests\.JavaCollectionsPlatformTests/explicitNullableTypesWarnThroughOverloadResolution
 sema	^CompilerCoreTests\.KIRInterpreterTests/(ignoresUnsupportedInstructionsInUnreachableFunctions|multipleFailureCandidatesKeepDepthFirstStackOrder)
 sema	^CompilerCoreTests\.KIRInterpreterTests/interpreterEquality
-sema	^CompilerCoreTests\.KlibBinaryEncodingLeanParityTests/
+sema	^CompilerCoreTests\.KlibBinaryEncodingTests/
 sema	^CompilerCoreTests\.KlibCallableSignatureTests/
 sema	^CompilerCoreTests\.KlibContainerTests/
 sema	^CompilerCoreTests\.KlibDefaultInheritanceTests/
 sema	^CompilerCoreTests\.KlibDependencyTests/
 sema	^CompilerCoreTests\.KlibExternalConstructorTests/
-sema	^CompilerCoreTests\.KlibIdSignatureLeanParityTests/
-sema	^CompilerCoreTests\.KlibIrIndexLeanParityTests/
+sema	^CompilerCoreTests\.KlibIdSignatureTests/
+sema	^CompilerCoreTests\.KlibIrIndexTests/
 sema	^CompilerCoreTests\.KlibIrTableTests/
 sema	^CompilerCoreTests\.KlibManifestTests/
 sema	^CompilerCoreTests\.KlibPropertyLinkLeanTests/
