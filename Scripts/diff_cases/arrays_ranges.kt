@@ -265,6 +265,47 @@ private fun caseListArrayJoinToStringEdgeCases() {
     println(emptyArray<Int>().joinToString("|", "<", ">", 2, "..."))
 }
 
+private fun caseLongArrayToMutableListPreservesMinValueInsteadOfNull() {
+    val a = longArrayOf(Long.MIN_VALUE, 5L)
+    println(a.toMutableList())
+}
+
+private fun caseUlongArrayToMutableListPreservesMaxValueUnsigned() {
+    val a = ulongArrayOf(ULong.MAX_VALUE, 5uL)
+    println(a.toMutableList())
+}
+
+private fun caseUintArrayToMutableListPreservesMaxValueUnsigned() {
+    val a = uintArrayOf(UInt.MAX_VALUE, 5u)
+    println(a.toMutableList())
+}
+
+private fun caseUbyteArrayToMutableListPreservesMaxValueUnsigned() {
+    val a = ubyteArrayOf(UByte.MAX_VALUE, 5u)
+    println(a.toMutableList())
+}
+
+private fun caseUshortArrayToMutableListPreservesMaxValueUnsigned() {
+    val a = ushortArrayOf(UShort.MAX_VALUE, 5u)
+    println(a.toMutableList())
+}
+
+private fun caseGenericArrayToMutableListStillWorks() {
+    val a = arrayOf("x", "y", "z")
+    val m = a.toMutableList()
+    m.add("w")
+    println(m)
+}
+
+private fun caseAsListViewsStorageWhileToMutableListCopiesIt() {
+    val a = intArrayOf(1, 2, 3)
+    val view = a.asList()
+    val copy = a.toMutableList()
+    a[0] = 99
+    println(view)
+    println(copy)
+}
+
 private fun caseArrayAnyAllNoneCapturingAndEmpty() {
     val arr = arrayOf(1, 2, 3, 4, 5)
     val threshold = 3
@@ -686,6 +727,20 @@ fun main() {
     caseListArrayJoinToStringEdgeCases()
     println("[array_any_all_none_capturing_and_empty]")
     caseArrayAnyAllNoneCapturingAndEmpty()
+    println("[long_array_to_mutable_list_preserves_min_value_instead_of_null]")
+    caseLongArrayToMutableListPreservesMinValueInsteadOfNull()
+    println("[ulong_array_to_mutable_list_preserves_max_value_unsigned]")
+    caseUlongArrayToMutableListPreservesMaxValueUnsigned()
+    println("[uint_array_to_mutable_list_preserves_max_value_unsigned]")
+    caseUintArrayToMutableListPreservesMaxValueUnsigned()
+    println("[ubyte_array_to_mutable_list_preserves_max_value_unsigned]")
+    caseUbyteArrayToMutableListPreservesMaxValueUnsigned()
+    println("[ushort_array_to_mutable_list_preserves_max_value_unsigned]")
+    caseUshortArrayToMutableListPreservesMaxValueUnsigned()
+    println("[generic_array_to_mutable_list_still_works]")
+    caseGenericArrayToMutableListStillWorks()
+    println("[as_list_views_storage_while_to_mutable_list_copies_it]")
+    caseAsListViewsStorageWhileToMutableListCopiesIt()
     println("[primitive_array_flat_map_range_transform]")
     casePrimitiveArrayFlatMapRangeTransform()
     println("[collection_plus_minus_range_receiver]")
