@@ -1100,6 +1100,32 @@ private fun caseKUU539_DESTINATION_EXTENSION() {
     println(result)
 }
 
+private fun caseToCollectionPreservesDestinationIdentity() {
+    val listDestination = mutableListOf(0)
+    val listResult = listOf(1, 2).toCollection(listDestination)
+    println(listResult === listDestination)
+    listResult.add(3)
+    println(listDestination)
+
+    val setDestination = mutableSetOf(0)
+    val setResult = setOf(1, 2).toCollection(setDestination)
+    println(setResult === setDestination)
+    setResult.add(3)
+    println(setDestination.sorted())
+
+    val arrayDestination = mutableListOf(0)
+    val arrayResult = arrayOf(1, 2).toCollection(arrayDestination)
+    println(arrayResult === arrayDestination)
+    arrayResult.add(3)
+    println(arrayDestination)
+
+    val sequenceDestination = mutableSetOf(0)
+    val sequenceResult = sequenceOf(1, 2).toCollection(sequenceDestination)
+    println(sequenceResult === sequenceDestination)
+    sequenceResult.add(3)
+    println(sequenceDestination.sorted())
+}
+
 private fun caseKUU539_MAP_TO_EMPTY_MUTABLE_SET() {
     val dest = listOf(1, 2).mapTo(mutableSetOf()) { it * 2 }
     println(dest)
@@ -2776,6 +2802,8 @@ fun main() {
     caseKUU539_GENERIC_DESTINATION()
     println("[KUU539_DESTINATION_EXTENSION]")
     caseKUU539_DESTINATION_EXTENSION()
+    println("[to_collection_preserves_destination_identity]")
+    caseToCollectionPreservesDestinationIdentity()
     println("[KUU539_MAP_TO_EMPTY_MUTABLE_SET]")
     caseKUU539_MAP_TO_EMPTY_MUTABLE_SET()
     println("[CollectionPlusAssignEdgeCases]")
