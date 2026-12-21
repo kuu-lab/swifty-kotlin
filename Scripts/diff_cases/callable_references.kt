@@ -1,4 +1,9 @@
 import kotlin.reflect.KCallable
+import kotlin.reflect.KMutableProperty
+import kotlin.reflect.KMutableProperty1
+import kotlin.reflect.KProperty
+import kotlin.reflect.KProperty1
+import kotlin.reflect.full.*
 import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.typeOf
 
@@ -68,6 +73,29 @@ private fun caseConstructorReflectionToStringRendersJvmSignature() {
     println(C::df)
 }
 
+private class MutablePropertyOwner(val c1: Int, var c2: String)
+
+private fun caseMemberMutableProperty() {
+    println("[member_mutable_property]")
+    val p = MutablePropertyOwner::class.memberProperties.first { it.name == "c2" }
+    println(p is KMutableProperty<*>)
+    println(p is KMutableProperty1<*, *>)
+    println(p is KProperty1<*, *>)
+    println(p is KProperty<*>)
+    val v = MutablePropertyOwner::class.memberProperties.first { it.name == "c1" }
+    println(v is KMutableProperty<*>)
+    println(v is KMutableProperty1<*, *>)
+    println(v is KProperty1<*, *>)
+    println(v is KProperty<*>)
+    val d = MutablePropertyOwner::class.declaredMemberProperties.first { it.name == "c2" }
+    println(d is KMutableProperty<*>)
+    println(d is KMutableProperty1<*, *>)
+    println((p as? KMutableProperty<*>) != null)
+    println((v as? KMutableProperty<*>) == null)
+    println(MutablePropertyOwner::c2 is KMutableProperty1<*, *>)
+    println(MutablePropertyOwner::c1 !is KMutableProperty<*>)
+}
+
 private class CapturedTokenBox<T>
 private inline fun <reified U> matchesCapturedStringArgument(): Boolean =
     typeOf<U>().arguments.single().type == typeOf<String>()
@@ -117,6 +145,7 @@ fun main() {
     caseVarargAndDefaultReferenceAdaptation()
     println("[constructor_reflection_to_string_renders_jvm_signature]")
     caseConstructorReflectionToStringRendersJvmSignature()
+    caseMemberMutableProperty()
     println("[overloaded_callable_reference] ${caseOverloadedCallableReference()}")
     println("[bound_callable_reference] ${caseBoundCallableReference()}")
     println("[overloaded_member_callable_reference] ${caseOverloadedMemberCallableReference()}")
