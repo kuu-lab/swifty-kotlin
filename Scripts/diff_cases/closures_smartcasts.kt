@@ -545,6 +545,10 @@ fun main() {
     println("[kuu1853_nullable_string_assignment]")
     case_codegen_kuu1853_nullable_string_assignment()
     println("[smartcast_capture] ${caseSmartCastCapture()}")
+    println("[codegen_compiles_scope_functions]")
+    caseCodegenCompilesScopeFunctions()
+    println("[receiver_scope_function_body_passes_implicit_receiver]")
+    caseReceiverScopeFunctionBodyPassesImplicitReceiver()
     println("[mutable_capture] ${caseMutableClosureCapture()}")
     println("[kuu_3183_bound_reference]")
     caseKuu3183BoundReference()
@@ -552,4 +556,33 @@ fun main() {
     caseKuu3183CapturedVarFinally()
     println("[kuu_3183_object_init_extension_set]")
     caseKuu3183ObjectInitExtensionSet()
+}
+
+private class ScopeFunctionFixtureBuilder {
+    var x: Int = 0
+    var y: Int = 0
+}
+
+private fun caseCodegenCompilesScopeFunctions() {
+    println("Hello".let { it.length })
+    println("Hello".run { length })
+    val built = ScopeFunctionFixtureBuilder().apply {
+        x = 10
+        y = 20
+    }
+    println(built.x + built.y)
+    println("Hello".also { println(it.length) }.length)
+    println(with("Hello") { length })
+}
+
+private class ScopeFunctionFixtureBox {
+    var value: Int = 0
+}
+
+private fun caseReceiverScopeFunctionBodyPassesImplicitReceiver() {
+    val box = ScopeFunctionFixtureBox().apply {
+        value = 42
+    }
+    println(box.value)
+    println("Hello".run { length })
 }
