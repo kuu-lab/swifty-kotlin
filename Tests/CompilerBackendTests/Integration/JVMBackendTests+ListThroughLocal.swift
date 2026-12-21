@@ -54,21 +54,6 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
-    func unboundLocalExtensionReferenceReceivesExactlyOneReceiver() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun main() {
-                fun String.label(): String = this
-                val reference = String::label
-                println(reference("O"))
-            }
-            """, expected: "O\n", mode: .jvmClass, root: root)
-        }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func localFunctionDefaultParametersDoNotNullCheckDefaultedArguments() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("localFunctionDefaults.kt"), encoding: .utf8)
@@ -79,12 +64,5 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test
-    func localFunctionsPreserveEnvironmentsRecursionAndNormalReturns() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("localFunctionEnvironmentContracts.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("localFunctionEnvironmentContracts.out"), encoding: .utf8)
-        try assertJVMOutput(source, expected: expected, mode: .jvmClass, runtimeClasspath: m11Runtime().components(separatedBy: ":"), useJarLauncher: false)
-    }
 }
 #endif

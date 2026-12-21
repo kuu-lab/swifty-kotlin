@@ -42,6 +42,11 @@ public fun <T> Array<out T>.last(): T {
 
 public fun <T> Array<out T>.firstOrNull(): T? = getOrNull(0)
 
+public inline fun <T> Array<out T>.firstOrNull(predicate: (T) -> Boolean): T? {
+    for (element in this) if (predicate(element)) return element
+    return null
+}
+
 public fun <T> Array<out T>.lastOrNull(): T? = getOrNull(size - 1)
 
 public fun IntArray.getOrNull(index: Int): Int? =

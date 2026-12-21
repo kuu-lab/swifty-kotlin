@@ -91,10 +91,6 @@ enum EnumLazyInitTrigger {
 }
 
 extension LeanParser {
-    private static let enumLazyInitTriggersEntry = featureSymbol(
-        "kswiftk_lean_batch_enum_lazy_init_triggers", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func enumLazyInitTriggerPlan(
         function: SymbolID,
         isEnumInitializer: Bool,
@@ -118,9 +114,10 @@ extension LeanParser {
             }
         }
 
-        guard case let .success(output) = LeanBatchCall.invoke(
-            enumLazyInitTriggersEntry, input: input, outputCapacity: 4 * triggers.count
-        ), output.count.isMultiple(of: 2) else { return nil }
+        guard let result = runScan(EnumLazyInitTriggersInput(words: input)),
+              result.valid, result.words.count <= 4 * triggers.count,
+              result.words.count.isMultiple(of: 2) else { return nil }
+        let output = result.words
 
         var insertions: [(index: Int, initializer: SymbolID)] = []
         insertions.reserveCapacity(output.count / 2)

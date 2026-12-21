@@ -150,6 +150,20 @@ private fun caseCatchSiblingDiscriminationMultiClause() {
     }
 }
 
+private fun caseMigratedCodegenCatchesConcurrentModificationException() {
+    try {
+        throw ConcurrentModificationException("modified")
+    } catch (e: ConcurrentModificationException) {
+        println("concurrent")
+    }
+
+    try {
+        throw ConcurrentModificationException()
+    } catch (e: RuntimeException) {
+        println("runtime")
+    }
+}
+
 private fun caseIsOperatorSiblingDiscrimination() {
     val e: Throwable = IllegalStateException("x")
     println(e is NumberFormatException)
@@ -162,6 +176,42 @@ private fun caseIsOperatorSiblingDiscrimination() {
 open class ClassCastSiblingDiscriminationAnimal
 class ClassCastSiblingDiscriminationDog : ClassCastSiblingDiscriminationAnimal()
 class ClassCastSiblingDiscriminationCat : ClassCastSiblingDiscriminationAnimal()
+
+object ObjectAccessors {
+    var value: Int = 0
+        get() {
+            require(false) { "object getter" }
+            return field
+        }
+        set(value) {
+            require(false) { "object setter" }
+            field = value
+        }
+}
+class ClassAccessors {
+    var value: Int = 0
+        get() {
+            require(false) { "class getter" }
+            return field
+        }
+        set(value) {
+            require(false) { "class setter" }
+            field = value
+        }
+}
+private fun casePropertyAccessorExceptions() {
+    println("[property_accessor_exceptions]")
+    try { ObjectAccessors.value = 1 }
+    catch (error: IllegalArgumentException) { println(error.message) }
+    try { ObjectAccessors.value }
+    catch (error: IllegalArgumentException) { println(error.message) }
+
+    val instance = ClassAccessors()
+    try { instance.value = 1 }
+    catch (error: IllegalArgumentException) { println(error.message) }
+    try { instance.value }
+    catch (error: IllegalArgumentException) { println(error.message) }
+}
 
 private fun caseClassCastSiblingDiscrimination() {
     val animal: ClassCastSiblingDiscriminationAnimal = ClassCastSiblingDiscriminationDog()
@@ -230,6 +280,33 @@ private fun caseInlineLambdaCastCaughtRuntime() {
 
 inline fun inlineFunctionTryCatchExpandedLambdaTryOrInt(default: Int, block: () -> Int): Int =
     try { block() } catch (e: Exception) { default }
+
+@Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
+private fun caseKuu4545ErasedCreateFailureToString() {
+    println("[kuu4545_erased_create_failure_to_string]")
+    val marker: Any = kotlin.createFailure(RuntimeException("boom"))
+    println(marker.toString().length > 0)
+}
+
+private inline fun invokeThrowableCallback(callback: (String) -> Unit) {
+    callback("value")
+}
+
+private fun caseThrowableMessageAndCauseVirtualDispatch() {
+    println("[throwable_message_and_cause_virtual_dispatch]")
+    try {
+        throw IllegalStateException("outer", IllegalStateException("inner"))
+    } catch (error: IllegalStateException) {
+        println(error.message)
+        println(error.cause?.message)
+    }
+
+    try {
+        invokeThrowableCallback { throw IllegalStateException("from callback") }
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+}
 
 private fun caseInlineFunctionTryCatchExpandedLambda() {
     println(inlineFunctionTryCatchExpandedLambdaTryOrInt(-4) { "x".toInt() })
@@ -362,8 +439,11 @@ fun main() {
     caseCatchSiblingDiscriminationMultiClause()
     println("[is_operator_sibling_discrimination]")
     caseIsOperatorSiblingDiscrimination()
+    println("[migrated_codegen_catches_concurrent_modification_exception]")
+    caseMigratedCodegenCatchesConcurrentModificationException()
     println("[class_cast_sibling_discrimination]")
     caseClassCastSiblingDiscrimination()
+    casePropertyAccessorExceptions()
     println("[reified_inline_cast_caught_runtime]")
     caseReifiedInlineCastCaughtRuntime()
     println("[migrated_catch_no_when_branch_matched_exception]")
@@ -374,10 +454,28 @@ fun main() {
     caseInlineLambdaCastCaughtRuntime()
     println("[inline_function_try_catch_expanded_lambda]")
     caseInlineFunctionTryCatchExpandedLambda()
+    caseKuu4545ErasedCreateFailureToString()
+    caseThrowableMessageAndCauseVirtualDispatch()
     println("[inline_function_internal_catch_lambda_exception]")
     caseInlineFunctionInternalCatchLambdaException()
     println("[kuu995_non_null_assertion_catch]")
     caseKuu995NonNullAssertionCatch()
     println("[caught_exception_class] ${caseCaughtExceptionClass()}")
+    println("[inline_function_try_catch_with_sequential_catch_body_calls_runs_all_statements]")
+    caseInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements()
     println("[catch_finally_order] ${caseCatchAndFinallyOrder()}")
+}
+
+private inline fun <reified T> castOrNullLogged(value: Any?): T? {
+    return try {
+        value as T
+    } catch (e: Exception) {
+        println("a")
+        println("b")
+        null
+    }
+}
+
+private fun caseInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements() {
+    println(castOrNullLogged<String>(42))
 }

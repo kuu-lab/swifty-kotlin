@@ -1,5 +1,4 @@
 import Testing
-import TestStdlibCache
 
 @Suite(.serialized)
 struct CallableReferenceAdaptationExecutionTests {
@@ -12,51 +11,6 @@ struct CallableReferenceAdaptationExecutionTests {
             """,
             expectedOutput: "2\n",
             moduleName: "KUU3355ContextCallableReference"
-        )
-    }
-
-    @Test func stringPlusCallableReferenceConcatenatesCharArrayFoldElements() throws {
-        TestStdlibCache.shared.prepare()
-        try compileAndRunKotlin(
-            """
-            fun box() = charArrayOf('O', 'K').fold("", String::plus)
-            fun main() { println(box()) }
-            """,
-            expectedOutput: "OK\n",
-            moduleName: "KUU2936StringPlusCallableReferenceFold"
-        )
-    }
-
-    @Test func innerConstructorReferencePassedToInlineExtensionRetainsOuterCapture() throws {
-        try compileAndRunKotlin(
-            """
-            class A {
-                inner class C(val m: String) {
-                    fun test(): String {
-                        m.f(::C)
-                        return m
-                    }
-                }
-            }
-
-            inline fun String.f(g: (String) -> A.C): A.C = g(this)
-
-            fun main() { println(A().C("OK").test()) }
-            """,
-            expectedOutput: "OK\n",
-            moduleName: "KUU3378InnerConstructorReferenceInlineExtension"
-        )
-    }
-
-    @Test func defaultArgumentCallableReferenceRunsThroughGenericFunction() throws {
-        try compileAndRunKotlin(
-            """
-            fun foo(x: String, y: Char = 'K'): String = x + y
-            fun <T, U> call(f: (T) -> U, x: T): U = f(x)
-            fun main() { println(call(::foo, "O")) }
-            """,
-            expectedOutput: "OK\n",
-            moduleName: "KUU3350DefaultArgumentCallableReferenceThroughGenericFunction"
         )
     }
 
@@ -78,17 +32,4 @@ struct CallableReferenceAdaptationExecutionTests {
         )
     }
 
-    @Test func importedObjectVarargCallableReferenceAdaptsToSingleArgument() throws {
-        try compileAndRunKotlin(
-            """
-            import Host.foo
-
-            fun withO(fn: (String) -> String): String = fn("O")
-            object Host { fun foo(vararg x: String): String = x[0] + "K" }
-            fun main() { println(withO(::foo)) }
-            """,
-            expectedOutput: "OK\n",
-            moduleName: "KUU3351ImportedObjectVarargCallableReference"
-        )
-    }
 }

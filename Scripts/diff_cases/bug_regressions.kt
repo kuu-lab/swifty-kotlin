@@ -449,6 +449,22 @@ private fun case_kuu4594_erased_generic_member_result() {
     println("int-sum:$sum")
 }
 
+private fun caseKuu3597InnerLocalCaptureWithOuterField(): String {
+    var s: Any? = null
+    var log = ""
+    for (t in arrayOf("1", "2", "3")) {
+        class C {
+            val y = t
+            inner class D {
+                fun foo() = "($y;$t)"
+            }
+        }
+        if (s == null) s = C()
+        log += (s as C).D().foo()
+    }
+    return log
+}
+
 // KUU-4595: inside a local class (or object literal), an initializer that
 // calls an expression-bodied member function used to see the header's `Any`
 // return placeholder instead of the inferred return type.
@@ -1735,6 +1751,45 @@ fun primitiveComparison1ShortComparisons(s: Short, b: Byte, i: Int, l: Long, f: 
     println(s.compareTo(f))
     println(s.compareTo(d))
 }
+data class Point(val x: Float, val y: Double, val label: Char)
+private fun caseDataClassToStringFloatDoubleCharProperties() {
+    val p = Point(1.5f, 2.75, 'A')
+    println(p.toString())
+    println(p)
+}
+
+data class Pt(val x: Int, val y: Int)
+data class Named(val name: String, val pt: Pt)
+class Label(val value: String) {
+    override fun toString(): String = "label=$value"
+}
+data class WithLabel(val label: Label)
+open class Base {
+    override fun toString(): String = "base"
+}
+class Child : Base() {
+    override fun toString(): String = "child"
+}
+data class WithBase(val value: Base)
+private fun caseDataClassToStringNestedUserDefinedClassProperties() {
+    println(Pt(1, 2).toString())
+    println(Named("n", Pt(1, 2)).toString())
+    println(WithLabel(Label("custom")).toString())
+    println(WithBase(Base()).toString())
+    println(WithBase(Child()).toString())
+}
+
+data class NullablePoint(val x: Float?, val y: Double?, val label: Char?)
+private fun caseDataClassToStringNullableFloatDoubleCharProperties() {
+    val real = NullablePoint(1.5f, 2.75, 'A')
+    println(real.toString())
+    println(real)
+
+    val allNull = NullablePoint(null, null, null)
+    println(allNull.toString())
+    println(allNull)
+}
+
 private fun caseNarrowPrimitiveCompareTo() {
     primitiveComparison1ByteComparisons(1, 2, 2, 2L, 1.5f, 1.5)
     primitiveComparison1ShortComparisons(2, 1, 3, 3L, 2.5f, 2.5)
@@ -1835,6 +1890,69 @@ private fun caseMixedFloatingPointCompareToSafeCall() {
     println(nan?.compareTo(Double.NaN))
     val comparator: (Float, Double) -> Int = { a, b -> a.compareTo(b) }
     println(comparator(1.5f, 2.0))
+}
+
+fun compareChars(lhs: Char, rhs: Char): Int = lhs.compareTo(rhs)
+
+private fun caseMigratedCharCompareToNormalizesUTF16Boundaries() {
+    println(Char.MAX_VALUE.compareTo(Char.MIN_VALUE))
+    println(Char.MIN_VALUE.compareTo(Char.MAX_VALUE))
+    println(Char.MAX_VALUE.compareTo(Char.MAX_VALUE))
+    println(compareChars('\u7FFF', '\u8000'))
+    println(compareChars('\uD800', '\uDC00'))
+    println(compareChars('\uDFFF', '\uD800'))
+    println(compareChars('\uD800', '\uD800'))
+    println('z' - 'a')
+    println(Char.MAX_VALUE - Char.MIN_VALUE)
+    println('a' < 'z')
+    println(Char.MAX_VALUE > Char.MIN_VALUE)
+}
+
+fun <T : Comparable<T>> compareGeneric(lhs: T, rhs: T): Int = lhs.compareTo(rhs)
+fun compareComparable(lhs: Comparable<Char>, rhs: Char): Int = lhs.compareTo(rhs)
+fun asComparable(value: Char): Comparable<Char> = value
+
+private fun caseMigratedCharCompareToDistinguishesGenericDispatch() {
+    println('z'.compareTo('a'))
+    val comparable: Comparable<Char> = asComparable('z')
+    println(comparable.compareTo('a'))
+    println(comparable)
+    println(compareComparable(comparable, 'a'))
+    println(compareGeneric('z', 'a'))
+    println(compareGeneric('a', 'z'))
+    println(compareGeneric(Char.MAX_VALUE, Char.MIN_VALUE))
+    println(compareGeneric(Char.MIN_VALUE, Char.MAX_VALUE))
+    println(compareGeneric('a', 'a'))
+    println(compareComparable('z', 'a'))
+    println(compareGeneric(122, 97))
+}
+
+fun compareComparable(value: Comparable<Char>): Int = value.compareTo('a')
+
+fun unescaped() {
+    val value: Comparable<Char> = 'z'
+    println(value.compareTo('a'))
+    println(value.compareTo('z'))
+    println(value.compareTo('x'))
+}
+
+fun escaped() {
+    val value: Comparable<Char> = 'z'
+    println(value.compareTo('a'))
+    println(value)
+    println(compareComparable(value))
+}
+
+private fun caseMigratedComparableCharLocalEscapeAnalysis() {
+    unescaped()
+    escaped()
+    val nullable: Comparable<Char>? = 'z'
+    println(nullable?.compareTo('a'))
+    val copySource: Comparable<Char> = 'z'
+    val copyTarget = copySource
+    println(copySource.compareTo('a'))
+    println(copyTarget.compareTo('a'))
+    println(copyTarget)
 }
 
 private fun casePrimitiveCompareTo() {
@@ -2016,6 +2134,7 @@ fun main() {
     case_kuu4594_erased_generic_member_result()
     println("[kuu4595_local_class_member_return_inference]")
     case_kuu4595_local_class_member_return_inference()
+    println("[kuu3597_inner_local_capture_with_outer_field] ${caseKuu3597InnerLocalCaptureWithOuterField()}")
     println("[kuu626_string_compareto_utf16_surrogate_order]")
     case_kuu626_string_compareto_utf16_surrogate_order()
     println("[kuu627_list_get_out_of_bounds]")
@@ -2138,6 +2257,12 @@ fun main() {
     caseMigratedDesiredAssertionStatusControlStillWorks()
     println("[narrow_primitive_compare_to]")
     caseNarrowPrimitiveCompareTo()
+    println("[data_class_to_string_float_double_char_properties]")
+    caseDataClassToStringFloatDoubleCharProperties()
+    println("[data_class_to_string_nested_user_defined_class_properties]")
+    caseDataClassToStringNestedUserDefinedClassProperties()
+    println("[data_class_to_string_nullable_float_double_char_properties]")
+    caseDataClassToStringNullableFloatDoubleCharProperties()
     println("[narrow_primitive_compare_to_safe_call]")
     caseNarrowPrimitiveCompareToSafeCall()
     println("[mixed_floating_point_compare_to]")
@@ -2148,6 +2273,12 @@ fun main() {
     caseMixedFloatingPointCompareToSafeCall()
     println("[primitive_compare_to]")
     casePrimitiveCompareTo()
+    println("[migrated_char_compare_to_normalizes_utf16_boundaries]")
+    caseMigratedCharCompareToNormalizesUTF16Boundaries()
+    println("[migrated_char_compare_to_distinguishes_generic_dispatch]")
+    caseMigratedCharCompareToDistinguishesGenericDispatch()
+    println("[migrated_comparable_char_local_escape_analysis]")
+    caseMigratedComparableCharLocalEscapeAnalysis()
     println("[kuu_999_closed_floating_point_range_members]")
     case_kuu_999_closed_floating_point_range_members()
     println("[kuu_range_progression_step1_equality]")
