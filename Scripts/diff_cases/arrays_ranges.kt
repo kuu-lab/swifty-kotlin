@@ -365,6 +365,38 @@ private fun caseArrayAnyAllNoneCapturingAndEmpty() {
     println(empty.none { it > 0 })
 }
 
+private fun casePortableArrayFlatMap() {
+    val arr = arrayOf(1, 2, 3)
+    val result = arr.flatMap { x -> listOf(x, x * 10) }
+    println(result)
+}
+
+private fun casePortableArrayMapIndexed() {
+    val arr = arrayOf(10, 20, 30)
+    // index=0: 0+10=10; index=1: 1+20=21; index=2: 2+30=32
+    println(arr.mapIndexed { index, value -> index + value })
+}
+
+private fun casePortableArrayFilterIndexed() {
+    val arr = arrayOf(10, 20, 30, 40)
+    println(arr.filterIndexed { index, value -> index % 2 == 0 })
+}
+
+private fun casePortableArrayMapNotNull() {
+    val arr = arrayOf(1, 2, 3, 4, 5)
+    println(arr.mapNotNull { if (it % 2 == 0) it * 10 else null })
+}
+
+private fun casePortableArrayFilterNot() {
+    val arr = arrayOf(1, 2, 3, 4, 5)
+    println(arr.filterNot { it % 2 == 0 })
+}
+
+private fun casePortableArrayFilterNotNull() {
+    val arr: Array<Int?> = arrayOf(1, null, 2, null, 3)
+    println(arr.filterNotNull())
+}
+
 private fun casePrimitiveArrayFlatMapRangeTransform() {
     println(intArrayOf(1, 2, 3).flatMap { 1..it })
     println(arrayOf(1, 2, 3).flatMap { 1..it })
@@ -384,6 +416,257 @@ private fun caseArrayContainsSource() {
     println(arr.lastIndexOf(2))
 }
 
+private fun caseMigratedUIntRangeHOFExecution() {
+    println((1u..5u).fold(10u) { accumulator, value -> accumulator + value })
+    println((1u..5u).foldIndexed(10u) { index, accumulator, value -> accumulator + index.toUInt() + value })
+    println((1u..5u).reduce { accumulator, value -> accumulator + value })
+    println((1u..5u).reduceIndexed { index, accumulator, value -> accumulator + index.toUInt() + value })
+    println((1u..5u).find { it % 2u == 0u })
+    println((1u..5u).findLast { it % 2u == 0u })
+    println((1u..5u).first { it > 3u })
+    println((1u..5u).firstOrNull { it > 8u })
+    println((1u..5u).last { it < 4u })
+    println((1u..5u).lastOrNull { it > 8u })
+    println((1u..5u).any { it == 5u })
+    println((1u..5u).all { it > 0u })
+    println((1u..5u).none { it > 5u })
+    (1u..3u).forEach { print("$it ") }
+    println()
+}
+
+private fun caseMigratedULongRangeHOFExecution() {
+    println((1uL..5uL).fold(10uL) { accumulator, value -> accumulator + value })
+    println((1uL..5uL).foldIndexed(10uL) { index, accumulator, value -> accumulator + index.toULong() + value })
+    println((1uL..5uL).reduce { accumulator, value -> accumulator + value })
+    println((1uL..5uL).reduceIndexed { index, accumulator, value -> accumulator + index.toULong() + value })
+    println((1uL..5uL).find { it % 2uL == 0uL })
+    println((1uL..5uL).findLast { it % 2uL == 0uL })
+    println((1uL..5uL).first { it > 3uL })
+    println((1uL..5uL).firstOrNull { it > 8uL })
+    println((1uL..5uL).last { it < 4uL })
+    println((1uL..5uL).lastOrNull { it > 8uL })
+    println((1uL..5uL).any { it == 5uL })
+    println((1uL..5uL).all { it > 0uL })
+    println((1uL..5uL).none { it > 5uL })
+    (1uL..3uL).forEach { print("$it ") }
+    println()
+}
+
+private fun caseMigratedLongRangeHOFExecution() {
+    println((1L..4L).mapIndexed { index, value -> index + value })
+    println((1L..1L).mapIndexed { index, value -> index + value })
+    println((1L..0L).mapIndexed { index, value -> index + value })
+
+    println((1L..5L).mapNotNull { if (it % 2L == 0L) null else it })
+    println((2L..2L).mapNotNull { if (it % 2L == 0L) null else it })
+    println((1L..0L).mapNotNull { if (it % 2L == 0L) null else it })
+
+    println((1L..4L).filterIndexed { index, _ -> index % 2 == 0 })
+    println((10L..13L).filterIndexed { index, value -> index == 0 || value > 11L })
+    println((1L..0L).filterIndexed { index, _ -> index % 2 == 0 })
+
+    println((1L..6L).findLast { it % 2L == 0L })
+    println((1L..5L).findLast { it > 10L })
+    println((1L..0L).findLast { it % 2L == 0L })
+    println((3L..3L).findLast { it == 3L })
+
+    println((1L..4L).reduceIndexed { index, acc, value -> acc + index + value })
+    println((5L..5L).reduceIndexed { index, acc, value -> acc + index + value })
+
+    println((5L downTo 1L).first { it % 2L == 0L })
+    println((5L downTo 1L).last { it % 2L == 0L })
+    println((5L downTo 3L).mapIndexed { index, value -> index + value })
+    println((1L..4L).average())
+}
+
+private fun caseMigratedUIntRangeMapFilterHOFExecution() {
+    println((1u..5u).map { it * 2u })
+    println((1u..5u).mapIndexed { index, value -> index.toUInt() + value })
+    println((1u..5u).mapNotNull { if (it % 2u == 0u) null else it })
+    println((1u..5u).filter { it % 2u == 1u })
+    println((1u..5u).filterIndexed { index, _ -> index % 2 == 0 })
+    println((1u..5u).filterNot { it % 2u == 0u })
+    println((5u..1u).mapNotNull { it })
+    println((5u..1u).filterIndexed { index, _ -> index == 0 })
+    println((5u downTo 1u).mapIndexed { index, value -> index.toUInt() + value })
+    println((5u downTo 1u).filterNot { it % 2u == 0u })
+}
+
+private fun caseMigratedUIntRangeIteratorStepAndWindowingExecution() {
+    println((1u..5u).take(3))
+    println((1u..5u).drop(2))
+    println((1u..5u).chunked(2))
+    println((1u..5u).windowed(3))
+    println((1u..5u).windowed(3, 2, true))
+    println((1u..5u step 2).take(2))
+    println((5u downTo 1u).windowed(2, 2, true))
+    for (value in 1u..5u) print("$value ")
+    println()
+}
+
+private fun caseMigratedULongRangeIteratorStepAndWindowingExecution() {
+    println((1UL..5UL).take(3))
+    println((1UL..5UL).drop(2))
+    println((1UL..5UL).chunked(2))
+    println((1UL..5UL).windowed(3))
+    println((1UL..5UL).windowed(3, 2, true))
+    println((1UL..5UL step 2).take(2))
+    println((5UL downTo 1UL).windowed(2, 2, true))
+    for (value in 1UL..5UL) print("$value ")
+    println()
+    println((0UL..ULong.MAX_VALUE step 3).last)
+}
+
+private fun caseMigratedULongRangeStepNearMaxValueDoesNotWrap() {
+    val nearMax = (ULong.MAX_VALUE - 4uL)..ULong.MAX_VALUE step 3
+    println(nearMax.toList())
+    println(((ULong.MAX_VALUE - 1uL)..ULong.MAX_VALUE step 3).toList())
+    println((ULong.MAX_VALUE downTo (ULong.MAX_VALUE - 5uL) step 2).toList())
+    println(nearMax.take(1))
+    println(nearMax.drop(1))
+    println(nearMax.chunked(1))
+    println(nearMax.windowed(2, 1, true))
+    for (value in (ULong.MAX_VALUE - 4uL)..ULong.MAX_VALUE step 3) print("$value ")
+    println()
+}
+
+private fun IntRange.endExclusive(): Int = 99
+
+private fun printFailure(operation: () -> Unit) {
+    try {
+        operation()
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+}
+
+private fun caseMigratedRangePropertyReadsAndExplicitExtremaHaveDistinctSemantics() {
+    val range = 2..5
+    println(range.start)
+    println(range.endInclusive)
+    println(range.endExclusive)
+    println(range.endExclusive())
+    println(range.first)
+    println(range.last)
+    println(range.step)
+    val ulongRange = 9223372036854775808uL..9223372036854775810uL
+    println(ulongRange.endInclusive)
+    println(ulongRange.endExclusive)
+    printFailure { println((ULong.MAX_VALUE..ULong.MAX_VALUE).endExclusive) }
+
+    val ints: IntProgression = 5 downTo 1 step 2
+    val longs: LongProgression = 1L..10000000000L step 4294967299L
+    val chars: CharProgression = 'f' downTo 'a' step 2
+    val uints: UIntProgression = 6u downTo 0u step 3
+    val ulongs: ULongProgression = 10000000000uL downTo 1uL step 4294967299L
+    println(ints.step)
+    println(longs.step)
+    println(chars.step)
+    println(uints.step)
+    println(ulongs.step)
+    println(longs.first())
+    println(chars.last())
+
+    val empty: IntProgression = 1 downTo 2
+    printFailure { println(empty.first()) }
+    printFailure { println(empty.last()) }
+    val emptyLongs: LongProgression = 1L downTo 2L
+    printFailure { println(emptyLongs.last()) }
+    val emptyChars: CharProgression = 'a' downTo 'b'
+    printFailure { println(emptyChars.first()) }
+    val emptyUInts: UIntProgression = 1u downTo 2u
+    printFailure { println(emptyUInts.last()) }
+    val emptyULongs: ULongProgression = 1uL downTo 2uL
+    printFailure { println(emptyULongs.first()) }
+}
+
+fun firstOf(range: IntRange): Int = range.first()
+fun lastOf(range: IntRange): Int = range.last()
+
+private fun caseMigratedEmptyRangeFirstLastThrowNoSuchElementException() {
+    println((1..4).first())
+    println((1..4).last())
+    println((1..0).first)
+    println((1..0).last)
+
+    try {
+        println((1..0).first())
+    } catch (e: NoSuchElementException) {
+        println("empty-first")
+    }
+    try {
+        println((1..0).last())
+    } catch (e: NoSuchElementException) {
+        println("empty-last")
+    }
+    try {
+        println((0 until 0).first())
+    } catch (e: NoSuchElementException) {
+        println("until-first")
+    }
+    try {
+        println(firstOf(1..0))
+    } catch (e: NoSuchElementException) {
+        println("param-first")
+    }
+    try {
+        println(lastOf(1..0))
+    } catch (e: NoSuchElementException) {
+        println("param-last")
+    }
+
+    println((1..0).firstOrNull())
+    println((1..0).lastOrNull())
+    try {
+        println((1..0).first { it > 0 })
+    } catch (e: NoSuchElementException) {
+        println("pred-first")
+    }
+    try {
+        println((1..0).last { it > 0 })
+    } catch (e: NoSuchElementException) {
+        println("pred-last")
+    }
+
+    try {
+        println((1L..0L).first())
+    } catch (e: NoSuchElementException) {
+        println("long-first")
+    }
+    try {
+        println(('b'..'a').first())
+    } catch (e: NoSuchElementException) {
+        println("char-first")
+    }
+    try {
+        println((1u..0u).first())
+    } catch (e: NoSuchElementException) {
+        println("uint-first")
+    }
+    try {
+        println((1uL..0uL).last())
+    } catch (e: NoSuchElementException) {
+        println("ulong-last")
+    }
+}
+
+private fun caseMigratedCharAndLongRangeWindowedExecution() {
+    println(('a'..'e').windowed(2))
+    println(('a'..'e' step 2).windowed(2))
+    println((1L..5L).windowed(2))
+    println((5L downTo 1L).windowed(2))
+}
+
+private fun caseMigratedIntRangeWindowedNamedPartialWindowsUsesDefaultStep() {
+    println((1..6).windowed(4, partialWindows = false))
+    println((1..5).windowed(3, partialWindows = true))
+    println((1..6).windowed(4, step = 2, partialWindows = true))
+    println((1..6).windowed(4, step = 2, true))
+    println((1..6).windowed(step = 2, size = 4))
+}
+
 class GenericArrayCastValue(val x: Int)
 
 private fun caseGenericArrayCastFromAny() {
@@ -397,6 +680,46 @@ private fun caseGenericArrayCastFromAny() {
 }
 
 data class GenericArrayCastData(val x: String)
+
+private fun caseCodegenArrayReduceComputesSum() {
+    val arr = arrayOf(1, 2, 3)
+    println(arr.reduce { acc, x -> acc + x })
+}
+
+private fun caseCodegenArrayReduceOrNullReturnsValueForNonEmptyArray() {
+    val arr = arrayOf(1, 2, 3)
+    println(arr.reduceOrNull { acc, x -> acc + x })
+}
+
+private fun caseCodegenArrayReduceIndexedAccumulatesWithIndex() {
+    val arr = arrayOf(1, 2, 3)
+    // index=1: acc=1, x=2 → 1+2*1=3
+    // index=2: acc=3, x=3 → 3+3*2=9
+    println(arr.reduceIndexed { index, acc, x -> acc + x * index })
+}
+
+private fun caseCodegenArrayFoldComputesSumWithInitial() {
+    val arr = arrayOf(1, 2, 3)
+    println(arr.fold(10) { acc, x -> acc + x })
+}
+
+private fun caseCodegenArrayFoldIndexedAccumulatesWithIndexAndInitial() {
+    val arr = arrayOf(1, 2, 3)
+    // index=0: acc=0, x=1 → 0+1*0=0
+    // index=1: acc=0, x=2 → 0+2*1=2
+    // index=2: acc=2, x=3 → 2+3*2=8
+    println(arr.foldIndexed(0) { index, acc, x -> acc + x * index })
+}
+
+private fun caseCodegenArrayAsIterableAndSumOfOverloads() {
+    val values = arrayOf("a", "bb", "ccc")
+    println(values.asIterable().joinToString(","))
+    println(values.sumOf { it.length })
+    println(values.sumOf { it.length.toLong() })
+    println(values.sumOf { it.length.toDouble() })
+    println(values.sumOf { it.length.toUInt() })
+    println(values.sumOf { it.length.toULong() })
+}
 
 private fun caseGenericArrayCastComponentCheck() {
     val strings = arrayOf("zzz")
@@ -780,6 +1103,46 @@ fun caseArrayFirstNotNullOf(): String {
         e.message ?: "no message"
     }
     return "$found|$missing"
+}
+
+private fun caseMigratedArrayFirstAndLastZeroArgReturnEndpointsAndThrowWhenEmpty() {
+    val arr = arrayOf(5, 10, 15)
+    println(arr.first())
+    println(arr.last())
+    println(arr.firstOrNull())
+    println(arr.lastOrNull())
+
+    val empty = emptyArray<Int>()
+    println(empty.firstOrNull())
+    println(empty.lastOrNull())
+    try {
+        empty.first()
+    } catch (e: NoSuchElementException) {
+        println("first-empty: ${e.message}")
+    }
+    try {
+        empty.last()
+    } catch (e: NoSuchElementException) {
+        println("last-empty: ${e.message}")
+    }
+}
+
+private fun caseMigratedArrayFirstAndLastWithPredicateReturnMatchOrThrow() {
+    val arr = arrayOf(5, 10, 15, 20)
+    println(arr.first { it > 10 })
+    println(arr.firstOrNull { it > 100 })
+    println(arr.last { it < 20 })
+    println(arr.lastOrNull { it > 100 })
+    try {
+        arr.first { it > 100 }
+    } catch (e: NoSuchElementException) {
+        println("first-pred: ${e.message}")
+    }
+    try {
+        arr.last { it > 100 }
+    } catch (e: NoSuchElementException) {
+        println("last-pred: ${e.message}")
+    }
 }
 
 private fun caseCharArrayConstructorsExecuteWithExpectedContents() {
@@ -1986,6 +2349,28 @@ private fun caseCollectionMemberRewriteRanges() {
 fun main() {
     println("[collection_member_rewrite_ranges]")
     caseCollectionMemberRewriteRanges()
+    println("[migrated_uint_range_hof_execution]")
+    caseMigratedUIntRangeHOFExecution()
+    println("[migrated_ulong_range_hof_execution]")
+    caseMigratedULongRangeHOFExecution()
+    println("[migrated_long_range_hof_execution]")
+    caseMigratedLongRangeHOFExecution()
+    println("[migrated_uint_range_map_filter_hof_execution]")
+    caseMigratedUIntRangeMapFilterHOFExecution()
+    println("[migrated_uint_range_iterator_step_and_windowing_execution]")
+    caseMigratedUIntRangeIteratorStepAndWindowingExecution()
+    println("[migrated_ulong_range_iterator_step_and_windowing_execution]")
+    caseMigratedULongRangeIteratorStepAndWindowingExecution()
+    println("[migrated_ulong_range_step_near_max_value_does_not_wrap]")
+    caseMigratedULongRangeStepNearMaxValueDoesNotWrap()
+    println("[migrated_range_property_reads_and_explicit_extrema_have_distinct_semantics]")
+    caseMigratedRangePropertyReadsAndExplicitExtremaHaveDistinctSemantics()
+    println("[migrated_empty_range_first_last_throw_no_such_element_exception]")
+    caseMigratedEmptyRangeFirstLastThrowNoSuchElementException()
+    println("[migrated_char_and_long_range_windowed_execution]")
+    caseMigratedCharAndLongRangeWindowedExecution()
+    println("[migrated_int_range_windowed_named_partial_windows_uses_default_step]")
+    caseMigratedIntRangeWindowedNamedPartialWindowsUsesDefaultStep()
     println("[array_is_array_of_matches_component_assignability]")
     caseArrayIsArrayOfMatchesComponentAssignability()
     println("[list_sum_of_with_unsigned_selector_executes_through_bundled_kotlin]")
@@ -2162,6 +2547,18 @@ fun main() {
     caseGenericArrayToMutableListStillWorks()
     println("[as_list_views_storage_while_to_mutable_list_copies_it]")
     caseAsListViewsStorageWhileToMutableListCopiesIt()
+    println("[portable_array_flat_map]")
+    casePortableArrayFlatMap()
+    println("[portable_array_map_indexed]")
+    casePortableArrayMapIndexed()
+    println("[portable_array_filter_indexed]")
+    casePortableArrayFilterIndexed()
+    println("[portable_array_map_not_null]")
+    casePortableArrayMapNotNull()
+    println("[portable_array_filter_not]")
+    casePortableArrayFilterNot()
+    println("[portable_array_filter_not_null]")
+    casePortableArrayFilterNotNull()
     println("[primitive_array_flat_map_range_transform]")
     casePrimitiveArrayFlatMapRangeTransform()
     println("[collection_plus_minus_range_receiver]")
@@ -2172,6 +2569,18 @@ fun main() {
     caseGenericArrayCastFromAny()
     println("[generic_array_cast_component_check]")
     caseGenericArrayCastComponentCheck()
+    println("[codegen_array_reduce_computes_sum]")
+    caseCodegenArrayReduceComputesSum()
+    println("[codegen_array_reduce_or_null_returns_value_for_non_empty_array]")
+    caseCodegenArrayReduceOrNullReturnsValueForNonEmptyArray()
+    println("[codegen_array_reduce_indexed_accumulates_with_index]")
+    caseCodegenArrayReduceIndexedAccumulatesWithIndex()
+    println("[codegen_array_fold_computes_sum_with_initial]")
+    caseCodegenArrayFoldComputesSumWithInitial()
+    println("[codegen_array_fold_indexed_accumulates_with_index_and_initial]")
+    caseCodegenArrayFoldIndexedAccumulatesWithIndexAndInitial()
+    println("[codegen_array_as_iterable_and_sum_of_overloads]")
+    caseCodegenArrayAsIterableAndSumOfOverloads()
     println("[array_and_collection_is_empty_conditions]")
     caseArrayAndCollectionIsEmptyConditions()
     println("[byte_array_negative_size]")
@@ -2229,4 +2638,8 @@ fun main() {
     caseULongNarrowLiteralIncDecBoxing()
     println("[unsigned_progression_generic_read] ${caseUnsignedProgressionAndGenericRead()}")
     println("[array_first_not_null_of] ${caseArrayFirstNotNullOf()}")
+    println("[migrated_array_first_and_last_zero_arg_return_endpoints_and_throw_when_empty]")
+    caseMigratedArrayFirstAndLastZeroArgReturnEndpointsAndThrowWhenEmpty()
+    println("[migrated_array_first_and_last_with_predicate_return_match_or_throw]")
+    caseMigratedArrayFirstAndLastWithPredicateReturnMatchOrThrow()
 }

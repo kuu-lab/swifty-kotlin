@@ -5,9 +5,6 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-}
-
-extension JVMBackendTests {
     @Test
     func openEndRangeMembersLinkWithRuntimeOnlyStdlib() throws {
         let mode: EmitMode = .jvmClass
@@ -63,21 +60,5 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test
-    func innerClassReadsInheritedOuterPropertyReceiver() throws {
-        try assertJVM("""
-        open class Base(val count: Int)
-
-        class Outer : Base(7) {
-            inner class Inner {
-                fun read(): Int = count
-            }
-        }
-
-        fun main() {
-            println(Outer().Inner().read())
-        }
-        """, "7\n")
-    }
 }
 #endif

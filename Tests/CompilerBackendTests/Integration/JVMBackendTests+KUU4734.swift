@@ -80,17 +80,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func kuu4734TextCallableReferencesCompileWithoutClasspath() throws {
-        try withWorkspace { root in
-            let runtime = try m11Runtime().components(separatedBy: ":").filter { !$0.hasSuffix("kotlin-reflect.jar") }.joined(separator: ":")
-            try assertJVMOutputInWorkspace(Self.kuu4734TextReferenceSource(printReference: true), root: root, expected: Self.kuu4734TextReferenceExpected(printReference: true), mode: .jvmClass, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
-            _ = try jvmTool("kotlinc", ["hello.kt", "-cp", runtime, "-d", "reference.jar"], root: root)
-            let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "HelloKt"])
-            #expect(reference.stdout == Self.kuu4734TextReferenceExpected(printReference: true))
-        }
-    }
-
-    @Test
     func kuu4734TextReferenceReflectiveCallUsesRealSignature() throws {
         // The official runtime rejects reflective calls into stdlib multifile facades,
         // even for kotlinc output (IllegalCallableAccessException).

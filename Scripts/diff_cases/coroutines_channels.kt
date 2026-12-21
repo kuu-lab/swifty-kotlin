@@ -1,3 +1,8 @@
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.callbackFlow
@@ -17,7 +22,56 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.*
+import kotlinx.coroutines.channels.*
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
+
+private fun caseNonpositiveDurationTimeout() = runBlocking {
+    println("[nonpositive_duration_timeout]")
+    var negDurationRan = false
+    val negDuration = withTimeoutOrNull((-1).milliseconds) { negDurationRan = true; "unreachable" }
+    println(negDuration)
+    println(negDurationRan)
+
+    var zeroDurationRan = false
+    val zeroDuration = withTimeoutOrNull(0.milliseconds) { zeroDurationRan = true; "unreachable" }
+    println(zeroDuration)
+    println(zeroDurationRan)
+
+    var negLongRan = false
+    val negLong = withTimeoutOrNull(-1L) { negLongRan = true; "unreachable" }
+    println(negLong)
+    println(negLongRan)
+
+    var positiveRan = false
+    val positive = withTimeoutOrNull(1000.milliseconds) { positiveRan = true; 42 }
+    println(positive)
+    println(positiveRan)
+
+    var withTimeoutRan = false
+    var withTimeoutMessage = ""
+    var withTimeoutThrew = false
+    try {
+        withTimeout((-1).milliseconds) { withTimeoutRan = true; "unreachable" }
+    } catch (e: TimeoutCancellationException) {
+        withTimeoutThrew = true
+        withTimeoutMessage = e.message ?: ""
+    }
+    println(withTimeoutThrew)
+    println(withTimeoutMessage)
+    println(withTimeoutRan)
+}
+
+private fun caseStoredSuspendReceiverTimeout() = runBlocking {
+    println("[stored_suspend_receiver_timeout]")
+    val bonus = 42
+    val block: suspend CoroutineScope.() -> Int = { bonus }
+    println(withTimeout(1000L, block))
+}
 private suspend fun <T> doWork(action: () -> T): T = action()
 
 private suspend fun caseChannelAndStructuredConcurrency(): String = coroutineScope {
@@ -84,6 +138,106 @@ private suspend fun caseCapturedLaunches(): String = coroutineScope {
     "$bare|$dispatched|$scoped|$first"
 }
 
+class MyKey(val v: String) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<MyKey>
+}
+class DirectElement : CoroutineContext.Element {
+    companion object Key : CoroutineContext.Key<DirectElement>
+    override val key: CoroutineContext.Key<*> get() = Key
+}
+object SingletonElement : CoroutineContext.Element {
+    object Key : CoroutineContext.Key<SingletonElement>
+    override val key: CoroutineContext.Key<*> = Key
+}
+
+fun checkIdentity(context: CoroutineContext) {
+    val empty: CoroutineContext = EmptyCoroutineContext
+    println((context + empty) === context)
+    println(context.plus(empty) === context)
+    println((empty + context) === context)
+    println(empty.plus(context) === context)
+}
+
+private fun caseCoroutineContextEmptyIdentity() {
+    println("[coroutine_context_empty_identity]")
+    println(EmptyCoroutineContext.get(MyKey))
+    println(EmptyCoroutineContext[MyKey])
+    val ctx = EmptyCoroutineContext + MyKey("hello")
+    println(ctx.get(MyKey)?.v)
+    println(ctx[MyKey]?.v)
+    println(ctx.minusKey(MyKey)[MyKey])
+    println(ctx.fold("") { acc, _ -> acc })
+
+    val preserved: CoroutineContext = ctx + EmptyCoroutineContext
+    println(preserved.get(MyKey)?.v)
+    println(preserved[MyKey]?.v)
+    println(preserved.fold("") { acc, element -> acc + (element as MyKey).v })
+    println(preserved.minusKey(MyKey)[MyKey])
+    println(preserved.minusKey(DirectElement.Key) === ctx)
+
+    checkIdentity(ctx)
+    checkIdentity(DirectElement())
+    checkIdentity(SingletonElement)
+    checkIdentity(EmptyCoroutineContext)
+}
+
+
+private fun caseCallbackFlowAwaitCloseLaunch() = runBlocking {
+    println("[callback_flow_await_close_launch]")
+    val values = mutableListOf<Int>()
+    callbackFlow<Int> {
+        val producer = this
+        launch {
+            trySend(1)
+            delay(10)
+            producer.close()
+        }
+        awaitClose { }
+    }.collect { values.add(it) }
+    channelFlow<Int> {
+        val producer = this
+        launch {
+            trySend(2)
+            producer.close()
+        }
+        awaitClose { }
+    }.collect { values.add(it) }
+    println(values)
+    println("done")
+}
+
+private fun caseProduceConsumeEachAndCasts() = runBlocking {
+    println("[produce_consume_each_and_casts]")
+    val p = produce<Int> { send(1); send(2) }
+    p.consumeEach { println(it) }
+    val p2 = produce<Int> { send(5) }
+    val a: Any? = p2
+    println(a is Channel<*>)
+    println(a is SendChannel<*>)
+    println(a is ReceiveChannel<*>)
+    (a as Channel<*>).cancel()
+    println("done")
+}
+
+private fun caseProduceLaunchInsideBlock() = runBlocking {
+    println("[produce_launch_inside_block]")
+    val ch = produce<Int> {
+        launch {
+            send(3)
+            close()
+        }.join()
+    }
+    println(ch.receive())
+    println("done")
+}
+
+private fun caseProducerFlowFromSuspendStateMachine() = runBlocking {
+    println("[producer_flow_from_suspend_state_machine]")
+    val values = mutableListOf<Int>()
+    channelFlow { send(7); send(9) }.collect { values.add(it) }
+    callbackFlow<Int> { trySend(11); close() }.collect { values.add(it) }
+    println(values)
+}
 private fun caseCallbackFlowProducerIsActive() = runBlocking {
     println("[callback_flow_producer_is_active]")
     callbackFlow<Int> {
@@ -114,6 +268,24 @@ private fun caseChannelFlowAndProduceProducerIsActive() = runBlocking {
     println("done")
 }
 
+private fun caseMigratedMutexUnlockOnUnlockedMutexIsCatchableIllegalStateException() {
+    try {
+        Mutex().unlock()
+        println("unreachable")
+    } catch (e: IllegalStateException) {
+        println(e.message ?: "missing")
+    }
+}
+
+private fun caseMigratedSemaphoreReleaseBeyondPermitsIsCatchableIllegalStateException() {
+    try {
+        Semaphore(1).release()
+        println("unreachable")
+    } catch (e: IllegalStateException) {
+        println(e.message ?: "missing")
+    }
+}
+
 private fun runChannelCases() = runBlocking {
     println("[channel_structured_concurrency] ${caseChannelAndStructuredConcurrency()}")
     println("[mutex_contention] ${caseMutexContention()}")
@@ -121,8 +293,65 @@ private fun runChannelCases() = runBlocking {
     println("[captured_launches] ${caseCapturedLaunches()}")
 }
 
+private fun caseLaunchThisIsCoroutineScope() = runBlocking {
+    println("[launch_this_is_coroutine_scope]")
+    launch {
+        println(this is CoroutineScope)
+        val s: CoroutineScope? = this as? CoroutineScope
+        println(s != null)
+        println(this.isActive)
+    }.join()
+}
+
+private fun caseCoroutineThisSurvivesSuspension() = runBlocking {
+    println("[coroutine_this_survives_suspension]")
+    println(this is CoroutineScope)
+    launch {
+        delay(1)
+        println(this is CoroutineScope)
+        listOf(1).forEach {
+            println(this is CoroutineScope)
+        }
+    }.join()
+    println(async { this is CoroutineScope }.await())
+    coroutineScope {
+        println(this is CoroutineScope)
+    }
+    supervisorScope {
+        println(this is CoroutineScope)
+    }
+    withContext(Dispatchers.Default) {
+        println(this is CoroutineScope)
+    }
+    println("done")
+}
+
+private fun <T> Flow<T>.receiverScopedLaunchIn(scope: CoroutineScope): Job {
+    val source = this
+    return scope.launch { source.collect { println(it) } }
+}
+
+private fun caseCoroutineScopeMemberLaunchCollects() = runBlocking {
+    println("[coroutine_scope_member_launch_collects]")
+    flowOf(7).receiverScopedLaunchIn(this).join()
+}
+
 fun main() {
+    caseLaunchThisIsCoroutineScope()
+    caseCoroutineThisSurvivesSuspension()
+    caseCoroutineScopeMemberLaunchCollects()
     caseCallbackFlowProducerIsActive()
     caseChannelFlowAndProduceProducerIsActive()
+    caseCallbackFlowAwaitCloseLaunch()
+    caseProduceConsumeEachAndCasts()
+    caseProduceLaunchInsideBlock()
+    caseProducerFlowFromSuspendStateMachine()
+    caseStoredSuspendReceiverTimeout()
+    caseNonpositiveDurationTimeout()
+    caseCoroutineContextEmptyIdentity()
     runChannelCases()
+    println("[migrated_mutex_unlock_on_unlocked_mutex_is_catchable_illegal_state_exception]")
+    caseMigratedMutexUnlockOnUnlockedMutexIsCatchableIllegalStateException()
+    println("[migrated_semaphore_release_beyond_permits_is_catchable_illegal_state_exception]")
+    caseMigratedSemaphoreReleaseBeyondPermitsIsCatchableIllegalStateException()
 }

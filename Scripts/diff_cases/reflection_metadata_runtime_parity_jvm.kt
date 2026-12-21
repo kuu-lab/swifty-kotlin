@@ -4,6 +4,7 @@
 
 import kotlin.reflect.KCallable
 import kotlin.reflect.KClass
+import kotlin.uuid.ExperimentalUuidApi
 
 private fun <T> observeDeclarationParity(results: MutableList<String>, item: T) {
     val text = item.toString()
@@ -77,6 +78,15 @@ private fun caseSuppressedThrowableReferences() {
     ))
 }
 
+private fun caseExperimentalUuidAnnotation() {
+    val results = mutableListOf<String>()
+    val marker = ExperimentalUuidApi()
+    observeDeclarationParity(results, marker is Annotation)
+    check(results == listOf(
+        "true"
+    ))
+}
+
 fun main() {
     println("[logical_reflection_return_types]")
     caseLogicalReflectionReturnTypes()
@@ -84,4 +94,6 @@ fun main() {
     caseReflectedFunctionReceivers()
     println("[suppressed_throwable_references]")
     caseSuppressedThrowableReferences()
+    println("[experimental_uuid_annotation]")
+    caseExperimentalUuidAnnotation()
 }

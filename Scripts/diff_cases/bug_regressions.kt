@@ -32,6 +32,29 @@ private fun case_kuu1142_private_use_surrogate_collision() {
     println("\uD800\uE000".replaceFirst("\uE000", "z")[0].code)
 }
 
+// KUU-1110: CharDirectionality uses the standard enum API.
+private fun caseKuu1110CharDirectionalityEnumAPI() {
+    println('a'.directionality)
+    println(' '.directionality)
+    println(CharDirectionality.UNDEFINED)
+    println('a'.directionality.name)
+    println('a'.directionality.toString())
+    println(CharDirectionality.valueOf("WHITESPACE"))
+    println(enumValues<CharDirectionality>().size)
+    for (entry in enumValues<CharDirectionality>()) {
+        println(entry.name + ":" + entry.ordinal)
+        println(CharDirectionality.valueOf(entry.name) == entry)
+        println(CharDirectionality.valueOf(entry.name) != entry)
+    }
+    println('a'.directionality == CharDirectionality.LEFT_TO_RIGHT)
+    println('a'.directionality == CharDirectionality.WHITESPACE)
+    println('a'.directionality != CharDirectionality.WHITESPACE)
+    println(when (' '.directionality) {
+        CharDirectionality.WHITESPACE -> "space"
+        else -> "other"
+    })
+}
+
 // KUU-1326: Throwable API parity with Kotlin/JVM.
 private fun case_kuu1326_no_when_branch_matched_exception() {
     val cause = RuntimeException("cause")
@@ -424,6 +447,22 @@ private fun case_kuu4594_erased_generic_member_result() {
     var sum = 0
     for (i in listOf(1, 2, 3)) { sum += i }
     println("int-sum:$sum")
+}
+
+private fun caseKuu3597InnerLocalCaptureWithOuterField(): String {
+    var s: Any? = null
+    var log = ""
+    for (t in arrayOf("1", "2", "3")) {
+        class C {
+            val y = t
+            inner class D {
+                fun foo() = "($y;$t)"
+            }
+        }
+        if (s == null) s = C()
+        log += (s as C).D().foo()
+    }
+    return log
 }
 
 // KUU-4595: inside a local class (or object literal), an initializer that
@@ -1527,6 +1566,24 @@ private fun case_kuu_753_fqn_kotlin_members() {
     println("hello".toByteArray(kotlin.text.Charsets.UTF_8).size)
 }
 
+private fun caseMigratedCompilesKotlinVersionComponents() {
+    val short = KotlinVersion(2, 1)
+    val full = KotlinVersion(2, 1, 20)
+    println(short.patch)
+    println(full.major)
+    println(full.minor)
+    println(full.patch)
+}
+
+private fun caseMigratedCompilesKotlinVersionComparisonHelpers() {
+    val baseline = KotlinVersion(2, 1, 20)
+    println(KotlinVersion.CURRENT.isAtLeast(1, 0))
+    println(baseline.compareTo(KotlinVersion(2, 1)) > 0)
+    println(baseline < KotlinVersion(2, 2, 0))
+    println(baseline.isAtLeast(2, 1, 21))
+    println(KotlinVersion.CURRENT.toString())
+}
+
 private fun caseIntOverflowArithmetic() {
     println(Int.MAX_VALUE + 1)
     println(Int.MIN_VALUE - 1)
@@ -1640,6 +1697,29 @@ private fun case_kuu_819_long_range_boundary_iteration() {
 // KUU-965: Package-qualified kotlin.comparisons.minOf/maxOf calls fold
 // through the same inline lowering as the unqualified spelling instead of
 // emitting a reference to the source-backed (never-linked) symbol.
+// KUU-3074: expose the enum declaration class through Kotlin's supported JVM property.
+enum class Direction {
+    NORTH,
+    SOUTH {
+        override fun toString(): String = "south"
+    }
+}
+
+fun <E : Enum<E>> declaringSimpleName(value: E): String = value.declaringJavaClass.simpleName
+
+private fun caseMigratedEnumDeclaringJavaClassReturnsDeclarationForEntriesAndGenericReceivers() {
+    println(Direction.NORTH.declaringJavaClass.simpleName)
+    println(Direction.SOUTH.declaringJavaClass.simpleName)
+    println(declaringSimpleName(Direction.SOUTH))
+}
+
+val l: Any = {}
+
+private fun caseMigratedDesiredAssertionStatusControlStillWorks() {
+    l.javaClass.desiredAssertionStatus()
+    println("OK")
+}
+
 private fun case_kuu_965_fqn_comparisons_minof() {
     println(kotlin.comparisons.minOf(2L, 3L))
     println(kotlin.comparisons.maxOf(2L, 3L))
@@ -1671,6 +1751,45 @@ fun primitiveComparison1ShortComparisons(s: Short, b: Byte, i: Int, l: Long, f: 
     println(s.compareTo(f))
     println(s.compareTo(d))
 }
+data class Point(val x: Float, val y: Double, val label: Char)
+private fun caseDataClassToStringFloatDoubleCharProperties() {
+    val p = Point(1.5f, 2.75, 'A')
+    println(p.toString())
+    println(p)
+}
+
+data class Pt(val x: Int, val y: Int)
+data class Named(val name: String, val pt: Pt)
+class Label(val value: String) {
+    override fun toString(): String = "label=$value"
+}
+data class WithLabel(val label: Label)
+open class Base {
+    override fun toString(): String = "base"
+}
+class Child : Base() {
+    override fun toString(): String = "child"
+}
+data class WithBase(val value: Base)
+private fun caseDataClassToStringNestedUserDefinedClassProperties() {
+    println(Pt(1, 2).toString())
+    println(Named("n", Pt(1, 2)).toString())
+    println(WithLabel(Label("custom")).toString())
+    println(WithBase(Base()).toString())
+    println(WithBase(Child()).toString())
+}
+
+data class NullablePoint(val x: Float?, val y: Double?, val label: Char?)
+private fun caseDataClassToStringNullableFloatDoubleCharProperties() {
+    val real = NullablePoint(1.5f, 2.75, 'A')
+    println(real.toString())
+    println(real)
+
+    val allNull = NullablePoint(null, null, null)
+    println(allNull.toString())
+    println(allNull)
+}
+
 private fun caseNarrowPrimitiveCompareTo() {
     primitiveComparison1ByteComparisons(1, 2, 2, 2L, 1.5f, 1.5)
     primitiveComparison1ShortComparisons(2, 1, 3, 3L, 2.5f, 2.5)
@@ -1771,6 +1890,69 @@ private fun caseMixedFloatingPointCompareToSafeCall() {
     println(nan?.compareTo(Double.NaN))
     val comparator: (Float, Double) -> Int = { a, b -> a.compareTo(b) }
     println(comparator(1.5f, 2.0))
+}
+
+fun compareChars(lhs: Char, rhs: Char): Int = lhs.compareTo(rhs)
+
+private fun caseMigratedCharCompareToNormalizesUTF16Boundaries() {
+    println(Char.MAX_VALUE.compareTo(Char.MIN_VALUE))
+    println(Char.MIN_VALUE.compareTo(Char.MAX_VALUE))
+    println(Char.MAX_VALUE.compareTo(Char.MAX_VALUE))
+    println(compareChars('\u7FFF', '\u8000'))
+    println(compareChars('\uD800', '\uDC00'))
+    println(compareChars('\uDFFF', '\uD800'))
+    println(compareChars('\uD800', '\uD800'))
+    println('z' - 'a')
+    println(Char.MAX_VALUE - Char.MIN_VALUE)
+    println('a' < 'z')
+    println(Char.MAX_VALUE > Char.MIN_VALUE)
+}
+
+fun <T : Comparable<T>> compareGeneric(lhs: T, rhs: T): Int = lhs.compareTo(rhs)
+fun compareComparable(lhs: Comparable<Char>, rhs: Char): Int = lhs.compareTo(rhs)
+fun asComparable(value: Char): Comparable<Char> = value
+
+private fun caseMigratedCharCompareToDistinguishesGenericDispatch() {
+    println('z'.compareTo('a'))
+    val comparable: Comparable<Char> = asComparable('z')
+    println(comparable.compareTo('a'))
+    println(comparable)
+    println(compareComparable(comparable, 'a'))
+    println(compareGeneric('z', 'a'))
+    println(compareGeneric('a', 'z'))
+    println(compareGeneric(Char.MAX_VALUE, Char.MIN_VALUE))
+    println(compareGeneric(Char.MIN_VALUE, Char.MAX_VALUE))
+    println(compareGeneric('a', 'a'))
+    println(compareComparable('z', 'a'))
+    println(compareGeneric(122, 97))
+}
+
+fun compareComparable(value: Comparable<Char>): Int = value.compareTo('a')
+
+fun unescaped() {
+    val value: Comparable<Char> = 'z'
+    println(value.compareTo('a'))
+    println(value.compareTo('z'))
+    println(value.compareTo('x'))
+}
+
+fun escaped() {
+    val value: Comparable<Char> = 'z'
+    println(value.compareTo('a'))
+    println(value)
+    println(compareComparable(value))
+}
+
+private fun caseMigratedComparableCharLocalEscapeAnalysis() {
+    unescaped()
+    escaped()
+    val nullable: Comparable<Char>? = 'z'
+    println(nullable?.compareTo('a'))
+    val copySource: Comparable<Char> = 'z'
+    val copyTarget = copySource
+    println(copySource.compareTo('a'))
+    println(copyTarget.compareTo('a'))
+    println(copyTarget)
 }
 
 private fun casePrimitiveCompareTo() {
@@ -1912,6 +2094,8 @@ fun main() {
     case_codegen_kuu4593_definitely_null_assertion_member()
     println("[kuu1142_private_use_surrogate_collision]")
     case_kuu1142_private_use_surrogate_collision()
+    println("[kuu1110_char_directionality_enum_api]")
+    caseKuu1110CharDirectionalityEnumAPI()
     println("[kuu1326_no_when_branch_matched_exception]")
     case_kuu1326_no_when_branch_matched_exception()
     println("[ThrowableSuppressedExceptionsRuntime]")
@@ -1950,6 +2134,7 @@ fun main() {
     case_kuu4594_erased_generic_member_result()
     println("[kuu4595_local_class_member_return_inference]")
     case_kuu4595_local_class_member_return_inference()
+    println("[kuu3597_inner_local_capture_with_outer_field] ${caseKuu3597InnerLocalCaptureWithOuterField()}")
     println("[kuu626_string_compareto_utf16_surrogate_order]")
     case_kuu626_string_compareto_utf16_surrogate_order()
     println("[kuu627_list_get_out_of_bounds]")
@@ -2050,6 +2235,10 @@ fun main() {
     case_kuu_753_fqn_kotlin_members()
     println("[int_overflow_arithmetic]")
     caseIntOverflowArithmetic()
+    println("[migrated_compiles_kotlin_version_components]")
+    caseMigratedCompilesKotlinVersionComponents()
+    println("[migrated_compiles_kotlin_version_comparison_helpers]")
+    caseMigratedCompilesKotlinVersionComparisonHelpers()
     println("[int_overflow_runtime]")
     caseIntOverflowRuntime()
     println("[int_shift_semantics]")
@@ -2062,8 +2251,18 @@ fun main() {
     case_kuu_819_long_range_boundary_iteration()
     println("[kuu_965_fqn_comparisons_minof]")
     case_kuu_965_fqn_comparisons_minof()
+    println("[migrated_enum_declaring_java_class_returns_declaration_for_entries_and_generic_receivers]")
+    caseMigratedEnumDeclaringJavaClassReturnsDeclarationForEntriesAndGenericReceivers()
+    println("[migrated_desired_assertion_status_control_still_works]")
+    caseMigratedDesiredAssertionStatusControlStillWorks()
     println("[narrow_primitive_compare_to]")
     caseNarrowPrimitiveCompareTo()
+    println("[data_class_to_string_float_double_char_properties]")
+    caseDataClassToStringFloatDoubleCharProperties()
+    println("[data_class_to_string_nested_user_defined_class_properties]")
+    caseDataClassToStringNestedUserDefinedClassProperties()
+    println("[data_class_to_string_nullable_float_double_char_properties]")
+    caseDataClassToStringNullableFloatDoubleCharProperties()
     println("[narrow_primitive_compare_to_safe_call]")
     caseNarrowPrimitiveCompareToSafeCall()
     println("[mixed_floating_point_compare_to]")
@@ -2074,6 +2273,12 @@ fun main() {
     caseMixedFloatingPointCompareToSafeCall()
     println("[primitive_compare_to]")
     casePrimitiveCompareTo()
+    println("[migrated_char_compare_to_normalizes_utf16_boundaries]")
+    caseMigratedCharCompareToNormalizesUTF16Boundaries()
+    println("[migrated_char_compare_to_distinguishes_generic_dispatch]")
+    caseMigratedCharCompareToDistinguishesGenericDispatch()
+    println("[migrated_comparable_char_local_escape_analysis]")
+    caseMigratedComparableCharLocalEscapeAnalysis()
     println("[kuu_999_closed_floating_point_range_members]")
     case_kuu_999_closed_floating_point_range_members()
     println("[kuu_range_progression_step1_equality]")

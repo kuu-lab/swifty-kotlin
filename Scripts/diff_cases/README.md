@@ -36,6 +36,28 @@ parity required. Keep fixed case contracts as Kotlin assertions and do not use
 `XFAIL` for this mode. Ordinary JVM suites keep their existing runner path.
 
 
+For former Swift class tests that compile with no explicit candidate classpath
+and launch with **only** the emitted candidate classes, use
+`// DIFF_JVM_RUNTIME_PARITY: standalone-class`. The stock Kotlin reference
+uses official stdlib and reflect, while the candidate receives neither at
+compile time nor at runtime. The fixed original options cannot be overridden;
+missing classes, nonzero exits, unexpected stderr and XFAIL are failures.
+Use the mode only for the original single-source no-classpath contract, not
+for external dependencies or structural classfile tests.
+
+For former official-only class tests that explicitly use only the first
+`m11Runtime()` path, use `// DIFF_JVM_RUNTIME_PARITY: official-class-with-stdlib`.
+Both producers compile and run with official `kotlin-stdlib.jar` only (not
+`kotlin-reflect.jar`), and the stock compiler retains its original no-context-
+parameters option set. The existing official-only profiles are unchanged.
+
+For historical class tests that compile the candidate without an explicit
+classpath but still launch both producers with official stdlib only, use
+`// DIFF_JVM_RUNTIME_PARITY: official-class-stdlib-runtime`. This preserves
+the no-reflect callable-reference rendering contract; stock compilation
+uses the same stdlib-only classpath without context-parameter flags.
+
+
 ## Standalone exceptions
 
 Keep a case standalone only when combining it would change the execution
@@ -54,8 +76,7 @@ inputs into executable suites.
 - `runtime_exit.kt` checks the actual process exit status, 23, which cannot be
   isolated from other cases in the same executable.
 - `ast_incdec_evaluation_order.kt` is also consumed as a no-stdlib Swift test
-  input. `callable_reflection_parameters.kt` and
-  `sequence_terminal_contracts.kt` are exact-source Swift execution fixtures.
-- `sequence_aliased_calls.kt` is an exact-source Swift fixture; aliasing
+  input. `callable_reflection_parameters.kt` is an exact-source Swift execution fixture.
+- `sequence_aliased_calls.kt` tests import alias resolution; aliasing
   `first` and `firstOrNull` would hide their ordinary implicit imports in a
   shared source file.

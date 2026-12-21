@@ -5,21 +5,6 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func kuu2886VarargCanAppearAlongsideOtherParameters() throws {
-        let source = #"""
-        fun f(x: Int, vararg rest: String) = "$x:${rest.size}"
-        fun g(vararg xs: Int, last: Int) = xs.size + last
-        fun main() {
-            println(f(1, "a", "b"))
-            println(f(1, *arrayOf("c", "d")))
-            println(f(1))
-            println(g(1, 2, last = 3))
-            println(g(last = 4))
-        }
-        """#
-        try assertJVMOutput(source, expected: "1:2\n1:2\n1:0\n5\n4\n", mode: .jvmClass)
-    }
 
     @Test
     func kuu4543VarargAccVarargsFlagMatchesPhysicalLastParameter() throws {

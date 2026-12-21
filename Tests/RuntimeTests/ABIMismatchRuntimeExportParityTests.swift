@@ -194,7 +194,6 @@ struct ABIMismatchRuntimeExportParityTests {
             RuntimeABISpec.mapForEachSpec,
             RuntimeABISpec.mapMapKeysToSpec,
             RuntimeABISpec.mapMapValuesToSpec,
-            RuntimeABISpec.mapMaxByOrNullSpec,
             RuntimeABISpec.mapMinusSpec,
         ]
         return Set(try canonicalSpecs.map { try $0.requireRegistration().name })

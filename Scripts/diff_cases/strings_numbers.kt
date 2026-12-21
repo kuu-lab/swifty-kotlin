@@ -38,6 +38,33 @@ private fun case_number_typed_primitive_dispatches_all_conversions() {
     println(d.toByte())
 }
 
+private fun caseIntegralMaxOfByteThreeArg() {
+    val a: Byte = 3
+    val b: Byte = 7
+    val c: Byte = 5
+    println(maxOf(a, b, c))
+}
+
+private fun caseIntegralMinMaxOfIntTwoArg() {
+    val a = 8
+    val b = 4
+    println(maxOf(a, b))
+    println(minOf(a, b))
+}
+
+private fun caseIntegralMaxOfLongTwoArg() {
+    println(maxOf(3L, 7L))
+    val a = 100L
+    val b = 400L
+    println(maxOf(a, b))
+}
+
+private fun caseIntegralMinOfByteTwoArg() {
+    val a: Byte = 3
+    val b: Byte = 7
+    println(minOf(a, b))
+}
+
 private fun case_is_check_distinguishes_int_and_long_through_any() {
     val i: Any = 42
     println(i is Int)
@@ -1509,6 +1536,17 @@ private fun case_string_toboolean() {
     }
 }
 
+private class TrimResult(val value: String)
+
+private fun caseStringVarargTrimReturnTypes() {
+    val start = "0x".trimStart('0')
+    val both = "[x]".trim('[', ']')
+    val end = "x0".trimEnd('0')
+    println(TrimResult(start).value)
+    println(TrimResult(both).value)
+    println(TrimResult(end).value)
+}
+
 private fun case_string_trimstart_trimend() {
     println("  hello  ".trimStart())
     println("  hello  ".trimEnd())
@@ -1579,6 +1617,20 @@ private fun printLongShifts(value: Long, amount: Int) {
     println(value shl amount)
     println(value shr amount)
     println(value ushr amount)
+}
+
+private fun caseCodegenCompilesMinOfLongEdgeCases() {
+    println(minOf(3L, 7L))
+    println(minOf(-10L, -3L))
+    println(minOf(0L, 0L))
+    println(minOf(Long.MIN_VALUE, Long.MAX_VALUE))
+}
+
+private fun minLong(a: Long, b: Long): Long = minOf(a, b)
+
+private fun caseCodegenMinOfLongReturnsCorrectType() {
+    val result: Long = minLong(100L, 200L)
+    println(result)
 }
 
 private fun case_shift_amount_masking() {
@@ -1893,6 +1945,14 @@ fun main() {
     println("[unsigned_narrowing_regression] ${caseUnsignedNarrowingRegression()}")
     println("[boxed_numeric_sentinels] ${caseBoxedNumericSentinels()}")
 
+    println("[integral_max_of_byte_three_arg]")
+    caseIntegralMaxOfByteThreeArg()
+    println("[integral_min_max_of_int_two_arg]")
+    caseIntegralMinMaxOfIntTwoArg()
+    println("[integral_max_of_long_two_arg]")
+    caseIntegralMaxOfLongTwoArg()
+    println("[integral_min_of_byte_two_arg]")
+    caseIntegralMinOfByteTwoArg()
     println("[string_api_contract_negative_pad]")
     case_string_api_contract_negative_pad()
     println("[string_builder]")
@@ -2016,6 +2076,8 @@ fun main() {
     case_string_toboolean()
     println("[string_trimstart_trimend]")
     case_string_trimstart_trimend()
+    println("[string_vararg_trim_return_types]")
+    caseStringVarargTrimReturnTypes()
     println("[string_utf16_normalization]")
     case_string_utf16_normalization()
     println("[string_zip]")
@@ -2030,6 +2092,10 @@ fun main() {
     case_is_check_distinguishes_int_and_long_through_any()
     println("[when_is_branch_distinguishes_int_and_long_through_any]")
     case_when_is_branch_distinguishes_int_and_long_through_any()
+    println("[codegen_compiles_min_of_long_edge_cases]")
+    caseCodegenCompilesMinOfLongEdgeCases()
+    println("[codegen_min_of_long_returns_correct_type]")
+    caseCodegenMinOfLongReturnsCorrectType()
     println("[safe_cast_returns_null_for_mismatched_numeric_type]")
     case_safe_cast_returns_null_for_mismatched_numeric_type()
     println("[cast_throws_class_cast_exception_for_mismatched_numeric_type]")

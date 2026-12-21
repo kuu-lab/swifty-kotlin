@@ -1,3 +1,4 @@
+import VarargCallableReferenceHost.foo
 import kotlin.reflect.KCallable
 import kotlin.reflect.KMutableProperty
 import kotlin.reflect.KMutableProperty1
@@ -5,12 +6,90 @@ import kotlin.reflect.KProperty
 import kotlin.reflect.KProperty1
 import kotlin.reflect.full.*
 import kotlin.reflect.full.primaryConstructor
+import kotlin.coroutines.*
 import kotlin.reflect.typeOf
+import kotlin.reflect.KType
 
 private fun combine(value: Int, offset: Int): Int = value + offset
 
 private fun combine(value: String, suffix: String): String = value + suffix
 
+fun typedAdapterIdentity(value: Int): Int = value
+fun typedAdapterDefault(value: Int = 42): Int = value
+fun launchTypedAdapter(block: suspend () -> Int) {
+    block.startCoroutine(object: Continuation<Int> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Int>) { println(result.getOrThrow()) }
+    })
+}
+private fun caseDirectlyTypedSuspendAdapters() {
+    println("[typed_suspend_reference_adapters]")
+    val direct: suspend (Int) -> Int = ::typedAdapterIdentity
+    val omitted: suspend () -> Int = ::typedAdapterDefault
+    val unit: (Int) -> Unit = ::typedAdapterIdentity
+    println(direct is kotlin.reflect.KFunction<*>)
+    println(omitted is kotlin.reflect.KFunction<*>)
+    println(unit is kotlin.reflect.KFunction<*>)
+    launchTypedAdapter { direct(7) }
+    launchTypedAdapter(omitted)
+}
+
+interface InheritedCallableApi<T> { fun number(input: T, suffix: String = "!"): String }
+open class InheritedCallableIntBase { fun number(input: Int, suffix: String): String = "$input$suffix" }
+class InheritedCallableIntLeaf: InheritedCallableIntBase(), InheritedCallableApi<Int>
+private fun caseInheritedCallableDefaults() {
+    println("[inherited_callable_defaults]")
+    val bound: (Int) -> String = InheritedCallableIntLeaf()::number
+    val unbound: (InheritedCallableIntLeaf, Int) -> String = InheritedCallableIntLeaf::number
+    println(bound(9))
+    println(unbound(InheritedCallableIntLeaf(), 10))
+}
+
+fun suspendArgumentIdentity(value: Int): Int = value
+suspend fun applySuspendArgument(block: suspend (Int) -> Int): Int = block(7)
+
+private fun caseNonSuspendReferenceToSuspendParameter() {
+    println("[non_suspend_reference_to_suspend_parameter]")
+    val task: suspend () -> Int = { applySuspendArgument(::suspendArgumentIdentity) }
+    task.startCoroutine(object: Continuation<Int> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Int>) { println(result.getOrThrow()) }
+    })
+}
+
+
+private fun <T> upcastTypedConstructorReference(value: T): T = value
+class TypedConstructorReferenceBox<T>(val x: T)
+private fun caseTypedConstructorReferences() {
+    println("[typed_constructor_references]")
+    val g: (Int) -> TypedConstructorReferenceBox<Int> = ::TypedConstructorReferenceBox
+    println(g(5).x)
+    val p: (Int, String) -> Pair<Int, String> = ::Pair
+    println(p(1, "a").second)
+    val t: (Int, Int, Int) -> Triple<Int, Int, Int> = ::Triple
+    println(t(1, 2, 3).third)
+    val e: (String) -> IllegalStateException = ::IllegalStateException
+    println(e("m").message)
+    val ia: (Int) -> IntArray = ::IntArray
+    val values = ia(2)
+    println(values.size)
+    println(values[0])
+    values[1] = 7
+    println(values[1])
+    val erased: Any = values
+    println(erased is IntArray)
+    println(erased is LongArray)
+    try {
+        ia(-1)
+    } catch (e: NegativeArraySizeException) {
+        println("negative size")
+    }
+    val bytes = upcastTypedConstructorReference<(Int) -> ByteArray>(::ByteArray)(2)
+    println(bytes.size)
+    println(bytes[0])
+    val erasedBytes: Any = bytes
+    println(erasedBytes is ByteArray)
+}
 private fun compareForSam(a: Int, b: Int): Int = a - b
 
 private fun labelForSam(value: Int): String = "v=$value"
@@ -103,6 +182,40 @@ private fun <T> invokeCapturedTokenLambda(block: () -> T): T = block()
 private inline fun <reified T> throughCapturedTokenLambda(): Boolean =
     invokeCapturedTokenLambda { matchesCapturedStringArgument<CapturedTokenBox<T>>() }
 
+inline fun <reified T> kuu4022Type() = typeOf<T>()
+inline fun <reified R> kuu4022ForwardedType() = kuu4022Type<R>()
+inline fun <reified T> kuu4022ListType() = typeOf<List<T>>()
+
+private fun caseKuu4022ReifiedTypeEquality() {
+    println("[kuu4022_reified_type_equality]")
+    println(kuu4022Type<String>() == kuu4022Type<String>())
+    println(kuu4022Type<List<String>>() == kuu4022Type<List<String>>())
+    println(kuu4022Type<List<String>>() == kuu4022Type<List<Int>>())
+    println(kuu4022Type<List<String>>() == typeOf<List<String>>())
+    println(kuu4022Type<List<String>>() == typeOf<List<Int>>())
+    println(kuu4022Type<List<String>?>() == kuu4022Type<List<String>>())
+    println(kuu4022Type<Map<String, Int>>() == kuu4022Type<Map<String, String>>())
+    println(kuu4022Type<List<List<String>>>() == kuu4022Type<List<List<Int>>>())
+    println(kuu4022Type<List<*>>() == kuu4022Type<List<String>>())
+    println(kuu4022Type<List<out String>>() == kuu4022Type<List<String>>())
+    println(kuu4022Type<List<String>>().hashCode() == typeOf<List<String>>().hashCode())
+    println(kuu4022ForwardedType<List<String>>() == kuu4022Type<List<String>>())
+    println(kuu4022ListType<String>() == typeOf<List<String>>())
+    println(kuu4022ListType<String>() == typeOf<List<Int>>())
+    println(kuu4022Type<String>() == kuu4022Type<Int>())
+}
+
+inline fun <reified T> kuu4022CapturedType(): () -> KType = { typeOf<T>() }
+inline fun <reified T> kuu4022CapturedArray(n: Int): () -> Array<T?> = { arrayOfNulls<T>(n) }
+
+private fun caseKuu4022ReifiedTypeCapture() {
+    println("[kuu4022_reified_type_capture]")
+    println(kuu4022CapturedType<List<String>>()() == typeOf<List<String>>())
+    println(kuu4022CapturedType<List<String>>()() == typeOf<List<Int>>())
+    println(kuu4022CapturedType<List<Int>?>()().isMarkedNullable)
+    println(kuu4022CapturedArray<String>(3)().size)
+}
+
 private fun caseReifiedTokenThroughLambda() {
     println("[reified_token_through_lambda] ${throughCapturedTokenLambda<String>()}:${throughCapturedTokenLambda<Int>()}")
 }
@@ -140,15 +253,61 @@ private fun caseVarargAndDefaultReferenceAdaptation() {
     println(isAdaptedReferenceReflective(packed))
 }
 
+fun foldCharArrayWithStringPlusReference() = charArrayOf('O', 'K').fold("", String::plus)
+private fun caseStringPlusCallableArrayFold() {
+    println("[string_plus_callable_array_fold]")
+    println(foldCharArrayWithStringPlusReference())
+}
+
+class InlineInnerReferenceOwner {
+    inner class C(val m: String) {
+        fun test(): String {
+            m.invokeCapturedInnerConstructor(::C)
+            return m
+        }
+    }
+}
+
+inline fun String.invokeCapturedInnerConstructor(g: (String) -> InlineInnerReferenceOwner.C): InlineInnerReferenceOwner.C = g(this)
+
+private fun caseInlineInnerConstructorReference() {
+    println("[inline_inner_constructor_reference]")
+    println(InlineInnerReferenceOwner().C("OK").test())
+}
+
+fun defaultedJoinReference(x: String, y: Char = 'K'): String = x + y
+fun <T, U> callAdaptedGenericReference(f: (T) -> U, x: T): U = f(x)
+private fun caseDefaultedCallableReferenceThroughGeneric() {
+    println("[defaulted_callable_reference_through_generic]")
+    println(callAdaptedGenericReference(::defaultedJoinReference, "O"))
+}
+
+fun invokeVarargReferenceWithO(fn: (String) -> String): String = fn("O")
+object VarargCallableReferenceHost { fun foo(vararg x: String): String = x[0] + "K" }
+private fun caseImportedObjectVarargReference() {
+    println("[imported_object_vararg_reference]")
+    println(invokeVarargReferenceWithO(::foo))
+}
+
 fun main() {
     caseBoundCrossinlineReference()
     caseVarargAndDefaultReferenceAdaptation()
+    caseStringPlusCallableArrayFold()
+    caseInlineInnerConstructorReference()
+    caseDefaultedCallableReferenceThroughGeneric()
+    caseImportedObjectVarargReference()
     println("[constructor_reflection_to_string_renders_jvm_signature]")
     caseConstructorReflectionToStringRendersJvmSignature()
     caseMemberMutableProperty()
     println("[overloaded_callable_reference] ${caseOverloadedCallableReference()}")
+    caseDirectlyTypedSuspendAdapters()
+    caseInheritedCallableDefaults()
+    caseNonSuspendReferenceToSuspendParameter()
+    caseTypedConstructorReferences()
     println("[bound_callable_reference] ${caseBoundCallableReference()}")
     println("[overloaded_member_callable_reference] ${caseOverloadedMemberCallableReference()}")
     println("[callable_reference_sam_conversion] ${caseCallableReferenceSamConversion()}")
     caseReifiedTokenThroughLambda()
+    caseKuu4022ReifiedTypeEquality()
+    caseKuu4022ReifiedTypeCapture()
 }

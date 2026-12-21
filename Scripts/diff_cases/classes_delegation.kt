@@ -682,6 +682,36 @@ fun makeNamed(): Named = object : Named {
     override val name: String = "kotlin"
 }
 
+private interface interfacepropertydefault1Holder { val value: Int }
+private fun interfacepropertydefault1Make(): interfacepropertydefault1Holder = object : interfacepropertydefault1Holder { override val value: Int = 42 }
+private fun caseObjectExpressionStoredPropertyReadThroughInterface() { println(interfacepropertydefault1Make().value) }
+
+private interface interfacepropertydefault2Holder { val value: Int }
+private class interfacepropertydefault2Impl : interfacepropertydefault2Holder { override val value: Int = 42 }
+private fun interfacepropertydefault2Make(): interfacepropertydefault2Holder = interfacepropertydefault2Impl()
+private fun caseNamedClassStoredPropertyReadThroughInterface() { println(interfacepropertydefault2Make().value) }
+
+private interface interfacepropertydefault3Holder { val value: Int }
+private class interfacepropertydefault3Impl : interfacepropertydefault3Holder { override val value: Int = 42 }
+private fun interfacepropertydefault3UseHolder(h: interfacepropertydefault3Holder): Int = h.value
+private fun caseInterfaceTypedParameterPropertyRead() { println(interfacepropertydefault3UseHolder(interfacepropertydefault3Impl())) }
+
+private interface interfacepropertydefault4Holder { val value: Int }
+private fun interfacepropertydefault4Make(): interfacepropertydefault4Holder = object : interfacepropertydefault4Holder { override val value: Int get() = 42 }
+private fun caseCustomGetterPropertyReadThroughInterface() { println(interfacepropertydefault4Make().value) }
+
+private interface interfacepropertydefault5Holder {
+    val value: Int
+    fun doubled(): Int = value * 2
+    fun sum(other: interfacepropertydefault5Holder): Int = value + other.value
+}
+private class interfacepropertydefault5Impl : interfacepropertydefault5Holder { override val value: Int = 21 }
+private fun caseImplicitReceiverPropertyReadInsideInterfaceDefaultMethod() {
+    val holder: interfacepropertydefault5Holder = interfacepropertydefault5Impl()
+    println(holder.doubled())
+    println(holder.sum(interfacepropertydefault5Impl()))
+}
+
 fun case_codegen_interface_stored_property_dispatch() {
     println(makeObject().value)
     println(makeObjectComputed().value)
@@ -803,6 +833,66 @@ class CapturingIteratorOwner(private val limit: Int) : MutableIterable<Int> {
     }
 }
 
+open class ObjCtor1Multi {
+    val label: String
+    constructor(v: Int) { label = "int:" + v }
+    constructor(s: String) { label = "str:" + s }
+    open fun describe(): String = "base:" + label
+}
+fun objectCtor1MakeFromInt(v: Int): ObjCtor1Multi = object : ObjCtor1Multi(v) {
+    override fun describe(): String = "over:" + label
+}
+fun objectCtor1MakeFromString(s: String): ObjCtor1Multi = object : ObjCtor1Multi(s) {
+    override fun describe(): String = "over:" + label
+}
+private fun caseObjectLiteralSuperCtorOverload() {
+    println(objectCtor1MakeFromInt(7).describe())
+    println(objectCtor1MakeFromString("hi").describe())
+}
+
+open class ObjCtor2Base(val v: Int) { open fun f(): String = "base:" + v }
+fun objectCtor2Make(x: Int): () -> ObjCtor2Base = { object : ObjCtor2Base(x) { override fun f(): String = "anon:" + v } }
+private fun caseObjectLiteralLambdaSuperCtorCapture() {
+    val factory = objectCtor2Make(42)
+    val obj = factory()
+    println(obj.v)
+    println(obj.f())
+}
+
+open class ObjCtor3Fixed {
+    val answer: Int = 42
+    open fun describe(): String = "Fixed(" + answer + ")"
+}
+fun objectCtor3MakeFixed(): ObjCtor3Fixed = object : ObjCtor3Fixed() {}
+private fun caseEmptyObjectLiteralNoCtorArgs() {
+    val fixed = objectCtor3MakeFixed()
+    println(fixed.answer)
+    println(fixed.describe())
+}
+
+open class ObjCtor4Counter(val start: Int) { val doubled: Int = start * 2 }
+fun objectCtor4MakeLater(start: Int): () -> ObjCtor4Counter = { object : ObjCtor4Counter(start) {} }
+private fun caseEmptyObjectLiteralLambdaCapture() {
+    val counter = objectCtor4MakeLater(11)()
+    println(counter.start)
+    println(counter.doubled)
+}
+
+interface ObjCtor5Tagged
+open class ObjCtor5Counter(val start: Int) { open fun describe(): String = "Counter(" + start + ")" }
+open class ObjCtor5Holder<V>(val item: V)
+fun objectCtor5MakeTagged(): ObjCtor5Tagged = object : ObjCtor5Tagged {}
+fun objectCtor5MakeHolder(v: Int): ObjCtor5Holder<Int> = object : ObjCtor5Holder<Int>(v) {}
+fun objectCtor5MakeBoth(n: Int): ObjCtor5Counter = object : ObjCtor5Counter(n), ObjCtor5Tagged {}
+private fun caseEmptyObjectLiteralSupertypeRegistration() {
+    val anyTagged: Any = objectCtor5MakeTagged()
+    println(anyTagged is ObjCtor5Tagged)
+    println(objectCtor5MakeHolder(8).item)
+    val both = objectCtor5MakeBoth(3)
+    println(both.describe())
+    println(both is ObjCtor5Tagged)
+}
+
 private fun caseObjectLiteralCapturesPrimaryConstructorProperty() {
     val iterator: MutableIterator<Int> = CapturingIteratorOwner(3).iterator()
     println(iterator.hasNext())
@@ -844,6 +934,63 @@ private fun caseLinkedHashMapPropertiesPreserveInsertionOrder() {
     println(map.entries.size)
 }
 
+open class VirtualFixture1Animal {
+    open fun speak(): String = "base"
+}
+class VirtualFixture1Dog : VirtualFixture1Animal() {
+    override fun speak(): String = "dog"
+}
+class VirtualFixture1Cat : VirtualFixture1Animal() {
+    override fun speak(): String = "cat"
+}
+fun VirtualFixture1callSpeak(animal: VirtualFixture1Animal): String = animal.speak()
+private fun casePortableOpenClassVirtualDispatchRuntime() {
+    println(VirtualFixture1callSpeak(VirtualFixture1Dog()))
+    println(VirtualFixture1callSpeak(VirtualFixture1Cat()))
+    println(VirtualFixture1callSpeak(VirtualFixture1Animal()))
+}
+
+open class VirtualFixture2Base(val value: Int) {
+    override fun toString(): String = "b" + value
+}
+class VirtualFixture2Child(value: Int) : VirtualFixture2Base(value) {
+    override fun toString(): String = "c" + value
+}
+private fun casePortableOpenClassToStringVtableABI() {
+    println(VirtualFixture2Base(7))
+    println(VirtualFixture2Base(7).toString())
+    val widened: VirtualFixture2Base = VirtualFixture2Child(8)
+    println(widened)
+}
+
+interface VirtualFixture3Box<T> {
+    fun get(): T
+}
+abstract class VirtualFixture3AbstractBox<T> : VirtualFixture3Box<T> {
+    abstract fun compute(): T
+    override fun get(): T = compute()
+}
+class VirtualFixture3IntBox(val v: Int) : VirtualFixture3AbstractBox<Int>() {
+    override fun compute(): Int = v
+}
+fun VirtualFixture3accept(b: VirtualFixture3Box<Int>): Int = b.get()
+private fun casePortableInheritedInterfaceItableDispatchRuntime() {
+    val box = VirtualFixture3IntBox(7)
+    println(box.get())
+    println(VirtualFixture3accept(box))
+}
+
+abstract class VirtualFixture4Greeter {
+    abstract fun name(): String
+    fun greet(): String = "hello " + name()
+}
+class VirtualFixture4Named : VirtualFixture4Greeter() {
+    override fun name(): String = "world"
+}
+private fun casePortableUnqualifiedSelfCallDispatchRuntime() {
+    println(VirtualFixture4Named().greet())
+}
+
 private fun caseMapDestructuringUnboxesPrimitiveValues() {
     val edgeWeights = mapOf("B" to 7.0)
     for ((vertex, edgeWeight) in edgeWeights) {
@@ -864,6 +1011,71 @@ object Foo {
 
 object Delegated {
     val z: Int by lazy { 7 }
+}
+
+fun ObjectAccessorOracle1mk(): Iterator<Int> = object : Iterator<Int> {
+    var i = 0
+    override fun hasNext(): Boolean = i < 3
+    override fun next(): Int { i = i + 1; return i }
+}
+private fun casePortableObjectLiteralSemicolonBody() {
+    val it = ObjectAccessorOracle1mk()
+    while (it.hasNext()) { println(it.next()) }
+}
+
+open class ObjectAccessorOracle2Base { open fun r(): String = "base" }
+fun ObjectAccessorOracle2mk(): ObjectAccessorOracle2Base = object : ObjectAccessorOracle2Base() {
+    val viaLambda: Int = run { val a = 1; a + 41 }
+    fun computed(): Int { val b = 2; return b * 21 }
+    override fun r(): String = "" + viaLambda + "/" + computed()
+}
+private fun casePortableObjectLiteralNestedSemicolons() { println(ObjectAccessorOracle2mk().r()) }
+
+open class ObjectAccessorOracle3Ticker(val step: Int) { open fun r(): String = "base" }
+fun ObjectAccessorOracle3mk(s: Int): ObjectAccessorOracle3Ticker = object : ObjectAccessorOracle3Ticker(s) {
+    val seed: Int = 7
+    val fromSibling: Int get() = seed + 1
+    val fromInherited: Int get() = step * 2
+    override fun r(): String = "" + fromSibling + "/" + fromInherited
+}
+private fun casePortableObjectLiteralGetterSiblingInherited() {
+    println(ObjectAccessorOracle3mk(4).r())
+    val direct = object : ObjectAccessorOracle3Ticker(4) { val doubled: Int get() = step * 2 }
+    println(direct.doubled)
+}
+
+open class ObjectAccessorOracle4B { open fun r(): String = "base" }
+fun ObjectAccessorOracle4mk(): ObjectAccessorOracle4B = object : ObjectAccessorOracle4B() {
+    var backing: Int = 0
+    var viaSetter: Int
+        get() = backing * 10
+        set(v) { backing = v + 1 }
+    var viaField: Int = 0
+        get() = field * 100
+        set(v) { field = v + 2 }
+    override fun r(): String {
+        viaSetter = 3
+        viaField = 1
+        return "" + viaSetter + "/" + viaField
+    }
+}
+private fun casePortableObjectLiteralCustomSetter() { println(ObjectAccessorOracle4mk().r()) }
+
+open class ObjectAccessorOracle5B { open fun r(): String = "base" }
+fun ObjectAccessorOracle5make(x: Int): ObjectAccessorOracle5B = object : ObjectAccessorOracle5B() {
+    val tripled: Int get() = x * 3
+    override fun r(): String = "" + tripled
+}
+fun ObjectAccessorOracle5makeLater(x: Int): () -> ObjectAccessorOracle5B = { object : ObjectAccessorOracle5B() {
+    val tripled: Int get() = x * 3
+    override fun r(): String = "" + tripled
+} }
+private fun casePortableObjectLiteralAccessorCapture() {
+    println(ObjectAccessorOracle5make(5).r())
+    println(ObjectAccessorOracle5makeLater(6)().r())
+    val local = 7
+    val direct = object { val tripled: Int get() = local * 3 }
+    println(direct.tripled)
 }
 
 private fun caseNamedObjectImplicitSetterAndLazyDelegateAccess() {
@@ -1348,6 +1560,16 @@ private fun caseDelegateHandleReceiverStorage() {
 }
 
 fun main() {
+    println("[object_literal_super_ctor_overload]")
+    caseObjectLiteralSuperCtorOverload()
+    println("[object_literal_lambda_super_ctor_capture]")
+    caseObjectLiteralLambdaSuperCtorCapture()
+    println("[empty_object_literal_no_ctor_args]")
+    caseEmptyObjectLiteralNoCtorArgs()
+    println("[empty_object_literal_lambda_capture]")
+    caseEmptyObjectLiteralLambdaCapture()
+    println("[empty_object_literal_supertype_registration]")
+    caseEmptyObjectLiteralSupertypeRegistration()
     println("[delegate_handle_receiver_storage]")
     caseDelegateHandleReceiverStorage()
     println("[map_view_iteration_uses_runtime_links]")
@@ -1360,12 +1582,30 @@ fun main() {
     caseHashMapSubclassObjectLiteralIndexedAssignment()
     println("[linked_hash_map_properties_preserve_insertion_order]")
     caseLinkedHashMapPropertiesPreserveInsertionOrder()
+    println("[portable_open_class_virtual_dispatch]")
+    casePortableOpenClassVirtualDispatchRuntime()
+    println("[portable_open_class_to_string_vtable_abi]")
+    casePortableOpenClassToStringVtableABI()
+    println("[portable_inherited_interface_itable_dispatch]")
+    casePortableInheritedInterfaceItableDispatchRuntime()
+    println("[portable_unqualified_self_call_dispatch]")
+    casePortableUnqualifiedSelfCallDispatchRuntime()
     println("[map_destructuring_unboxes_primitive_values]")
     caseMapDestructuringUnboxesPrimitiveValues()
     caseDataClassFloatingEquality()
     caseDataClassScalarEquality()
     caseDataClassComponentAndOverflowHash()
     caseInnerReadsItsOwnOuter()
+    println("[portable_object_literal_semicolon_body]")
+    casePortableObjectLiteralSemicolonBody()
+    println("[portable_object_literal_nested_semicolons]")
+    casePortableObjectLiteralNestedSemicolons()
+    println("[portable_object_literal_getter_sibling_inherited]")
+    casePortableObjectLiteralGetterSiblingInherited()
+    println("[portable_object_literal_custom_setter]")
+    casePortableObjectLiteralCustomSetter()
+    println("[portable_object_literal_accessor_capture]")
+    casePortableObjectLiteralAccessorCapture()
     println("[named_object_implicit_setter_and_lazy_delegate_access]")
     caseNamedObjectImplicitSetterAndLazyDelegateAccess()
     println("[object_literal_captures_primary_constructor_property]")
@@ -1453,6 +1693,16 @@ fun main() {
     case_codegen_kuu_2876_inherited_class_property_itable()
     println("[interface_stored_property_dispatch]")
     case_codegen_interface_stored_property_dispatch()
+    println("[object_expression_stored_property_read_through_interface]")
+    caseObjectExpressionStoredPropertyReadThroughInterface()
+    println("[named_class_stored_property_read_through_interface]")
+    caseNamedClassStoredPropertyReadThroughInterface()
+    println("[interface_typed_parameter_property_read]")
+    caseInterfaceTypedParameterPropertyRead()
+    println("[custom_getter_property_read_through_interface]")
+    caseCustomGetterPropertyReadThroughInterface()
+    println("[implicit_receiver_property_read_inside_interface_default_method]")
+    caseImplicitReceiverPropertyReadInsideInterfaceDefaultMethod()
     println("[kuu_2090_generic_interface_property_setter]")
     case_codegen_kuu_2090_generic_interface_property_setter()
     println("[bug223_int_property_boxing]")
@@ -1468,6 +1718,14 @@ fun main() {
     caseMemberExtensionPropertyReceivers()
     println("[class_delegation] ${caseClassDelegation()}")
     println("[local_class_capture] ${caseLocalClassCapture()}")
+    println("[println_nullable_class_null_receiver_prints_null]")
+    casePrintlnNullableClassNullReceiverPrintsNull()
+    println("[println_nullable_class_non_null_receiver_calls_to_string]")
+    casePrintlnNullableClassNonNullReceiverCallsToString()
+    println("[println_nullable_data_class_null_receiver_prints_null]")
+    casePrintlnNullableDataClassNullReceiverPrintsNull()
+    println("[println_nullable_data_class_non_null_receiver_uses_generated_to_string]")
+    casePrintlnNullableDataClassNonNullReceiverUsesGeneratedToString()
     println("[local_subclass_inherited_capture] ${caseLocalSubclassInheritedCapture()}")
     println("[kuu_2960_shared_capture_cells]")
     caseKuu2960SharedCaptureCells()
@@ -1561,4 +1819,32 @@ private fun caseInnerReadsItsOwnOuter() {
     val first = LoweredOuter(100).Inner(3)
     val second = LoweredOuter(-20).Inner(7)
     println("[inner_outer_link] ${first.sum()}:${second.sum()}:${first.sum()}")
+}
+
+class Println1Foo(val x: Int) {
+    override fun toString(): String = "Foo(" + x + ")"
+}
+private fun casePrintlnNullableClassNullReceiverPrintsNull() {
+    val f: Println1Foo? = null
+    println(f)
+}
+
+class Println2Foo(val x: Int) {
+    override fun toString(): String = "Foo(" + x + ")"
+}
+private fun casePrintlnNullableClassNonNullReceiverCallsToString() {
+    val f: Println2Foo? = Println2Foo(42)
+    println(f)
+}
+
+data class Println3Point(val x: Int, val y: Int)
+private fun casePrintlnNullableDataClassNullReceiverPrintsNull() {
+    val p: Println3Point? = null
+    println(p)
+}
+
+data class Point(val x: Int, val y: Int)
+private fun casePrintlnNullableDataClassNonNullReceiverUsesGeneratedToString() {
+    val p: Point? = Point(1, 2)
+    println(p)
 }

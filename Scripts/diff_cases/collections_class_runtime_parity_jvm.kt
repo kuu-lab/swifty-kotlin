@@ -2,6 +2,37 @@
 // DIFF_SKIP_NATIVE: This suite checks both JVM library implementations.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+private fun caseIterableSignedSum() {
+    val byteSum: Int = listOf(127.toByte(), 1.toByte()).sum()
+    val shortSum: Int = listOf(32767.toShort(), 1.toShort()).sum()
+    val intSum: Int = listOf(Int.MAX_VALUE, 1).sum()
+    val longSum: Long = listOf(Long.MAX_VALUE, 1L).sum()
+    val floatSum: Float = listOf(1.25f, 2.75f).sum()
+    val doubleSum: Double = listOf(1.25, 2.75).sum()
+    val widened: Iterable<Int> = 1..5
+    check(byteSum == 128 && shortSum == 32768)
+    check(intSum == Int.MIN_VALUE && longSum == Long.MIN_VALUE)
+    check(floatSum == 4.0f && doubleSum == 4.0)
+    check(widened.sum() == 15)
+    println(byteSum)
+    println(shortSum)
+    println(intSum)
+    println(longSum)
+    println(floatSum)
+    println(doubleSum)
+    println(widened.sum())
+    check(emptyList<Byte>().sum() == 0)
+    check(emptyList<Short>().sum() == 0)
+    check(emptyList<Int>().sum() == 0)
+    check(emptyList<Long>().sum() == 0L)
+    check(emptyList<Float>().sum() == 0.0f)
+    check(emptyList<Double>().sum() == 0.0)
+    println("empty sums are zero")
+    check(listOf(Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY).sum().isNaN())
+    check(listOf(Double.NaN, 1.0).sum().isNaN())
+    println("non-finite sums propagate")
+}
+
 private fun caseGroupingAggregate() {
     val grouping = listOf("apple", "banana", "avocado", "blueberry", "cherry")
         .groupingBy { it.substring(0, 1) }
@@ -54,6 +85,39 @@ private fun caseGroupingAggregateToConcreteMaps() {
     }
     check(hashedResult.toString() == "{a=12, z=5, b=15, c=6}")
     println(hashedResult)
+}
+
+private fun caseIterableNumericAverage() {
+    val ascending: IntRange = 1..5
+    val descending: IntProgression = 5 downTo 1
+    val stepped = 2..10 step 3
+    val empty: IntRange = 4..1
+    val emptyDescending: IntProgression = 1 downTo 4
+    val asIterable: Iterable<Int> = descending
+    val high = (Int.MAX_VALUE - 2)..Int.MAX_VALUE
+    val low = Int.MIN_VALUE..(Int.MIN_VALUE + 2)
+    val longRange = 3L..5L
+    val values = listOf(
+        ascending.average(),
+        descending.average(),
+        stepped.average(),
+        asIterable.average(),
+        high.average(),
+        low.average(),
+        longRange.average(),
+        listOf(1.toByte(), 3.toByte()).average(),
+        listOf(2.toShort(), 6.toShort()).average(),
+        listOf(2L, 8L).average(),
+        listOf(1.5f, 2.5f).average(),
+        listOf(1.25, 2.75).average()
+    )
+    check(values == listOf(3.0, 3.0, 5.0, 3.0, 2147483646.0, -2147483647.0, 4.0, 2.0, 4.0, 5.0, 2.0, 2.0))
+    for (value in values) println(value)
+    check(empty.average().isNaN())
+    check(emptyDescending.average().isNaN())
+    check(emptyList<Int>().average().isNaN())
+    check(emptyList<Double>().average().isNaN())
+    println("empty averages are NaN")
 }
 
 private fun reduceUntilStop(values: List<String>): String {
@@ -314,12 +378,16 @@ fun main() {
     caseGroupingAggregate()
     println("[grouping_aggregate_to_concrete_maps]")
     caseGroupingAggregateToConcreteMaps()
+    println("[iterable_numeric_average]")
+    caseIterableNumericAverage()
     println("[grouping_reduce_to]")
     caseGroupingReduceTo()
     println("[array_extrema]")
     caseArrayExtrema()
     println("[iterable_first_or_null_stops_at_first_match]")
     caseIterableFirstOrNullStopsAtFirstMatch()
+    println("[iterable_signed_sum]")
+    caseIterableSignedSum()
     println("[hash_map_factory_order_after_growth]")
     caseHashMapFactoryOrderAfterGrowth()
     println("[int_array_slice_array_boundaries]")

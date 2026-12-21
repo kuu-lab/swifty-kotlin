@@ -74,43 +74,6 @@ struct CodegenBackendIncrementExpressionPositionTests {
     }
 
     @Test
-    func testIncrementDecrementInExpressionPosition() throws {
-        let source = """
-        class Counter {
-            var value = 0
-            fun postfix(): Int = value++
-            fun prefix(): Int = --value
-        }
-
-        fun main() {
-            var i = 0
-            val a = arrayOf(10, 20, 30)
-            println("read=" + a[i++] + " i=" + i)
-            println("post=" + i++ + " i=" + i)
-            println("pre=" + ++i + " i=" + i)
-            println("dec=" + i-- + " i=" + i)
-
-            val counter = Counter()
-            println("cpost=" + counter.postfix() + " value=" + counter.value)
-            println("cpre=" + counter.prefix() + " value=" + counter.value)
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "IncrementExpressionPosition",
-            expected: """
-            read=10 i=1
-            post=1 i=2
-            pre=3 i=3
-            dec=3 i=2
-            cpost=0 value=1
-            cpre=0 value=0
-
-            """
-        )
-    }
-
-    @Test
     func testIncrementDecrementWritesBackNullableSmartcastValues() throws {
         let source = """
         class FloatCounter(initial: Float) {
@@ -168,43 +131,6 @@ struct CodegenBackendIncrementExpressionPositionTests {
             prefix=2/2
             element=1
             property=1.0/2.0
-
-            """
-        )
-    }
-
-    @Test
-    func testUserDefinedIncrementDecrementUsesOperatorFunctions() throws {
-        let source = """
-        class Vec(val x: Int) {
-            operator fun inc(): Vec = Vec(x + 1)
-            operator fun dec(): Vec = Vec(x - 1)
-            override fun toString(): String = "V$x"
-        }
-
-        fun main() {
-            var w = Vec(1)
-            w++
-            println(w)
-            ++w
-            println(w)
-            w--
-            println(w)
-            val u = w++
-            println("$u $w")
-            val t = --w
-            println("$t $w")
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "UserDefinedIncrementDecrement",
-            expected: """
-            V2
-            V3
-            V2
-            V2 V3
-            V2 V2
 
             """
         )
@@ -276,28 +202,6 @@ struct CodegenBackendIncrementExpressionPositionTests {
         fun main() { println(box()) }
         """
         try assertKotlinOutput(source, moduleName: "LocalExtensionIncrementCapture", expected: "A\n")
-    }
-
-    @Test
-    func testLocalInitializedFromVariableSnapshotsValue() throws {
-        let source = """
-        fun main() {
-            var source = 1
-            val snapshot = source
-            source += 41
-            println("snapshot=" + snapshot + " source=" + source)
-
-            var text = "x"
-            val copied = text
-            text += "y"
-            println("copied=" + copied + " text=" + text)
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "LocalSnapshotFromVariable",
-            expected: "snapshot=1 source=42\ncopied=x text=xy\n"
-        )
     }
 
 }

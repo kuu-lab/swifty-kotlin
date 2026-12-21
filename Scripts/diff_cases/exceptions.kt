@@ -1,7 +1,121 @@
+import java.util.ArrayDeque
+import java.io.SequenceInputStream
+import java.io.IOException
+import java.util.LinkedList
+
 fun caseCaughtExceptionClass(): String = try {
     throw IllegalArgumentException("bad input")
 } catch (failure: IllegalArgumentException) {
     failure.javaClass.simpleName
+}
+
+private fun caseMigratedPlatformCallResultsCarryJvmCheckNotNullMessage() {
+    val dq = ArrayDeque<Int>()
+    try {
+        println(dq.poll())
+    } catch (e: NullPointerException) {
+        println("poll:${e.message}")
+    }
+    try {
+        println(dq.peek())
+    } catch (e: NullPointerException) {
+        println("peek:${e.message}")
+    }
+    try {
+        val v: Int = dq.pollFirst()
+        println(v)
+    } catch (e: NullPointerException) {
+        println("pollFirst:${e.message}")
+    }
+}
+
+private fun caseMigratedPlatformLocalAndBangKeepPlainNpe() {
+    val dq = ArrayDeque<Int>()
+    val parked = dq.pollFirst()
+    try {
+        val v: Int = parked
+        println(v)
+    } catch (e: NullPointerException) {
+        println("parked:${e.message}")
+    }
+    val bare: Int? = null
+    try {
+        println(bare!!)
+    } catch (e: NullPointerException) {
+        println("bang:${e.message}")
+    }
+}
+
+private fun caseMigratedPollAndPeekLeaveDequeThrowingNoSuchElement() {
+    val dq = ArrayDeque<Int>()
+    dq.poll()
+    try {
+        println(dq.element())
+    } catch (e: Throwable) {
+        println("element:${e::class.simpleName}")
+    }
+    dq.peek()
+    try {
+        println(dq.removeFirst())
+    } catch (e: Throwable) {
+        println("removeFirst:${e::class.simpleName}")
+    }
+    try {
+        println(dq.remove())
+    } catch (e: Throwable) {
+        println("remove:${e::class.simpleName}")
+    }
+    try {
+        println(dq.pop())
+    } catch (e: Throwable) {
+        println("pop:${e::class.simpleName}")
+    }
+    val strings = ArrayDeque<String>()
+    println("str-poll:${strings.poll()}")
+    try {
+        println(strings.element())
+    } catch (e: Throwable) {
+        println("str-element:${e::class.simpleName}")
+    }
+}
+
+private fun caseMigratedStreamIOFailureIsCaughtAsExceptionAndIOException() {
+    try {
+        val stream = SequenceInputStream("a".byteInputStream(), "b".byteInputStream())
+        stream.mark(1)
+        stream.reset()
+        println("not caught")
+    } catch (e: Exception) {
+        println("caught Exception")
+    } catch (e: Throwable) {
+        println("wrong Throwable")
+    }
+
+    try {
+        val stream = SequenceInputStream("a".byteInputStream(), "b".byteInputStream())
+        stream.mark(1)
+        stream.reset()
+        println("not caught")
+    } catch (e: IOException) {
+        println("caught IOException")
+    } catch (e: Exception) {
+        println("caught Exception instead")
+    } catch (e: Throwable) {
+        println("wrong Throwable")
+    }
+}
+
+class UnitHolder(val values: LinkedList<Unit>) {
+    val stored: Unit = values.peekLast()
+    val explicit: Unit get() = values.peekLast()
+    val block: Unit get() { return values.peekLast() }
+}
+
+private fun caseMigratedPropertyReadsPreserveNullFromJavaPlatformUnit() {
+    val holder = UnitHolder(LinkedList<Unit>())
+    println(holder?.stored)
+    println(holder?.explicit)
+    println(holder?.block)
 }
 
 private fun caseCatchSiblingDiscriminationBasic() {
@@ -36,6 +150,20 @@ private fun caseCatchSiblingDiscriminationMultiClause() {
     }
 }
 
+private fun caseMigratedCodegenCatchesConcurrentModificationException() {
+    try {
+        throw ConcurrentModificationException("modified")
+    } catch (e: ConcurrentModificationException) {
+        println("concurrent")
+    }
+
+    try {
+        throw ConcurrentModificationException()
+    } catch (e: RuntimeException) {
+        println("runtime")
+    }
+}
+
 private fun caseIsOperatorSiblingDiscrimination() {
     val e: Throwable = IllegalStateException("x")
     println(e is NumberFormatException)
@@ -48,6 +176,42 @@ private fun caseIsOperatorSiblingDiscrimination() {
 open class ClassCastSiblingDiscriminationAnimal
 class ClassCastSiblingDiscriminationDog : ClassCastSiblingDiscriminationAnimal()
 class ClassCastSiblingDiscriminationCat : ClassCastSiblingDiscriminationAnimal()
+
+object ObjectAccessors {
+    var value: Int = 0
+        get() {
+            require(false) { "object getter" }
+            return field
+        }
+        set(value) {
+            require(false) { "object setter" }
+            field = value
+        }
+}
+class ClassAccessors {
+    var value: Int = 0
+        get() {
+            require(false) { "class getter" }
+            return field
+        }
+        set(value) {
+            require(false) { "class setter" }
+            field = value
+        }
+}
+private fun casePropertyAccessorExceptions() {
+    println("[property_accessor_exceptions]")
+    try { ObjectAccessors.value = 1 }
+    catch (error: IllegalArgumentException) { println(error.message) }
+    try { ObjectAccessors.value }
+    catch (error: IllegalArgumentException) { println(error.message) }
+
+    val instance = ClassAccessors()
+    try { instance.value = 1 }
+    catch (error: IllegalArgumentException) { println(error.message) }
+    try { instance.value }
+    catch (error: IllegalArgumentException) { println(error.message) }
+}
 
 private fun caseClassCastSiblingDiscrimination() {
     val animal: ClassCastSiblingDiscriminationAnimal = ClassCastSiblingDiscriminationDog()
@@ -117,6 +281,33 @@ private fun caseInlineLambdaCastCaughtRuntime() {
 inline fun inlineFunctionTryCatchExpandedLambdaTryOrInt(default: Int, block: () -> Int): Int =
     try { block() } catch (e: Exception) { default }
 
+@Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
+private fun caseKuu4545ErasedCreateFailureToString() {
+    println("[kuu4545_erased_create_failure_to_string]")
+    val marker: Any = kotlin.createFailure(RuntimeException("boom"))
+    println(marker.toString().length > 0)
+}
+
+private inline fun invokeThrowableCallback(callback: (String) -> Unit) {
+    callback("value")
+}
+
+private fun caseThrowableMessageAndCauseVirtualDispatch() {
+    println("[throwable_message_and_cause_virtual_dispatch]")
+    try {
+        throw IllegalStateException("outer", IllegalStateException("inner"))
+    } catch (error: IllegalStateException) {
+        println(error.message)
+        println(error.cause?.message)
+    }
+
+    try {
+        invokeThrowableCallback { throw IllegalStateException("from callback") }
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+}
+
 private fun caseInlineFunctionTryCatchExpandedLambda() {
     println(inlineFunctionTryCatchExpandedLambdaTryOrInt(-4) { "x".toInt() })
     println(inlineFunctionTryCatchExpandedLambdaTryOrInt(-4) { "12".toInt() })
@@ -141,6 +332,82 @@ private fun caseInlineFunctionInternalCatchLambdaException() {
     }
 }
 
+fun kuu995RequireString(value: String?): String = value!!
+fun kuu995RequireInt(value: Int?): Int = value!!
+
+private fun caseKuu995NonNullAssertionCatch() {
+    try {
+        val x: String? = null
+        x!!
+        println("unreachable String")
+    } catch (e: NullPointerException) {
+        println("NPE caught")
+    }
+
+    try {
+        val x: Int? = null
+        println(x!!)
+        println("unreachable Int")
+    } catch (e: Exception) {
+        println("E caught: " + (e is NullPointerException))
+    } catch (t: Throwable) {
+        println("wrong fallback")
+    }
+
+    try {
+        val x: Int? = null
+        println(x!!)
+    } catch (t: Throwable) {
+        println("T caught: " + (t is NullPointerException))
+    }
+
+    try {
+        val x: Int? = null
+        x!!
+        println("unreachable standalone Int")
+    } catch (e: IllegalArgumentException) {
+        println("wrong sibling")
+    } catch (e: NullPointerException) {
+        println("Int NPE caught")
+    } catch (e: Exception) {
+        println("wrong superclass")
+    }
+
+    try {
+        println(kuu995RequireString(null))
+    } catch (e: NullPointerException) {
+        println("String function caught")
+    }
+
+    try {
+        println(kuu995RequireInt(null))
+    } catch (e: NullPointerException) {
+        println("Int function caught")
+    }
+
+    try {
+        try {
+            val x: Int? = null
+            x!!
+            println("unreachable nested")
+        } catch (e: IllegalArgumentException) {
+            println("wrong nested sibling")
+        } finally {
+            println("inner finally")
+        }
+    } catch (e: NullPointerException) {
+        println("outer NPE caught")
+    } finally {
+        println("outer finally")
+    }
+
+    val text: String? = "ok"
+    val number: Int? = 42
+    println(text!!)
+    println(number!!)
+    println("end")
+}
+
 fun caseCatchAndFinallyOrder(): String {
     val events = mutableListOf<String>()
     val result = try {
@@ -158,12 +425,25 @@ fun caseCatchAndFinallyOrder(): String {
 fun main() {
     println("[catch_sibling_discrimination_basic]")
     caseCatchSiblingDiscriminationBasic()
+    println("[migrated_platform_call_results_carry_jvm_check_not_null_message]")
+    caseMigratedPlatformCallResultsCarryJvmCheckNotNullMessage()
+    println("[migrated_platform_local_and_bang_keep_plain_npe]")
+    caseMigratedPlatformLocalAndBangKeepPlainNpe()
+    println("[migrated_poll_and_peek_leave_deque_throwing_no_such_element]")
+    caseMigratedPollAndPeekLeaveDequeThrowingNoSuchElement()
+    println("[migrated_stream_i_o_failure_is_caught_as_exception_and_i_o_exception]")
+    caseMigratedStreamIOFailureIsCaughtAsExceptionAndIOException()
+    println("[migrated_property_reads_preserve_null_from_java_platform_unit]")
+    caseMigratedPropertyReadsPreserveNullFromJavaPlatformUnit()
     println("[catch_sibling_discrimination_multi_clause]")
     caseCatchSiblingDiscriminationMultiClause()
     println("[is_operator_sibling_discrimination]")
     caseIsOperatorSiblingDiscrimination()
+    println("[migrated_codegen_catches_concurrent_modification_exception]")
+    caseMigratedCodegenCatchesConcurrentModificationException()
     println("[class_cast_sibling_discrimination]")
     caseClassCastSiblingDiscrimination()
+    casePropertyAccessorExceptions()
     println("[reified_inline_cast_caught_runtime]")
     caseReifiedInlineCastCaughtRuntime()
     println("[migrated_catch_no_when_branch_matched_exception]")
@@ -174,8 +454,12 @@ fun main() {
     caseInlineLambdaCastCaughtRuntime()
     println("[inline_function_try_catch_expanded_lambda]")
     caseInlineFunctionTryCatchExpandedLambda()
+    caseKuu4545ErasedCreateFailureToString()
+    caseThrowableMessageAndCauseVirtualDispatch()
     println("[inline_function_internal_catch_lambda_exception]")
     caseInlineFunctionInternalCatchLambdaException()
+    println("[kuu995_non_null_assertion_catch]")
+    caseKuu995NonNullAssertionCatch()
     println("[caught_exception_class] ${caseCaughtExceptionClass()}")
     println("[catch_finally_order] ${caseCatchAndFinallyOrder()}")
 }

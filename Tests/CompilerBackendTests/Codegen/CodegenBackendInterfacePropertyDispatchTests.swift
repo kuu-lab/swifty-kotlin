@@ -9,102 +9,6 @@ import Testing
 struct CodegenBackendInterfacePropertyDispatchTests {
 
     @Test
-    func testObjectExpressionStoredPropertyReadThroughInterface() throws {
-        let source = """
-        interface Holder { val value: Int }
-        fun make(): Holder = object : Holder { override val value: Int = 42 }
-        fun main() { println(make().value) }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "Bug141ObjectStoredProperty",
-            expected: "42\n"
-        )
-    }
-
-    @Test
-    func testNamedClassStoredPropertyReadThroughInterface() throws {
-        let source = """
-        interface Holder { val value: Int }
-        class Impl : Holder { override val value: Int = 42 }
-        fun make(): Holder = Impl()
-        fun main() { println(make().value) }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "Bug141NamedClassStoredProperty",
-            expected: "42\n"
-        )
-    }
-
-    @Test
-    func testInheritedConcretePropertiesImplementGenericInterface() throws {
-        let source = try diffCaseSource("kuu_2876_inherited_class_property_itable.kt")
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "Kuu2876InheritedClassPropertyItable",
-            expected: "56\n56\n57\n41\n"
-        )
-    }
-
-    @Test
-    func testInterfaceTypedParameterPropertyRead() throws {
-        let source = """
-        interface Holder { val value: Int }
-        class Impl : Holder { override val value: Int = 42 }
-        fun useHolder(h: Holder): Int = h.value
-        fun main() { println(useHolder(Impl())) }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "Bug141InterfaceParameter",
-            expected: "42\n"
-        )
-    }
-
-    @Test
-    func testCustomGetterPropertyReadThroughInterface() throws {
-        let source = """
-        interface Holder { val value: Int }
-        fun make(): Holder = object : Holder { override val value: Int get() = 42 }
-        fun main() { println(make().value) }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "Bug141CustomGetter",
-            expected: "42\n"
-        )
-    }
-
-    @Test
-    func testImplicitReceiverPropertyReadInsideInterfaceDefaultMethod() throws {
-        let source = """
-        interface Holder {
-            val value: Int
-            fun doubled(): Int = value * 2
-            fun sum(other: Holder): Int = value + other.value
-        }
-        class Impl : Holder { override val value: Int = 21 }
-        fun main() {
-            val holder: Holder = Impl()
-            println(holder.doubled())
-            println(holder.sum(Impl()))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "Bug187ImplicitReceiverInterfaceProperty",
-            expected: "42\n42\n"
-        )
-    }
-
-    @Test
     func testInterfacePropertyAssignmentInsideSuspendReceiverLambda() throws {
         let source = try diffCaseSource("kuu_3301_interface_default_suspend_receiver_assignment.kt")
 
@@ -112,25 +16,6 @@ struct CodegenBackendInterfacePropertyDispatchTests {
             source,
             moduleName: "Kuu3301InterfaceDefaultSuspendReceiverAssignment",
             expected: "OK\nGeneric OK\n"
-        )
-    }
-
-    @Test
-    func testCanonicalDiffCaseInterfaceStoredPropertyDispatch() throws {
-        let source = try diffCaseSource("interface_stored_property_dispatch.kt")
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "Bug141InterfaceStoredPropertyDispatch",
-            expected:
-                """
-                1
-                2
-                42
-                7
-                42
-                kotlin
-                """ + "\n"
         )
     }
 
@@ -310,17 +195,6 @@ struct CodegenBackendInterfacePropertyDispatchTests {
             source,
             moduleName: "InterfacePropertySetterDispatch",
             expected: "first:7\nsecond:8\n"
-        )
-    }
-
-    @Test
-    func testGenericInterfacePropertySetterUsesErasureBridge() throws {
-        let source = try diffCaseSource("kuu_2090_generic_interface_property_setter.kt")
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "GenericInterfacePropertySetterBridge",
-            expected: "direct\nOK\n"
         )
     }
 
