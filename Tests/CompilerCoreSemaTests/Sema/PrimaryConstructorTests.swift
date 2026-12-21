@@ -8,7 +8,7 @@ import Testing
 struct PrimaryConstructorPropertyOptInTests {
     private func check(_ source: String, frontendFlags: [String] = []) -> CompilationContext {
         TestStdlibCache.shared.prepare()
-        let context = makeContextFromSource(source, frontendFlags: frontendFlags, allowDefaultStdlibLibrary: true)
+        let context = makeContextFromSource(source, frontendFlags: frontendFlags, includeStdlib: true, allowDefaultStdlibLibrary: true)
         do {
             try runSema(context)
         } catch {

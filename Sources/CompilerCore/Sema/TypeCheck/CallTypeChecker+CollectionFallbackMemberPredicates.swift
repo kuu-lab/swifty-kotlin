@@ -244,6 +244,11 @@ extension CallTypeChecker {
             return false
         }
         switch memberName {
+        case knownNames.first where isSequenceReceiver:
+            // The synthetic Sequence.first only models the zero-argument
+            // overload. Let the declared predicate overload infer its lambda
+            // parameter and generic return type through ordinary resolution.
+            return argCount == 0
         case knownNames.iterator, knownNames.asSequence,
              knownNames.asIterable,
              knownNames.toList, knownNames.toTypedArray, knownNames.reversed,

@@ -70,6 +70,17 @@ backend_case() {
   fi
 }
 
+jvm_runtime_parity_mode() {
+  sed -n '1,8{s#^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:[[:space:]]*##p;}' "$1" | head -n 1
+}
+
+jvm_uses_only_official_runtime() {
+  case "$1" in
+    standalone-class|official-class|official-jar|official-class-with-classpath|official-jar-with-classpath|official-class-with-stdlib|official-class-stdlib-runtime) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 requires_coroutines=0
 for file in "${CASES[@]}"; do
   if backend_case "$file" && grep -Eq '^[[:space:]]*import[[:space:]]+kotlinx\.coroutines' "$file"; then requires_coroutines=1; break; fi
@@ -98,12 +109,18 @@ case "$DIFF_BACKEND" in
     [[ -f "$STDLIB/manifest.json" ]] || { echo "Invalid native stdlib artifact: $STDLIB" >&2; exit 1; }
     ;;
   jvm)
-    JVM_STDLIB="${DIFF_JVM_STDLIB_JAR:-$BUILD_DIR/kswiftk-stdlib.jar}"
-    if [[ -z "${DIFF_JVM_STDLIB_JAR:-}" ]]; then
-      echo "Building JVM stdlib: $JVM_STDLIB"
-      run_with_timeout "${DIFF_STDLIB_COMPILE_TIMEOUT:-600}" "$KSWIFTC" --stdlib-only --emit jar -o "$JVM_STDLIB"
-    fi
-    [[ -f "$JVM_STDLIB" ]] || { echo "JVM stdlib jar not found: $JVM_STDLIB" >&2; exit 1; }
+    JVM_STDLIB=""
+    for file in "${CASES[@]}"; do
+      if backend_case "$file" && ! jvm_uses_only_official_runtime "$(jvm_runtime_parity_mode "$file")"; then
+        JVM_STDLIB="${DIFF_JVM_STDLIB_JAR:-$BUILD_DIR/kswiftk-stdlib.jar}"
+        if [[ -z "${DIFF_JVM_STDLIB_JAR:-}" ]]; then
+          echo "Building JVM stdlib: $JVM_STDLIB"
+          run_with_timeout "${DIFF_STDLIB_COMPILE_TIMEOUT:-600}" "$KSWIFTC" --stdlib-only --emit jar -o "$JVM_STDLIB"
+        fi
+        [[ -f "$JVM_STDLIB" ]] || { echo "JVM stdlib jar not found: $JVM_STDLIB" >&2; exit 1; }
+        break
+      fi
+    done
     ;;
   wasm)
     WASM_STDLIB="${DIFF_WASM_STDLIB:-$BUILD_DIR/kswiftk-stdlib-wasm.kklib}"
@@ -134,21 +151,184 @@ main_class() {
   ' | head -n 1
 }
 
+official_jvm_runtime() {
+  local file="$1" preference="${2:-lib}" tool home
+  tool="$(command -v "$KOTLINC")" || return 1
+  home="$(dirname "$(dirname "$(realpath "$tool")")")" || return 1
+  # runM11 prefers lib; the existing four-way profile keeps its libexec preference.
+  if [[ -f "$home/libexec/lib/kotlin-reflect.jar" ]] &&
+      [[ "$preference" == libexec || ! -f "$home/lib/kotlin-reflect.jar" ]]; then
+    home="$home/libexec"
+  fi
+  if [[ ! -f "$home/lib/kotlin-stdlib.jar" || ! -f "$home/lib/kotlin-reflect.jar" ]]; then
+    echo "FAIL $file (official kotlin-stdlib.jar or kotlin-reflect.jar missing under $home/lib)" >&2
+    return 1
+  fi
+  printf '%s\n' "$home/lib/kotlin-stdlib.jar:$home/lib/kotlin-reflect.jar"
+}
+
+# Keep any program stderr, including a repeated or later launcher-like line.
+only_jvm_launcher_notes() {
+  local stderr name prefix note consumed
+  local notes=()
+  stderr="$(cat "$1"; printf '.')"
+  stderr="${stderr%.}"
+  for name in JDK_JAVA_OPTIONS JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_AOT_VM_OPTIONS; do
+    if [[ ${!name+x} ]]; then
+      prefix=""
+      if [[ "$name" == JDK_JAVA_OPTIONS ]]; then prefix="NOTE: "; fi
+      notes+=("${prefix}Picked up $name: ${!name}"$'\n')
+    fi
+  done
+  for ((consumed = 0; consumed < ${#notes[@]}; consumed++)); do
+    for note in "${!notes[@]}"; do
+      if [[ -n "${notes[note]}" && "$stderr" == "${notes[note]}"* ]]; then
+        stderr="${stderr#"${notes[note]}"}"
+        notes[note]=""
+        break
+      fi
+    done
+  done
+  [[ -z "$stderr" ]]
+}
+
+# The Swift runM11 contract: both producers run against official Kotlin jars;
+# only explicitly opted-in candidates compile with that classpath.
+run_jvm_official_runtime_parity() {
+  local file="$1" dir="$2" profile="$3" mode official candidate reference artifact tag runtime_cp
+  local candidate_classpath=() reference_flags=(-Xcontext-parameters)
+  mode="${profile#official-}"
+  mode="${mode#standalone-}"
+  mode="${mode%-with-classpath}"
+  mode="${mode%-with-stdlib}"
+  mode="${mode%-stdlib-runtime}"
+  if [[ "$profile" == standalone-class && ( -n "$DIFF_KSWIFTC_FLAGS" || -n "$KOTLINC_CLASSPATH" ) ]]; then
+    echo "FAIL $file (standalone-class uses fixed compiler options and classpaths)"
+    return 1
+  fi
+  official="$(official_jvm_runtime "$file")" || return 1
+  # Historical stdlib-only probes deliberately omit kotlin-reflect at both
+  # compilation and execution and use stock kotlinc without context flags.
+  if [[ "$profile" == official-class-with-stdlib || "$profile" == official-class-stdlib-runtime ]]; then
+    official="${official%%:*}"
+    reference_flags=()
+  fi
+  if [[ "$profile" == *-with-classpath || "$profile" == official-class-with-stdlib ]]; then
+    candidate_classpath=(--classpath "$official")
+  fi
+  candidate="$dir/candidate"
+  if [[ "$mode" == jar ]]; then candidate="$candidate.jar"; fi
+  reference="$dir/reference.jar"
+  cp "$file" "$dir/hello.kt" || return 1
+  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "${reference_flags[@]}" "$dir/hello.kt" -cp "$official" -d "$reference" \
+      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err"; then
+    echo "FAIL $file (official producer compilation)"
+    sed -n '1,80p' "$dir/reference-compile.err"
+    return 1
+  fi
+  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit "$mode" -m JVMTest -jvm-target 1.8 \
+      "${CANDIDATE_FLAGS[@]}" "${candidate_classpath[@]}" "$dir/hello.kt" -o "$candidate" \
+      >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err"; then
+    echo "FAIL $file (kswiftc official-runtime parity compilation)"
+    sed -n '1,80p' "$dir/candidate-compile.err"
+    return 1
+  fi
+  for artifact in "$reference" "$candidate"; do
+    tag="$(basename "$artifact")"
+    runtime_cp="$artifact:$official"
+    if [[ "$profile" == standalone-class && "$artifact" == "$candidate" ]]; then runtime_cp="$artifact"; fi
+    if ! run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -Dfile.encoding=UTF-8 -cp "$runtime_cp" HelloKt \
+        >"$dir/$tag.stdout" 2>"$dir/$tag.err" || ! only_jvm_launcher_notes "$dir/$tag.err"; then
+      echo "FAIL $file ($tag nonzero exit or unexpected stderr)"
+      sed -n '1,80p' "$dir/$tag.err"
+      return 1
+    fi
+  done
+  if ! cmp -s "$dir/reference.jar.stdout" "$dir/$(basename "$candidate").stdout"; then
+    echo "FAIL $file (official-runtime parity stdout differs)"
+    diff -u "$dir/reference.jar.stdout" "$dir/$(basename "$candidate").stdout" || true
+    return 1
+  fi
+  echo "PASS $file (JVM official-runtime parity, $profile)"
+}
+
+# Preserve the two producers in the parameterized M22 repository-stdlib tests.
+# This lane consumes existing adjacent .out fixtures; never manufactures one or
+# silently promotes either compiler's output into the fixed oracle.
+run_jvm_m22_own_runtime() {
+  local file="$1" dir="$2" profile="$3" expected official package facade artifact tag
+  expected="${file%.kt}.out"
+  if [[ -n "$DIFF_KSWIFTC_FLAGS" || -n "$KOTLINC_CLASSPATH" ]]; then
+    echo "FAIL $file (M22 parity uses the original fixed compiler options and classpaths)"
+    return 1
+  fi
+  if [[ ! -f "$expected" ]]; then
+    echo "FAIL $file (missing fixed M22 oracle: $expected)"
+    return 1
+  fi
+  if [[ -z "$JVM_STDLIB" || ! -f "$JVM_STDLIB" ]]; then
+    echo "FAIL $file (missing M22 self-hosted runtime)"
+    return 1
+  fi
+  official="$(official_jvm_runtime "$file")" || return 1
+  # Original fixture loader writes the logical source as hello.kt, even when
+  # the fixture path has a descriptive name. Match the original package rule.
+  package="$(sed -n 's/^package //p' "$file" | head -n 1 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+  if [[ -n "$package" && ! "$package" =~ ^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$ ]]; then
+    echo "FAIL $file (unsupported M22 package declaration: $package)"
+    return 1
+  fi
+  facade="${package:+$package.}HelloKt"
+  cp "$file" "$dir/hello.kt" || return 1
+  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$dir/consumer.jar" \
+      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err"; then
+    echo "FAIL $file (M22 official producer compilation)"
+    sed -n '1,80p' "$dir/reference-compile.err"
+    return 1
+  fi
+  if [[ "$profile" == m22-own-class ]]; then
+    if ! run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit class -m M22 -jvm-target 1.8 \
+        --classpath "$JVM_STDLIB" "$dir/hello.kt" -o "$dir/classes" \
+        >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err"; then
+      echo "FAIL $file (M22 candidate class compilation)"
+      sed -n '1,80p' "$dir/candidate-compile.err"
+      return 1
+    fi
+  fi
+  local artifacts=("$dir/consumer.jar")
+  if [[ "$profile" == m22-own-class ]]; then artifacts+=("$dir/classes"); fi
+  for artifact in "${artifacts[@]}"; do
+    tag="$(basename "$artifact")"
+    if ! run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -Dfile.encoding=UTF-8 \
+        -cp "$artifact:$JVM_STDLIB" "$facade" >"$dir/$tag.stdout" 2>"$dir/$tag.err" ||
+        ! only_jvm_launcher_notes "$dir/$tag.err"; then
+      echo "FAIL $file (M22 $tag nonzero exit or unexpected stderr)"
+      sed -n '1,80p' "$dir/$tag.err"
+      return 1
+    fi
+    if ! cmp -s "$expected" "$dir/$tag.stdout"; then
+      echo "FAIL $file (M22 $tag differs from fixed stdout)"
+      diff -u "$expected" "$dir/$tag.stdout" || true
+      return 1
+    fi
+  done
+  echo "PASS $file (JVM M22 self-hosted runtime parity, $profile)"
+}
+
 # Opt-in replacement for the four JVM producer/runtime combinations exercised
 # by runRuntimeParity. Do not link the official runtime into the reference
 # artifact: that would mask failures when this artifact consumes our stdlib.
 run_jvm_runtime_parity() {
   local file="$1" dir="$2" mode="$3"
-  local tool home official candidate reference pairing artifact runtime tag
+  case "$mode" in
+    m22-own-class|m22-own-stock-only)
+      run_jvm_m22_own_runtime "$file" "$dir" "$mode"
+      return $?
+      ;;
+  esac
+  local official candidate reference pairing artifact runtime tag
   case "$mode" in class|jar) ;; *) echo "FAIL $file (invalid JVM runtime parity emit mode: $mode)"; return 1 ;; esac
-  tool="$(command -v "$KOTLINC")" || return 1
-  home="$(dirname "$(dirname "$(realpath "$tool")")")" || return 1
-  if [[ -f "$home/libexec/lib/kotlin-reflect.jar" ]]; then home="$home/libexec"; fi
-  if [[ ! -f "$home/lib/kotlin-stdlib.jar" || ! -f "$home/lib/kotlin-reflect.jar" ]]; then
-    echo "FAIL $file (official kotlin-stdlib.jar or kotlin-reflect.jar missing under $home/lib)"
-    return 1
-  fi
-  official="$home/lib/kotlin-stdlib.jar:$home/lib/kotlin-reflect.jar"
+  official="$(official_jvm_runtime "$file" libexec)" || return 1
   reference="$dir/reference.jar"
   # The opt-in suites are single default-package sources with a single main,
   # exactly the source layout of the Swift parity harness.
@@ -200,9 +380,13 @@ run_case() {
   if [[ "$DIFF_BACKEND" == jvm ]] &&
      grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file"; then
     local parity_mode
-    parity_mode="$(sed -n '1,8{s#^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:[[:space:]]*##p;}' "$file" | head -n 1)"
+    parity_mode="$(jvm_runtime_parity_mode "$file")"
     if [[ -n "$xfail_reason" ]]; then echo "FAIL $file (strict JVM runtime parity cannot use XFAIL)"; return 1; fi
-    run_jvm_runtime_parity "$file" "$dir" "$parity_mode"
+    if jvm_uses_only_official_runtime "$parity_mode"; then
+      run_jvm_official_runtime_parity "$file" "$dir" "$parity_mode"
+    else
+      run_jvm_runtime_parity "$file" "$dir" "$parity_mode"
+    fi
     return $?
   fi
   [[ -z "$KOTLINC_CLASSPATH" ]] || classpath_args=(-classpath "$KOTLINC_CLASSPATH")

@@ -117,6 +117,39 @@ struct AppleNestedNumericConversionInferenceTests {
 /// `maxOf(Long, Long)` like kotlinc).
 @Suite
 struct MinMaxOfLiteralWideningTests {
+    @Test func primitiveArraySpreadsResolveAsVarargOverloads() throws {
+        let ctx = try semaContext(from: """
+        fun main() {
+            val b: Byte = minOf(4.toByte(), *byteArrayOf(2, -3))
+            val s: Short = minOf(4.toShort(), *shortArrayOf(2, -3))
+            val i: Int = minOf(4, *intArrayOf(2, -3))
+            val l: Long = minOf(4L, *longArrayOf(2L, -3L))
+            val f: Float = minOf(4.5f, *floatArrayOf(2.5f, -3.5f))
+            val d: Double = minOf(4.5, *doubleArrayOf(2.5, -3.5))
+            val mixed: Long = maxOf(4L, 5L, *longArrayOf(6L))
+        }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let expected: Set<TypeID> = [sema.types.byteType, sema.types.shortType, sema.types.intType,
+                                    sema.types.longType, sema.types.floatType, sema.types.doubleType]
+        var seen: Set<TypeID> = []
+        for type in expected {
+            let call = try #require(firstExprID(in: ast) { id, expr in
+                guard case let .call(callee, _, args, _) = expr, args.contains(where: \.isSpread),
+                      case let .nameRef(identifier, _) = ast.arena.expr(callee) else { return false }
+                return ctx.interner.resolve(identifier) == "minOf" && sema.bindings.exprType(for: id) == type
+            })
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            let signature = try #require(sema.symbols.functionSignature(for: chosen))
+            #expect(signature.parameterTypes == [type, type])
+            #expect(signature.valueParameterIsVararg == [false, true])
+            seen.insert(type)
+        }
+        #expect(seen == expected)
+    }
+
     @Test func integerLiteralAdoptsLongParameterOfFixedArityOverload() throws {
         let ctx = try semaContext(from: """
         fun main() {

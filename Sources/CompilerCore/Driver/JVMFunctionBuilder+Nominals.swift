@@ -1,4 +1,20 @@
 extension JVMFunctionBuilder {
+    func implicitEnumValues(_ id: ExprID, args: [CallArgument]) throws -> JVMIntrinsicResult? {
+        let sema = program.sema
+        guard args.isEmpty,
+              let selected = sema.bindings.callBinding(for: id)?.chosenCallee,
+              let symbol = sema.symbols.symbol(selected),
+              symbol.kind == .function,
+              symbol.flags.contains(.synthetic), symbol.flags.contains(.static),
+              context.interner.resolve(symbol.name) == "values",
+              let parent = sema.symbols.parentSymbol(for: selected),
+              let plan = program.classes[parent], plan.isEnum else { return nil }
+        return JVMIntrinsicResult(value: try jdkCall(
+            plan.name, "values", [], program.enumValuesField(plan).type,
+            resolved: program.expressionType(id)
+        ))
+    }
+
     func implicitEnumProperty(_ id: ExprID) throws -> JVMValue? {
         let sema = program.sema
         guard let selected = sema.bindings.identifierSymbol(for: id) ?? sema.bindings.callBinding(for: id)?.chosenCallee,

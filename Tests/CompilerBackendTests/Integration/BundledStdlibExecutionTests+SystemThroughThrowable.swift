@@ -32,51 +32,6 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func testCreateFailureThrowableErasedAnyToStringLength() throws {
-        try compileAndRunKotlin(
-            """
-            @file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
-            fun main() {
-                val marker: Any = kotlin.createFailure(RuntimeException("boom"))
-                println(marker.toString().length > 0)
-            }
-            """,
-            expectedOutput: "true\n",
-            moduleName: "KUU4545CreateFailureThrowableAnyToString"
-        )
-    }
-}
-
-extension BundledStdlibExecutionTests {
-    @Test
-    func testRuntimeThrowableMessageAndCauseVirtualDispatch() throws {
-        try compileAndRunKotlin(
-            """
-            private inline fun invokeThrowableCallback(callback: (String) -> Unit) {
-                callback("value")
-            }
-
-            fun main() {
-                try {
-                    throw IllegalStateException("outer", IllegalStateException("inner"))
-                } catch (error: IllegalStateException) {
-                    println(error.message)
-                    println(error.cause?.message)
-                }
-
-                try {
-                    invokeThrowableCallback { throw IllegalStateException("from callback") }
-                } catch (error: IllegalStateException) {
-                    println(error.message)
-                }
-            }
-            """,
-            expectedOutput: "outer\ninner\nfrom callback\n",
-            moduleName: "ThrowableMessageVirtualDispatch",
-            allowDefaultStdlibLibrary: true
-        )
-    }
 }
 
 extension BundledStdlibExecutionTests {

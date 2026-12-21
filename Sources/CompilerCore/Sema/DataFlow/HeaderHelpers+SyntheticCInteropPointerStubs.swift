@@ -1,4 +1,64 @@
 extension DataFlowSemaPhase {
+    /// Preserve pointer access without bundled sources or with old native libraries.
+    /// Run after headers/imports so each generic source declaration, not the
+    /// Byte specialization with the same arity, suppresses its fallback.
+    func registerMissingCInteropPointerGetFallbacks(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        let cinteropPkg = ["kotlinx", "cinterop"].map(interner.intern)
+        guard let pointer = symbols.lookup(fqName: cinteropPkg + [interner.intern("CPointer")]),
+              let pointed = symbols.lookup(fqName: cinteropPkg + [interner.intern("CPointed")])
+        else { return }
+        let pointedType = types.make(.classType(ClassType(classSymbol: pointed, args: [], nullability: .nonNull)))
+        let getFQName = cinteropPkg + [interner.intern("get")]
+        let existing = symbols.lookupAll(fqName: getFQName)
+        for (indexType, suffix) in [(types.intType, []), (types.longType, [interner.intern("$longIndex")])] {
+            if existing.contains(where: { symbol in
+                guard symbols.externalLinkName(for: symbol) == "kk_cpointer_get",
+                      let signature = symbols.functionSignature(for: symbol),
+                      signature.parameterTypes == [indexType],
+                      signature.typeParameterSymbols.count == 1,
+                      let receiver = signature.receiverType,
+                      case let .classType(receiverClass) = types.kind(of: receiver),
+                      receiverClass.classSymbol == pointer,
+                      receiverClass.args == [.invariant(signature.returnType)],
+                      case let .typeParam(result) = types.kind(of: signature.returnType)
+                else { return false }
+                return result.symbol == signature.typeParameterSymbols[0]
+            }) {
+                continue
+            }
+            let name = interner.intern("T")
+            let typeParameterFQName = getFQName + [name] + suffix
+            let typeParameter = symbols.lookup(fqName: typeParameterFQName) ?? symbols.define(
+                kind: .typeParameter,
+                name: name,
+                fqName: typeParameterFQName,
+                declSite: nil,
+                visibility: .private,
+                flags: [.synthetic]
+            )
+            symbols.setTypeParameterUpperBounds([pointedType], for: typeParameter)
+            let elementType = types.make(.typeParam(TypeParamType(symbol: typeParameter, nullability: .nonNull)))
+            let receiver = types.make(.classType(ClassType(
+                classSymbol: pointer, args: [.invariant(elementType)], nullability: .nonNull
+            )))
+            registerSyntheticNativeTopLevelFunction(
+                named: "get",
+                packageFQName: cinteropPkg,
+                receiverType: receiver,
+                parameters: [(name: "index", type: indexType)],
+                returnType: elementType,
+                typeParameterSymbols: [typeParameter],
+                typeParameterUpperBoundsList: [[pointedType]],
+                externalLinkName: "kk_cpointer_get",
+                flags: [.synthetic, .operatorFunction],
+                symbols: symbols,
+                interner: interner
+            )
+        }
+    }
+
     func registerCInteropPointerConversionStubs(
         cinteropPkg: [InternedString],
         cPointerSymbol: SymbolID,
@@ -130,35 +190,6 @@ extension DataFlowSemaPhase {
             propertyName: "pointed",
             valueType: cPointerElementType,
             getterLinkName: "kk_cpointer_pointed",
-            symbols: symbols,
-            interner: interner
-        )
-        // The generic operator is an extension, allowing the more specific
-        // source Byte pointer operator to return its primitive value.
-        let getTypeParameterFQName = cinteropPkg + [interner.intern("get"), interner.intern("T")]
-        let getTypeParameter = symbols.lookup(fqName: getTypeParameterFQName) ?? symbols.define(
-            kind: .typeParameter,
-            name: interner.intern("T"),
-            fqName: getTypeParameterFQName,
-            declSite: nil,
-            visibility: .private,
-            flags: [.synthetic]
-        )
-        symbols.setTypeParameterUpperBounds([cPointedType], for: getTypeParameter)
-        let getElementType = types.make(.typeParam(TypeParamType(symbol: getTypeParameter, nullability: .nonNull)))
-        let getReceiverType = types.make(.classType(ClassType(
-            classSymbol: cPointerSymbol, args: [.invariant(getElementType)], nullability: .nonNull
-        )))
-        registerSyntheticNativeTopLevelFunction(
-            named: "get",
-            packageFQName: cinteropPkg,
-            receiverType: getReceiverType,
-            parameters: [(name: "index", type: types.intType)],
-            returnType: getElementType,
-            typeParameterSymbols: [getTypeParameter],
-            typeParameterUpperBoundsList: [[cPointedType]],
-            externalLinkName: "kk_cpointer_get",
-            flags: [.synthetic, .operatorFunction],
             symbols: symbols,
             interner: interner
         )

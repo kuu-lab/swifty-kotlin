@@ -183,7 +183,6 @@ extension CallLowerer {
             && !isConcreteCollectionLikeType(nonNullReceiverType, sema: sema, interner: interner)
         if useSequenceRuntimeForTerminalFallback || useIterableRuntimeForTerminalFallback {
             let toListID = interner.intern("toList")
-            let constrainOnceID = interner.intern("constrainOnce")
             let sortedID = interner.intern("sorted")
             let sortedDescendingID = interner.intern("sortedDescending")
             let filterNotNullID = interner.intern("filterNotNull")
@@ -220,8 +219,6 @@ extension CallLowerer {
                 useIterableRuntimeForTerminalFallback
                     ? interner.intern("__kk_collection_toList")
                     : seqToListCallee
-            case constrainOnceID:
-                interner.intern("kk_sequence_constrainOnce")
             case sortedID:
                 interner.intern("kk_sequence_sorted")
             case sortedDescendingID:

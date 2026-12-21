@@ -65,10 +65,7 @@ struct CodegenBackendSequenceForEachTests {
 
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "process", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
             try expectDeclaredRuntimeCalls(in: body, ctx: ctx)
-            #expect(containsKotlinCallee("forEach", in: callees))
-            #expect(containsKotlinCallee("forEachIndexed", in: callees))
             try expectSourceBackedCall("forEach", in: ctx)
             try expectSourceBackedCall("forEachIndexed", in: ctx)
         }

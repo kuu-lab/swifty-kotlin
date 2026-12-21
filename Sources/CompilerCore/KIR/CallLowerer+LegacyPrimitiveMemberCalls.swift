@@ -437,33 +437,6 @@ extension CallLowerer {
         return nil
     }
 
-    func lowerLegacyCharCodeCall(
-        receiverExpr: ExprID,
-        calleeNameStr: String,
-        args: [CallArgument],
-        sema: SemaModule,
-        interner: StringInterner,
-        loweredReceiverID: KIRExprID,
-        result: KIRExprID,
-        chosenCallee: SymbolID?,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        if args.isEmpty, calleeNameStr == "code" {
-            if let chosenCallee,
-               let chosenSymbol = sema.symbols.symbol(chosenCallee),
-               chosenSymbol.fqName != KnownCompilerNames(interner: interner).kotlinTextCodeFQName
-            {
-                return nil
-            }
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            if sema.types.makeNonNullable(receiverType) == sema.types.charType {
-                instructions.append(.call(callee: interner.intern("kk_char_code"), arguments: [loweredReceiverID], result: result, canThrow: false))
-                return result
-            }
-        }
-        return nil
-    }
-
     func selectsUserNumericExtension(
         _ name: String,
         chosenCallee: SymbolID?,

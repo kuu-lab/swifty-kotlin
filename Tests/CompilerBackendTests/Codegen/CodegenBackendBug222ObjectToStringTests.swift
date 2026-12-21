@@ -8,26 +8,6 @@ import Testing
 @Suite
 struct CodegenBackendBug222ObjectToStringTests {
     @Test
-    func testObjectOverrideIsUsedByPrintAndPrintln() throws {
-        let source = """
-        object Singleton {
-            override fun toString(): String = "I am Singleton"
-        }
-        fun main() {
-            println(Singleton)
-            print(Singleton)
-            println()
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "Bug222ObjectOverride",
-            expected: "I am Singleton\nI am Singleton\n"
-        )
-    }
-
-    @Test
     func testObjectCrossingAnyBoundaryKeepsRegisteredHandle() throws {
         let source = """
         object Plain

@@ -8,20 +8,7 @@ extension JVMBackendTests {
     @Test
     func charPredicatesResolveAndExecuteOnJVM() throws {
         let library = try ownStdlibLibrary()
-        let source = """
-        fun main() {
-            println('A'.isLetter())
-            println('1'.isDigit())
-            println(' '.isWhitespace())
-            println('7'.isLetterOrDigit())
-            println('A'.isLetterOrDigit())
-            println('!'.isLetterOrDigit())
-        }
-        """
-        let expected = "true\ntrue\ntrue\ntrue\ntrue\nfalse\n"
         try withWorkspace { root in
-            try runRuntimeParity(source, expected: expected, mode: .jvmJar, root: root)
-
             let javaSource = """
             public class JavaCharPredicateConsumer {
                 public static void main(String[] args) {

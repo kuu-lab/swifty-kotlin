@@ -28,7 +28,8 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
             inputs: [path],
             outputPath: "/virtual/JVMTypeCheckSelection.jar",
             emit: .jvmJar,
-            target: .hostDefault()
+            target: .hostDefault(),
+            includeStdlib: false
         )
         let frontend = CompilerDriver().runFrontend(options: options, inMemorySources: [path: Data(source.utf8)])
         try #require(!frontend.context.diagnostics.hasError, "\(frontend.diagnostics)")
