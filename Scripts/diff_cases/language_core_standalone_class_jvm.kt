@@ -547,6 +547,58 @@ tailrec fun inLambda(n:Int):Int {
 tailrec fun nonTail(n:Int):Int = if(n==0) 0 else nonTail(n-1)+1
 private fun caseTailrecKeepsLambdaFinallyAndNonTailCallsOrdinary(){observeCaseLine(inFinally(3));observeCaseLine(finalizers);observeCaseLine(inLambda(3));observeCaseLine(nonTail(3))}
 
+var safeReadEvaluations = 0
+
+fun safeReadIndex(): Int {
+    safeReadEvaluations += 1
+    return 0
+}
+
+class SafeReadBox {
+    operator fun get(index: Int): Int = 40 + index
+}
+class SafeReadSource(val box: SafeReadBox)
+
+private fun caseSafeChainIndexedAccessSkipsIndexOnNullReceiver() {
+    val missing: SafeReadSource? = null
+    val nullResult = missing?.box[safeReadIndex()]
+    observeCaseLine(nullResult == null)
+    observeCaseLine(safeReadEvaluations)
+
+    val present = SafeReadSource(SafeReadBox())
+    observeCaseLine(present?.box[safeReadIndex()])
+    observeCaseLine(safeReadEvaluations)
+}
+
+var safeNestedEvaluations = 0
+
+fun safeNestedIndex(): Int {
+    safeNestedEvaluations += 1
+    return 0
+}
+
+class UnitBox {
+    operator fun get(i: Int): Unit { observeCaseLine("unit $i") }
+}
+class UnitSource(val box: UnitBox)
+class ListBox(val values: List<Int>)
+class Matrix(val rows: List<List<Int>>)
+
+fun unitStmt(source: UnitSource?) { source?.box[safeNestedIndex()] }
+fun terminated(box: ListBox?): Int = box?.values[throw IllegalStateException()] ?: -1
+
+private fun caseSafeChainIndexedAccessHandlesUnitTerminatedAndNested() {
+    unitStmt(null)
+    unitStmt(UnitSource(UnitBox()))
+    observeCaseLine(terminated(null))
+
+    val missing: Matrix? = null
+    observeCaseLine(missing?.rows[1][0] == null)
+    val present = Matrix(listOf(listOf(1, 2), listOf(3, 4)))
+    observeCaseLine(present?.rows[1][0])
+    observeCaseLine(safeNestedEvaluations)
+}
+
 fun main() {
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
@@ -656,4 +708,12 @@ fun main() {
     standaloneOutput = ""
     caseTailrecKeepsLambdaFinallyAndNonTailCallsOrdinary()
     if (!standaloneOutput.equals("0\n3\n4\n3\n")) throw IllegalStateException("Unexpected tailrec_keeps_lambda_finally_and_non_tail_calls_ordinary output")
+    println("[safe_chain_indexed_access_skips_index_on_null_receiver]")
+    standaloneOutput = ""
+    caseSafeChainIndexedAccessSkipsIndexOnNullReceiver()
+    if (!standaloneOutput.equals("true\n0\n40\n1\n")) throw IllegalStateException("Unexpected safe_chain_indexed_access_skips_index_on_null_receiver output")
+    println("[safe_chain_indexed_access_handles_unit_terminated_and_nested]")
+    standaloneOutput = ""
+    caseSafeChainIndexedAccessHandlesUnitTerminatedAndNested()
+    if (!standaloneOutput.equals("unit 0\n-1\ntrue\n3\n1\n")) throw IllegalStateException("Unexpected safe_chain_indexed_access_handles_unit_terminated_and_nested output")
 }
