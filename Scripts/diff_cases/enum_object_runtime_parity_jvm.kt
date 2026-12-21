@@ -27,6 +27,48 @@ enum class Room : Labeled {
     }
 }
 
+class AnyIdentityHolder(val owner: Any?) {
+    fun ownedBy(candidate: Any): Boolean = owner == candidate
+}
+fun sameAnyIdentity(left: Any?, right: Any): Boolean = left == right
+private fun caseAnyIdentity() {
+    val results = mutableListOf<String>()
+    val first = Any()
+    val second = Any()
+    observeDeclarationParity(results, first == second)
+    observeDeclarationParity(results, sameAnyIdentity(first, first))
+    observeDeclarationParity(results, sameAnyIdentity(null, Any()))
+    observeDeclarationParity(results, AnyIdentityHolder(first).ownedBy(first))
+    observeDeclarationParity(results, AnyIdentityHolder(null).ownedBy(Any()))
+    observeDeclarationParity(results, first.hashCode() == first.hashCode())
+    observeDeclarationParity(results, listOf<Any>(Any(), "s").size)
+    check(results == listOf("false", "true", "false", "true", "false", "true", "2"))
+}
+
+enum class EntryFindChannel { BLOG, VIDEO, PODCAST }
+private fun caseEnumEntriesFind() {
+    val results = mutableListOf<String>()
+    var calls = 0
+    observeDeclarationParity(results, EntryFindChannel.entries.find { calls += 1; it == EntryFindChannel.VIDEO })
+    observeDeclarationParity(results, calls)
+    observeDeclarationParity(results, EntryFindChannel.entries.find { false })
+    check(results == listOf("VIDEO", "2", "null"))
+}
+
+enum class CompanionValuesChannel {
+    BLOG, VIDEO;
+    companion object {
+        fun find(id: String): CompanionValuesChannel? = values().firstOrNull { it.name == id }
+    }
+}
+private fun caseEnumCompanionValues() {
+    val results = mutableListOf<String>()
+    observeDeclarationParity(results, CompanionValuesChannel.find("VIDEO"))
+    observeDeclarationParity(results, CompanionValuesChannel.find("ABSENT"))
+    observeDeclarationParity(results, CompanionValuesChannel.values().lastIndex)
+    check(results == listOf("VIDEO", "null", "1"))
+}
+
 private fun caseImplicitEnumReceiver() {
     val results = mutableListOf<String>()
     val north: Labeled = Room.first()
@@ -78,6 +120,12 @@ private fun caseImportedSingletonReceivers() {
 }
 
 fun main() {
+    println("[any_identity]")
+    caseAnyIdentity()
+    println("[enum_entries_find]")
+    caseEnumEntriesFind()
+    println("[enum_companion_values]")
+    caseEnumCompanionValues()
     println("[implicit_enum_receiver]")
     caseImplicitEnumReceiver()
     println("[imported_singleton_receivers]")

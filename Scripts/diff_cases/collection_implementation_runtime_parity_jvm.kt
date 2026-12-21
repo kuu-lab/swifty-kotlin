@@ -48,6 +48,17 @@ private fun caseImplicitCollectionReceiver() {
     )
 }
 
+private fun caseArrayDequeAsList() {
+    collectionAccessorOutput = StringBuilder()
+    val queue = ArrayDeque<String>()
+    queue.addLast("right")
+    queue.addFirst("left")
+    val list: MutableList<String> = queue
+    observeAccessorLine(queue.removeFirst())
+    observeAccessorLine(list.removeAt(0))
+    checkAccessorOutput("left", "right")
+}
+
 private fun caseHashCollectionStress() {
     collectionAccessorOutput = StringBuilder()
     val count = 100000
@@ -136,6 +147,8 @@ fun main() {
     caseIterableUnsignedSum()
     println("[implicit_collection_receiver]")
     caseImplicitCollectionReceiver()
+    println("[array_deque_as_list]")
+    caseArrayDequeAsList()
     println("[hash_collection_stress]")
     caseHashCollectionStress()
     println("[collection_member_dispatch]")

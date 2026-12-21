@@ -6,36 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func ownStdlibAnyConstructorBuildsJavaLangObject() throws {
-        let library = try ownStdlibLibrary()
-        try assertJVMOutput(
-            """
-        class Holder(val owner: Any?) {
-            fun ownedBy(candidate: Any): Boolean = owner == candidate
-        }
-        fun same(left: Any?, right: Any): Boolean = left == right
-        fun main() {
-            val first = Any()
-            val second = Any()
-            println(first == second)
-            println(same(first, first))
-            println(same(null, Any()))
-            println(Holder(first).ownedBy(first))
-            println(Holder(null).ownedBy(Any()))
-            println(first.hashCode() == first.hashCode())
-            println(listOf<Any>(Any(), "s").size)
-        }
-        """,
-            expected: "false\ntrue\nfalse\ntrue\nfalse\ntrue\n2\n",
-            mode: .jvmClass,
-            classpath: [library.path],
-            useJarLauncher: false
-        )
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func namedContextReorderedAndVarargArgumentsPreserveJvmEvaluationOrder() throws {
         try withWorkspace { root in
             let source = """
