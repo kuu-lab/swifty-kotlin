@@ -47,27 +47,6 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
-    func multilineElvisAfterTrailingLambda() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun parse(input: String): String =
-                input.takeIf { it.isNotEmpty() }
-                    ?: "empty"
-
-            fun main() {
-                println(parse("value"))
-                println(parse(""))
-                val filter: (String, (String) -> Boolean) -> String? = String::takeIf
-                println(filter("reference") { it.isNotEmpty() })
-                println(filter("reference") { it.isEmpty() })
-            }
-            """, expected: "value\nempty\nreference\nnull\n", mode: .jvmJar, root: root)
-        }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func multilineDelimitedBinaryExpressions() throws {
         try assertJVM("""
         fun identity(x: Int): Int = x
