@@ -2,8 +2,8 @@
 import Foundation
 import Testing
 
-@Suite("JVM static member Lean migration")
-struct JVMStaticMembersLeanMigrationTests {
+@Suite("JVM static member")
+struct JVMStaticMemberResolutionTests {
 
     @Test("Production frontend applies Lean policies to owner bridges")
     func productionFrontendUsesLeanPolicies() throws {
