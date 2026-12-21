@@ -22,6 +22,19 @@ from FieldTypes import (
 from Scalar import generate_scalars
 
 
+# Android bridge symbols share the same generated legacy word-plan transport.
+ANDROID_LEGACY_WORD_PLAN_EXPORTS = {
+    "ParserProofs.Runtime.AndroidSDKPlatformFFI.run": (
+        "kswiftk_lean_parser_android_sdk_platform",
+        "kswiftk_lean_android_sdk_platform_compute",
+    ),
+    "ParserProofs.Runtime.AndroidXMLAttributeOrderFFI.run": (
+        "kswiftk_lean_parser_android_xml_attribute_order",
+        "kswiftk_lean_android_xml_attribute_order_compute",
+    ),
+}
+
+
 SCAN_INPUT_TYPES = ("ByteArray", "Array UInt64", "List Nat")
 # Keep other operations on the scalar output path until their real workload
 # warrants a bulk writer. This is a transport choice, not part of the v1 layout
@@ -962,10 +975,11 @@ def generate(operations, out):
         inputs = op["input"]["fields"]
         outputs = op["output"]["fields"]
 
-        if function in LEGACY_WORD_PLAN_EXPORTS:
+        legacy_export = LEGACY_WORD_PLAN_EXPORTS.get(function) or ANDROID_LEGACY_WORD_PLAN_EXPORTS.get(function)
+        if legacy_export is not None:
             if op["abi"] != "word":
                 raise ValueError("legacy word-plan export requires word ABI")
-            entry, compute = LEGACY_WORD_PLAN_EXPORTS[function]
+            entry, compute = legacy_export
             c_legacy_exports.extend([
                 "",
                 f"uint64_t {entry}(const uint64_t *input, size_t input_count,",
