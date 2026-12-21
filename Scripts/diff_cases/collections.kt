@@ -2384,6 +2384,158 @@ private fun case_stdlib_kotlin_collections_n_List_interface() {
 }
 
 // KSP-944: source-backed MutableList shell and initializer factory.
+private fun caseMutableCollectionEdgeCases() {
+    val zipped = listOf(1, 2, 3).zip(listOf("a", "b"))
+    println(zipped)
+    println(zipped.unzip().first)
+    println(zipped.unzip().second)
+
+    val map = mutableMapOf("a" to 1)
+    map.putAll(mutableMapOf("b" to 2, "c" to 3))
+    println(map.keys.toList())
+    println(map.values.toList())
+
+    val numbers = mutableListOf(1, 2, 3, 4, 5)
+    numbers.removeAll(listOf(2, 5))
+    println(numbers)
+
+    numbers.retainAll(listOf(1, 4))
+    println(numbers)
+
+    val subtractable = mutableListOf(1, 2, 2, 3)
+    subtractable -= 2
+    subtractable -= listOf(3)
+    println(subtractable)
+
+    val mutableSet = mutableSetOf(1, 2, 3)
+    mutableSet -= 2
+    mutableSet -= listOf(3)
+    println(mutableSet)
+}
+
+class RegressionMutableList : MutableList<Int> {
+    private val backing = mutableListOf(7, 8, 9)
+    override val size: Int get() = backing.size
+    override fun get(index: Int): Int = backing[index]
+    override fun isEmpty(): Boolean = backing.isEmpty()
+    override fun contains(element: Int): Boolean = backing.contains(element)
+    override fun containsAll(elements: Collection<Int>): Boolean = backing.containsAll(elements)
+    override fun indexOf(element: Int): Int = backing.indexOf(element)
+    override fun lastIndexOf(element: Int): Int = backing.lastIndexOf(element)
+    override fun iterator(): MutableIterator<Int> = backing.iterator()
+    override fun listIterator(): MutableListIterator<Int> = backing.listIterator()
+    override fun listIterator(index: Int): MutableListIterator<Int> = backing.listIterator(index)
+    override fun subList(fromIndex: Int, toIndex: Int): MutableList<Int> = backing.subList(fromIndex, toIndex)
+    override fun set(index: Int, element: Int): Int = backing.set(index, element)
+    override fun add(index: Int, element: Int) = backing.add(index, element)
+    override fun removeAt(index: Int): Int = backing.removeAt(index)
+    override fun add(element: Int): Boolean = backing.add(element)
+    override fun remove(element: Int): Boolean = backing.remove(element)
+    override fun addAll(elements: Collection<Int>): Boolean = backing.addAll(elements)
+    override fun addAll(index: Int, elements: Collection<Int>): Boolean = backing.addAll(index, elements)
+    override fun removeAll(elements: Collection<Int>): Boolean = backing.removeAll(elements)
+    override fun retainAll(elements: Collection<Int>): Boolean = backing.retainAll(elements)
+    override fun clear() = backing.clear()
+}
+
+fun describe(list: MutableList<Int>): String {
+    val parts = mutableListOf<String>()
+    for (value in list) {
+        parts.add(value.toString())
+    }
+    return "[" + parts.joinToString(", ") + "]"
+}
+
+private fun caseMutableListCovarianceRegression() {
+    val list = RegressionMutableList()
+    println(describe(list))
+
+    val it: MutableIterator<Int> = list.iterator()
+    var sum = 0
+    while (it.hasNext()) sum += it.next()
+    println(sum)
+
+    val sub: MutableList<Int> = list.subList(0, 2)
+    println(describe(sub))
+
+    list.add(1, 100)
+    println(describe(list))
+
+    println(list.addAll(2, listOf(200, 300)))
+    println(describe(list))
+}
+
+private fun caseMutableCollectionIteratorCovariance() {
+    val list: MutableList<Int> = mutableListOf(1, 2, 3)
+    val listIter: MutableIterator<Int> = list.iterator()
+    var listSum = 0
+    while (listIter.hasNext()) listSum += listIter.next()
+    println(listSum)
+
+    val set: MutableSet<Int> = mutableSetOf(10, 20, 30)
+    val setIter: MutableIterator<Int> = set.iterator()
+    var setSum = 0
+    while (setIter.hasNext()) setSum += setIter.next()
+    println(setSum)
+
+    var forSum = 0
+    for (x in list) forSum += x
+    println(forSum)
+}
+
+private fun caseMutableListSubListView() {
+    val backing = mutableListOf(1, 2, 3, 4)
+    val sub: MutableList<Int> = backing.subList(1, 3)
+    sub[0] = 99
+    println(backing)
+    sub.clear()
+    println(backing)
+}
+
+private fun caseListIteratorAtIndexAndAddAllAtIndex() {
+    val backing = mutableListOf(1, 2, 3)
+    val mutIter: MutableListIterator<Int> = backing.listIterator(1)
+    println(mutIter.next())
+    println(mutIter.hasPrevious())
+
+    val readOnly: List<Int> = listOf(1, 2, 3)
+    val roIter: ListIterator<Int> = readOnly.listIterator(2)
+    println(roIter.next())
+
+    val changed = backing.addAll(1, listOf(100, 200))
+    println(changed)
+    println(backing)
+}
+
+private fun caseArrayListRuntimeBacking() {
+    val list = ArrayList<Int>()
+    list.add(1)
+    list.add(2)
+
+    val iterator = list.listIterator()
+    println(iterator.hasNext())
+    println(iterator.next())
+
+    val sub = list.subList(0, 1)
+    sub.add(9)
+    println(sub)
+    println(list)
+}
+
+private fun caseMutableListIteratorSetAddRemove() {
+    val backing = mutableListOf(1, 2, 3)
+    val mutIter: MutableListIterator<Int> = backing.listIterator()
+    mutIter.next()
+    mutIter.set(99)
+    println(backing)
+    mutIter.next()
+    mutIter.add(50)
+    println(backing)
+    mutIter.next()
+    mutIter.remove()
+    println(backing)
+}
+
 private fun case_stdlib_kotlin_collections_n_MutableList() {
     var calls = 0
     val values = MutableList(4) { index ->
@@ -3034,6 +3186,20 @@ fun main() {
     case_stdlib_kotlin_collections_n_HashSet()
     println("[stdlib_kotlin_collections_n_List_interface]")
     case_stdlib_kotlin_collections_n_List_interface()
+    println("[MutableCollectionEdgeCases]")
+    caseMutableCollectionEdgeCases()
+    println("[MutableListCovarianceRegression]")
+    caseMutableListCovarianceRegression()
+    println("[MutableCollectionIteratorCovariance]")
+    caseMutableCollectionIteratorCovariance()
+    println("[MutableListSubListView]")
+    caseMutableListSubListView()
+    println("[ListIteratorAtIndexAndAddAllAtIndex]")
+    caseListIteratorAtIndexAndAddAllAtIndex()
+    println("[ArrayListRuntimeBacking]")
+    caseArrayListRuntimeBacking()
+    println("[MutableListIteratorSetAddRemove]")
+    caseMutableListIteratorSetAddRemove()
     println("[stdlib_kotlin_collections_n_MutableList]")
     case_stdlib_kotlin_collections_n_MutableList()
     println("[stdlib_kotlin_collections_n_MutableMap]")
