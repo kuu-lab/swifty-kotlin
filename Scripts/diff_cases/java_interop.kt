@@ -1,3 +1,4 @@
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.ArrayList
 import java.util.Collections
 import java.util.stream.IntStream
@@ -44,6 +45,14 @@ private fun caseMigratedUuidPutUuidOverwritesBuffer() {
     println(buf.get(15))
     val readback = buf.getUuid(0)
     println(readback.toString())
+}
+
+private fun caseJavaAtomicIntegerDirectConstruction() {
+    val counter = AtomicInteger(0)
+    counter.incrementAndGet()
+    counter.incrementAndGet()
+    counter.addAndGet(3)
+    println(counter.get())
 }
 
 fun caseJavaCollectionSort(): String {
@@ -150,6 +159,8 @@ fun main() {
     println("[migrated_uuid_put_uuid_overwrites_buffer]")
     caseMigratedUuidPutUuidOverwritesBuffer()
     caseJavaLangWrapperStaticSurface()
+    println("[JavaAtomicIntegerDirectConstruction]")
+    caseJavaAtomicIntegerDirectConstruction()
     println("[java_collection_sort] ${caseJavaCollectionSort()}")
     println("[int_stream_average_overflow] ${caseIntStreamAverageOverflow()}")
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
