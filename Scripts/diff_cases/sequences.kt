@@ -255,6 +255,68 @@ class CountingSeq : Sequence<Int> {
     }
 }
 
+private fun caseSequenceConversionsAfterSorting() {
+    val sequence = sequenceOf(3, 1, 2)
+    println(sequence.asSequence().toList())
+    println(sequence.asIterable().toList())
+    println(sequence.sortedDescending().asSequence().toList())
+}
+
+private fun caseSequenceIdentityLazyIterator() {
+    val iterable = sequenceOf(1, 2, 3).asIterable()
+    println(iterable.toList())
+    println(iterable.toList())
+}
+
+private fun caseSequenceAsIterableConsumer() {
+    val destination = mutableListOf<Int>()
+    println(destination.addAll(sequenceOf(4, 5).asIterable()))
+    println(destination)
+}
+
+private fun caseConstrainOnce() {
+    val seq = sequenceOf(1, 2, 3).constrainOnce()
+    println(seq.asSequence().toList())
+    try {
+        seq.asSequence().toList()
+        println("unexpected")
+    } catch (e: IllegalStateException) {
+        println("constrain-once-error")
+    }
+}
+
+var edgeSequenceAnyShortCircuitCounter = 0
+
+private fun caseSequenceAnyShortCircuit() {
+    val found = sequenceOf(1, 2, 3, 4, 5).any { edgeSequenceAnyShortCircuitCounter++; it == 2 }
+    println(found)
+    // any stops at element 2 → edgeSequenceAnyShortCircuitCounter should be <= 2
+    println(edgeSequenceAnyShortCircuitCounter <= 2)
+}
+
+var edgeSequenceAllShortCircuitCounter = 0
+
+private fun caseSequenceAllShortCircuit() {
+    val allPositive = sequenceOf(1, -2, 3, 4, 5).all { edgeSequenceAllShortCircuitCounter++; it > 0 }
+    println(allPositive)
+    // all stops at element -2 → edgeSequenceAllShortCircuitCounter should be <= 2
+    println(edgeSequenceAllShortCircuitCounter <= 2)
+}
+
+var edgeSequenceFindShortCircuitCounter = 0
+
+private fun caseSequenceFindShortCircuit() {
+    val found = sequenceOf(1, 2, 3, 4, 5).find { edgeSequenceFindShortCircuitCounter++; it == 3 }
+    println(found)
+    // find stops at element 3 → edgeSequenceFindShortCircuitCounter should be <= 3
+    println(edgeSequenceFindShortCircuitCounter <= 3)
+}
+
+private fun caseSequenceFindLastRuntime() {
+    val lastEven = sequenceOf(1, 2, 3, 4, 5).findLast { value -> value % 2 == 0 }
+    println(lastEven)
+}
+
 private fun caseObjectLiteralIteratorMutatesOuterReceiverProperties() {
     val s = CountingSeq()
     val it = s.iterator()
@@ -1521,6 +1583,22 @@ private fun case_codegen_sequence_foreach_after_filter() {
 }
 
 fun main() {
+    println("[SequenceConversionsAfterSorting]")
+    caseSequenceConversionsAfterSorting()
+    println("[SequenceIdentityLazyIterator]")
+    caseSequenceIdentityLazyIterator()
+    println("[SequenceAsIterableConsumer]")
+    caseSequenceAsIterableConsumer()
+    println("[ConstrainOnce]")
+    caseConstrainOnce()
+    println("[SequenceAnyShortCircuit]")
+    caseSequenceAnyShortCircuit()
+    println("[SequenceAllShortCircuit]")
+    caseSequenceAllShortCircuit()
+    println("[SequenceFindShortCircuit]")
+    caseSequenceFindShortCircuit()
+    println("[SequenceFindLastRuntime]")
+    caseSequenceFindLastRuntime()
     println("[generate_sequence_char]")
     caseGenerateSequenceChar()
     println("[SequenceFlatMapLazy]")
