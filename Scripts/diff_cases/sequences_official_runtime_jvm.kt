@@ -177,6 +177,23 @@ private fun caseM21ControlFlowFinallyAndFailure() {
     observeSequenceOfficial(endless.take(3).toList()); observeSequenceOfficial(calls)
 }
 
+private val freshSequencePlusOverloadsCallKotlinRuntimeRows = mutableListOf<String>()
+private fun <T> observeFreshSequencePlusOverloadsCallKotlinRuntime(value: T) {
+    val text = value.toString()
+    freshSequencePlusOverloadsCallKotlinRuntimeRows.add(text)
+    println(text)
+}
+
+private fun caseSequencePlusOverloadsCallKotlinRuntime() {
+    val first = sequenceOf(1, 2)
+    val second = sequenceOf(3)
+    observeFreshSequencePlusOverloadsCallKotlinRuntime((first + second).toList())
+    observeFreshSequencePlusOverloadsCallKotlinRuntime(first.plus(second).toList())
+    observeFreshSequencePlusOverloadsCallKotlinRuntime((first + listOf(4)).toList())
+    observeFreshSequencePlusOverloadsCallKotlinRuntime((first + arrayOf(5)).toList())
+    observeFreshSequencePlusOverloadsCallKotlinRuntime((first + 6).toList())
+}
+
 fun main() {
     println("[m19MutableSequencesAndHigherOrderVariants]")
     officialSequenceResults.clear()
@@ -243,4 +260,8 @@ fun main() {
         "caught", "caught-finally", "[4, 5, 1, 3]", "8", "delegate", "false",
         "[6, 7]", "[0, 1, 2]", "3"
     ))
+    println("[sequencePlusOverloadsCallKotlinRuntime]")
+    freshSequencePlusOverloadsCallKotlinRuntimeRows.clear()
+    caseSequencePlusOverloadsCallKotlinRuntime()
+    check(freshSequencePlusOverloadsCallKotlinRuntimeRows == listOf("[1, 2, 3]", "[1, 2, 3]", "[1, 2, 4]", "[1, 2, 5]", "[1, 2, 6]"))
 }
