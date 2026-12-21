@@ -149,6 +149,33 @@ struct AtomicReferenceAliasCastTests {
     }
 
     @Test
+    func canonicalAtomicArrayStoreAtUsesNewValueLabel() throws {
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import kotlin.concurrent.atomics.AtomicArray
+
+        class Entry(val name: String)
+        fun main() {
+            val entry = Entry("item")
+            val array = AtomicArray<Entry?>(arrayOf(null))
+            array.storeAt(newValue = entry, index = 0)
+            println(array.loadAt(0) === entry)
+            println(array.loadAt(0)?.name)
+            array.storeAt(index = 0, newValue = null)
+            println(array.loadAt(0))
+        }
+        """
+        for useArtifact in [false, true] {
+            try assertKotlinOutput(
+                source,
+                moduleName: "AtomicArrayNamedStoreAt",
+                expected: "true\nitem\nnull\n",
+                allowDefaultStdlibLibrary: useArtifact
+            )
+        }
+    }
+
+    @Test
     func aliasCastPreservesReferenceAndLiteralCASIdentity() throws {
         try assertKotlinOutput("""
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)

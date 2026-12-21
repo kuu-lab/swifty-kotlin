@@ -579,7 +579,7 @@ struct AtomicScalarApiSurfaceTests {
             val ra = atomicArrayOfNulls<String>(1)
             val rb = AtomicArray(arrayOf("a"))
             val rc = AtomicArray(2) { "i$it" }
-            ra.storeAt(0, "x"); println(ra.loadAt(0) + ra.size + rb.size + rc.size)
+            ra.storeAt(newValue = "x", index = 0); println(ra.loadAt(0) + ra.size + rb.size + rc.size)
             println(ra.exchangeAt(0, "z")); println(ra.compareAndSetAt(0, "z", "w"))
             println(ra.compareAndExchangeAt(0, "w", "v"))
             ra.updateAt(0) { it }; println(ra.updateAndFetchAt(0) { it }); println(ra.fetchAndUpdateAt(0) { it })
