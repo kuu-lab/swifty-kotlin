@@ -205,4 +205,24 @@ grep -Fq 'kswiftc official-runtime parity compilation; exit=33' <<< "$output"
 write_case official-class
 if output="$(DIFF_TEST_REFERENCE_EXIT=21 run 2>&1)"; then exit 1; fi
 grep -Fq 'official producer compilation; exit=21' <<< "$output"
+# Preserve exit diagnostics for the newer standalone and stdlib-only profiles.
+# In particular, the stdlib-only reference compiler must still omit reflect
+# and context-parameter flags even when it fails before launching anything.
+for profile in standalone-class official-class-with-stdlib official-class-stdlib-runtime; do
+  write_case "$profile"
+  if output="$(DIFF_TEST_COMPILER_EXIT=33 run 2>&1)"; then exit 1; fi
+  grep -Fq 'kswiftc official-runtime parity compilation; exit=33' <<< "$output"
+  test "$(grep -c '^candidate ' "$DIFF_TEST_ARGS")" -eq 1
+  if grep -q '^java ' "$DIFF_TEST_ARGS"; then exit 1; fi
+  write_case "$profile"
+  if output="$(DIFF_TEST_REFERENCE_EXIT=21 run 2>&1)"; then exit 1; fi
+  grep -Fq 'official producer compilation; exit=21' <<< "$output"
+  if grep -Eq '^(candidate|java) ' "$DIFF_TEST_ARGS"; then exit 1; fi
+  if [[ "$profile" == standalone-class ]]; then
+    grep '^reference -Xcontext-parameters ' "$DIFF_TEST_ARGS" | grep -Fq -- "-cp $runtime"
+  else
+    grep '^reference ' "$DIFF_TEST_ARGS" | grep -Fq -- "-cp $stdlib -d "
+    if grep -Eq -- 'kotlin-reflect\.jar|-Xcontext-parameters' "$DIFF_TEST_ARGS"; then exit 1; fi
+  fi
+done
 echo 'PASS: strict JVM compile failure diagnostics'
