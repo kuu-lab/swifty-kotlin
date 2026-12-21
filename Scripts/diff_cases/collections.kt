@@ -2957,6 +2957,76 @@ private fun case_stdlib_kotlin_collections_n_HashSet() {
     println(iterated)
 }
 
+private interface BridgeFixtureCustomList : List<Int>
+
+private class BridgeFixtureCustomListImpl(private val backing: List<Int>, private val declaredSize: Int = 42) : BridgeFixtureCustomList {
+    override val size: Int get() = declaredSize
+    override fun isEmpty(): Boolean = false
+    override fun iterator(): Iterator<Int> = backing.iterator()
+    override fun contains(element: Int): Boolean = backing.contains(element)
+    override fun containsAll(elements: Collection<Int>): Boolean = backing.containsAll(elements)
+    override fun get(index: Int): Int = backing[index]
+    override fun indexOf(element: Int): Int = backing.indexOf(element)
+    override fun lastIndexOf(element: Int): Int = backing.lastIndexOf(element)
+    override fun listIterator(): ListIterator<Int> = backing.listIterator()
+    override fun listIterator(index: Int): ListIterator<Int> = backing.listIterator(index)
+    override fun subList(fromIndex: Int, toIndex: Int): List<Int> = backing.subList(fromIndex, toIndex)
+}
+
+private fun caseListMembersDispatchToKotlinImplementation() {
+    val concrete: BridgeFixtureCustomList = BridgeFixtureCustomListImpl(listOf(1, 2, 3))
+    val list: List<Int> = concrete
+    val collection: Collection<Int> = concrete
+    println(concrete.size)
+    println(list.size)
+    println(collection.size)
+    println(concrete.isEmpty())
+    println(list.isEmpty())
+    println(collection.isEmpty())
+    println(concrete[1])
+    println(list[1])
+    println(concrete.listIterator(1).next())
+    println(list.listIterator(2).next())
+    val zeroSize: Collection<Int> = BridgeFixtureCustomListImpl(listOf(1), 0)
+    println(zeroSize.size)
+    println(zeroSize.isEmpty())
+}
+
+private class BridgeFixtureCustomMutableList : AbstractMutableList<Int>() {
+    private val backing = mutableListOf(1, 2, 3)
+    override val size: Int get() = backing.size
+    override fun get(index: Int): Int = backing[index]
+    override fun set(index: Int, element: Int): Int = backing.set(index, element)
+    override fun add(index: Int, element: Int) { backing.add(index, element) }
+    override fun removeAt(index: Int): Int = backing.removeAt(index)
+}
+
+private fun caseMutableListSubListPreservesSourceView() {
+    val list: MutableList<Int> = BridgeFixtureCustomMutableList()
+    val sub: MutableList<Int> = list.subList(1, 3)
+    println(sub[0])
+    sub[0] = 42
+    println(list[1])
+    println(list.set(0, 11))
+    println(list[0])
+    println(list.listIterator(1).next())
+    try {
+        list.subList(-1, 1)
+    } catch (e: IndexOutOfBoundsException) {
+        println("negative-index")
+    }
+    try {
+        list.subList(0, 4)
+    } catch (e: IndexOutOfBoundsException) {
+        println("past-end")
+    }
+    try {
+        list.subList(2, 1)
+    } catch (e: IllegalArgumentException) {
+        println("reversed-range")
+    }
+}
+
 private fun case_stdlib_kotlin_collections_n_List_interface() {
     var calls = 0
     val values = List(4) { index ->
@@ -4247,6 +4317,10 @@ fun main() {
     caseCodegenCollectionRemoveLastMutatesMutableList()
     println("[stdlib_kotlin_collections_n_HashSet]")
     case_stdlib_kotlin_collections_n_HashSet()
+    println("[list_members_dispatch_to_kotlin_implementation]")
+    caseListMembersDispatchToKotlinImplementation()
+    println("[mutable_list_sub_list_preserves_source_view]")
+    caseMutableListSubListPreservesSourceView()
     println("[stdlib_kotlin_collections_n_List_interface]")
     case_stdlib_kotlin_collections_n_List_interface()
     println("[MutableCollectionEdgeCases]")
