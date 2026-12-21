@@ -1,5 +1,12 @@
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.startCoroutine
+import kotlin.coroutines.suspendCoroutine
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineStart
@@ -277,6 +284,119 @@ private fun caseAsyncWaitsForNestedChildren() = runBlocking {
     println("nested parent")
 }
 
+private suspend fun rawContinuationTypeCheck(): Boolean = suspendCoroutineUninterceptedOrReturn { continuation ->
+    val value: Any = continuation
+    println(value is Continuation<*>)
+    println(Continuation::class.isInstance(value))
+    println(value is String)
+    continuation.resume(value is Continuation<*>)
+    COROUTINE_SUSPENDED
+}
+
+private suspend fun safeContinuationTypeCheck(): Boolean = suspendCoroutine { continuation ->
+    val value: Any = continuation
+    println(value is Continuation<*>)
+    println(Continuation::class.isInstance(value))
+    continuation.resume(value is Continuation<*>)
+}
+
+private fun caseContinuationTypeChecks() {
+    val completion = object : Continuation<Unit> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Unit>) { result.getOrThrow() }
+    }
+    val block: suspend () -> Unit = { println(rawContinuationTypeCheck()); println(safeContinuationTypeCheck()) }
+    block.startCoroutine(completion)
+}
+
+@JvmInline
+private value class ErasedCoroutineValue(val s: String)
+
+private interface ErasedSuspendBase<T> {
+    suspend fun g(): T
+}
+
+private class ErasedSuspendDerived : ErasedSuspendBase<ErasedCoroutineValue> {
+    override suspend fun g(): ErasedCoroutineValue = suspendCoroutine {
+        it.resume(ErasedCoroutineValue("OK"))
+    }
+}
+
+private fun caseErasedGenericInterfaceRestoresSuspendValueClassResult() {
+    val base: ErasedSuspendBase<*> = ErasedSuspendDerived()
+    val work: suspend () -> Unit = {
+        println((base.g() as ErasedCoroutineValue).s)
+    }
+    work.startCoroutine(object : Continuation<Unit> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Unit>) {
+            result.getOrThrow()
+        }
+    })
+}
+
+@JvmInline
+private value class EntityIdResumeValue(val value: String)
+
+private interface EntityBaseResumeValue<out ID> {
+    suspend fun id(): ID
+}
+
+private interface EntityResumeValue : EntityBaseResumeValue<EntityIdResumeValue>
+
+private var storedEntityContinuation: Continuation<EntityIdResumeValue>? = null
+
+private class EntityStubResumeValue : EntityResumeValue {
+    override suspend fun id(): EntityIdResumeValue = suspendCoroutine { storedEntityContinuation = it }
+}
+
+private suspend fun testResumeValue(): EntityIdResumeValue {
+    val entity: EntityResumeValue = EntityStubResumeValue()
+    return entity.id()
+}
+
+private fun builderResumeValue(block: suspend () -> Unit) {
+    block.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
+}
+
+private fun caseResumeBoxesValueClassFromSupertypeTypeParameter() {
+    var result = "FAIL"
+    builderResumeValue { result = testResumeValue().value }
+    storedEntityContinuation?.resume(EntityIdResumeValue("OK"))
+    println(result)
+}
+
+@JvmInline
+private value class EntityIdResumeFailure(val value: String)
+
+private interface EntityBaseResumeFailure<out ID> {
+    suspend fun id(): ID
+}
+
+private interface EntityResumeFailure : EntityBaseResumeFailure<EntityIdResumeFailure>
+
+private var entityResumeFailureMessage = "FAIL"
+
+private class EntityStubResumeFailure : EntityResumeFailure {
+    override suspend fun id(): EntityIdResumeFailure = error("OK")
+}
+
+private suspend fun testResumeFailure(): EntityIdResumeFailure {
+    val entity: EntityResumeFailure = EntityStubResumeFailure()
+    return entity.id()
+}
+
+private fun builderResumeFailure(block: suspend () -> Unit) {
+    block.startCoroutine(Continuation(EmptyCoroutineContext) {
+        entityResumeFailureMessage = it.exceptionOrNull()!!.message!!
+    })
+}
+
+private fun caseResumeWithExceptionPropagatesForValueClassFromSupertype() {
+    builderResumeFailure { testResumeFailure().value }
+    println(entityResumeFailureMessage)
+}
+
 private fun caseCoroutineStartUndispatched() = runBlocking {
     val job = launch(start = CoroutineStart.UNDISPATCHED) {
         println("undispatched1")
@@ -327,6 +447,14 @@ fun main() {
     caseCoroutineYieldFifoOrder()
     println("[async_waits_for_nested_children]")
     caseAsyncWaitsForNestedChildren()
+    println("[continuation_type_checks]")
+    caseContinuationTypeChecks()
+    println("[erased_generic_interface_restores_suspend_value_class_result]")
+    caseErasedGenericInterfaceRestoresSuspendValueClassResult()
+    println("[resume_boxes_value_class_from_supertype_type_parameter]")
+    caseResumeBoxesValueClassFromSupertypeTypeParameter()
+    println("[resume_with_exception_propagates_for_value_class_from_supertype]")
+    caseResumeWithExceptionPropagatesForValueClassFromSupertype()
     println("[coroutine_start_undispatched]")
     caseCoroutineStartUndispatched()
     println("[coroutine_start_default]")
