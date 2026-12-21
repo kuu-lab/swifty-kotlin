@@ -56,6 +56,11 @@ operations = [
             ["iterableAvailable", "UInt8"], ["sequenceAvailable", "UInt8"], ["isFallback", "UInt8"],
             ["emittedError", "UInt8"],
         ], ["decision", "UInt32"]),
+        ("PropertyReferenceGetDelegatePlanFFI", [
+            ["receiverArity", "UInt8"], ["hasParameterReceiver", "Bool"], ["hasCapturedReceiver", "Bool"],
+            ["hasDelegateStorage", "Bool"], ["ownerKind", "UInt8"], ["hasMemberStorageOffset", "Bool"],
+            ["hasStorageName", "Bool"],
+        ], ["encodedTestOnly", "Bool"]),
         *( (feature, [
             ["count", "UInt8"], ["first", "UInt8"], ["second", "UInt8"],
             ["third", "UInt8"], ["fourth", "UInt8"], ["fifth", "UInt8"],
@@ -67,7 +72,7 @@ text = (out / "TypedScalar.c").read_text()
 wide = re.findall(r"^extern uint64_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
 narrow = re.findall(r"^extern uint16_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
 small = re.findall(r"^extern uint8_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
-assert (len(wide), len(narrow), len(small)) == (4, 6, 3)
+assert (len(wide), len(narrow), len(small)) == (4, 6, 4)
 
 # The historical ABI is a pinned contract, not an alias of the wider generated ABI.
 broken = copy.deepcopy(operations)
@@ -80,6 +85,16 @@ except ValueError as error:
     assert "legacy scalar ABI shape changed" in str(error)
 else:
     raise AssertionError("legacy scalar ABI silently changed")
+
+forward = next(op for op in operations if op["signature"]["function"].endswith("PropertyReferenceGetDelegatePlanFFI.run"))
+broken_forward = copy.deepcopy(forward)
+broken_forward["signature"]["input"]["fields"][0][0] = "renamedArity"
+try:
+    generate_scalars([broken_forward], out)
+except ValueError as error:
+    assert "legacy scalar forwarding ABI shape changed" in str(error)
+else:
+    raise AssertionError("legacy scalar forwarding ABI silently changed")
 
 (out / "BridgeSupport.h").write_text(
     "#include <stdint.h>\n#include <stdbool.h>\nbool kswiftk_lean_bridge_prepare_thread(void);\n"
@@ -102,6 +117,7 @@ int32_t kswiftk_lean_parser_when_coverage_input_selection(uint8_t, uint8_t, uint
 uint32_t kswiftk_lean_member_transform_inference(uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t);
 uint64_t kswiftk_lean_parser_scan_unicode_escape(uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t);
 uint64_t kswiftk_lean_parser_scan_utf8_scalar(uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t);
+uint8_t kswiftk_lean_property_reference_get_delegate_plan(uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t);
 #include "TypedScalar.c"
 
 static bool prepared;
@@ -191,6 +207,23 @@ uint64_t {wide[3]}(uint8_t count, uint8_t a, uint8_t b, uint8_t c, uint8_t d, ui
     return receiverResult;
 }}
 
+uint8_t kswiftk_lean_property_reference_get_delegate_plan_compute(
+    uint8_t arity, uint8_t parameter, uint8_t capture, uint8_t storage,
+    uint8_t owner, uint8_t offset, uint8_t name
+) {{
+    assert(arity == 1 && parameter == 255 && capture == 2 && storage == 3 &&
+           owner == 1 && offset == 4 && name == 5);
+    ++calls;
+    return 5;
+}}
+
+/* The typed codec must not be used to implement the legacy forwarder. */
+uint8_t {small[3]}(uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint8_t e, uint8_t f, uint8_t g) {{
+    (void)a; (void)b; (void)c; (void)d; (void)e; (void)f; (void)g;
+    assert(0);
+    return 0;
+}}
+
 static void checkByteScans(uint64_t expected) {{
     assert(kswiftk_lean_parser_scan_unicode_escape(5, 255, 1, 2, 3, 4) == expected);
     assert(kswiftk_lean_parser_scan_utf8_scalar(5, 255, 1, 2, 3, 4) == expected);
@@ -213,6 +246,7 @@ int main(void) {{
     assert(kswiftk_lean_parser_when_coverage_input_selection(5, 1, 2, UINT8_MAX, 4, 5, 0) == -1);
     assert(kswiftk_lean_member_transform_inference(4, 0, 2, UINT8_MAX, 4, 5, 1) == UINT32_MAX);
     checkByteScans(UINT64_MAX);
+    assert(kswiftk_lean_property_reference_get_delegate_plan(1, 255, 2, 3, 1, 4, 5) == UINT8_MAX);
     assert(calls == 0);
     prepared = true;
     boundaryResult = 1;
@@ -244,7 +278,8 @@ int main(void) {{
     assert(kswiftk_lean_parser_when_coverage_input_selection(5, 1, 2, UINT8_MAX, 4, 5, 0) == -1);
     assert(kswiftk_lean_member_transform_inference(4, 0, 2, UINT8_MAX, 4, 5, 1) == UINT32_MAX);
     checkByteScans(UINT64_MAX);
-    assert(calls == 28);
+    assert(kswiftk_lean_property_reference_get_delegate_plan(1, 255, 2, 3, 1, 4, 5) == 5);
+    assert(calls == 29);
 }}
 """)
 PY

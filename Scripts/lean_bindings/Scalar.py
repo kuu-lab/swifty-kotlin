@@ -138,6 +138,22 @@ LEGACY_SCALAR_RETURN_TYPES = {
 }
 
 
+# Some already-typed operations retain a different historical result encoding.
+# Forward the legacy transport to its existing Lean encoder, not the typed packer.
+LEGACY_SCALAR_FORWARD_EXPORTS = {
+    "ParserProofs.Runtime.PropertyReferenceGetDelegatePlanFFI.run": (
+        "kswiftk_lean_property_reference_get_delegate_plan",
+        "kswiftk_lean_property_reference_get_delegate_plan_compute",
+        (
+            ("receiverArity", "UInt8"), ("hasParameterReceiver", "Bool"), ("hasCapturedReceiver", "Bool"),
+            ("hasDelegateStorage", "Bool"), ("ownerKind", "UInt8"),
+            ("hasMemberStorageOffset", "Bool"), ("hasStorageName", "Bool"),
+        ),
+        "uint8_t", "UINT8_MAX",
+    ),
+}
+
+
 def scalar_input_supported(typ):
     if isinstance(typ, str):
         return typ == "Bool" or typ in WIDTH
@@ -438,6 +454,19 @@ def generate_scalars(operations, out):
                 f"    if (!kswiftk_lean_bridge_prepare_thread()) return {legacy_failure};",
                 f"    {ctype} result = {symbol}_compute({names});",
                 f"    return {condition} ? ({legacy_ctype})result : {legacy_failure};",
+                "}",
+            ]
+
+        forward = LEGACY_SCALAR_FORWARD_EXPORTS.get(function)
+        if forward is not None:
+            legacy_symbol, legacy_compute, legacy_inputs, legacy_ctype, legacy_failure = forward
+            if legacy is not None or tuple(map(tuple, inputs)) != legacy_inputs:
+                raise ValueError(f"legacy scalar forwarding ABI shape changed for {function}")
+            c += [
+                f"extern {legacy_ctype} {legacy_compute}({args});",
+                f"{legacy_ctype} {legacy_symbol}({args}) {{",
+                f"    if (!kswiftk_lean_bridge_prepare_thread()) return {legacy_failure};",
+                f"    return {legacy_compute}({names});",
                 "}",
             ]
 
