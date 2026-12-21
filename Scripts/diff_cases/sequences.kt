@@ -287,6 +287,35 @@ fun caseSequenceShortCircuit(): String {
     return "$first|${visited.joinToString(",")}"
 }
 
+private fun caseMigratedSequenceLastIndexOfReturnsFinalMatchingIndexOrMinusOne() {
+    val ints = sequenceOf(1, 2, 3, 2)
+    println(ints.lastIndexOf(2))
+    println(ints.lastIndexOf(4))
+
+    val words = sequenceOf("alpha", "beta", "alpha")
+    println(words.lastIndexOf("alpha"))
+    println(words.lastIndexOf("gamma"))
+}
+
+private fun caseMigratedSequenceLastOrNullReturnsLastElementOrNull() {
+    val ints = sequenceOf(1, 2, 3)
+    println(ints.lastOrNull() ?: -1)
+
+    val emptyInts = emptySequence<Int>()
+    println(emptyInts.lastOrNull() ?: -1)
+
+    val words = sequenceOf("alpha", "beta")
+    println(words.lastOrNull() ?: "missing")
+
+    val emptyWords = emptySequence<String>()
+    println(emptyWords.lastOrNull() ?: "missing")
+}
+
+private fun caseMigratedSequenceLastReturnsFinalElement() {
+    println(sequenceOf(1, 2, 3).last())
+    println(sequenceOf("a", "b", "c").last())
+}
+
 private fun caseSequenceFirstPredicate(): String {
     val values = generateSequence(0) { if (it < 4) it + 1 else null }
     val implicit: Int = values.first { it > 2 }
@@ -1489,6 +1518,12 @@ fun main() {
     println("[sequence_capture_laziness] ${caseSequenceCaptureAndLaziness()}")
     println("[sequence_short_circuit] ${caseSequenceShortCircuit()}")
     println("[sequence_first_predicate] ${caseSequenceFirstPredicate()}")
+    println("[migrated_sequence_last_index_of_returns_final_matching_index_or_minus_one]")
+    caseMigratedSequenceLastIndexOfReturnsFinalMatchingIndexOrMinusOne()
+    println("[migrated_sequence_last_or_null_returns_last_element_or_null]")
+    caseMigratedSequenceLastOrNullReturnsLastElementOrNull()
+    println("[migrated_sequence_last_returns_final_element]")
+    caseMigratedSequenceLastReturnsFinalElement()
     println("[yield_all_laziness] ${caseYieldAllLaziness()}")
 
     println("[sequence_destination_to]")
