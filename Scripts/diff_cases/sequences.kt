@@ -25,6 +25,18 @@ private fun caseGenerateSequenceChar() {
     println(generateSequence('A') { if (it == 'A') 'B' else null }.toList())
 }
 
+var edgeSequenceFlatMapLazyCounter = 0
+
+private fun caseSequenceFlatMapLazy() {
+    val result = sequenceOf(1, 2, 3)
+        .flatMap { x -> edgeSequenceFlatMapLazyCounter++; sequenceOf(x, x * 10) }
+        .take(2)
+        .toList()
+    println(result)
+    // flatMap of first input (1) produces [1, 10]; take(2) gets them → edgeSequenceFlatMapLazyCounter == 1
+    println(edgeSequenceFlatMapLazyCounter)
+}
+
 private fun caseGenerateSequenceDouble() {
     println(generateSequence(1.5) { if (it == 1.5) 2.5 else null }.toList())
 }
@@ -711,6 +723,8 @@ private fun case_codegen_sequence_foreach_after_filter() {
 fun main() {
     println("[generate_sequence_char]")
     caseGenerateSequenceChar()
+    println("[SequenceFlatMapLazy]")
+    caseSequenceFlatMapLazy()
     println("[generate_sequence_double]")
     caseGenerateSequenceDouble()
     println("[generate_sequence_int]")
