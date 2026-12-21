@@ -216,6 +216,134 @@ private fun caseULongNarrowLiteralIncDecBoxing() {
     println(narrowULongBox())
 }
 
+private fun caseIntRangeStepReturnsProgression() {
+    println((1..10).step(3))
+    println((1..10) step 3)
+    println((1..3).step(2))
+    println((1..10).step(4).toString())
+    println((1..3).step(1))
+    val range: IntRange = 1..10
+    val progression = range.step(3)
+    println(progression)
+    println(progression.step)
+    println(progression.toList())
+    val erased: Any = progression
+    println(erased)
+    println(erased is IntProgression)
+    println(erased is IntRange)
+    println((1..10).step(3).step(2))
+    println((10 downTo 1).step(3))
+    println((5..3).step(2))
+    println((1L..10L).step(3))
+    println(('a'..'z').step(3))
+    println((1u..10u).step(3))
+    println((1uL..10uL).step(3))
+}
+
+private fun caseUIntRangeMembershipAndAggregates() {
+    val empty: UIntRange = 5u..1u
+    println(empty.isEmpty())
+    println(empty.firstOrNull())
+    println(empty.lastOrNull())
+    println(empty.sum())
+    println(empty.count())
+    println(empty.toList())
+    println(empty.contains(3u))
+
+    val range: UIntRange = 1u..5u
+    println(range.isEmpty())
+    println(range.first)
+    println(range.last)
+    println(range.firstOrNull())
+    println(range.lastOrNull())
+    println(range.count())
+    println(range.sum())
+    println(range.toList())
+    println(range.contains(3u))
+    println(range.contains(10u))
+    println(range.reversed().toList())
+    println(range.sorted())
+    println((5u downTo 1u).sorted())
+
+    val maxR: UIntRange = (UInt.MAX_VALUE - 2u)..UInt.MAX_VALUE
+    println(maxR.count())
+    println(maxR.last)
+    println(maxR.contains(UInt.MAX_VALUE))
+    println(maxR.sum())
+    println(maxR.toList())
+}
+
+private fun caseUnsignedRangeMembershipOperator() {
+    println(3u in (1u..5u))
+    println(7u in (1u..5u))
+    println(7u !in (1u..5u))
+    println(3uL in (1uL..5uL))
+    println(7uL in (1uL..5uL))
+    println(7uL !in (1uL..5uL))
+    println(3 in (1..5))
+    println(7 !in (1..5))
+    println('c' in ('a'..'e'))
+    println('z' in ('a'..'e'))
+}
+
+private fun caseFloatingPointRangeMembershipAndStringification() {
+    // KUU-748 regression: a range literal used directly as the
+    // `in` receiver must keep its floating-point element type.
+    println(0.5 in 0.0..1.0)
+    println(0.0 in 0.0..1.0)
+    println(1.0 in 0.0..1.0)
+    println(1.5 in 0.0..1.0)
+    println(0.5f in 0.0f..1.0f)
+    println(1.5 in 1.0..2.0)
+
+    val doubleClosed = 1.0..10.50
+    println(doubleClosed.start)
+    println(doubleClosed.endInclusive)
+    println(10.50 in doubleClosed)
+    println(doubleClosed.contains(10.50))
+    println(doubleClosed.isEmpty())
+    println(doubleClosed.toString())
+    println(doubleClosed)
+    println(0.5 !in doubleClosed)
+    println((1.0..Double.NaN).isEmpty())
+
+    val floatClosed = 1.0f..10.50f
+    println(floatClosed.start)
+    println(floatClosed.endInclusive)
+    println(10.50f in floatClosed)
+    println(floatClosed.contains(10.50f))
+    println(floatClosed.isEmpty())
+    println(floatClosed.toString())
+    println(floatClosed)
+    println(0.5f !in floatClosed)
+    println((1.0f..Float.NaN).isEmpty())
+
+    val doubleOpen = 1.0..<10.50
+    println(10.0 in doubleOpen)
+    println(5.0f in doubleOpen)
+    println(doubleOpen.contains(5.0f))
+    println(10.50 in doubleOpen)
+    println(doubleOpen.contains(10.50))
+    println(doubleOpen.isEmpty())
+    println(doubleOpen.toString())
+    println(doubleOpen)
+
+    val floatOpen = 1.0f..<10.50f
+    println(10.0f in floatOpen)
+    println(10.50f in floatOpen)
+    println(floatOpen.contains(10.50f))
+    println(floatOpen.isEmpty())
+    println(floatOpen.toString())
+    println(floatOpen)
+}
+
+private fun caseForInRangePrintSequence() {
+    for (i in 1..4) {
+        print(i)
+    }
+    println()
+}
+
 private fun case_range_int_map_indexed() {
     println((1..4).mapIndexed { index, value -> index + value })
     println((1..1).mapIndexed { index, value -> index + value })
@@ -269,6 +397,156 @@ fun caseArrayMutationAndRange(): String {
     return values[3].toString()
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedChecks() {
+    val uInts = uintArrayOf(4u, 8u, 15u)
+    println(uInts.toList().contains(uInts.random()))
+    println(uInts.toList().contains(uInts.random(Random(42))))
+    println(uInts.randomOrNull() != null)
+    println(uInts.toList().contains(uInts.randomOrNull(Random(7)) ?: 0u))
+    println(uintArrayOf().randomOrNull() == null)
+    println(ulongArrayOf(7uL).random() == 7uL)
+    println(ubyteArrayOf(9u).randomOrNull(Random(3)) == 9u.toUByte())
+    println(ushortArrayOf(11u).random() == 11u.toUShort())
+    try {
+        ubyteArrayOf().random(Random(1))
+        println(false)
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+}
+
+private fun caseArrayRandomOverloads() {
+    val ints = intArrayOf(3, 1, 4, 1, 5, 9)
+    println(ints.toList().contains(ints.random()))
+    println(ints.toList().contains(ints.random(Random(42))))
+    println(ints.randomOrNull() != null)
+    println(ints.toList().contains(ints.randomOrNull(Random(7)) ?: -1))
+    println(intArrayOf().randomOrNull() == null)
+    try {
+        intArrayOf().random()
+        println(false)
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+
+    println(longArrayOf(2L).random() == 2L)
+    println(byteArrayOf(5).randomOrNull() == 5.toByte())
+    println(shortArrayOf(6).randomOrNull(Random(1)) == 6.toShort())
+    println(charArrayOf('z').random() == 'z')
+    println(booleanArrayOf(true).randomOrNull())
+    println(floatArrayOf(1.5f).random() == 1.5f)
+    println(doubleArrayOf(2.5).randomOrNull(Random(2)) == 2.5)
+
+    val strings = arrayOf("a", "b", "c")
+    println(strings.toList().contains(strings.randomOrNull() ?: "q"))
+    println(strings.randomOrNull(Random(9)) != null)
+    println(emptyArray<Int>().randomOrNull() == null)
+    try {
+        emptyArray<Int>().random()
+        println(false)
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+
+    unsignedChecks()
+}
+
+private fun IntArray.indexOf(value: String): String = value
+private fun IntArray.lastIndexOf(value: String): String = value
+private fun IntArray.fill(value: String): String = value
+private fun IntArray.sortedBy(value: String): String = value
+private fun IntArray.sortedWith(value: String): String = value
+
+private fun casePrimitiveArrayUserExtensions() {
+    val a = intArrayOf(3, 1, 2)
+    println(a.indexOf("user index"))
+    println(a.lastIndexOf("user last index"))
+    println(a.fill("user fill"))
+    println(a.sortedBy("user sortedBy"))
+    println(a.sortedWith("user sortedWith"))
+    println(a.indexOf(1))
+    println(a.lastIndexOf(1))
+    println(a.sortedBy { it })
+    println(a.sortedWith(compareBy { it }))
+    a.fill(4, 0, 1)
+    println(a.toList())
+}
+
+private open class Animal(val name: String)
+private class Dog(name: String) : Animal(name)
+private interface Speaker { fun speak(): String }
+private class Parrot : Speaker { override fun speak() = "squawk" }
+
+private inline fun tryStore(label: String, block: () -> Unit) {
+    try {
+        block()
+        println("$label: stored")
+    } catch (e: Exception) {
+        println("$label: ${e::class.simpleName}")
+    }
+}
+
+private fun caseCovariantArrayViewStores() {
+    val ints: Array<Number> = arrayOf(1, 2, 3)
+    tryStore("c1") { (ints as Array<Any?>)[0] = "str" }
+    val strs = arrayOf("a", "b")
+    tryStore("c2") { (strs as Array<Any?>)[0] = 42 }
+    val boxed: Array<Int> = intArrayOf(1).toTypedArray()
+    tryStore("c3") { (boxed as Array<Any?>)[0] = "s2" }
+    ints[0] = 7
+    println(ints[0])
+    strs[0] = "ok"
+    println(strs[0])
+    val anys: Array<Any> = arrayOf<Any>(1, "x")
+    anys[0] = "str"
+    anys[1] = 42
+    println("${anys[0]} ${anys[1]}")
+    val ia = intArrayOf(1, 2)
+    ia[0] = 9
+    println(ia[0])
+    val m = arrayOf(1, 2)
+    tryStore("set") { (m as Array<Any?>).set(0, "x") }
+    val ns: Array<String?> = arrayOfNulls<String?>(2)
+    ns[0] = "v"
+    ns[1] = null
+    println("${ns[0]} ${ns[1] == null}")
+    val nums: Array<Number> = arrayOf<Number>(1, 2.5)
+    nums[0] = 7
+    nums[1] = 3.14
+    println("${nums[0]} ${nums[1]}")
+    tryStore("numstr") { (nums as Array<Any?>)[0] = "s" }
+    val animals: Array<Animal> = arrayOf<Animal>(Dog("d"))
+    animals[0] = Dog("d2")
+    println(animals[0].name)
+    tryStore("parrot") { (animals as Array<Any?>)[0] = Parrot() }
+    val speakers: Array<Speaker> = arrayOf<Speaker>(Parrot())
+    speakers[0] = Parrot()
+    println(speakers[0].speak())
+    tryStore("dogsp") { (speakers as Array<Any?>)[0] = Dog("x") }
+    val chars = arrayOf('a', 'b')
+    chars[0] = 'z'
+    println(chars[0])
+    tryStore("charint") { (chars as Array<Any?>)[0] = 1 }
+    val longs = arrayOf(1L, 2L)
+    longs[0] = 9L
+    println(longs[0])
+    tryStore("longdbl") { (longs as Array<Any?>)[0] = 1.5 }
+    tryStore("longok") { (longs as Array<Any?>)[0] = 8L }
+    val strs2 = arrayOf("a", "b")
+    tryStore("fill") { (strs2 as Array<Any?>).fill(42) }
+    val dst: Array<Any?> = arrayOfNulls<Any?>(2)
+    (arrayOf(1, 2) as Array<Any?>).copyInto(dst)
+    println("${dst[0]} ${dst[1]}")
+    val nested = arrayOf(arrayOf(1), arrayOf(2))
+    tryStore("nested-ok-type") { (nested as Array<Any?>)[0] = arrayOf(3) }
+    tryStore("nested-bad") { (nested as Array<Any?>)[0] = "not-an-array" }
+}
+
+private fun caseIntArrayJoinToString() {
+    println(arrayOf(7, 8, 9).joinToString("-"))
+}
+
 private fun caseArrayJoinToStringDefault() {
     val arr = arrayOf(1, 2, 3)
     println(arr.joinToString())
@@ -279,6 +557,162 @@ private fun caseArrayJoinToStringSeparator() {
     val arr = arrayOf(1, 2, 3)
     println(arr.joinToString(" | "))
     println(arr.joinToString(",") { (it * 10).toString() })
+}
+
+@OptIn(kotlin.ExperimentalUnsignedTypes::class)
+private fun casePrimitiveArrayAsIterable() {
+    val ints = intArrayOf(1, 2)
+    val iterable: Iterable<Int> = ints.asIterable()
+    println(iterable.toList())
+    ints[0] = 9
+    println(iterable.toList())
+    println(longArrayOf(3L, 4L).asIterable().toList())
+    println(shortArrayOf(5, 6).asIterable().toList())
+    println(byteArrayOf(7, 8).asIterable().toList())
+    println(charArrayOf('a', 'b').asIterable().toList())
+    println(booleanArrayOf(true, false).asIterable().toList())
+    println(doubleArrayOf(1.5, 2.5).asIterable().toList())
+    println(floatArrayOf(3.5f, 4.5f).asIterable().toList())
+    println(ubyteArrayOf(1u, 2u).asIterable().toList())
+    println(ushortArrayOf(3u, 4u).asIterable().toList())
+    println(uintArrayOf(5u, 6u).asIterable().toList())
+    println(ulongArrayOf(7uL, 8uL).asIterable().toList())
+}
+
+private fun Array<Int>.zip(other: String): String = other
+
+private fun inlineArrayReturn(): Int {
+    arrayOf(7).forEachIndexed { _, value -> return value }
+    return 0
+}
+
+private class MutatingArrayIterable(private val array: Array<Int>) : Iterable<Int> {
+    var pulls = 0
+    override fun iterator(): Iterator<Int> = object : Iterator<Int> {
+        private var index = 0
+        override fun hasNext(): Boolean = index < 2
+        override fun next(): Int {
+            pulls++
+            array[0] = 9
+            return ++index
+        }
+    }
+}
+
+private fun caseArrayIterableExtensions() {
+    println(inlineArrayReturn())
+    println(arrayOf(1).zip("user"))
+    val dropLive = arrayOf(1, 2)
+    println(dropLive.dropWhile { dropLive[0] = 9; false })
+    val zipLive = arrayOf(1)
+    val zipOther = MutatingArrayIterable(zipLive)
+    println(zipLive.zip(zipOther))
+    println(zipOther.pulls)
+    val zipTransformLive = arrayOf(1)
+    val zipTransformOther = MutatingArrayIterable(zipTransformLive)
+    println(zipTransformLive.zip(zipTransformOther) { left, right -> left + right })
+    println(zipTransformOther.pulls)
+    val zipEmpty = MutatingArrayIterable(arrayOf(1))
+    println(emptyArray<Int>().zip(zipEmpty))
+    println(zipEmpty.pulls)
+    val a = arrayOf(1, 2, 3, 2)
+    println(a.take(2))
+    println(a.takeLast(2))
+    println(a.takeWhile { it < 3 })
+    println(a.drop(2))
+    println(a.dropLast(2))
+    println(a.dropWhile { it < 3 })
+    println(a.slice(1..2))
+    println(a.slice(listOf(3, 0, 3)))
+    println(a.elementAt(2))
+    println(a.elementAtOrNull(-1))
+    println(a.elementAtOrNull(4))
+    println(a.elementAtOrElse(8) { -it })
+    println(a.getOrElse(-2) { -it })
+    println(a.single { it == 3 })
+    println(a.singleOrNull { it == 2 })
+    println(arrayOf(7).random())
+    println(a.sum())
+    println(a.average())
+    println(a.min())
+    println(a.max())
+    println(a.minOrNull())
+    println(a.maxOrNull())
+    println(a.foldRight("end") { value, acc -> "$value:$acc" })
+    println(a.reduceRight { value, acc -> value - acc })
+    println(a.reduceRight<Any, Int> { value, acc -> if (value == 2) acc else value })
+    val widened: Any = a.reduceRight { value: Int, acc: Any -> if (value == 2) acc else "wide" }
+    println(widened)
+    println(a.scan(0) { acc, value -> acc + value })
+    println(a.runningFold(10) { acc, value -> acc + value })
+    println(a.distinct())
+    println(a.toSet())
+    println(a.toHashSet().size)
+    println(a.toMutableSet())
+    val target = mutableListOf(9)
+    println(a.toCollection(target) === target)
+    println(target)
+    println(a.mapTo(mutableListOf(8)) { it * 2 })
+    println(a.filterTo(mutableListOf(8)) { it > 1 })
+    println(a.flatMapTo(mutableListOf(8)) { listOf(it, -it) })
+    println(a.asIterable().toList())
+    println(a.partition { it % 2 == 0 })
+    println(a.groupBy { it % 2 })
+    println(a.groupBy({ it % 2 }, { it * 10 }))
+    a.forEachIndexed { index, value -> println("$index:$value") }
+    println(arrayOf(7).single())
+    println(a.singleOrNull())
+    println(a.zip(listOf("a", "b")))
+    println(a.zip(listOf("a", "b")) { left, right -> "$left$right" })
+    println(a.zip(arrayOf("a", "b")))
+    println(a.zip(arrayOf("a", "b")) { left, right -> "$left$right" })
+    println(a.flatMapTo(mutableListOf<Int>()) { sequenceOf(it, -it) })
+    println(arrayOf(1.0, Double.NaN, 2.0).min().isNaN())
+    println(arrayOf(1.0, Double.NaN, 2.0).maxOrNull()!!.isNaN())
+    println(1.0 / arrayOf(0.0, -0.0).min())
+    println(1.0 / arrayOf(-0.0, 0.0).max())
+    println(arrayOf(1.0f, Float.NaN, 2.0f).minOrNull()!!.isNaN())
+    println(arrayOf(1.0f, Float.NaN, 2.0f).max().isNaN())
+    val empty = emptyArray<Int>()
+    println(empty.take(3))
+    println(empty.drop(3))
+    println(empty.slice(2..1))
+    println(empty.minOrNull())
+    println(empty.maxOrNull())
+    println(empty.sum())
+    println(empty.average().isNaN())
+    println(empty.runningFold(5) { acc, value -> acc + value })
+    println(empty.zip(a))
+    println(arrayOf<String?>(null, "x", null).distinct())
+    println(arrayOf<String?>(null, "x").elementAtOrElse(0) { "fallback" })
+    println(arrayOf<String?>(null, "x").single { it == null })
+    val singleLive = arrayOf(1, 2)
+    println(singleLive.single { singleLive[0] = 9; it == 1 })
+    val singleOrNullLive = arrayOf(1, 2)
+    println(singleOrNullLive.singleOrNull { singleOrNullLive[0] = 9; it == 1 })
+    val live = arrayOf(1, 2)
+    val view = live.asIterable()
+    live[0] = 7
+    println(view.toList())
+    println(live.mapTo(mutableListOf<Int>()) { live[1] = 9; it })
+    try { a.take(-1) } catch (e: IllegalArgumentException) { println("negative take") }
+    try { a.drop(-1) } catch (e: IllegalArgumentException) { println("negative drop") }
+    try { a.elementAt(4) } catch (e: IndexOutOfBoundsException) { println("bounds") }
+    try { empty.reduceRight { x, y -> x + y } } catch (e: UnsupportedOperationException) { println(e.message) }
+    try { empty.random() } catch (e: NoSuchElementException) { println(e.message) }
+    try { empty.min() } catch (e: NoSuchElementException) { println("empty min") }
+    try { a.single { it == 2 } } catch (e: IllegalArgumentException) { println("multiple") }
+    try { a.single { it == 9 } } catch (e: NoSuchElementException) { println("absent") }
+    println(arrayOf(1L, 2L, 3L).sum())
+    println(arrayOf(1L, 2L, 3L).average())
+    println(arrayOf(1.5, 2.5).sum())
+    println(arrayOf(1.5, 2.5).average())
+    println(arrayOf(1.5f, 2.5f).sum())
+    println(arrayOf(1.5f, 2.5f).average())
+    println(arrayOf(1.toByte(), 2.toByte()).sum())
+    println(arrayOf(1.toByte(), 2.toByte()).average())
+    println(arrayOf(1.toShort(), 2.toShort()).sum())
+    println(arrayOf(1.toShort(), 2.toShort()).average())
 }
 
 private fun caseArrayJoinToStringPrefixPostfix() {
@@ -837,6 +1271,57 @@ private fun caseCollectionFlatMapIndexedRangeTransform() {
 fun printSlices(values: List<Int>) {
     println(values.slice(1..3))
     println(values.slice(listOf(3, 1, 3)))
+}
+
+private fun caseCharRangeJoinToStringOverloads() {
+    println(('a'..'e').joinToString())
+    println(('a'..'e').joinToString("-"))
+    println(('a'..'e').joinToString(prefix = "<", postfix = ">") { it.uppercase() })
+    val r = 'x'..'z'
+    println(r.joinToString(separator = ""))
+    val n: CharRange? = 'k'..'m'
+    println(n?.joinToString("/"))
+}
+
+private fun caseIntRangeAndProgressionIterableMembers() {
+    val r = 1..6
+    val p = 1..10 step 3
+    println(r.elementAt(2))
+    println(p.elementAt(2))
+    println(r.indexOf(4))
+    println(p.indexOf(7))
+    println(r.lastIndexOf(5))
+    println(p.lastIndexOf(10))
+    println(r.asIterable().toList())
+    println(p.asSequence().toList())
+    println(r.toSet())
+    println(p.toMutableList())
+    println(r.joinToString())
+    println(p.joinToString("|"))
+    println(r.maxOrNull())
+    println(p.maxOrNull())
+    println(r.sumOf { it * 2 })
+    println(p.sumOf { it })
+    println(r.zip(p))
+    println(r.associateWith { it * it })
+    println(p.partition { it % 2 == 0 })
+    println(r.takeWhile { it < 4 })
+    println(p.dropWhile { it < 5 })
+    println(r.distinct())
+    println(p.sortedDescending())
+    println(r.flatMap { listOf(it, -it) })
+    println(p.flatMap { sequenceOf(it, it) })
+    println(r.intersect(p))
+    println(r.union(p))
+    println(r.subtract(p))
+    println(p.withIndex().toList())
+    println(r.shuffled(kotlin.random.Random(1)).size)
+    println(r.average())
+    println(p.average())
+    println(r.count { it % 2 == 0 })
+    println(p.count { it > 3 })
+    println((0 until 4).sumOf { it.toLong() })
+    println((5 downTo 1).takeWhile { it > 2 })
 }
 
 private fun caseCollectionSlice() {
@@ -2525,12 +3010,24 @@ fun main() {
     caseArrayJoinToStringDefault()
     println("[array_join_to_string_separator]")
     caseArrayJoinToStringSeparator()
+    println("[primitive_array_as_iterable]")
+    casePrimitiveArrayAsIterable()
+    println("[array_iterable_extensions]")
+    caseArrayIterableExtensions()
     println("[array_join_to_string_prefix_postfix]")
     caseArrayJoinToStringPrefixPostfix()
     println("[array_join_to_string_empty]")
     caseArrayJoinToStringEmpty()
     println("[list_array_join_to_string_edge_cases]")
     caseListArrayJoinToStringEdgeCases()
+    println("[array_random_overloads]")
+    caseArrayRandomOverloads()
+    println("[primitive_array_user_extensions]")
+    casePrimitiveArrayUserExtensions()
+    println("[covariant_array_view_stores]")
+    caseCovariantArrayViewStores()
+    println("[int_array_join_to_string]")
+    caseIntArrayJoinToString()
     println("[array_any_all_none_capturing_and_empty]")
     caseArrayAnyAllNoneCapturingAndEmpty()
     println("[long_array_to_mutable_list_preserves_min_value_instead_of_null]")
@@ -2601,6 +3098,10 @@ fun main() {
     caseCollectionFlatMapToRangeTransform()
     println("[collection_flat_map_indexed_range_transform]")
     caseCollectionFlatMapIndexedRangeTransform()
+    println("[char_range_join_to_string_overloads]")
+    caseCharRangeJoinToStringOverloads()
+    println("[int_range_and_progression_iterable_members]")
+    caseIntRangeAndProgressionIterableMembers()
     println("[collection_slice]")
     caseCollectionSlice()
     println("[explicit_byte_and_short_array_elements]")
@@ -2627,6 +3128,16 @@ fun main() {
     case_range_int_reduce()
     println("[range_int_declining_map_indexed]")
     case_range_int_declining_map_indexed()
+    println("[int_range_step_returns_progression]")
+    caseIntRangeStepReturnsProgression()
+    println("[u_int_range_membership_and_aggregates]")
+    caseUIntRangeMembershipAndAggregates()
+    println("[unsigned_range_membership_operator]")
+    caseUnsignedRangeMembershipOperator()
+    println("[floating_point_range_membership_and_stringification]")
+    caseFloatingPointRangeMembershipAndStringification()
+    println("[for_in_range_print_sequence]")
+    caseForInRangePrintSequence()
     println("[range_long_min_erased_iteration]")
     case_range_long_min_erased_iteration()
     println("[array_mutation_range] ${caseArrayMutationAndRange()}")

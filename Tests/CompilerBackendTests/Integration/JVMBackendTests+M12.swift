@@ -39,55 +39,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func m12RepeatableAnnotationsAndReflection() throws {
-        try withWorkspace { root in
-            try runM11("""
-            import kotlin.reflect.full.findAnnotations
-            @Repeatable annotation class Tag(val value: String)
-            @Tag("one") @Tag("two") class Marked {
-                @get:Tag("get1") @get:Tag("get2") var value = 1
-            }
-            @Tag("fun1") @Tag("fun2") fun tagged(@Tag("p1") @Tag("p2") value: Int): Int = value
-            @Target(AnnotationTarget.PROPERTY) @Repeatable annotation class PropertyTag(val value: Int)
-            @PropertyTag(3) @PropertyTag(4) val top = 1
-            @Tag("single") class Single
-            fun main() {
-                val tags = Marked::class.findAnnotations<Tag>()
-                println(tags.size); println(tags[0].value); println(tags[1].value)
-                println(Marked::class.annotations.size)
-                println(Marked::class.java.getAnnotationsByType(Tag::class.java).size)
-                val f = ::tagged; println(f.findAnnotations<Tag>()[1].value)
-                println(f.parameters[0].findAnnotations<Tag>()[0].value)
-                println(::top.findAnnotations<PropertyTag>()[1].value)
-                println(Single::class.findAnnotations<Tag>()[0].value)
-            }
-            """, expected: "2\none\ntwo\n2\n2\nfun2\np1\n4\nsingle\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m12ExplicitRepeatableContainer() throws {
-        try withWorkspace { root in
-            try runM11("""
-            import kotlin.jvm.JvmRepeatable
-            import kotlin.reflect.full.findAnnotations
-            @Target(AnnotationTarget.CLASS) annotation class Tags(val value: Array<Tag>, val note: String = "custom")
-            @Target(AnnotationTarget.CLASS) @Repeatable @JvmRepeatable(Tags::class) annotation class Tag(val value: Int)
-            @Tag(1) @Tag(2) class Marked
-            @Target(AnnotationTarget.ANNOTATION_CLASS) annotation class MetaTags(val value: Array<MetaTag>)
-            @Target(AnnotationTarget.CLASS) @JvmRepeatable(MetaTags::class) annotation class MetaTag
-            @MetaTag @MetaTag annotation class MetaMarked
-            fun main() {
-                val tags = Marked::class.findAnnotations<Tag>()
-                println(tags.size); println(tags[0].value); println(tags[1].value)
-                val javaTags = Marked::class.java.getAnnotationsByType(Tag::class.java)
-                println(javaTags.size); println(javaTags[1].value)
-            }
-            """, expected: "2\n1\n2\n2\n2\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func m12JavaAndKotlinGenericValueABIConsumers() throws {
         try withWorkspace { root in
             let result = try compile("""

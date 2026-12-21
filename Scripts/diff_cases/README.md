@@ -26,6 +26,18 @@ output reports XPASS and fails the run. Use it only for a tracked difference
 and remove it when the case matches `kotlinc`. The same backend markers apply
 to single-file runs. Nightly CI uses Kotlin 2.4.20 with JDK 21.
 
+Existing `repositoryStdlibRuntimeRegression` and `officialKotlinRuntimeRegression`
+fixtures can opt into `// DIFF_JVM_RUNTIME_PARITY: m22-own-class`. The candidate
+compiles as module `M22` from `hello.kt`, with the repository runtime JAR as its
+only explicit classpath. Stock Kotlin compiles the same source into a consumer
+JAR with official Kotlin's compile classpath. Both artifacts execute on the
+repository runtime only, using the original package-qualified `HelloKt` entry
+point. Preserve each existing adjacent `.out` byte-for-byte as the fixed oracle;
+never generate a replacement. The `m22-own-stock-only` mode is reserved for an
+existing external-only fixture such as `sequenceIteratorConsumption` and must
+not compile or launch a new candidate. Neither mode permits compiler option or
+classpath overrides, runtime fallback, or `XFAIL`.
+
 Suites migrated from Swift's `runRuntimeParity` can opt in with
 `// DIFF_JVM_RUNTIME_PARITY: class` (or `jar` for former jar-mode tests),
 alongside the usual JVM and native-skip markers. Use one default-package

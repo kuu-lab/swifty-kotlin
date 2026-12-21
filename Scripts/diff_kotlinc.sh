@@ -268,11 +268,80 @@ run_jvm_official_runtime_parity() {
   echo "PASS $file (JVM official-runtime parity, $profile)"
 }
 
+# Preserve the two producers in the parameterized M22 repository-stdlib tests.
+# This lane consumes existing adjacent .out fixtures; never manufactures one or
+# silently promotes either compiler's output into the fixed oracle.
+run_jvm_m22_own_runtime() {
+  local file="$1" dir="$2" profile="$3" expected official package facade artifact tag
+  expected="${file%.kt}.out"
+  if [[ -n "$DIFF_KSWIFTC_FLAGS" || -n "$KOTLINC_CLASSPATH" ]]; then
+    echo "FAIL $file (M22 parity uses the original fixed compiler options and classpaths)"
+    return 1
+  fi
+  if [[ ! -f "$expected" ]]; then
+    echo "FAIL $file (missing fixed M22 oracle: $expected)"
+    return 1
+  fi
+  if [[ -z "$JVM_STDLIB" || ! -f "$JVM_STDLIB" ]]; then
+    echo "FAIL $file (missing M22 self-hosted runtime)"
+    return 1
+  fi
+  official="$(official_jvm_runtime "$file")" || return 1
+  # Original fixture loader writes the logical source as hello.kt, even when
+  # the fixture path has a descriptive name. Match the original package rule.
+  package="$(sed -n 's/^package //p' "$file" | head -n 1 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+  if [[ -n "$package" && ! "$package" =~ ^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$ ]]; then
+    echo "FAIL $file (unsupported M22 package declaration: $package)"
+    return 1
+  fi
+  facade="${package:+$package.}HelloKt"
+  cp "$file" "$dir/hello.kt" || return 1
+  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$dir/consumer.jar" \
+      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err"; then
+    echo "FAIL $file (M22 official producer compilation)"
+    sed -n '1,80p' "$dir/reference-compile.err"
+    return 1
+  fi
+  if [[ "$profile" == m22-own-class ]]; then
+    if ! run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit class -m M22 -jvm-target 1.8 \
+        --classpath "$JVM_STDLIB" "$dir/hello.kt" -o "$dir/classes" \
+        >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err"; then
+      echo "FAIL $file (M22 candidate class compilation)"
+      sed -n '1,80p' "$dir/candidate-compile.err"
+      return 1
+    fi
+  fi
+  local artifacts=("$dir/consumer.jar")
+  if [[ "$profile" == m22-own-class ]]; then artifacts+=("$dir/classes"); fi
+  for artifact in "${artifacts[@]}"; do
+    tag="$(basename "$artifact")"
+    if ! run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -Dfile.encoding=UTF-8 \
+        -cp "$artifact:$JVM_STDLIB" "$facade" >"$dir/$tag.stdout" 2>"$dir/$tag.err" ||
+        ! only_jvm_launcher_notes "$dir/$tag.err"; then
+      echo "FAIL $file (M22 $tag nonzero exit or unexpected stderr)"
+      sed -n '1,80p' "$dir/$tag.err"
+      return 1
+    fi
+    if ! cmp -s "$expected" "$dir/$tag.stdout"; then
+      echo "FAIL $file (M22 $tag differs from fixed stdout)"
+      diff -u "$expected" "$dir/$tag.stdout" || true
+      return 1
+    fi
+  done
+  echo "PASS $file (JVM M22 self-hosted runtime parity, $profile)"
+}
+
 # Opt-in replacement for the four JVM producer/runtime combinations exercised
 # by runRuntimeParity. Do not link the official runtime into the reference
 # artifact: that would mask failures when this artifact consumes our stdlib.
 run_jvm_runtime_parity() {
   local file="$1" dir="$2" mode="$3"
+  case "$mode" in
+    m22-own-class|m22-own-stock-only)
+      run_jvm_m22_own_runtime "$file" "$dir" "$mode"
+      return $?
+      ;;
+  esac
   local official candidate reference pairing artifact runtime tag
   case "$mode" in class|jar) ;; *) echo "FAIL $file (invalid JVM runtime parity emit mode: $mode)"; return 1 ;; esac
   official="$(official_jvm_runtime "$file" libexec)" || return 1

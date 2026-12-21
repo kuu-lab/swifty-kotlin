@@ -206,7 +206,6 @@ public extension RuntimeABISpec {
     static let listSortedByPrimitiveSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_sortedBy_primitive", "listRaw fnPtr closureRaw kindRaw:int32 outThrown")
     static let listSortedDescendingSpec: RuntimeABIFunctionSpec = collectionHOFABI.nt("kk_list_sortedDescending", "listRaw")
 
-    static let listSortedDescendingPrimitiveSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_sortedDescending_primitive", "listRaw kindRaw:int32")
 
     static let listSortedByDescendingSpec = collectionHOFABI.th("kk_list_sortedByDescending", "listRaw fnPtr closureRaw outThrown")
 
@@ -246,7 +245,6 @@ public extension RuntimeABISpec {
         listSortedPrimitiveSpec,
         collectionHOFABI.th("kk_list_random", "listRaw outThrown"), collectionHOFABI.nt("kk_list_randomOrNull", "listRaw"),
         listSortedDescendingSpec,
-        listSortedDescendingPrimitiveSpec,
         listSortedByDescendingSpec,
         listSortedByDescendingPrimitiveSpec,
         listSortedWithSpec,
@@ -273,12 +271,10 @@ public extension RuntimeABISpec {
 private let collectionMapABI = RuntimeABISectionBuilder("Collection")
 
 public extension RuntimeABISpec {
-    static let mapForEachSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("forEach", arity: 1, fallback: "kk_map_forEach"), "mapRaw fnPtr closureRaw outThrown")
     static let mapFilterSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("filter", arity: 1, fallback: "kk_map_filter"), "mapRaw fnPtr closureRaw outThrown")
     static let mapFilterValuesSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("filterValues", arity: 1, fallback: "kk_map_filterValues"), "mapRaw fnPtr closureRaw outThrown")
     static let mapMapKeysToSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("mapKeysTo", arity: 2, fallback: "kk_map_mapKeysTo"), "mapRaw destRaw fnPtr closureRaw outThrown")
     static let mapMapValuesToSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("mapValuesTo", arity: 2, fallback: "kk_map_mapValuesTo"), "mapRaw destRaw fnPtr closureRaw outThrown")
-    static let mapNoneSpec: RuntimeABIFunctionSpec = collectionMapABI.th(stdlibMapHOFName("none", arity: 1, fallback: "kk_map_none"), "mapRaw fnPtr closureRaw outThrown")
     static let mapMinusSpec: RuntimeABIFunctionSpec = collectionMapABI.nt("kk_map_minus", "mapRaw key")
     static let bridgeMapIteratorNextSpec: RuntimeABIFunctionSpec = collectionMapABI.th("__kk_map_iterator_next", "iterRaw outThrown")
     static let bridgeMutableMapIteratorNextSpec: RuntimeABIFunctionSpec = collectionMapABI.th("__kk_mutable_map_iterator_next", "iterRaw outThrown")
@@ -308,7 +304,6 @@ public extension RuntimeABISpec {
         collectionMapABI.nt("__kk_map_contains_key", "mapRaw key", raw: true),
         collectionMapABI.nt("__kk_map_contains_value", "mapRaw value", raw: true),
         collectionMapABI.nt("__kk_map_is_empty", "mapRaw", raw: true),
-        mapForEachSpec,
         mapFilterSpec,
         collectionMapABI.nt("__kk_map_withDefault", "mapRaw fnPtr closureRaw"),
         collectionMapABI.th("__kk_map_implicit_default", "mapRaw key outThrown"),
@@ -319,7 +314,6 @@ public extension RuntimeABISpec {
         collectionMapABI.nt("__kk_map_entries", "mapRaw"),
         collectionMapABI.nt("__kk_map_keys", "mapRaw"),
         collectionMapABI.nt("__kk_map_values", "mapRaw"),
-        mapNoneSpec,
         mapMinusSpec,
         collectionMapABI.nt("__kk_map_iterator", "mapRaw"),
         collectionMapABI.nt("__kk_map_iterator_hasNext", "iterRaw"),
@@ -700,20 +694,9 @@ public extension RuntimeABISpec {
         collectionsABI.nt("kk_structural_eq", "lhs rhs"),
         stringABI.nt("__kk_string_split", "strRaw delimRaw"),
         stringABI.nt("__kk_string_split_limit", "strRaw delimRaw ignoreCaseRaw limitRaw"),
-        stringABI.th("__kk_string_toInt", "strRaw outThrown"),
-        stringABI.th("__kk_string_toInt_radix", "strRaw radix outThrown"),
         stringABI.nt("__kk_string_toIntOrNull", "strRaw"),
-        stringABI.th("__kk_string_toIntOrNull_radix", "strRaw radix outThrown"),
-        stringABI.th("__kk_string_toUByteOrNull_radix", "strRaw radix outThrown"),
-        stringABI.th("__kk_string_toUShortOrNull_radix", "strRaw radix outThrown"),
-        stringABI.th("__kk_string_toUIntOrNull_radix", "strRaw radix outThrown"),
-        stringABI.th("__kk_string_toULongOrNull_radix", "strRaw radix outThrown"),
         stringABI.th("__kk_string_toDouble", "strRaw outThrown"),
         stringABI.th("__kk_string_toDoubleOrNull", "strRaw"),
-        stringABI.th("__kk_string_toLong", "strRaw outThrown"),
-        stringABI.th("__kk_string_toLongOrNull", "strRaw"),
-        stringABI.th("__kk_string_toLong_radix", "strRaw radix outThrown"),
-        stringABI.th("__kk_string_toLongOrNull_radix", "strRaw radix outThrown"),
         stringABI.th("__kk_string_toFloat", "strRaw outThrown"),
         stringABI.th("__kk_string_toFloatOrNull", "strRaw"),
         stringABI.th("__kk_string_toInt_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
@@ -823,15 +806,10 @@ public extension RuntimeABISpec {
 
 private let stringParsingABI = RuntimeABISectionBuilder("String")
 
-/// `__kk_string_toInt`/`toInt_radix`/`toIntOrNull`/`toIntOrNull_radix`/`toUByteOrNull`/
-/// `toUShortOrNull`/`toUIntOrNull`/`toULongOrNull` (and their `_radix` variants)/`toDouble`/
-/// `toDoubleOrNull`/`toLong`/`toLongOrNull`/`toFloat`/`toFloatOrNull`/`__kk_bignum_toString`
-/// are already registered in `RuntimeABISpec+String.swift` (`stringFunctions`); they are
-/// intentionally omitted here to avoid duplicate `allFunctions` entries.
+/// Additional parsing declarations not already registered in the string ABI
+/// sections. Keep these disjoint to avoid duplicate allFunctions entries.
 public extension RuntimeABISpec {
     static let stringParsingFunctions: [RuntimeABIFunctionSpec] = [
-        stringParsingABI.nt("__kk_string_toShortOrNull", "strRaw"),
-        stringParsingABI.nt("__kk_string_toByteOrNull", "strRaw"),
         stringParsingABI.th("__kk_string_toBigDecimal", "strRaw outThrown"),
         stringParsingABI.th("__kk_string_toBigDecimalOrNull", "strRaw"),
         stringParsingABI.th("__kk_double_toBigDecimal", "value outThrown"),

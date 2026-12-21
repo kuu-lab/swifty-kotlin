@@ -350,6 +350,13 @@ fun case_codegen_kuu_1867_uninitialized_val_if_else() {
     println(referenceValue(false))
 }
 
+private inline fun <T> applyCapturedProducer(block: () -> T): T = block()
+
+private fun caseInlineCapturedLambdaProducer() {
+    val prefix = "capture:"
+    println(applyCapturedProducer { prefix + "kept" })
+}
+
 // Preserves source regression mutable_capture_conditional_initialization.kt.
 private inline fun visit(action: () -> Unit) = action()
 
@@ -801,6 +808,61 @@ private object Kuu3183CapturedSet {
 
 private fun kuu3183CapturedSetBox(): String = Kuu3183CapturedSet.bar()
 
+private interface CapturedDecodeContext { val y: String }
+private interface CapturedReceiverCodec<T> { fun CapturedDecodeContext.decode(): T? }
+private fun <T> capturedReceiverCodec(decode: CapturedDecodeContext.() -> T?): CapturedReceiverCodec<T> = object : CapturedReceiverCodec<T> {
+    override fun CapturedDecodeContext.decode(): T? = decode()
+}
+private fun caseCapturedReceiverDispatch() {
+    val t: CapturedReceiverCodec<String> = capturedReceiverCodec({ y })
+    val ctx = object : CapturedDecodeContext { override val y = "OK" }
+    println(with(t) { ctx.decode() })
+}
+
+private class PrivateDefaultReceiver {
+    fun run() = with("abc") { show() }
+    private fun String.show(p: Boolean = false): String = getName() + this
+    private fun getName() = "A"
+}
+
+private fun casePrivateMemberExtensionDefault() {
+    println(PrivateDefaultReceiver().run())
+}
+
+private open class EnclosingPrivateDispatch(private val n: String) {
+    private fun tag(): String = n
+    fun prop(): String = object : EnclosingPrivateDispatch("inner") { fun print() = n }.print()
+    fun call(): String = object : EnclosingPrivateDispatch("inner") { fun print() = tag() }.print()
+}
+private fun caseAnonymousObjectEnclosingPrivate() {
+    val x = EnclosingPrivateDispatch("OK")
+    println(x.prop())
+    println(x.call())
+}
+
+private open class InheritedPublicDispatch(val n: String) {
+    fun tag(): String = n
+    fun foo(): String = object : InheritedPublicDispatch("inner") { fun print() = tag() }.print()
+}
+private fun caseAnonymousObjectInheritsPublic() { println(InheritedPublicDispatch("OK").foo()) }
+
+lateinit var foo: Any
+
+private class NestedObjectInitializerOwner<T : Any> {
+    inner class B(x: T) {
+        init { foo = x }
+    }
+
+    fun foo(t: T) {
+        object { val b: B = B(t) }
+    }
+}
+
+private fun caseInnerInitializerReadsTopLevelProperty() {
+    NestedObjectInitializerOwner<String>().foo("OK")
+    println(foo as String)
+}
+
 fun caseKuu3183ObjectInitExtensionSet() {
     println(kuu3183CapturedSetBox())
 }
@@ -854,7 +916,13 @@ fun main() {
     caseLocalOwnerInnerConstructor()
     println("[kuu1853_nullable_string_assignment]")
     case_codegen_kuu1853_nullable_string_assignment()
+    println("[inline_captured_lambda_producer]")
+    caseInlineCapturedLambdaProducer()
     println("[smartcast_capture] ${caseSmartCastCapture()}")
+    println("[codegen_compiles_scope_functions]")
+    caseCodegenCompilesScopeFunctions()
+    println("[receiver_scope_function_body_passes_implicit_receiver]")
+    caseReceiverScopeFunctionBodyPassesImplicitReceiver()
     println("[mutable_capture] ${caseMutableClosureCapture()}")
     caseRequireLambdaSingleCaptureMember()
     caseRequireLambdaTwoCapturesMember()
@@ -863,6 +931,16 @@ fun main() {
     caseCheckLambdaMultiCaptureMember()
     println("[kuu_3183_bound_reference]")
     caseKuu3183BoundReference()
+    println("[captured_receiver_dispatch]")
+    caseCapturedReceiverDispatch()
+    println("[private_member_extension_default]")
+    casePrivateMemberExtensionDefault()
+    println("[anonymous_object_enclosing_private]")
+    caseAnonymousObjectEnclosingPrivate()
+    println("[anonymous_object_inherits_public]")
+    caseAnonymousObjectInheritsPublic()
+    println("[inner_initializer_reads_top_level_property]")
+    caseInnerInitializerReadsTopLevelProperty()
     println("[kuu_3183_captured_var_finally]")
     caseKuu3183CapturedVarFinally()
     println("[portable_object_literal_safe_call_extension_lambda_capture]")
@@ -881,4 +959,33 @@ fun main() {
     casePortableNestedObjectLiteralMemberBodyCapture()
     println("[kuu_3183_object_init_extension_set]")
     caseKuu3183ObjectInitExtensionSet()
+}
+
+private class ScopeFunctionFixtureBuilder {
+    var x: Int = 0
+    var y: Int = 0
+}
+
+private fun caseCodegenCompilesScopeFunctions() {
+    println("Hello".let { it.length })
+    println("Hello".run { length })
+    val built = ScopeFunctionFixtureBuilder().apply {
+        x = 10
+        y = 20
+    }
+    println(built.x + built.y)
+    println("Hello".also { println(it.length) }.length)
+    println(with("Hello") { length })
+}
+
+private class ScopeFunctionFixtureBox {
+    var value: Int = 0
+}
+
+private fun caseReceiverScopeFunctionBodyPassesImplicitReceiver() {
+    val box = ScopeFunctionFixtureBox().apply {
+        value = 42
+    }
+    println(box.value)
+    println("Hello".run { length })
 }

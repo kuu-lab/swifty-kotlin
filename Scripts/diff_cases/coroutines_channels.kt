@@ -17,6 +17,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ticker
+import kotlinx.coroutines.ObsoleteCoroutinesApi
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -89,6 +91,14 @@ private suspend fun caseChannelAndStructuredConcurrency(): String = coroutineSco
     values.joinToString(",")
 }
 
+@OptIn(ObsoleteCoroutinesApi::class)
+private fun caseFirstChannelTickerValue() = runBlocking {
+    val t = ticker(10, 0)
+    t.receive()
+    t.cancel()
+    println("ticker-ok")
+}
+
 private suspend fun caseMutexContention(): String = coroutineScope {
     val mutex = Mutex()
     var value = 0
@@ -119,6 +129,62 @@ private suspend fun caseSemaphoreLimit(): String = coroutineScope {
     }
     workers.forEach { it.join() }
     (maximum.get() <= 3).toString()
+}
+
+private fun caseBundledMutexWithLock() = runBlocking {
+    println("[bundled_mutex_with_lock]")
+    val m = Mutex()
+    var counter = 0
+    m.withLock { counter++ }
+    m.withLock { counter++ }
+    val label: String = m.withLock { "done" }
+    println(counter)
+    println(label)
+}
+
+private fun caseBundledSynchronized() {
+    println("[bundled_synchronized]")
+    val lock = object {}
+    var counter = 0
+    val result = synchronized(lock) {
+        counter += 1
+        val nested = synchronized(lock) { counter + 40 }
+        nested + 1
+    }
+    println(result)
+    println(counter)
+    val text: String = synchronized(lock) { "hello" }
+    println(text)
+    try {
+        synchronized(lock) { throw IllegalStateException("boom") }
+    } catch (e: Throwable) {
+        println(e.message ?: "missing")
+    }
+}
+
+fun synchronizedFind(data: IntArray): Int {
+    synchronized(data) {
+        return 42
+    }
+}
+
+fun synchronizedFindLocal(data: IntArray): Int = synchronized(data) {
+    return@synchronized 5
+}
+
+private fun caseBundledSynchronizedReturn() {
+    println("[bundled_synchronized_return]")
+    println(synchronizedFind(intArrayOf(1)))
+    println(synchronizedFindLocal(intArrayOf(1)))
+}
+
+private fun caseBundledSemaphoreWithPermit() = runBlocking {
+    println("[bundled_semaphore_with_permit]")
+    val s = Semaphore(2)
+    var n = 0
+    s.withPermit { n += 10 }
+    s.withPermit { n += 5 }
+    println(n)
 }
 
 private suspend fun caseCapturedLaunches(): String = coroutineScope {
@@ -288,8 +354,14 @@ private fun caseMigratedSemaphoreReleaseBeyondPermitsIsCatchableIllegalStateExce
 
 private fun runChannelCases() = runBlocking {
     println("[channel_structured_concurrency] ${caseChannelAndStructuredConcurrency()}")
+    println("[first_channel_ticker_value]")
+    caseFirstChannelTickerValue()
     println("[mutex_contention] ${caseMutexContention()}")
     println("[semaphore_limit] ${caseSemaphoreLimit()}")
+    caseBundledMutexWithLock()
+    caseBundledSynchronized()
+    caseBundledSynchronizedReturn()
+    caseBundledSemaphoreWithPermit()
     println("[captured_launches] ${caseCapturedLaunches()}")
 }
 

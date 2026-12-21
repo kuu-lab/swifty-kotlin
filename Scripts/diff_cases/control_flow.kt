@@ -1,3 +1,100 @@
+private fun iterableloopdefault1F(xs: Iterable<Int>) {
+    for (x in xs) {
+        println(x)
+    }
+}
+
+private fun caseIterableInterfaceForLoopIteration() {
+    iterableloopdefault1F(listOf(0, 2, 4))
+}
+
+private fun iterableloopdefault2Pick(s: String, indices: Iterable<Int>): String {
+    val sb = StringBuilder()
+    for (i in indices) {
+        sb.append(s[i])
+    }
+    return sb.toString()
+}
+
+private fun caseIterableInterfaceForLoopElementIsUnboxedPrimitive() {
+    println(iterableloopdefault2Pick("abcdef", listOf(1, 3, 5)))
+}
+
+private fun iterableloopdefault3Sum(xs: Collection<Int>): Int {
+    var total = 0
+    for (x in xs) {
+        total += x
+    }
+    return total
+}
+
+private fun caseCollectionInterfaceForLoopIteration() {
+    println(iterableloopdefault3Sum(listOf(1, 2, 3)))
+    println(iterableloopdefault3Sum(setOf(4, 5)))
+}
+
+private fun iterableloopdefault4F(xs: Iterable<Int>) {
+    for (x in xs) {
+        if (x == 2) continue
+        if (x == 4) break
+        println(x)
+    }
+}
+
+private fun caseIterableInterfaceForLoopContinueAndBreak() {
+    iterableloopdefault4F(listOf(1, 2, 3, 4, 5))
+}
+
+private class iterableloopdefault5Counter(val n: Int) : Iterable<Int> {
+    override fun iterator(): Iterator<Int> = iterableloopdefault5CounterIterator(n)
+}
+
+private class iterableloopdefault5CounterIterator(val n: Int) : Iterator<Int> {
+    var i = 0
+    override fun hasNext(): Boolean = i < n
+    override fun next(): Int {
+        val v = i
+        i = i + 1
+        return v
+    }
+}
+
+private fun caseSourceIterableClassForLoopIteration() {
+    for (x in iterableloopdefault5Counter(3)) {
+        println(x)
+    }
+}
+
+private class iterableloopdefault6Pairs(val n: Int) : Iterable<Pair<Int, Int>> {
+    override fun iterator(): Iterator<Pair<Int, Int>> = iterableloopdefault6PairsIterator(n)
+}
+
+private class iterableloopdefault6PairsIterator(val n: Int) : Iterator<Pair<Int, Int>> {
+    var i = 0
+    override fun hasNext(): Boolean = i < n
+    override fun next(): Pair<Int, Int> {
+        val v = i
+        i = i + 1
+        return Pair(v, v * 2)
+    }
+}
+
+private fun caseSourceIterableClassForLoopDestructuring() {
+    for ((a, b) in iterableloopdefault6Pairs(3)) {
+        println("" + a + ":" + b)
+    }
+}
+
+private fun iterableloopdefault7F(ps: Iterable<Pair<Int, String>>) {
+    for ((a, b) in ps) {
+        println("" + a + b)
+    }
+}
+
+private fun caseIterableInterfaceForLoopDestructuring() {
+    iterableloopdefault7F(listOf(Pair(1, "a"), Pair(2, "b")))
+}
+
 fun caseNonLocalReturnFinally(): String {
     val events = mutableListOf<String>()
     fun find(): String {
@@ -254,6 +351,56 @@ operator fun ClosedRange<Double>.iterator() = object : Iterator<Double> {
     override fun next(): Double { val n = cur; cur += 0.1; return n }
 }
 
+
+private fun caseDeepRecursiveFunctionBasics() {
+    println("[deep_recursive_function_basics]")
+    val sumTo = DeepRecursiveFunction<Int, Int> {
+        if (it <= 0) 0 else it + callRecursive(it - 1)
+    }
+    val factorial = DeepRecursiveFunction<Int, Int> { n ->
+        if (n <= 1) 1 else n * callRecursive(n - 1)
+    }
+    val step = 3
+    val countDown = DeepRecursiveFunction<Int, Int> { n ->
+        if (n <= 0) 0 else callRecursive(n - step) + 1
+    }
+    println(sumTo(10))
+    println(factorial(5))
+    println(countDown(9))
+}
+
+private fun caseDeepRecursiveTrampolineException() {
+    println("[deep_recursive_trampoline_exception]")
+    val boom = DeepRecursiveFunction<Int, Int> { throw RuntimeException("boom") }
+    try {
+        boom(0)
+    } catch (e: RuntimeException) {
+        println("caught")
+    }
+
+    val deepBoom = DeepRecursiveFunction<Int, Int> { n ->
+        if (n <= 0) throw RuntimeException("deep") else callRecursive(n - 1) + 1
+    }
+    try {
+        deepBoom(64)
+    } catch (e: RuntimeException) {
+        println("deep-caught")
+    }
+
+    val identity = DeepRecursiveFunction<Int, Int> { it }
+    val hop = DeepRecursiveFunction<Int, Int> { n ->
+        if (n <= 0) 0 else identity.callRecursive(n - 1) + 1
+    }
+    println(hop(8))
+}
+
+private fun caseDeepRecursiveTrampolineSum() {
+    println("[deep_recursive_trampoline_sum]")
+    val sumTo = DeepRecursiveFunction<Int, Int> {
+        if (it <= 0) 0 else it + callRecursive(it - 1)
+    }
+    println(sumTo(20_000))
+}
 private fun caseClosedRangeDoubleIteratorForIn() {
     var sum = 0.0
     for (value in 0.0..1.0) sum += value
@@ -350,6 +497,8 @@ fun caseBreakContinueEvaluation(): String {
 }
 
 fun main() {
+    println("[list_for_each_non_local_return_with_default_stdlib]")
+    caseListForEachNonLocalReturnWithDefaultStdlib()
     println("[member_extension_for_loop_all_operators]")
     caseMemberExtensionForLoopAllOperators()
     println("[member_extension_for_loop_next]")
@@ -360,6 +509,9 @@ fun main() {
     caseMigratedPropagatesThrowFromSynchronizedBlock()
     println("[member_extension_for_loop_priority]")
     caseMemberExtensionForLoopPriority()
+    caseDeepRecursiveFunctionBasics()
+    caseDeepRecursiveTrampolineException()
+    caseDeepRecursiveTrampolineSum()
     println("[closed_range_double_iterator_for_in]")
     caseClosedRangeDoubleIteratorForIn()
     println("[break_continue_finally_once]")
@@ -373,5 +525,38 @@ fun main() {
     println("[top_level_extension_for_loop]")
     caseTopLevelExtensionForLoop()
     println("[nonlocal_return_finally] ${caseNonLocalReturnFinally()}")
+    println("[iterable_interface_for_loop_iteration]")
+    caseIterableInterfaceForLoopIteration()
+    println("[iterable_interface_for_loop_element_is_unboxed_primitive]")
+    caseIterableInterfaceForLoopElementIsUnboxedPrimitive()
+    println("[collection_interface_for_loop_iteration]")
+    caseCollectionInterfaceForLoopIteration()
+    println("[iterable_interface_for_loop_continue_and_break]")
+    caseIterableInterfaceForLoopContinueAndBreak()
+    println("[source_iterable_class_for_loop_iteration]")
+    caseSourceIterableClassForLoopIteration()
+    println("[source_iterable_class_for_loop_destructuring]")
+    caseSourceIterableClassForLoopDestructuring()
+    println("[iterable_interface_for_loop_destructuring]")
+    caseIterableInterfaceForLoopDestructuring()
     println("[break_continue] ${caseBreakContinueEvaluation()}")
+}
+
+private fun nonLocalForEachSearch(values: List<Int>): Int {
+    values.forEach {
+        if (it > 1) return it
+    }
+    return -1
+}
+
+private fun nonLocalFilteredForEachSearch(values: List<Int>): Int {
+    values.filter { it > 0 }.forEach {
+        if (it > 1) return it
+    }
+    return -1
+}
+
+private fun caseListForEachNonLocalReturnWithDefaultStdlib() {
+    println(nonLocalForEachSearch(listOf(1, 2, 3)))
+    println(nonLocalFilteredForEachSearch(listOf(1, 2, 3)))
 }

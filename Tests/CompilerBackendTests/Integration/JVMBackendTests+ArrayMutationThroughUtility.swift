@@ -43,6 +43,33 @@ extension JVMBackendTests {
         """
         try assertJVMOutput(source, expected: "VIDEO\nnull\n1\n-1\n", moduleName: "M22", inputName: "Main.kt", classpath: [library.path], mainClass: "MainKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
     }
+
+    @Test
+    func arrayFirstOrNullPredicatePreservesShortCircuitAndNullability() throws {
+        try runRuntimeParity("""
+        private fun accepted(values: Array<out String>): String {
+            values.firstOrNull { if (it == "hit") return "non-local"; false }
+            return "none"
+        }
+        fun main() {
+            val values: Array<out String?> = arrayOf(null, "hit", "last")
+            var calls = 0
+            println(values.firstOrNull { calls++; it == null })
+            println(calls)
+            calls = 0
+            println(values.firstOrNull { calls++; it == "hit" })
+            println(calls)
+            calls = 0
+            println(values.firstOrNull { calls++; false })
+            println(calls)
+            calls = 0
+            println(emptyArray<String>().firstOrNull { calls++; true })
+            println(calls)
+            println(accepted(arrayOf("skip", "hit", "last")))
+            println(accepted(arrayOf("skip")))
+        }
+        """, expected: "null\n1\nhit\n2\nnull\n3\nnull\n0\nnon-local\nnone\n", mode: .jvmClass)
+    }
 }
 
 extension JVMBackendTests {

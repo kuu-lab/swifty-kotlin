@@ -123,7 +123,16 @@ private fun case_char_predicate_helpers_match_expected_output() {
     println('A'.isLetter())
     println('1'.isDigit())
     println(' '.isWhitespace())
+    println('\t'.isWhitespace())
     println('7'.isLetterOrDigit())
+    println('!'.isLetterOrDigit())
+    println('A'.isUpperCase())
+    println('a'.isLowerCase())
+    println('\u2160'.isUpperCase())
+    println('\u2170'.isLowerCase())
+    println('A'.isDefined())
+    println('\u0378'.isDefined())
+    println('\uD800'.isDefined())
 }
 
 private fun case_char_is_identifier_ignorable_matches_expected_output() {
@@ -143,8 +152,29 @@ private fun case_char_is_title_case_matches_expected_output() {
 }
 
 private fun case_char_case_conversion_helpers_handle_unicode_mappings() {
-    println('ß'.uppercase())
-    println('ǆ'.titlecase())
+    println('a'.uppercaseChar())
+    println('A'.lowercaseChar())
+    println('\u00DF'.uppercaseChar())
+    println('\u01C6'.titlecaseChar())
+    println('a'.uppercase())
+    println('\u00DF'.uppercase())
+    println('\u01C6'.titlecase())
+    println('7'.digitToInt())
+    println('f'.digitToInt(16))
+    println('z'.digitToIntOrNull())
+    println('g'.digitToIntOrNull(16))
+    println(7.digitToChar())
+    println(10.digitToChar(16))
+    try {
+        '!'.digitToInt()
+    } catch (e: IllegalArgumentException) {
+        println("invalid-digit")
+    }
+    try {
+        1.digitToChar(1)
+    } catch (e: IllegalArgumentException) {
+        println("invalid-radix")
+    }
     println('İ'.lowercase())
 }
 
@@ -872,6 +902,34 @@ private fun case_string_intern() {
     val a = "he" + "llo"
     println(a.intern() == "hello")
     println("already".intern() == "already")
+}
+
+private class FixedLength : CharSequence {
+    override val length: Int get() = 7
+    override fun get(index: Int): Char = 'x'
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+}
+
+private fun String.length(): Int = 42
+private fun stringLength(value: String): Int = value.length
+private fun sequenceLength(value: CharSequence): Int = value.length
+private fun nullableLength(value: String?): Int? = value?.length
+
+private fun caseLengthPropertyPreservesReceiverDispatch() {
+    val text = "a😀"
+    println(stringLength(text))
+    println(sequenceLength(text))
+    println(sequenceLength(FixedLength()))
+    println(nullableLength(text))
+    println(nullableLength(null))
+    println(text.length())
+}
+
+private fun caseCodegenRuntimeBuiltStringCastToCharSequence() {
+    val concatenated = "he" + "llo"
+    println((concatenated as CharSequence) === concatenated)
+    println((concatenated as? CharSequence) != null)
+    println((42 as? CharSequence) == null)
 }
 
 private fun case_string_lastindexofany() {
@@ -3861,6 +3919,10 @@ fun main() {
     case_string_intern()
     println("[string_lastindexofany]")
     case_string_lastindexofany()
+    println("[length_property_preserves_receiver_dispatch]")
+    caseLengthPropertyPreservesReceiverDispatch()
+    println("[codegen_runtime_built_string_cast_to_char_sequence]")
+    caseCodegenRuntimeBuiltStringCastToCharSequence()
     println("[string_linesequence_lazy]")
     case_string_linesequence_lazy()
     println("[string_materialization]")
