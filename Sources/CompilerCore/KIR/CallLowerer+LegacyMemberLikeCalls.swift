@@ -594,20 +594,6 @@ extension CallLowerer {
             return lowered
         }
 
-        if let lowered = lowerLegacyCharCodeCall(
-            receiverExpr: receiverExpr,
-            calleeNameStr: calleeNameStr,
-            args: args,
-            sema: sema,
-            interner: interner,
-            loweredReceiverID: loweredReceiverID,
-            result: result,
-            chosenCallee: chosenCalleeForArgumentAdaptation,
-            instructions: &instructions
-        ) {
-            return lowered
-        }
-
         if !isSourceBackedMemberCall,
            let tableDrivenStringMember = tryLowerTableDrivenStringMemberCall(
             receiverExpr: receiverExpr,
