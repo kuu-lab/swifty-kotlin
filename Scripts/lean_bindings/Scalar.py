@@ -32,7 +32,7 @@ LEGACY_SCALAR_EXPORTS = {
         "kswiftk_lean_jvm_implicit_receiver_plan",
         (("memberExtension", "Bool"),),
         ("candidates", "UInt32"),
-        "0",
+        "uint32_t", "0",
     ),
     "ParserProofs.Runtime.JVMImportedContextArgumentMode.run": (
         "kswiftk_lean_parser_jvm_imported_context_arguments",
@@ -45,8 +45,39 @@ LEGACY_SCALAR_EXPORTS = {
             ("hasContextMapping", "Bool"),
         ),
         ("mode", "UInt8"),
-        "UINT8_MAX",
+        "uint8_t", "UINT8_MAX",
     ),
+    "ParserProofs.Runtime.ParserBeforeNewline.run": (
+        "kswiftk_lean_parser_classify_before_newline",
+        (("kind", "UInt8"),),
+        ("continues", "Bool"),
+        "int32_t", "-1",
+    ),
+    "ParserProofs.Runtime.ParserSplitOnNewline.run": (
+        "kswiftk_lean_parser_classify_split_on_newline",
+        (("kind", "UInt8"),),
+        ("splits", "Bool"),
+        "int32_t", "-1",
+    ),
+    "ParserProofs.Runtime.ParserStatementStop.run": (
+        "kswiftk_lean_parser_classify_statement_stop",
+        (("kind", "UInt8"), ("inBlock", "UInt8"), ("newline", "UInt8")),
+        ("stops", "Bool"),
+        "int32_t", "-1",
+    ),
+    "ParserProofs.Runtime.ParserControlFlowBody.run": (
+        "kswiftk_lean_parser_dispatch_control_flow_body",
+        (("kind", "UInt8"),),
+        ("dispatch", "UInt8"),
+        "int32_t", "-1",
+    ),
+}
+
+
+LEGACY_SCALAR_RETURN_TYPES = {
+    "uint8_t": (8, "UINT8_MAX"),
+    "uint32_t": (32, "UINT32_MAX"),
+    "int32_t": (31, "INT32_MAX"),
 }
 
 
@@ -338,16 +369,18 @@ def generate_scalars(operations, out):
 
         legacy = LEGACY_SCALAR_EXPORTS.get(function)
         if legacy is not None:
-            legacy_symbol, legacy_inputs, legacy_output, legacy_failure = legacy
-            if tuple(map(tuple, inputs)) != legacy_inputs or tuple(map(tuple, outputs)) != (legacy_output,):
+            legacy_symbol, legacy_inputs, legacy_output, legacy_ctype, legacy_failure = legacy
+            legacy_bits, legacy_max = LEGACY_SCALAR_RETURN_TYPES[legacy_ctype]
+            if (tuple(map(tuple, inputs)) != legacy_inputs
+                    or tuple(map(tuple, outputs)) != (legacy_output,) or bits > legacy_bits):
                 raise ValueError(f"legacy scalar ABI shape changed for {function}")
-            width = WIDTH[legacy_output[1]]
-            legacy_ctype = f"uint{width}_t"
+            condition = (f"result != UINT{WIDTH[carrier]}_MAX" if legacy_bits >= WIDTH[carrier]
+                         else f"result <= {legacy_max}")
             c += [
                 f"{legacy_ctype} {legacy_symbol}({args}) {{",
                 f"    if (!kswiftk_lean_bridge_prepare_thread()) return {legacy_failure};",
                 f"    {ctype} result = {symbol}_compute({names});",
-                f"    return result <= UINT{width}_MAX ? ({legacy_ctype})result : {legacy_failure};",
+                f"    return {condition} ? ({legacy_ctype})result : {legacy_failure};",
                 "}",
             ]
 
