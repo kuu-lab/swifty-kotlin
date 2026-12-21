@@ -264,6 +264,15 @@ package struct KnownCompilerNames {
     let withTimeoutOrNull: InternedString
     let suspendCoroutineUninterceptedOrReturn: InternedString
     let flow: InternedString
+    let buffer: InternedString
+    let debounce: InternedString
+    let flowOn: InternedString
+    let conflate: InternedString
+    let collectLatest: InternedString
+    let transform: InternedString
+    let flatMapConcat: InternedString
+    let flatMapMerge: InternedString
+    let flatMapLatest: InternedString
     let emit: InternedString
     let emptyListFn: InternedString
     let className: InternedString
@@ -2001,6 +2010,15 @@ package struct KnownCompilerNames {
             "withTimeout",
             "withTimeoutOrNull",
         ].map { interner.intern($0) })
+        buffer = interner.intern("buffer")
+        debounce = interner.intern("debounce")
+        flowOn = interner.intern("flowOn")
+        conflate = interner.intern("conflate")
+        collectLatest = interner.intern("collectLatest")
+        transform = interner.intern("transform")
+        flatMapConcat = interner.intern("flatMapConcat")
+        flatMapMerge = interner.intern("flatMapMerge")
+        flatMapLatest = interner.intern("flatMapLatest")
         builtinFlowMemberNames = Set([
             "map",
             "filter",
