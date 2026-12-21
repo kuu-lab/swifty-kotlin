@@ -42,4 +42,7 @@ theorem visibleInSamePackage (input : ScanInput)
     (second : input.filePackageSecond = input.packageSecond) : (run input).visible = true := by
   simp [run, first, second]
 
+private def withImports (imports : Array UInt64) (calleeName : UInt64 := 3) : ScanInput :=
+  ⟨imports, 0, 0, 1, 2, 3, 3, calleeName⟩
+
 end ParserProofs.Runtime.UnsignedRandomExtensionVisibility
