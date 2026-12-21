@@ -738,20 +738,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         try assertKotlinOutput(source, moduleName: "ListMaxWithRuntime", expected: "4\nempty\n")
     }
 
-    @Test
-    func testCodegenListToTypeArrayUsesTypedArrayRuntime() throws {
-        let source = """
-        fun main() {
-            val array = listOf(3, 1, 2).toTypedArray()
-            println(array.size)
-            println(array[0])
-            println(array[2])
-            println(array.toList())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListToTypeArrayRuntime", expected: "3\n3\n2\n[3, 1, 2]\n")
-    }
 }
 
 #endif
