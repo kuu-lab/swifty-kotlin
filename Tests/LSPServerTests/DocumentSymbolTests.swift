@@ -4,7 +4,7 @@ import Foundation
 @testable import LSPServer
 import Testing
 
-struct DocumentSymbolLeanMigrationTests {
+struct DocumentSymbolTests {
     @Test
     func documentSymbolResponsePreservesOutline() throws {
         let uri = "file:///tmp/LSPDocumentSymbolLean.kt"

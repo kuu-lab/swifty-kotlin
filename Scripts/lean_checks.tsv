@@ -347,7 +347,7 @@ sema	^CompilerCoreTests\.ZipArchiveTests/leanCRC
 sema	^KSwiftKCLITests\.CompileDaemonTests/watch
 sema	^LSPServerTests\.JSONRPCTests/
 sema	^LSPServerTests\.CodeActionFilteringTests/
-sema	^LSPServerTests\.DocumentSymbolLeanMigrationTests/
+sema	^LSPServerTests\.DocumentSymbolTests/
 sema	^LSPServerTests\.LSPReferenceSymbolTests/
 sema	^LSPServerTests\.ServerFlowTests/(framedUnknownMethodsDistinguishMissingAndExplicitNullIDs|framedShutdownRepliesPrecedeExitAndKeepDispatchActive|framedExitAndEOFRespectShutdownOrdering)
 sema	^LSPServerTests\.ServerFlowTests/publishesUTF16DiagnosticRangeAfterCRLFAndBlankLine
