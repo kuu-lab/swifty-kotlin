@@ -939,6 +939,64 @@ fun <T> getter(value: T): Getter<T> = object: Getter<T> { override fun get(): T 
 class Outer<T>(val value: T) { inner class Inner<U>(val other: U) { fun first(): T = value; fun second(): U = other } }
 private fun caseM9GenericAnonymousAndInnerClasses() { val x = Outer(42).Inner("inner"); observeCaseLine(x.first()); observeCaseLine(x.second()); observeCaseLine(getter("anonymous").get()) }
 
+var m4StaticObserved = 0
+class M4JvmStaticHolder {
+    companion object {
+        @JvmStatic fun twice(x: Int): Int = x * 2
+        @JvmStatic fun greet(name: String = "world"): String = "hi " + name
+    }
+}
+object M4JvmStaticCounter {
+    var calls = 0
+    @JvmStatic fun bump(x: Int): Int { calls += 1; return x + 1 }
+}
+fun m4StaticFetch(): M4JvmStaticCounter { m4StaticObserved += 1; return M4JvmStaticCounter }
+private fun caseJvmStaticCompanionCallsPreserveDefaultsAndReceiverEffects() {
+    observeCaseLine(M4JvmStaticHolder.Companion.twice(5))
+    observeCaseLine(M4JvmStaticHolder.Companion.greet())
+    observeCaseLine(M4JvmStaticHolder.Companion.greet("sushi"))
+    observeCaseLine(m4StaticFetch().bump(4))
+    observeCaseLine(m4StaticObserved)
+    observeCaseLine(M4JvmStaticCounter.calls)
+}
+
+fun interface Op { fun apply(value: Int): Int; fun tag(): Int = 9 }
+fun interface Transform<T> { fun apply(value: T): T }
+fun use(op: Op): Int = op.apply(21)
+private fun caseSamConstructorsConversionsGenericsAndDefaultMethods() {
+    var offset = 1
+    val op = Op { value -> value + offset }
+    offset = 2
+    observeCaseLine(op.apply(40))
+    observeCaseLine(op.tag())
+    observeCaseLine(use { it * 2 })
+    val callback: (Int) -> Int = { it * 3 }
+    observeCaseLine(use(callback))
+    val transform = Transform<String> { it }
+    observeCaseLine(transform.apply("sam"))
+    val unit = Op { 7 }
+    observeCaseLine(unit.apply(0))
+}
+
+class M4TextLengthOther
+fun m4TextWithOther(block: M4TextLengthOther.() -> Int): Int = M4TextLengthOther().block()
+fun String.implicitLength(): Int = length
+fun CharSequence.sequenceLength(): Int = length
+fun String.nestedLength(): Int = m4TextWithOther { length }
+fun String.shadowedLength(): Int { val length = 7; return length }
+class M4TextLengthHolder(val length: Int) {
+    fun String.score(): Int = length
+    fun run(): Int = "text".score()
+}
+private fun caseImplicitTextLengthPropertiesUseTheirBoundReceivers() {
+    observeCaseLine("a😀".implicitLength())
+    val sequence: CharSequence = "text"
+    observeCaseLine(sequence.sequenceLength())
+    observeCaseLine("outer".nestedLength())
+    observeCaseLine("x".shadowedLength())
+    observeCaseLine(M4TextLengthHolder(900).run())
+}
+
 fun main() {
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
@@ -1112,4 +1170,16 @@ fun main() {
     standaloneOutput = ""
     caseM9GenericAnonymousAndInnerClasses()
     if (!standaloneOutput.equals("42\ninner\nanonymous\n")) throw IllegalStateException("Unexpected m9_generic_anonymous_and_inner_classes output")
+    println("[jvm_static_companion_calls_preserve_defaults_and_receiver_effects]")
+    standaloneOutput = ""
+    caseJvmStaticCompanionCallsPreserveDefaultsAndReceiverEffects()
+    if (!standaloneOutput.equals("10\nhi world\nhi sushi\n5\n1\n1\n")) throw IllegalStateException("Unexpected jvm_static_companion_calls_preserve_defaults_and_receiver_effects output")
+    println("[sam_constructors_conversions_generics_and_default_methods]")
+    standaloneOutput = ""
+    caseSamConstructorsConversionsGenericsAndDefaultMethods()
+    if (!standaloneOutput.equals("42\n9\n42\n63\nsam\n7\n")) throw IllegalStateException("Unexpected sam_constructors_conversions_generics_and_default_methods output")
+    println("[implicit_text_length_properties_use_their_bound_receivers]")
+    standaloneOutput = ""
+    caseImplicitTextLengthPropertiesUseTheirBoundReceivers()
+    if (!standaloneOutput.equals("3\n4\n5\n7\n4\n")) throw IllegalStateException("Unexpected implicit_text_length_properties_use_their_bound_receivers output")
 }
