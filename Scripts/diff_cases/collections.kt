@@ -1327,6 +1327,48 @@ private fun caseGenericListSortingBoxesCallableReferenceKeys() {
     println(words.swConcrete(String::length))
 }
 
+private fun case_migrated_list_sortedwith_standard_comparators() {
+    val list = listOf(3, 1, 4, 1, 5, 9)
+    println(list.sortedWith(naturalOrder()))
+    println(list.sortedWith(reverseOrder()))
+    val comparator = compareBy<Int> { it }
+    println(list.sortedWith(comparator.reversed()))
+}
+
+private fun case_migrated_list_int_maxornull() {
+    val values = listOf(3, 1, 4, 2)
+    println(values.maxOrNull())
+    println(emptyList<Int>().maxOrNull() == null)
+}
+
+private fun case_migrated_list_int_selector_maxofwithornull() {
+    val values = listOf(-3, 1, 2)
+    println(values.maxOfWithOrNull(naturalOrder<Int>()) { it * it })
+    val missing = emptyList<Int>().maxOfWithOrNull(naturalOrder<Int>()) { it * it }
+    println(missing == null)
+}
+
+private fun case_migrated_list_int_selector_minof() {
+    println(listOf(5, 2, 3).minOf { it * 10 })
+    try {
+        emptyList<Int>().minOf { it * 10 }
+        println("missing")
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
+}
+
+private fun case_migrated_list_int_selector_maxofwith() {
+    val values = listOf(-3, 1, 2)
+    println(values.maxOfWith(naturalOrder<Int>()) { it * it })
+    try {
+        emptyList<Int>().maxOfWith(naturalOrder<Int>()) { it * it }
+        println("missing")
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
+}
+
 private fun caseMinMaxOfWithNaturalOrderBoxesPrimitiveCandidates() {
     println(minOf(3, 2, 1, comparator = naturalOrder<Int>()))
     println(maxOf(3, 2, 1, comparator = naturalOrder<Int>()))
@@ -4816,6 +4858,16 @@ fun main() {
     caseMigratedIterableJoinToAppendsToStringBuilder()
     println("[generic_list_sorting_boxes_callable_reference_keys]")
     caseGenericListSortingBoxesCallableReferenceKeys()
+    println("[migrated_list_sortedwith_standard_comparators]")
+    case_migrated_list_sortedwith_standard_comparators()
+    println("[migrated_list_int_maxornull]")
+    case_migrated_list_int_maxornull()
+    println("[migrated_list_int_selector_maxofwithornull]")
+    case_migrated_list_int_selector_maxofwithornull()
+    println("[migrated_list_int_selector_minof]")
+    case_migrated_list_int_selector_minof()
+    println("[migrated_list_int_selector_maxofwith]")
+    case_migrated_list_int_selector_maxofwith()
     println("[min_max_of_with_natural_order_boxes_primitive_candidates]")
     caseMinMaxOfWithNaturalOrderBoxesPrimitiveCandidates()
     println("[list_sorted_by_descending_orders_null_keys_last]")

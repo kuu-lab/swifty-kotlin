@@ -277,31 +277,6 @@ import Testing
     }
 
     @Test
-    func testCodegenCompilesComparatorSortedWithTopLevelCalls() throws {
-        let source = """
-        fun main() {
-            val list = listOf(3, 1, 4, 1, 5, 9)
-            println(list.sortedWith(naturalOrder()))
-            println(list.sortedWith(reverseOrder()))
-            val comparator = compareBy<Int> { it }
-            println(list.sortedWith(comparator.reversed()))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ComparatorComparisonSortedWith",
-            expected:
-                """
-                [1, 1, 3, 4, 5, 9]
-                [9, 5, 4, 3, 1, 1]
-                [9, 5, 4, 3, 1, 1]
-
-                """
-        )
-    }
-
-    @Test
     func testCodegenCompilesGenericMaxOfTopLevelCalls() throws {
         let source = """
         fun main() {
@@ -953,19 +928,6 @@ import Testing
     }
 
     @Test
-    func testCodegenListMaxOrNullReturnsLargestElementOrNull() throws {
-        let source = """
-        fun main() {
-            val values = listOf(3, 1, 4, 2)
-            println(values.maxOrNull())
-            println(emptyList<Int>().maxOrNull() == null)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMaxOrNullRuntime", expected: "4\ntrue\n")
-    }
-
-    @Test
     func testCodegenListFlattenUsesRuntimeHelper() throws {
         let source = """
         fun main() {
@@ -990,55 +952,6 @@ import Testing
                 "Expected the imported flatten artifact symbol, got: \(callees.sorted())"
             )
         }
-    }
-
-    @Test
-    func testCodegenListMaxOfWithOrNullReturnsLargestTransformedValueOrNull() throws {
-        let source = """
-        fun main() {
-            val values = listOf(-3, 1, 2)
-            println(values.maxOfWithOrNull(naturalOrder<Int>()) { it * it })
-            val missing = emptyList<Int>().maxOfWithOrNull(naturalOrder<Int>()) { it * it }
-            println(missing == null)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMaxOfWithOrNullRuntime", expected: "9\ntrue\n")
-    }
-
-    @Test
-    func testCodegenListMinOfReturnsSmallestSelectedValueAndThrowsOnEmpty() throws {
-        let source = """
-        fun main() {
-            println(listOf(5, 2, 3).minOf { it * 10 })
-            try {
-                emptyList<Int>().minOf { it * 10 }
-                println("missing")
-            } catch (e: NoSuchElementException) {
-                println("empty")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMinOfRuntime", expected: "20\nempty\n")
-    }
-
-    @Test
-    func testCodegenListMaxOfWithReturnsLargestTransformedValueAndThrowsOnEmpty() throws {
-        let source = """
-        fun main() {
-            val values = listOf(-3, 1, 2)
-            println(values.maxOfWith(naturalOrder<Int>()) { it * it })
-            try {
-                emptyList<Int>().maxOfWith(naturalOrder<Int>()) { it * it }
-                println("missing")
-            } catch (e: NoSuchElementException) {
-                println("empty")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMaxOfWithRuntime", expected: "9\nempty\n")
     }
 
     @Test
