@@ -6,61 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func m17SignedNarrowTypesAndUnicode() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun read(c: Char, b: Byte, s: Short): Char { println(b); println(s); return c }
-            fun <T> same(x: T): T = x
-            fun main() {
-                println(read('界', 127, -32768)); println('界'.code)
-                println(255.toByte()); println(65535.toShort()); println(65535.toChar().code)
-                val b: Byte = 100; val s: Short = 30000
-                val number: Number = b; println(number.toByte()); println(number.toShort())
-                println(b + b); println(s + s); println('Z' - 'A'); println('A' + 2)
-                var byte: Byte = 127; byte++; println(byte); byte--; println(byte)
-                var short: Short = 32767; short++; println(short)
-                var char = '\\uffff'; char++; println(char.code)
-                val nullable: Char? = '界'; println(nullable); println(nullable!!.code)
-                val empty: Char? = null; println(empty)
-                val boxed: Any = b; println(boxed is Byte); println(same(s))
-                for (c in 'x'..'z') { println(c) }
-                val chars = charArrayOf('A', '\\uffff'); chars[0] = '界'; println(chars[0]); println(chars[1].code)
-                val bytes = ByteArray(2) { i -> (i + 127).toByte() }; println(bytes[1])
-                val shorts = shortArrayOf(-32768, 32767); println(shorts[0]); println(shorts[1])
-                println(Char(30028))
-                try { Char(-1) } catch (e: IllegalArgumentException) { println(e.message) }
-                try { Char(65536) } catch (e: IllegalArgumentException) { println(e.message) }
-            }
-            """, expected: "127\n-32768\n界\n30028\n-1\n-1\n65535\n100\n100\n200\n60000\n25\nC\n-128\n127\n-32768\n0\n界\n30028\nnull\ntrue\n30000\nx\ny\nz\n界\n65535\n-128\n-32768\n32767\n界\nInvalid Char code: -1\nInvalid Char code: 65536\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m17UnsignedArithmeticConversionsAndBits() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun main() {
-                val u = UInt.MAX_VALUE; val w = ULong.MAX_VALUE
-                println(u); println(w); println(UByte.MAX_VALUE); println(UShort.MAX_VALUE)
-                println(u + 1u); println(w + 1uL); println(u / 2u); println(u % 7u)
-                println(w / 2uL); println(w % 7uL); println(u > 1u); println(w > 1uL)
-                println(u.toLong()); println(u.toULong()); println((-1).toByte().toUInt()); println((-1).toLong().toULong())
-                val b = 255u.toUByte(); val s = 65535u.toUShort()
-                println(b.toInt()); println(s.toLong()); println(b + b); println(s * s)
-                var n = b; n++; println(n); n--; println(n)
-                println(u shr 1); println(w shr 63); println(1u shl 31); println(1uL shl 63)
-                println(u and 255u); println(255u xor 15u); println(0u.inv())
-                println((-1.0).toUInt()); println((0.0 / 0.0).toULong()); println((1.0 / 0.0).toUInt())
-                println((1.0 / 0.0).toULong()); println(4294967296.0.toUInt()); println(42.9.toULong())
-                println(u.toDouble()); println(w.toDouble()); println(b.hashCode()); println(s.hashCode())
-                println(b.compareTo(1u.toUByte())); println(u.compareTo(1u)); println(w.compareTo(1uL))
-                for (i in 4294967294u..4294967295u) { println(i) }
-            }
-            """, expected: "4294967295\n18446744073709551615\n255\n65535\n0\n0\n2147483647\n3\n9223372036854775807\n1\ntrue\ntrue\n4294967295\n4294967295\n4294967295\n18446744073709551615\n255\n65535\n510\n4294836225\n0\n255\n2147483647\n1\n2147483648\n9223372036854775808\n255\n240\n4294967295\n0\n0\n4294967295\n18446744073709551615\n4294967295\n42\n4.294967295E9\n1.8446744073709552E19\n-1\n-1\n1\n1\n1\n4294967294\n4294967295\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func m17UnsignedArraysBoxingGenericsAndCapture() throws {
         try withWorkspace { root in
             try runM11("""

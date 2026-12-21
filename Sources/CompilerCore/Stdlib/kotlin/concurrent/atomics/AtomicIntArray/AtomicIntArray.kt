@@ -38,4 +38,18 @@ public class AtomicIntArray private constructor() {
         builder.append("]")
         return builder.toString()
     }
+
+    public fun compareAndExchangeAt(index: Int, expectedValue: Int, newValue: Int): Int {
+        val length = this.size
+        if (index < 0 || index >= length) {
+            throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
+        }
+        return __kkCompareAndExchangeAt(this, index, expectedValue, newValue)
+    }
+
+    public fun compareAndSetAt(index: Int, expectedValue: Int, newValue: Int): Boolean =
+        this.compareAndExchangeAt(index, expectedValue, newValue) == expectedValue
 }
+
+@KsSymbolName("__kk_atomic_int_array_compareAndExchange")
+private external fun __kkCompareAndExchangeAt(array: AtomicIntArray, index: Int, expectedValue: Int, newValue: Int): Int

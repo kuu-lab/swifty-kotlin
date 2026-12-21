@@ -5,12 +5,6 @@ import java.io.IOException
 import java.util.Collections
 import kotlin.internal.KsSymbolName
 
-@KsSymbolName("__kk_process_start")
-private external fun __startProcess(command: String): kotlin.Long
-
-@KsSymbolName("__kk_process_start_ex")
-private external fun __startProcessEx(command: String, envp: Array<String>?, dir: String?): kotlin.Long
-
 @KsSymbolName("__kk_process_start_full")
 private external fun __startProcessFull(
     command: String,
