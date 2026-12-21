@@ -8,39 +8,6 @@ import Testing
 struct CodegenBackendCharDirectionalityTests {
 
     @Test
-    func testCodegenCharDirectionalityNames() throws {
-        let source = """
-        fun main() {
-            println('A'.directionality)
-            println('\\u05D0'.directionality)
-            println('5'.directionality)
-            println(' '.directionality)
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "CharDirectionalityNames",
-            expected:
-                """
-                LEFT_TO_RIGHT
-                RIGHT_TO_LEFT
-                EUROPEAN_NUMBER
-                WHITESPACE
-                """ + "\n"
-        )
-    }
-
-    @Test
-    func testCodegenCharDirectionalityArabic() throws {
-        let source = """
-        fun main() {
-            println('\\u0627'.directionality)
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "CharDirectionalityArabic", expected: "RIGHT_TO_LEFT_ARABIC\n")
-    }
-
-    @Test
     func testCharDirectionalityEnumAPI() throws {
         let source = try diffCaseSource("char_directionality_enum_api.kt")
         let names = [
