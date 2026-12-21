@@ -4,9 +4,8 @@
 import Foundation
 import Testing
 
-@Suite
-struct SemaIndependentBodyLeanMigrationTests {
-    private func analyze(_ sources: [String], jobs: Int) throws -> CompilationContext {
+extension SemaIndependentBodyTests {
+    private func analyzeFixtureBodies(_ sources: [String], jobs: Int) throws -> CompilationContext {
         let paths = sources.indices.map { "/virtual/sema-independent-lean/input\($0).kt" }
         let ctx = makeCompilationContext(
             inputs: paths,
@@ -31,7 +30,7 @@ struct SemaIndependentBodyLeanMigrationTests {
         return semaContext
     }
 
-    private func bindings(_ ctx: CompilationContext) throws -> [String] {
+    private func fixtureBindingRecords(_ ctx: CompilationContext) throws -> [String] {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         return sema.bindings.exprTypes.compactMap { expr, type in
@@ -61,14 +60,14 @@ struct SemaIndependentBodyLeanMigrationTests {
             }
             """,
         ]
-        let serial = try analyze(sources, jobs: 1)
+        let serial = try analyzeFixtureBodies(sources, jobs: 1)
         #expect(!serial.diagnostics.hasError, "\(serial.diagnostics.diagnostics)")
         #expect(serial.sema?.independentBodyCount == 0)
-        let parallel = try analyze(sources, jobs: jobs)
+        let parallel = try analyzeFixtureBodies(sources, jobs: jobs)
         #expect(!parallel.diagnostics.hasError, "\(parallel.diagnostics.diagnostics)")
         #expect(parallel.sema?.independentBodyCount == 3)
         #expect(parallel.diagnostics.diagnostics == serial.diagnostics.diagnostics)
-        #expect(try bindings(parallel) == bindings(serial))
+        #expect(try fixtureBindingRecords(parallel) == fixtureBindingRecords(serial))
     }
 
     @Test(arguments: [2, 4])
@@ -104,11 +103,11 @@ struct SemaIndependentBodyLeanMigrationTests {
             fun otherGood(x: Int): Int = x * 2
             """,
         ]
-        let serial = try analyze(sources, jobs: 1)
-        let parallel = try analyze(sources, jobs: jobs)
+        let serial = try analyzeFixtureBodies(sources, jobs: 1)
+        let parallel = try analyzeFixtureBodies(sources, jobs: jobs)
         #expect(parallel.sema?.independentBodyCount == 2)
         #expect(parallel.diagnostics.diagnostics == serial.diagnostics.diagnostics)
-        #expect(try bindings(parallel) == bindings(serial))
+        #expect(try fixtureBindingRecords(parallel) == fixtureBindingRecords(serial))
     }
 }
 #endif
