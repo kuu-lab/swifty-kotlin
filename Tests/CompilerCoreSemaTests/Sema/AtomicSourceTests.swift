@@ -454,6 +454,45 @@ struct AtomicLongSourceMigrationTests {
 @Suite(.serialized)
 struct AtomicReferenceSourceMigrationTests {
     @Test
+    func testCanonicalAtomicReferenceLoadUsesClassGenericMember() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.atomics.AtomicReference
+
+            fun nullableValue(ref: AtomicReference<Int?>): Int? = ref.load()
+            fun <T> erasedValue(ref: AtomicReference<T>): T = ref.load()
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let owner = try #require(sema.symbols.lookupAll(
+            fqName: ["kotlin", "concurrent", "atomics", "AtomicReference"].map(ctx.interner.intern)
+        ).first { sema.symbols.symbol($0)?.kind == .class })
+        let loadName = ctx.interner.intern("load")
+        let loadCalls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+                  name == loadName, ctx.sourceManager.origin(of: range.start.file) == .user
+            else { return nil }
+            return id
+        }
+        #expect(loadCalls.count == 2)
+        for call in loadCalls {
+            let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            let signature = try #require(sema.symbols.functionSignature(for: callee))
+            #expect(sema.symbols.parentSymbol(for: callee) == owner)
+            #expect(sema.symbols.isSourceBackedSymbol(callee))
+            #expect(signature.classTypeParameterCount == 1)
+            #expect(signature.typeParameterSymbols == sema.types.allTypeParameterSymbols(for: owner))
+            guard case let .typeParam(result) = sema.types.kind(of: signature.returnType) else {
+                Issue.record("AtomicReference.load must return the class type parameter")
+                continue
+            }
+            #expect(result.symbol == signature.typeParameterSymbols.first)
+        }
+    }
+
+    @Test
     func testAtomicReferenceConstructorIsSourceBackedAtCanonicalPackage() throws {
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)

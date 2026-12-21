@@ -75,6 +75,46 @@ struct AtomicLongArraySourceMigrationCodegenTests {
 @Suite
 struct AtomicReferenceAliasCastTests {
     @Test
+    func nominalLoadPreservesNullableGenericRepresentation() throws {
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import kotlin.concurrent.atomics.AtomicReference
+
+        class Token(val text: String)
+        fun <T> read(ref: AtomicReference<T>): T = ref.load()
+
+        fun main() {
+            val ints = AtomicReference<Int?>(null)
+            println(ints.load())
+            println(read(ints))
+            ints.store(7)
+            println(read(ints))
+            ints.store(null)
+            println(read(ints))
+            println(read(AtomicReference<Boolean?>(null)))
+            println(read(AtomicReference<Double?>(null)))
+            println(read(AtomicReference<Char?>(null)))
+            println(read(AtomicReference<Long?>(null)))
+            println(read(AtomicReference<String?>(null)))
+            val first = Token("same")
+            val second = Token("same")
+            val refs = AtomicReference(first)
+            println(read(refs) === first)
+            println(read(refs) === second)
+        }
+        """
+        let expected = "null\nnull\n7\nnull\nnull\nnull\nnull\nnull\nnull\ntrue\nfalse\n"
+        for useArtifact in [false, true] {
+            try assertKotlinOutput(
+                source,
+                moduleName: "AtomicReferenceNominalLoad",
+                expected: expected,
+                allowDefaultStdlibLibrary: useArtifact
+            )
+        }
+    }
+
+    @Test
     func dynamicStringCASRequiresReferenceIdentity() throws {
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
