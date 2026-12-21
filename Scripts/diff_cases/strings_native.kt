@@ -717,6 +717,34 @@ private fun case_string_intern() {
     println("already".intern() == "already")
 }
 
+private class FixedLength : CharSequence {
+    override val length: Int get() = 7
+    override fun get(index: Int): Char = 'x'
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+}
+
+private fun String.length(): Int = 42
+private fun stringLength(value: String): Int = value.length
+private fun sequenceLength(value: CharSequence): Int = value.length
+private fun nullableLength(value: String?): Int? = value?.length
+
+private fun caseLengthPropertyPreservesReceiverDispatch() {
+    val text = "a😀"
+    println(stringLength(text))
+    println(sequenceLength(text))
+    println(sequenceLength(FixedLength()))
+    println(nullableLength(text))
+    println(nullableLength(null))
+    println(text.length())
+}
+
+private fun caseCodegenRuntimeBuiltStringCastToCharSequence() {
+    val concatenated = "he" + "llo"
+    println((concatenated as CharSequence) === concatenated)
+    println((concatenated as? CharSequence) != null)
+    println((42 as? CharSequence) == null)
+}
+
 private fun case_string_lastindexofany() {
     val text: CharSequence = "Kotlin"
     println(text.lastIndexOfAny(charArrayOf('t', 'o'), 5, false))
@@ -1797,6 +1825,10 @@ fun main() {
     case_string_intern()
     println("[string_lastindexofany]")
     case_string_lastindexofany()
+    println("[length_property_preserves_receiver_dispatch]")
+    caseLengthPropertyPreservesReceiverDispatch()
+    println("[codegen_runtime_built_string_cast_to_char_sequence]")
+    caseCodegenRuntimeBuiltStringCastToCharSequence()
     println("[string_linesequence_lazy]")
     case_string_linesequence_lazy()
     println("[string_materialization]")
