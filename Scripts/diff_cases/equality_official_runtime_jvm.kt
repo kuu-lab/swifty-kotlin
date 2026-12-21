@@ -202,7 +202,40 @@ private fun caseTypedForLoopVariableKeepsBoxedIdentity() {
     }
 }
 
+private val outputEnumAndBooleanComparison = mutableListOf<String>()
+
+private fun observeEnumAndBooleanComparison(value: Any?) {
+    val text = value.toString()
+    outputEnumAndBooleanComparison.add(text)
+    println(text)
+}
+
+private fun checkEnumAndBooleanComparison(vararg expected: String) {
+    check(outputEnumAndBooleanComparison == expected.toList())
+}
+
+enum class ComparedEnum { A, B, C }
+private fun caseEnumAndBooleanRelationalOperators() {
+    outputEnumAndBooleanComparison.clear()
+    observeEnumAndBooleanComparison(ComparedEnum.A < ComparedEnum.B)
+    observeEnumAndBooleanComparison(ComparedEnum.B <= ComparedEnum.B)
+    observeEnumAndBooleanComparison(ComparedEnum.C > ComparedEnum.A)
+    observeEnumAndBooleanComparison(ComparedEnum.C >= ComparedEnum.C)
+    observeEnumAndBooleanComparison(ComparedEnum.A > ComparedEnum.B)
+    observeEnumAndBooleanComparison(ComparedEnum.C <= ComparedEnum.A)
+    observeEnumAndBooleanComparison(ComparedEnum.A.compareTo(ComparedEnum.C))
+    observeEnumAndBooleanComparison(true < false)
+    observeEnumAndBooleanComparison(false < true)
+    observeEnumAndBooleanComparison(true > false)
+    checkEnumAndBooleanComparison(
+        "true", "true", "true", "true", "false",
+        "false", "-2", "false", "true", "true"
+    )
+}
+
 fun main() {
+    println("[enum_and_boolean_relational_operators]")
+    caseEnumAndBooleanRelationalOperators()
     println("[identityEqualityBoxesPrimitiveAgainstReferenceOperand]")
     officialEqualityResults.clear()
     caseIdentityEqualityBoxesPrimitiveAgainstReferenceOperand()

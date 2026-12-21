@@ -270,7 +270,45 @@ private fun caseM22SortedCollectionRangeMethods() {
     }
 }
 
+private val outputCollectionAggregate = mutableListOf<String>()
+
+private fun observeCollectionAggregate(value: Any?) {
+    val text = value.toString()
+    outputCollectionAggregate.add(text)
+    println(text)
+}
+
+private fun checkCollectionAggregate(vararg expected: String) {
+    check(outputCollectionAggregate == expected.toList())
+}
+
+private fun caseCollectionAggregates() {
+    outputCollectionAggregate.clear()
+    observeCollectionAggregate(listOf(127.toByte(), 1.toByte()).sum())
+    observeCollectionAggregate(listOf(32767.toShort(), 1.toShort()).sum())
+    observeCollectionAggregate(listOf(10, 20).sum())
+    observeCollectionAggregate(listOf(30L, 40L).sum())
+    observeCollectionAggregate(listOf(1.25f, 2.75f).sum())
+    observeCollectionAggregate(listOf(1.25, 2.75).sum())
+    observeCollectionAggregate(listOf(1u, 2u).sum())
+    observeCollectionAggregate(listOf(1uL, 2uL).sum())
+    observeCollectionAggregate(listOf(UByte.MAX_VALUE, 1.toUByte()).sum())
+    observeCollectionAggregate(listOf(UShort.MAX_VALUE, 1.toUShort()).sum())
+    observeCollectionAggregate(listOf(UInt.MAX_VALUE, 1u).sum())
+    observeCollectionAggregate(listOf(2, 4).average())
+    observeCollectionAggregate(emptyList<Double>().average().isNaN())
+    observeCollectionAggregate((5..1).average().isNaN())
+    observeCollectionAggregate(listOf(1, 2, 3).runningReduce { accumulator, element -> accumulator + element })
+    checkCollectionAggregate(
+        "128", "32768", "30", "70", "4.0",
+        "4.0", "3", "3", "256", "65536",
+        "0", "3.0", "true", "true", "[1, 3, 6]"
+    )
+}
+
 fun main() {
+    println("[collection_aggregates]")
+    caseCollectionAggregates()
     println("[closedFloatingPointRangesSupportContains]")
     rowsClosedFloatingPointRangesSupportContains.clear()
     caseClosedFloatingPointRangesSupportContains()
