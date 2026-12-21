@@ -191,6 +191,33 @@ private fun case_list_binary_search_comparator() {
     println(descending.binarySearch(6, reversed, fromIndex = 1))
 }
 
+private fun caseMigratedImplicitSelectorsResolve() {
+    println(compareValuesBy(1, 2, { it }, { it }))
+    println(compareValuesBy("a", "b", { it.length }, { it }))
+    println(compareValuesBy(1, 2, { it }, { it }, { it }))
+    println(compareValuesBy(1, 2, { x: Int -> x }, { it }))
+    println(compareValuesBy(1, 2, { it }, { x: Int -> x }))
+    println(compareValuesBy(1, 2, { it }, { it }, { it }, { it }))
+    println(compareValuesBy(1, 2, { it }))
+    println(compareValuesBy(1, 2, reverseOrder<Int>()) { it })
+}
+
+private fun caseMigratedTestCodegenCompilesCompareByDescendingSelector() {
+    val words = listOf("pear", "fig", "apple")
+    val byLengthDesc = compareByDescending<String> { it.length }
+    println(words.sortedWith(byLengthDesc))
+}
+
+private fun caseMigratedTestCodegenListMinWithReturnsComparatorMinimumAndThrowsOnEmpty() {
+    println(listOf(5, 2, 3).minWith(reverseOrder<Int>()))
+    try {
+        emptyList<Int>().minWith(reverseOrder<Int>())
+        println("missing")
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
+}
+
 private fun caseCompareByStringSelector() {
     val words = listOf("bb", "ccc", "a")
     println(words.sortedWith(compareBy { it.length }))
@@ -2928,6 +2955,12 @@ fun main() {
     case_list_binary_search_comparator()
     println("[CompareByStringSelector]")
     caseCompareByStringSelector()
+    println("[migrated_implicit_selectors_resolve]")
+    caseMigratedImplicitSelectorsResolve()
+    println("[migrated_test_codegen_compiles_compare_by_descending_selector]")
+    caseMigratedTestCodegenCompilesCompareByDescendingSelector()
+    println("[migrated_test_codegen_list_min_with_returns_comparator_minimum_and_throws_on_empty]")
+    caseMigratedTestCodegenListMinWithReturnsComparatorMinimumAndThrowsOnEmpty()
     println("[CompareBySelectorExceptions]")
     caseCompareBySelectorExceptions()
     println("[CompareByVarargSelectors]")
