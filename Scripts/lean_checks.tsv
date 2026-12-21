@@ -290,14 +290,13 @@ sema	^CompilerCoreSemaTests\.QualifiedNestedClassifierCallTests/
 sema	^CompilerCoreSemaTests\.QualifiedNestedTypeArgumentValidationTests/
 sema	^CompilerCoreSemaTests\.QualifiedThisBindingLeanTests/
 sema	^CompilerCoreSemaTests\.ReceiverConstraintFeasibilityLeanTests/
-sema	^CompilerCoreSemaTests\.RegularMemberCandidatePlanLeanMigrationTests/
+sema	^CompilerCoreSemaTests\.MemberCandidateSelectionTests/
 sema	^CompilerCoreSemaTests\.CallInferenceDiagnosticsTests/
 sema	^CompilerCoreSemaTests\.RequiresOptInArgumentsLeanTests/
 sema	^CompilerCoreSemaTests\.ResolvedSupertypeDiagnosticsLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.SamCallArgumentEligibilityTests/
 sema	^CompilerCoreSemaTests\.SamConstructorFactoryResolutionTests/lean
 sema	^CompilerCoreSemaTests\.SemaSnapshotLambdaSymbolTests/
-sema	^CompilerCoreSemaTests\.StaticMethodTierLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.StdlibComparisonCallTests/(shadowingKeepsLocalAndTopLevelBindings)
 sema	^CompilerCoreSemaTests\.StdlibComparisonCallTests/(fixedArityCallsBindTheirPrimitiveOverloads)
 sema	^CompilerCoreSemaTests\.StdlibSemaSnapshotArchiveTests/
