@@ -67,6 +67,118 @@ private fun caseMapPropertyDelegationUsesBundledAccessors() {
     observeMapPropertyDelegationUsesBundledAccessors(mutableValues["count"])
 }
 
+private val rowsMapHigherOrderFunctionsUseBundledStdlib = mutableListOf<String>()
+private fun <T> observeMapHigherOrderFunctionsUseBundledStdlib(value: T) {
+    val text = value.toString()
+    rowsMapHigherOrderFunctionsUseBundledStdlib.add(text)
+    println(text)
+}
+
+private fun caseMapHigherOrderFunctionsUseBundledStdlib() {
+    val values = mapOf("a" to 1)
+    observeMapHigherOrderFunctionsUseBundledStdlib(values.getOrElse("missing") { observeMapHigherOrderFunctionsUseBundledStdlib("missing-default"); 0 })
+    observeMapHigherOrderFunctionsUseBundledStdlib(values.getOrElse("a") { observeMapHigherOrderFunctionsUseBundledStdlib("unused-getOrElse"); -1 })
+
+    val mutable = mutableMapOf<String, Int>()
+    observeMapHigherOrderFunctionsUseBundledStdlib(mutable.getOrPut("a") { observeMapHigherOrderFunctionsUseBundledStdlib("insert-default"); 5 })
+    observeMapHigherOrderFunctionsUseBundledStdlib(mutable.getOrPut("a") { observeMapHigherOrderFunctionsUseBundledStdlib("unused-getOrPut"); 6 })
+    observeMapHigherOrderFunctionsUseBundledStdlib(mutable)
+
+    observeMapHigherOrderFunctionsUseBundledStdlib(values.mapKeys { it.key.uppercase() })
+    observeMapHigherOrderFunctionsUseBundledStdlib(values.mapValues { it.value * 10 })
+    observeMapHigherOrderFunctionsUseBundledStdlib(values.filterKeys { it == "a" })
+    observeMapHigherOrderFunctionsUseBundledStdlib(values.filterValues { it > 0 })
+}
+
+private val rowsMapForEachSupportsEntryDestructuring = mutableListOf<String>()
+private fun <T> observeMapForEachSupportsEntryDestructuring(value: T) {
+    val text = value.toString()
+    rowsMapForEachSupportsEntryDestructuring.add(text)
+    println(text)
+}
+
+private fun caseMapForEachSupportsEntryDestructuring() {
+    val analytics = mapOf("view" to 3, "click" to 1)
+    analytics.forEach { (dest, events) -> observeMapForEachSupportsEntryDestructuring("$dest:$events") }
+    analytics.forEach { entry -> observeMapForEachSupportsEntryDestructuring("${entry.key}=${entry.value}") }
+    analytics.forEach { dest, events -> observeMapForEachSupportsEntryDestructuring("[$dest]=$events") }
+}
+
+private val rowsMapForEachEntryLambdaSupportsNonLocalReturn = mutableListOf<String>()
+private fun <T> observeMapForEachEntryLambdaSupportsNonLocalReturn(value: T) {
+    val text = value.toString()
+    rowsMapForEachEntryLambdaSupportsNonLocalReturn.add(text)
+    println(text)
+}
+
+fun firstByEntry(): Int {
+    mapOf("a" to 1, "b" to 2).forEach { e -> if (e.key == "a") return e.value }
+    return 0
+}
+fun firstByDestructured(): Int {
+    mapOf("x" to 5, "y" to 6).forEach { (k, v) -> if (k == "y") return v }
+    return 0
+}
+fun firstByKeyValue(): String {
+    var seen = ""
+    mapOf("p" to 7, "q" to 8).forEach { k, v -> seen += "$k$v;" }
+    return seen
+}
+fun labeled(): String {
+    var s = ""
+    mapOf("m" to 1).forEach l@{ e -> s += e.key; if (e.key == "m") return@l; s += "!" }
+    return s
+}
+private fun caseMapForEachEntryLambdaSupportsNonLocalReturn() {
+    observeMapForEachEntryLambdaSupportsNonLocalReturn(firstByEntry())
+    observeMapForEachEntryLambdaSupportsNonLocalReturn(firstByDestructured())
+    observeMapForEachEntryLambdaSupportsNonLocalReturn(firstByKeyValue())
+    observeMapForEachEntryLambdaSupportsNonLocalReturn(labeled())
+}
+
+private val rowsMapForEachEvaluatesCallbackBeforeIterating = mutableListOf<String>()
+private fun <T> observeMapForEachEvaluatesCallbackBeforeIterating(value: T) {
+    val text = value.toString()
+    rowsMapForEachEvaluatesCallbackBeforeIterating.add(text)
+    println(text)
+}
+
+fun entryAction(m: MutableMap<String, Int>): (Map.Entry<String, Int>) -> Unit {
+    m["b"] = 2
+    return { e -> observeMapForEachEvaluatesCallbackBeforeIterating("e:${e.key}=${e.value}") }
+}
+fun pairAction(m: MutableMap<String, Int>): (String, Int) -> Unit {
+    m["c"] = 3
+    return { k, v -> observeMapForEachEvaluatesCallbackBeforeIterating("p:$k=$v") }
+}
+private fun caseMapForEachEvaluatesCallbackBeforeIterating() {
+    val m1 = mutableMapOf("a" to 1)
+    m1.forEach(entryAction(m1))
+    val m2 = mutableMapOf("x" to 7)
+    m2.forEach(pairAction(m2))
+}
+
+private val rowsMutableMapPutAllCopiesMappedValues = mutableListOf<String>()
+private fun <T> observeMutableMapPutAllCopiesMappedValues(value: T) {
+    val text = value.toString()
+    rowsMutableMapPutAllCopiesMappedValues.add(text)
+    println(text)
+}
+
+fun submitInteraction(actionContext: Map<String, Any>? = null) {
+    val actionContextFinal = mutableMapOf<String, String>()
+    actionContextFinal["source"] = "test"
+    actionContext?.let {
+        actionContextFinal.putAll(it.mapValues { (_, value) -> value.toString() })
+    }
+    observeMutableMapPutAllCopiesMappedValues(actionContextFinal)
+}
+
+private fun caseMutableMapPutAllCopiesMappedValues() {
+    submitInteraction(mapOf("source" to "override", "count" to 2, "label" to "x"))
+    submitInteraction()
+}
+
 fun main() {
     println("[closedFloatingPointRangesSupportContains]")
     rowsClosedFloatingPointRangesSupportContains.clear()
@@ -80,4 +192,19 @@ fun main() {
     rowsMapPropertyDelegationUsesBundledAccessors.clear()
     caseMapPropertyDelegationUsesBundledAccessors()
     check(rowsMapPropertyDelegationUsesBundledAccessors == listOf("7", "Ada", "1", "2"))
+    println("[map_higher_order_functions_use_bundled_stdlib]")
+    caseMapHigherOrderFunctionsUseBundledStdlib()
+    check(rowsMapHigherOrderFunctionsUseBundledStdlib == listOf("missing-default", "0", "1", "insert-default", "5", "5", "{a=5}", "{A=1}", "{a=10}", "{a=1}", "{a=1}"))
+    println("[map_for_each_supports_entry_destructuring]")
+    caseMapForEachSupportsEntryDestructuring()
+    check(rowsMapForEachSupportsEntryDestructuring == listOf("view:3", "click:1", "view=3", "click=1", "[view]=3", "[click]=1"))
+    println("[map_for_each_entry_lambda_supports_non_local_return]")
+    caseMapForEachEntryLambdaSupportsNonLocalReturn()
+    check(rowsMapForEachEntryLambdaSupportsNonLocalReturn == listOf("1", "6", "p7;q8;", "m"))
+    println("[map_for_each_evaluates_callback_before_iterating]")
+    caseMapForEachEvaluatesCallbackBeforeIterating()
+    check(rowsMapForEachEvaluatesCallbackBeforeIterating == listOf("e:a=1", "e:b=2", "p:x=7", "p:c=3"))
+    println("[mutable_map_put_all_copies_mapped_values]")
+    caseMutableMapPutAllCopiesMappedValues()
+    check(rowsMutableMapPutAllCopiesMappedValues == listOf("{source=override, count=2, label=x}", "{source=test}"))
 }
