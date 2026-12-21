@@ -1446,6 +1446,45 @@ fun primitiveComparison1ShortComparisons(s: Short, b: Byte, i: Int, l: Long, f: 
     println(s.compareTo(f))
     println(s.compareTo(d))
 }
+data class Point(val x: Float, val y: Double, val label: Char)
+private fun caseDataClassToStringFloatDoubleCharProperties() {
+    val p = Point(1.5f, 2.75, 'A')
+    println(p.toString())
+    println(p)
+}
+
+data class Pt(val x: Int, val y: Int)
+data class Named(val name: String, val pt: Pt)
+class Label(val value: String) {
+    override fun toString(): String = "label=$value"
+}
+data class WithLabel(val label: Label)
+open class Base {
+    override fun toString(): String = "base"
+}
+class Child : Base() {
+    override fun toString(): String = "child"
+}
+data class WithBase(val value: Base)
+private fun caseDataClassToStringNestedUserDefinedClassProperties() {
+    println(Pt(1, 2).toString())
+    println(Named("n", Pt(1, 2)).toString())
+    println(WithLabel(Label("custom")).toString())
+    println(WithBase(Base()).toString())
+    println(WithBase(Child()).toString())
+}
+
+data class NullablePoint(val x: Float?, val y: Double?, val label: Char?)
+private fun caseDataClassToStringNullableFloatDoubleCharProperties() {
+    val real = NullablePoint(1.5f, 2.75, 'A')
+    println(real.toString())
+    println(real)
+
+    val allNull = NullablePoint(null, null, null)
+    println(allNull.toString())
+    println(allNull)
+}
+
 private fun caseNarrowPrimitiveCompareTo() {
     primitiveComparison1ByteComparisons(1, 2, 2, 2L, 1.5f, 1.5)
     primitiveComparison1ShortComparisons(2, 1, 3, 3L, 2.5f, 2.5)
@@ -1818,6 +1857,12 @@ fun main() {
     case_kuu_965_fqn_comparisons_minof()
     println("[narrow_primitive_compare_to]")
     caseNarrowPrimitiveCompareTo()
+    println("[data_class_to_string_float_double_char_properties]")
+    caseDataClassToStringFloatDoubleCharProperties()
+    println("[data_class_to_string_nested_user_defined_class_properties]")
+    caseDataClassToStringNestedUserDefinedClassProperties()
+    println("[data_class_to_string_nullable_float_double_char_properties]")
+    caseDataClassToStringNullableFloatDoubleCharProperties()
     println("[narrow_primitive_compare_to_safe_call]")
     caseNarrowPrimitiveCompareToSafeCall()
     println("[mixed_floating_point_compare_to]")
