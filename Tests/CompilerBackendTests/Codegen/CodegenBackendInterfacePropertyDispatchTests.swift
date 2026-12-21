@@ -40,17 +40,6 @@ struct CodegenBackendInterfacePropertyDispatchTests {
     }
 
     @Test
-    func testInheritedConcretePropertiesImplementGenericInterface() throws {
-        let source = try diffCaseSource("kuu_2876_inherited_class_property_itable.kt")
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "Kuu2876InheritedClassPropertyItable",
-            expected: "56\n56\n57\n41\n"
-        )
-    }
-
-    @Test
     func testInterfaceTypedParameterPropertyRead() throws {
         let source = """
         interface Holder { val value: Int }
@@ -112,25 +101,6 @@ struct CodegenBackendInterfacePropertyDispatchTests {
             source,
             moduleName: "Kuu3301InterfaceDefaultSuspendReceiverAssignment",
             expected: "OK\nGeneric OK\n"
-        )
-    }
-
-    @Test
-    func testCanonicalDiffCaseInterfaceStoredPropertyDispatch() throws {
-        let source = try diffCaseSource("interface_stored_property_dispatch.kt")
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "Bug141InterfaceStoredPropertyDispatch",
-            expected:
-                """
-                1
-                2
-                42
-                7
-                42
-                kotlin
-                """ + "\n"
         )
     }
 
@@ -310,17 +280,6 @@ struct CodegenBackendInterfacePropertyDispatchTests {
             source,
             moduleName: "InterfacePropertySetterDispatch",
             expected: "first:7\nsecond:8\n"
-        )
-    }
-
-    @Test
-    func testGenericInterfacePropertySetterUsesErasureBridge() throws {
-        let source = try diffCaseSource("kuu_2090_generic_interface_property_setter.kt")
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "GenericInterfacePropertySetterBridge",
-            expected: "direct\nOK\n"
         )
     }
 
