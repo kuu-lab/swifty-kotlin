@@ -3,7 +3,7 @@
 import Testing
 
 @Suite
-struct CollectionLiteralOfLeanMigrationTests {
+struct CollectionLiteralOfResolutionTests {
     @Test
     func onlyOperatorOfDeclarationsReceiveOrderedDiagnostics() throws {
         let ctx = try semaContext(
