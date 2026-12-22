@@ -219,7 +219,6 @@ extension JVMBackendTests {
         "m14InlineValueClassesAndNonLocalReturns",
         "m14SuspendValueClassesDefaultsAndDispatch",
         "m14ReferenceSuspendResultsAndDelayedResume",
-        "m14SuspendReferenceInterfacesAndValueMembers",
         "m15ReifiedOperationsAndForwarding",
         "m15InlineSuspendResumesAndReifies",
         "m15EscapingReifiedClosures",
@@ -272,7 +271,6 @@ extension JVMBackendTests {
         "closuresInMembersInterfacesAndConstructorArguments",
         "lambdaLocalReturnsAndExceptionsPreserveCapturedCells",
         "closuresPreserveLexicalBindingsAndCallableCaptures",
-        "suspendMainFunctionsReceiverLambdasAndGenericBridges",
         "suspensionResumesLocalsLoopsAndExceptionHandlers",
         "suspendSAMAndSynchronousSafeContinuation",
         "samConstructorsConversionsGenericsAndDefaultMethods",
@@ -293,7 +291,6 @@ extension JVMBackendTests {
         "m9ObjectEnumSuperDefaultsAndExplicitNoarg",
         "m9MultipleMasksWideValuesAndThrowingDefaults",
         "m9GenericAnonymousAndInnerClasses",
-        "m9SuspendDefaultCallsUseContinuationBeforeMasks",
         "m9NamedArrayAndHigherOrderArguments",
     ]
 
@@ -465,18 +462,6 @@ extension JVMBackendTests {
             let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, package + "HelloKt"])
             #expect(result.stdout == expected)
             #expect(result.stderr.isEmpty)
-        }
-    }
-
-    @Test
-    func deferredLocalsExecuteWithRepositoryStdlib() throws {
-        let mode: EmitMode = .jvmClass
-        let library = try JVMOwnStdlibCache.shared.library()
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("deferredLocalInitialization.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("deferredLocalInitialization.out"), encoding: .utf8)
-        try withWorkspace { root in
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
         }
     }
 }

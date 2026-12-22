@@ -1,3 +1,7 @@
+// DIFF_JVM
+// DIFF_SKIP_NATIVE: Preserve the repository JVM library and generated suspend entrypoint.
+// DIFF_JVM_RUNTIME_PARITY: own-class-with-official-reference
+
 import kotlin.coroutines.*
 
 @JvmInline value class Counter(val value: Int)
@@ -39,7 +43,7 @@ fun finalized(): Int {
 }
 fun <T> identity(value: T): T { val result: T; result = value; return result }
 suspend fun resumed(): Int = suspendCoroutine<Int> { continuation -> continuation.resume(11) }
-suspend fun main() {
+private suspend fun caseDeferredLocalInitialization() {
     var direct: Int; direct = 1; println(direct)
     val flag: Boolean; flag = true; println(flag)
     val byte: Byte; byte = 2; println(byte)
@@ -70,4 +74,54 @@ suspend fun main() {
     val unsigned: UInt; unsigned = 42u; println(unsigned)
     val nullableInt: Int?; nullableInt = 17; println(nullableInt)
     val counter: Counter; counter = Counter(18); println(counter.value)
+}
+
+@JvmInline value class Text(val value: String)
+interface Echo { suspend fun echo(v: Text): Text }
+class Normal: Echo { override suspend fun echo(v: Text): Text = v }
+@JvmInline value class Own(val value: Long): Echo {
+    override suspend fun echo(v: Text): Text = v
+    suspend fun get(v: Text = Text("member")): Text = v
+}
+inline fun save(v: Text, noinline block: (Text) -> Text): () -> Text = { block(v) }
+inline fun cross(v: Text, crossinline block: (Text) -> Text): () -> Text = { block(v) }
+private suspend fun caseM14SuspendReferenceInterfacesAndValueMembers() {
+    val normal: Echo = Normal(); val own: Echo = Own(9L)
+    println(normal.echo(Text("normal"))); println(own.echo(Text("own")))
+    println(Own(7L).get()); println(save(Text("saved")) { it }()); println(cross(Text("cross")) { it }())
+}
+
+interface Value { suspend fun result(n: Int = 21): Int }
+class Impl: Value { override suspend fun result(n: Int): Int = n * 2 }
+suspend fun suspended(a: Int = 20, b: Int = a + 2): Int = suspendCoroutine<Int> { it.resume(a + b) }
+suspend fun Int.add(n: Int = 2): Int = suspended(a = this, b = n)
+private suspend fun caseM9SuspendDefaultCallsUseContinuationBeforeMasks() {
+    println(suspended()); println(suspended(b = 22)); println(40.add())
+    val v: Value = Impl(); println(v.result())
+}
+
+interface Source<T> { suspend fun get(value: T): T }
+open class Base : Source<Int> { override suspend fun get(value: Int): Int = value + 1 }
+class Derived : Base() { override suspend fun get(value: Int): Int = super.get(value) + 1 }
+fun main(value: Int): Int = value
+suspend fun twice(value: Int): Int = value * 2
+private suspend fun caseSuspendMainFunctionsReceiverLambdasAndGenericBridges() {
+    val source: Source<Int> = Derived()
+    println(source.get(40))
+    val operation: suspend Int.(Int) -> Int = { other -> twice(this) + other }
+    println(operation(20, 2))
+    val callback: suspend () -> Int = { twice(21) }
+    println(callback())
+    println(main(7))
+}
+
+suspend fun main() {
+    println("[deferred_local_initialization]")
+    caseDeferredLocalInitialization()
+    println("[m14_suspend_reference_interfaces_and_value_members]")
+    caseM14SuspendReferenceInterfacesAndValueMembers()
+    println("[m9_suspend_default_calls_use_continuation_before_masks]")
+    caseM9SuspendDefaultCallsUseContinuationBeforeMasks()
+    println("[suspend_main_functions_receiver_lambdas_and_generic_bridges]")
+    caseSuspendMainFunctionsReceiverLambdasAndGenericBridges()
 }
