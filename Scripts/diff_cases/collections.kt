@@ -16,6 +16,74 @@ fun caseGenericCollectionHof(): String {
         .joinToString(",") { "${it.key}:${it.value}" }
 }
 
+private fun dumpCollectionParameterForEach(c: Collection<Int>) {
+    c.forEach { println(it) }
+}
+
+private fun caseCollectionAndMapValuesForEach() {
+    dumpCollectionParameterForEach(listOf(1))
+    mapOf("a" to 2).values.forEach { println(it) }
+}
+
+private fun evaluateNegativeArrayListCapacity(): Int {
+    println("evaluated")
+    return -1
+}
+private fun caseArrayListCapacityEvaluationAndFinally() {
+    try {
+        ArrayList<Int>(evaluateNegativeArrayListCapacity())
+        println("accepted")
+    } catch (e: IndexOutOfBoundsException) {
+        println("wrong exception")
+    } catch (e: IllegalArgumentException) {
+        println("rejected")
+    } finally {
+        println("finally")
+    }
+}
+
+private class CollectionAssignRegressionRegistry {
+    companion object {
+        val list: MutableList<Int> = mutableListOf(1)
+        val set: MutableSet<Int> = mutableSetOf(1)
+        val booleans: MutableList<Boolean> = mutableListOf()
+        init {
+            list += 2
+            list += listOf(3)
+            list -= 1
+            list -= listOf(2)
+            set += 2
+            set += listOf(3)
+            set -= 1
+            set -= listOf(2)
+            booleans += true
+        }
+    }
+}
+
+private fun caseCollectionCompoundAssignmentInCompanionAndLocals() {
+    val list: MutableList<Int> = mutableListOf(1)
+    list += 2
+    list += listOf(3)
+    list -= 1
+    list -= listOf(2)
+    println(list)
+
+    val set: MutableSet<Int> = mutableSetOf(1)
+    set += 2
+    set += listOf(3)
+    set -= 1
+    set -= listOf(2)
+    println(set)
+
+    val booleans: MutableList<Boolean> = mutableListOf()
+    booleans += true
+    println(CollectionAssignRegressionRegistry.list)
+    println(CollectionAssignRegressionRegistry.set)
+    println(CollectionAssignRegressionRegistry.booleans)
+    println(booleans)
+}
+
 private class Version(val major: Int, val minor: Int) : Comparable<Version> {
     override fun compareTo(other: Version): Int {
         val majorOrder = major.compareTo(other.major)
@@ -4832,6 +4900,12 @@ fun main() {
     case_list_indexed_ops()
     println("[build_family_capacity_overloads_preserve_contents]")
     caseBuildFamilyCapacityOverloadsPreserveContents()
+    println("[collection_and_map_values_for_each]")
+    caseCollectionAndMapValuesForEach()
+    println("[array_list_capacity_evaluation_and_finally]")
+    caseArrayListCapacityEvaluationAndFinally()
+    println("[collection_compound_assignment_in_companion_and_locals]")
+    caseCollectionCompoundAssignmentInCompanionAndLocals()
     println("[build_family_negative_capacity_throws_illegal_argument_exception]")
     caseBuildFamilyNegativeCapacityThrowsIllegalArgumentException()
     println("[build_family_freezes_receiver_leaked_from_builder]")
