@@ -68,12 +68,10 @@ fun <T> Sequence<T>.last(): T = null!!
 fun <T> Sequence<T>.lastOrNull(): T? = null
 fun <T> Sequence<T>.single(): T = null!!
 fun <T> Sequence<T>.singleOrNull(): T? = null
-fun <T> Sequence<T>.elementAt(index: Int): T = null!!
 fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
     contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
     return null!!
 }
-fun <T> Sequence<T>.elementAtOrNull(index: Int): T? = null
 operator fun <T> Sequence<T>.contains(element: T): Boolean = false
 fun Sequence<Double>.minOrNull(): Double? = null
 fun Sequence<Float>.minOrNull(): Float? = null

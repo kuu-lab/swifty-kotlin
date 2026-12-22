@@ -829,6 +829,12 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/sequences/SequenceElementAccess.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-shared-access.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/SequenceNullability.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-nullability.kt",
       "excludeFromStdlibBuild": true,

@@ -166,15 +166,6 @@ public fun <T> Sequence<T>.singleOrNull(): T? {
     val result = iterator.next()
     return if (iterator.hasNext()) null else result
 }
-public fun <T> Sequence<T>.elementAt(index: Int): T {
-    if (index < 0) throw IndexOutOfBoundsException("Sequence doesn't contain element at index $index.")
-    var position = 0
-    for (element in this) {
-        if (position == index) return element
-        position++
-    }
-    throw IndexOutOfBoundsException("Sequence doesn't contain element at index $index.")
-}
 public fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
     contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
     if (index < 0) return defaultValue(index)
@@ -185,12 +176,6 @@ public fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T)
         if (index == count++) return element
     }
     return defaultValue(index)
-}
-public fun <T> Sequence<T>.elementAtOrNull(index: Int): T? {
-    if (index < 0) return null
-    var position = 0
-    for (element in this) { if (position == index) return element; position++ }
-    return null
 }
 public operator fun <T> Sequence<T>.contains(element: T): Boolean {
     for (candidate in this) if (candidate == element) return true

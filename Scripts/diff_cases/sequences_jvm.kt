@@ -125,6 +125,22 @@ private fun case_sequence_drop_distinct_zip() {
     println(z)
 }
 
+private fun case_sequence_element_access() {
+    val trace = mutableListOf<String>()
+    val input = sequenceOf("a","b","c").onEach { trace.add(it) }
+    println(input.elementAt(index = 1))
+    println(trace)
+    trace.clear()
+    println(input.elementAtOrNull(index = -1))
+    println(trace)
+    try { input.elementAt(-1); println("unexpected") } catch (_: IndexOutOfBoundsException) { println("negative") }
+    println(trace)
+    println(input.elementAtOrNull(index = 9))
+    println(trace)
+    println(sequenceOf<String?>(null).elementAtOrNull(0))
+    println(emptySequence<Int>().elementAtOrNull(0))
+}
+
 private fun case_sequence_edge_cases() {
     val generated = generateSequence(1) { current -> if (current >= 3) null else current + 1 }
     println(generated.take(2).toList())
@@ -574,6 +590,8 @@ fun main() {
     case_sequence_distinct_reiterate()
     println("[sequence_drop_distinct_zip]")
     case_sequence_drop_distinct_zip()
+    println("[sequence_element_access]")
+    case_sequence_element_access()
     println("[sequence_edge_cases]")
     case_sequence_edge_cases()
     println("[sequence_factories_source_backed]")
