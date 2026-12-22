@@ -1004,6 +1004,147 @@ private fun caseAbstractClassesCovariantBridgesAndInterfaceSuper() {
     observeCaseLine(inherited.current.number())
 }
 
+class StandaloneGenericBox<T>(var value: T) { fun get(): T = value }
+fun <T> standaloneGenericIdentity(value: T): T = value
+fun <T: Any> bounded(value: T): T = value
+fun <T: Any> maybe(value: T?): T? = value
+private fun caseGenericClassesAndFunctionsExecute() {
+    val text = StandaloneGenericBox<String>("hello")
+    observeCaseLine(text.get())
+    text.value = "changed"
+    observeCaseLine(text.value)
+    val number = StandaloneGenericBox(21)
+    observeCaseLine(number.get() * 2)
+    observeCaseLine(standaloneGenericIdentity<Int>(7))
+    observeCaseLine(standaloneGenericIdentity("inferred"))
+    observeCaseLine(bounded("bound"))
+    observeCaseLine(maybe<String>(null))
+    val optional: Int? = 8
+    observeCaseLine(optional!! + 1)
+    observeCaseLine(optional == 8)
+    observeCaseLine(maybe<Int>(null) ?: 7)
+    val nan: Double? = 0.0 / 0.0
+    val zero: Double? = -0.0
+    observeCaseLine(nan == nan)
+    observeCaseLine(zero == 0.0)
+    val erased: Any? = nan
+    observeCaseLine(erased == nan)
+}
+
+fun sum(values: IntArray): Int { var total = 0; for (value in values) { total += value }; return total }
+private fun casePrimitiveAndReferenceArraysExecute() {
+    val values = intArrayOf(2, 3, 4)
+    values[1] = 8
+    values[2] += 1
+    observeCaseLine(values.size)
+    observeCaseLine(sum(values))
+    val zero = LongArray(2)
+    zero[0] = 9L
+    observeCaseLine(zero[0] + zero[1])
+    val words = arrayOf("one", "two")
+    words[1] = "three"
+    for (word in words) { observeCaseLine(word) }
+    val nullable = arrayOfNulls<String>(2)
+    nullable[0] = "ok"
+    observeCaseLine(nullable[0])
+    observeCaseLine(nullable[1])
+    val nested = arrayOf(intArrayOf(6))
+    observeCaseLine(nested[0][0])
+    observeCaseLine(booleanArrayOf(true, false)[1])
+    observeCaseLine(doubleArrayOf(1.5, 2.5)[0])
+}
+
+class Failure(message: String): RuntimeException(message)
+fun returning(): Int {
+    try { return 7 } finally { observeCaseLine("return-finally") }
+}
+fun nested(): Int {
+    try {
+        try { throw IllegalArgumentException("inner") }
+        finally { observeCaseLine("inner-finally") }
+    } catch (e: RuntimeException) { observeCaseLine(e.message); return 9 }
+    finally { observeCaseLine("outer-finally") }
+}
+private fun caseExceptionsCatchFinallyAndEscapingControlFlow() {
+    val result = try { throw Failure("failure"); 0 }
+        catch (e: IllegalArgumentException) { 1 }
+        catch (e: Failure) { observeCaseLine(e.message); 42 }
+        finally { observeCaseLine("finally") }
+    observeCaseLine(result)
+    observeCaseLine(returning())
+    observeCaseLine(nested())
+    for (i in 1..3) {
+        try { if (i == 1) continue; if (i == 2) break }
+        finally { observeCaseLine(i) }
+    }
+    try { observeCaseLine(intArrayOf(1)[5]) }
+    catch (e: IndexOutOfBoundsException) { observeCaseLine("bounds") }
+    try { val n = 0; observeCaseLine(10 / n) }
+    catch (e: ArithmeticException) { observeCaseLine("divide") }
+}
+
+interface StandaloneBridgeTransform<T> { fun apply(value: T): T }
+class Increment: StandaloneBridgeTransform<Int> { override fun apply(value: Int): Int = value + 1 }
+class StandaloneBridgeEcho: StandaloneBridgeTransform<String> { override fun apply(value: String): String = value }
+interface StandaloneBridgeSource<T> { fun get(): T }
+class IntSource: StandaloneBridgeSource<Int> { override fun get(): Int = 12 }
+interface Named { fun name(): String }
+class Name: Named { override fun name(): String = "bounded" }
+fun <T: Named> same(value: T): T = value
+fun <T: Number> bridgeNumericBound(value: T): Int = value.toInt()
+private fun caseGenericInterfaceBridgesAndBounds() {
+    val increment: StandaloneBridgeTransform<Int> = Increment()
+    observeCaseLine(increment.apply(41))
+    val echo: StandaloneBridgeTransform<String> = StandaloneBridgeEcho()
+    observeCaseLine(echo.apply("bridge"))
+    val source: StandaloneBridgeSource<Int> = IntSource()
+    observeCaseLine(source.get())
+    observeCaseLine(same(Name()).name())
+    observeCaseLine(bridgeNumericBound(42L))
+}
+
+class PendingFinallyBox(val number: Int)
+open class PendingFinallyParent(val number: Int)
+class PendingFinallyChild(): PendingFinallyParent(try { val zero = 0; 10 / zero } catch(e: ArithmeticException) { 11 })
+fun finallyLexicalShadow(): Int {
+    val x = 1
+    try { val x = 2; return x } finally { observeCaseLine(x) }
+}
+fun replace(): Int { try { return 7 } finally { return 8 } }
+fun replaceException(flag: Boolean): Int {
+    try {
+        try { return 1 }
+        finally { observeCaseLine("inner"); if (flag) throw IllegalStateException("replacement"); return 2 }
+    } finally { observeCaseLine("outer") }
+}
+fun lexicalBreak(): Int {
+    var n = 0
+    while (n < 2) {
+        try { while (n < 2) { n++; return 7 } }
+        finally { break }
+    }
+    return 9
+}
+private fun caseFinallyLexicalScopesOverridesAndPendingConstructors() {
+    observeCaseLine(finallyLexicalShadow())
+    observeCaseLine(replace())
+    observeCaseLine(replaceException(false))
+    try { observeCaseLine(replaceException(true)) } catch(e: IllegalStateException) { observeCaseLine(e.message) }
+    observeCaseLine(lexicalBreak())
+    val box = PendingFinallyBox(try { throw IllegalArgumentException("arg"); 0 } catch(e: IllegalArgumentException) { 42 })
+    observeCaseLine(box.number)
+    observeCaseLine(PendingFinallyChild().number)
+    try {
+        try { throw IllegalArgumentException("first") }
+        catch(e: IllegalArgumentException) { throw IllegalStateException("catch") }
+        finally { observeCaseLine("catch-finally") }
+    } catch(e: IllegalStateException) { observeCaseLine(e.message) }
+    val erased: Any = 42
+    observeCaseLine(erased is Int)
+    observeCaseLine(erased as? String)
+    try { observeCaseLine(erased as String) } catch(e: ClassCastException) { observeCaseLine("cast") }
+}
+
 fun Int.receiverTwice(): Int = this * 2
 fun Int.withOperation(block: Int.() -> Int): Int = block()
 fun String?.orFallback(): String = if (this == null) "fallback" else this!!
@@ -1705,4 +1846,24 @@ fun main() {
     standaloneOutput = ""
     caseClosuresPreserveLexicalBindingsAndCallableCaptures()
     if (!standaloneOutput.equals("107\n42\n42\n11\n12\n21\n20.5\n")) throw IllegalStateException("Unexpected closures_preserve_lexical_bindings_and_callable_captures output")
+    println("[generic_classes_and_functions_execute]")
+    standaloneOutput = ""
+    caseGenericClassesAndFunctionsExecute()
+    if (!standaloneOutput.equals("hello\nchanged\n42\n7\ninferred\nbound\nnull\n9\ntrue\n7\nfalse\ntrue\ntrue\n")) throw IllegalStateException("Unexpected generic_classes_and_functions_execute output")
+    println("[primitive_and_reference_arrays_execute]")
+    standaloneOutput = ""
+    casePrimitiveAndReferenceArraysExecute()
+    if (!standaloneOutput.equals("3\n15\n9\none\nthree\nok\nnull\n6\nfalse\n1.5\n")) throw IllegalStateException("Unexpected primitive_and_reference_arrays_execute output")
+    println("[exceptions_catch_finally_and_escaping_control_flow]")
+    standaloneOutput = ""
+    caseExceptionsCatchFinallyAndEscapingControlFlow()
+    if (!standaloneOutput.equals("failure\nfinally\n42\nreturn-finally\n7\ninner-finally\ninner\nouter-finally\n9\n1\n2\nbounds\ndivide\n")) throw IllegalStateException("Unexpected exceptions_catch_finally_and_escaping_control_flow output")
+    println("[generic_interface_bridges_and_bounds]")
+    standaloneOutput = ""
+    caseGenericInterfaceBridgesAndBounds()
+    if (!standaloneOutput.equals("42\nbridge\n12\nbounded\n42\n")) throw IllegalStateException("Unexpected generic_interface_bridges_and_bounds output")
+    println("[finally_lexical_scopes_overrides_and_pending_constructors]")
+    standaloneOutput = ""
+    caseFinallyLexicalScopesOverridesAndPendingConstructors()
+    if (!standaloneOutput.equals("1\n2\n8\ninner\nouter\n2\ninner\nouter\nreplacement\n9\n42\n11\ncatch-finally\ncatch\ntrue\nnull\ncast\n")) throw IllegalStateException("Unexpected finally_lexical_scopes_overrides_and_pending_constructors output")
 }
