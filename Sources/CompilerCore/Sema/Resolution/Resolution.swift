@@ -2117,11 +2117,14 @@ extension OverloadResolver {
         let declaredVariances = typeSystem.allTypeParameterVariances(for: declared.classSymbol)
         let inferredSlots = declaredArgs.indices.filter { index in
             guard declaredVariances.indices.contains(index), declaredVariances[index] == .invariant,
-                  case let .invariant(declaredArg) = declaredArgs[index],
-                  case let .typeParam(parameter) = typeSystem.kind(of: declaredArg),
-                  parameter.capture == nil
+                  case let .invariant(declaredArg) = declaredArgs[index]
             else { return false }
-            return typeVarBySymbol[parameter.symbol] != nil
+            // Invariance also matters when a type variable is inside this
+            // slot (for example Box<Nested<T>>). The capture must not be
+            // flattened to Nested<T> merely because its upper bound is.
+            return containsTypeVariable(
+                declaredArg, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem
+            )
         }
         guard !inferredSlots.isEmpty else { return receiver }
         let isDirectReceiver = actual.classSymbol == declared.classSymbol
