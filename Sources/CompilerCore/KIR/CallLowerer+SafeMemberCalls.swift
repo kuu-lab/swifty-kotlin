@@ -531,35 +531,6 @@ extension CallLowerer {
         // that `receiver?.f(sideEffect())` does not evaluate sideEffect()
         // when receiver is null.
 
-        if calleeStr == "toString",
-           args.isEmpty
-        {
-            let intType = sema.types.make(.primitive(.int, .nonNull))
-            let longType = sema.types.make(.primitive(.long, .nonNull))
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            if nonNullReceiverType == intType || nonNullReceiverType == longType {
-                let callLabel = driver.ctx.makeLoopLabel()
-                let endLabel = driver.ctx.makeLoopLabel()
-                let nullExpr = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
-                instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
-                instructions.append(.constValue(result: nullExpr, value: .null))
-                instructions.append(.copy(from: nullExpr, to: result))
-                instructions.append(.jump(endLabel))
-                instructions.append(.label(callLabel))
-                let tagID = arena.appendExpr(.intLiteral(1), type: intType)
-                instructions.append(.constValue(result: tagID, value: .intLiteral(1)))
-                instructions.append(.call(
-                    callee: interner.intern("kk_any_to_string"),
-                    arguments: [loweredReceiverID, tagID],
-                    result: result,
-                    canThrow: false
-                ))
-                instructions.append(.label(endLabel))
-                return result
-            }
-        }
-
         let anyFallbackReceiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         let nonNullAnyFallbackReceiverType = sema.types.makeNonNullable(anyFallbackReceiverType)
         let isKClassReceiver = isKClassReceiverType(

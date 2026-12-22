@@ -507,6 +507,13 @@ private fun case_kuu_3661_nullable_primitive_toString() {
     println(ulongSentinel.toString())
     println(longMin.toString())
 
+    // Safe calls distinguish nullable minimum values from the null branch.
+    val intMin: Int? = Int.MIN_VALUE
+    println(intMin?.toString())
+    println(longMin?.toString())
+    println(nullInt?.toString())
+    println(nullLong?.toString())
+
     // Non-null receivers must keep working through the same fallback path.
     println((-0.0).toString())
     println((-0.0f).toString())
