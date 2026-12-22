@@ -740,6 +740,116 @@ private fun caseIndexedValueSequencePlusAndSlice() {
     println("".slice(4..2))
 }
 
+fun read(c: Char, b: Byte, s: Short): Char { println(b); println(s); return c }
+fun <T> same(x: T): T = x
+private fun caseM17SignedNarrowTypesAndUnicode() {
+    println(read('界', 127, -32768)); println('界'.code)
+    println(255.toByte()); println(65535.toShort()); println(65535.toChar().code)
+    val b: Byte = 100; val s: Short = 30000
+    val number: Number = b; println(number.toByte()); println(number.toShort())
+    println(b + b); println(s + s); println('Z' - 'A'); println('A' + 2)
+    var byte: Byte = 127; byte++; println(byte); byte--; println(byte)
+    var short: Short = 32767; short++; println(short)
+    var char = '\uffff'; char++; println(char.code)
+    val nullable: Char? = '界'; println(nullable); println(nullable!!.code)
+    val empty: Char? = null; println(empty)
+    val boxed: Any = b; println(boxed is Byte); println(same(s))
+    for (c in 'x'..'z') { println(c) }
+    val chars = charArrayOf('A', '\uffff'); chars[0] = '界'; println(chars[0]); println(chars[1].code)
+    val bytes = ByteArray(2) { i -> (i + 127).toByte() }; println(bytes[1])
+    val shorts = shortArrayOf(-32768, 32767); println(shorts[0]); println(shorts[1])
+    println(Char(30028))
+    try { Char(-1) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { Char(65536) } catch (e: IllegalArgumentException) { println(e.message) }
+}
+
+private fun caseM17UnsignedArithmeticConversionsAndBits() {
+    val u = UInt.MAX_VALUE; val w = ULong.MAX_VALUE
+    println(u); println(w); println(UByte.MAX_VALUE); println(UShort.MAX_VALUE)
+    println(u + 1u); println(w + 1uL); println(u / 2u); println(u % 7u)
+    println(w / 2uL); println(w % 7uL); println(u > 1u); println(w > 1uL)
+    println(u.toLong()); println(u.toULong()); println((-1).toByte().toUInt()); println((-1).toLong().toULong())
+    val b = 255u.toUByte(); val s = 65535u.toUShort()
+    println(b.toInt()); println(s.toLong()); println(b + b); println(s * s)
+    var n = b; n++; println(n); n--; println(n)
+    println(u shr 1); println(w shr 63); println(1u shl 31); println(1uL shl 63)
+    println(u and 255u); println(255u xor 15u); println(0u.inv())
+    println((-1.0).toUInt()); println((0.0 / 0.0).toULong()); println((1.0 / 0.0).toUInt())
+    println((1.0 / 0.0).toULong()); println(4294967296.0.toUInt()); println(42.9.toULong())
+    println(u.toDouble()); println(w.toDouble()); println(b.hashCode()); println(s.hashCode())
+    println(b.compareTo(1u.toUByte())); println(u.compareTo(1u)); println(w.compareTo(1uL))
+    for (i in 4294967294u..4294967295u) { println(i) }
+}
+
+inline fun <reified T> matches(x: Any): Boolean = x is T
+fun maybe(x: UInt?): UInt? = x
+fun unsignedIdentity(x: UInt): UInt = x
+fun arrayMaybe(x: UIntArray?): UIntArray? = x
+private fun caseM17UnsignedArraysBoxingGenericsAndCapture() {
+    val bytes = ubyteArrayOf(0u, 255u); bytes[0] = 254u; println(bytes[0]); println(bytes[1])
+    val shorts = ushortArrayOf(65535u); println(shorts[0].toInt())
+    val ints = UIntArray(2) { i -> i.toUInt() + 4294967294u }; println(ints[0]); println(ints[1])
+    val longs = ulongArrayOf(18446744073709551615uL); println(longs[0] / 2uL)
+    var total = 0u; for (item in bytes) { total += item }; println(total)
+    println(ints.map { it.toLong() }); println(same(bytes)[1]); println(same(255u.toUByte()))
+    val values = listOf(0u, 4294967295u); println(values); println(values[1] > values[0])
+    println(maybe(null)); println(maybe(4294967295u)); println(maybe(2u)!! + 1u)
+    println(arrayMaybe(null)); println(arrayMaybe(ints)!![1])
+    val boxed: Any = 4294967295u; println(boxed is UInt); println(matches<UInt>(boxed)); println(matches<Int>(boxed))
+    val c: Char = same('界'); val b: Byte = same(127.toByte()); println(c); println(b)
+    var captured = 255u.toUByte(); val next = { captured++; captured }; println(next()); println(next())
+    println(UInt::class.simpleName); println(Char::class.simpleName)
+    val reference = ::unsignedIdentity; println(reference.name); println(reference(4294967295u))
+}
+
+private fun caseUnsignedArrayViewConversions() {
+    val bytes = byteArrayOf(1, -1)
+    val ubytes = bytes.asUByteArray()
+    bytes[0] = -2
+    println(ubytes[0].toInt())
+    println(ubytes[1].toInt())
+    val signedBytes = ubytes.asByteArray()
+    println(signedBytes[0].toInt())
+    signedBytes[1] = 3
+    println(bytes[1].toInt())
+
+    val shorts = shortArrayOf(1, -1)
+    val ushorts = shorts.asUShortArray()
+    shorts[0] = -2
+    println(ushorts[0].toInt())
+    println(ushorts[1].toInt())
+    val signedShorts = ushorts.asShortArray()
+    println(signedShorts[0].toInt())
+    signedShorts[1] = 3
+    println(shorts[1].toInt())
+
+    val ints = intArrayOf(1, -1)
+    val uints = ints.asUIntArray()
+    ints[0] = -2
+    println(uints[0].toString())
+    println(uints[1].toString())
+    val signedInts = uints.asIntArray()
+    println(signedInts[0].toString())
+    signedInts[1] = 3
+    println(ints[1].toString())
+
+    val longs = longArrayOf(1L, -1L)
+    val ulongs = longs.asULongArray()
+    longs[0] = -2L
+    println(ulongs[0].toString())
+    println(ulongs[1].toString())
+    val signedLongs = ulongs.asLongArray()
+    println(signedLongs[0].toString())
+    signedLongs[1] = 3
+    println(longs[1].toString())
+
+    with(shortArrayOf(1, -1)) {
+        val implicitUnsigned = asUShortArray()
+        this[0] = -2
+        println(implicitUnsigned.asShortArray()[0].toInt())
+    }
+}
+
 fun main() {
     println("[bundled_triple]")
     caseBundledTriple()
@@ -801,4 +911,12 @@ fun main() {
     caseReflectionOverloadedDefaultsAndInheritedContracts()
     println("[indexed_value_sequence_plus_and_slice]")
     caseIndexedValueSequencePlusAndSlice()
+    println("[m17_signed_narrow_types_and_unicode]")
+    caseM17SignedNarrowTypesAndUnicode()
+    println("[m17_unsigned_arithmetic_conversions_and_bits]")
+    caseM17UnsignedArithmeticConversionsAndBits()
+    println("[m17_unsigned_arrays_boxing_generics_and_capture]")
+    caseM17UnsignedArraysBoxingGenericsAndCapture()
+    println("[unsigned_array_view_conversions]")
+    caseUnsignedArrayViewConversions()
 }
