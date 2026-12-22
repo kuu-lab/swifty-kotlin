@@ -1,27 +1,4 @@
 extension CallTypeChecker {
-    func inferCallableReferenceMember(
-        _ id: ExprID, functionType: FunctionType, calleeName: InternedString,
-        args: [CallArgument], safeCall: Bool, ctx: TypeInferenceContext, locals: inout LocalBindings
-    ) -> TypeID? {
-        let sema = ctx.sema
-        let fqName = ["kotlin", "reflect", "KCallable"].map(ctx.interner.intern) + [calleeName]
-        guard let member = sema.symbols.lookup(fqName: fqName),
-              let info = sema.symbols.symbol(member) else { return nil }
-        guard calleeName == KnownCompilerNames(interner: ctx.interner).call,
-              info.kind == .function
-        else { return nil }
-        for arg in args {
-            _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals)
-        }
-        let resultType = functionType.returnType
-        sema.bindings.bindIdentifier(id, symbol: member)
-        let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-        sema.bindings.bindExprType(id, type: finalType)
-        return finalType
-    }
-}
-
-extension CallTypeChecker {
     func comparisonSpecialCallKind(
         for calleeName: InternedString,
         argCount: Int,

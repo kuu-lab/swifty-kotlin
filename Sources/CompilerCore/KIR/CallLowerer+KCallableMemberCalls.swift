@@ -260,16 +260,13 @@ extension CallLowerer {
         let calleeStr = interner.resolve(calleeName)
         guard calleeStr == "call" || calleeStr == "callBy" else { return nil }
 
-        if calleeStr == "callBy" {
-            // A function value can also have an ordinary extension named
-            // callBy. Lower only the selected reflective declaration here.
-            let binding = sema.bindings.callBinding(for: exprID)?.chosenCallee
-                ?? sema.bindings.identifierSymbols[exprID]
-            guard let binding,
-                  sema.symbols.symbol(binding)?.fqName
-                    == ["kotlin", "reflect", "KCallable"].map(interner.intern) + [calleeName]
-            else { return nil }
-        }
+        // Function values can also have ordinary extensions named call or
+        // callBy. Lower only the selected reflective declaration here.
+        let callBinding = sema.bindings.callBinding(for: exprID)
+        guard let selected = callBinding?.chosenCallee ?? sema.bindings.identifierSymbols[exprID],
+              sema.symbols.symbol(selected)?.fqName
+                == ["kotlin", "reflect", "KCallable"].map(interner.intern) + [calleeName]
+        else { return nil }
 
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         guard case .functionType = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) else { return nil }
@@ -292,20 +289,23 @@ extension CallLowerer {
         }
 
         var argExprs: [KIRExprID] = []
-        for arg in args {
+        let spreadFlags = sema.symbols.functionSignature(for: selected).flatMap { signature in
+            callBinding?.spreadFlags(for: args, signature: signature)
+        } ?? args.map(\.isSpread)
+        for (index, arg) in args.enumerated() {
             let argExpr = driver.exprLowerer.lowerExpr(
                 arg.expr, ast: ast, sema: sema, arena: arena, interner: interner,
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
-            argExprs.append(boxValueForAnySlot(
+            argExprs.append(spreadFlags[index] ? argExpr : boxValueForAnySlot(
                 argExpr, sourceType: sema.bindings.exprTypes[arg.expr] ?? sema.types.anyType, types: sema.types,
                 symbols: sema.symbols, interner: interner, arena: arena, requireNonNull: true, sema: sema, into: &instructions
             ))
         }
 
         let list = driver.callSupportLowerer.packVarargArguments(
-            argIndices: Array(argExprs.indices), providedArguments: argExprs, spreadFlags: args.map(\.isSpread),
+            argIndices: Array(argExprs.indices), providedArguments: argExprs, spreadFlags: spreadFlags,
             boxPrimitiveElements: false, arena: arena, interner: interner,
             intType: sema.types.intType, anyType: sema.types.anyType, types: sema.types, symbols: sema.symbols,
             instructions: &instructions

@@ -328,8 +328,8 @@ extension JVMFunctionBuilder {
         for (i, element) in values.enumerated() { instructions.append(.arraySet(result, try constant(.int(Int32(i)), .int), try convert(element, to: object))) }
         return result
     }
-    func reflectionCallArgumentArray(_ args: [CallArgument]) throws -> JVMValue {
-        guard args.contains(where: \.isSpread) else {
+    func reflectionCallArgumentArray(_ args: [CallArgument], spreadFlags: [Bool]) throws -> JVMValue {
+        guard spreadFlags.contains(true) else {
             return try objectArray(args.map { try requireValue($0.expr) })
         }
 
@@ -338,9 +338,9 @@ extension JVMFunctionBuilder {
         let objectArrayType: JVMValueType = .reference("[Ljava/lang/Object;", nullable: false)
         let collection: JVMValueType = .reference("java/util/Collection", nullable: false)
         let listType: JVMValueType = .reference("java/util/List", nullable: false)
-        for argument in args {
+        for (argument, spread) in zip(args, spreadFlags) {
             let value = try requireValue(argument.expr)
-            if argument.isSpread {
+            if spread {
                 let array = try convert(value, to: objectArrayType)
                 let elements = try jdkCall("java/util/Arrays", "asList", [objectArrayType], listType, arguments: [array])!
                 _ = try jdkCall("java/util/ArrayList", "addAll", [collection], .boolean, receiver: list, arguments: [elements])!
@@ -427,8 +427,16 @@ extension JVMFunctionBuilder {
         // Keep the receiver unevaluated until a branch below owns the member
         // shape; function values can belong to later intrinsic families.
         if name == "call", isCallable {
+            let bindings = program.sema.bindings
+            let callBinding = bindings.callBinding(for: id)
+            guard let selected = callBinding?.chosenCallee ?? bindings.identifierSymbol(for: id),
+                  program.sema.symbols.symbol(selected)?.fqName
+                    == ["kotlin", "reflect", "KCallable", "call"].map(context.interner.intern),
+                  let signature = program.sema.symbols.functionSignature(for: selected)
+            else { return nil }
             let receiver = try requireValue(receiverID)
-            let array = try reflectionCallArgumentArray(args)
+            let spreadFlags = callBinding?.spreadFlags(for: args, signature: signature) ?? args.map(\.isSpread)
+            let array = try reflectionCallArgumentArray(args, spreadFlags: spreadFlags)
             let logical = try program.expressionType(id)
             let resultType: JVMValueType = logical == .unit ? .reference("kotlin/Unit", nullable: false) : logical
             return JVMIntrinsicResult(value: try jdkCall("kotlin/reflect/KCallable", "call", [array.type], object, receiver: convert(receiver, to: .reference("kotlin/reflect/KCallable", nullable: false)), arguments: [array], interface: true, resolved: resultType))

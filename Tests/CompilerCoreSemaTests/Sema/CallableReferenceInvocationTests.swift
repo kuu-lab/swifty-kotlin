@@ -318,6 +318,71 @@ struct CallableReferenceContextualInputTests {
 }
 
 @Suite
+struct CallableReferenceVarargMemberTests {
+    @Test func reflectiveCallUsesDeclaredVarargAndOrdinaryExtensionTier() throws {
+        let ctx = try semaContext(from: """
+        package sample
+
+        fun (() -> Int).call(label: String): String = "extension:" + label
+        fun value(): Int = 7
+        fun arg(value: Int): Int = value
+        fun check(flag: () -> Int) {
+            val noArgs: Int = (::value).call()
+            val positional: Int = (::arg).call(7)
+            val spread: Int = (::arg).call(*arrayOf(7))
+            val named: Int = (::arg).call(args = arrayOf(7))
+            val lexical: String = flag.call(label = "lambda")
+            val reference: String = (::value).call(label = "reference")
+        }
+        """, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let memberName = ["kotlin", "reflect", "KCallable", "call"].map(ctx.interner.intern)
+        let extensionName = ["sample", "call"].map(ctx.interner.intern)
+        var memberCalls = 0
+        var extensionCalls = 0
+        var namedCalls = 0
+        for (id, binding) in sema.bindings.callBindings {
+            guard let declaration = sema.symbols.symbol(binding.chosenCallee),
+                  declaration.fqName == memberName || declaration.fqName == extensionName,
+                  case let .memberCall(_, _, _, args, _)? = ast.arena.expr(id)
+            else { continue }
+            if declaration.fqName == memberName {
+                memberCalls += 1
+                let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                if args.first?.label == ctx.interner.intern("args") {
+                    namedCalls += 1
+                    #expect(binding.parameterMapping == [0: 0])
+                    #expect(signature.valueParameterIsVararg == [true])
+                    #expect(args.first?.isSpread == false)
+                }
+            } else {
+                extensionCalls += 1
+            }
+        }
+        #expect(memberCalls == 4)
+        #expect(namedCalls == 1)
+        #expect(extensionCalls == 2)
+    }
+
+    @Test func rawReflectiveCallRejectsUnsupportedTypeArgumentsAndLabels() throws {
+        let ctx = makeContextFromSource("""
+        fun target(): Int = 7
+        fun check() {
+            (::target).call<String>()
+            (::target).call(wrong = 7)
+        }
+        """, includeStdlib: true)
+        try runSema(ctx)
+        let lines = Set(ctx.errorDiagnostics.compactMap { diagnostic in
+            diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
+        })
+        #expect(lines == [3, 4])
+    }
+}
+
+@Suite
 struct CallableReferenceMetadataPropertyTests {
     @Test func rawReferenceMetadataPropertyIsNotAFunction() throws {
         _ = try semaContext(from: """

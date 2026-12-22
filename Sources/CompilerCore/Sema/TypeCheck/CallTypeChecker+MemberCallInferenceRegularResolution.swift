@@ -154,12 +154,6 @@ extension CallTypeChecker {
         if case let .functionType(functionType) = request.sema.types.kind(of: baseLookupReceiverType),
            functionType.isCallableReference
         {
-            if let result = inferCallableReferenceMember(
-                request.id, functionType: functionType, calleeName: request.calleeName,
-                args: request.args, safeCall: request.safeCall, ctx: request.ctx, locals: &locals
-            ) {
-                return result
-            }
             if let kFunctionSymbol = request.sema.types.kFunctionInterfaceSymbol {
                 lookupReceiverType = request.sema.types.make(.classType(ClassType(
                     classSymbol: kFunctionSymbol,
