@@ -2182,6 +2182,22 @@ private fun case_floating_mod_uses_kotlin_extension_declarations() {
     println(Double.POSITIVE_INFINITY.mod(other = 2.0).isNaN())
 }
 
+private fun charPlusAsMember(c: Char, other: String): String = c.plus(other = other)
+private fun charPlusAsOperator(c: Char, other: String): String = c + other
+private fun Char.charPlusImplicit(other: String): String = plus(other = other)
+private fun charPlusSafely(c: Char?, other: String): String? = c?.plus(other = other)
+
+private fun case_char_plus_string_uses_declared_operator() {
+    println(charPlusAsMember('a', "b"))
+    println(charPlusAsOperator('日', "本"))
+    println(charPlusSafely('x', "yz"))
+    println(charPlusSafely(null, "never"))
+    println('q'.charPlusImplicit("w"))
+    println(charPlusAsOperator('あ', ""))
+    println('a' + 1)
+    println('d' - 'b')
+}
+
 fun main() {
     println("[edge_compiles_math_edge_cases]")
     caseEdgeCompilesMathEdgeCases()
@@ -2387,6 +2403,8 @@ fun main() {
     case_unsigned_flooring_uses_kotlin_extension_declarations()
     case_signed_flooring_uses_kotlin_extension_declarations()
     case_floating_mod_uses_kotlin_extension_declarations()
+    println("[char_plus_string_uses_declared_operator]")
+    case_char_plus_string_uses_declared_operator()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")

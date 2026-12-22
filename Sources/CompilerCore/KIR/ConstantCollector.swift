@@ -1054,8 +1054,15 @@ struct ConstantCollector {
         }
         let kotlinName = interner.intern("kotlin")
         let plusName = interner.intern("plus")
-        return symbol.fqName == [kotlinName, interner.intern("String"), plusName]
-            || symbol.fqName == [kotlinName, interner.intern("text"), plusName]
+        if symbol.fqName == [kotlinName, interner.intern("String"), plusName] {
+            return true
+        }
+        guard symbol.fqName == [kotlinName, interner.intern("text"), plusName],
+              let receiver = sema.symbols.functionSignature(for: chosenCallee)?.receiverType
+        else { return false }
+        // kotlin.text also declares Char.plus(String). Its ordinary operator
+        // binding, not the String intrinsic, owns lowering of that call.
+        return sema.types.makeNonNullable(receiver) == sema.types.stringType
     }
 
     static func isTextConstantOperandType(_ exprID: ExprID, sema: SemaModule) -> Bool {
