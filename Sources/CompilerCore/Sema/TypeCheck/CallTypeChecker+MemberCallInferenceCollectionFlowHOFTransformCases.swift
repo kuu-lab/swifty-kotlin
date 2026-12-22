@@ -95,12 +95,21 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         resultType = sema.types.anyType
                     }
                 case knownNames.sum:
+                    // A type-parameter receiver still needs an applicable library overload.
+                    if case .typeParam = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) {
+                        didReturnNil = true
+                        return nil
+                    }
                     resultType = (isSequenceReceiver
                         ? bindBundledSequenceSumSource(locals: &locals)
                         : bindBundledIterableSumSource())
                         ?? checker.collectionSumResultType(elementType: collectionElementType, sema: sema)
                         ?? sema.types.intType
                 case knownNames.average:
+                    if case .typeParam = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) {
+                        didReturnNil = true
+                        return nil
+                    }
                     resultType = sema.types.doubleType
                 case knownNames.reversed:
                     if isSequenceReceiver {

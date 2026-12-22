@@ -716,10 +716,6 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_count")
             case interner.intern("max"):
                 return interner.intern("kk_sequence_max")
-            case interner.intern("sum"):
-                return interner.intern("kk_sequence_sum")
-            case interner.intern("average"):
-                return interner.intern("kk_sequence_average")
             case interner.intern("toCollection"):
                 return interner.intern("kk_sequence_toCollection")
             case interner.intern("toMutableList"):
