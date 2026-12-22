@@ -30,8 +30,6 @@ fun Set<Int>.implicitSetSize(): Int = size
 fun Collection<Int>.implicitCollectionSize(): Int = size
 fun Map<String, Int>.implicitSize(): Int = size
 fun IntArray.implicitSize(): Int = size
-fun String.implicitLength(): Int = length
-fun List<Int>.shadowedSize(): Int { val size = 9; return size }
 private fun caseImplicitCollectionReceiver() {
     collectionAccessorOutput = StringBuilder()
     observeAccessorLine(listOf(1, 2).implicitSize())
@@ -42,12 +40,8 @@ private fun caseImplicitCollectionReceiver() {
     val collection: Collection<Int> = listOf(8, 9, 10)
     observeAccessorLine(collection.implicitCollectionSize())
     observeAccessorLine(intArrayOf(3, 4, 5).implicitSize())
-    observeAccessorLine("a😀".implicitLength())
-    observeAccessorLine(listOf(1).shadowedSize())
     checkAccessorOutput(
-        "2", "7", "1", "2",
-        "2", "3", "3", "3",
-        "9"
+        "2", "7", "1", "2", "2", "3", "3"
     )
 }
 

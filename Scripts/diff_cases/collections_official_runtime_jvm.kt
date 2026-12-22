@@ -51,6 +51,14 @@ private fun caseCollectionHigherOrderOperationsAndArrayInitializers() {
     ))
 }
 
+fun String.implicitLength(): Int = length
+fun List<Int>.shadowedSize(): Int { val size = 9; return size }
+
+private fun caseImplicitJvmStringLengthAndLocalSize() {
+    println("a😀".implicitLength())
+    println(listOf(1).shadowedSize())
+}
+
 private fun caseMapIsNotEmptyMatchesKotlinc() {
     val results = mutableListOf<String>()
     val maps: List<Map<String, String?>> = listOf(emptyMap(), mapOf("key" to null))
@@ -232,6 +240,8 @@ fun main() {
     caseIterableForEachIndexedPreservesOrderAndReturns()
     println("[collectionHigherOrderOperationsAndArrayInitializers]")
     caseCollectionHigherOrderOperationsAndArrayInitializers()
+    println("[implicit_jvm_string_length_and_local_size]")
+    caseImplicitJvmStringLengthAndLocalSize()
     println("[mapIsNotEmptyMatchesKotlinc]")
     caseMapIsNotEmptyMatchesKotlinc()
     println("[collectionIndexPropertiesUseKotlinGetters]")
