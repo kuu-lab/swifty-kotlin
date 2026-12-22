@@ -686,20 +686,6 @@ public fun <T> Sequence<T>.indexOfLast(predicate: (T) -> Boolean): Int {
 }
 
 
-public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int {
-    val iterator = this.iterator()
-    var lastIndex = -1
-    var index = 0
-    while (iterator.hasNext()) {
-        val item = iterator.next()
-        checkIndexOverflow(index)
-        if (element == item) lastIndex = index
-        index += 1
-    }
-    return lastIndex
-}
-
-
 public operator fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.contains(element: T): Boolean = indexOf(element) >= 0
 
 // These checks use the iterator directly: materializing the sequence reads

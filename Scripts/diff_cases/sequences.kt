@@ -1,4 +1,6 @@
 import kotlin.random.Random
+import kotlin.sequences.lastIndexOf
+import kotlin.sequences.lastIndexOf as sequenceLastIndexOf
 
 private fun case_stdlib_kotlin_collections_Sequence_n() {
     val source = sequenceOf("first" to 1, "second" to 2, "first" to 3)
@@ -429,7 +431,7 @@ private class SequenceLastIndexKey(val id: Int, val onCompare: ((Int) -> Unit)? 
 
 private fun caseMigratedSequenceLastIndexOfReturnsFinalMatchingIndexOrMinusOne() {
     val ints = sequenceOf(1, 2, 3, 2)
-    println(ints.lastIndexOf(2))
+    println(ints.sequenceLastIndexOf(element = 2))
     println(ints.lastIndexOf(4))
 
     val words = sequenceOf("alpha", "beta", "alpha")
