@@ -183,11 +183,14 @@ extension CallTypeChecker {
             )
         }
         guard !userCandidates.isEmpty || !sourceCandidates.isEmpty else { return [] }
-        let hasSingleArgument = arguments?.count == 1 && arguments?.first?.isSpread == false
+        let fixedArguments = arguments.flatMap { args in
+            !args.isEmpty && !args.contains(where: \.isSpread) ? args : nil
+        }
+        let hasSingleArgument = fixedArguments?.count == 1
         let argumentLabel = hasSingleArgument ? arguments?.first?.label : nil
         let candidates = userCandidates + sourceCandidates
         let preferred: Set<SymbolID>
-        if hasSingleArgument, !userCandidates.isEmpty, !sourceCandidates.isEmpty {
+        if fixedArguments != nil, !userCandidates.isEmpty, !sourceCandidates.isEmpty {
             let candidateIDs = Set(candidates)
             // Use the ordinary value lookup order, including single-name
             // imports before package declarations. Equal-tier overloads
@@ -214,7 +217,22 @@ extension CallTypeChecker {
                 preconditionFailure("Array source-backed candidate lost its function signature")
             }
             let labelMatches: Bool
-            if isUserCandidate, let argumentLabel {
+            if let fixedArguments, fixedArguments.count > 1 {
+                // Stay within exact, fully supplied signatures. A reordered
+                // mapping, omitted default, or vararg needs applicability
+                // comparison rather than exact-signature shadowing.
+                if signature.parameterTypes.count == fixedArguments.count,
+                   !signature.valueParameterIsVararg.contains(true),
+                   let first = fixedArguments.first,
+                   let callRange = ctx.ast.arena.exprRange(first.expr),
+                   let mapping = parameterMappingForCallArguments(
+                       fixedArguments, in: signature, callRange: callRange, ctx: ctx
+                   ) {
+                    labelMatches = fixedArguments.indices.allSatisfy { mapping[$0] == $0 }
+                } else {
+                    labelMatches = false
+                }
+            } else if isUserCandidate, let argumentLabel {
                 labelMatches = signature.valueParameterSymbols.first
                     .flatMap { sema.symbols.symbol($0)?.name } == argumentLabel
             } else {
@@ -237,13 +255,13 @@ extension CallTypeChecker {
             return LeanArraySourceBackedCandidatesPlanner.select(
                 userCandidates: unique.filter(preferred.contains).map { plannerCandidate($0, isUserCandidate: true) },
                 sourceCandidates: unique.filter { !preferred.contains($0) }.map { plannerCandidate($0, isUserCandidate: false) },
-                suppressMatchingSingleArgumentSignature: true
+                shadowedSignatureArity: fixedArguments?.count ?? 0
             )
         }
         return LeanArraySourceBackedCandidatesPlanner.select(
             userCandidates: userCandidates.map { plannerCandidate($0, isUserCandidate: true) },
             sourceCandidates: sourceCandidates.map { plannerCandidate($0, isUserCandidate: false) },
-            suppressMatchingSingleArgumentSignature: false
+            shadowedSignatureArity: 0
         )
     }
 
