@@ -137,6 +137,9 @@ extension CallTypeChecker {
                 return false
             }
             if !isSequenceReceiver {
+                if request.knownNames.collectionSpecificMembers.contains(request.calleeName) {
+                    return false
+                }
                 if request.calleeName == request.knownNames.flatMapIndexed,
                    (!isIterableReceiver
                        || receiverClassification.isListReceiver

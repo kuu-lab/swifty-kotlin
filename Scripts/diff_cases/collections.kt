@@ -722,7 +722,7 @@ private fun case_list_comparator_consumers() {
     println(values.maxWithOrNull(comparator))
     println(values.minWith(comparator))
     println(values.minWithOrNull(comparator))
-    println(values.sortedWith(comparator))
+    println(values.sortedWith(comparator = comparator))
     println(values.sortedByDescending { value ->
         if (value.length % 2 == 0) null else value.length
     })
