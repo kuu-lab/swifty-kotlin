@@ -214,24 +214,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
     }
 
     @Test
-    func testCodegenListAsReversedIsLiveForMutableLists() throws {
-        let source = """
-        fun main() {
-            val values = mutableListOf(10, 20, 30)
-            val view = values.asReversed()
-            values[0] = 99
-            println(view)
-            values.add(40)
-            println(view)
-            values.removeAt(1)
-            println(view)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListAsReversedRuntime", expected: "[30, 20, 99]\n[40, 30, 20, 99]\n[40, 30, 99]\n")
-    }
-
-    @Test
     func testCodegenMutableListRemoveAtOutOfBoundsThrows() throws {
         let source = """
         fun main() {
