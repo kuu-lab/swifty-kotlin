@@ -434,14 +434,6 @@ public fun CharSequence.contains(other: CharSequence, ignoreCase: Boolean = fals
 }
 public operator fun CharSequence.contains(char: Char): Boolean = contains(char, ignoreCase = false)
 public fun CharSequence.contains(char: Char, ignoreCase: Boolean = false): Boolean = this.indexOf(char, 0, ignoreCase) >= 0
-public fun String.removePrefix(prefix: CharSequence): String = if (regionMatches(this, 0, prefix, false)) __jvmSubstring(this, prefix.length, this.length) else this
-public fun String.removeSuffix(suffix: CharSequence): String = if (regionMatches(this, this.length - suffix.length, suffix, false)) __jvmSubstring(this, 0, this.length - suffix.length) else this
-public fun String.removeSurrounding(prefix: CharSequence, suffix: CharSequence): String {
-    if (this.length >= prefix.length + suffix.length && regionMatches(this, 0, prefix, false) && regionMatches(this, this.length - suffix.length, suffix, false)) return __jvmSubstring(this, prefix.length, this.length - suffix.length)
-    return this
-}
-public fun String.removeSurrounding(delimiter: CharSequence): String = this.removeSurrounding(delimiter, delimiter)
-
 public fun CharSequence.trim(): CharSequence {
     var start = 0
     var end = this.length

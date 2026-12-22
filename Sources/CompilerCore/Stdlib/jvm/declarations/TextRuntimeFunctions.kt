@@ -71,10 +71,6 @@ fun String.trimStart(): String = null!!
 fun String.trimStart(vararg chars: Char): String = null!!
 fun String.trimEnd(): String = null!!
 fun String.trimEnd(vararg chars: Char): String = null!!
-fun String.removePrefix(prefix: CharSequence): String = null!!
-fun String.removeSuffix(suffix: CharSequence): String = null!!
-fun String.removeSurrounding(delimiter: CharSequence): String = null!!
-fun String.removeSurrounding(prefix: CharSequence, suffix: CharSequence): String = null!!
 fun String.startsWith(prefix: String, ignoreCase: Boolean = null!!): Boolean = null!!
 fun String.startsWith(prefix: Char, ignoreCase: Boolean = null!!): Boolean = null!!
 fun CharSequence.endsWith(suffix: CharSequence, ignoreCase: Boolean = false): Boolean = null!!

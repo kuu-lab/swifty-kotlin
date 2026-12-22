@@ -249,6 +249,38 @@ private fun caseIndexOfAnyResolvesOnExplicitCharSequenceReceiver() {
     checkTextOfficial("abc".indexOfAny(listOf("a"), 5, false), "-1")
 }
 
+private class IndexedAffixText(private val value: String) : CharSequence {
+    var slices = 0
+    override val length: Int get() = value.length
+    override fun get(index: Int): Char = value[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+        slices++
+        return value.substring(startIndex, endIndex)
+    }
+    override fun toString(): String = "not the indexed text"
+}
+
+private fun caseStringAndCharSequenceRemoveAffixes() {
+    val text = "A😀B"
+    val prefix = String::removePrefix
+    val suffix = text::removeSuffix
+    val seq: CharSequence = IndexedAffixText("<😀>")
+    val probe = seq as IndexedAffixText
+    println(prefix(text, IndexedAffixText("A")))
+    println(suffix(IndexedAffixText("B")))
+    println(text.removeSurrounding(IndexedAffixText("A"), IndexedAffixText("B")))
+    println(text.removePrefix("x") === text)
+    println("aba".removeSurrounding("ab", "ba"))
+    println("abab".removeSurrounding("ab").length)
+    println(seq.removePrefix("<"))
+    println(seq.removeSuffix(">"))
+    println(seq.removeSurrounding("<", ">"))
+    println(seq.removeSurrounding("?"))
+    println(seq.removePrefix("?"))
+    println(seq.removeSuffix("?"))
+    println(probe.slices)
+}
+
 private fun caseLastIndexOfAnyResolvesOnExplicitCharSequenceReceiver() {
     val text: CharSequence = "Kotlin"
     checkTextOfficial(text.lastIndexOfAny(charArrayOf('t', 'o'), 5, false), "2")
@@ -405,6 +437,8 @@ fun main() {
         "arg1", "str1", "paused", "str2", "arg3",
         "str3", "T1:T2:T3", "UInt:true:4294967295"
     ).joinToString("\n", postfix = "\n"))
+    println("[stringAndCharSequenceRemoveAffixes]")
+    caseStringAndCharSequenceRemoveAffixes()
     println("[lastIndexOfAnyResolvesOnExplicitCharSequenceReceiver]")
     caseLastIndexOfAnyResolvesOnExplicitCharSequenceReceiver()
     println("[findAnyOfAndFindLastAnyOfMatchKotlinRuntime]")
