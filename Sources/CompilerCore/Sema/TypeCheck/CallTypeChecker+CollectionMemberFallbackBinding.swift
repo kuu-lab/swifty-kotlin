@@ -133,12 +133,6 @@ extension CallTypeChecker {
 
         let isIterableReceiver = receiverClassification.isIterableReceiver
         let isMapReceiver = receiverClassification.isMapReceiver
-        if isMapReceiver, calleeName == interner.intern("containsValue"),
-           hasDeclaredMapMember(calleeName, arity: 1, sema: sema, knownNames: knownNames) {
-            // An actual member owns value type and named-argument applicability.
-            // The legacy map handler uses arity alone to commit an overload.
-            return nil
-        }
         let isSetReceiver = receiverClassification.isSetReceiver
         let isMutableCollectionReceiverFlag = receiverClassification.isMutableCollectionReceiver
         let isMutableListReceiver = receiverClassification.isMutableListReceiver
@@ -1466,20 +1460,5 @@ extension CallTypeChecker {
             }
         }
         return true
-    }
-
-    private func hasDeclaredMapMember(
-        _ name: InternedString,
-        arity: Int,
-        sema: SemaModule,
-        knownNames: KnownCompilerNames
-    ) -> Bool {
-        let owner = knownNames.kotlinCollectionsMapFQName
-        guard let parent = sema.symbols.lookupNominal(fqName: owner) else { return false }
-        return sema.symbols.lookupAll(fqName: owner + [name]).contains { candidate in
-            sema.symbols.isSourceBackedSymbol(candidate)
-                && sema.symbols.parentSymbol(for: candidate) == parent
-                && sema.symbols.functionSignature(for: candidate)?.parameterTypes.count == arity
-        }
     }
 }

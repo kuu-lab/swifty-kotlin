@@ -35,4 +35,35 @@ struct MapContainsValueOverloadResolutionTests {
             })
         }
     }
+
+    @Test
+    func doesNotInventContainsValueWithoutADeclaration() throws {
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            interface Map<K, out V>
+            """,
+            """
+            fun check(input: Map<Int, String?>) { input.containsValue(value = null) }
+            """,
+        ], expecting: [.error(count: 1)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
+    }
+
+    @Test
+    func preservesTheDeclaredValueTypeOnProjectedAndNullableReceivers() throws {
+        let ctx = try semaContext(from: [Self.declaration, """
+        fun checked(input: Map<Int, out Number?>, optional: Map<Int, Number?>?) {
+            val present: Boolean = input.containsValue(value = 7)
+            val absent: Boolean? = optional?.containsValue(value = null)
+        }
+        """])
+        let sema = try #require(ctx.sema)
+        let member = try #require(sema.symbols.lookup(
+            fqName: ["kotlin", "collections", "Map", "containsValue"].map(ctx.interner.intern)
+        ))
+        #expect(sema.bindings.callBindings.values.count {
+            $0.chosenCallee == member && $0.parameterMapping == [0: 0]
+        } == 2)
+    }
 }

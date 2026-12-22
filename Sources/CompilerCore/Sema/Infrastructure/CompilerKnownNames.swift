@@ -1445,7 +1445,6 @@ package struct KnownCompilerNames {
             "minus",
             "getOrElse",
             "containsKey",
-            "containsValue",
             "getValue",
             "getOrDefault",
             "getOrPut",

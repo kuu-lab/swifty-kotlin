@@ -4926,6 +4926,18 @@ private fun caseCollectionZip() {
     println(values.zip(arrayOf("x", "y")))
 }
 
+private fun caseMapContainsValueThroughDeclaration() {
+    val seven: Number = 7
+    val eight: Number = 8L
+    val values: Map<Int, Number?> = linkedMapOf(1 to seven, 2 to null, 3 to eight)
+    val projected: Map<Int, out Number?> = values
+    println(projected.containsValue(value = 7))
+    println(projected.containsValue(value = null))
+    println(projected.containsValue(value = 9))
+    val optional: Map<Int, Number?>? = null
+    println(optional?.containsValue(value = 7))
+}
+
 fun main() {
     println("[collection_zip]")
     caseCollectionZip()
@@ -5373,6 +5385,8 @@ fun main() {
     case_stdlib_kotlin_collections_Map_filter()
     println("[stdlib_kotlin_collections_Map_get]")
     case_stdlib_kotlin_collections_Map_get()
+    println("[map_contains_value_declared_member]")
+    caseMapContainsValueThroughDeclaration()
     println("[stdlib_kotlin_collections_Map_none]")
     case_stdlib_kotlin_collections_Map_none()
     caseBundledIterableFactoryLaziness()
