@@ -35,6 +35,19 @@ class OverridingGet(private val backing: MutableMap<String, Int?>) : MutableMap<
     override fun get(key: String): Int? = if (key == "override") 20 else backing.get(key)
 }
 
+// This top-level Long/Int overload must stay outside the unshadowed numeric suite.
+private fun Long.floorDiv(value: Int): Int = value + 100
+
+private fun caseFloorDivisionShadowing() {
+    val number = 7L
+    val integerDivisor = 3
+    val longDivisor = -3L
+    println(number.floorDiv(integerDivisor))
+    println(number.floorDiv(value = integerDivisor))
+    println(number.floorDiv(longDivisor))
+    println(number / integerDivisor)
+}
+
 private fun caseDelegatedGetOrDefaultUsesOverriddenGet() {
     observeDelegatedGetOrDefaultUsesOverriddenGet(ReadOnlyMap()["k"])
     observeDelegatedGetOrDefaultUsesOverriddenGet(ReadWriteMap()["a"])
@@ -275,6 +288,8 @@ fun main() {
     rowsClosedFloatingPointRangesSupportContains.clear()
     caseClosedFloatingPointRangesSupportContains()
     check(rowsClosedFloatingPointRangesSupportContains == listOf("true", "false", "true", "false", "true", "true", "true", "true"))
+    println("[floor_division_shadowing]")
+    caseFloorDivisionShadowing()
     println("[delegatedGetOrDefaultUsesOverriddenGet]")
     rowsDelegatedGetOrDefaultUsesOverriddenGet.clear()
     caseDelegatedGetOrDefaultUsesOverriddenGet()
