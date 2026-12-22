@@ -1080,6 +1080,12 @@ private fun case_string_substring_slice_range() {
         println("hello".subSequence(2, 2).toString() + "|")
     }
 
+    // Structural String has its own IntRange overload, including named and empty ranges.
+    println("hello".substring(range = 1..3))
+    println("hello".substring(1 until 1) + "|")
+    val maybe: String? = "hello"
+    println(maybe?.substring(0..1))
+
     // slice(IntRange)
     println("hello".slice(1..3))
     println("hello".slice(0 until 2))
