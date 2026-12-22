@@ -139,6 +139,11 @@ extension CallTypeChecker {
         let isMutableSetReceiver = receiverClassification.isMutableSetReceiver
         let isMutableMapReceiver = receiverClassification.isMutableMapReceiver
         let isListReceiver = receiverClassification.isListReceiver
+        // Only the List and Array bootstrap paths have callable runtime
+        // implementations. Keep the separately migrated Map path intact.
+        if calleeName == knownNames.asSequence, !isListReceiver, !isArrayReceiver, !isMapReceiver {
+            return nil
+        }
         if memberName == "average", isIterableReceiver, !isSequenceReceiver, !isArrayReceiver {
             let receiverElementType = collectionFallbackElementType(
                 receiverID: receiverID,
