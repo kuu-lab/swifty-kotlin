@@ -409,6 +409,49 @@ private fun case_sequence_sorted_by_descending() {
     }.toList())
 }
 
+private fun escapeSequenceSelectorExtrema(source: Sequence<String>, mode: Int): String {
+    when (mode) {
+        0 -> source.maxBy { if (it == "escape") return "max"; it.length }
+        1 -> source.minBy { if (it == "escape") return "min"; it.length }
+        2 -> source.maxByOrNull { if (it == "escape") return "maxOrNull"; it.length }
+        else -> source.minByOrNull { if (it == "escape") return "minOrNull"; it.length }
+    }
+    return "unexpected"
+}
+
+private fun case_sequence_selector_extrema() {
+    var calls = 0
+    val one = sequenceOf("only")
+    println(one.maxBy { calls++; it.length })
+    println(one.minBy { calls++; it.length })
+    println(one.maxByOrNull { calls++; it.length })
+    println(one.minByOrNull { calls++; it.length })
+    println(calls)
+    val empty = emptySequence<String>()
+    println(empty.maxByOrNull { calls++; it.length })
+    println(empty.minByOrNull { calls++; it.length })
+    try { empty.maxBy { calls++; it.length }; println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-max") }
+    try { empty.minBy { calls++; it.length }; println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-min") }
+    println(calls)
+    var iterators = 0
+    val source = object : Sequence<String> {
+        override fun iterator(): Iterator<String> {
+            iterators++
+            return listOf("long", "same", "x").iterator()
+        }
+    }
+    val visited = mutableListOf<String>()
+    println(source.maxBy { visited.add(it); it.length })
+    println(visited)
+    visited.clear()
+    println(source.minByOrNull { visited.add(it); it.length })
+    println(visited)
+    println(iterators)
+    for (m in 0..3) println(escapeSequenceSelectorExtrema(sequenceOf("escape", "other"), m))
+}
+
 private fun case_sequence_sorted_descending() {
     println(sequenceOf(3, 1, 2, 1).sortedDescending().toList())
     println(sequenceOf("b", "a", "c").sortedDescending().toList())
@@ -723,6 +766,8 @@ fun main() {
     case_sequence_sorted()
     println("[sequence_sorted_by_descending]")
     case_sequence_sorted_by_descending()
+    println("[sequence_selector_extrema]")
+    case_sequence_selector_extrema()
     println("[sequence_sorted_descending]")
     case_sequence_sorted_descending()
     println("[sequence_sum]")

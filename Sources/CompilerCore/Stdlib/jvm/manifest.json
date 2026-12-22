@@ -528,6 +528,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/sequences/SequenceSelectorExtrema.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-selector-extrema-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/SequenceBuilder.kt",
       "virtualPath": "<kswiftk-jvm>/m21-sequence-builder.kt",
       "excludeFromStdlibBuild": true

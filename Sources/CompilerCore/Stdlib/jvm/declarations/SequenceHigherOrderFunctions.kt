@@ -1,10 +1,6 @@
 package kotlin.sequences
 
 inline fun <T> Sequence<T>.findLast(predicate: (T) -> Boolean): T? { var last: T? = null; for (item in this) if (predicate(item)) last = item; return last }
-inline fun <T, R : Comparable<R>> Sequence<T>.maxByOrNull(selector: (T) -> R): T? { val iterator = iterator(); if (!iterator.hasNext()) return null; var best = iterator.next(); var bestKey = selector(best); while (iterator.hasNext()) { val candidate = iterator.next(); val key = selector(candidate); if (bestKey < key) { best = candidate; bestKey = key } }; return best }
-inline fun <T, R : Comparable<R>> Sequence<T>.minByOrNull(selector: (T) -> R): T? { val iterator = iterator(); if (!iterator.hasNext()) return null; var best = iterator.next(); var bestKey = selector(best); while (iterator.hasNext()) { val candidate = iterator.next(); val key = selector(candidate); if (key < bestKey) { best = candidate; bestKey = key } }; return best }
-inline fun <T, R : Comparable<R>> Sequence<T>.maxBy(selector: (T) -> R): T { val iterator = iterator(); if (!iterator.hasNext()) throw NoSuchElementException(); var best = iterator.next(); var bestKey = selector(best); while (iterator.hasNext()) { val candidate = iterator.next(); val key = selector(candidate); if (bestKey < key) { best = candidate; bestKey = key } }; return best }
-inline fun <T, R : Comparable<R>> Sequence<T>.minBy(selector: (T) -> R): T { val iterator = iterator(); if (!iterator.hasNext()) throw NoSuchElementException(); var best = iterator.next(); var bestKey = selector(best); while (iterator.hasNext()) { val candidate = iterator.next(); val key = selector(candidate); if (key < bestKey) { best = candidate; bestKey = key } }; return best }
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 public inline fun <T> Sequence<T>.maxOf(selector: (T) -> Double): Double {
