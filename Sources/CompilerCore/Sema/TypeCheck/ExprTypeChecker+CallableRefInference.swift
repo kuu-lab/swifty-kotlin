@@ -1838,6 +1838,35 @@ extension ExprTypeChecker {
         {
             boundReceiverType = resolvedReceiverType
         }
+        // The qualifier supplies the receiver even without an expected
+        // function type. Rank equally shaped extension candidates on that
+        // receiver before asking the unconstrained selector for a singleton.
+        if expectedType == nil, !hasExplicitMemberCandidates,
+           !isConstructorReference, !isImplicitlyBoundMember,
+           companionCallableReferenceReceiverType == nil, propertyReferenceCandidate == nil,
+           receiver != nil, candidates.count > 1,
+           let qualifiedReceiver = unboundCallableReceiverType ?? boundReceiverType,
+           let first = candidates.first,
+           let firstSignature = sema.symbols.functionSignature(for: first),
+           candidates.allSatisfy({ candidate in
+               guard driver.helpers.declaresExtensionReceiver(candidate, sema: sema, interner: interner),
+                     let signature = sema.symbols.functionSignature(for: candidate),
+                     let declaredReceiver = signature.receiverType,
+                     declaredReceiver == sema.types.makeNonNullable(declaredReceiver)
+               else { return false }
+               return signature.typeParameterSymbols.isEmpty
+                   && signature.contextReceiverTypes.isEmpty
+                   && signature.contextParameterTypes.isEmpty
+                   && signature.parameterTypes == firstSignature.parameterTypes
+                   && signature.isSuspend == firstSignature.isSuspend
+                   && signature.valueParameterIsVararg == firstSignature.valueParameterIsVararg
+                   && signature.valueParameterHasDefaultValues == firstSignature.valueParameterHasDefaultValues
+           })
+        {
+            candidates = driver.callChecker.preferMostSpecificMemberReceiverCandidates(
+                candidates, receiverType: qualifiedReceiver, sema: sema, interner: interner
+            )
+        }
         if candidates.count == 1 {
             driver.inferFunctionReturnTypesIfNeeded(for: candidates)
         } else if let expectedFunctionType,
