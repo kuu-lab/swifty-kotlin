@@ -1,6 +1,7 @@
 // DIFF_JVM
 // DIFF_SKIP_NATIVE: Preserve the self-hosted JVM stdlib surface with a separate stock-runtime oracle.
 // DIFF_JVM_RUNTIME_PARITY: own-class-with-official-reference
+import kotlin.reflect.*
 
 private val observedStdlibOutput = mutableListOf<String>()
 
@@ -429,6 +430,64 @@ private fun caseSequenceRuntimeBoundaries() {
     println(Regex(",").splitToSequence("a,b,c", 2).toList())
 }
 
+fun (() -> Int).callBy(label: String): String = "custom:" + label
+fun KFunction<String>.callBy(label: Int): String = "reflect:" + label
+fun (() -> Int).withLabel(label: String): String = "control:" + label
+fun (() -> String).callBy(args: Map<String, Any?>): String = "map:" + args.size
+fun <T : String> label(): T = "generic" as T
+fun value(): Int = 42
+fun text(): String = "member"
+private fun caseCallableReferenceCallByExtensionContracts() {
+    val ref = ::value
+    val control: String = ref.withLabel("x")
+    val custom: String = ref.callBy("x")
+    val generic: String = ref.callBy(label())
+    val member: Int = ref.callBy(emptyMap())
+    val explicit: Int = ref.callBy(emptyMap<KParameter, Any?>())
+    val erased: Any? = (ref as KFunction<*>).callBy(emptyMap())
+    println(control); println(custom); println(generic)
+    println(member); println(explicit); println(erased)
+    val strings = ::text
+    val fromMap: String = strings.callBy(emptyMap<String, Any?>())
+    val populated: String = strings.callBy(mapOf("label" to 1))
+    val memberBeforeExtension: String = strings.callBy(emptyMap())
+    println(fromMap); println(populated); println(memberBeforeExtension)
+    println(ref.callBy(label = "named"))
+    println(ref.callBy(args = emptyMap()))
+    println(strings.callBy(7))
+    val maybe = if (value() == 42) ::value else null
+    println(maybe?.callBy("safe"))
+}
+
+class Outer { data class Nested(val value: Int) }
+fun listResult(): List<Int> = listOf(1, 2)
+fun mapResult(): Map<String, Int> = mapOf("x" to 3)
+fun arrayResult(): Array<String> = arrayOf("a", "b")
+fun primitiveResult(): IntArray = intArrayOf(4, 5)
+fun nestedResult(): Outer.Nested = Outer.Nested(7)
+val listProperty: List<Int> = listOf(6)
+fun unitResult() {}
+fun nullableUnitResult(): Unit? = null
+private fun caseReflectionMappedTypes() {
+    println(::unitResult.call()); println(::nullableUnitResult.call())
+    println(::listResult.call()); println(::listResult.returnType.classifier)
+    println(::mapResult.call()); println(::mapResult.returnType.classifier)
+    println(::arrayResult.call().joinToString()); println(::arrayResult.returnType.classifier)
+    println(::primitiveResult.call().joinToString()); println(::primitiveResult.returnType.classifier)
+    println(::nestedResult.call()); println(::nestedResult.returnType.classifier)
+    println(::listProperty.get()); println(::listProperty.returnType.classifier)
+}
+
+fun fail(): Int = throw IllegalStateException("failure")
+val broken: Int get() = throw IllegalArgumentException("getter")
+private fun caseReflectionInvocationFailures() {
+    try { ::fail.call() } catch (e: Throwable) { println(e.javaClass.name) }
+    val callback = ::fail
+    try { callback() } catch (e: Throwable) { println(e.javaClass.name) }
+    try { ::broken.call() } catch (e: Throwable) { println(e.javaClass.name) }
+    try { ::broken.get() } catch (e: Throwable) { println(e.javaClass.name) }
+}
+
 fun main() {
     println("[bundled_triple]")
     caseBundledTriple()
@@ -478,4 +537,10 @@ fun main() {
     caseSequenceDropWhileConsumption()
     println("[sequence_runtime_boundaries]")
     caseSequenceRuntimeBoundaries()
+    println("[callable_reference_call_by_extension_contracts]")
+    caseCallableReferenceCallByExtensionContracts()
+    println("[reflection_mapped_types]")
+    caseReflectionMappedTypes()
+    println("[reflection_invocation_failures]")
+    caseReflectionInvocationFailures()
 }
