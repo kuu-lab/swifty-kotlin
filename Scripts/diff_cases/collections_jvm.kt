@@ -266,6 +266,66 @@ private fun case_list_iterator() {
     println()
 }
 
+fun nonLocalReturnFromLastPredicate(): Int {
+    listOf(0, 2).last { value ->
+        if (value == 2) return 42
+        false
+    }
+    return -1
+}
+
+fun expectNoMatch(values: List<Int>) {
+    try {
+        values.last { it > 10 }
+        println("unexpected")
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+}
+
+private fun caseIterableLastPredicate() {
+    println(listOf(1, 2, 2, 3, 1).last { it > 1 })
+    println(listOf(0, 2).last { 10 / it > 1 })
+    val iterable: Iterable<Int> = listOf(0, 2)
+    try {
+        iterable.last { 10 / it > 1 }
+        println("unexpected")
+    } catch (e: ArithmeticException) {
+        println("Iterable forward")
+    }
+    println(nonLocalReturnFromLastPredicate())
+    try {
+        println(listOf(1, 2, 2, 3, 1).last { it > 10 })
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+    expectNoMatch(emptyList())
+    expectNoMatch(listOf(1))
+}
+
+fun source(): Iterable<Int> { print("R"); return listOf(1, 2, 3) }
+fun predicate(): (Int) -> Boolean { print("P"); return { print(it); it == 2 } }
+fun leaveInline(): Int {
+    listOf(1, 2).first { if (it == 2) return 9; false }
+    return -1
+}
+fun positive(value: Int): Boolean = value > 0
+private fun caseIterableFirstPredicate() {
+    println(source().first(predicate()))
+    println(listOf<String?>("a", null, "c").first { it == null })
+    println(listOf(-1, 2, 3).first(::positive))
+    println(leaveInline())
+    var calls = 0
+    try { listOf(1, 2).first { calls++; false } }
+    catch (failure: NoSuchElementException) { println(failure.message) }
+    println(calls)
+    try { emptyList<Int>().first { calls++; true } }
+    catch (failure: NoSuchElementException) { println(failure.message) }
+    println(calls)
+    try { listOf(1, 2, 3).first { print(it); throw IllegalStateException("predicate") } }
+    catch (failure: IllegalStateException) { println(failure.message) }
+}
+
 private fun case_list_join_to_string() {
     val list = listOf(1, 2, 3)
     println(list.joinToString())
@@ -576,6 +636,10 @@ fun main() {
     case_list_index_properties()
     println("[list_iterator]")
     case_list_iterator()
+    println("[iterable_last_predicate]")
+    caseIterableLastPredicate()
+    println("[iterable_first_predicate]")
+    caseIterableFirstPredicate()
     println("[list_join_to_string]")
     case_list_join_to_string()
     println("[list_ksp429_safe_join_defaults]")

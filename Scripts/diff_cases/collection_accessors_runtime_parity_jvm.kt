@@ -133,77 +133,6 @@ private fun caseArrayRequireNoNulls() {
     )
 }
 
-fun nonLocalReturnFromLastPredicate(): Int {
-    listOf(0, 2).last { value ->
-        if (value == 2) return 42
-        false
-    }
-    return -1
-}
-
-fun expectNoMatch(values: List<Int>) {
-    try {
-        values.last { it > 10 }
-        observeAccessorLine("unexpected")
-    } catch (e: NoSuchElementException) {
-        observeAccessorLine(e.message)
-    }
-}
-
-private fun caseIterableLastPredicate() {
-    collectionAccessorOutput = StringBuilder()
-    observeAccessorLine(listOf(1, 2, 2, 3, 1).last { it > 1 })
-    observeAccessorLine(listOf(0, 2).last { 10 / it > 1 })
-    val iterable: Iterable<Int> = listOf(0, 2)
-    try {
-        iterable.last { 10 / it > 1 }
-        observeAccessorLine("unexpected")
-    } catch (e: ArithmeticException) {
-        observeAccessorLine("Iterable forward")
-    }
-    observeAccessorLine(nonLocalReturnFromLastPredicate())
-    try {
-        observeAccessorLine(listOf(1, 2, 2, 3, 1).last { it > 10 })
-    } catch (e: NoSuchElementException) {
-        observeAccessorLine(e.message)
-    }
-    expectNoMatch(emptyList())
-    expectNoMatch(listOf(1))
-    checkAccessorOutput(
-        "3", "2", "Iterable forward", "42",
-        "List contains no element matching the predicate.", "List contains no element matching the predicate.", "List contains no element matching the predicate."
-    )
-}
-
-fun source(): Iterable<Int> { observeAccessorFragment("R"); return listOf(1, 2, 3) }
-fun predicate(): (Int) -> Boolean { observeAccessorFragment("P"); return { observeAccessorFragment(it); it == 2 } }
-fun leaveInline(): Int {
-    listOf(1, 2).first { if (it == 2) return 9; false }
-    return -1
-}
-fun positive(value: Int): Boolean = value > 0
-private fun caseIterableFirstPredicate() {
-    collectionAccessorOutput = StringBuilder()
-    observeAccessorLine(source().first(predicate()))
-    observeAccessorLine(listOf<String?>("a", null, "c").first { it == null })
-    observeAccessorLine(listOf(-1, 2, 3).first(::positive))
-    observeAccessorLine(leaveInline())
-    var calls = 0
-    try { listOf(1, 2).first { calls++; false } }
-    catch (failure: NoSuchElementException) { observeAccessorLine(failure.message) }
-    observeAccessorLine(calls)
-    try { emptyList<Int>().first { calls++; true } }
-    catch (failure: NoSuchElementException) { observeAccessorLine(failure.message) }
-    observeAccessorLine(calls)
-    try { listOf(1, 2, 3).first { observeAccessorFragment(it); throw IllegalStateException("predicate") } }
-    catch (failure: IllegalStateException) { observeAccessorLine(failure.message) }
-    checkAccessorOutput(
-        "RP122", "null", "2", "9",
-        "Collection contains no element matching the predicate.", "2", "Collection contains no element matching the predicate.", "2",
-        "1predicate"
-    )
-}
-
 private fun exitFromSingle(values: List<Int>): String {
     values.single { if (it == 20) return "exit-single"; false }
     return "no-exit"
@@ -299,10 +228,6 @@ fun main() {
     caseNullableCollectionOrEmpty()
     println("[array_require_no_nulls]")
     caseArrayRequireNoNulls()
-    println("[iterable_last_predicate]")
-    caseIterableLastPredicate()
-    println("[iterable_first_predicate]")
-    caseIterableFirstPredicate()
     println("[iterable_single_and_element]")
     caseIterableSingleAndElement()
 }
