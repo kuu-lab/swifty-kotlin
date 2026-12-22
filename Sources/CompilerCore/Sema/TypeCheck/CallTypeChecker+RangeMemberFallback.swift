@@ -56,11 +56,11 @@ extension CallTypeChecker {
             return nil
         }
 
-        // Concrete range windows have real declarations. Let regular member
-        // resolution own applicability, named/default arguments and diagnostics
-        // instead of inventing a result or manually binding the first overload.
-        // The transform overload belongs to the separate collection HOF path.
-        if calleeName == knownNames.chunked || calleeName == knownNames.windowed,
+        // Concrete range windows and step calls have real declarations. Let
+        // regular resolution own applicability instead of inventing a result.
+        // Keep the step property and the separate collection transform path.
+        if calleeName == knownNames.chunked || calleeName == knownNames.windowed
+            || (calleeName == knownNames.step && args.count == 1),
            !args.contains(where: { ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }),
            ctx.builderInference == nil,
            let receiverType,
