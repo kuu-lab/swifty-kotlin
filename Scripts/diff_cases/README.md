@@ -82,6 +82,16 @@ the no-reflect callable-reference rendering contract; stock compilation
 uses the same stdlib-only classpath without context-parameter flags.
 
 
+For former `runM10` class-directory tests, use
+`// DIFF_JVM_RUNTIME_PARITY: official-class-with-embedded-reference`.
+KSwiftK emits `JVMTest` class files for Java 8 without an explicit classpath.
+Stock `kotlinc` builds an executable JAR with `-include-runtime`; the candidate
+runs with only the Kotlin classes extracted from that JAR, never the JAR
+itself or its reference user classes. The stock artifact runs via
+`java -jar`. The opt-in profile requires both launches to succeed with
+identical stdout and no program stderr; external flags and classpaths
+aren't permitted. It does not build or load the self-hosted stdlib.
+
 ## Standalone exceptions
 
 Keep a case standalone only when combining it would change the execution
