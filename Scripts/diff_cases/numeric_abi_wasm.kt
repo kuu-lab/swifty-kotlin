@@ -9,7 +9,25 @@ private fun printBits(bits: Int) {
 
 private fun combine(first: Int, second: Int): Int = first or second
 
+private fun charCodeFromParameter(value: Char): Int = value.code
+
+private fun caseCharCodeABI() {
+    println("[char_code_abi]")
+    val chars = CharArray(5)
+    chars[0] = '\u0000'
+    chars[1] = 'A'
+    chars[2] = 'β'
+    chars[3] = '\uD800'
+    chars[4] = '\uFFFF'
+    var index = 0
+    while (index < chars.size) {
+        println(charCodeFromParameter(chars[index]))
+        index++
+    }
+}
+
 private fun caseFloatBitABI() {
+    caseCharCodeABI()
     println("[float_bit_abi]")
     printBits(Int.MIN_VALUE)
     printBits(combine(Int.MIN_VALUE, 1))
