@@ -576,6 +576,12 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/IterableVisiting.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-iterable-visiting.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "kotlin/collections/IterableMapBuilding.kt",
       "virtualPath": "<kswiftk-jvm>/m20-iterable-map-building.kt",
       "excludeFromStdlibBuild": true,
