@@ -595,6 +595,22 @@ private fun case_sequence_windowed() {
 //   inner:2
 //   2
 //   stop early
+private fun case_sequence_observation() {
+    val calls = mutableListOf<String>()
+    val values = sequenceOf("a", "b")
+        .onEach { calls.add(it) }
+        .onEachIndexed { i, value -> calls.add("$i:$value") }
+    println(calls)
+    println(values.take(1).toList())
+    println(calls)
+    calls.clear()
+    println(values.toList())
+    println(calls)
+    val empty = emptySequence<String>().onEachIndexed { i, value -> calls.add("$i:$value") }
+    println(empty.toList())
+    println(calls)
+}
+
 private fun case_sequence_yieldall_lazy_order() {
     val inner = sequence {
         println("inner:1")
@@ -779,6 +795,8 @@ fun main() {
     case_sequence_toset()
     println("[sequence_windowed]")
     case_sequence_windowed()
+    println("[sequence_observation]")
+    case_sequence_observation()
     println("[sequence_yieldall_lazy_order]")
     case_sequence_yieldall_lazy_order()
     println("[sequence_zipwithnext]")

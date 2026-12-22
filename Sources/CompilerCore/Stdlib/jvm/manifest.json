@@ -456,6 +456,12 @@
       "appendForConsumers": "declarations/CollectionFactories.kt"
     },
     {
+      "path": "kotlin/sequences/SequenceObservation.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-shared-on-each.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/IndexedValue.kt",
       "virtualPath": "<kswiftk-jvm>/indexed-value.kt",
       "excludeFromStdlibBuild": true
