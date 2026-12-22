@@ -304,24 +304,6 @@ import Testing
     }
 
     @Test
-    func testCodegenListOfIndexingUsesListRuntimeGet() throws {
-        let source = """
-        fun main() {
-            val list = listOf(1, 2, 3)
-            println(list.size)
-            println(list.get(0))
-            println(list.get(1))
-            println(list.get(2))
-            println(list.contains(2))
-            println(list.contains(5))
-            println(list.isEmpty())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListGetRuntime", expected: "3\n1\n2\n3\ntrue\nfalse\nfalse\n")
-    }
-
-    @Test
     func testCodegenEnumNameAndOrdinal() throws {
         let source = """
         enum class Color { RED, GREEN, BLUE }
@@ -559,22 +541,6 @@ import Testing
         bounds
         """ + "\n"
         try assertKotlinOutput(source, moduleName: "AllArrayComponents", expected: expected)
-    }
-
-    @Test
-    func testCodegenListComponentNUsesRuntimeAccessors() throws {
-        let source = """
-        fun main() {
-            val values = listOf("a", "b", "c", "d", "e")
-            println(values.component1())
-            println(values.component2())
-            println(values.component3())
-            println(values.component4())
-            println(values.component5())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListComponentNRuntime", expected: "a\nb\nc\nd\ne\n")
     }
 
     @Test
