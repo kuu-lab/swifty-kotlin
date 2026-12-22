@@ -630,18 +630,6 @@ extension LeanParser {
     }
 }
 
-// MARK: - ListGroupingRewrite
-
-extension LeanParser {
-    private static let listGroupingRewriteScalarBinding: ListGroupingRewriteScalar? = {
-        ListGroupingRewriteScalar(resolve: resolveFeatureSymbol)
-    }()
-
-    static func listGroupingRewritePlan(_ input: ListGroupingRewriteInput) -> ListGroupingRewriteResult? {
-        listGroupingRewriteScalarBinding?.call(input)
-    }
-}
-
 // MARK: - RangeMemberFallback
 
 extension LeanParser {
