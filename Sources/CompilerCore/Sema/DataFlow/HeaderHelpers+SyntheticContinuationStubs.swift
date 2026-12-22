@@ -14,7 +14,7 @@ extension DataFlowSemaPhase {
         let continuationTType = context.continuationTType!
         let continuationType = context.continuationType!
         let kotlinCoroutineContextType = context.kotlinCoroutineContextType!
-        let exceptionType = context.exceptionType!
+        let throwableType = context.throwableType!
         let rootCancellationSymbol = context.rootCancellationSymbol!
         let jobSymbol = context.jobSymbol!
         let jobType = context.jobType!
@@ -104,46 +104,34 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
         }
-        if !bundledIndex.contains(
-            ownerFQName: kotlinCoroutinesPkg + [interner.intern("Continuation")],
-            name: interner.intern("resume"),
-            arity: 1
-        ) {
+        func registerResumeExtension(_ name: String, link: String, parameterName: String, isFailure: Bool) {
+            let owner = kotlinCoroutinesPkg + [interner.intern("Continuation")]
+            let extensionName = interner.intern(name)
+            guard !bundledIndex.contains(ownerFQName: owner, name: extensionName, arity: 1) else { return }
+            let parameterNameT = interner.intern("T")
+            let typeParameter = symbols.define(
+                kind: .typeParameter, name: parameterNameT,
+                fqName: kotlinCoroutinesPkg + [extensionName, parameterNameT],
+                declSite: nil, visibility: .private, flags: [.synthetic]
+            )
+            let argument = types.make(.typeParam(TypeParamType(symbol: typeParameter)))
+            let receiver = types.make(.classType(ClassType(
+                classSymbol: continuationSymbol, args: [.invariant(argument)]
+            )))
             registerSyntheticCoroutineExtensionFunction(
-                named: "resume",
-                packageFQName: kotlinCoroutinesPkg,
-                receiverType: continuationType,
-                externalLinkName: "__kk_coroutine_continuation_resume",
-                returnType: types.unitType,
-                parameters: [(
-                    name: "value",
-                    type: continuationTType
-                )],
-                classTypeParameterCount: 1,
-                symbols: symbols,
-                interner: interner
+                named: name, packageFQName: kotlinCoroutinesPkg,
+                receiverType: receiver, externalLinkName: link, returnType: types.unitType,
+                parameters: [(name: parameterName, type: isFailure ? throwableType : argument)],
+                typeParameterSymbols: [typeParameter], symbols: symbols, interner: interner
             )
         }
-        if !bundledIndex.contains(
-            ownerFQName: kotlinCoroutinesPkg + [interner.intern("Continuation")],
-            name: interner.intern("resumeWithException"),
-            arity: 1
-        ) {
-            registerSyntheticCoroutineExtensionFunction(
-                named: "resumeWithException",
-                packageFQName: kotlinCoroutinesPkg,
-                receiverType: continuationType,
-                externalLinkName: "__kk_coroutine_continuation_resume_with_exception",
-                returnType: types.unitType,
-                parameters: [(
-                    name: "exception",
-                    type: exceptionType
-                )],
-                classTypeParameterCount: 1,
-                symbols: symbols,
-                interner: interner
-            )
-        }
+        registerResumeExtension(
+            "resume", link: "__kk_coroutine_continuation_resume", parameterName: "value", isFailure: false
+        )
+        registerResumeExtension(
+            "resumeWithException", link: "__kk_coroutine_continuation_resume_with_exception",
+            parameterName: "exception", isFailure: true
+        )
 
         let resultOfContinuationTType = types.make(.classType(ClassType(
             classSymbol: kotlinResultSymbol,

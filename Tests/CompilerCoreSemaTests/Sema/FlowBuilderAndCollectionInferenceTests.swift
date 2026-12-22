@@ -319,6 +319,42 @@ struct ContinuationFactoryTypeInferenceTests {
 
 @Suite
 struct ContinuationSourceContractTests {
+    @Test func standardContinuationExtensionsUseOrdinaryGenericArguments() throws {
+        let ctx = try semaContext(from: """
+        package sample
+        import kotlin.coroutines.Continuation
+        import kotlin.coroutines.resume
+        import kotlin.coroutines.resumeWithException as reject
+        fun success(continuation: Continuation<Number>) { continuation.resume(value = 7) }
+        fun failure(continuation: Continuation<Number>, cause: Throwable) {
+            continuation.reject(exception = cause)
+        }
+        fun nullable(continuation: Continuation<String?>?) { continuation?.resume(value = null) }
+        fun Continuation<Int>.resume(value: String): String = value
+        fun shadow(continuation: Continuation<Int>): String = continuation.resume(value = "custom")
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let extensions = sema.bindings.callBindings.values.compactMap { binding in
+            sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve).joined(separator: ".")
+        }
+        #expect(extensions.filter { $0 == "kotlin.coroutines.resume" }.count == 2)
+        #expect(extensions.filter { $0 == "kotlin.coroutines.resumeWithException" }.count == 1)
+        #expect(extensions.contains("sample.resume"))
+    }
+
+    @Test func malformedContinuationExtensionCallsAreRejected() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.coroutines.Continuation
+        import kotlin.coroutines.resume
+        import kotlin.coroutines.resumeWithException
+        fun argument(continuation: Continuation<Int>) { continuation.resume(value = "wrong") }
+        fun label(continuation: Continuation<Int>) { continuation.resume(item = 1) }
+        fun failure(continuation: Continuation<Int>) { continuation.resumeWithException(exception = 1) }
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.count == 3)
+    }
+
     @Test
     func sourceContractUsesDefaultResumeWithImplementation() throws {
         let source = """
