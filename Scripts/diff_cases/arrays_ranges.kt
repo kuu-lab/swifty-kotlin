@@ -752,6 +752,29 @@ private fun caseArrayJoinToStringPrefixPostfix() {
     println(arr.joinToString(separator = ":", prefix = "[", postfix = "]"))
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayPlusArray() {
+    val first = uintArrayOf(UInt.MAX_VALUE, 2u)
+    val second = uintArrayOf(3u, UInt.MAX_VALUE)
+    val appended: UIntArray = first + second
+    first[0] = 0u
+    second[0] = 0u
+    appended[1] = 7u
+    println(first.joinToString())
+    println(second.joinToString())
+    println(appended.joinToString())
+    val bytes: UByteArray = ubyteArrayOf(1u) + ubyteArrayOf(255u, 255u)
+    val shortInput = ushortArrayOf(65535u)
+    val shorts: UShortArray = shortInput.plus(elements = ushortArrayOf())
+    shortInput[0] = 0u
+    val longs: ULongArray = ulongArrayOf() + ulongArrayOf(ULong.MAX_VALUE, 1uL)
+    val empty: ULongArray = ulongArrayOf() + ulongArrayOf()
+    println(bytes.joinToString())
+    println(shorts.joinToString())
+    println(longs.joinToString())
+    println(empty.size)
+}
+
 private fun caseArrayJoinToStringEmpty() {
     val empty = emptyArray<Int>()
     println(empty.joinToString())
@@ -3223,6 +3246,8 @@ fun main() {
     caseArrayIterableExtensions()
     println("[array_join_to_string_prefix_postfix]")
     caseArrayJoinToStringPrefixPostfix()
+    println("[unsigned_array_plus_array]")
+    unsignedArrayPlusArray()
     println("[array_join_to_string_empty]")
     caseArrayJoinToStringEmpty()
     println("[list_array_join_to_string_edge_cases]")
