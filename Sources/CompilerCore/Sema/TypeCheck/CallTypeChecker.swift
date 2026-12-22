@@ -7,16 +7,13 @@ extension CallTypeChecker {
         let fqName = ["kotlin", "reflect", "KCallable"].map(ctx.interner.intern) + [calleeName]
         guard let member = sema.symbols.lookup(fqName: fqName),
               let info = sema.symbols.symbol(member) else { return nil }
-        let knownNames = KnownCompilerNames(interner: ctx.interner)
-        let resultType: TypeID
-        if info.kind == .property, args.isEmpty, let type = sema.symbols.propertyType(for: member) {
-            resultType = type
-        } else if calleeName == knownNames.call {
-            for arg in args {
-                _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals)
-            }
-            resultType = functionType.returnType
-        } else { return nil }
+        guard calleeName == KnownCompilerNames(interner: ctx.interner).call,
+              info.kind == .function
+        else { return nil }
+        for arg in args {
+            _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals)
+        }
+        let resultType = functionType.returnType
         sema.bindings.bindIdentifier(id, symbol: member)
         let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
         sema.bindings.bindExprType(id, type: finalType)
