@@ -166,62 +166,70 @@ public fun <T> Sequence<T>.sumOf(selector: (T) -> Int): Int {
 }
 
 public fun <T, R : Comparable<R>> Sequence<T>.maxByOrNull(selector: (T) -> R): T? {
-    val elements = this.toList()
-    var bestElem: T? = null
-    var bestKey: R? = null
-    var i = 0
-    while (i < elements.size) {
-        val elem = elements[i]
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var bestElem = iterator.next()
+    if (!iterator.hasNext()) return bestElem
+    var bestKey = selector(bestElem)
+    do {
+        val elem = iterator.next()
         val key = selector(elem)
-        val currentBestKey = bestKey
-        if (currentBestKey == null || currentBestKey.compareTo(key) < 0) { bestElem = elem; bestKey = key }
-        i += 1
-    }
+        if (bestKey.compareTo(key) < 0) {
+            bestElem = elem
+            bestKey = key
+        }
+    } while (iterator.hasNext())
     return bestElem
 }
 
 public fun <T, R : Comparable<R>> Sequence<T>.minByOrNull(selector: (T) -> R): T? {
-    val elements = this.toList()
-    var bestElem: T? = null
-    var bestKey: R? = null
-    var i = 0
-    while (i < elements.size) {
-        val elem = elements[i]
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var bestElem = iterator.next()
+    if (!iterator.hasNext()) return bestElem
+    var bestKey = selector(bestElem)
+    do {
+        val elem = iterator.next()
         val key = selector(elem)
-        val currentBestKey = bestKey
-        if (currentBestKey == null || currentBestKey.compareTo(key) > 0) { bestElem = elem; bestKey = key }
-        i += 1
-    }
+        if (bestKey.compareTo(key) > 0) {
+            bestElem = elem
+            bestKey = key
+        }
+    } while (iterator.hasNext())
     return bestElem
 }
 
 public fun <T, R : Comparable<R>> Sequence<T>.minBy(selector: (T) -> R): T {
-    val elements = this.toList()
-    if (elements.isEmpty()) throw NoSuchElementException("Sequence is empty.")
-    var bestElem = elements[0]
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    var bestElem = iterator.next()
+    if (!iterator.hasNext()) return bestElem
     var bestKey = selector(bestElem)
-    var i = 1
-    while (i < elements.size) {
-        val elem = elements[i]
+    do {
+        val elem = iterator.next()
         val key = selector(elem)
-        if (bestKey.compareTo(key) > 0) { bestElem = elem; bestKey = key }
-        i += 1
-    }
+        if (bestKey.compareTo(key) > 0) {
+            bestElem = elem
+            bestKey = key
+        }
+    } while (iterator.hasNext())
     return bestElem
 }
 
 public fun <T, R : Comparable<R>> Sequence<T>.maxBy(selector: (T) -> R): T {
-    val elements = this.toList()
-    if (elements.isEmpty()) throw NoSuchElementException("Sequence is empty.")
-    var bestElem = elements[0]
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    var bestElem = iterator.next()
+    if (!iterator.hasNext()) return bestElem
     var bestKey = selector(bestElem)
-    var i = 1
-    while (i < elements.size) {
-        val elem = elements[i]
+    do {
+        val elem = iterator.next()
         val key = selector(elem)
-        if (bestKey.compareTo(key) < 0) { bestElem = elem; bestKey = key }
-        i += 1
-    }
+        if (bestKey.compareTo(key) < 0) {
+            bestElem = elem
+            bestKey = key
+        }
+    } while (iterator.hasNext())
     return bestElem
 }
 
