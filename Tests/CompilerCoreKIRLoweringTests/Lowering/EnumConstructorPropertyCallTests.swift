@@ -5,7 +5,7 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct EnumConstructorPropertyCallLeanMigrationTests {
+struct EnumConstructorPropertyCallTests {
     private struct EnumFixture {
         let sema: SemaModule
         let symbols: SymbolTable
