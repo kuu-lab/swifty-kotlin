@@ -22,6 +22,7 @@ struct JVMStdlibCatalogTests {
             let paths = context.sourceManager.fileIDs().map { context.sourceManager.path(of: $0) }
             #expect(paths.contains("<kswiftk-jvm>/stdlib-bridges.kt") == stdlib)
             #expect(paths.contains("<kswiftk-jvm>/console.kt") == !stdlib)
+            #expect(paths.contains("<kswiftk-jvm>/string-nullable-floating-parsers.kt") == !stdlib)
             #expect(paths.contains("<kswiftk-jvm>/unit.kt") == !stdlib)
             if !stdlib {
                 #expect(!paths.contains("<kswiftk-jvm>/path-functions.kt"))

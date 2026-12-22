@@ -251,15 +251,8 @@ public fun String.toLongOrNull(radix: Int = 10): Long? {
 }
 
 public fun String.toFloat(): Float = __jvmParseFloat(this)
-public fun String.toFloatOrNull(): Float? {
-    try { return __jvmParseFloat(this) } catch (error: NumberFormatException) { return null }
-}
 
 public fun String.toDouble(): Double = __jvmParseDouble(this)
-public fun String.toDoubleOrNull(): Double? {
-    try { return __jvmParseDouble(this) } catch (error: NumberFormatException) { return null }
-}
-
 
 private fun charsEqual(a: Char, b: Char, ignoreCase: Boolean): Boolean {
     if (a == b) return true

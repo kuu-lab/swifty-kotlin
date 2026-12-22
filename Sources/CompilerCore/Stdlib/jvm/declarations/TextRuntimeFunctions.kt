@@ -41,9 +41,7 @@ fun String.toIntOrNull(radix: Int = null!!): Int? = null!!
 fun String.toLong(radix: Int = null!!): Long = null!!
 fun String.toLongOrNull(radix: Int = null!!): Long? = null!!
 fun String.toFloat(): Float = null!!
-fun String.toFloatOrNull(): Float? = null!!
 fun String.toDouble(): Double = null!!
-fun String.toDoubleOrNull(): Double? = null!!
 fun String.toBigDecimal(): BigDecimal = null!!
 fun Byte.toString(radix: Int): String = null!!
 fun Short.toString(radix: Int): String = null!!
