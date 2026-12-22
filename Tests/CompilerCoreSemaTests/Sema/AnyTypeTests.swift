@@ -274,18 +274,16 @@ struct AnyConstructorRegressionTests {
         let source = """
         package ksp805
 
-        class Foo : Any() {
+        class Foo : Any {
             constructor(x: Int) : super()
         }
         """
 
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let codes = ctx.diagnostics.diagnostics.map(\.code)
-        #expect(
-            !codes.contains("KSWIFTK-SEMA-0055"),
-            "Explicit Any() should resolve super(), got: \(codes)"
-        )
+        let sema = try #require(ctx.sema)
+        let bindings = delegationBindings(for: "Foo", target: "Any", sema: sema, interner: ctx.interner)
+        #expect(bindings.count == 1)
     }
 }
 
