@@ -5,10 +5,10 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct PostfixDispatchLeanTests {
+struct PostfixExpressionParsingTests {
 
     @Test
-    func legacyStartPredicateKeepsItsOriginalTokenSet() {
+    func suffixStartPredicateAcceptsOnlySupportedTokens() {
         let lexed = lex("x")
         let parser = BuildASTPhase.ExpressionParser(
             tokens: [], interner: lexed.interner,
