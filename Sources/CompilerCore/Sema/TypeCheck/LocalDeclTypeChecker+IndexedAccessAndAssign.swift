@@ -687,10 +687,44 @@ extension LocalDeclTypeChecker {
             dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type),
             isOperatorCall: true
         )
-        if ctx.resolver.probeCall(
+        func resolveSet(_ candidates: [SymbolID]) -> ResolvedCall {
+            ctx.resolver.resolveCall(
+                candidates: candidates, call: setCall, expectedType: nil,
+                implicitReceiverType: receiverType, ctx: sema
+            )
+        }
+        let argumentTypes = setCallArgs.map(\.type)
+        func projectedParameter(in result: ResolvedCall) -> TypeID? {
+            guard let chosen = result.chosenCallee,
+                  !driver.callChecker.allowsProjectedReceiverUnsafeVariance(
+                      chosen, sema: sema, interner: interner
+                  ),
+                  let signature = sema.symbols.functionSignature(for: chosen),
+                  let variance = sema.types.buildVarianceProjectionSubstitutions(
+                      receiverType: receiverType, signature: signature, symbols: sema.symbols
+                  ),
+                  let index = sema.types.checkVarianceViolationInParameters(
+                      signature: signature,
+                      writeForbiddenSymbols: variance.writeForbiddenSymbols,
+                      nullableWriteSymbols: variance.nullableWriteSymbols,
+                      argumentTypes: argumentTypes,
+                      parameterMapping: result.parameterMapping
+                  )
+            else { return nil }
+            return signature.parameterTypes[index]
+        }
+        func projectionApplicable(_ candidates: [SymbolID]) -> [SymbolID] {
+            candidates.filter { candidate in
+                let result = resolveSet([candidate])
+                return result.chosenCallee != nil && projectedParameter(in: result) == nil
+            }
+        }
+
+        let probe = ctx.resolver.probeCall(
             candidates: setCandidates, call: setCall, expectedType: nil,
             implicitReceiverType: receiverType, ctx: sema
-        ).viableCandidates.isEmpty {
+        )
+        if probe.viableCandidates.isEmpty {
             let extensions = collectIndexedOperatorExtensionCandidates(
                 named: setName, receiverType: receiverType, call: setCall, locals: locals, ctx: ctx
             )
@@ -698,33 +732,24 @@ extension LocalDeclTypeChecker {
         }
 
         if !setCandidates.isEmpty {
-            let resolved = ctx.resolver.resolveCall(
-                candidates: setCandidates,
-                call: setCall,
-                expectedType: nil,
-                implicitReceiverType: receiverType,
-                ctx: ctx.sema
-            )
+            var resolved = resolveSet(setCandidates)
+            if projectedParameter(in: resolved) != nil {
+                // A projected input makes this operator inapplicable, so keep
+                // usable operators in the current tier before trying extensions.
+                let applicable = projectionApplicable(setCandidates)
+                if !applicable.isEmpty {
+                    resolved = resolveSet(applicable)
+                } else {
+                    let extensions = projectionApplicable(collectIndexedOperatorExtensionCandidates(
+                        named: setName, receiverType: receiverType, call: setCall, locals: locals, ctx: ctx
+                    ))
+                    if !extensions.isEmpty { resolved = resolveSet(extensions) }
+                }
+            }
             if let chosen = resolved.chosenCallee {
-                if !driver.callChecker.allowsProjectedReceiverUnsafeVariance(
-                    chosen, sema: sema, interner: interner
-                ),
-                   let signature = sema.symbols.functionSignature(for: chosen),
-                   let varianceResult = sema.types.buildVarianceProjectionSubstitutions(
-                       receiverType: receiverType,
-                       signature: signature,
-                       symbols: sema.symbols
-                   ),
-                   let violatingParamIndex = sema.types.checkVarianceViolationInParameters(
-                       signature: signature,
-                       writeForbiddenSymbols: varianceResult.writeForbiddenSymbols,
-                       nullableWriteSymbols: varianceResult.nullableWriteSymbols,
-                       argumentTypes: setCallArgs.map(\.type),
-                       parameterMapping: resolved.parameterMapping
-                   )
-                {
+                if let projectedType = projectedParameter(in: resolved) {
                     let paramType = sema.types.displayName(
-                        of: signature.parameterTypes[violatingParamIndex],
+                        of: projectedType,
                         symbols: sema.symbols,
                         interner: interner
                     )
