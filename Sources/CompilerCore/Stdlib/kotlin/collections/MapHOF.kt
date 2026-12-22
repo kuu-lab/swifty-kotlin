@@ -122,16 +122,6 @@ public fun <K, V, R : Any> Map<K, V>.mapNotNull(transform: (Map.Entry<K, V>) -> 
     return result
 }
 
-public inline fun <K, V, R> Map<K, V>.flatMap(transform: (Map.Entry<K, V>) -> Iterable<R>): List<R> {
-    val result = mutableListOf<R>()
-    for (entry in this.entries) {
-        for (element in transform(entry)) {
-            result.add(element)
-        }
-    }
-    return result
-}
-
 @IgnorableReturnValue
 public inline fun <K, V, R, C : MutableCollection<in R>> Map<out K, V>.flatMapTo(
     destination: C,

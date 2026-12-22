@@ -14,6 +14,7 @@
     "kotlin/collections/MapIteration/Maps.kt",
     "kotlin/time/DurationEncoding.kt",
     "kotlin/time/DurationUnit.kt",
+    "kotlin/collections/MapFlatMap/Maps.kt",
     "kotlin/time/InstantFormatting.kt",
     "kotlin/time/InstantParsing.kt",
     "kotlin/collections/MapEntryExtrema/Maps.kt",
@@ -962,6 +963,13 @@
     {
       "path": "kotlin/collections/MapEntryExtrema/Maps.kt",
       "virtualPath": "<kswiftk-jvm>/map-entry-extrema.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/MapFlatMap/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-flat-map.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapsKt",
       "commonSource": true

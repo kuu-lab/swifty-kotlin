@@ -579,6 +579,12 @@ private fun caseDeclaredMapSelectorComparatorJvm() {
     println(input.minOfWithOrNull(comparator = byLength) { it.value ?: "?" })
 }
 
+private fun caseDeclaredMapFlatMapJvm() {
+    val input: Map<out Number, String?> = linkedMapOf(7 to "seven", 2 to null)
+    println(input.flatMap(transform = { listOf(it.value) }))
+    println(input.flatMap(transform = { sequenceOf(it.value, "tail") }))
+}
+
 private fun case_list_zip() {
     // Basic zip
     val a = listOf(1, 2, 3)
@@ -666,4 +672,6 @@ fun main() {
     caseDeclaredMapComparatorRequiringEntryJvm()
     println("[jvm_declared_map_selector_comparator]")
     caseDeclaredMapSelectorComparatorJvm()
+    println("[jvm_declared_map_flat_map]")
+    caseDeclaredMapFlatMapJvm()
 }

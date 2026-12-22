@@ -3536,6 +3536,23 @@ private fun caseDeclaredMapSelectorComparator() {
     println(absent?.maxOfWith(selector = selector, comparator = comparator))
 }
 
+private fun caseDeclaredMapFlatMap() {
+    val source: Map<out Number, String?> = linkedMapOf(7 to "seven", 2 to null)
+    val seen = mutableListOf<Number>()
+    val list: List<String?> = source.flatMap(transform = {
+        seen.add(it.key)
+        listOf(it.value)
+    })
+    val seq: List<String?> = source.flatMap(transform = { sequenceOf(it.value, "tail") })
+    val typed: (Map.Entry<Number, String?>) -> Sequence<Number> = { sequenceOf(it.key) }
+    println(list)
+    println(seq)
+    println(source.flatMap(typed))
+    println(seen)
+    val absent: Map<out Number, String?>? = null
+    println(absent?.flatMap { listOf(it.value) })
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -5870,6 +5887,8 @@ fun main() {
     caseDeclaredMapComparatorRequiringEntry()
     println("[declared_map_selector_comparator]")
     caseDeclaredMapSelectorComparator()
+    println("[declared_map_flat_map]")
+    caseDeclaredMapFlatMap()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")
