@@ -68,6 +68,10 @@ extension BundledPredeclareRow {
             skipSweepIfDefined: ["java", "nio", "charset", "Charset"]
         ),
         .init(paths: ["__bundled_java/util/Locale.kt"], skipSweepIfDefined: ["java", "util", "Locale"]),
+        .init(
+            packageFQName: ["java", "io"], kind: .classOnly, names: ["SequenceInputStream"],
+            bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "SequenceInputStream"]
+        ),
         .init(packageFQName: ["kotlin", "random"], names: ["Random"]),
         .init(packageFQName: ["java", "util"], names: ["Random"]),
         .init(packageFQName: ["kotlin", "native"], names: ["OsFamily"]),
