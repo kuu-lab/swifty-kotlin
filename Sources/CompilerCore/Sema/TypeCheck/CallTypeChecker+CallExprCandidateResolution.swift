@@ -606,17 +606,11 @@ extension CallTypeChecker {
                        }),
                        argTypes.count == args.count, !argTypes.contains(sema.types.errorType),
                        !visibleOuterCandidates.isEmpty {
-                        let call = CallExpr(
-                            range: range, calleeName: calleeName,
-                            args: zip(args, argTypes).map { argument, type in
-                                let literal = integerArgumentValues(argument.expr, ctx: ctx)
-                                return CallArg.source(
-                                    argument, type: type, callRange: range, ast: ast,
-                                    signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned
-                                )
-                            },
-                            explicitTypeArgs: explicitTypeArgs,
-                            dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
+                        let call = preparedResolverCall(
+                            candidates: visibleOuterCandidates,
+                            args: args, argTypes: argTypes, range: range,
+                            calleeName: calleeName, explicitTypeArgs: explicitTypeArgs,
+                            bindsObjectDispatchReceiver: true, ctx: ctx
                         )
                         let viable = Set(ctx.resolver.probeCall(
                             candidates: visibleOuterCandidates, call: call, expectedType: nil,

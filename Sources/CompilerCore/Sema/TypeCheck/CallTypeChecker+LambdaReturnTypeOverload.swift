@@ -976,6 +976,50 @@ extension CallTypeChecker {
         return resolved
     }
 
+    /// Build the same resolver input for a read-only applicability probe
+    /// and for final resolution, without re-inferring any arguments.
+    func preparedResolverCall(
+        candidates: [SymbolID],
+        args: [CallArgument],
+        argTypes: [TypeID],
+        range: SourceRange,
+        calleeName: InternedString,
+        explicitTypeArgs: [TypeID],
+        typeAliasConstructor: TypeAliasConstructorContext? = nil,
+        bindsObjectDispatchReceiver: Bool = false,
+        additionalDispatchReceiverTypes: [TypeID] = [],
+        additionalBoundObjectDispatchReceiverCandidates: Set<SymbolID> = [],
+        ctx: TypeInferenceContext
+    ) -> CallExpr {
+        let resolvedArgs = zip(args, argTypes).map { argument, type in
+            let literal = integerArgumentValues(argument.expr, ctx: ctx)
+            return CallArg.source(
+                argument, type: type, callRange: range, ast: ctx.ast,
+                signedIntegerLiteral: literal.signed,
+                unsignedIntegerLiteral: literal.unsigned
+            )
+        }
+        return CallExpr(
+            range: range,
+            calleeName: calleeName,
+            args: resolvedArgs,
+            explicitTypeArgs: explicitTypeArgs,
+            dispatchReceiverTypes: additionalDispatchReceiverTypes
+                + importedObjectDispatchReceiverTypes(named: calleeName, candidates: candidates, ctx: ctx)
+                + ctx.implicitReceiverMemberLookupEntries().map {
+                    resolvedBuilderInferenceType($0.type, ctx: ctx)
+                },
+            boundObjectDispatchReceiverCandidates: additionalBoundObjectDispatchReceiverCandidates.union(
+                bindsObjectDispatchReceiver
+                ? importedObjectDispatchReceiverCandidates(named: calleeName, candidates: candidates, ctx: ctx)
+                : []
+            ),
+            typeAliasConstructor: typeAliasConstructor,
+            elvisLhsExpectedTypeHint: ctx.isElvisBranchExpectedTypeHint,
+            elvisRhsCallResultTypeHint: ctx.elvisRhsCallResultTypeHint
+        )
+    }
+
     func resolveCallRespectingLambdaReturnTypeImpl(
         candidates: [SymbolID],
         args: [CallArgument],
@@ -996,32 +1040,14 @@ extension CallTypeChecker {
         hasUnresolvableImplicitLambdaParameter: Bool,
         ctx: TypeInferenceContext
     ) -> ResolvedCall {
-        let resolvedArgs = zip(args, argTypes).map { argument, type in
-            let literal = integerArgumentValues(argument.expr, ctx: ctx)
-            return CallArg.source(
-                argument, type: type, callRange: range, ast: ctx.ast,
-                signedIntegerLiteral: literal.signed,
-                unsignedIntegerLiteral: literal.unsigned
-            )
-        }
-        let call = CallExpr(
-            range: range,
-            calleeName: calleeName,
-            args: resolvedArgs,
-            explicitTypeArgs: explicitTypeArgs,
-            dispatchReceiverTypes: additionalDispatchReceiverTypes
-                + importedObjectDispatchReceiverTypes(named: calleeName, candidates: candidates, ctx: ctx)
-                + ctx.implicitReceiverMemberLookupEntries().map {
-                    resolvedBuilderInferenceType($0.type, ctx: ctx)
-                },
-            boundObjectDispatchReceiverCandidates: additionalBoundObjectDispatchReceiverCandidates.union(
-                bindsObjectDispatchReceiver
-                ? importedObjectDispatchReceiverCandidates(named: calleeName, candidates: candidates, ctx: ctx)
-                : []
-            ),
+        let call = preparedResolverCall(
+            candidates: candidates, args: args, argTypes: argTypes, range: range,
+            calleeName: calleeName, explicitTypeArgs: explicitTypeArgs,
             typeAliasConstructor: typeAliasConstructor,
-            elvisLhsExpectedTypeHint: ctx.isElvisBranchExpectedTypeHint,
-            elvisRhsCallResultTypeHint: ctx.elvisRhsCallResultTypeHint
+            bindsObjectDispatchReceiver: bindsObjectDispatchReceiver,
+            additionalDispatchReceiverTypes: additionalDispatchReceiverTypes,
+            additionalBoundObjectDispatchReceiverCandidates: additionalBoundObjectDispatchReceiverCandidates,
+            ctx: ctx
         )
 
         if candidates.contains(where: {

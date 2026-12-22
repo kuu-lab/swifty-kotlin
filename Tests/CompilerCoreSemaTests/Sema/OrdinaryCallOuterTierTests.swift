@@ -50,4 +50,37 @@ struct OrdinaryCallOuterTierTests {
             """,
         ], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
     }
+    @Test
+    func retryKeepsImportedObjectDispatchEvidence() throws {
+        let ctx = try semaContext(from: [
+            """
+            package foreign
+            object Tools {
+                fun pick(value: String, mark: String = "object"): String = mark
+            }
+            """,
+            """
+            package witness
+            import foreign.Tools.pick
+            private fun pick(value: String): String = "package"
+            fun test(): String {
+                fun pick(value: Boolean): String = "local"
+                return pick("x")
+            }
+            """,
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            guard case let .call(callee, _, _, _) = expression,
+                  case let .nameRef(name, _) = ast.arena.expr(callee), name == ctx.interner.intern("pick")
+            else { return nil }
+            return ExprID(rawValue: Int32(index))
+        }.first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(symbol.fqName == ["foreign", "Tools", "pick"].map(ctx.interner.intern))
+        let dispatch = try #require(binding.dispatchReceiverSymbol)
+        #expect(sema.symbols.symbol(dispatch)?.fqName == ["foreign", "Tools"].map(ctx.interner.intern))
+    }
 }
