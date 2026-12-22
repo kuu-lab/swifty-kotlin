@@ -2,7 +2,7 @@
 @testable import CompilerTestSupport
 import Testing
 
-@Suite struct JVMAnnotationPrimitiveLeanMigrationTests {
+@Suite struct JVMAnnotationPrimitiveTests {
     @Test func narrowsIntOnlyWithinInclusiveBounds() throws {
         let builder = try JVMProgramBuilder(context: semaContext(from: "", includeStdlib: false))
         let ranges: [(type: JVMValueType, tag: UInt8, lower: Int32, upper: Int32)] = [

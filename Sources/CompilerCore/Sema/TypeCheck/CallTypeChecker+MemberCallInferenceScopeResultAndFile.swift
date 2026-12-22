@@ -12,11 +12,10 @@ extension CallTypeChecker {
         // Skip interception when the receiver type defines a real member
         // with the same name (user-defined members take precedence).
         if request.args.count == 1 {
-            let calleeStr = request.interner.resolve(request.calleeName)
-            let scopeKind: ScopeFunctionKind? = switch calleeStr {
-            case "use" where isCloseableReceiver(receiverType, sema: request.sema): .scopeUse
-            case "usePinned": .scopeUsePinned
-            case "useContents" where extractCValueCStructContentType(receiverType, sema: request.sema, interner: request.interner) != nil:
+            let scopeKind: ScopeFunctionKind? = switch request.calleeName {
+            case request.knownNames.use where isCloseableReceiver(receiverType, sema: request.sema): .scopeUse
+            case request.knownNames.usePinned: .scopeUsePinned
+            case request.knownNames.useContents where extractCValueCStructContentType(receiverType, sema: request.sema, interner: request.interner) != nil:
                 .scopeUseContents
             default: nil
             }
@@ -187,11 +186,10 @@ extension CallTypeChecker {
         }
 
         if request.args.count >= 1, request.args.count <= 2 {
-            let calleeStr = request.interner.resolve(request.calleeName)
             let resultMemberNames = request.knownNames.resultMemberNames
             let explicitTypeArgumentsMatchResultMember: Bool = {
                 guard !request.explicitTypeArgs.isEmpty else { return true }
-                guard let resultMember = lookupResultMember(calleeStr, sema: request.sema, interner: request.interner),
+                guard let resultMember = lookupResultMember(request.interner.resolve(request.calleeName), sema: request.sema, interner: request.interner),
                       let signature = request.sema.symbols.functionSignature(for: resultMember),
                       signature.classTypeParameterCount <= signature.typeParameterSymbols.count
                 else {
@@ -207,8 +205,8 @@ extension CallTypeChecker {
             {
                 let throwableType = driver.helpers.throwableType(sema: request.sema, interner: request.interner) ?? request.sema.types.anyType
 
-                switch calleeStr {
-                case "getOrElse" where request.args.count == 1:
+                switch request.calleeName {
+                case request.knownNames.getOrElse where request.args.count == 1:
                     // Kotlin's getOrElse is `<R, T : R>`: the fallback may
                     // return any supertype of the Result element, so the
                     // lambda must not be pinned to T — `Result<T>.getOrElse
@@ -234,7 +232,7 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
 
-                case "getOrDefault" where request.args.count == 1:
+                case request.knownNames.getOrDefault where request.args.count == 1:
                     let defaultExpectedType: TypeID? = if case .nothing = request.sema.types.kind(of: resultElementType) {
                         request.expectedType
                     } else {
@@ -253,7 +251,7 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
 
-                case "map" where request.args.count == 1:
+                case request.knownNames.mapMember where request.args.count == 1:
                     let contextualResult = request.expectedType.flatMap {
                         extractResultElementType($0, sema: request.sema, interner: request.interner)
                     }
@@ -283,7 +281,7 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
 
-                case "recover" where request.args.count == 1:
+                case request.knownNames.recover where request.args.count == 1:
                     let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
                         params: [throwableType],
                         returnType: request.expectedType.flatMap {
@@ -313,7 +311,7 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
 
-                case "fold" where request.args.count == 2:
+                case request.knownNames.fold where request.args.count == 2:
                     // `R` is shared by both transforms, so it must stay open
                     // until both lambda bodies have been analysed. Seeding the
                     // failure transform's expected return with the success
@@ -362,8 +360,7 @@ extension CallTypeChecker {
 
 
         do {
-            let calleeStr = request.interner.resolve(request.calleeName)
-            if calleeStr == "forEachBlock",
+            if request.calleeName == request.knownNames.forEachBlock,
                isFileType(receiverType, sema: request.sema, interner: request.interner),
                request.args.count == 1 || request.args.count == 2
             {
@@ -396,16 +393,15 @@ extension CallTypeChecker {
         }
 
         if request.args.count == 1 {
-            let calleeStr = request.interner.resolve(request.calleeName)
             let isFileReceiver = isFileType(receiverType, sema: request.sema, interner: request.interner)
             let isBufferedReader = isBufferedReaderType(receiverType, sema: request.sema, interner: request.interner)
             let isReaderUseLines = !isFileReceiver
-                && calleeStr == "useLines"
+                && request.calleeName == request.knownNames.useLines
                 && isBufferedReader
             let isReaderForEachLine = !isFileReceiver
-                && calleeStr == "forEachLine"
+                && request.calleeName == request.knownNames.forEachLine
                 && isBufferedReader
-            if (isFileReceiver && (calleeStr == "forEachLine" || calleeStr == "useLines"))
+            if (isFileReceiver && (request.calleeName == request.knownNames.forEachLine || request.calleeName == request.knownNames.useLines))
                 || isReaderUseLines
                 || isReaderForEachLine
             {
@@ -415,7 +411,7 @@ extension CallTypeChecker {
                 let lambdaParamType: TypeID
                 let lambdaReturnType: TypeID
                 let callReturnType: TypeID
-                if calleeStr == "forEachLine" {
+                if request.calleeName == request.knownNames.forEachLine {
                     lambdaParamType = request.sema.types.stringType
                     lambdaReturnType = request.sema.types.unitType
                     callReturnType = request.sema.types.unitType
@@ -444,7 +440,7 @@ extension CallTypeChecker {
                     expectedType: lambdaExpectedType
                 )
                 let finalReturnType: TypeID
-                if calleeStr == "useLines" {
+                if request.calleeName == request.knownNames.useLines {
                     let inferredReturnType: TypeID = if case let .functionType(fnType) = request.sema.types.kind(of: inferredLambdaType) {
                         fnType.returnType
                     } else {
@@ -485,7 +481,7 @@ extension CallTypeChecker {
                         && signature.parameterTypes.count == 1
                 }
                 if let fileIOFunction {
-                    let substitutions = calleeStr == "useLines" ? [finalReturnType] : []
+                    let substitutions = request.calleeName == request.knownNames.useLines ? [finalReturnType] : []
                     request.sema.bindings.bindCall(request.id, binding: CallBinding(
                         chosenCallee: fileIOFunction,
                         substitutedTypeArguments: substitutions,
