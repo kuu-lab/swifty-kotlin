@@ -17,14 +17,7 @@ extension CallLowerer {
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        if calleeName == interner.intern("inv"),
-           args.isEmpty,
-           sema.bindings.callBinding(for: exprID) == nil,
-           shouldLowerPrimitiveInv(receiverExpr: receiverExpr, sema: sema, nullableReceiverAllowed: requireNonNullableReceiverForConstFold)
-        {
-            instructions.append(.call(callee: interner.intern("kk_op_inv"), arguments: [loweredReceiverID], result: result, canThrow: false))
-            return result
-        }
+        // Integer inv calls use their selected primitive member or extension.
 
         if calleeName == interner.intern("not"),
            args.isEmpty

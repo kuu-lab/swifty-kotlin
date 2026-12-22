@@ -322,42 +322,6 @@ extension CallLowerer {
             }
         }
 
-        if calleeStr == "inv",
-           args.isEmpty,
-           sema.bindings.callBinding(for: exprID) == nil
-        {
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            if sema.types.isSigned(nonNullReceiverType) || sema.types.isUnsigned(nonNullReceiverType) {
-                let nonNullLabel = driver.ctx.makeLoopLabel()
-                let endLabel = driver.ctx.makeLoopLabel()
-                instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
-                let callResultType = sema.types.makeNonNullable(boundType ?? sema.types.anyType)
-                let nullableResultType = sema.types.makeNullable(callResultType)
-                let nullValue = arena.appendExpr(.unit, type: nullableResultType)
-                instructions.append(.constValue(result: nullValue, value: .null))
-                let nullableResult = arena.appendTemporary(type: nullableResultType)
-                instructions.append(.copy(from: nullValue, to: nullableResult))
-                instructions.append(.jump(endLabel))
-                instructions.append(.label(nonNullLabel))
-                let nonNullResult = arena.appendTemporary(type: callResultType)
-                var receiverArgument = loweredReceiverID
-                if receiverType != nonNullReceiverType {
-                    receiverArgument = arena.appendTemporary(type: nonNullReceiverType)
-                    instructions.append(.copy(from: loweredReceiverID, to: receiverArgument))
-                }
-                emitNonThrowingCall(
-                    callee: interner.intern("kk_op_inv"),
-                    arg: receiverArgument,
-                    result: nonNullResult,
-                    into: &instructions.instructions
-                )
-                instructions.append(.copy(from: nonNullResult, to: nullableResult))
-                instructions.append(.label(endLabel))
-                return nullableResult
-            }
-        }
-
         let selectsUserNumericExtension = selectsUserNumericExtension(
             calleeStr, chosenCallee: sema.bindings.callBinding(for: exprID)?.chosenCallee, sema: sema, interner: interner
         )
