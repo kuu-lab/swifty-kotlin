@@ -1126,11 +1126,12 @@ extension CallTypeChecker {
         else {
             return false
         }
-        switch ctx.interner.resolve(calleeName) {
-        case "emptyList", "listOf", "listOfNotNull", "mutableListOf", "arrayListOf",
-             "emptySet", "setOf", "setOfNotNull", "mutableSetOf", "hashSetOf", "linkedSetOf",
-             "emptyMap", "mapOf", "mutableMapOf", "hashMapOf", "linkedMapOf",
-             "emptyArray":
+        let knownNames = KnownCompilerNames(interner: ctx.interner)
+        switch calleeName {
+        case knownNames.emptyListFn, knownNames.listOf, knownNames.listOfNotNull, knownNames.mutableListOf, knownNames.arrayListOf,
+             knownNames.emptySet, knownNames.setOf, knownNames.setOfNotNull, knownNames.mutableSetOf, knownNames.hashSetOf, knownNames.linkedSetOf,
+             knownNames.emptyMap, knownNames.mapOf, knownNames.mutableMapOf, knownNames.hashMapOf, knownNames.linkedMapOf,
+             knownNames.emptyArray:
             return true
         default:
             return false

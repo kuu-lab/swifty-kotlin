@@ -102,19 +102,7 @@ extension CallLowerer {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         if isConcreteArrayLikeType(nonNullReceiverType, sema: sema, interner: interner) {
             let calleeStr = calleeNameStr
-            if calleeStr == "get" {
-                instructions.append(.call(
-                    callee: interner.intern("kk_array_get"),
-                    arguments: [loweredReceiverID] + normalizedArgIDs,
-                    result: result,
-                    canThrow: false
-                ))
-                return result
-            }
-
             let rawRuntimeCallee: String? = switch calleeStr {
-            case "fill":
-                "kk_array_fill"
             case "firstNotNullOf":
                 "__kk_iterable_firstNotNullOf"
             case "firstNotNullOfOrNull":
@@ -322,12 +310,17 @@ extension CallLowerer {
                             windowedArguments.partial, fnPtrExpr, envPtrExpr]
                 }
 
+                // Both Kotlin chunked overloads own their validation. The
+                // transform wrapper then calls the same runtime bridge.
+                if calleeNameStr == "chunked",
+                   let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+                   !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+                {
+                    return nil
+                }
+
                 switch calleeNameStr {
                 case "chunked" where !hasHOFLambdaArg && normalizedArgIDs.count == 1:
-                    if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
-                       !sema.symbols.isSyntheticStubSymbol(chosenCallee) {
-                        return nil
-                    }
                     return appendBridgeCall(
                         "__kk_list_chunked",
                         [loweredReceiverID, normalizedArgIDs[0]],
@@ -372,6 +365,7 @@ extension CallLowerer {
                         canThrow: true
                     )
                 case "zip" where !hasHOFLambdaArg && normalizedArgIDs.count == 1:
+                    guard !usesKotlinZipPairOverload(chosenCallee, sema: sema) else { return nil }
                     return appendBridgeCall("__kk_list_zip", [loweredReceiverID, normalizedArgIDs[0]])
                 case "zip" where hasHOFLambdaArg && normalizedArgIDs.count == 2:
                     let (fnPtrExpr, envPtrExpr) = splitErasedTransformBridgeArgument(
@@ -388,7 +382,7 @@ extension CallLowerer {
                         canThrow: true
                     )
                 case "zipWithNext" where normalizedArgIDs.isEmpty:
-                    guard !usesKotlinZipWithNextPairOverload(chosenCallee, sema: sema) else { return nil }
+                    guard !usesKotlinZipPairOverload(chosenCallee, sema: sema) else { return nil }
                     return appendBridgeCall("__kk_list_zipWithNext", [loweredReceiverID])
                 case "zipWithNext" where hasHOFLambdaArg && normalizedArgIDs.count == 1:
                     let (fnPtrExpr, envPtrExpr) = splitErasedTransformBridgeArgument(
@@ -418,7 +412,6 @@ extension CallLowerer {
         args: [CallArgument],
         sema: SemaModule,
         interner: StringInterner,
-        isSourceBackedArrayToListCall: Bool,
         isSourceBackedArrayToMutableListCall: Bool,
         isSourceBackedArrayConversionCall: Bool,
         isSourceBackedArrayCopyCall: Bool,
@@ -431,16 +424,12 @@ extension CallLowerer {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         if isConcreteArrayLikeType(nonNullReceiverType, sema: sema, interner: interner) {
             let runtimeCallee: String? = switch calleeNameStr {
-            case "toList":
-                isSourceBackedArrayToListCall ? nil : "__kk_array_toList"
             case "toMutableList":
                 isSourceBackedArrayToMutableListCall ? nil : "kk_array_toMutableList"
             case "toTypedArray":
                 isSourceBackedArrayConversionCall ? nil : "__kk_array_copyOf"
             case "copyOf":
                 isSourceBackedArrayCopyCall ? nil : "__kk_array_copyOf"
-            case "concatToString":
-                "kk_chararray_concatToString"
             default:
                 nil
             }

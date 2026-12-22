@@ -209,8 +209,41 @@ public enum TestStdlibCompilerIdentity {
         return .success(paths.sorted())
     }
 
+    private static let ignoredCompilerEnvironmentKeys: Set<String> = [
+        "KSWIFTK_DAEMON_SOCKET",
+        "KSWIFTK_GOLDEN_SHARD_COUNT",
+        "KSWIFTK_GOLDEN_SHARD_INDEX",
+        "KSWIFTK_STDLIB_CACHE_DIR",
+        "KSWIFTK_STDLIB_JOBS",
+        "KSWIFTK_STDLIB_SERIAL",
+    ]
+
+    private static let relevantLoaderEnvironmentKeys: Set<String> = [
+        "C_INCLUDE_PATH",
+        "DEVELOPER_DIR",
+        "DYLD_FALLBACK_LIBRARY_PATH",
+        "DYLD_INSERT_LIBRARIES",
+        "DYLD_LIBRARY_PATH",
+        "LD_LIBRARY_PATH",
+        "LD_PRELOAD",
+        "LIBRARY_PATH",
+        "SDKROOT",
+    ]
+
+    private static func relevantEnvironment(from environment: [String: String]) -> [String: String] {
+        var filtered: [String: String] = [:]
+        for (key, value) in environment {
+            if key.hasPrefix("KSWIFTK_"), !ignoredCompilerEnvironmentKeys.contains(key) {
+                filtered[key] = value
+            } else if relevantLoaderEnvironmentKeys.contains(key) {
+                filtered[key] = value
+            }
+        }
+        return filtered
+    }
+
     static func environmentFingerprint(_ environment: [String: String]) -> String {
-        let relevant = DiffStdlibCache.relevantEnvironment(from: environment)
+        let relevant = relevantEnvironment(from: environment)
         var data = Data()
         func append(_ value: String) {
             let bytes = Data(value.utf8)

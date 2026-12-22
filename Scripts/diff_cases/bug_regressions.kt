@@ -1800,6 +1800,136 @@ private fun caseDataClassToStringNullableFloatDoubleCharProperties() {
     println(allNull)
 }
 
+private fun kuu854ReturnsMin(): Long? = Long.MIN_VALUE
+private fun kuu854TakesNullable(x: Long?): Boolean = x != null
+
+private fun caseNullablePrimitiveLocalSlots() {
+    val m: Long? = Long.MIN_VALUE
+    println(m)
+    println(m != null)
+
+    var v: Long? = 1L
+    v = Long.MIN_VALUE
+    println(v != null)
+    println(v)
+    v = null
+    println(v != null)
+
+    val d: Double? = -0.0
+    println(d != null)
+    println(d)
+    val f: Float? = -0.0f
+    println(f != null)
+    val u: ULong? = 9223372036854775808UL
+    println(u != null)
+    println(u)
+
+    val r = kuu854ReturnsMin()
+    println(r != null)
+    println(r)
+    println(kuu854TakesNullable(Long.MIN_VALUE))
+
+    val elvis: Long? = (null as Long?) ?: Long.MIN_VALUE
+    println(elvis != null)
+    println(elvis)
+
+    println(m?.plus(1))
+    println(when (m) { null -> "isnull"; else -> "notnull" })
+
+    val sc: Long? = Long.MIN_VALUE
+    if (sc != null) { println(sc + 1) }
+}
+
+private class Kuu854NullablePrimitiveHolder {
+    var field: Long? = 0L
+    var initialized: Long? = Long.MIN_VALUE
+    var viaSetter: Long? = null
+        set(v) { field = v }
+    var secondary: Long? = null
+    constructor()
+    constructor(v: Long) : this() { secondary = v }
+}
+
+private var kuu854Captured: Long? = null
+private fun kuu854Capture(): () -> Unit {
+    var cell: Long? = 5L
+    return { kuu854Captured = cell; cell = Long.MIN_VALUE }
+}
+
+private fun caseNullablePrimitiveFieldsAndRuntime() {
+    val h = Kuu854NullablePrimitiveHolder()
+    println(h.initialized != null)
+    println(h.initialized)
+    h.field = Long.MIN_VALUE
+    println(h.field != null)
+    println(h.field)
+    h.viaSetter = Long.MIN_VALUE
+    println(h.viaSetter != null)
+    println(h.viaSetter)
+    val h2 = Kuu854NullablePrimitiveHolder(Long.MIN_VALUE)
+    println(h2.secondary != null)
+    println(h2.secondary)
+
+    val lam = kuu854Capture()
+    lam()
+    println(kuu854Captured)
+
+    val anyv: Any = Long.MIN_VALUE
+    val cast = anyv as? Long
+    println(cast != null)
+    println(cast)
+
+    println("-9223372036854775808".toLongOrNull())
+    println("-9223372036854775808".toLongOrNull() != null)
+    println("abc".toLongOrNull())
+    println("9223372036854775808".toULongOrNull() != null)
+    println("-0.0".toDoubleOrNull() != null)
+    println("-0.0".toFloatOrNull() != null)
+
+    val la = longArrayOf(Long.MIN_VALUE)
+    println(la.firstOrNull())
+    println(la.firstOrNull() != null)
+    println(longArrayOf().firstOrNull())
+
+    val rng = Long.MIN_VALUE..Long.MIN_VALUE
+    println(rng.firstOrNull())
+    println(rng.lastOrNull())
+    println(rng.randomOrNull() != null)
+
+    val arr = arrayOfNulls<Long>(1)
+    arr[0] = Long.MIN_VALUE
+    println(arr[0])
+    println(arr[0] != null)
+}
+
+private fun kuu854PairEq(a: Double?, b: Double?) = a == b
+private fun kuu854PairNe(a: Double?, b: Double?) = a != b
+private fun kuu854MixedEq(a: Double?, b: Double) = a == b
+private fun kuu854FloatPairEq(a: Float?, b: Float?) = a == b
+
+private fun caseNullablePrimitiveIeeeEquality() {
+    println(kuu854PairEq(-0.0, 0.0))
+    println(kuu854PairEq(Double.NaN, Double.NaN))
+    println(kuu854PairEq(-0.0, -0.0))
+    println(kuu854PairEq(null, -0.0))
+    println(kuu854PairEq(-0.0, null))
+    println(kuu854PairEq(null, null))
+    println(kuu854PairNe(-0.0, 0.0))
+    println(kuu854MixedEq(-0.0, 0.0))
+    println(kuu854MixedEq(Double.NaN, Double.NaN))
+    println(kuu854FloatPairEq(-0.0f, 0.0f))
+    println(kuu854FloatPairEq(Float.NaN, Float.NaN))
+
+    val m: Long? = Long.MIN_VALUE
+    val m2: Long? = Long.MIN_VALUE
+    println(m == Long.MIN_VALUE)
+    println(Long.MIN_VALUE == m)
+    println(m == m2)
+    println(m != m2)
+    val u: ULong? = 9223372036854775808UL
+    println(u == 9223372036854775808UL)
+}
+
 private fun caseNarrowPrimitiveCompareTo() {
     primitiveComparison1ByteComparisons(1, 2, 2, 2L, 1.5f, 1.5)
     primitiveComparison1ShortComparisons(2, 1, 3, 3L, 2.5f, 2.5)
@@ -2438,6 +2568,12 @@ fun main() {
     caseMigratedDesiredAssertionStatusControlStillWorks()
     println("[narrow_primitive_compare_to]")
     caseNarrowPrimitiveCompareTo()
+    println("[nullable_primitive_local_slots]")
+    caseNullablePrimitiveLocalSlots()
+    println("[nullable_primitive_fields_and_runtime]")
+    caseNullablePrimitiveFieldsAndRuntime()
+    println("[nullable_primitive_ieee_equality]")
+    caseNullablePrimitiveIeeeEquality()
     println("[data_class_to_string_float_double_char_properties]")
     caseDataClassToStringFloatDoubleCharProperties()
     println("[data_class_to_string_nested_user_defined_class_properties]")

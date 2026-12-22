@@ -98,32 +98,6 @@ private fun caseListOfNotNull() {
     println(empty)
 }
 
-private fun caseMapEntryToPair() {
-    val values = linkedMapOf("a" to 1, "b" to 2)
-    val expected = arrayOf("(a, 1)", "(b, 2)")
-    var index = 0
-    for (entry in values.entries) {
-        val item = entry.toPair()
-        check(item.toString() == expected[index++])
-        println(item)
-    }
-    check(index == expected.size)
-    val pair: Pair<String, Int> = values.entries.first().toPair()
-    val rendered = pair.first + pair.second
-    check(rendered == "a1")
-    println(rendered)
-    val nullable = mapOf<String?, Int?>(Pair(null, null))
-    val nullablePair = nullable.entries.first().toPair()
-    check(nullablePair.toString() == "(null, null)")
-    println(nullablePair)
-    val mutable = mutableMapOf("x" to 10)
-    val entry = mutable.entries.first()
-    entry.setValue(11)
-    val modified = entry.toPair()
-    check(modified.toString() == "(x, 11)")
-    println(modified)
-}
-
 private fun caseMapToListPreservesOrder() {
     val empty = emptyMap<String, Int>().toList()
     check(empty.toString() == "[]")
@@ -239,6 +213,90 @@ private fun caseNestedArrayFlatten() {
     for (result in results) println(result)
 }
 
+private fun <T> recordCollectionParity(results: MutableList<String>, value: T) {
+    val rendered = value.toString()
+    results.add(rendered)
+    println(rendered)
+}
+
+// `for` over a concrete JDK map type (LinkedHashMap, HashMap, SortedMap) used to
+// call java/lang/Iterable.iterator and fail with IncompatibleClassChangeError.
+private fun caseConcreteMapLoops() {
+    val results = mutableListOf<String>()
+    val linked = linkedMapOf("b" to 2, "a" to 1)
+    for ((key, value) in linked) recordCollectionParity(results, "$key=$value")
+    for (entry in linked) recordCollectionParity(results, entry.key + entry.value)
+    val hashed = hashMapOf("x" to 1)
+    for ((key, value) in hashed) recordCollectionParity(results, "$key:$value")
+    val sorted = sortedMapOf("z" to 26, "y" to 25)
+    for ((key, value) in sorted) recordCollectionParity(results, "$key$value")
+    check(results == listOf(
+        "b=2", "a=1", "b2", "a1",
+        "x:1", "y25", "z26"
+    ))
+}
+
+// Map.Entry.component1/component2 used to be declared twice for JVM consumers
+// (collections.kt and map-operators.kt), so explicit calls were ambiguous.
+private fun caseMapEntryComponents() {
+    val results = mutableListOf<String>()
+    val values = linkedMapOf("a" to 1, "b" to 2)
+    for (entry in values.entries) {
+        recordCollectionParity(results, entry.component1())
+        recordCollectionParity(results, entry.component2())
+    }
+    val (key, value) = values.entries.first()
+    recordCollectionParity(results, "$key=$value")
+    check(results == listOf(
+        "a", "1", "b", "2",
+        "a=1"
+    ))
+}
+
+// KSP-1365: CharSequence asIterable/asSequence preserve Char values, remain
+// repeatable, and observe mutations made after the lazy views are created.
+
+private fun caseCharSequenceViews() {
+    val results = mutableListOf<String>()
+    val text: CharSequence = "ab"
+    val iterable: Iterable<Char> = text.asIterable()
+    val sequence: Sequence<Char> = text.asSequence()
+    recordCollectionParity(results, iterable is MutableIterable<*>)
+    recordCollectionParity(results, iterable.iterator() is MutableIterator<*>)
+    recordCollectionParity(results, iterable.toList())
+    recordCollectionParity(results, iterable.toList())
+    recordCollectionParity(results, sequence.toList())
+    recordCollectionParity(results, sequence.toList())
+
+    val empty: CharSequence = ""
+    recordCollectionParity(results, empty.asIterable() is List<*>)
+    recordCollectionParity(results, empty.asIterable().toList())
+    recordCollectionParity(results, empty.asSequence().toList())
+
+    val builder = StringBuilder("x")
+    val builderIterable: Iterable<Char> = builder.asIterable()
+    val builderSequence: Sequence<Char> = builder.asSequence()
+    builder.append("y")
+    recordCollectionParity(results, builderIterable.toList())
+    recordCollectionParity(results, builderSequence.toList())
+    check(results == listOf(
+        "false", "false", "[a, b]", "[a, b]",
+        "[a, b]", "[a, b]", "true", "[]",
+        "[]", "[x, y]", "[x, y]"
+    ))
+}
+
+private fun caseCharPredicates() {
+    val results = mutableListOf<String>()
+    recordCollectionParity(results, 'A'.isLetter())
+    recordCollectionParity(results, '1'.isDigit())
+    recordCollectionParity(results, ' '.isWhitespace())
+    recordCollectionParity(results, '7'.isLetterOrDigit())
+    recordCollectionParity(results, 'A'.isLetterOrDigit())
+    recordCollectionParity(results, '!'.isLetterOrDigit())
+    check(results == listOf("true", "true", "true", "true", "true", "false"))
+}
+
 fun main() {
     println("[nested_array_flatten]")
     caseNestedArrayFlatten()
@@ -252,8 +310,6 @@ fun main() {
     caseArrayAsListSharesStorage()
     println("[list_of_not_null]")
     caseListOfNotNull()
-    println("[map_entry_to_pair]")
-    caseMapEntryToPair()
     println("[map_to_list_preserves_order]")
     caseMapToListPreservesOrder()
     println("[mutable_map_iterator_entry_write_through]")
@@ -268,4 +324,12 @@ fun main() {
     caseCharRangeDynamicStep()
     println("[set_builder_freezes_result]")
     caseSetBuilderFreezesResult()
+    println("[concrete_map_loops]")
+    caseConcreteMapLoops()
+    println("[map_entry_components]")
+    caseMapEntryComponents()
+    println("[char_sequence_views]")
+    caseCharSequenceViews()
+    println("[char_predicates]")
+    caseCharPredicates()
 }

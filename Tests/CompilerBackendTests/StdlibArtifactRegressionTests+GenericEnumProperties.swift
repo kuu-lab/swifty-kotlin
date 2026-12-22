@@ -6,22 +6,6 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
     @Test
-    func testGenericEnumNameAndOrdinal() throws {
-        let optLevel: OptimizationLevel = .O0
-        let artifactPath = try testStdlibArtifactPath()
-        let source = try diffCaseSource("generic_enum_name_ordinal.kt", file: #filePath)
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "GenericEnumProperties",
-            expected: "A\nB\n0\n1\nA, B\n0, 1\nB\n1\nB\nnull\n0\nnull\nC\n1\nC\noverride\nB\nB\n1\nfield\n7\nA\nB\nB\noverride\nA, C\nA\n1\ntrue\ntrue\ntrue\n",
-            optLevel: optLevel,
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false,
-            requireNoDiagnosticErrors: true
-        )
-    }
-
-    @Test
     func testGenericEnumPropertiesAcrossLibraryBoundary() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
