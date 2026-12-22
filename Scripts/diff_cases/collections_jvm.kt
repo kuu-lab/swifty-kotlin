@@ -966,6 +966,24 @@ fun case_nullable_predicate_endpoints() {
     println(empty.findLast { println("unexpected"); true })
 }
 
+fun case_iterable_numeric_aggregates() {
+    val bytes: Iterable<Byte> = listOf<Byte>(1, -2, 4)
+    val shorts: Iterable<Short> = listOf<Short>(100, -30, 40)
+    val ints: Iterable<Int> = listOf(2, 5, -4)
+    val longs: Iterable<Long> = listOf(5000000000L, -2L)
+    val floats: Iterable<Float> = listOf(1.5f, -2.5f, 4.0f)
+    val doubles: Iterable<Double> = listOf(1.5, -2.5, 5.5)
+    println(bytes.sum()); println(bytes.average())
+    println(shorts.sum()); println(shorts.average())
+    println(ints.sum()); println(ints.average())
+    println(longs.sum()); println(longs.average())
+    println(floats.sum()); println(floats.average())
+    println(doubles.sum()); println(doubles.average())
+    val empty: Iterable<Int> = listOf()
+    println(empty.sum())
+    println(empty.average())
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1066,4 +1084,6 @@ fun main() {
     case_iterable_visiting()
     println("[nullable_predicate_endpoints]")
     case_nullable_predicate_endpoints()
+    println("[iterable_numeric_aggregates]")
+    case_iterable_numeric_aggregates()
 }
