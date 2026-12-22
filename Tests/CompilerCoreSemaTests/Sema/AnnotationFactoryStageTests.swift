@@ -3,7 +3,7 @@
 import Testing
 
 @Suite(.serialized)
-struct AnnotationFactoryStagesLeanMigrationTests {
+struct AnnotationFactoryStageTests {
 
     @Test
     func sourceAndBinaryAnnotationArgumentsStillReportTheirOwnTypeErrors() throws {

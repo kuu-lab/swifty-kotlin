@@ -3,7 +3,7 @@
 import Testing
 
 @Suite
-struct AssignmentOverloadEligibilityLeanMigrationTests {
+struct AssignmentOverloadEligibilityTests {
     @Test
     func eligibilityShortCircuitsBeforeLoadingSupertypes() {
         let (sema, symbols, types, interner) = makeSemaModule()

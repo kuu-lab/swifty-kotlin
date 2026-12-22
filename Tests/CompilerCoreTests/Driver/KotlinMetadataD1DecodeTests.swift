@@ -3,7 +3,7 @@ import Foundation
 @testable import CompilerCore
 import Testing
 
-struct KotlinMetadataD1DecodeLeanMigrationTests {
+struct KotlinMetadataD1DecodeTests {
 
     @Test
     func stringArrayBoundariesDoNotAffectPackedDecode() {

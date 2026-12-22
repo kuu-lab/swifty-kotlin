@@ -2,7 +2,7 @@
 import Testing
 
 @Suite
-struct KlibIdSignatureLeanParityTests {
+struct KlibIdSignatureTests {
     private func varint(_ value: UInt64) -> [UInt8] {
         guard value >= 0x80 else { return [UInt8(value)] }
         return [UInt8(value & 0x7F) | 0x80] + varint(value >> 7)

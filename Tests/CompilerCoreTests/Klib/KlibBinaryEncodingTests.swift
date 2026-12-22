@@ -1,7 +1,7 @@
 @testable import CompilerCore
 import Testing
 
-struct KlibBinaryEncodingLeanParityTests {
+struct KlibBinaryEncodingTests {
     private static func bits(_ value: Int32) -> UInt32 { UInt32(bitPattern: value) }
 
     @Test
