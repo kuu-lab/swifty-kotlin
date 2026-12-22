@@ -60,4 +60,20 @@ struct RangeDeclaredTierOverloadResolutionTests {
             """,
         ], expecting: [.error("KSWIFTK-SEMA-0002", count: 3)])
     }
+
+    @Test
+    func rejectsWrongTypesAfterMappingTheDeclaredRangeArgument() throws {
+        _ = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class IntRange
+            fun IntRange.random(value: Int): Int = value
+            """,
+            """
+            fun typed(range: IntRange): Int = range.random(value = "invalid")
+            fun literal(): Int = (1..3).random(value = "invalid")
+            fun safe(range: IntRange?): Int? = range?.random(value = "invalid")
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0473", count: 3)])
+    }
 }

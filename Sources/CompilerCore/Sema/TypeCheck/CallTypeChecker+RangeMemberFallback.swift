@@ -145,6 +145,10 @@ extension CallTypeChecker {
             return sourceType
         }
 
+        // A declared overload that failed applicability needs ordinary
+        // resolution or diagnostics, not a synthesized bootstrap result.
+        if earlySource?.candidates.isEmpty == false { return nil }
+
         if sema.bindings.isFloatingPointRangeExpr(receiverID),
            args.isEmpty,
            calleeName == knownNames.start || calleeName == knownNames.endInclusive,
