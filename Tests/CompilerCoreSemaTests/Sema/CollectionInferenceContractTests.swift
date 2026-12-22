@@ -357,10 +357,14 @@ extension CollectionInferenceContractTests {
             package receiver3
             fun probe(values: Map<String, Int>) { values.elementAt(0) }
             """,
+            """
+            package receiver4
+            fun probe(values: Sequence<Int>) { values.elementAtOrElse(1) }
+            """,
         ]
         let ctx = try Self.makeMinimalFixtureContext(userSources: sources)
         try runSema(ctx)
-        #expect(ctx.errorDiagnostics.count == 4, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        #expect(ctx.errorDiagnostics.count == 5, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         for (index, input) in ctx.options.inputs.filter({ $0.contains("/User") }).enumerated() {
             let fileID = try #require(ctx.sourceManager.fileID(forPath: input))
             let errors = ctx.errorDiagnostics.filter { $0.primaryRange?.start.file == fileID }
