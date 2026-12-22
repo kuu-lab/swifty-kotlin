@@ -217,7 +217,7 @@ final class DataFlowSemaPhase: CompilerPhase {
         let kotlinPkg = [ctx.interner.intern("kotlin")]
         registerSyntheticBooleanOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         registerSyntheticIntegralInverseOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
-        registerSyntheticSignedIntegralShifts(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
+        registerSyntheticIntegralShifts(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         // Apply imported class/interface layouts after synthetic bootstrap
         // registration and before bundled source headers are collected, so
         // imported vtable/itable slots can resolve against final symbols.
