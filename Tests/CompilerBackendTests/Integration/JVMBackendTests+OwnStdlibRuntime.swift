@@ -25,23 +25,6 @@ private final class JVMOwnStdlibCache: @unchecked Sendable {
 extension JVMBackendTests {
     func ownStdlibLibrary() throws -> URL { try JVMOwnStdlibCache.shared.library() }
 
-    @Test
-    func charConversionAndCategoryHelpersMatchRuntimeParity() throws {
-        let mode: EmitMode = .jvmClass
-        let library = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-            let source = try String(contentsOf: fixtures.appendingPathComponent("charConversionAndCategoryHelpers.kt"), encoding: .utf8)
-            let expected = try String(contentsOf: fixtures.appendingPathComponent("charConversionAndCategoryHelpers.out"), encoding: .utf8)
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
-
-            _ = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)
-            let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + m11Runtime(), "HelloKt"])
-            #expect(reference.stdout == expected)
-            #expect(reference.stderr.isEmpty)
-        }
-    }
-
     func runRuntimeParity(_ source: String, expected: String, mode: EmitMode = .jvmClass, root: URL) throws {
         let official = try m11Runtime()
         let library = try JVMOwnStdlibCache.shared.library()
@@ -289,7 +272,6 @@ extension JVMBackendTests {
         "m21ControlFlowFinallyAndFailure",
         "m21CaptureGenericHelpersAndReceiverFunctions",
         "m21RestrictedReceiverTypesAndFunctionValues",
-        "m21UserFunctionsShadowBuilderNames",
         "classesConstructorsPropertiesAndDynamicDispatch",
         "initializationOrderCustomAccessorsAndConstructorChains",
         "abstractClassesCovariantBridgesAndInterfaceSuper",

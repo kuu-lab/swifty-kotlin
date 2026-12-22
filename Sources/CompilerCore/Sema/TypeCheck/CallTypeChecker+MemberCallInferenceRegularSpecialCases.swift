@@ -246,13 +246,12 @@ extension CallTypeChecker {
         let receiverClassifier = ReceiverClassifier(sema: request.sema, interner: request.interner)
         let isChannelReceiver = receiverClassifier.isChannelReceiverType(lookupReceiverType)
         if !isClassNameReceiver, isChannelReceiver {
-            let memberName = request.interner.resolve(request.calleeName)
-            switch (memberName, request.args.count) {
-            case ("receive", 0) where request.ast.arena.isExplicitCall(request.id) && request.explicitTypeArgs.isEmpty:
+            switch (request.calleeName, request.args.count) {
+            case (request.knownNames.receive, 0) where request.ast.arena.isExplicitCall(request.id) && request.explicitTypeArgs.isEmpty:
                 guard receiverClassifier.isKotlinxCoroutinesChannelType(lookupReceiverType) else {
                     break
                 }
-                driver.specialSuspendingCallNames[request.id] = memberName
+                driver.specialSuspendingCallNames[request.id] = request.interner.resolve(request.calleeName)
                 let resultType: TypeID
                 if let element = resolveClassType(lookupReceiverType, sema: request.sema)?.args.first {
                     switch element {
