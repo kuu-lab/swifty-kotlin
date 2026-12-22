@@ -482,4 +482,43 @@ struct PrimitiveArrayFilterResolutionTests {
         }
     }
 }
+@Suite
+struct PrimitiveArrayAggregationResolutionTests {
+    @Test(arguments: [false, true])
+    func choosesDeclaredAggregationsInOrdinaryScope(useLocal: Bool) throws {
+        let declarations = """
+        fun IntArray.reduce(operation: (Int, Int) -> Int): Int = 1
+        fun IntArray.reduceIndexed(operation: (Int, Int, Int) -> Int): Int = 2
+        fun IntArray.reduceOrNull(operation: (Int, Int) -> Int): Int? = 3
+        fun IntArray.fold(initial: Long, operation: (Long, Int) -> Long): Long = initial
+        fun IntArray.foldIndexed(initial: Long, operation: (Int, Long, Int) -> Long): Long = initial
+        """
+        let local = useLocal ? declarations : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declarations)
+            """,
+            """
+            package witness
+            \(local)
+            fun direct(values: IntArray): Int = values.reduce(operation = { acc, x -> acc - x })
+            fun indexed(values: IntArray): Int = values.reduceIndexed { i, acc, x -> acc + i * x }
+            fun safe(values: IntArray?): Int? = values?.reduceOrNull { acc, x -> acc + x }
+            fun fold(values: IntArray): Long = values.fold(initial = 0L) { acc, _ -> acc }
+            fun indexedFold(values: IntArray): Long = values.foldIndexed(0L) { _, acc, _ -> acc }
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        for member in ["reduce", "reduceIndexed", "reduceOrNull", "fold", "foldIndexed"] {
+            let name = ctx.interner.intern(member)
+            let selected = sema.bindings.callBindings.values.compactMap {
+                sema.symbols.symbol($0.chosenCallee)
+            }.filter { $0.name == name }
+            #expect(selected.map(\.fqName) == [(prefix + [member]).map(ctx.interner.intern)])
+        }
+    }
+}
+
 #endif
