@@ -2,6 +2,10 @@
 // DIFF_SKIP_NATIVE: Preserve the Swift JVM class verifier and both runtime pairings.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+
 private enum class Classification(val nan: Boolean, val infinite: Boolean, val finite: Boolean) {
     NAN(true, false, false),
     INFINITE(false, true, false),
@@ -91,6 +95,113 @@ private fun caseFloatingPredicateBoundaries() {
 
 fun <T : Double> doubleValue(value: T): Boolean = value.isInfinite()
 fun <T : Float> floatValue(value: T): Boolean = value.isFinite()
+private val outputComparableOperatorsUseSignedCompareToResults = StringBuilder()
+
+private fun observeComparableOperatorsUseSignedCompareToResults(value: Any?) {
+    val text = value.toString()
+    outputComparableOperatorsUseSignedCompareToResults.append(text).append('\n')
+    println(text)
+}
+
+private fun observeComparableOperatorsUseSignedCompareToResultsFragment(value: Any?) {
+    val text = value.toString()
+    outputComparableOperatorsUseSignedCompareToResults.append(text)
+    print(text)
+}
+
+class Rank(val n: Int): Comparable<Rank> {
+    override fun compareTo(other: Rank): Int = (n - other.n) * 11
+}
+class Direct(val n: Int) {
+    operator fun compareTo(other: Direct): Int = (n - other.n) * 13
+}
+class Extension(val n: Int)
+operator inline fun Extension.compareTo(other: Extension): Int = (n - other.n) * 17
+fun <T: Comparable<T>> compare(a: T, b: T) {
+    observeComparableOperatorsUseSignedCompareToResults(a < b); observeComparableOperatorsUseSignedCompareToResults(a <= b); observeComparableOperatorsUseSignedCompareToResults(a > b); observeComparableOperatorsUseSignedCompareToResults(a >= b)
+}
+fun signedComparisonLeft(): Rank { observeComparableOperatorsUseSignedCompareToResultsFragment("L"); return Rank(1) }
+fun signedComparisonRight(): Rank { observeComparableOperatorsUseSignedCompareToResultsFragment("R"); return Rank(2) }
+private fun caseComparableOperatorsUseSignedCompareToResults() {
+    compare(1, 2); compare("b", "a"); compare(Rank(3), Rank(3))
+    observeComparableOperatorsUseSignedCompareToResults(Direct(1) < Direct(2)); observeComparableOperatorsUseSignedCompareToResults(Extension(2) > Extension(1))
+    observeComparableOperatorsUseSignedCompareToResults(signedComparisonLeft() < signedComparisonRight())
+    observeComparableOperatorsUseSignedCompareToResults(1 < 2); observeComparableOperatorsUseSignedCompareToResults("b" > "a")
+    val nan = 0.0 / 0.0
+    observeComparableOperatorsUseSignedCompareToResults(nan < 1.0); observeComparableOperatorsUseSignedCompareToResults(nan >= 1.0); observeComparableOperatorsUseSignedCompareToResults(nan != nan)
+}
+
+private val outputOwnStdlibMathPowers = StringBuilder()
+
+private fun observeOwnStdlibMathPowers(value: Any?) {
+    val text = value.toString()
+    outputOwnStdlibMathPowers.append(text).append('\n')
+    println(text)
+}
+
+private fun caseOwnStdlibMathPowers() {
+    observeOwnStdlibMathPowers(2.0.pow(3.0)); observeOwnStdlibMathPowers(2.0.pow(-3))
+    observeOwnStdlibMathPowers(4.0f.pow(0.5f)); observeOwnStdlibMathPowers(2.0f.pow(-2))
+    observeOwnStdlibMathPowers((-2.0).pow(3)); observeOwnStdlibMathPowers((-2.0f).pow(3))
+    val invalid = (-2.0).pow(0.5)
+    observeOwnStdlibMathPowers(invalid != invalid)
+    observeOwnStdlibMathPowers(1.0 / (-0.0).pow(3)); observeOwnStdlibMathPowers(1.0f / (-0.0f).pow(3))
+    observeOwnStdlibMathPowers(0.0.pow(0)); observeOwnStdlibMathPowers(1.0.pow(2147483647))
+}
+
+private val outputOwnStdlibMathMinMax = StringBuilder()
+
+private fun observeOwnStdlibMathMinMax(value: Any?) {
+    val text = value.toString()
+    outputOwnStdlibMathMinMax.append(text).append('\n')
+    println(text)
+}
+
+private fun caseOwnStdlibMathMinMax() {
+    observeOwnStdlibMathMinMax(min(7, 3))
+    observeOwnStdlibMathMinMax(max(7, 3))
+    observeOwnStdlibMathMinMax(min(-9223372036854775807L, 7L))
+    observeOwnStdlibMathMinMax(max(-9223372036854775807L, 7L))
+    observeOwnStdlibMathMinMax(min(2.5, 1.25))
+    observeOwnStdlibMathMinMax(max(2.5f, 1.25f))
+    val minNaN = min((0.0 / 0.0), 1.0)
+    val maxNaN = max(1.0, (0.0 / 0.0))
+    observeOwnStdlibMathMinMax(minNaN != minNaN)
+    observeOwnStdlibMathMinMax(maxNaN != maxNaN)
+    observeOwnStdlibMathMinMax(1.0 / min(-0.0, 0.0))
+    observeOwnStdlibMathMinMax(1.0 / max(-0.0, 0.0))
+    val floatNaN = min((0.0f / 0.0f), 1.0f)
+    observeOwnStdlibMathMinMax(floatNaN != floatNaN)
+    observeOwnStdlibMathMinMax(1.0f / max(-0.0f, 0.0f))
+}
+
+private val outputOwnStdlibNaNPredicates = StringBuilder()
+
+private fun observeOwnStdlibNaNPredicates(value: Any?) {
+    val text = value.toString()
+    outputOwnStdlibNaNPredicates.append(text).append('\n')
+    println(text)
+}
+
+private fun caseOwnStdlibNaNPredicates() {
+    observeOwnStdlibNaNPredicates((0.0 / 0.0).isNaN())
+    observeOwnStdlibNaNPredicates((0.0f / 0.0f).isNaN())
+    observeOwnStdlibNaNPredicates((1.0 / 0.0).isNaN())
+    observeOwnStdlibNaNPredicates((-1.0f / 0.0f).isNaN())
+    observeOwnStdlibNaNPredicates(0.0.isNaN())
+    observeOwnStdlibNaNPredicates((-0.0f).isNaN())
+    observeOwnStdlibNaNPredicates(Double.NaN.isNaN())
+    observeOwnStdlibNaNPredicates(Float.Companion.NaN.isNaN())
+    observeOwnStdlibNaNPredicates(Double.POSITIVE_INFINITY)
+    observeOwnStdlibNaNPredicates(Float.NEGATIVE_INFINITY)
+    observeOwnStdlibNaNPredicates(Double.MIN_VALUE > 0.0)
+    observeOwnStdlibNaNPredicates(Float.MIN_VALUE > 0.0f)
+    observeOwnStdlibNaNPredicates(Double.MAX_VALUE > Double.MIN_VALUE)
+    observeOwnStdlibNaNPredicates(Float.MAX_VALUE > Float.MIN_VALUE)
+    observeOwnStdlibNaNPredicates(Double.SIZE_BITS)
+    observeOwnStdlibNaNPredicates(Float.SIZE_BYTES)
+}
+
 private fun caseFloatingPredicateGenericBounds() {
     checkResult(doubleValue(Double.NEGATIVE_INFINITY), true)
     checkResult(floatValue(Float.MIN_VALUE), true)
@@ -101,6 +212,40 @@ fun main() {
     caseContextualIntegerOverflow()
     println("[floating_predicate_boundaries]")
     caseFloatingPredicateBoundaries()
+    println("[comparable_operators_use_signed_compare_to_results]")
+    outputComparableOperatorsUseSignedCompareToResults.setLength(0)
+    caseComparableOperatorsUseSignedCompareToResults()
+    check(outputComparableOperatorsUseSignedCompareToResults.toString() == listOf(
+        "true", "true", "false", "false", "false",
+        "false", "true", "true", "false", "true",
+        "false", "true", "true", "true", "LRtrue",
+        "true", "true", "false", "false", "true"
+    ).joinToString("\n", postfix = "\n"))
+    println("[own_stdlib_math_powers]")
+    outputOwnStdlibMathPowers.setLength(0)
+    caseOwnStdlibMathPowers()
+    check(outputOwnStdlibMathPowers.toString() == listOf(
+        "8.0", "0.125", "2.0", "0.25", "-8.0",
+        "-8.0", "true", "-Infinity", "-Infinity", "1.0",
+        "1.0"
+    ).joinToString("\n", postfix = "\n"))
+    println("[own_stdlib_math_min_max]")
+    outputOwnStdlibMathMinMax.setLength(0)
+    caseOwnStdlibMathMinMax()
+    check(outputOwnStdlibMathMinMax.toString() == listOf(
+        "3", "7", "-9223372036854775807", "7", "1.25",
+        "2.5", "true", "true", "-Infinity", "Infinity",
+        "true", "Infinity"
+    ).joinToString("\n", postfix = "\n"))
+    println("[own_stdlib_na_npredicates]")
+    outputOwnStdlibNaNPredicates.setLength(0)
+    caseOwnStdlibNaNPredicates()
+    check(outputOwnStdlibNaNPredicates.toString() == listOf(
+        "true", "true", "false", "false", "false",
+        "false", "true", "true", "Infinity", "-Infinity",
+        "true", "true", "true", "true", "64",
+        "4"
+    ).joinToString("\n", postfix = "\n"))
     println("[floating_predicate_generic_bounds]")
     caseFloatingPredicateGenericBounds()
 }

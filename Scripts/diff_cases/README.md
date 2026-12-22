@@ -47,6 +47,18 @@ and self-hosted stdlib, with zero exit status, empty stderr and exact stdout
 parity required. Keep fixed case contracts as Kotlin assertions and do not use
 `XFAIL` for this mode. Ordinary JVM suites keep their existing runner path.
 
+Use `// DIFF_JVM_RUNTIME_PARITY: own-class-with-official-reference` only for
+former class tests that require the repository runtime and cannot satisfy
+four-way parity. Use it once in the first eight lines with the JVM and
+native-skip markers and one default-package `main`. The candidate compiles
+with the repository JAR as its only explicit classpath (Java 8, module
+`JVMTest`, source `hello.kt`) and runs with only that JAR and its own
+classes. Stock `kotlinc` compiles and runs with official stdlib and reflect.
+Both launches require `-Xverify:all`, zero status, empty stderr and identical
+stdout. Keep fixed results as Kotlin assertions. This does not test either
+cross-runtime pairing; do not use it to downgrade four-way tests. Extra
+compiler or JVM options, classpath overrides and `XFAIL` are not allowed.
+
 
 For former Swift class tests that compile with no explicit candidate classpath
 and launch with **only** the emitted candidate classes, use
@@ -69,6 +81,16 @@ classpath but still launch both producers with official stdlib only, use
 the no-reflect callable-reference rendering contract; stock compilation
 uses the same stdlib-only classpath without context-parameter flags.
 
+
+For former `runM10` class-directory tests, use
+`// DIFF_JVM_RUNTIME_PARITY: official-class-with-embedded-reference`.
+KSwiftK emits `JVMTest` class files for Java 8 without an explicit classpath.
+Stock `kotlinc` builds an executable JAR with `-include-runtime`; the candidate
+runs with only the Kotlin classes extracted from that JAR, never the JAR
+itself or its reference user classes. The stock artifact runs via
+`java -jar`. The opt-in profile requires both launches to succeed with
+identical stdout and no program stderr; external flags and classpaths
+aren't permitted. It does not build or load the self-hosted stdlib.
 
 ## Standalone exceptions
 
