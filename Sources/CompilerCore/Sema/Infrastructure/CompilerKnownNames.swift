@@ -1836,7 +1836,6 @@ package struct KnownCompilerNames {
             "sum",
             "average",
             "reversed",
-            "asReversed",
             "sort",
             "sortBy",
             "sortByDescending",

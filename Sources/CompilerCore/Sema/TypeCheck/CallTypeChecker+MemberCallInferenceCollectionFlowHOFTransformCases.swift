@@ -9,7 +9,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
              knownNames.associate, knownNames.mapValues, knownNames.mapKeys, knownNames.takeWhile,
              knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile, knownNames.onEach,
              knownNames.distinct, knownNames.withIndex, knownNames.requireNoNulls,
-             knownNames.sum, knownNames.average, knownNames.reversed, knownNames.asReversed:
+             knownNames.sum, knownNames.average, knownNames.reversed:
             if args.isEmpty {
                 switch calleeName {
                 case knownNames.count: resultType = sema.types.intType
@@ -105,8 +105,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     } else {
                         resultType = receiverType
                     }
-                case knownNames.asReversed:
-                    resultType = receiverType
                 default: resultType = sema.types.anyType
                 }
                 if calleeName == knownNames.sum, !isSequenceReceiver, !isRangeReceiver {
@@ -187,9 +185,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                             typeVarBySymbol: typeVarBySymbol
                         )
                     }
-                }
-                if calleeName == knownNames.asReversed, !isSequenceReceiver {
-                    _ = bindBundledListSourceFunction(typeArguments: [collectionElementType])
                 }
                 if calleeName == knownNames.distinct, !isSequenceReceiver {
                     _ = bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
