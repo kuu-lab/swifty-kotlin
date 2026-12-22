@@ -206,6 +206,10 @@ enum JVMMetadata {
             let flags = try requireFlags(LeanJVMMetadataFlags.property(property, getter: getter, hasSetter: setter != nil))
             proto.int(11, flags.flags)
             proto.int(2, index(property.name)); proto.data(3, property.kotlinType.map(sourceType) ?? type(property.type))
+            // Accessors carry the property's own type parameters, excluding owner parameters.
+            for parameter in (getter ?? setter)?.typeParameters ?? [] {
+                proto.data(4, typeParameter(parameter))
+            }
             if let receiver = property.kotlinReceiver { proto.data(5, sourceType(receiver)) }
             if !property.modifiers.contains(.const), let getter {
                 proto.int(7, try requireFlags(LeanJVMMetadataFlags.method(getter,
