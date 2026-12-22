@@ -862,6 +862,11 @@ private fun case_list_fold_right() {
     // foldRightIndexed
     val indexed = list.foldRightIndexed("") { idx, item, acc -> "[$idx:$item]$acc" }
     println(indexed)  // [0:1][1:2][2:3][3:4]
+
+    val widened: Number = list.foldRightIndexed<Int, Number>(initial = 0L, operation = { index, item, acc ->
+        if (index == 0) item else acc
+    })
+    println(widened)
 }
 
 private fun case_list_get_or_null() {
