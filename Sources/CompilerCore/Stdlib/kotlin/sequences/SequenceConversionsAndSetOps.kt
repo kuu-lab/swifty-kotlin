@@ -183,6 +183,19 @@ public inline fun <T> Sequence<T>.lastOrNull(predicate: (T) -> Boolean): T? {
     return last
 }
 
+public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.indexOf(element: T): Int {
+    val iterator = this.iterator()
+    var i = 0
+    while (iterator.hasNext()) {
+        val item = iterator.next()
+        checkIndexOverflow(i)
+        if (element == item) return i
+        i += 1
+    }
+    return -1
+}
+
+
 // KSP-1341: elementAt* reads at most index + 1 elements instead of
 // materializing the sequence.
 public fun <T> Sequence<T>.elementAt(index: Int): T {

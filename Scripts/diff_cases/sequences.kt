@@ -1,3 +1,5 @@
+import kotlin.sequences.indexOf
+import kotlin.sequences.indexOf as sequenceIndexOf
 import kotlin.random.Random
 import kotlin.sequences.lastIndexOf
 import kotlin.sequences.lastIndexOf as sequenceLastIndexOf
@@ -2264,8 +2266,14 @@ private fun caseEdgeSequenceTerminalOps() {
     val seq = sequenceOf(1, 2, 3, 4, 5)
 
     println(seq.count())
-    println(seq.indexOf(3))
+    println(seq.sequenceIndexOf(element = 3))
     println(seq.indexOf(99))
+    var pulls = 0
+    val nullable = sequenceOf<Int?>(null, 2, null).map { pulls++; it }
+    println(nullable.sequenceIndexOf(element = 2))
+    println(pulls)
+    println(nullable.sequenceIndexOf(element = null))
+    println(pulls)
     println(seq.indexOfFirst { it % 2 == 0 })
     println(seq.indexOfFirst { it > 10 })
     println(seq.indexOfLast { it % 2 == 0 })
