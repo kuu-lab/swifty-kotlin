@@ -7,6 +7,97 @@ import java.util.TimeZone
 import kotlin.math.*
 
 
+private fun Byte.keepSignedByte(): Byte = toByte()
+private fun Short.keepSignedShort(): Short = toShort()
+private fun Byte?.keepNullableByte(): Byte? = this?.toByte()
+private fun Short?.keepNullableShort(): Short? = this?.toShort()
+private fun Byte?.widenByte(): Short? = this?.toShort()
+private fun boxedNarrowSignedIdentity(value: Any): Any? = when (value) {
+    is Byte -> value.toByte()
+    is Short -> value.toShort()
+    else -> null
+}
+private fun case_narrow_signed_identity_preserves_value_and_null() {
+    val bMin: Byte = -128
+    val bMax: Byte = 127
+    val sMin: Short = -32768
+    val sMax: Short = 32767
+    println(bMin.toByte())
+    println(sMax.toShort())
+    println(bMax.keepSignedByte())
+    println(sMin.keepSignedShort())
+    println(bMin.keepNullableByte())
+    println(sMin.keepNullableShort())
+    println((null as Byte?).keepNullableByte())
+    println((null as Short?).keepNullableShort())
+    println(boxedNarrowSignedIdentity(bMin))
+    println(boxedNarrowSignedIdentity(sMin))
+    println(bMin.widenByte())
+    println((null as Byte?).widenByte())
+}
+
+private fun UByte.keepUnsignedByte(): UByte = toUByte()
+private fun UShort.keepUnsignedShort(): UShort = toUShort()
+private fun UInt.keepUnsignedInt(): UInt = toUInt()
+private fun ULong.keepUnsignedLong(): ULong = toULong()
+private fun unsignedSafe(b: UByte?, s: UShort?, i: UInt?, l: ULong?): String =
+    "${b?.toUByte()}:${s?.toUShort()}:${i?.toUInt()}:${l?.toULong()}"
+private fun unsignedFromAny(v: Any): Any? = when (v) {
+    is UByte -> v.toUByte()
+    is UShort -> v.toUShort()
+    is UInt -> v.toUInt()
+    is ULong -> v.toULong()
+    else -> null
+}
+private fun unsignedLongSafe(v: ULong?): ULong? = v?.toULong()
+private fun unsignedLongRedundant(v: ULong): ULong? = v?.toULong()
+private fun signedCompatibility(v: ULong?): Long? = v?.toLong()
+private fun unsignedCompatibility(v: Long?): ULong? = v?.toULong()
+private fun case_unsigned_identity_preserves_value_and_nullable_tag() {
+    val b: UByte = 255u
+    val s: UShort = 65535u
+    val i: UInt = 4294967295u
+    val l: ULong = 18446744073709551615uL
+    val sentinel: ULong = 9223372036854775808uL
+    println("${b.toUByte()}:${s.toUShort()}:${i.toUInt()}:${l.toULong()}")
+    println("${b.keepUnsignedByte()}:${s.keepUnsignedShort()}:${i.keepUnsignedInt()}:${l.keepUnsignedLong()}")
+    println(unsignedSafe(b,s,i,l))
+    println(unsignedSafe(null,s,null,sentinel))
+    println(unsignedSafe(null,null,null,null))
+    println("${unsignedFromAny(b)}:${unsignedFromAny(s)}:${unsignedFromAny(i)}:${unsignedFromAny(sentinel)}")
+    println(unsignedLongSafe(sentinel))
+    println(unsignedLongRedundant(sentinel))
+    println(signedCompatibility(sentinel))
+    println(unsignedCompatibility(Long.MIN_VALUE))
+    println(signedCompatibility(null))
+    println(unsignedCompatibility(null))
+}
+
+private fun Int.keepSignedInt(): Int = toInt()
+private fun Long.keepSignedLong(): Long = toLong()
+private fun Int?.keepNullableInt(): Int? = this?.toInt()
+private fun Long?.keepNullableLong(): Long? = this?.toLong()
+private fun Long.keepRedundantLong(): Long? = this?.toLong()
+private fun signedWideIdentityFromAny(value: Any): Any? = when (value) {
+    is Int -> value.toInt()
+    is Long -> value.toLong()
+    else -> null
+}
+private fun stillWiden(x: Int?): Long? = x?.toLong()
+private fun stillNarrow(x: Long?): Int? = x?.toInt()
+private fun case_signed_wide_identity_preserves_value_and_nullable_tag() {
+    val iMin = Int.MIN_VALUE
+    val iMax = Int.MAX_VALUE
+    val lMin = Long.MIN_VALUE
+    val lMax = Long.MAX_VALUE
+    println("${iMin.toInt()}:${iMax.toInt()}:${lMin.toLong()}:${lMax.toLong()}")
+    println("${iMin.keepSignedInt()}:${iMax.keepSignedInt()}:${lMin.keepSignedLong()}:${lMax.keepSignedLong()}")
+    println("${iMin.keepNullableInt()}:${lMin.keepNullableLong()}:${lMin.keepRedundantLong()}")
+    println("${(null as Int?).keepNullableInt()}:${(null as Long?).keepNullableLong()}")
+    println("${signedWideIdentityFromAny(iMin)}:${signedWideIdentityFromAny(lMin)}")
+    println("${stillWiden(iMin)}:${stillNarrow(lMax)}:${stillWiden(null)}:${stillNarrow(null)}")
+}
+
 private fun case_boxed_long_to_u_long_preserves_unsigned_equality() {
     val zero: Any = 0L
     val two: Any = 2L
@@ -2322,6 +2413,22 @@ private fun charPlusAsOperator(c: Char, other: String): String = c + other
 private fun Char.charPlusImplicit(other: String): String = plus(other = other)
 private fun charPlusSafely(c: Char?, other: String): String? = c?.plus(other = other)
 
+private fun Char.keepCharThroughImplicitReceiver(): Char = toChar()
+private fun Char?.keepNullableChar(): Char? = this?.toChar()
+private fun charIdentityFromAny(value: Any): Char? = if (value is Char) value.toChar() else null
+private fun printCharIdentity(c: Char) {
+    println("${c.toChar().code}:${c.keepCharThroughImplicitReceiver().code}:${c.keepNullableChar()?.code}:${charIdentityFromAny(c)?.code}")
+}
+private fun case_char_identity_preserves_code_units() {
+    printCharIdentity('\u0000')
+    printCharIdentity('A')
+    printCharIdentity('\u00E9')
+    printCharIdentity('\uD800')
+    printCharIdentity('\uFFFF')
+    println((null as Char?).keepNullableChar())
+    println(charIdentityFromAny(65))
+}
+
 private fun case_char_plus_string_uses_declared_operator() {
     println(charPlusAsMember('a', "b"))
     println(charPlusAsOperator('日', "本"))
@@ -2573,10 +2680,18 @@ fun main() {
     case_proven_primitive_safe_receiver_preserves_sentinel_values()
     println("[char_plus_string_uses_declared_operator]")
     case_char_plus_string_uses_declared_operator()
+    println("[char_identity_preserves_code_units]")
+    case_char_identity_preserves_code_units()
     println("[declared_primitive_arithmetic_uses_promoted_operands]")
     case_declared_primitive_arithmetic_uses_promoted_operands()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
+    println("[narrow_signed_identity_preserves_value_and_null]")
+    case_narrow_signed_identity_preserves_value_and_null()
+    println("[unsigned_identity_preserves_value_and_nullable_tag]")
+    case_unsigned_identity_preserves_value_and_nullable_tag()
+    println("[signed_wide_identity_preserves_value_and_nullable_tag]")
+    case_signed_wide_identity_preserves_value_and_nullable_tag()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")
     case_boxed_long_to_u_long_preserves_unsigned_equality()
     println("[number_typed_primitive_dispatches_all_conversions]")
