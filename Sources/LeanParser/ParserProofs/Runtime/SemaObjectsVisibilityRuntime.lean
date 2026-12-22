@@ -287,11 +287,26 @@ opaque readParent (context : USize) (owner : UInt32) (index : UInt64) : IO UInt6
 opaque readCandidate (context : USize) (owner name : UInt32) (index : UInt64) (field : UInt8) :
     IO UInt64
 
-private partial def appendParents (context : USize) (stack : Array UInt32) (owner : UInt32)
+private def appendParents (context : USize) (stack : Array UInt32) (owner : UInt32)
     (index : UInt64) : IO (Array UInt32) := do
   let parent ← readParent context owner index
   if parent > 0xffffffff then return stack
-  appendParents context (stack.push parent.toUInt32) owner (index + 1)
+  if nextInRange : index < 0xffffffffffffffff then
+    appendParents context (stack.push parent.toUInt32) owner (index + 1)
+  else
+    -- The Swift callback only indexes an Array and returns the sentinel at its end.
+    -- A conforming scan cannot exhaust the UInt64 index space.
+    return stack.push parent.toUInt32
+termination_by UInt64.size - index.toNat
+decreasing_by
+  simp only [UInt64.toNat_add]
+  have indexLt : index.toNat < 0xffffffffffffffff :=
+    UInt64.lt_iff_toNat_lt.mp nextInRange
+  have nextInRange' : index.toNat + 1 < 2 ^ 64 := by omega
+  change UInt64.size - ((index.toNat + 1) % 2 ^ 64) < UInt64.size - index.toNat
+  rw [Nat.mod_eq_of_lt nextInRange']
+  change 2 ^ 64 - (index.toNat + 1) < 2 ^ 64 - index.toNat
+  omega
 
 private def headerAt (context : USize) (owner name : UInt32) (index : UInt64) :
     IO (Option CandidateHeader) := do
