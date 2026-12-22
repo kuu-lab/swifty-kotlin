@@ -326,40 +326,11 @@ extension CallTypeChecker {
                 )
             }
             if !memberCandidates.isEmpty {
-                var regularMemberCandidates: [SymbolID] = []
-                var innermostMemberExtensionGroups: [(
-                    symbols: [SymbolID], receiverType: TypeID, symbol: SymbolID?
-                )] = []
-                for candidate in memberCandidates {
-                    guard let signature = sema.symbols.functionSignature(for: candidate),
-                          sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
-                          let declaredReceiver = signature.receiverType
-                    else {
-                        regularMemberCandidates.append(candidate)
-                        continue
-                    }
-                    guard let picked = ctx.implicitReceiverMemberLookupEntries().first(where: { entry in
-                        implicitMemberExtensionReceiverMatches(entry.type, declared: declaredReceiver, sema: sema)
-                    })
-                    else { continue }
-                    if let groupIndex = innermostMemberExtensionGroups.firstIndex(where: {
-                        $0.receiverType == picked.type
-                    }) {
-                        innermostMemberExtensionGroups[groupIndex].symbols.append(candidate)
-                    } else {
-                        innermostMemberExtensionGroups.append(([candidate], picked.type, picked.symbol))
-                    }
-                }
-                var orderedMemberGroups: [(
-                    symbols: [SymbolID], receiverType: TypeID, extensionSymbol: SymbolID?
-                )] = regularMemberCandidates.isEmpty
-                    ? []
-                    : [(regularMemberCandidates, receiverType, nil)]
-                orderedMemberGroups.append(
-                    contentsOf: innermostMemberExtensionGroups.map {
-                        ($0.symbols, $0.receiverType, $0.symbol)
-                    }
+                let groups = implicitMemberCandidateGroups(
+                    memberCandidates, nominalReceiverType: receiverType, ctx: ctx
                 )
+                let regularMemberCandidates = groups.regular
+                let orderedMemberGroups = groups.ordered
                 var regularMemberGroupResolution: ResolvedCall?
                 let memberArgTypes = args.enumerated().map { index, argument in
                     var literalExpectedType: TypeID?

@@ -1,4 +1,43 @@
 extension CallTypeChecker {
+    /// Keep nominal members in their existing tier. Group member extensions
+    /// by their first matching implicit receiver, preserving candidate order.
+    func implicitMemberCandidateGroups(
+        _ candidates: [SymbolID],
+        nominalReceiverType: TypeID,
+        ctx: TypeInferenceContext
+    ) -> (
+        regular: [SymbolID],
+        ordered: [(symbols: [SymbolID], receiverType: TypeID, extensionSymbol: SymbolID?)]
+    ) {
+        let sema = ctx.sema
+        var regular: [SymbolID] = []
+        var extensions: [(
+            symbols: [SymbolID], receiverType: TypeID, extensionSymbol: SymbolID?
+        )] = []
+        for candidate in candidates {
+            guard let signature = sema.symbols.functionSignature(for: candidate),
+                  sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
+                  let declaredReceiver = signature.receiverType
+            else {
+                regular.append(candidate)
+                continue
+            }
+            guard let picked = ctx.implicitReceiverMemberLookupEntries().first(where: { entry in
+                implicitMemberExtensionReceiverMatches(entry.type, declared: declaredReceiver, sema: sema)
+            })
+            else { continue }
+            if let groupIndex = extensions.firstIndex(where: {
+                $0.receiverType == picked.type
+            }) {
+                extensions[groupIndex].symbols.append(candidate)
+            } else {
+                extensions.append(([candidate], picked.type, picked.symbol))
+            }
+        }
+        let nominal = regular.isEmpty ? [] : [(regular, nominalReceiverType, nil as SymbolID?)]
+        return (regular, nominal + extensions)
+    }
+
     func implicitReceiverEntryNullabilityCompatible(
         callSiteReceiver: TypeID,
         declaredReceiver: TypeID,
@@ -735,40 +774,11 @@ extension CallTypeChecker {
                 interner: ctx.interner
             ).filter { !scopeExtensions.contains($0) }
             guard !memberCandidates.isEmpty else { continue }
-            var regularMemberCandidates: [SymbolID] = []
-            var memberExtensionGroups: [(
-                symbols: [SymbolID], receiverType: TypeID, symbol: SymbolID?
-            )] = []
-            for candidate in memberCandidates {
-                guard let signature = sema.symbols.functionSignature(for: candidate),
-                      sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
-                      let declaredReceiver = signature.receiverType
-                else {
-                    regularMemberCandidates.append(candidate)
-                    continue
-                }
-                guard let picked = ctx.implicitReceiverMemberLookupEntries().first(where: { entry in
-                    implicitMemberExtensionReceiverMatches(entry.type, declared: declaredReceiver, sema: sema)
-                })
-                else { continue }
-                if let groupIndex = memberExtensionGroups.firstIndex(where: {
-                    $0.receiverType == picked.type
-                }) {
-                    memberExtensionGroups[groupIndex].symbols.append(candidate)
-                } else {
-                    memberExtensionGroups.append(([candidate], picked.type, picked.symbol))
-                }
-            }
-            var orderedGroups: [(
-                symbols: [SymbolID], receiverType: TypeID, extensionSymbol: SymbolID?
-            )] = regularMemberCandidates.isEmpty
-                ? []
-                : [(regularMemberCandidates, sema.types.makeNonNullable(receiver.type), nil)]
-            orderedGroups.append(
-                contentsOf: memberExtensionGroups.map {
-                    ($0.symbols, $0.receiverType, $0.symbol)
-                }
+            let groups = implicitMemberCandidateGroups(
+                memberCandidates, nominalReceiverType: sema.types.makeNonNullable(receiver.type), ctx: ctx
             )
+            let regularMemberCandidates = groups.regular
+            let orderedGroups = groups.ordered
             let resolvedArgs = zip(args, argTypes).map { argument, type in
                 CallArg.source(argument, type: type, callRange: range, ast: ctx.ast)
             }
