@@ -307,8 +307,6 @@ extension CallTypeChecker {
         }
 
         let resultType: TypeID? = switch (memberName, args.count) {
-        case ("toRegex", 0), ("toRegex", 1):
-            regexType ?? sema.types.anyType
         case ("indexOf", 1), ("indexOf", 2), ("lastIndexOf", 1), ("lastIndexOf", 2):
             sema.types.intType
         case ("indexOfFirst", 1), ("indexOfLast", 1):
@@ -417,10 +415,6 @@ extension CallTypeChecker {
             return nil
         }
 
-        if memberName == "toRegex" {
-            sema.bindings.bindExprType(id, type: resultType)
-            return safeCall ? sema.types.makeNullable(resultType) : resultType
-        }
         let charType = sema.types.charType
         func stringSearchNeedleExpectedType(for argID: ExprID) -> TypeID? {
             if let boundType = sema.bindings.exprTypes[argID] {
