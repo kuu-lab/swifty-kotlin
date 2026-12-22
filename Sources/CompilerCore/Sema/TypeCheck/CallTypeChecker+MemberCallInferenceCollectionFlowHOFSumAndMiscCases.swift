@@ -270,31 +270,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
 
-        case knownNames.sumByDouble:
-            guard args.count == 1 else {
-                sema.bindings.bindExprType(id, type: sema.types.anyType)
-                return sema.types.anyType
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: sema.types.doubleType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            resultType = sema.types.doubleType
-            if isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
-            } else {
-                let didBindSource = bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-                if didBindSource,
-                   let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef
-                {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            }
-
         case knownNames.binarySearchBy:
             guard (2 ... 4).contains(args.count) else {
                 sema.bindings.bindExprType(id, type: sema.types.intType)

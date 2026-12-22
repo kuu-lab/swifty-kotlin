@@ -1799,7 +1799,6 @@ package struct KnownCompilerNames {
             "requireNoNulls",
             "sumOf",
             "sumBy",
-            "sumByDouble",
             "binarySearchBy",
             "maxWith",
             "maxWithOrNull",
@@ -1929,7 +1928,6 @@ package struct KnownCompilerNames {
             "reduceRightOrNull",
             "reduceRightIndexedOrNull",
             "sumBy",
-            "sumByDouble",
         ].map { interner.intern($0) })
         primitiveArraySourceMemberNames = Set([
             "map",
