@@ -116,6 +116,30 @@ private fun caseNullableCollectionOrEmpty() {
     )
 }
 
+enum class ArrayFindChannel { BLOG, VIDEO, PODCAST }
+private fun caseEnumArrayFind() {
+    collectionAccessorOutput = StringBuilder()
+    var calls = 0
+    observeAccessorLine(ArrayFindChannel.values().find { calls += 1; it == ArrayFindChannel.VIDEO })
+    observeAccessorLine(calls)
+    observeAccessorLine(ArrayFindChannel.values().find { false })
+    observeAccessorLine(emptyArray<ArrayFindChannel>().find { error("Called on an empty array") })
+    observeAccessorLine(arrayOf<String?>(null, "next").find { it != null })
+    checkAccessorOutput("VIDEO", "2", "null", "null", "next")
+}
+
+interface ReifiedFilterMarker
+class ReifiedFilterEntry(val name: String) : ReifiedFilterMarker
+inline fun <reified T> selectedReifiedType(values: Iterable<*>): List<T> = values.filterIsInstance<T>()
+private fun caseReifiedIterableFilter() {
+    collectionAccessorOutput = StringBuilder()
+    val values: List<Any?> = listOf(ReifiedFilterEntry("first"), "keep", null, ReifiedFilterEntry("second"), 4)
+    observeAccessorLine(values.filterIsInstance<ReifiedFilterEntry>().map { it.name }.joinToString())
+    observeAccessorLine(selectedReifiedType<String?>(values).joinToString())
+    observeAccessorLine(selectedReifiedType<Int>(values).joinToString())
+    checkAccessorOutput("first, second", "keep, null", "4")
+}
+
 private fun caseArrayRequireNoNulls() {
     collectionAccessorOutput = StringBuilder()
     val nullable: Array<Int?> = arrayOf(1, 2)
@@ -292,17 +316,39 @@ private fun caseIterableSingleAndElement() {
     )
 }
 
+private fun caseArrayAsIterableLiveView() {
+    collectionAccessorOutput = StringBuilder()
+    val array = arrayOf<String?>("first", null)
+    val iterable = array.asIterable()
+    observeAccessorLine(iterable is List<*>)
+    observeAccessorLine(iterable.joinToString(","))
+    val iterator = iterable.iterator()
+    array[0] = "updated"
+    observeAccessorLine(iterator.next())
+    observeAccessorLine(iterable.joinToString(","))
+    observeAccessorLine(emptyArray<String>().asIterable().iterator().hasNext())
+    checkAccessorOutput(
+        "false", "first,null", "updated", "updated,null", "false"
+    )
+}
+
 fun main() {
     println("[collection_plus_and_minus_element]")
     caseCollectionPlusAndMinusElements()
     println("[nullable_collection_or_empty]")
     caseNullableCollectionOrEmpty()
+    println("[enum_array_find]")
+    caseEnumArrayFind()
+    println("[reified_iterable_filter]")
+    caseReifiedIterableFilter()
     println("[array_require_no_nulls]")
     caseArrayRequireNoNulls()
     println("[iterable_last_predicate]")
     caseIterableLastPredicate()
     println("[iterable_first_predicate]")
     caseIterableFirstPredicate()
+    println("[array_as_iterable_live_view]")
+    caseArrayAsIterableLiveView()
     println("[iterable_single_and_element]")
     caseIterableSingleAndElement()
 }

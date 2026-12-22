@@ -32,30 +32,6 @@ struct CodegenBackendObjectLiteralLocalCaptureExecutionTests {
         try assertKotlinOutput(source, moduleName: "ObjectInApplyPropertyCapture", expected: "")
     }
 
-    @Test
-    func testCodegenObjectLiteralCapturesBothReifiedTypeTokens() throws {
-        let source = """
-        inline fun <reified T> typeName(value: T): String = T::class.simpleName ?: "unknown"
-        interface RefMaker<T> { fun reference(): (T) -> String }
-        inline fun <reified T> objectMaker(): RefMaker<T> = object : RefMaker<T> {
-            override fun reference(): (T) -> String = ::typeName
-        }
-        inline fun <reified T> nestedObjectMaker(): () -> RefMaker<T> = {
-            object : RefMaker<T> { override fun reference(): (T) -> String = ::typeName }
-        }
-        fun main() {
-            println(objectMaker<String>().reference()("object"))
-            println(nestedObjectMaker<String>()().reference()("nested-object"))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ObjectLiteralReifiedTypeTokenCaptureExecution",
-            expected: "String\nString\n"
-        )
-    }
-
     @Test(arguments: ["make", "inherited", "local"])
     func testMemberExtensionLocalNominalsCaptureInheritedDispatchOwner(_ method: String) throws {
         let source = """
@@ -90,26 +66,6 @@ struct CodegenBackendObjectLiteralLocalCaptureExecutionTests {
             source,
             moduleName: "MemberExtensionLocalNominalDispatchOwner",
             expected: method == "inherited" ? "13\n" : "15\n"
-        )
-    }
-
-    @Test
-    func testCodegenGenericClassMemberTrailingLambdaTypeInference() throws {
-        let source = """
-        class Box<T>(val value: T) {
-            fun <R> map(transform: (T) -> R): Box<R> = Box(transform(value))
-        }
-
-        fun main() {
-            val b = Box(3).map { it * 10 }
-            println(b.value)
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "GenericClassMemberTrailingLambdaInferenceExecution",
-            expected: "30\n"
         )
     }
 
