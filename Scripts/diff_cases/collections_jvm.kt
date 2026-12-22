@@ -1269,6 +1269,43 @@ fun case_collection_random() {
     catch (e: NoSuchElementException) { println(e.message) }
 }
 
+private fun escapeComparatorSelector(values: Iterable<String>, cmp: Comparator<Int>, which: Int): String {
+    when (which) {
+        0 -> values.maxOfWith(cmp) { if (it == "escape") return "max"; it.length }
+        1 -> values.minOfWith(cmp) { if (it == "escape") return "min"; it.length }
+        2 -> values.maxOfWithOrNull(cmp) { if (it == "escape") return "maxOrNull"; it.length }
+        else -> values.minOfWithOrNull(cmp) { if (it == "escape") return "minOrNull"; it.length }
+    }
+    return "unexpected"
+}
+fun case_comparator_selector_extrema() {
+    val values: Iterable<String> = listOf("aa", "b", "ccc", "ddd")
+    val ranked: Comparator<String> = Comparator { left, right ->
+        print("$left:$right "); left.length.compareTo(right.length)
+    }
+    println(values.maxOfWith(comparator = ranked, selector = { it }))
+    println(values.minOfWith(ranked) { it })
+    println(values.maxOfWithOrNull(ranked) { it })
+    println(values.minOfWithOrNull(ranked) { it })
+    val empty: Iterable<String> = listOf()
+    println(empty.maxOfWithOrNull(ranked) { it })
+    println(empty.minOfWithOrNull(ranked) { it })
+    try { empty.maxOfWith(ranked) { it }; println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-max") }
+    try { empty.minOfWith(ranked) { it }; println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-min") }
+    val intCmp: Comparator<Int> = Comparator { a, b -> a.compareTo(b) }
+    for (which in 0..3) println(escapeComparatorSelector(listOf("escape", "a"), intCmp, which))
+    val nullable: Comparator<String?> = Comparator { a, b -> (a?.length ?: -1).compareTo(b?.length ?: -1) }
+    println(values.minOfWith(nullable) { if (it == "b") null else it })
+    val floats: Iterable<Double> = listOf(0.0, -0.0, Double.NaN)
+    val doubleCmp: Comparator<Double> = Comparator { a, b -> a.compareTo(b) }
+    println(floats.maxOfWith(doubleCmp) { it })
+    println(floats.minOfWith(doubleCmp) { it })
+    println(floats.maxOfWithOrNull(doubleCmp) { it })
+    println(floats.minOfWithOrNull(doubleCmp) { it })
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1401,4 +1438,6 @@ fun main() {
     case_first_predicate_shared()
     println("[collection_random]")
     case_collection_random()
+    println("[comparator_selector_extrema]")
+    case_comparator_selector_extrema()
 }

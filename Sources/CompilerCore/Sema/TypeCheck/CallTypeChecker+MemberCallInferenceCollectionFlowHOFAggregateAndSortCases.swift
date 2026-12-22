@@ -960,6 +960,27 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 : collectionElementType
 
         case knownNames.maxOfWith, knownNames.minOfWith, knownNames.maxOfWithOrNull, knownNames.minOfWithOrNull:
+            // The source-backed JVM selector owns its generic result, including
+            // nullable and explicitly bound R. Leave bootstrap and other lanes
+            // on their existing route until their declarations also own this call.
+            if driver.compilationContext?.options.emit.isJVM == true,
+               !isMapReceiver, !isSequenceReceiver, !isArrayReceiver,
+               sema.symbols.lookupAll(fqName: [interner.intern("kotlin"), interner.intern("collections"), calleeName]).contains(where: { candidate in
+                   guard let symbol = sema.symbols.symbol(candidate),
+                         symbol.flags.contains(.inlineFunction),
+                         sema.symbols.isSourceBackedSymbol(candidate),
+                         let signature = sema.symbols.functionSignature(for: candidate),
+                         signature.parameterTypes.count == 2,
+                         let receiver = signature.receiverType,
+                         case let .classType(type) = sema.types.kind(of: receiver)
+                   else { return false }
+                   return sema.symbols.symbol(type.classSymbol)?.fqName == [
+                       interner.intern("kotlin"), interner.intern("collections"), interner.intern("Iterable"),
+                   ]
+               }) {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 2 else {
                 let failedType = (calleeName == knownNames.maxOfWithOrNull || calleeName == knownNames.minOfWithOrNull)
                     ? sema.types.makeNullable(sema.types.errorType)
