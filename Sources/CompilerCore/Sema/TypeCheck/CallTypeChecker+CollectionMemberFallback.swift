@@ -1272,16 +1272,6 @@ extension CallTypeChecker {
             }
         }
 
-        if memberName == knownNames.foldIndexed, argCount == 2 {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType, sema.types.anyType, sema.types.anyType],
-                returnType: sema.types.anyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
-        }
-
         if memberName == knownNames.reduceRight || memberName == knownNames.reduce || memberName == knownNames.reduceOrNull, argCount == 1 {
             let expectedType = sema.types.make(.functionType(FunctionType(
                 params: [sema.types.anyType, sema.types.anyType],
