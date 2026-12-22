@@ -282,6 +282,13 @@ package struct KnownCompilerNames {
     let getOrDefault: InternedString
     let getOrElse: InternedString
     let getOrPut: InternedString
+    let containsValue: InternedString
+    let keyLabel: InternedString
+    let defaultValueLabel: InternedString
+    let fromLabel: InternedString
+    let keysLabel: InternedString
+    let pairLabel: InternedString
+    let pairsLabel: InternedString
     let putAll: InternedString
     let runBlocking: InternedString
     let launch: InternedString
@@ -1942,6 +1949,13 @@ package struct KnownCompilerNames {
             "single",
             "singleOrNull",
         ].map { interner.intern($0) })
+        containsValue = interner.intern("containsValue")
+        keyLabel = interner.intern("key")
+        defaultValueLabel = interner.intern("defaultValue")
+        fromLabel = interner.intern("from")
+        keysLabel = interner.intern("keys")
+        pairLabel = interner.intern("pair")
+        pairsLabel = interner.intern("pairs")
         sourceBackedCollectionMemberNames = Set([
             "take",
             "drop",
