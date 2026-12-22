@@ -53,13 +53,14 @@ struct ProjectedReceiverVariancePolicyTests {
         #expect(fixture.allows(candidate))
     }
 
-    @Test
-    func retiredListMaxByOrNullLinkDoesNotGrantUnsafeVariance() {
+    @Test(arguments: ["maxBy", "maxByOrNull", "minBy", "minByOrNull"])
+    func retiredListSelectorLinksDoNotGrantUnsafeVariance(member: String) {
         let fixture = Fixture()
-        let lookalike = fixture.function("user.collections.List.maxByOrNull")
-        fixture.sema.symbols.setExternalLinkName("kk_list_maxByOrNull", for: lookalike)
+        let lookalike = fixture.function("user.collections.List.\(member)")
+        fixture.sema.symbols.setExternalLinkName("kk_list_\(member)", for: lookalike)
         #expect(!fixture.allows(lookalike))
-        #expect(fixture.allows(fixture.function("kotlin.collections.List.maxByOrNull")))
+        // Keep existing declaration-owner rules, not spellings inferred from ABI.
+        #expect(fixture.allows(fixture.function("kotlin.collections.List.\(member)")) == (member != "maxBy"))
     }
 
     @Test
