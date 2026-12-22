@@ -643,13 +643,20 @@ extension ExprTypeChecker {
             dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type),
             isOperatorCall: reportsAsOperatorConvention
         )
+        // Dedicated binary AST nodes for these named infix calls do not
+        // change Kotlin's declaration requirements.
+        let requiredModifier: SymbolFlags = switch op {
+        case .downTo, .step: .infixFunction
+        default: .operatorFunction
+        }
         var collectedOperatorCandidates: [SymbolID] = if shouldUseInheritedEqualityDispatch {
             collectOperatorCandidates(
                 names: operatorNames,
                 receiverType: operatorReceiverType,
                 call: operatorCall,
                 locals: locals,
-                ctx: ctx
+                ctx: ctx,
+                requiredModifier: requiredModifier
             )
         } else {
             []
@@ -658,7 +665,8 @@ extension ExprTypeChecker {
             let scopedStringPlusCandidates = collectScopedOperatorExtensionCandidates(
                 names: operatorNames,
                 receiverType: lhs,
-                ctx: ctx
+                ctx: ctx,
+                requiredModifier: requiredModifier
             )
             for candidate in scopedStringPlusCandidates where !collectedOperatorCandidates.contains(candidate) {
                 collectedOperatorCandidates.append(candidate)
@@ -794,7 +802,8 @@ extension ExprTypeChecker {
                 receiverType: operatorReceiverType,
                 call: operatorCall,
                 locals: locals,
-                ctx: ctx
+                ctx: ctx,
+                requiredModifier: requiredModifier
             )
             if !localExtensionCandidates.isEmpty {
                 operatorCandidates = localExtensionCandidates
@@ -802,7 +811,8 @@ extension ExprTypeChecker {
                 let extensionCandidates = collectScopedOperatorExtensionCandidates(
                     names: operatorNames,
                     receiverType: operatorReceiverType,
-                    ctx: ctx
+                    ctx: ctx,
+                    requiredModifier: requiredModifier
                 )
                 if !ctx.resolver.probeCall(
                     candidates: extensionCandidates,
@@ -851,7 +861,8 @@ extension ExprTypeChecker {
                     receiverType: operatorReceiverType,
                     call: operatorCall,
                     locals: locals,
-                    ctx: ctx
+                    ctx: ctx,
+                    requiredModifier: requiredModifier
                 )
                 if !localExtensionCandidates.isEmpty {
                     operatorCandidates = localExtensionCandidates
@@ -863,7 +874,8 @@ extension ExprTypeChecker {
                             ? operatorArgumentType
                             : operatorReceiverType == charType && op == .add && sema.types.isString(operatorArgumentType)
                                 ? operatorArgumentType : nil,
-                        ctx: ctx
+                        ctx: ctx,
+                        requiredModifier: requiredModifier
                     )
                     if !extensionCandidates.isEmpty {
                         operatorCandidates = extensionCandidates
@@ -1032,7 +1044,8 @@ extension ExprTypeChecker {
                     names: operatorNames,
                     receiverType: operatorReceiverType,
                     mergeChain: true,
-                    ctx: ctx
+                    ctx: ctx,
+                    requiredModifier: requiredModifier
                 ).filter { !operatorCandidates.contains($0) }
                 if !outerExtensionCandidates.isEmpty {
                     let widenedCandidates = driver.callChecker.preferMostSpecificMemberReceiverCandidates(
@@ -1591,11 +1604,25 @@ extension ExprTypeChecker {
         mergeChain: Bool = false,
         ctx: TypeInferenceContext
     ) -> [SymbolID] {
+        collectScopedOperatorExtensionCandidates(
+            names: names, receiverType: receiverType, argumentType: argumentType, mergeChain: mergeChain, ctx: ctx,
+            requiredModifier: .operatorFunction
+        )
+    }
+
+    func collectScopedOperatorExtensionCandidates(
+        names: [InternedString],
+        receiverType: TypeID,
+        argumentType: TypeID? = nil,
+        mergeChain: Bool = false,
+        ctx: TypeInferenceContext,
+        requiredModifier: SymbolFlags
+    ) -> [SymbolID] {
         names.flatMap { name in
             (mergeChain ? ctx.cachedScopeLookupMergingChain(name) : ctx.cachedScopeLookup(name)).filter { candidate in
                 guard let symbol = ctx.cachedSymbol(candidate),
                       symbol.kind == .function,
-                      symbol.flags.contains(.operatorFunction),
+                      symbol.flags.contains(requiredModifier),
                       let signature = ctx.sema.symbols.functionSignature(for: candidate),
                       let declaredReceiver = signature.receiverType
                 else { return false }
