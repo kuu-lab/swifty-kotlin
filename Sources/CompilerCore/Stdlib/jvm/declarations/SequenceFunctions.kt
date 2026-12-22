@@ -1,4 +1,8 @@
 package kotlin.sequences
+
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
+
 public fun <T, R> Sequence<T>.runningFold(initial: R, operation: (R, T) -> R): Sequence<R> = null!!
 fun <T> emptySequence(): Sequence<T> = null!!
 fun <T> sequenceOf(element: T): Sequence<T> = null!!
@@ -65,6 +69,10 @@ fun <T> Sequence<T>.lastOrNull(): T? = null
 fun <T> Sequence<T>.single(): T = null!!
 fun <T> Sequence<T>.singleOrNull(): T? = null
 fun <T> Sequence<T>.elementAt(index: Int): T = null!!
+fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
+    return null!!
+}
 fun <T> Sequence<T>.elementAtOrNull(index: Int): T? = null
 operator fun <T> Sequence<T>.contains(element: T): Boolean = false
 fun Sequence<Double>.minOrNull(): Double? = null

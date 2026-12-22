@@ -1,3 +1,34 @@
+import kotlin.sequences.elementAtOrElse as indexed
+
+private fun <T> lookup(sequence: Sequence<T>, index: Int, fallback: (Int) -> T): T =
+    sequence.indexed(index = index, defaultValue = fallback)
+private fun elementAtOrElseControls() {
+    var pulls = 0
+    var fallbacks = 0
+    val seq = sequenceOf(10, 20, 30).map { pulls++; it }
+    val fallback: (Int) -> Int = { fallbacks++; it * 100 }
+    println(lookup(seq, -1, fallback))
+    println("$pulls:$fallbacks")
+    println(lookup(seq, 1, fallback))
+    println("$pulls:$fallbacks")
+    println(lookup(seq, 7, fallback))
+    println("$pulls:$fallbacks")
+    println(lookup(sequenceOf<String?>(null), 0) { "not null" })
+    val upstream = sequenceOf(10, 20).map { if (it == 20) throw IllegalArgumentException("upstream") else it }
+    println(lookup(upstream, 0, fallback))
+    try {
+        println(lookup(upstream, 1, fallback))
+    } catch (failure: IllegalArgumentException) {
+        println(failure.message)
+    }
+    try {
+        println(lookup(seq, -1) { throw IndexOutOfBoundsException("fallback") })
+    } catch (failure: IndexOutOfBoundsException) {
+        println(failure.message)
+    }
+    println(fallbacks)
+}
+
 fun main() {
     var drops = 0
     val dropped = sequenceOf(1, 2, 3).onEach { drops++ }.drop(1).iterator()
@@ -19,4 +50,5 @@ fun main() {
     println(parts.next()); println(parts.next()); println(parts.next()); println(parts.hasNext())
     println(Regex("").splitToSequence("ab").toList())
     println(Regex(",").splitToSequence("a,b,c", 2).toList())
+    elementAtOrElseControls()
 }
