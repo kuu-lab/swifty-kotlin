@@ -3220,6 +3220,28 @@ private fun caseDeclaredMapMinus() {
     println(listOf(2, 7, 11).minus(7))
 }
 
+private fun lexicalMapPlusControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.plus(marker: String): String = marker + size
+    return source.plus("local")
+}
+
+private fun caseDeclaredMapPlus() {
+    val raw = linkedMapOf<Int, String?>(2 to null, 7 to "seven")
+    val projected: Map<out Number, String?> = raw
+    val result: Map<Number, String?> = projected.plus(pair = 7 to "updated")
+    println(result.entries.map { "${it.key}:${it.value}" })
+    println((projected + (9 to "nine")).keys.toList())
+    println(projected.plus(map = mapOf<Number, String?>(7 to null, 9 to "nine")).values.toList())
+    println(projected.plus(pairs = listOf(11 to "eleven")).keys.toList())
+    println(projected.plus(pairs = arrayOf<Pair<Number, String?>>(11 to "eleven")).keys.toList())
+    println(projected.plus(pairs = sequenceOf(11 to "eleven")).keys.toList())
+    println(raw.values.toList())
+    val absent: Map<out Number, String?>? = null
+    println(absent?.plus(pair = 7 to null))
+    println(lexicalMapPlusControl(raw))
+    println(listOf(2, 7) + 11)
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -5526,6 +5548,8 @@ fun main() {
     caseDeclaredMapContains()
     println("[declared_map_minus]")
     caseDeclaredMapMinus()
+    println("[declared_map_plus]")
+    caseDeclaredMapPlus()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")
