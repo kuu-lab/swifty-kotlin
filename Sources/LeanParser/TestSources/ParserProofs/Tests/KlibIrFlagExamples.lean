@@ -1,3 +1,4 @@
+import Batteries.Tactic.OpenPrivate
 import ParserProofs.KlibIr
 
 namespace ParserProofs.Tests.KlibIrFlagExamples
@@ -54,3 +55,38 @@ example : (decode ((1 : UInt64) <<< 16)).hasNonStableParameterNames = false := b
 end
 
 end ParserProofs.Tests.KlibIrFlagExamples
+
+namespace ParserProofs.Tests.KlibLambdaCaptures
+
+open ParserProofs.KlibLambdaCaptures
+open private captured addEdge from ParserProofs.KlibIr
+
+example :
+    captureSignatures 4 0
+      [{ source := 0, target := 1 }, { source := 1, target := 0 }]
+      [{ body := 1, signature := 7 }, { body := 1, signature := 3 }, { body := 0, signature := 5 }]
+      [3, 5, 7, 9] = [3, 5, 7] := by
+  simp [captureSignatures, captured, captureGraph, addEdge,
+    ParserProofs.CoroutineReachability.blockOrder, ParserProofs.CoroutineReachability.reachableMask,
+    ParserProofs.CoroutineReachability.initial, ParserProofs.CoroutineReachability.visit,
+    ParserProofs.CoroutineReachability.successors]
+
+example :
+    captureSignatures 3 0
+      [{ source := 0, target := 0 }]
+      [{ body := 0, signature := 4 }] [4] = [4] := by
+  simp [captureSignatures, captured, captureGraph, addEdge,
+    ParserProofs.CoroutineReachability.blockOrder, ParserProofs.CoroutineReachability.reachableMask,
+    ParserProofs.CoroutineReachability.initial, ParserProofs.CoroutineReachability.visit,
+    ParserProofs.CoroutineReachability.successors]
+
+end ParserProofs.Tests.KlibLambdaCaptures
+
+namespace ParserProofs.Tests.KlibCallableSignature
+
+open ParserProofs.KlibCallableSignature
+
+example : render true (some "Lfixtures.Owner<T0>;") #["C", "F0<U>"] #["Q<I>"] "U" =
+    "SF1<C2<C,F0<U>>,RLfixtures.Owner<T0>;,Q<I>,U>" := by decide
+
+end ParserProofs.Tests.KlibCallableSignature
