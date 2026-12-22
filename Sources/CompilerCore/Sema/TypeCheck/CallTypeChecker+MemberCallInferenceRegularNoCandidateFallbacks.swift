@@ -751,28 +751,12 @@ extension CallTypeChecker {
         ) {
             return fallbackType
         }
-        if !isClassNameReceiver, isFlowReceiver {
-            if request.knownNames.flowChainMemberNames.contains(request.calleeName) {
-                let acceptsArity = request.calleeName == request.knownNames.single ? request.args.isEmpty : request.args.count == 1
-                if request.calleeName == request.knownNames.single, acceptsArity {
-                    let resultType = request.safeCall ? request.sema.types.makeNullable(flowElementType) : flowElementType
-                    request.sema.bindings.bindExprType(request.id, type: resultType)
-                    return resultType
-                }
-                if acceptsArity {
-                    if request.calleeName == knownNames.take {
-                        request.sema.bindings.markFlowExpr(request.id)
-                        request.sema.bindings.bindFlowElementType(flowElementType, forExpr: request.id)
-                    }
-                    let resultElement = request.sema.bindings.flowElementType(forExpr: request.id) ?? flowElementType
-                    let resultType = driver.helpers.makeFlowType(
-                        elementType: resultElement, sema: request.sema, interner: request.interner
-                    ) ?? request.sema.types.anyType
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-                }
-            }
+        if !isClassNameReceiver, isFlowReceiver,
+           request.calleeName == knownNames.single, request.args.isEmpty
+        {
+            let resultType = request.safeCall ? request.sema.types.makeNullable(flowElementType) : flowElementType
+            request.sema.bindings.bindExprType(request.id, type: resultType)
+            return resultType
         }
 
         let isCoroutineHandleReceiver = ReceiverClassifier(sema: request.sema, interner: request.interner)

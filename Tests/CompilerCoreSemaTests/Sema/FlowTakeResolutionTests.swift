@@ -41,6 +41,14 @@ struct FlowTakeResolutionTests {
             includeStdlib: true, allowDefaultStdlibLibrary: true)
     }
 
+    @Test func implicitFlowReceiverDoesNotInventTakeWithoutItsDeclaration() throws {
+        _ = try semaContext(from: """
+        import kotlinx.coroutines.flow.Flow
+        fun Flow<Int>.missing() { take(1) }
+        """, expecting: [.error("KSWIFTK-SEMA-0023")],
+            includeStdlib: false, allowDefaultStdlibLibrary: false)
+    }
+
     @Test func unrelatedLocalTakeExtensionIsNotShadowed() throws {
         let ctx = try semaContext(from: """
         package sample

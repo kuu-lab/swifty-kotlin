@@ -750,7 +750,6 @@ package struct KnownCompilerNames {
     let coroutineHandleBoolProperties: Set<InternedString>
 
     let builtinFlowMemberNames: Set<InternedString>
-    let flowChainMemberNames: Set<InternedString>
     let resultMemberNames: Set<InternedString>
     let use: InternedString
     let usePinned: InternedString
@@ -2117,10 +2116,6 @@ package struct KnownCompilerNames {
             "filter",
             "collect",
             "first",
-            "single",
-        ].map { interner.intern($0) })
-        flowChainMemberNames = Set([
-            "take",
             "single",
         ].map { interner.intern($0) })
         use = interner.intern("use")
