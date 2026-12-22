@@ -4,19 +4,22 @@ package enum JVMStdlibCatalog {
     private static let rangeFunctionIdentifiers: Set<String> = ["reversed", "step", "contains", "all"]
     private static let rangeTypeIdentifiers: Set<String> = ["ClosedRange", "IntRange", "CharRange", "IntProgression", "CharProgression"]
 
-    struct Manifest: Decodable {
+    struct Manifest: Decodable, Sendable {
         let schemaVersion: Int
         let commonSources: [String]
         let requiredLazyClassNames: Set<String>?
         let runtimeClassAliases: [String: String]?
         let declarations: [Declaration]
     }
-    struct Declaration: Decodable {
+    struct Declaration: Decodable, Sendable {
         let path: String
         let virtualPath: String
         let excludeFromStdlibBuild: Bool
         let commonSource: Bool?
         let runtimeFacade: String?
+        /// The producer supplies ordinary public facade methods for the
+        /// inline declarations in this file, not just inline bodies.
+        let publicInlineFacadeReferences: Bool?
         let onlyForStdlibBuild: Bool?
         let appendForConsumers: String?
         let consumerIdentifiers: Set<String>?
@@ -26,6 +29,12 @@ package enum JVMStdlibCatalog {
         return URL(fileURLWithPath: resources).appendingPathComponent("Stdlib")
     }
     static func manifest() throws -> Manifest {
+        try bundledManifest.get()
+    }
+
+    // Bundle.module is fixed for the process. Use the same decoded catalog for
+    // declaration injection and code emission, including callable references.
+    private static let bundledManifest: Result<Manifest, Error> = Result {
         let root = try resourceRoot().appendingPathComponent("jvm")
         let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: root.appendingPathComponent("manifest.json")))
         guard manifest.schemaVersion == 1 else { throw JVMFrontendError(message: "Unsupported JVM stdlib source manifest version.") }

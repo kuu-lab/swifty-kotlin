@@ -78,9 +78,22 @@ private fun casePrivateExtensionReferencesWithoutReflect() {
     println(unbound.name)
 }
 
+private fun caseCharSequenceFoldsAndReductionsWithoutReflect() {
+    val text: CharSequence = StringBuilder("abc")
+    val right: (CharSequence, String, (Char, String) -> String) -> String = CharSequence::foldRight
+    val nullable: ((Char, Char) -> Char) -> Char? = text::reduceOrNull
+    println(text.foldIndexed("") { index, value, c -> value + index + c })
+    println(right(text, "!") { c, value -> c + value })
+    println(nullable { _, c -> c })
+    println(text.reduceRightIndexed { index, c, value -> if (index == 0) c else value })
+    println("".reduceRightOrNull { _, _ -> 'x' })
+}
+
 fun main() {
     println("[text_callable_references_without_reflect]")
     caseTextCallableReferencesWithoutReflect()
     println("[private_extension_references_without_reflect]")
     casePrivateExtensionReferencesWithoutReflect()
+    println("[char_sequence_folds_and_reductions_without_reflect]")
+    caseCharSequenceFoldsAndReductionsWithoutReflect()
 }
