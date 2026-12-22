@@ -46,11 +46,6 @@ struct SequenceLookupNames {
     let kkSequenceDropName: InternedString
     let kkSequenceTakeWhileName: InternedString
     let kkSequenceDropWhileName: InternedString
-    let kkSequenceFirstName: InternedString
-    let kkSequenceFirstOrNullName: InternedString
-    let kkSequenceLastName: InternedString
-    let kkSequenceLastOrNullName: InternedString
-    let kkSequenceCountName: InternedString
 
     init(interner: StringInterner) {
         kkSequenceMapName = interner.intern("kk_sequence_map")
@@ -99,10 +94,5 @@ struct SequenceLookupNames {
         kkSequenceDropName = interner.intern("kk_sequence_drop")
         kkSequenceTakeWhileName = interner.intern("kk_sequence_takeWhile")
         kkSequenceDropWhileName = interner.intern("kk_sequence_dropWhile")
-        kkSequenceFirstName = interner.intern("kk_sequence_first")
-        kkSequenceFirstOrNullName = interner.intern("kk_sequence_firstOrNull")
-        kkSequenceLastName = interner.intern("kk_sequence_last")
-        kkSequenceLastOrNullName = interner.intern("kk_sequence_lastOrNull")
-        kkSequenceCountName = interner.intern("kk_sequence_count")
     }
 }

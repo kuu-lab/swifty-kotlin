@@ -361,26 +361,12 @@ struct ListLookupNames {
     let kkListIteratorPreviousIndexName: InternedString
     let kkCollectionToArrayListName: InternedString
     let kkCollectionToCollectionName: InternedString
-    let kkListGroupByName: InternedString
-    let kkListGroupByTransformName: InternedString
-    let kkListAssociateByName: InternedString
-    let kkListAssociateByTransformName: InternedString
-    let kkListAssociateWithName: InternedString
-    let kkListAssociateName: InternedString
-    let kkListAssociateByToName: InternedString
-    let kkListAssociateWithToName: InternedString
-    let kkListGroupByToName: InternedString
     let kkListZipBridgeName: InternedString
     let kkListZipTransformBridgeName: InternedString
     let kkListZipWithNextBridgeName: InternedString
     let kkListZipWithNextTransformBridgeName: InternedString
-    let kkListUnzipName: InternedString
-    let kkListChunkedBridgeName: InternedString
-    let kkListChunkedTransformBridgeName: InternedString
-    let kkListWindowedBridgeName: InternedString
     let kkListWindowedTransformBridgeName: InternedString
     let kkListSortedWithName: InternedString
-    let kkListPartitionName: InternedString
     let listIteratorMemberName: InternedString
     let hasPreviousName: InternedString
     let previousName: InternedString
@@ -410,26 +396,12 @@ struct ListLookupNames {
         kkListIteratorPreviousIndexName = interner.intern("kk_list_iterator_previousIndex")
         kkCollectionToArrayListName = interner.intern("__kk_collection_toArrayList")
         kkCollectionToCollectionName = interner.intern("__kk_collection_toCollection")
-        kkListGroupByName = .invalid
-        kkListGroupByTransformName = .invalid
-        kkListAssociateByName = .invalid
-        kkListAssociateByTransformName = .invalid
-        kkListAssociateWithName = .invalid
-        kkListAssociateName = .invalid
-        kkListAssociateByToName = .invalid
-        kkListAssociateWithToName = .invalid
-        kkListGroupByToName = .invalid
         kkListZipBridgeName = interner.intern("__kk_list_zip")
         kkListZipTransformBridgeName = interner.intern("__kk_list_zip_transform")
         kkListZipWithNextBridgeName = interner.intern("__kk_list_zipWithNext")
         kkListZipWithNextTransformBridgeName = interner.intern("__kk_list_zipWithNextTransform")
-        kkListUnzipName = .invalid
-        kkListChunkedBridgeName = interner.intern("__kk_list_chunked")
-        kkListChunkedTransformBridgeName = interner.intern("__kk_list_chunked_transform")
-        kkListWindowedBridgeName = interner.intern("__kk_list_windowed")
         kkListWindowedTransformBridgeName = interner.intern("__kk_list_windowed_transform")
         kkListSortedWithName = interner.intern("kk_list_sortedWith")
-        kkListPartitionName = .invalid
         listIteratorMemberName = interner.intern("listIterator")
         hasPreviousName = interner.intern("hasPrevious")
         previousName = interner.intern("previous")
