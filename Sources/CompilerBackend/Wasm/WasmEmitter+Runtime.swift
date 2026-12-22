@@ -82,6 +82,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_view_check",
         "__kk_list_get",
         "__kk_mutable_list_add", "__kk_wasm_mutable_list_add_storage",
+        "__kk_mutable_list_set", "__kk_wasm_mutable_list_set_storage",
         "__kk_list_to_list",
         "__kk_intArray_toList", "__kk_longArray_toList",
         "__kk_shortArray_toList", "__kk_byteArray_toList",
@@ -674,6 +675,18 @@ enum WasmRuntimeHelpers {
             extraLocals = 2
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
             emitListGetBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_mutable_list_set":
+            extraLocals = 1
+            emitMutableContainerDispatch(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                interface: "kotlin.collections.MutableList", methodSlot: 1,
+                storageHelper: "__kk_wasm_mutable_list_set_storage", missingResult: 0,
+                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+                missingThrowable: "__kk_throwable_new"
+            )
+        case "__kk_wasm_mutable_list_set_storage":
+            extraLocals = 1
+            emitMutableListSetBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_mutable_list_add":
             extraLocals = 1
             emitMutableContainerDispatch(

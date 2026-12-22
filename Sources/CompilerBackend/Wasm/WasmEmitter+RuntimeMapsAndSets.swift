@@ -156,8 +156,18 @@ extension WasmRuntimeHelpers {
         methodSlot: Int64,
         storageHelper: String,
         missingResult: Int64,
-        unregisteredStorageTypes: [Int64]
+        unregisteredStorageTypes: [Int64],
+        missingThrowable: String? = nil
     ) {
+        func emitMissingReceiver(_ code: inout WasmCode) {
+            if let missingThrowable {
+                emitHelperCall(&code, ctx: ctx, missingThrowable, 0)
+                code.globalSet(ctx.thrownGlobal)
+            }
+            code.i64Const(missingResult)
+            code.op(WasmOpcode.return)
+        }
+
         let methodLocal = argumentCount
         // Like the runtime nominal type check, reject non-heap carriers before
         // reading headers. Also require both object slots used by itable lookup.
@@ -176,8 +186,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Eqz)
         code.op(WasmOpcode.i32Or)
         code.openIf()
-        code.i64Const(missingResult)
-        code.op(WasmOpcode.return)
+        emitMissingReceiver(&code)
         code.end()
         code.localGet(0)
         code.i64Const(stableNominalTypeID(interface))
@@ -198,8 +207,7 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.return)
             code.end()
         }
-        code.i64Const(missingResult)
-        code.op(WasmOpcode.return)
+        emitMissingReceiver(&code)
         code.end()
         for arg in 0..<argumentCount { code.localGet(arg) }
         code.localGet(methodLocal)
