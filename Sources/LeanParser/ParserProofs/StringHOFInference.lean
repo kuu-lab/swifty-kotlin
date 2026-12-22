@@ -68,7 +68,6 @@ def plan (name : String) (argumentCount : Nat) (isString isStringLike : Bool)
       some ⟨.overload, .char, .boolean, .string, .none, false, false, false⟩
     | "map" => some (mapPlan .char false typeArgumentCount hasExplicitType hasExpectedType)
     | "mapIndexed" => some (mapPlan .indexedChar false typeArgumentCount hasExplicitType hasExpectedType)
-    | "mapNotNull" => some (mapPlan .char true typeArgumentCount hasExplicitType hasExpectedType)
     | _ => none
   else none
 
