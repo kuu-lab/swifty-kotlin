@@ -807,72 +807,47 @@ extension CallTypeChecker {
             return nil
         }
 
-        let lambdaExpectation = rangeMemberLambdaExpectation(
-            calleeName: calleeName,
-            knownNames: knownNames,
-            argCount: args.count,
-            sema: sema,
-            isCharRange: rangeKind.isCharRangeLike,
-            isLongRange: rangeKind.isLongRangeLike,
-            isUIntRange: rangeKind.isUIntRangeLike,
-            isULongRange: rangeKind.isULongRangeLike
-        )
-
         guard let callRange = ctx.ast.arena.exprRange(id),
               let parameterMapping = parameterMappingForCallArguments(
                   args, in: signature, callRange: callRange, ctx: ctx
               )
         else { return nil }
 
-        var rConcrete: TypeID?
-
-        for (index, arg) in args.enumerated() {
-            let isLambda = ctx.ast.arena.expr(arg.expr)?.isLambdaOrCallableRef == true
-            if isLambda {
-                let expectedType: TypeID
-                if (calleeName == knownNames.fold || calleeName == knownNames.foldIndexed), index == 1, let rConcrete,
-                   let baseExpected = lambdaExpectation?.expectedType,
-                   case let .functionType(fnType) = sema.types.kind(of: baseExpected) {
-                    let params: [TypeID]
-                    if calleeName == knownNames.fold {
-                        params = [rConcrete] + Array(fnType.params.dropFirst())
-                    } else {
-                        var mutableParams = fnType.params
-                        if mutableParams.count >= 2 {
-                            mutableParams[1] = rConcrete
-                        }
-                        params = mutableParams
-                    }
-                    expectedType = sema.types.make(.functionType(FunctionType(
-                        params: params,
-                        returnType: rConcrete
-                    )))
-                } else if let baseExpected = lambdaExpectation?.expectedType {
-                    expectedType = baseExpected
-                } else {
-                    expectedType = sema.types.anyType
-                }
-
-                _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: expectedType)
-                if ctx.ast.arena.expr(arg.expr)?.isLambdaOrCallableRef == true {
-                    sema.bindings.markCollectionHOFLambdaExpr(arg.expr)
-                }
-            } else {
-                let expectedType: TypeID?
-                if calleeName == knownNames.fold || calleeName == knownNames.foldIndexed {
-                    expectedType = nil
-                } else {
-                    let parameterIndex = parameterMapping[index] ?? index
-                    expectedType = parameterIndex < signature.parameterTypes.count
-                        ? signature.parameterTypes[parameterIndex]
-                        : nil
-                }
-
-                _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: expectedType)
-                if (calleeName == knownNames.fold || calleeName == knownNames.foldIndexed), index == 0, rConcrete == nil {
-                    rConcrete = sema.bindings.exprType(for: arg.expr) ?? sema.types.anyType
-                }
+        // Resolve non-lambda inputs first so a reordered named accumulator
+        // supplies the same contextual type as a positional one.
+        var nonLambdaArgumentTypes: [Int: TypeID] = [:]
+        var callbackIndices: [Int] = []
+        for (index, argument) in args.enumerated() {
+            if ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
+                callbackIndices.append(index)
+                continue
             }
+            let expected = parameterMapping[index].flatMap { parameterIndex in
+                contextualCallArgumentType(argument, parameterIndex: parameterIndex, in: signature, ctx: ctx)
+            }
+            let expectedType = expected.flatMap { typeMentionsTypeParameter($0, sema: sema) ? nil : $0 }
+            nonLambdaArgumentTypes[index] = driver.inferExpr(
+                argument.expr, ctx: ctx, locals: &locals, expectedType: expectedType
+            )
+        }
+        for index in callbackIndices {
+            let argument = args[index]
+            let expectedType: TypeID?
+            if case .callableRef = ctx.ast.arena.expr(argument.expr) {
+                expectedType = callableReferenceExpectedType(
+                    at: index, argumentLabel: argument.label, args: args, callRange: callRange,
+                    candidates: [sourceSymbol], receiverType: sourceLookupReceiverType,
+                    inferredNonLambdaArgTypes: nonLambdaArgumentTypes, resolver: ctx.resolver, ctx: ctx
+                )
+            } else {
+                expectedType = lambdaLiteralExpectedType(
+                    at: index, args: args, callRange: callRange, candidates: [sourceSymbol],
+                    receiverType: sourceLookupReceiverType, inferredNonLambdaArgTypes: nonLambdaArgumentTypes,
+                    resolver: ctx.resolver, sema: sema, ctx: ctx
+                ).type
+            }
+            _ = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals, expectedType: expectedType)
+            sema.bindings.markCollectionHOFLambdaExpr(argument.expr)
         }
 
         // Keep early callback context, but let the resolver validate the call
