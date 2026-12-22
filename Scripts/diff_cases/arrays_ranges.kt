@@ -2462,6 +2462,34 @@ private fun caseEdgePrimitiveArrayToListRoundTrip() {
     println(longList[1])
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedIndexedActionReturn(values: UIntArray): UInt {
+    values.onEachIndexed { index, value -> if (index == 1) return value }
+    return 0u
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayOnEachIndexed() {
+    val bytes = ubyteArrayOf(255.toUByte())
+    val shorts = ushortArrayOf(65535.toUShort())
+    val ints = uintArrayOf(UInt.MAX_VALUE, 69u)
+    val longs = ulongArrayOf(1uL shl 63, ULong.MAX_VALUE)
+    val byteResult = bytes.onEachIndexed(action = { index, value -> println("$index:$value") })
+    val shortResult = shorts.onEachIndexed { index, value -> println("$index:$value") }
+    val intResult = ints.onEachIndexed { index, value -> println("$index:$value") }
+    val longResult = longs.onEachIndexed { index, value ->
+        println("$index:$value")
+        if (index == 0) longs[1] = 2uL
+    }
+    byteResult[0] = 1.toUByte()
+    shortResult[0] = 2.toUShort()
+    intResult[0] = 3u
+    longResult[0] = ULong.MAX_VALUE
+    println("${bytes[0]},${shorts[0]},${ints[0]},${longs[0]}")
+    println(unsignedIndexedActionReturn(ints))
+    println(uintArrayOf().onEachIndexed { _, _ -> println("unexpected") }.size)
+}
+
 private fun caseEdgeUnsignedPrimitiveArrayAsListView() {
     val uints = uintArrayOf(100u, 200u, 300u)
     val uintView = uints.asList()
@@ -3153,6 +3181,8 @@ fun main() {
     caseEdgeBoxedIntArrayContentEquals()
     println("[edge_primitive_array_to_list_round_trip]")
     caseEdgePrimitiveArrayToListRoundTrip()
+    println("[unsigned_array_on_each_indexed]")
+    caseUnsignedArrayOnEachIndexed()
     println("[edge_unsigned_primitive_array_as_list_view]")
     caseEdgeUnsignedPrimitiveArrayAsListView()
     println("[edge_unsigned_primitive_array_to_typed_array]")

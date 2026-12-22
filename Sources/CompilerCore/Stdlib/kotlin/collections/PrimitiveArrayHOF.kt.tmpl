@@ -59,6 +59,14 @@ public inline fun {{T}}Array.forEachIndexed(action: (Int, {{T}}) -> Unit) {
     }
 }
 
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.onEachIndexed(action: (index: Int, {{T}}) -> Unit): {{T}}Array {
+    forEachIndexed(action)
+    return this
+}
+
 public fun {{T}}Array.max(): {{T}} = maxOrNull() ?: throw NoSuchElementException()
 
 public fun {{T}}Array.maxOrNull(): {{T}}? {
