@@ -1,5 +1,3 @@
-import Std
-
 namespace ParserProofs.LazyDelegateArguments
 
 def lockSlot (modeFlags : List Bool) : Nat :=
