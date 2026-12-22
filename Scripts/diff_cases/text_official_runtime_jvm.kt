@@ -3,6 +3,16 @@
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
 import kotlin.coroutines.*
+import kotlin.text.compareTo
+import kotlin.text.compareTo as compareText
+
+private fun caseStringComparisonThroughAlias() {
+    println("É".compareText("é", ignoreCase = true))
+    println("Z".compareText("a"))
+    println("prefix".compareText("pre"))
+    println("a".compareTo("b"))
+    println("a" < "b")
+}
 
 private var m18TextOfficialOutput = ""
 private fun observeM18TextOfficial(value: Any?) {
@@ -332,6 +342,8 @@ private fun caseKotlinStringInternUsesJDKMethod() {
 }
 
 fun main() {
+    println("[stringComparisonThroughAlias]")
+    caseStringComparisonThroughAlias()
     println("[m19BuilderAndInlineText]")
     m19TextOutput.clear()
     caseM19BuilderAndInlineText()

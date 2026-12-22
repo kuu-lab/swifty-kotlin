@@ -113,4 +113,3 @@ fun String.replace(oldValue: String, newValue: String, ignoreCase: Boolean = nul
 fun String.replace(oldChar: Char, newChar: Char, ignoreCase: Boolean = null!!): String = null!!
 fun String.replaceFirst(oldValue: String, newValue: String, ignoreCase: Boolean = null!!): String = null!!
 fun String.replaceFirst(oldChar: Char, newChar: Char, ignoreCase: Boolean = null!!): String = null!!
-fun String.compareTo(other: String, ignoreCase: Boolean = null!!): Int = null!!

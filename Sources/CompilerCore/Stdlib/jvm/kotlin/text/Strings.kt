@@ -596,24 +596,6 @@ public fun String.replaceFirst(oldChar: Char, newChar: Char, ignoreCase: Boolean
     if (found < 0) return this
     return __jvmSubstring(this, 0, found) + newChar + __jvmSubstring(this, found + 1, this.length)
 }
-public fun String.compareTo(other: String, ignoreCase: Boolean = false): Int {
-    val limit = if (this.length < other.length) this.length else other.length
-    var index = 0
-    while (index < limit) {
-        var a = this[index]
-        var b = other[index]
-        if (a != b) {
-            if (ignoreCase) {
-                a = __jvmLowerChar(__jvmUpperChar(a))
-                b = __jvmLowerChar(__jvmUpperChar(b))
-            }
-            if (a != b) return a.code - b.code
-        }
-        index++
-    }
-    return this.length - other.length
-}
-
 public fun String.trim(): String = (this as CharSequence).trim().toString()
 public fun String.trimStart(): String = (this as CharSequence).trimStart().toString()
 public fun String.trimEnd(): String = (this as CharSequence).trimEnd().toString()

@@ -304,6 +304,12 @@
       "excludeFromStdlibBuild": false
     },
     {
+      "path": "kotlin/text/StringsComparison.kt",
+      "virtualPath": "<kswiftk-jvm>/string-comparison.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/Scalars.kt",
       "virtualPath": "<kswiftk-jvm>/scalars.kt",
       "excludeFromStdlibBuild": false
