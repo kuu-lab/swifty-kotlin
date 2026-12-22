@@ -3,7 +3,7 @@
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFTransformCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeName {
-        case knownNames.mapMember, knownNames.filterKeys, knownNames.filterValues,
+        case knownNames.filterKeys, knownNames.filterValues,
              knownNames.firstNotNullOf, knownNames.firstNotNullOfOrNull, knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count,
              knownNames.mapValues, knownNames.mapKeys, knownNames.takeWhile,
@@ -210,7 +210,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 case knownNames.filter, knownNames.filterKeys, knownNames.filterValues, knownNames.takeWhile, knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile: sema.types.booleanType
                 case knownNames.forEach: sema.types.unitType
                 case knownNames.count: sema.types.booleanType
-                case knownNames.mapMember, knownNames.mapKeys, knownNames.mapValues,
+                case knownNames.mapKeys, knownNames.mapValues,
                      knownNames.firstNotNullOf, knownNames.firstNotNullOfOrNull: sema.types.nullableAnyType
                 default: sema.types.anyType
                 }
@@ -244,60 +244,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
 
                 switch calleeName {
-                case knownNames.mapMember:
-                    let bodyType: TypeID = if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr) {
-                        sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType
-                    } else if case .callableRef = ast.arena.expr(args[0].expr),
-                              case let .symbol(refTarget)? = sema.bindings.callableTarget(for: args[0].expr),
-                              let refReturnType = sema.symbols.functionSignature(for: refTarget)?.returnType,
-                              !sema.types.typeContainsAnyTypeParam(refReturnType)
-                    {
-                        refReturnType
-                    } else if case let .functionType(fnType) = sema.types.kind(of: sema.bindings.exprType(for: args[0].expr) ?? sema.types.anyType) {
-                        fnType.returnType
-                    } else {
-                        sema.types.anyType
-                    }
-                    let resultElementType = bodyType
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: resultElementType
-                        )
-                    } else {
-                        if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                            resultType = sema.types.make(.classType(ClassType(
-                                classSymbol: listSymbol,
-                                args: [.invariant(resultElementType)],
-                                nullability: .nonNull
-                            )))
-                        } else {
-                            resultType = sema.types.anyType
-                        }
-                    }
-                    let didBindListSource = bindBundledListSourceFunction(
-                        typeArguments: [collectionElementType, resultElementType]
-                    )
-                    let didBindIterableSource: Bool
-                    if !didBindListSource,
-                       !isSequenceReceiver,
-                       !isArrayReceiver,
-                       !isMapReceiver,
-                       !(calleeName == knownNames.mapMember && isSetReceiver)
-                    {
-                        didBindIterableSource = bindBundledIterableSourceFunction(
-                            typeArguments: [collectionElementType, resultElementType]
-                        )
-                    } else {
-                        didBindIterableSource = false
-                    }
-                    if didBindListSource || didBindIterableSource {
-                        if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                            sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                        }
-                    }
                 case knownNames.filter:
                     if isSequenceReceiver {
                         resultType = makeSyntheticSequenceType(
