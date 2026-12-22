@@ -331,6 +331,19 @@ extension CallLowerer {
         return signature.parameterTypes[0] == sema.types.intType || signature.parameterTypes[0] == sema.types.longType
     }
 
+    // The raw runtime bridge only applies when Sema has no selected
+    // declaration and the actual nominal receiver is kotlin.CharArray.
+    func unresolvedCharArrayConcatCallee(
+        memberName: InternedString, receiverType: TypeID, argumentCount: Int,
+        sema: SemaModule, interner: StringInterner
+    ) -> InternedString? {
+        guard argumentCount == 0, memberName == interner.intern("concatToString") else { return nil }
+        let knownNames = KnownCompilerNames(interner: interner)
+        guard resolveClassTypeSymbol(receiverType, sema: sema)?.symbol.fqName == knownNames.kotlinCharArrayFQName
+        else { return nil }
+        return interner.intern("kk_chararray_concatToString")
+    }
+
     func loweredMemberCalleeName(
         chosenCallee: SymbolID?,
         fallback: InternedString,
@@ -363,13 +376,12 @@ extension CallLowerer {
             return compatibilityCallee
         }
         if chosenCallee == nil,
-           fallbackName == "concatToString",
-           callArgumentCount == 0,
-           isConcreteArrayLikeType(
-               sema.types.makeNonNullable(receiverType), sema: sema, interner: interner
+           let compatibilityCallee = unresolvedCharArrayConcatCallee(
+               memberName: fallback, receiverType: receiverType, argumentCount: callArgumentCount,
+               sema: sema, interner: interner
            )
         {
-            return interner.intern("kk_chararray_concatToString")
+            return compatibilityCallee
         }
         let rangeDispatchKey = MemberRuntimeDispatch.rangeReceiverKind(
             receiverExpr: receiverExpr,

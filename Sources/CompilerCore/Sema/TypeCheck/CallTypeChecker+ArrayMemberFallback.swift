@@ -254,6 +254,13 @@ extension CallTypeChecker {
         {
             return nil
         }
+        // Old libraries without the zero-argument kotlin.text declaration
+        // carry only a CharArray bridge, never an arbitrary array conversion.
+        if calleeName == knownNames.concatToString {
+            guard let receiverType = sema.bindings.exprTypes[receiverID],
+                  resolveClassTypeSymbol(receiverType, sema: sema)?.symbol.fqName == knownNames.kotlinCharArrayFQName
+            else { return nil }
+        }
         guard let memberTag = arrayMemberFallbackTag(calleeName, knownNames: knownNames) else {
             return nil
         }

@@ -444,9 +444,10 @@ extension CallLowerer {
         else {
             return
         }
-        if calleeText == "concatToString", arguments.isEmpty,
-           isConcreteArrayLikeType(sema.types.makeNonNullable(receiverType), sema: sema, interner: interner)
-        {
+        if unresolvedCharArrayConcatCallee(
+            memberName: calleeName, receiverType: receiverType, argumentCount: arguments.count,
+            sema: sema, interner: interner
+        ) != nil {
             arguments.insert(loweredReceiverID, at: 0)
             return
         }

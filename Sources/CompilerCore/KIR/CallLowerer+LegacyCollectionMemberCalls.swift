@@ -445,8 +445,6 @@ extension CallLowerer {
                 isSourceBackedArrayConversionCall ? nil : "__kk_array_copyOf"
             case "copyOf":
                 isSourceBackedArrayCopyCall ? nil : "__kk_array_copyOf"
-            case "concatToString":
-                "kk_chararray_concatToString"
             default:
                 nil
             }
