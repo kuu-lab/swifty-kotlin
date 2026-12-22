@@ -187,6 +187,9 @@ enum WasmRuntimeHelpers {
         "__kk_kclass_register_metadata",
         "__kk_kclass_register_type_parameter",
         "__kk_kclass_register_display_name",
+        "__kk_kclass_register_cast_name",
+        "$__kk_wasm_registered_cast_name",
+        "$__kk_wasm_cast_qualified_name",
         "__kk_kclass_register_enclosing_metadata",
         "__kk_kclass_register_single_annotation",
         "__kk_kclass_register_object",
@@ -578,7 +581,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 3
             emitOpIsBody(&code, ctx: ctx)
         case "kk_op_cast":
-            extraLocals = 0
+            extraLocals = 3
             emitOpCastBody(&code, ctx: ctx)
         case "kk_op_safe_cast":
             extraLocals = 0
@@ -1022,6 +1025,16 @@ enum WasmRuntimeHelpers {
         case "__kk_kclass_register_display_name":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 6, argumentCount: argumentCount)
+        case "__kk_kclass_register_cast_name":
+            guard argumentCount == 2 else { return nil }
+            extraLocals = 1
+            emitKClassCastNameRegistrationBody(&code, ctx: ctx)
+        case "$__kk_wasm_registered_cast_name":
+            extraLocals = 1
+            emitRegisteredKClassCastNameBody(&code, ctx: ctx)
+        case "$__kk_wasm_cast_qualified_name":
+            extraLocals = 1
+            emitWasmCastQualifiedNameBody(&code, ctx: ctx)
         case "__kk_kclass_register_enclosing_metadata":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 7, argumentCount: argumentCount)

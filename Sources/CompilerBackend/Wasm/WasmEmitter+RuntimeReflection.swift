@@ -223,6 +223,97 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
     }
 
+    /// The compiler supplies this name only for local/anonymous classes. Keep
+    /// it distinct from public KClass metadata and normalize nullable tokens
+    /// exactly as the native registry does.
+    static func emitKClassCastNameRegistrationBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        code.localGet(1)
+        code.op(WasmOpcode.i64Eqz)
+        code.localGet(1)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(0)
+        code.i64Const(~0x100)
+        code.op(WasmOpcode.i64And)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record", 1)
+        code.localSet(2)
+        emitStoreAt(&code, baseLocal: 2, byteOffset: L.metaRecordCastNameOffset, valueLocal: 1)
+        code.i64Const(0)
+    }
+
+    static func emitRegisteredKClassCastNameBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        code.localGet(0)
+        code.i64Const(~0x100)
+        code.op(WasmOpcode.i64And)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record_get", 1)
+        code.localTee(1)
+        code.i64Truthy()
+        code.openIf(result: .i64)
+        emitLoadAt(&code, baseLocal: 1, byteOffset: L.metaRecordCastNameOffset)
+        code.localTee(1)
+        code.i64Truthy()
+        code.openIf(result: .i64)
+        emitLoadAt(&code, baseLocal: 1, byteOffset: 0)
+        code.i64Truthy()
+        code.openIf(result: .i64)
+        code.localGet(1)
+        code.elseBranch()
+        code.i64Const(0)
+        code.end()
+        code.elseBranch()
+        code.i64Const(0)
+        code.end()
+        code.elseBranch()
+        code.i64Const(0)
+        code.end()
+    }
+
+    /// Use the qualified name already registered by the ordinary compiler
+    /// constructor path, rather than deriving names from a layout or FQN guess.
+    static func emitWasmCastQualifiedNameBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        code.localGet(0)
+        code.i64Const(~0x100)
+        code.op(WasmOpcode.i64And)
+        code.localTee(0)
+        code.i64Const(2) // String is also represented by a primitive type token.
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "kotlin.String")
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record_get", 1)
+        code.localTee(1)
+        code.i64Truthy()
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 1, byteOffset: L.regHeadOffset)
+        code.localSet(1)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(1)
+        code.op(WasmOpcode.i64Eqz)
+        code.brIf(1)
+        emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
+        code.i64Const(1) // __kk_kclass_register_metadata, first payload is qualifiedName.
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 1, byteOffset: 32)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 1, byteOffset: 96)
+        code.localSet(1)
+        code.br(0)
+        code.end()
+        code.end()
+        code.end()
+        code.i64Const(0)
+    }
+
     static func emitKClassCreateBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
