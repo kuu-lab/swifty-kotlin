@@ -199,8 +199,6 @@ private let collectionHOFABI = RuntimeABISectionBuilder("Collection")
 public extension RuntimeABISpec {
     static let listSortedBySpec = collectionHOFABI.th("kk_list_sortedBy", "listRaw fnPtr closureRaw outThrown")
 
-    static let listZipTransformSpec = collectionHOFABI.th("kk_list_zip_transform", "listRaw otherRaw fnPtr closureRaw outThrown")
-
     static let listSortedSpec: RuntimeABIFunctionSpec = collectionHOFABI.nt("kk_list_sorted", "listRaw")
     static let listSortedPrimitiveSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_sorted_primitive", "listRaw kindRaw:int32")
     static let listSortedByPrimitiveSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_sortedBy_primitive", "listRaw fnPtr closureRaw kindRaw:int32 outThrown")
@@ -230,7 +228,6 @@ public extension RuntimeABISpec {
         collectionHOFABI.th("__kk_iterable_last", "iterableRaw outThrown"),
         listSortedBySpec,
         listSortedByPrimitiveSpec,
-        listZipTransformSpec,
         collectionHOFABI.th("__kk_list_chunked", "listRaw size outThrown"),
         collectionHOFABI.th("__kk_list_chunked_transform", "listRaw size fnPtr closureRaw outThrown"),
         collectionHOFABI.th("__kk_list_windowed", "listRaw size step partialWindows outThrown"),

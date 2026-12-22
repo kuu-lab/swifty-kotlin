@@ -27,7 +27,7 @@ def externalLinks : List String := [
   "kk_list_minByOrNull", "kk_list_maxOfOrNull", "kk_list_minOfOrNull", "kk_list_maxOf",
   "kk_list_minOf", "kk_list_maxWith", "kk_list_maxWithOrNull", "kk_list_minWith",
   "kk_list_minWithOrNull", "kk_list_maxOfWith", "kk_list_maxOfWithOrNull", "kk_list_minOfWith",
-  "kk_list_minOfWithOrNull", "kk_list_chunked_transform", "kk_list_zip_transform",
+  "kk_list_minOfWithOrNull", "kk_list_chunked_transform",
   "kk_sequence_firstNotNullOf", "kk_sequence_firstNotNullOfOrNull", "kk_sequence_contains",
   "kk_sequence_indexOf", "kk_sequence_plus_element", "kk_sequence_minus",
   "kk_list_windowed_transform", "kk_array_joinToString_transform", "__kk_set_contains",

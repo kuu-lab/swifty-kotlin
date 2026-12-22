@@ -174,7 +174,6 @@ struct ABIMismatchRuntimeExportParityTests {
             RuntimeABISpec.listSortedByDescendingSpec,
             RuntimeABISpec.listSortedByPrimitiveSpec,
             RuntimeABISpec.listSortedByDescendingPrimitiveSpec,
-            RuntimeABISpec.listZipTransformSpec,
             // KSP-445: Sequence reduce-indexed compatibility specs.
             RuntimeABISpec.sequenceReduceIndexedSpec,
             RuntimeABISpec.sequenceReduceIndexedOrNullSpec,
