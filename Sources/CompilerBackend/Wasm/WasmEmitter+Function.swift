@@ -713,6 +713,16 @@ final class WasmFunctionEmission {
     ) {
         let name = ctx.interner.resolve(callee)
 
+        // Like Native, keep the unspecialized reified template valid and
+        // non-executable. Concrete consumers expand the marker in KIR.
+        // The retained enumValues symbol names the Kotlin declaration, not
+        // a Wasm callable with the hidden-token-only marker signature.
+        if name == "$reifiedEnumValues", let symbol,
+           ctx.symbols?.symbol(symbol)?.fqName == KnownCompilerNames(interner: ctx.interner).kotlinEnumValuesFQName {
+            code.op(WasmOpcode.unreachable)
+            return
+        }
+
         if arguments.count == 1, let constant = ctx.primitiveCompanionGetterConstant(for: symbol) {
             emitExprValue(constant, for: result ?? arguments[0])
             emitCallResult(result: result, canThrow: false, thrownResult: thrownResult)
