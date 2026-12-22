@@ -86,6 +86,7 @@ struct ABIMismatchRuntimeExportParityTests {
             "kk_ubyte_to_ushort", "kk_ushort_to_ubyte",
             "__kk_math_truncate", "__kk_math_acosh", "__kk_math_asinh", "__kk_math_atanh",
             "kk_op_dfloor_mod", "kk_op_ffloor_mod",
+            "kk_char_toInt", "kk_char_toDouble", "kk_char_directionality",
         ]
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in names {
