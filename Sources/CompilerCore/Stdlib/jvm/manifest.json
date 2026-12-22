@@ -533,6 +533,12 @@
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
+      "path": "kotlin/sequences/SequenceMaterialization.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-materialization.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/SequenceFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-sequence-runtime.kt",
       "excludeFromStdlibBuild": true

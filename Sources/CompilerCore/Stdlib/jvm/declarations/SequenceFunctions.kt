@@ -48,10 +48,6 @@ fun <T> Sequence<T>.chunked(size: Int): Sequence<List<T>> = null!!
 fun <T, R> Sequence<T>.chunked(size: Int, transform: (List<T>) -> R): Sequence<R> = null!!
 fun <T> Sequence<T>.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false): Sequence<List<T>> = null!!
 fun <T, R> Sequence<T>.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false, transform: (List<T>) -> R): Sequence<R> = null!!
-fun <T> Sequence<T>.toList(): List<T> = null!!
-fun <T> Sequence<T>.toMutableList(): MutableList<T> = null!!
-fun <T> Sequence<T>.toSet(): Set<T> = null!!
-fun <T> Sequence<T>.toMutableSet(): MutableSet<T> = null!!
 fun <T> Sequence<T>.count(): Int = 0
 fun <T> Sequence<T>.any(): Boolean = false
 fun <T> Sequence<T>.none(): Boolean = false
