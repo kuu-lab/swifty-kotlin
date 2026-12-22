@@ -9,6 +9,7 @@ extension CallTypeChecker {
         safeCall: Bool,
         receiverID: ExprID,
         args: [CallArgument],
+        explicitTypeArgs: [TypeID] = [],
         ctx: TypeInferenceContext,
         locals: inout LocalBindings
     ) -> TypeID? {
@@ -16,6 +17,17 @@ extension CallTypeChecker {
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
         guard !isClassNameReceiver else { return nil }
+
+        // A preliminary caller without resolved type arguments cannot
+        // bind explicit generic syntax. Let ordinary resolution own it.
+        if explicitTypeArgs.isEmpty {
+            switch ctx.ast.arena.expr(id) {
+            case let .memberCall(_, _, typeArgs, _, _), let .safeMemberCall(_, _, typeArgs, _, _):
+                guard typeArgs.isEmpty else { return nil }
+            default:
+                break
+            }
+        }
 
         let receiverType = sema.bindings.exprType(for: receiverID) ?? ctx.implicitReceiverType
         let isOpenEndRangeReceiver = receiverType.map {
@@ -138,6 +150,7 @@ extension CallTypeChecker {
             earlySource = nil
         }
 
+        var foundSourceDeclaration = false
         if let sourceType = bindSourceRangeHOFCall(
             id,
             calleeName: calleeName,
@@ -145,6 +158,8 @@ extension CallTypeChecker {
             args: args,
             safeCall: safeCall,
             earlySource: earlySource,
+            explicitTypeArgs: explicitTypeArgs,
+            foundSourceDeclaration: &foundSourceDeclaration,
             ctx: ctx,
             locals: &locals
         ) {
@@ -153,7 +168,11 @@ extension CallTypeChecker {
 
         // A declared overload that failed applicability needs ordinary
         // resolution or diagnostics, not a synthesized bootstrap result.
-        if earlySource?.candidates.isEmpty == false { return nil }
+        if earlySource?.candidates.isEmpty == false
+            || (!explicitTypeArgs.isEmpty && foundSourceDeclaration)
+        {
+            return nil
+        }
 
         if sema.bindings.isFloatingPointRangeExpr(receiverID),
            args.isEmpty,
@@ -613,6 +632,8 @@ extension CallTypeChecker {
         args: [CallArgument],
         safeCall: Bool,
         earlySource: (candidates: [SymbolID], argumentMapping: [Int: Int])?,
+        explicitTypeArgs: [TypeID],
+        foundSourceDeclaration: inout Bool,
         ctx: TypeInferenceContext,
         locals: inout LocalBindings
     ) -> TypeID? {
@@ -718,6 +739,7 @@ extension CallTypeChecker {
             candidates = [source]
         }
         guard !candidates.isEmpty else { return nil }
+        foundSourceDeclaration = true
         if !args.isEmpty {
             guard let source = candidates.first,
                   let signature = sema.symbols.functionSignature(for: source),
@@ -776,7 +798,7 @@ extension CallTypeChecker {
         }
         let resolved = ctx.resolver.resolveCall(
             candidates: candidates,
-            call: CallExpr(range: callRange, calleeName: calleeName, args: callArgs),
+            call: CallExpr(range: callRange, calleeName: calleeName, args: callArgs, explicitTypeArgs: explicitTypeArgs),
             expectedType: nil,
             implicitReceiverType: sourceLookupReceiverType,
             ctx: sema
