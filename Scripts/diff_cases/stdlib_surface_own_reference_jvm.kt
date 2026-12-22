@@ -167,6 +167,17 @@ private fun caseNullableScalarObjectMethods() {
 
 fun typed(range: IntRange, value: Int): Boolean = range.contains(value)
 
+private fun caseCharSurrogateBoundaries() {
+    println('\uD7FF'.isHighSurrogate())
+    println('\uD800'.isHighSurrogate())
+    println('\uDBFF'.isHighSurrogate())
+    println('\uDC00'.isHighSurrogate())
+    println('\uDBFF'.isLowSurrogate())
+    println('\uDC00'.isLowSurrogate())
+    println('\uDFFF'.isLowSurrogate())
+    println('\uE000'.isLowSurrogate())
+}
+
 private fun caseInferredIntRangeReceiver() {
     val range = 0..10
     println(range.contains(5))
@@ -245,6 +256,8 @@ fun main() {
     casePreconditionControlFlow()
     println("[nullable_scalar_object_methods]")
     caseNullableScalarObjectMethods()
+    println("[char_surrogate_boundaries]")
+    caseCharSurrogateBoundaries()
     println("[inferred_int_range_receiver]")
     caseInferredIntRangeReceiver()
     println("[null_cast_exception_message]")
