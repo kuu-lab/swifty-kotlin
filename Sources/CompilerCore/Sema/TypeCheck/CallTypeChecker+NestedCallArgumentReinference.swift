@@ -234,26 +234,29 @@ extension CallTypeChecker {
                 knownArgumentTypes[parameterIndex] = argumentType
                 parameterIndexByArgumentIndex[index] = parameterIndex
             }
-            var substitution = ctx.resolver.probeArgumentTypeSubstitution(
-                signature: signature,
-                typeVarBySymbol: typeVarBySymbol,
-                knownArgumentTypes: knownArgumentTypes,
-                typeSystem: ctx.sema.types,
-                implicitReceiverType: implicitReceiverType
-            )
-            let explicitTypeArgumentOffset = ctx.sema.symbols.symbol(candidate)?.kind == .constructor
+            let explicitOffset = ctx.sema.symbols.symbol(candidate)?.kind == .constructor
                 ? 0 : signature.classTypeParameterCount
-            for (index, typeArgument) in explicitTypeArgs.enumerated() {
+            let explicitSubstitution = explicitTypeArgs.enumerated().reduce(into: [TypeVarID: TypeID]()) { result, entry in
+                let (index, typeArgument) = entry
+                let signatureIndex = explicitOffset + index
                 guard typeArgument != TypeID.invalid,
-                      signature.typeParameterSymbols.indices.contains(explicitTypeArgumentOffset + index),
-                      let variable = typeVarBySymbol[
-                          signature.typeParameterSymbols[explicitTypeArgumentOffset + index]
-                      ]
+                      signature.typeParameterSymbols.indices.contains(signatureIndex),
+                      let variable = typeVarBySymbol[signature.typeParameterSymbols[signatureIndex]]
                 else {
-                    continue
+                    return
                 }
-                substitution[variable] = typeArgument
+                result[variable] = typeArgument
             }
+            func candidateSubstitution(using arguments: [Int: TypeID]) -> [TypeVarID: TypeID] {
+                ctx.resolver.probeArgumentTypeSubstitution(
+                    signature: signature,
+                    typeVarBySymbol: typeVarBySymbol,
+                    knownArgumentTypes: arguments,
+                    typeSystem: ctx.sema.types,
+                    implicitReceiverType: implicitReceiverType
+                ).merging(explicitSubstitution) { _, explicit in explicit }
+            }
+            let substitution = candidateSubstitution(using: knownArgumentTypes)
 
             var candidateExpectedTypes: [Int: TypeID] = [:]
             var candidateCannotMapArgument = false
@@ -316,26 +319,7 @@ extension CallTypeChecker {
                 {
                     var reducedKnownArgumentTypes = knownArgumentTypes
                     reducedKnownArgumentTypes[ownParameterIndex] = nil
-                    var reducedSubstitution = ctx.resolver.probeArgumentTypeSubstitution(
-                        signature: signature,
-                        typeVarBySymbol: typeVarBySymbol,
-                        knownArgumentTypes: reducedKnownArgumentTypes,
-                        typeSystem: ctx.sema.types,
-                        implicitReceiverType: implicitReceiverType
-                    )
-                    for (typeArgumentIndex, typeArgument) in explicitTypeArgs.enumerated() {
-                        guard typeArgument != TypeID.invalid,
-                              signature.typeParameterSymbols.indices.contains(
-                                  explicitTypeArgumentOffset + typeArgumentIndex
-                              ),
-                              let variable = typeVarBySymbol[
-                                  signature.typeParameterSymbols[explicitTypeArgumentOffset + typeArgumentIndex]
-                              ]
-                        else {
-                            continue
-                        }
-                        reducedSubstitution[variable] = typeArgument
-                    }
+                    let reducedSubstitution = candidateSubstitution(using: reducedKnownArgumentTypes)
                     let reducedExpectedType = ctx.sema.types.substituteTypeParameters(
                         in: parameterType,
                         substitution: reducedSubstitution,
