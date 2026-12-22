@@ -154,39 +154,6 @@ public fun {{T}}Array.filter(predicate: ({{T}}) -> Boolean): List<{{T}}> {
     return result
 }
 
-public fun {{T}}Array.reduce(operation: ({{T}}, {{T}}) -> {{T}}): {{T}} {
-    if (this.size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
-    var acc = this[0]
-    var i = 1
-    while (i < this.size) {
-        acc = operation(acc, this[i])
-        i++
-    }
-    return acc
-}
-
-public fun {{T}}Array.reduceIndexed(operation: (Int, {{T}}, {{T}}) -> {{T}}): {{T}} {
-    if (this.size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
-    var acc = this[0]
-    var i = 1
-    while (i < this.size) {
-        acc = operation(i, acc, this[i])
-        i++
-    }
-    return acc
-}
-
-public fun {{T}}Array.reduceOrNull(operation: ({{T}}, {{T}}) -> {{T}}): {{T}}? {
-    if (this.size == 0) return null
-    var acc = this[0]
-    var i = 1
-    while (i < this.size) {
-        acc = operation(acc, this[i])
-        i++
-    }
-    return acc
-}
-
 public fun <R> {{T}}Array.fold(initial: R, operation: (R, {{T}}) -> R): R {
     var acc = initial
     var i = 0
@@ -275,17 +242,6 @@ public fun {{T}}Array.runningReduceIndexed(operation: (Int, {{T}}, {{T}}) -> {{T
         i++
     }
     return result
-}
-
-public fun {{T}}Array.reduceIndexedOrNull(operation: (Int, {{T}}, {{T}}) -> {{T}}): {{T}}? {
-    if (this.size == 0) return null
-    var accumulator = this[0]
-    var i = 1
-    while (i < this.size) {
-        accumulator = operation(i, accumulator, this[i])
-        i++
-    }
-    return accumulator
 }
 
 //@ except UByte UShort UInt ULong

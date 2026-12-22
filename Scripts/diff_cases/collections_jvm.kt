@@ -868,6 +868,8 @@ fun main() {
     casePrimitiveArrayFindEnds()
     println("[list_destructuring]")
     case_list_destructuring()
+    println("[primitive_array_reductions]")
+    casePrimitiveArrayReductions()
     println("[list_drop_last_while]")
     case_list_drop_last_while()
     println("[signed_array_predicate_endpoints]")
@@ -908,4 +910,55 @@ fun main() {
     case_list_unzip()
     println("[list_zip]")
     case_list_zip()
+}
+
+private fun primitiveReduceNonLocal(values: IntArray): String {
+    values.reduceIndexed { index, acc, value -> if (value == 2) return "$index:$acc"; value }
+    return "miss"
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun primitiveUnsignedReduceNonLocal(values: ULongArray): String {
+    values.reduceOrNull { acc, value -> if (value == ULong.MAX_VALUE) return "$acc:$value"; value }
+    return "miss"
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun casePrimitiveArrayReductions() {
+    val bytes = byteArrayOf(-128, 1, 127)
+    println("${bytes.reduce { _, value -> value }}:${bytes.reduceIndexed { i, acc, value -> if (i == 1) value else acc }}:${bytes.reduceOrNull(operation = { acc, _ -> acc })}:${bytes.reduceIndexedOrNull { _, _, value -> value }}")
+    val shorts = shortArrayOf(-32768, 1, 32767)
+    println("${shorts.reduce { _, value -> value }}:${shorts.reduceIndexed { i, acc, value -> if (i == 1) value else acc }}:${shorts.reduceOrNull(operation = { acc, _ -> acc })}:${shorts.reduceIndexedOrNull { _, _, value -> value }}")
+    val ints = intArrayOf(Int.MIN_VALUE, 2, Int.MAX_VALUE)
+    println("${ints.reduce { _, value -> value }}:${ints.reduceIndexed { i, acc, value -> if (i == 1) value else acc }}:${ints.reduceOrNull(operation = { acc, _ -> acc })}:${ints.reduceIndexedOrNull { _, _, value -> value }}")
+    val longs = longArrayOf(Long.MIN_VALUE, 2L, Long.MAX_VALUE)
+    println("${longs.reduce { _, value -> value }}:${longs.reduceIndexed { i, acc, value -> if (i == 1) value else acc }}:${longs.reduceOrNull(operation = { acc, _ -> acc })}:${longs.reduceIndexedOrNull { _, _, value -> value }}")
+    val floats = floatArrayOf(-0.0f, 2.0f, 0.0f)
+    println("${floats.reduce { _, value -> value }}:${floats.reduceIndexed { i, acc, value -> if (i == 1) value else acc }}:${floats.reduceOrNull(operation = { acc, _ -> acc })}:${floats.reduceIndexedOrNull { _, _, value -> value }}")
+    val doubles = doubleArrayOf(-0.0, 2.0, 0.0)
+    println("${doubles.reduce { _, value -> value }}:${doubles.reduceIndexed { i, acc, value -> if (i == 1) value else acc }}:${doubles.reduceOrNull(operation = { acc, _ -> acc })}:${doubles.reduceIndexedOrNull { _, _, value -> value }}")
+    val booleans = booleanArrayOf(true, false, true)
+    println("${booleans.reduce { _, value -> value }}:${booleans.reduceIndexed { i, acc, value -> if (i == 1) value else acc }}:${booleans.reduceOrNull(operation = { acc, _ -> acc })}:${booleans.reduceIndexedOrNull { _, _, value -> value }}")
+    val chars = charArrayOf('a', 'm', 'z')
+    println("${chars.reduce { _, value -> value }}:${chars.reduceIndexed { i, acc, value -> if (i == 1) value else acc }}:${chars.reduceOrNull(operation = { acc, _ -> acc })}:${chars.reduceIndexedOrNull { _, _, value -> value }}")
+    val ubytes = ubyteArrayOf(0u, 1u, UByte.MAX_VALUE)
+    println("${ubytes.reduce { _, value -> value }}:${ubytes.reduceIndexed { i, acc, value -> if (i == 1) value else acc }}:${ubytes.reduceOrNull(operation = { acc, _ -> acc })}:${ubytes.reduceIndexedOrNull { _, _, value -> value }}")
+    val ushorts = ushortArrayOf(0u, 1u, UShort.MAX_VALUE)
+    println("${ushorts.reduce { _, value -> value }}:${ushorts.reduceIndexed { i, acc, value -> if (i == 1) value else acc }}:${ushorts.reduceOrNull(operation = { acc, _ -> acc })}:${ushorts.reduceIndexedOrNull { _, _, value -> value }}")
+    val uints = uintArrayOf(0u, 1u, UInt.MAX_VALUE)
+    println("${uints.reduce { _, value -> value }}:${uints.reduceIndexed { i, acc, value -> if (i == 1) value else acc }}:${uints.reduceOrNull(operation = { acc, _ -> acc })}:${uints.reduceIndexedOrNull { _, _, value -> value }}")
+    val ulongs = ulongArrayOf(0uL, 1uL, ULong.MAX_VALUE)
+    println("${ulongs.reduce { _, value -> value }}:${ulongs.reduceIndexed { i, acc, value -> if (i == 1) value else acc }}:${ulongs.reduceOrNull(operation = { acc, _ -> acc })}:${ulongs.reduceIndexedOrNull { _, _, value -> value }}")
+    var calls = ""
+    println(ints.reduceIndexed { index, acc, value -> calls += "$index:$acc:$value;"; value })
+    println(calls)
+    println(primitiveReduceNonLocal(ints))
+    println(primitiveUnsignedReduceNonLocal(ulongs))
+    println(intArrayOf(4).reduceOrNull { _, _ -> error("unexpected callback") })
+    println(byteArrayOf().reduceOrNull { _, _ -> error("unexpected callback") })
+    println(ulongArrayOf().reduceIndexedOrNull { _, _, _ -> error("unexpected callback") })
+    try { println(byteArrayOf().reduce { _, v -> v }) } catch (e: UnsupportedOperationException) { println(e.message) }
+    try { println(uintArrayOf().reduceIndexed { _, _, v -> v }) } catch (e: UnsupportedOperationException) { println(e.message) }
+    val absent: IntArray? = null
+    println(absent?.reduceIndexedOrNull { _, _, v -> v })
 }

@@ -3083,6 +3083,8 @@ fun main() {
     caseCollectionMemberRewriteRanges()
     println("[migrated_uint_range_hof_execution]")
     caseMigratedUIntRangeHOFExecution()
+    println("[primitive_array_reduce_inline_return]")
+    println(primitiveArrayReduceNonLocalReturn())
     println("[migrated_ulong_range_hof_execution]")
     caseMigratedULongRangeHOFExecution()
     println("[migrated_long_range_hof_execution]")
@@ -3422,4 +3424,12 @@ fun main() {
     caseSeededAndEmptyRanges()
     caseVirtualDispatch()
     caseDefaultRangeMaxima()
+}
+
+private fun primitiveArrayReduceNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).reduceIndexed { index, accumulator, element ->
+        if (element == 4) return "$index:$accumulator"
+        element
+    }
+    return "miss"
 }

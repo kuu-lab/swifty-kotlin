@@ -281,6 +281,25 @@ struct BundledStdlibTemplateTests {
         #expect(text.hasSuffix("public fun CharArray.toSortedSet(): java.util.SortedSet<Char> = asList().toSortedSet()\n"))
     }
 
+    @Test
+    func testPrimitiveArrayReductionsKeepUnsignedInlineOnlyOutOfTheOwner() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        for (name, isOwned) in [("SignedArrayReductions", true), ("UnsignedArrayReductions", false)] {
+            let path = "kotlin/collections/\(name).kt.tmpl"
+            let declaration = try #require(manifest.declarations.first { $0.path == path })
+            #expect(declaration.commonSource == true)
+            #expect(declaration.excludeFromStdlibBuild)
+            #expect(manifest.commonSources.contains(path) == isOwned)
+            let sharedSource = try #require(native.first {
+                $0.path == "__bundled_kotlin/collections/\(name).kt"
+            })
+            let source = try JVMStdlibCatalog.readDeclaration(declaration)
+            #expect(source == sharedSource.contents)
+            #expect(String(decoding: source, as: UTF8.self).contains("@kotlin.internal.InlineOnly") == !isOwned)
+        }
+    }
+
     /// `StableSort.kt.tmpl` replaced one hand-written file whose generic
     /// comparator helpers became the header and whose eleven per-type
     /// `stableSortImpl` blocks became the body. Only Double and Float compare

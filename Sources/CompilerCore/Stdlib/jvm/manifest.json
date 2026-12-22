@@ -14,6 +14,7 @@
     "kotlin/random/Random.kt",
     "kotlin/time/DurationEncoding.kt",
     "kotlin/time/DurationUnit.kt",
+    "kotlin/collections/SignedArrayReductions.kt.tmpl",
     "kotlin/time/InstantFormatting.kt",
     "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
     "kotlin/time/InstantParsing.kt",
@@ -636,6 +637,20 @@
       "virtualPath": "<kswiftk-jvm>/list-mutations.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/SignedArrayReductions.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/signed-array-reductions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/UnsignedArrayReductions.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/unsigned-array-reductions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
+      "commonSource": true
     },
     {
       "path": "declarations/Deque.kt",
