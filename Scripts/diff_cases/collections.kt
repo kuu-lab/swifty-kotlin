@@ -4493,6 +4493,31 @@ private fun caseKuu1394MutableMapRemoveKeyValue() {
 }
 
 // KSP-946: source-backed MutableMap with residual mutation and view dispatch.
+private data class PutIfAbsentDiffVertex(val value: Int)
+private fun casePutIfAbsentUsesCustomDataClassKeyEquality() {
+    val adjacency: MutableMap<PutIfAbsentDiffVertex, MutableList<Int>> = linkedMapOf()
+    val original = mutableListOf(2)
+    println(adjacency.putIfAbsent(PutIfAbsentDiffVertex(1), original) == null)
+    println(adjacency.putIfAbsent(PutIfAbsentDiffVertex(1), mutableListOf(3)) === original)
+    println(adjacency[PutIfAbsentDiffVertex(1)] === original)
+}
+
+private class PutIfAbsentDiffPutFailureMap : AbstractMutableMap<String, String>() {
+    override val entries: MutableSet<MutableMap.MutableEntry<String, String>>
+        get() = mutableSetOf()
+    override fun put(key: String, value: String): String? {
+        throw IllegalStateException("put failed")
+    }
+}
+private fun casePutIfAbsentPropagatesPutException() {
+    try {
+        PutIfAbsentDiffPutFailureMap().putIfAbsent("key", "value")
+        println("missing exception")
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+}
+
 private fun case_stdlib_kotlin_collections_n_MutableMap() {
     val map: MutableMap<String, Int?> = mutableMapOf("present" to 1, "nullable" to null)
     map["present"] = 2
@@ -5584,6 +5609,10 @@ fun main() {
     caseMutableListIteratorSetAddRemove()
     caseKuu1394MutableListEnds()
     caseKuu1394MutableMapRemoveKeyValue()
+    println("[PutIfAbsentUsesCustomDataClassKeyEquality]")
+    casePutIfAbsentUsesCustomDataClassKeyEquality()
+    println("[PutIfAbsentPropagatesPutException]")
+    casePutIfAbsentPropagatesPutException()
     println("[stdlib_kotlin_collections_n_MutableList]")
     case_stdlib_kotlin_collections_n_MutableList()
     println("[stdlib_kotlin_collections_n_MutableMap]")
