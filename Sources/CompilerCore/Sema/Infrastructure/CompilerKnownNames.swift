@@ -461,6 +461,19 @@ package struct KnownCompilerNames {
     let withIndex: InternedString
     let zip: InternedString
     let zipWithNext: InternedString
+    let filterTo: InternedString
+    let filterNotTo: InternedString
+    let filterIndexedTo: InternedString
+    let mapTo: InternedString
+    let flatMapTo: InternedString
+    let mapNotNullTo: InternedString
+    let mapIndexedTo: InternedString
+    let mapIndexedNotNullTo: InternedString
+    let flatMapIndexedTo: InternedString
+    let associateTo: InternedString
+    let mapKeysTo: InternedString
+    let mapValuesTo: InternedString
+    let onEachIndexed: InternedString
     let pair: InternedString
     let iterable: InternedString
     let comparator: InternedString
@@ -2135,6 +2148,19 @@ package struct KnownCompilerNames {
             "HashSet",
             "LinkedHashSet",
         ].map { interner.intern($0) })
+        filterTo = interner.intern("filterTo")
+        filterNotTo = interner.intern("filterNotTo")
+        filterIndexedTo = interner.intern("filterIndexedTo")
+        mapTo = interner.intern("mapTo")
+        flatMapTo = interner.intern("flatMapTo")
+        mapNotNullTo = interner.intern("mapNotNullTo")
+        mapIndexedTo = interner.intern("mapIndexedTo")
+        mapIndexedNotNullTo = interner.intern("mapIndexedNotNullTo")
+        flatMapIndexedTo = interner.intern("flatMapIndexedTo")
+        associateTo = interner.intern("associateTo")
+        mapKeysTo = interner.intern("mapKeysTo")
+        mapValuesTo = interner.intern("mapValuesTo")
+        onEachIndexed = interner.intern("onEachIndexed")
         arrayFactoryFunctionNames = Set([
             "arrayOf",
             "emptyArray",
