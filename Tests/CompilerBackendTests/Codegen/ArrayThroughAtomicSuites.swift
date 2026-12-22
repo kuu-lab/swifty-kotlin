@@ -122,6 +122,56 @@ struct ArrayWithIndexCodegenTests {
 @Suite
 struct AtomicLongArrayCompareAndExchangeCodegenTests {
     @Test(arguments: [false, true])
+    func nominalCompareAndSetPreservesLongValuesBoundsAndAliases(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import java.util.concurrent.atomic.AtomicLongArray as JavaAtomicLongArray
+        import java.util.concurrent.atomic.compareAndSetAt as javaCAS
+        import kotlin.concurrent.atomics.AtomicLongArray
+        import kotlin.concurrent.atomics.compareAndSetAt as legacyCAS
+
+        fun main() {
+            val array = AtomicLongArray(longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE))
+            println(array.compareAndSetAt(newValue = 4294967297L, expectedValue = Long.MIN_VALUE, index = 0))
+            println(array.legacyCAS(update = -4294967297L, expectedValue = Long.MAX_VALUE, index = 1))
+            println(array.compareAndSetAt(0, Long.MIN_VALUE, 72L))
+            println(array.legacyCAS(1, Long.MAX_VALUE, 73L))
+            for (index in intArrayOf(-1, array.size)) {
+                try {
+                    println(array.compareAndSetAt(index, 0L, 99L))
+                } catch (e: IndexOutOfBoundsException) {
+                    println("bounds")
+                }
+            }
+            println(array)
+
+            val java = JavaAtomicLongArray(1)
+            println(java.javaCAS(update = 4294967297L, expectedValue = 0L, index = 0))
+            println(java[0])
+        }
+        """
+        try compileAndRunKotlin(
+            source,
+            expectedOutput: """
+                true
+                true
+                false
+                false
+                IndexOutOfBoundsException
+                IndexOutOfBoundsException
+                [4294967297, -4294967297]
+                true
+                4294967297
+
+                """,
+            moduleName: "AtomicLongArrayNominalCompareAndSet",
+            allowDefaultStdlibLibrary: useArtifact,
+            expectedStderr: ""
+        )
+    }
+
+    @Test(arguments: [false, true])
     func nominalCompareAndExchangePreservesLongValuesBoundsAndAliases(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
         let source = """

@@ -46,6 +46,9 @@ public class AtomicLongArray private constructor() {
         }
         return __kkCompareAndExchangeAt(this, index, expectedValue, newValue)
     }
+    public fun compareAndSetAt(index: Int, expectedValue: Long, newValue: Long): Boolean =
+        this.compareAndExchangeAt(index, expectedValue, newValue) == expectedValue
+
 }
 
 @KsSymbolName("__kk_atomic_long_array_compareAndExchange")
