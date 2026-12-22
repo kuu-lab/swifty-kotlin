@@ -227,7 +227,21 @@ private fun caseGenericArraySortByCompilesAndRuns() {
     observeFreshGenericArraySortByCompilesAndRuns(arrayOf("a", "bb", "c").sortedByDescending { if (it.length == 1) null else it.length })
 }
 
+private fun caseCollectionToByteArray() {
+    val input = mutableListOf<Byte>(-128, 127)
+    val collection: Collection<Byte> = input
+    val snapshot = collection.toByteArray()
+    input[0] = 0
+    println(snapshot[0])
+    println(snapshot[1])
+    println(snapshot.size)
+    val empty: Collection<Byte> = emptyList()
+    println(empty.toByteArray().size)
+}
+
 fun main() {
+    println("[collection_to_byte_array]")
+    caseCollectionToByteArray()
     println("[iterableForEachIndexedPreservesOrderAndReturns]")
     caseIterableForEachIndexedPreservesOrderAndReturns()
     println("[collectionHigherOrderOperationsAndArrayInitializers]")
