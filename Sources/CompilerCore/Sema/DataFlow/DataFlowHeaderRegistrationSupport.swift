@@ -391,6 +391,7 @@ extension DataFlowSemaPhase {
             kind: record.kind,
             visibility: record.visibility,
             constructorVisibilityInherited: record.constructorVisibilityInherited,
+            callableBodyOrigin: record.callableBodyOrigin,
             mangledName: record.mangledName,
             fqName: name,
             arity: record.arity,

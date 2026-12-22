@@ -86,6 +86,8 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     public static let objectLiteralSynthetic = objectLiteralType
     public static let anonymousFunction = SymbolFlags(rawValue: UInt64(1) << 32)
     public static let localDeclSynthetic = SymbolFlags(rawValue: UInt64(1) << 33)
+    static let importedCompiledKotlinBody = SymbolFlags(rawValue: UInt64(1) << 34)
+    static let importedWithoutKotlinBody = SymbolFlags(rawValue: UInt64(1) << 35)
 }
 
 extension SymbolFlags {

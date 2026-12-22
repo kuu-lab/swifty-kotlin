@@ -6,10 +6,19 @@ package enum MetadataModality: String, Codable {
     case abstract
 }
 
+/// Producer evidence, not an inference from a linkage name or import flag.
+package enum KotlinCallableBodyOrigin: String, Sendable {
+    case unknown
+    case compiledSource
+    /// The symbol does not own an emitted Kotlin source body (e.g. a native stub).
+    case noSourceBody
+}
+
 package struct MetadataRecord {
     package let kind: SymbolKind
     package let visibility: Visibility
     package let constructorVisibilityInherited: Bool
+    package let callableBodyOrigin: KotlinCallableBodyOrigin
     let mangledName: String
     package let fqName: String
     package let arity: Int
@@ -99,6 +108,7 @@ package struct MetadataRecord {
         kind: SymbolKind,
         visibility: Visibility = .public,
         constructorVisibilityInherited: Bool = false,
+        callableBodyOrigin: KotlinCallableBodyOrigin = .unknown,
         mangledName: String = "",
         fqName: String = "",
         arity: Int = 0,
@@ -165,6 +175,7 @@ package struct MetadataRecord {
         self.kind = kind
         self.visibility = visibility
         self.constructorVisibilityInherited = constructorVisibilityInherited
+        self.callableBodyOrigin = callableBodyOrigin
         self.mangledName = mangledName
         self.fqName = fqName
         self.arity = arity
