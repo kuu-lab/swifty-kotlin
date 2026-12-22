@@ -533,6 +533,32 @@ private fun caseEdgeSequenceSumOfSelectorException() {
 private fun caseEdgeSequenceMinus() {
     println((sequenceOf(1, 2, 3, 2) - 2).toList())
     println(sequenceOf(1, 2, 3).minus(99).toList())
+
+    var otherReads = 0
+    var sourceReads = 0
+    var exclude = 2
+    val source = sequenceOf(1, 2, 3).map {
+        sourceReads += 1
+        it
+    }
+    val other = sequenceOf(0).map {
+        otherReads += 1
+        exclude
+    }
+    val retained = source.minus(other)
+    println("$sourceReads/$otherReads")
+    println(retained.toList())
+    println("$sourceReads/$otherReads")
+    exclude = 3
+    println(retained.toList())
+    println("$sourceReads/$otherReads")
+    val singlePass = sequenceOf(1, 2, 3).minus(sequenceOf(2).constrainOnce())
+    println(singlePass.toList())
+    try {
+        println(singlePass.toList())
+    } catch (_: IllegalStateException) {
+        println("right-hand sequence already consumed")
+    }
 }
 
 private fun caseEdgeSourceSeqTerminalHof() {
