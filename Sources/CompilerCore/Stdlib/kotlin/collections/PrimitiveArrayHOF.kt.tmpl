@@ -143,6 +143,16 @@ public inline fun {{T}}Array.forEach(action: ({{T}}) -> Unit) {
     }
 }
 
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.onEach(action: ({{T}}) -> Unit): {{T}}Array {
+    forEach(action)
+    return this
+}
+
+//@ end
 public fun {{T}}Array.filter(predicate: ({{T}}) -> Boolean): List<{{T}}> {
     val result = mutableListOf<{{T}}>()
     var i = 0

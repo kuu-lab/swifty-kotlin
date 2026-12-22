@@ -2493,6 +2493,36 @@ private fun caseEdgeUnsignedPrimitiveArrayToTypedArray() {
     println(ulongTyped[0])
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedOnEachReturn(values: ULongArray): ULong {
+    values.onEach { if (it > 0uL) return it }
+    return 0uL
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayOnEach() {
+    val bytes = ubyteArrayOf(255.toUByte())
+    val shorts = ushortArrayOf(65535.toUShort())
+    val ints = uintArrayOf(UInt.MAX_VALUE)
+    val longs = ulongArrayOf(1uL shl 63, ULong.MAX_VALUE)
+    val a: UByteArray = bytes.onEach(action = { print("b:$it,") })
+    val b: UShortArray = shorts.onEach { print("s:$it,") }
+    val c: UIntArray = ints.onEach { print("i:$it,") }
+    var seen = 0
+    val d: ULongArray = longs.onEach {
+        print("l:$it,")
+        if (seen++ == 0) longs[1] = 42uL
+    }
+    println()
+    a[0] = 1.toUByte()
+    b[0] = 2.toUShort()
+    c[0] = 3u
+    d[0] = ULong.MAX_VALUE
+    println("${bytes[0]},${shorts[0]},${ints[0]},${longs[0]}")
+    println(unsignedOnEachReturn(longs))
+    println(ubyteArrayOf().onEach { print("unexpected") }.size)
+}
+
 @OptIn(ExperimentalStdlibApi::class)
 private fun caseEdgeUnsignedPrimitiveArrayCopyOfNewSizeAndInit() {
     val ubytes = ubyteArrayOf()
@@ -3157,6 +3187,8 @@ fun main() {
     caseEdgeUnsignedPrimitiveArrayAsListView()
     println("[edge_unsigned_primitive_array_to_typed_array]")
     caseEdgeUnsignedPrimitiveArrayToTypedArray()
+    println("[unsigned_array_on_each]")
+    caseUnsignedArrayOnEach()
     println("[edge_unsigned_primitive_array_copy_of_new_size_and_init]")
     caseEdgeUnsignedPrimitiveArrayCopyOfNewSizeAndInit()
     println("[edge_unsigned_primitive_array_copy_of_range_returns_unsigned_arrays]")
