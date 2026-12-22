@@ -72,7 +72,7 @@ public operator fun ShortArray.contains(element: Short): Boolean {
     return false
 }
 
-public fun <T> Array<T>.indexOf(element: T): Int {
+public fun <@kotlin.internal.OnlyInputTypes T> Array<out T>.indexOf(element: T): Int {
     var i = 0
     val sz = this.size
     while (i < sz) {
@@ -82,7 +82,7 @@ public fun <T> Array<T>.indexOf(element: T): Int {
     return -1
 }
 
-public fun <T> Array<T>.lastIndexOf(element: T): Int {
+public fun <@kotlin.internal.OnlyInputTypes T> Array<out T>.lastIndexOf(element: T): Int {
     var i = this.size - 1
     while (i >= 0) {
         if (__valuesEqual(this[i], element)) return i
@@ -113,7 +113,7 @@ public inline fun <T> Array<out T>.indexOfLast(predicate: (T) -> Boolean): Int {
 // Exception messages match kotlinc's Array wording
 // ("Array is empty." / "Array contains no element matching the predicate.").
 
-public fun <T> Array<T>.find(predicate: (T) -> Boolean): T? {
+public fun <T> Array<out T>.find(predicate: (T) -> Boolean): T? {
     var i = 0
     val sz = this.size
     while (i < sz) {
@@ -124,7 +124,7 @@ public fun <T> Array<T>.find(predicate: (T) -> Boolean): T? {
     return null
 }
 
-public fun <T> Array<T>.findLast(predicate: (T) -> Boolean): T? {
+public fun <T> Array<out T>.findLast(predicate: (T) -> Boolean): T? {
     var i = this.size - 1
     while (i >= 0) {
         val element = this[i]
@@ -139,7 +139,7 @@ public fun <T> Array<T>.first(): T {
     return this[0]
 }
 
-public fun <T> Array<T>.first(predicate: (T) -> Boolean): T {
+public fun <T> Array<out T>.first(predicate: (T) -> Boolean): T {
     var i = 0
     val sz = this.size
     while (i < sz) {
@@ -222,7 +222,7 @@ public inline fun <T, R : Any> Array<out T>.firstNotNullOf(transform: (T) -> R?)
 
 public fun <T> Array<T>.any(): Boolean = this.size != 0
 
-public fun <T> Array<T>.any(predicate: (T) -> Boolean): Boolean {
+public fun <T> Array<out T>.any(predicate: (T) -> Boolean): Boolean {
     var i = 0
     val sz = this.size
     while (i < sz) {
@@ -232,7 +232,7 @@ public fun <T> Array<T>.any(predicate: (T) -> Boolean): Boolean {
     return false
 }
 
-public fun <T> Array<T>.all(predicate: (T) -> Boolean): Boolean {
+public fun <T> Array<out T>.all(predicate: (T) -> Boolean): Boolean {
     var i = 0
     val sz = this.size
     while (i < sz) {

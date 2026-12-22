@@ -3032,7 +3032,19 @@ private fun caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifac
     println((1..5).reduceIndexed { index, acc, value -> acc + index * value })
 }
 
+private fun readonlyVarargArraySearch(vararg values: String) {
+    println(values.indexOf("present"))
+    println(values.lastIndexOf("present"))
+    println(values.find { it == "missing" })
+    println(values.findLast { it.startsWith("pre") })
+    println(values.first { it.startsWith("pre") })
+    println(values.any { it == "present" })
+    println(values.all { it == "present" })
+}
+
 fun main() {
+    println("[readonly_vararg_array_search]")
+    readonlyVarargArraySearch("present", "other", "present", "prefix")
     println("[artifact_range_hof_reduce]")
     caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact()
     println("[bundled_unsigned_infix]")
