@@ -487,6 +487,12 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/IterableEmptinessCompatibility.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-emptiness-compatibility.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "declarations/CollectionHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collections-inline.kt",
       "excludeFromStdlibBuild": true

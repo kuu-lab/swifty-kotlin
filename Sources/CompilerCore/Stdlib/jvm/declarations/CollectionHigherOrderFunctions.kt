@@ -1,12 +1,4 @@
 package kotlin.collections
-fun <T> Iterable<T>.isEmpty(): Boolean {
-    if (this is Collection<*>) return (this as Collection<*>).isEmpty()
-    return !iterator().hasNext()
-}
-fun <T> Iterable<T>.isNotEmpty(): Boolean {
-    if (this is Collection<*>) return !(this as Collection<*>).isEmpty()
-    return iterator().hasNext()
-}
 inline fun <T, K> kotlin.Array<out T>.groupBy(keySelector: (T) -> K): Map<K, List<T>> { val result = mutableMapOf<K, MutableList<T>>(); for (item in this) { val key = keySelector(item); val list = result[key]; if (list == null) { val created = mutableListOf<T>(); result[key] = created; created.add(item) } else list.add(item) }; return result }
 inline fun <T, K, V> kotlin.Array<out T>.groupBy(keySelector: (T) -> K, valueTransform: (T) -> V): Map<K, List<V>> { val result = mutableMapOf<K, MutableList<V>>(); for (item in this) { val key = keySelector(item); var list = result[key]; if (list == null) { list = mutableListOf<V>(); result[key] = list }; list.add(valueTransform(item)) }; return result }
 inline fun <T, K, V> kotlin.Array<out T>.associate(transform: (T) -> Pair<K, V>): Map<K, V> { val result = mutableMapOf<K, V>(); for (item in this) { val pair = transform(item); result[pair.first] = pair.second }; return result }
