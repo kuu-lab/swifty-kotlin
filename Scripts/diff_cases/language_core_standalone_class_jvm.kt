@@ -1075,6 +1075,63 @@ private fun caseObjectsCompanionsInitializationAndPrivateAccess() {
     observeCaseLine(CompanionWitnessFactory.Named.read(CompanionWitnessFactory.create(1)))
 }
 
+class Converter(private val action: Int.() -> String) {
+    fun lexical(value: Int): String = value.action()
+    fun explicit(value: Int): String = action.invoke(value)
+    fun snapshot(value: Int): String { val callback = action; return callback(value) }
+}
+class Holder(val action: Int.() -> String)
+var trackedPropertyReads = 0
+val tracked: String.(Int) -> String
+    get() { trackedPropertyReads += 1; return { n -> this + n.toString() } }
+inline fun inlineReceiver(value: Int, action: Int.() -> String): String = value.action()
+private fun caseCallablePropertiesSeparateDispatchAndFunctionReceivers() {
+    val converter = Converter { "n=" + this.toString() }
+    observeCaseLine(converter.lexical(7))
+    observeCaseLine(converter.explicit(8))
+    observeCaseLine(converter.snapshot(9))
+    val holder = Holder { "h=" + this.toString() }
+    observeCaseLine(holder.action(10))
+    observeCaseLine(holder.action.invoke(11))
+    observeCaseLine(inlineReceiver(12) { "i=" + this.toString() })
+    val absent: String? = null
+    observeCaseLine(absent?.tracked(1)); observeCaseLine(trackedPropertyReads)
+    observeCaseLine("x".tracked(2)); observeCaseLine(trackedPropertyReads)
+    val present: String? = "y"
+    observeCaseLine(present?.tracked(3)); observeCaseLine(trackedPropertyReads)
+}
+
+open class ReceiverPreferenceBase(protected val value: Int) {
+    fun read(): Int = value
+}
+open class ReceiverPreferenceOwner(value: Int) : ReceiverPreferenceBase(value) {
+    fun ReceiverPreferenceOwner.direct(): Int = read() + this@ReceiverPreferenceOwner.read()
+    fun ReceiverPreferenceOwner.capture(): () -> Int = { read() + this@ReceiverPreferenceOwner.read() }
+    fun <T : ReceiverPreferenceOwner> T.generic(): Int = read() + this@ReceiverPreferenceOwner.read()
+    fun ReceiverPreferenceOwner.peer(): Int = read() + this@ReceiverPreferenceOwner.read()
+    fun ReceiverPreferenceOwner.forward(): Int = this.peer()
+    fun run(other: ReceiverPreferenceOwner) {
+        observeCaseLine(other.direct())
+        observeCaseLine(other.capture()())
+        observeCaseLine(other.generic())
+        observeCaseLine(other.forward())
+    }
+}
+class Offset(private val offset: Int) {
+    fun Offset.direct(): Int = offset + this@Offset.offset
+    fun readOffset(): Int = offset
+    fun Offset.method(): Int = readOffset() + this@Offset.offset
+    fun Offset.capture(): () -> Int = { offset + this@Offset.offset }
+    fun Offset.defaulted(extra: Int = offset): Int = extra + this@Offset.offset
+    fun run(other: Offset) {
+        observeCaseLine(other.direct())
+        observeCaseLine(other.method())
+        observeCaseLine(other.capture()())
+        observeCaseLine(other.defaulted())
+    }
+}
+private fun caseMemberExtensionsPreferTheirOwnReceiverForUnqualifiedMembers() { Offset(10).run(Offset(4)); ReceiverPreferenceOwner(10).run(ReceiverPreferenceOwner(4)) }
+
 class StandaloneGenericBox<T>(var value: T) { fun get(): T = value }
 fun <T> standaloneGenericIdentity(value: T): T = value
 fun <T: Any> bounded(value: T): T = value
@@ -1949,4 +2006,12 @@ fun main() {
     standaloneOutput = ""
     caseObjectsCompanionsInitializationAndPrivateAccess()
     if (!standaloneOutput.equals("counter\n42\n42\n42\ntrue\n42\n21\n")) throw IllegalStateException("Unexpected objects_companions_initialization_and_private_access output")
+    println("[callable_properties_separate_dispatch_and_function_receivers]")
+    standaloneOutput = ""
+    caseCallablePropertiesSeparateDispatchAndFunctionReceivers()
+    if (!standaloneOutput.equals("n=7\nn=8\nn=9\nh=10\nh=11\ni=12\nnull\n0\nx2\n1\ny3\n2\n")) throw IllegalStateException("Unexpected callable_properties_separate_dispatch_and_function_receivers output")
+    println("[member_extensions_prefer_their_own_receiver_for_unqualified_members]")
+    standaloneOutput = ""
+    caseMemberExtensionsPreferTheirOwnReceiverForUnqualifiedMembers()
+    if (!standaloneOutput.equals("14\n14\n14\n14\n14\n14\n14\n8\n")) throw IllegalStateException("Unexpected member_extensions_prefer_their_own_receiver_for_unqualified_members output")
 }
