@@ -812,10 +812,9 @@ extension CallTypeChecker {
                    parameterMapping: resolved.parameterMapping
                )
             {
-                if request.calleeName == request.knownNames.remove,
-                   request.args.count == 1,
-                   ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType),
-                   let fallbackType = tryBindShadowedExtensionCallFallback(
+                // Projection made the selected nominal member inapplicable.
+                // Continue with the ordinary extension tier before diagnosing it.
+                if let fallbackType = tryBindShadowedExtensionCallFallback(
                        request,
                        receiverType: receiverType,
                        lookupReceiverType: lookupReceiverType,
