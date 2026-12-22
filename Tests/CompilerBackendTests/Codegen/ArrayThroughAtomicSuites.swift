@@ -1,6 +1,7 @@
 #if canImport(Testing)
 @testable import CompilerCore
 import Testing
+import TestStdlibCache
 
 @Suite
 struct ArrayUninitializedSourceTests {
@@ -156,6 +157,37 @@ struct AtomicIntArraySourceMigrationCodegenTests {
                 allowDefaultStdlibLibrary: useArtifact
             )
         }
+    }
+
+    @Test(arguments: [false, true])
+    func javaAtomicIntegerArrayCreationPreservesSizeAndIndependentStorage(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import java.util.concurrent.atomic.AtomicIntegerArray as JavaInts
+        import kotlin.concurrent.atomics.AtomicIntArray as KotlinInts
+
+        fun main() {
+            val empty = JavaInts(size = 0)
+            val first = JavaInts(2)
+            val second = JavaInts(size = 2)
+            val kotlin = KotlinInts(2)
+            println(empty.length())
+            println(first.length())
+            println(first[0])
+            first[0] = Int.MIN_VALUE
+            println(first[0])
+            println(second[0])
+            println(kotlin.loadAt(0))
+        }
+        """
+        try compileAndRunKotlin(
+            source,
+            expectedOutput: "0\n2\n0\n-2147483648\n0\n0\n",
+            moduleName: "JavaAtomicIntegerArraySourceConstructor",
+            allowDefaultStdlibLibrary: useArtifact,
+            expectedStderr: ""
+        )
     }
 
     @Test

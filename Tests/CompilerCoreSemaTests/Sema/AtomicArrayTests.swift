@@ -6,6 +6,59 @@ import Testing
 @Suite(.serialized)
 struct AtomicIntArraySourceMigrationTests {
     @Test
+    func javaAtomicIntegerArrayAliasesUseSourceConstructorWithoutChangingKotlinFactory() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import java.util.concurrent.atomic.AtomicIntegerArray as JavaInts
+            import kotlin.concurrent.atomics.AtomicIntArray as KotlinInts
+
+            fun javaPositional(n: Int): JavaInts = JavaInts(n)
+            fun javaNamed(n: Int): JavaInts = JavaInts(size = n)
+            fun kotlinFactory(n: Int): KotlinInts = KotlinInts(n)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        try #require(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let javaOwner = ["java", "util", "concurrent", "atomic", "AtomicIntegerArray"].map(ctx.interner.intern)
+        let kotlinOwner = ["kotlin", "concurrent", "atomics", "AtomicIntArray"].map(ctx.interner.intern)
+        let constructors = sema.symbols.lookupAll(fqName: javaOwner + [ctx.interner.intern("<init>")])
+            .filter { sema.symbols.functionSignature(for: $0)?.parameterTypes == [sema.types.intType] }
+        try #require(constructors.count == 1)
+        let constructor = constructors[0]
+        let kind = sema.symbols.symbol(constructor)?.kind
+        let sourceBacked = sema.symbols.isSourceBackedSymbol(constructor)
+        let synthetic = sema.symbols.isSyntheticStubSymbol(constructor)
+        let linkName = sema.symbols.externalLinkName(for: constructor)
+        #expect(kind == .constructor)
+        #expect(sourceBacked)
+        #expect(!synthetic)
+        #expect(linkName == "kk_atomic_int_array_create")
+
+        func chosenCalls(named name: String) throws -> [SymbolID] {
+            let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .call(callee, _, _, range) = ast.arena.expr(id),
+                      case let .nameRef(ref, _) = ast.arena.expr(callee), ctx.interner.resolve(ref) == name,
+                      ctx.sourceManager.origin(of: range.start.file) == .user
+                else { return nil }
+                return id
+            }
+            return try calls.map { try #require(sema.bindings.callBinding(for: $0)?.chosenCallee) }
+        }
+
+        #expect(try chosenCalls(named: "JavaInts") == [constructor, constructor])
+        let kotlinCalls = try chosenCalls(named: "KotlinInts")
+        try #require(kotlinCalls.count == 1)
+        let factory = kotlinCalls[0]
+        let factoryKind = sema.symbols.symbol(factory)?.kind
+        let factoryPath = sema.symbols.symbol(factory)?.fqName
+        let factorySourceBacked = sema.symbols.isSourceBackedSymbol(factory)
+        #expect(factoryPath == kotlinOwner)
+        #expect(factoryKind == .function)
+        #expect(factorySourceBacked)
+    }
+
+    @Test
     func testCanonicalStoreAtUsesMemberAndKeepsExplicitAlias() throws {
         let ctx = try semaContext(from: """
             @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
