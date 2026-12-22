@@ -204,7 +204,18 @@ final class TypeArgumentBoundsValidator {
                 substitution: substitution,
                 typeVarBySymbol: typeVarBySymbol
             )
-            if !types.isSubtype(argumentType, substitutedBound) {
+            let satisfiesBound: Bool
+            if substitutedBound == types.anyType,
+               case let .typeParam(argument) = types.kind(of: argumentType),
+               argument.capture == nil
+            {
+                // Written T (without ?) still permits null unless its own bounds
+                // rule it out. Ordinary subtyping also uses the written modifier.
+                satisfiesBound = !types.canHoldNull(argumentType)
+            } else {
+                satisfiesBound = types.isSubtype(argumentType, substitutedBound)
+            }
+            if !satisfiesBound {
                 diagnostics.error(
                     "KSWIFTK-SEMA-BOUND",
                     "Type argument does not satisfy upper bound constraint.",
