@@ -564,6 +564,10 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
+        let exceptionFQName = packageFQName + [interner.intern("FreezingException")]
+        guard !BundledSyntheticStubRegistration.bundledIndex.containsNominal(fqName: exceptionFQName) else {
+            return
+        }
         _ = registerNativeConcurrentExceptionClass(
             named: "FreezingException",
             packageFQName: packageFQName,
