@@ -1192,6 +1192,36 @@ struct RuntimeSequenceTests {
         #expect(result == 20)
     }
 
+    @Test func elementAtPullsOnlyThroughTheRequestedIndex() {
+        let bounded = kk_sequence_take(makeInfiniteIncrementingSequence(), 4, nil)
+        var thrown = 0
+
+        #expect(kk_sequence_elementAt(bounded, -1, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown != 0)
+        #expect(_lazyTestYieldCounter == 0)
+
+        #expect(kk_sequence_elementAt(bounded, 1, &thrown) == 2)
+        #expect(thrown == 0)
+        #expect(_lazyTestYieldCounter == 1)
+    }
+
+    @Test func elementAtPropagatesAnUpstreamThrowOnlyWhenReached() throws {
+        let generator: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, _, thrown in
+            thrown?.pointee = runtimeAllocateIllegalArgumentException(message: "element source")
+            return runtimeNullSentinelInt
+        }
+        let sequence = registerRuntimeObject(RuntimeSequenceBox(steps: [
+            .generator(seed: 1, fnPtr: unsafeBitCast(generator, to: Int.self), closureRaw: 0),
+        ]))
+        var thrown = 0
+
+        #expect(kk_sequence_elementAt(sequence, 0, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_sequence_elementAt(sequence, 1, &thrown) == runtimeNullSentinelInt)
+        let failure = try requireSequenceThrownBox(thrown)
+        #expect(failure.exceptionFQName == "kotlin.IllegalArgumentException")
+    }
+
     @Test func elementAtReportsIndexOutOfBoundsException() throws {
         for index in [3, -1] {
             var thrown = 0

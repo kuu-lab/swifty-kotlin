@@ -255,6 +255,22 @@ struct SequenceExtensionReceiverInferenceTests {
     }
 
     @Test
+    func sequenceElementAtBootstrapHasTheReceiverElementType() throws {
+        _ = try semaContext(from: """
+        fun <T> generic(values: Sequence<T>): T = values.elementAt(0)
+        fun typed(values: Sequence<Int>): Int = values.elementAt(0)
+        fun nullable(values: Sequence<String?>): String? = values.elementAt(0)
+        fun safe(values: Sequence<Int>?): Int? = values?.elementAt(0)
+        """, includeStdlib: false)
+
+        _ = try semaContext(
+            from: "fun wrong(values: Sequence<Int>): String = values.elementAt(0)",
+            expecting: [.error("KSWIFTK-SEMA-0469", containing: "Return type mismatch")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
     func explicitOtherReceiverDoesNotConstrainBuilder() throws {
         _ = try semaContext(from: declarations + """
 
