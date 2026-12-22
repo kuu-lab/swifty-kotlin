@@ -265,7 +265,12 @@ extension CallTypeChecker {
             return finalType
         }
 
-        if request.calleeName == request.knownNames.toString, request.args.isEmpty, allowsAnyFallback {
+        // A direct call on a nullable receiver may select a visible
+        // nullable extension. Let regular candidate filtering decide before
+        // applying the ordinary nullable-Any fallback.
+        if request.calleeName == request.knownNames.toString, request.args.isEmpty, allowsAnyFallback,
+           request.safeCall || request.sema.types.nullability(of: lookupReceiverType) != .nullable
+        {
             let stringType = request.sema.types.stringType
             let finalType = request.safeCall ? request.sema.types.makeNullable(stringType) : stringType
             request.sema.bindings.bindExprType(request.id, type: finalType)
