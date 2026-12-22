@@ -3010,6 +3010,17 @@ private fun kuu2320Box(): String {
     return "OK"
 }
 
+private fun caseUIntArrayConstructorAndIndexing() {
+    val arr = UIntArray(3) { (it * 2).toUInt() }
+    arr[1] = 9u
+    val extra = uintArrayOf(4u, 5u)
+    println(arr.size)
+    println(arr[0])
+    println(arr[1])
+    println(arr[2])
+    println(extra[0] + extra[1])
+}
+
 private fun caseBundledUnsignedInfixCompareTo() {
     println(0u compareTo 1u)
     println(0uL compareTo 1uL)
@@ -3037,6 +3048,8 @@ fun main() {
     caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact()
     println("[bundled_unsigned_infix]")
     caseBundledUnsignedInfixCompareTo()
+    println("[uint_array_constructor_and_indexing]")
+    caseUIntArrayConstructorAndIndexing()
     println("[bundled_unsigned_member]")
     caseBundledUnsignedMemberCompareToAndUIntArrayMax()
     println("[collection_member_rewrite_ranges]")
