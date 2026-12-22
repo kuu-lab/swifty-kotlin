@@ -726,14 +726,15 @@ extension CallTypeChecker {
                     request.knownNames.kotlinTextPackage,
                 ]
                 func isPrimitiveProbePseudoMember(_ candidate: SymbolID) -> Bool {
-                    guard let parent = request.sema.symbols.parentSymbol(for: candidate),
-                          let parentSymbol = request.sema.symbols.symbol(parent),
-                          parentSymbol.kind == .package,
-                          request.sema.symbols.functionSignature(for: candidate)?.receiverType != nil
+                    guard let declaration = request.sema.symbols.symbol(candidate),
+                          request.sema.symbols.functionSignature(for: candidate)?.receiverType != nil,
+                          request.sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
                     else {
                         return false
                     }
-                    return primitiveProbePackages.contains(parentSymbol.fqName)
+                    // Extension lookup follows the declaration's package, not
+                    // the receiver used as its semantic parent after import.
+                    return primitiveProbePackages.contains(Array(declaration.fqName.dropLast()))
                 }
                 guard !memberCandidates.isEmpty,
                       !isSuperCall,
