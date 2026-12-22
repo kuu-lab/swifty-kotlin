@@ -434,6 +434,83 @@ extension WasmCodegenTests {
     }
 
     @Test
+    func flattensMultiSpreadArgumentsWithOpaqueElements() throws {
+        guard nodePath() != nil else { return }
+        let source = """
+        enum class Entry { RED, BLUE }
+        class Item
+        fun <T> hold(vararg values: T): Array<out T> = values
+        fun main(): Int {
+            val item = Item()
+            val left: Array<Any?> = arrayOf(item, null)
+            val empty = arrayOf<Any?>()
+            val choices = Entry.values()
+            val erased: Array<out Any?> = choices
+            val out = hold<Any?>(*empty, *left, "gap", *choices, *empty, *choices)
+            if (out.size != 7 || out[0] !== item || out[1] != null || out[2] != "gap") return 0
+            if (out[4] !== erased[1] || out[6] !== out[4]) return 0
+            left[0] = "changed"
+            if (out[0] !== item || hold(*empty, *empty).size != 0) return 0
+
+            // The same ABI also accepts the compiler's packed List storage.
+            val list = arrayOf("a", "b").toList()
+            val packed = spreadConcatProbe(arrayOf(-1, list, 1, "c"), 2)
+            if (packed.size != 3 || packed[0] != "a" || packed[1] != "b" || packed[2] != "c") return 0
+            // A valid, unmodified nested view must copy its shifted span, not the root list.
+            val base = arrayOf("before", "a", "b", "c", "after").toList()
+            val view = listViewProbe(listViewProbe(base, 1, 4), 1, 3)
+            if (view.size != 2 || view[0] != "b" || view[1] != "c") return 0
+            val cropped = spreadConcatProbe(arrayOf(1, "first", -1, view, 1, "last"), 3)
+            return if (cropped.size == 4 && cropped[0] == "first" && cropped[1] == "b" &&
+                cropped[2] == "c" && cropped[3] == "last") 1 else 0
+        }
+        """
+        try withTemporaryFile(contents: source) { input in
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent("wasm-vararg-multispread-\(UUID().uuidString)").path
+            let wasmPath = output + ".wasm"
+            defer { try? FileManager.default.removeItem(atPath: wasmPath) }
+            let options = CompilerOptions(
+                moduleName: "WasmVarargMultiSpread", inputs: [input], outputPath: output,
+                emit: .executable, target: .wasmWASI, includeStdlib: false,
+                allowDefaultStdlibLibrary: false
+            )
+            let context = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            _ = context.sourceManager.addFile(
+                path: "/wasm-vararg-test/kotlin/ArrayPacking.kt", contents: Data("""
+                package kotlin
+                @KsSymbolName("kk_array_of")
+                public external fun <T> arrayOf(vararg elements: T): Array<T>
+                @KsSymbolName("__kk_array_toList")
+                public external fun <T> Array<T>.toList(): List<T>
+                @KsSymbolName("kk_list_subList")
+                public external fun <T> listViewProbe(base: List<T>, fromIndex: Int, toIndex: Int): List<T>
+                @KsSymbolName("kk_vararg_spread_concat")
+                public external fun spreadConcatProbe(pairs: Array<Any?>, count: Int): Array<Any?>
+                """.utf8), origin: .bundledStdlib
+            )
+            try runToLowering(context)
+            try CodegenPhase().run(context)
+            try #require(!context.diagnostics.hasError)
+            let script = """
+            import assert from "node:assert/strict";
+            import fs from "node:fs";
+            import { WASI } from "node:wasi";
+            const wasi = new WASI({ version: "preview1", args: [], env: {}, returnOnExit: true });
+            const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+              { wasi_snapshot_preview1: wasi.wasiImport });
+            assert.equal(instance.exports.main(), 1n);
+            """
+            let bytes = try Data(contentsOf: URL(fileURLWithPath: wasmPath))
+            let result = try #require(try runUnderNode(Array(bytes), script: script))
+            #expect(result.status == 0, "\(result.stderr)")
+        }
+    }
+
+    @Test
     func selectsUniqueWasmExportsForKotlinMain() throws {
         guard nodePath() != nil else { return }
         try withTemporaryFile(contents: "fun main() {}") { input in
