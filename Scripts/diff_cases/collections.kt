@@ -3242,6 +3242,25 @@ private fun caseDeclaredMapPlus() {
     println(listOf(2, 7) + 11)
 }
 
+private fun lexicalMapToListControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.toList(marker: String): String = marker + size
+    return source.toList("local")
+}
+
+private fun caseDeclaredMapToList() {
+    val input = linkedMapOf<Int, String?>(7 to "seven", 2 to null)
+    val projected: Map<out Number, String?> = input
+    val snapshot: List<Pair<Number, String?>> = projected.toList()
+    input[11] = "eleven"
+    println(snapshot)
+    println(projected.toList())
+    val optional: Map<out Number, String?>? = null
+    println(optional?.toList())
+    println(emptyMap<Int, String>().toList())
+    println(lexicalMapToListControl(input))
+    println(listOf(2, 7).toList())
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -5550,6 +5569,8 @@ fun main() {
     caseDeclaredMapMinus()
     println("[declared_map_plus]")
     caseDeclaredMapPlus()
+    println("[declared_map_to_list]")
+    caseDeclaredMapToList()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")
