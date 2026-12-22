@@ -66,6 +66,24 @@ private fun describeCollectionFirstFamily(values: Iterable<Int>): String {
     return "$first|$firstMatching|$firstOrNull|$firstMatchingOrNull|$firstNotNull|$firstNotNullOrNull"
 }
 
+private fun case_list_max_by_or_null_with_negated_key() {
+    val values = listOf(3, 1, 4, 2)
+    println(values.maxByOrNull { -it })
+    println(emptyList<Int>().maxByOrNull { -it })
+}
+
+private fun case_iterable_first_not_null_of_or_null_match_and_miss() {
+    val result: String? = listOf(1, 2, 3).firstNotNullOfOrNull { if (it > 1) "hit" else null }
+    println(result)
+    val missing: String? = listOf(1, 3, 5).firstNotNullOfOrNull { if (it % 2 == 0) "even" else null }
+    println(missing)
+}
+
+private fun case_list_min_of_or_null_with_scaled_key() {
+    println(listOf(5, 2, 3).minOfOrNull { it * 10 })
+    println(emptyList<Int>().minOfOrNull { it * 10 } == null)
+}
+
 private fun caseCodegenIterableFirstFamilyUsesSourceImplementation() {
     println(describeCollectionFirstFamily(listOf(1, 2, 3)))
 }
@@ -4702,6 +4720,12 @@ fun main() {
     case_list_access_basic()
     println("[codegen_list_first_and_last_predicate_use_source_implementation]")
     caseCodegenListFirstAndLastPredicateUseSourceImplementation()
+    println("[list_max_by_or_null_with_negated_key]")
+    case_list_max_by_or_null_with_negated_key()
+    println("[iterable_first_not_null_of_or_null_match_and_miss]")
+    case_iterable_first_not_null_of_or_null_match_and_miss()
+    println("[list_min_of_or_null_with_scaled_key]")
+    case_list_min_of_or_null_with_scaled_key()
     println("[codegen_iterable_first_family_uses_source_implementation]")
     caseCodegenIterableFirstFamilyUsesSourceImplementation()
     println("[codegen_list_any_none_count_use_source_implementation]")
