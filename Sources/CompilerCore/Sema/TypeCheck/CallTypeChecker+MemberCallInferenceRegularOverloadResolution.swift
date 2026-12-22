@@ -418,18 +418,52 @@ extension CallTypeChecker {
                     )
                 }
             }
-            var extensionCandidates = receiverMatchingExtensions(request.ctx.scope.lookup(request.calleeName))
-            if extensionCandidates.isEmpty || request.ctx.resolver.probeCall(
-                candidates: extensionCandidates,
-                call: CallExpr(range: request.range, calleeName: request.calleeName, args: zip(request.args, preparedArgs.argTypes).map { argument, type in
-                    CallArg.source(argument, type: type, callRange: request.range, ast: request.ctx.ast)
-                }, elvisLhsExpectedTypeHint: request.ctx.isElvisBranchExpectedTypeHint,
-                   elvisRhsCallResultTypeHint: request.ctx.elvisRhsCallResultTypeHint),
-                expectedType: request.expectedType,
-                implicitReceiverType: receiverForExtensionLookup,
-                ctx: request.ctx.sema
-            ).viableCandidates.isEmpty {
-                extensionCandidates = receiverMatchingExtensions(request.ctx.scope.lookupMergingChain(request.calleeName))
+            var extensionCandidates: [SymbolID] = []
+            if preparedArgs.lambdaLiteralIndices.isEmpty,
+               preparedArgs.inputOnlyLambdaIndices.isEmpty,
+               !preparedArgs.blockedLambdaRefinement,
+               !preparedArgs.hasUnresolvableImplicitLambdaParameter,
+               !request.args.contains(where: { argument in
+                   argument.isSpread || argument.isTrailingLambda
+                       || request.ast.arena.isAnonymousFunction(argument.expr)
+                       || isInferableNestedCallExpr(argument.expr, ast: request.ast)
+               }),
+               !preparedArgs.argTypes.contains(where: { typeContainsErrorType($0, sema: request.sema) })
+            {
+                let visible = receiverMatchingExtensions(
+                    request.ctx.scope.lookupMergingChain(request.calleeName)
+                ).filter {
+                    isScopeExtensionCandidate($0, ctx: request.ctx)
+                        && !request.ctx.isCandidateBlockedByDslMarker($0)
+                }
+                let call = preparedResolverCall(
+                    candidates: visible, args: request.args, argTypes: preparedArgs.argTypes,
+                    range: request.range, calleeName: request.calleeName,
+                    explicitTypeArgs: request.explicitTypeArgs, ctx: request.ctx
+                )
+                let viable = Set(request.ctx.resolver.probeCall(
+                    candidates: visible, call: call, expectedType: nil,
+                    implicitReceiverType: receiverTypeForResolution, ctx: request.sema
+                ).viableCandidates.map(\.symbol))
+                extensionCandidates = request.ctx.valueScopeLookup(
+                    request.calleeName, matching: viable.contains
+                ).matches
+            }
+            let hasOrdinaryExtensionTier = !extensionCandidates.isEmpty
+            if !hasOrdinaryExtensionTier {
+                extensionCandidates = receiverMatchingExtensions(request.ctx.scope.lookup(request.calleeName))
+                if extensionCandidates.isEmpty || request.ctx.resolver.probeCall(
+                    candidates: extensionCandidates,
+                    call: CallExpr(range: request.range, calleeName: request.calleeName, args: zip(request.args, preparedArgs.argTypes).map { argument, type in
+                        CallArg.source(argument, type: type, callRange: request.range, ast: request.ctx.ast)
+                    }, elvisLhsExpectedTypeHint: request.ctx.isElvisBranchExpectedTypeHint,
+                       elvisRhsCallResultTypeHint: request.ctx.elvisRhsCallResultTypeHint),
+                    expectedType: request.expectedType,
+                    implicitReceiverType: receiverForExtensionLookup,
+                    ctx: request.ctx.sema
+                ).viableCandidates.isEmpty {
+                    extensionCandidates = receiverMatchingExtensions(request.ctx.scope.lookupMergingChain(request.calleeName))
+                }
             }
             if !extensionCandidates.isEmpty {
                 var extensionExpectedTypeOverrides = directArgumentExpectedTypeOverrides
@@ -497,6 +531,15 @@ extension CallTypeChecker {
                     candidates = extensionCandidates
                     resolved = retried
                     selectedNestedCallTypes = extensionNestedCallTypes
+                } else if hasOrdinaryExtensionTier, let diagnostic = retried.diagnostic {
+                    // An applicable lexical tier owns the error as well as
+                    // successful calls. A legacy retry cannot resolve away
+                    // ambiguity or a mismatched expected result in that tier.
+                    request.sema.diagnostics.emit(diagnostic)
+                    return (
+                        extensionCandidates, extensionArgs, retried,
+                        driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+                    )
                 }
             }
         }
