@@ -943,6 +943,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/collections/MapContains/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-contains.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt"
+    },
+    {
       "path": "declarations/MapFilter.kt",
       "virtualPath": "<kswiftk-jvm>/map-filter.kt",
       "excludeFromStdlibBuild": true,

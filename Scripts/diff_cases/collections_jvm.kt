@@ -502,6 +502,26 @@ operator fun java.util.LinkedHashMap<String, Int>.iterator(): Iterator<String> =
 operator fun java.util.HashMap<String, Int>.iterator(): Iterator<Int> =
     listOf(10, 20).iterator()
 
+private class LocalMapMembership(private val backing: Map<Int, String?>) : Map<Int, String?> by backing {
+    override fun containsKey(key: Int): Boolean = key == 42
+}
+
+private fun caseMapMembership() {
+    val map: Map<out Number, String?> = linkedMapOf(2 to null, 7 to "seven")
+    println(2 in map)
+    println(7 !in map)
+    println(map.contains(key = 9))
+
+    val nullableKey: Map<Number?, String?> = mapOf(null to null, 3 to "three")
+    println(null in nullableKey)
+    val optional: Map<Int, String?>? = null
+    println(optional?.contains(key = 2))
+
+    val overridden: Map<Int, String?> = LocalMapMembership(mapOf(2 to "backing"))
+    println(42 in overridden)
+    println(2 !in overridden)
+}
+
 private fun caseMapOperatorShadowing() {
     val empty = linkedMapOf<String, Int>()
     for (item in empty) println(item)
@@ -698,6 +718,8 @@ fun main() {
     case_list_sublist()
     println("[list_take_drop_last]")
     case_list_take_drop_last()
+    println("[map_membership]")
+    caseMapMembership()
     println("[map_operator_shadowing]")
     caseMapOperatorShadowing()
     println("[list_to_map]")
