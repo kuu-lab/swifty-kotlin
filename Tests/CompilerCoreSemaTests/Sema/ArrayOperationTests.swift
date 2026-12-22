@@ -521,4 +521,37 @@ struct PrimitiveArrayAggregationResolutionTests {
     }
 }
 
+@Suite
+struct PrimitiveArrayMappingResolutionTests {
+    @Test(arguments: [false, true])
+    func choosesDeclaredMappingsInOrdinaryScope(useLocal: Bool) throws {
+        let declarations = """
+        fun IntArray.map(transform: (Int) -> Long): Long = 1L
+        fun IntArray.mapIndexed(transform: (Int, Int) -> Long): Long = 2L
+        """
+        let local = useLocal ? declarations : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declarations)
+            """,
+            """
+            package witness
+            \(local)
+            fun direct(values: IntArray): Long = values.map(transform = { 4L })
+            fun safe(values: IntArray?): Long? = values?.mapIndexed { _, _ -> 5L }
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        for member in ["map", "mapIndexed"] {
+            let name = ctx.interner.intern(member)
+            let selected = sema.bindings.callBindings.values.compactMap {
+                sema.symbols.symbol($0.chosenCallee)
+            }.filter { $0.name == name }
+            #expect(selected.map(\.fqName) == [(prefix + [member]).map(ctx.interner.intern)])
+        }
+    }
+}
+
 #endif
