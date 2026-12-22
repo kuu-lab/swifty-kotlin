@@ -497,6 +497,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/sequences/SequenceSignedSums.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-signed-sums.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/SequenceHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-sequence-inline.kt",
       "excludeFromStdlibBuild": true
