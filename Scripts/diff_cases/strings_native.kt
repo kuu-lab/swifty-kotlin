@@ -845,6 +845,28 @@ private fun case_string_format_byte_short_hex() {
     println("%5.3s-%02x".format("abcdef", b))
 }
 
+private fun caseLocaleToStringRepresentations() {
+    println(java.util.Locale("en", "US"))
+    println(java.util.Locale("tr", "TR"))
+    println(java.util.Locale("EN", "us").toString())
+    println(java.util.Locale("en", "").toString())
+    println(java.util.Locale("", "us").toString())
+    println("root=[${java.util.Locale("", "")}]")
+    println(java.util.Locale("EN").toString())
+    println(java.util.Locale("en_US").toString())
+    println(java.util.Locale("en_US", "gb").toString())
+
+    val locale: Any = java.util.Locale("en", "US")
+    val nullable: Any? = java.util.Locale("tr", "TR")
+    println(locale)
+    println(locale.toString())
+    println(nullable.toString())
+    println("locale=$locale")
+    println(listOf(locale, nullable))
+    println(listOf(locale, nullable).joinToString("|"))
+    println("%s".format(locale))
+}
+
 private fun case_string_format_hash_hex_datetime() {
     println(String.format("%h", "abc"))
     println(String.format("%h %h", "abc", null))
@@ -3910,6 +3932,8 @@ fun main() {
     case_string_format_byte_short_hex()
     println("[string_format_hash_hex_datetime]")
     case_string_format_hash_hex_datetime()
+    println("[locale_to_string_representations]")
+    caseLocaleToStringRepresentations()
     println("[string_format_previous_arg]")
     case_string_format_previous_arg()
     println("[string_get_or_null]")
