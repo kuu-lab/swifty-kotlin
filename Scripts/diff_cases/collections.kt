@@ -3453,6 +3453,30 @@ private fun caseDeclaredMapEntryExtrema() {
     println(listOf("a", "bbb").maxByOrNull { it.length })
 }
 
+private fun caseDeclaredMapComparatorExtrema() {
+    val empty: Map<Int, String?> = emptyMap()
+    val one: Map<Int, String?> = mapOf(5 to null)
+    var calls = 0
+    val order = Comparator<Map.Entry<Number, String?>> { left, right ->
+        calls += 1
+        (left.value?.length ?: 0).compareTo(right.value?.length ?: 0)
+    }
+    println(empty.maxWithOrNull(comparator = order))
+    println(one.minWithOrNull(comparator = order)?.key)
+    println(calls)
+    val entries: Map<out Number, String?> = linkedMapOf(
+        8 to "aaa", 6 to "bbb", 4 to null, 2 to null,
+    )
+    println(entries.maxWithOrNull(comparator = order)?.key)
+    println(entries.minWithOrNull(comparator = order)?.key)
+    println(calls)
+    val supertype = Comparator<Any?> { _, _ -> 0 }
+    println(entries.maxWithOrNull(comparator = supertype)?.key)
+    val optional: Map<Int, String?>? = null
+    println(optional?.minWithOrNull(comparator = order))
+    println(listOf(1, 2).maxWithOrNull(Comparator { a, b -> a.compareTo(b) }))
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -5781,6 +5805,8 @@ fun main() {
     caseDeclaredMapIterator()
     println("[declared_map_entry_extrema]")
     caseDeclaredMapEntryExtrema()
+    println("[declared_map_comparator_extrema]")
+    caseDeclaredMapComparatorExtrema()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")

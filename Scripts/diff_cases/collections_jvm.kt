@@ -554,6 +554,15 @@ private fun caseDeclaredMapEntryExtremaJvm() {
     println(values.minByOrNull(selector = { it.value?.length ?: 0 })?.key)
 }
 
+private fun caseDeclaredMapComparatorExtremaJvm() {
+    val values: Map<out Number, String?> = linkedMapOf(8 to "aaa", 6 to "bbb", 4 to null, 2 to null)
+    val comparator = Comparator<Map.Entry<Number, String?>> { a, b ->
+        (a.value?.length ?: 0).compareTo(b.value?.length ?: 0)
+    }
+    println(values.maxWithOrNull(comparator = comparator)?.key)
+    println(values.minWithOrNull(comparator = comparator)?.key)
+}
+
 private fun case_list_zip() {
     // Basic zip
     val a = listOf(1, 2, 3)
@@ -635,4 +644,6 @@ fun main() {
     case_list_zip()
     println("[jvm_declared_map_entry_extrema]")
     caseDeclaredMapEntryExtremaJvm()
+    println("[jvm_declared_map_comparator_extrema]")
+    caseDeclaredMapComparatorExtremaJvm()
 }
