@@ -2846,6 +2846,52 @@ private fun caseSeededAndEmptyRanges() {
     println(a.nextInt() == b.nextInt())
 }
 
+private fun unsignedArrayZipNonlocal(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 1uL).zip(ulongArrayOf(1uL, 0uL)) { a, b ->
+        if (a == ULong.MAX_VALUE && b == 1uL) return "nonlocal"
+        a
+    }
+    return "missing nonlocal"
+}
+private fun caseUnsignedZipArrays() {
+    val bytes = ubyteArrayOf(255u, 1u)
+    val shorts = ushortArrayOf(65535u, 1u)
+    val ints = uintArrayOf(UInt.MAX_VALUE, 1u)
+    val longs = ulongArrayOf(ULong.MAX_VALUE, 1uL)
+    println(bytes zip ubyteArrayOf(1u))
+    println(shorts zip ushortArrayOf(2u))
+    println(ints zip uintArrayOf(3u))
+    println(longs zip ulongArrayOf(4uL))
+    val names: Array<out String?> = arrayOf(null, "two", "ignored")
+    println(bytes zip names)
+    println(shorts zip names)
+    println(ints zip names)
+    println(longs zip names)
+    println(bytes.zip(other = ubyteArrayOf(9u)) { a, b -> "$a/$b" })
+    println(shorts.zip(ushortArrayOf(8u)) { a, b -> "$a/$b" })
+    println(ints.zip(uintArrayOf(7u)) { a, b -> "$a/$b" })
+    println(longs.zip(ulongArrayOf(6uL)) { a, b -> "$a/$b" })
+    println(bytes.zip(other = names, transform = { a, b -> if (b == null) null else "$a/$b" }))
+    println(shorts.zip(names) { a, b -> "$a/$b" })
+    println(ints.zip(names) { a, b -> "$a/$b" })
+    println(longs.zip(names) { a, b -> "$a/$b" })
+    val snapshot = longs zip names
+    longs[0] = 0uL
+    println(snapshot)
+    println(longs.zip(names) { a, b ->
+        if (a == 0uL) longs[1] = ULong.MAX_VALUE
+        "$a/$b"
+    })
+    println(ulongArrayOf() zip names)
+    println(longs zip ulongArrayOf())
+    println(unsignedArrayZipNonlocal())
+    try {
+        longs.zip(names) { a, b -> if (b == "two") throw IllegalArgumentException("zip") else a }
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+}
+
 private fun caseVirtualDispatch() {
     println("[virtual_dispatch]")
     val custom: Random = RecordingRandom()
@@ -3380,6 +3426,8 @@ fun main() {
     caseEdgeRandomNextIntRange()
 
     caseSeededAndEmptyRanges()
+    println("[unsigned_array_zip_arrays]")
+    caseUnsignedZipArrays()
     caseVirtualDispatch()
     caseDefaultRangeMaxima()
 }

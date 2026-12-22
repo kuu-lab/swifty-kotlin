@@ -15,6 +15,44 @@ public fun {{T}}Array.elementAt(index: Int): {{T}} = this[index]
 public fun {{T}}Array.getOrNull(index: Int): {{T}}? =
     if (index >= 0 && index < size) this[index] else null
 
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public infix fun {{T}}Array.zip(other: {{T}}Array): List<Pair<{{T}}, {{T}}>> =
+    zip<Pair<{{T}}, {{T}}>>(other) { a, b -> Pair<{{T}}, {{T}}>(a, b) }
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <V> {{T}}Array.zip(other: {{T}}Array, transform: (a: {{T}}, b: {{T}}) -> V): List<V> {
+    val length = if (size < other.size) size else other.size
+    val result = ArrayList<V>(length)
+    var i = 0
+    while (i < length) {
+        result.add(transform(this[i], other[i]))
+        i++
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public infix fun <R> {{T}}Array.zip(other: Array<out R>): List<Pair<{{T}}, R>> =
+    zip<R, Pair<{{T}}, R>>(other) { a, b -> Pair<{{T}}, R>(a, b) }
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R, V> {{T}}Array.zip(other: Array<out R>, transform: (a: {{T}}, b: R) -> V): List<V> {
+    val length = if (size < other.size) size else other.size
+    val result = ArrayList<V>(length)
+    var i = 0
+    while (i < length) {
+        result.add(transform(this[i], other[i]))
+        i++
+    }
+    return result
+}
+
 public inline fun {{T}}Array.elementAtOrElse(index: Int, defaultValue: (Int) -> {{T}}): {{T}} =
     if (index >= 0 && index < size) this[index] else defaultValue(index)
 
