@@ -379,16 +379,27 @@ import Testing
         )
 
         let sourceValues = """
+        import kotlin.enums.EnumEntries
+        import kotlin.enums.enumEntries as reifiedEntries
+
         enum class Color { RED, GREEN, BLUE }
+        enum class Empty
+
+        inline fun <reified T : Enum<T>> capturedEntries(): () -> EnumEntries<T> =
+            { reifiedEntries<T>() }
 
         fun main() {
             val values = enumValues<Color>()
             println(values.size)
             println(values.get(0))
             println(values.get(1))
+            val entries = capturedEntries<Color>()()
+            println(entries[1].name)
+            println(entries === Color.entries)
+            println(capturedEntries<Empty>()() === Empty.entries)
         }
         """
-        try assertKotlinOutput(sourceValues, moduleName: "EnumValues", expected: "3\nRED\nGREEN\n")
+        try assertKotlinOutput(sourceValues, moduleName: "EnumValues", expected: "3\nRED\nGREEN\nGREEN\ntrue\ntrue\n")
     }
 
     @Test

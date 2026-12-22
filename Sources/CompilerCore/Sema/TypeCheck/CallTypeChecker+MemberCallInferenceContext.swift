@@ -583,7 +583,7 @@ extension CallTypeChecker {
               let signature = request.sema.symbols.functionSignature(for: chosen)
         else { return nil }
 
-        if !validateWasmEnumValueOfToken(chosen, resolved: resolved, range: request.range, sema: request.sema) {
+        if !validateWasmEnumTypeArgument(chosen, resolved: resolved, range: request.range, sema: request.sema) {
             request.sema.bindings.bindExprType(request.id, type: request.sema.types.errorType)
             return request.sema.types.errorType
         }

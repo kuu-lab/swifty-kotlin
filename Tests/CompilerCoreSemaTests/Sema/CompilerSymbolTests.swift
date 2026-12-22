@@ -131,32 +131,44 @@ struct WellKnownSymbolsTests {
     }
 
     @Test
-    func wasmEnumValueOfAllowsConcreteButNotSymbolicTokens() throws {
+    func wasmEnumIntrinsicsAllowConcreteButNotSymbolicTokens() throws {
         let builtin = "/virtual/EnumValueOf.kt"
+        let entriesBuiltin = "/virtual/EnumEntries.kt"
         let input = "/virtual/wasm-enum-value.kt"
         let manager = SourceManager()
         _ = manager.addFile(path: builtin, contents: Data("""
         package kotlin
         inline fun <reified T : Enum<T>> enumValueOf(name: String): T = null!!
         """.utf8), origin: .bundledStdlib)
+        _ = manager.addFile(path: entriesBuiltin, contents: Data("""
+        package kotlin.enums
+        inline fun <reified T : Enum<T>> enumEntries(): EnumEntries<T> = null!!
+        """.utf8), origin: .bundledStdlib)
         _ = manager.addFile(path: input, contents: Data("""
         import kotlin.enumValueOf as enumLookup
+        import kotlin.enums.EnumEntries
+        import kotlin.enums.enumEntries as entriesLookup
         enum class Color { RED, GREEN }
         fun concrete(): Color = enumLookup<Color>("GREEN")
         inline fun <reified T : Enum<T>> aliased(name: String): T = enumLookup<T>(name)
         inline fun <reified T : Enum<T>> qualified(name: String): T = kotlin.enumValueOf<T>(name)
+        fun directEntries(): EnumEntries<Color> = entriesLookup<Color>()
+        inline fun <reified T : Enum<T>> aliasedEntries(): EnumEntries<T> = entriesLookup<T>()
+        inline fun <reified T : Enum<T>> qualifiedEntries(): EnumEntries<T> = kotlin.enums.enumEntries<T>()
         """.utf8))
         let ctx = CompilationContext(
-            options: CompilerOptions(moduleName: "WasmEnumLookup", inputs: [builtin, input],
+            options: CompilerOptions(moduleName: "WasmEnumLookup", inputs: [builtin, entriesBuiltin, input],
                                      outputPath: "unused", emit: .kirDump, target: .wasmWASI,
                                      includeStdlib: false),
             sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
         )
         try runSema(ctx)
-        #expect(ctx.errorDiagnostics.map(\.message) == Array(
-            repeating: "WebAssembly enum value lookup requires a concrete enum type argument.",
-            count: 2
-        ))
+        #expect(ctx.errorDiagnostics.map(\.message) == [
+            "WebAssembly enum value lookup requires a concrete enum type argument.",
+            "WebAssembly enum value lookup requires a concrete enum type argument.",
+            "WebAssembly enum entries lookup requires a concrete enum type argument.",
+            "WebAssembly enum entries lookup requires a concrete enum type argument.",
+        ])
     }
 
     @Test
@@ -164,6 +176,9 @@ struct WellKnownSymbolsTests {
         let source = """
         import kotlin.enumValues
         import kotlin.enumValues as allValues
+        import kotlin.enums.EnumEntries
+        import kotlin.enums.enumEntries
+        import kotlin.enums.enumEntries as allEntries
         enum class Direction { NORTH, SOUTH }
         fun direct() = enumValues<Direction>()
         fun inferred(): Array<Direction> = enumValues()
@@ -171,6 +186,9 @@ struct WellKnownSymbolsTests {
         inline fun <reified T : Enum<T>> forwarded(): Array<T> = allValues<T>()
         fun values() = kotlin.enumValues<Direction>()
         fun entries() = kotlin.enums.enumEntries<Direction>()
+        fun inferredEntries(): EnumEntries<Direction> = enumEntries()
+        fun aliasedEntries(): EnumEntries<Direction> = allEntries<Direction>()
+        inline fun <reified T : Enum<T>> forwardedEntries(): EnumEntries<T> = allEntries<T>()
         """
         let (sema, interner) = try Self.fixture.make(source: source)
 
@@ -188,13 +206,12 @@ struct WellKnownSymbolsTests {
             sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValues
                 && $0.value.substitutedTypeArguments.count == 1
         })
-        #expect(
-            sema.bindings.callBindings.contains {
-                sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumEntries
-                    && $0.value.chosenCallee == entriesSymbol
-            },
-            "kotlin.enums.enumEntries<Direction>() must take the enumEntries intrinsic path"
-        )
+        let entriesCalls = sema.bindings.callBindings.filter { $0.value.chosenCallee == entriesSymbol }
+        #expect(entriesCalls.count == 4)
+        #expect(entriesCalls.allSatisfy {
+            sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumEntries
+                && $0.value.substitutedTypeArguments.count == 1
+        })
     }
 }
 

@@ -15,8 +15,7 @@ extension CallTypeChecker {
         sema: SemaModule,
         range: SourceRange
     ) -> EnumStdlibSpecialCallResult? {
-        guard calleeName == knownNames.enumEntries
-            || calleeName == knownNames.enumEntriesIntrinsic
+        guard calleeName == knownNames.enumEntriesIntrinsic
             || isEnumIntrinsicImportAlias(calleeName, ctx: ctx, knownNames: knownNames)
         else {
             return nil
@@ -48,7 +47,7 @@ extension CallTypeChecker {
         }) else {
             return nil
         }
-        guard intrinsic != .enumValues, intrinsic != .enumValueOf else { return nil }
+        guard intrinsic == .enumEntriesIntrinsic else { return nil }
         let hasNonSyntheticUserCandidate = visibleCandidates.contains { candidate in
             guard let symbol = ctx.cachedSymbol(candidate) else {
                 return false
