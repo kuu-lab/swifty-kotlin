@@ -202,6 +202,18 @@ Nightly CI pins Kotlin 2.4.20 and JDK 21. The two coroutine suites use the
 checksum-verified kotlinx-coroutines 1.11.0 JVM jar, cached under `.build/`.
 The candidate stdlib is built once per runner invocation, or supplied through
 `DIFF_STDLIB_LIBRARY`, `DIFF_JVM_STDLIB_JAR`, or `DIFF_WASM_STDLIB`.
+For repeated local native runs, build an artifact once with the exact
+candidate compiler and its bundled resources, then pass the same explicit
+path on subsequent runs:
+
+```bash
+"$KSWIFTC" --stdlib-only --emit library -o "$scratch/KSwiftKStdlib.kklib"
+DIFF_STDLIB_LIBRARY="$scratch/KSwiftKStdlib.kklib" bash Scripts/diff_kotlinc.sh Scripts/diff_cases
+```
+
+Use a fresh output path whenever the compiler, its bundled resources,
+toolchain, or relevant build settings change. Nightly provides the artifact
+paired with its compiler in the same verified archive.
 `DIFF_KSWIFTC_FLAGS`, `DIFF_COMPILE_TIMEOUT`, and `DIFF_RUN_TIMEOUT` configure
 candidate flags and process timeouts.
 
