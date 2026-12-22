@@ -313,6 +313,7 @@ extension JVMClasspathIndex {
                 override fun containsValue(value: V): Boolean = false
                 override fun isEmpty(): Boolean = false
                 override fun put(key: K, value: V): V? = null
+                override fun putAll(from: kotlin.collections.Map<out K, V>) {}
                 override operator fun set(key: K, value: V) {}
                 override fun remove(key: K): V? = null
                 override fun clear() {}
@@ -320,6 +321,7 @@ extension JVMClasspathIndex {
             """, 0x0001, "java/lang/Object", [
                 method("java/util/HashMap", "<init>", [], .reference("java/util/HashMap", nullable: false)),
                 method("java/util/HashMap", "put", [object, object], object),
+                method("java/util/HashMap", "putAll", [.reference("java/util/Map", nullable: false)], .unit),
             ]),
             ("java/util/LinkedHashMap", """
             package java.util
@@ -334,6 +336,7 @@ extension JVMClasspathIndex {
                 override fun containsValue(value: V): Boolean = false
                 override fun isEmpty(): Boolean = false
                 override fun put(key: K, value: V): V? = null
+                override fun putAll(from: kotlin.collections.Map<out K, V>) {}
                 override operator fun set(key: K, value: V) {}
                 override fun remove(key: K): V? = null
                 override fun clear() {}
@@ -341,6 +344,7 @@ extension JVMClasspathIndex {
             """, 0x0001, "java/util/HashMap", [
                 method("java/util/LinkedHashMap", "<init>", [], .reference("java/util/LinkedHashMap", nullable: false)),
                 method("java/util/LinkedHashMap", "put", [object, object], object),
+                method("java/util/LinkedHashMap", "putAll", [.reference("java/util/Map", nullable: false)], .unit),
             ]),
             ("java/util/LinkedHashSet", """
             package java.util
@@ -482,6 +486,7 @@ extension JVMClasspathIndex {
                 override fun containsValue(value: V): Boolean = false
                 override fun isEmpty(): Boolean = false
                 override fun put(key: K, value: V): V? = null
+                override fun putAll(from: kotlin.collections.Map<out K, V>) {}
                 override operator fun set(key: K, value: V) {}
                 override fun remove(key: K): V? = null
                 override fun clear() {}
@@ -490,6 +495,7 @@ extension JVMClasspathIndex {
                 method("java/util/TreeMap", "<init>", [], .reference("java/util/TreeMap", nullable: false)),
                 method("java/util/TreeMap", "<init>", [.reference("java/util/Comparator", nullable: true)], .reference("java/util/TreeMap", nullable: false)),
                 method("java/util/TreeMap", "put", [object, object], object),
+                method("java/util/TreeMap", "putAll", [.reference("java/util/Map", nullable: false)], .unit),
                 method("java/util/TreeMap", "subMap", [object, object], .reference("java/util/SortedMap", nullable: false)),
             ]),
             ("java/util/TreeSet", """

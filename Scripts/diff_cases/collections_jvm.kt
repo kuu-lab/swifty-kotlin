@@ -548,9 +548,17 @@ private fun case_list_zip() {
     }
 }
 
+private fun caseDeclaredMutableMapPutAllMember(): String {
+    val input = linkedMapOf<Number, Any?>(7 to "seven", 2 to null)
+    val projected: MutableMap<in Int, in String?> = input
+    projected.putAll(from = mapOf(2 to "updated", 9 to "nine"))
+    return input.entries.joinToString(",") { "${it.key}:${it.value}" }
+}
+
 fun main() {
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")
     println("[primitive_map_boxing] ${casePrimitiveMapBoxing()}")
+    println("[jvm_declared_mutable_map_put_all_member] ${caseDeclaredMutableMapPutAllMember()}")
 
     println("[list_associate]")
     case_list_associate()

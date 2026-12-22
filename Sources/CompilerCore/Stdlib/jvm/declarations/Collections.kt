@@ -108,6 +108,7 @@ interface MutableMap<K, V>: Map<K, V> {
         return put(key, value)
     }
     operator fun set(key: K, value: V)
+    fun putAll(from: Map<out K, V>)
     fun remove(key: K): V?
     fun remove(key: K, value: V): Boolean {
         val current = get(key)
