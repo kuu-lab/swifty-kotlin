@@ -247,6 +247,22 @@ private fun case_list_as_reversed() {
     println(emptyList<Int>().asReversed())
 }
 
+private fun case_list_associate_duplicate_key_order() {
+    val values = listOf(1, 2, 3)
+    println(values.associate { (it % 2) to (it * 10) })
+}
+
+private fun case_list_associate_with_integer_values() {
+    val values = listOf(1, 2, 3)
+    println(values.associateWith { it * 10 })
+}
+
+private fun case_list_associate_by_integer_overloads() {
+    val values = listOf(1, 2, 3)
+    println(values.associateBy { it % 2 })
+    println(values.associateBy({ it % 2 }, { it * 10 }))
+}
+
 private fun case_list_associate_group_hofs() {
     val values = listOf("a", "bb", "ccc", "dd")
 
@@ -4671,6 +4687,12 @@ fun main() {
     casePreservesEmptyCapacityAndCopyConstructors()
     println("[list_as_reversed]")
     case_list_as_reversed()
+    println("[list_associate_duplicate_key_order]")
+    case_list_associate_duplicate_key_order()
+    println("[list_associate_with_integer_values]")
+    case_list_associate_with_integer_values()
+    println("[list_associate_by_integer_overloads]")
+    case_list_associate_by_integer_overloads()
     println("[list_associate_group_hofs]")
     case_list_associate_group_hofs()
     println("[map_keys_collapses_duplicate_transformed_keys_keeping_the_last_write]")
