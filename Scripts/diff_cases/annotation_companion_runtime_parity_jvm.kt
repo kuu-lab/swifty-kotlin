@@ -12,24 +12,6 @@ private fun <T> observeDeclarationParity(results: MutableList<String>, item: T) 
     println(text)
 }
 
-@Target(AnnotationTarget.TYPE)
-annotation class Marker(val id: Int = 0)
-
-fun <T> apply(value: T, transform: @Marker (item: T) -> String): String =
-    transform(value)
-
-fun add(transform: @Marker(2) (left: Int, right: Int) -> Int): Int =
-    transform(2, 3)
-
-private fun caseAnnotatedFunctionParameters() {
-    val results = mutableListOf<String>()
-    observeDeclarationParity(results, apply(4) { "item=$it" })
-    observeDeclarationParity(results, add { left, right -> left + right })
-    check(results == listOf(
-        "item=4", "5"
-    ))
-}
-
 annotation class Label(val text: String = "default", val count: Int = 3)
 annotation class Values(val values: IntArray)
 var events: String = ""
@@ -74,34 +56,9 @@ private fun caseAnnotationClassArrays() {
     ))
 }
 
-data class Schedule(val count: Int) {
-    companion object
-}
-
-class Room {
-    companion object Factory
-    fun number(): Int = 42
-}
-
-fun Schedule.Companion.empty(): Schedule = Schedule(0)
-fun Room.Factory.create(): Room = Room()
-
-private fun caseBodylessCompanions() {
-    val results = mutableListOf<String>()
-    observeDeclarationParity(results, Schedule.empty().count)
-    observeDeclarationParity(results, Room.create().number())
-    check(results == listOf(
-        "0", "42"
-    ))
-}
-
 fun main() {
-    println("[annotated_function_parameters]")
-    caseAnnotatedFunctionParameters()
     println("[annotation_constructors]")
     caseAnnotationConstructors()
     println("[annotation_class_arrays]")
     caseAnnotationClassArrays()
-    println("[bodyless_companions]")
-    caseBodylessCompanions()
 }

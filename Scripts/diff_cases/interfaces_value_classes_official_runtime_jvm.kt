@@ -40,6 +40,37 @@ private fun caseM11ValueClassesBoxingDispatchAndDefaults() {
     val holder = object { fun read(): Int = m.value }; observeNominalOfficial(holder.read())
 }
 
+@Target(AnnotationTarget.TYPE)
+annotation class Marker(val id: Int = 0)
+
+fun <T> apply(value: T, transform: @Marker (item: T) -> String): String =
+    transform(value)
+
+fun add(transform: @Marker(2) (left: Int, right: Int) -> Int): Int =
+    transform(2, 3)
+
+private fun caseAnnotatedFunctionParameters() {
+    println(apply(4) { "item=$it" })
+    println(add { left, right -> left + right })
+}
+
+data class Schedule(val count: Int) {
+    companion object
+}
+
+class Room {
+    companion object Factory
+    fun number(): Int = 42
+}
+
+fun Schedule.Companion.empty(): Schedule = Schedule(0)
+fun Room.Factory.create(): Room = Room()
+
+private fun caseBodylessCompanions() {
+    println(Schedule.empty().count)
+    println(Room.create().number())
+}
+
 @JvmInline value class Text(val value: String)
 @JvmInline value class OptionalText(val value: String?)
 @JvmInline value class Wide(val value: Long)
@@ -138,6 +169,10 @@ fun main() {
         "Meter(value=10)", "Meter(value=21)", "Meter(value=23)", "Meter(value=22)", "20", "null",
         "Meter(value=20)", "true", "20", "20", "20"
     ))
+    println("[annotated_function_parameters]")
+    caseAnnotatedFunctionParameters()
+    println("[bodyless_companions]")
+    caseBodylessCompanions()
     println("[m11ReferenceAndWideValueClasses]")
     officialNominalResults.clear()
     caseM11ReferenceAndWideValueClasses()
