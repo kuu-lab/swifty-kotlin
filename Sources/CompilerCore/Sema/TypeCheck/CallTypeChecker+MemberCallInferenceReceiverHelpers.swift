@@ -1121,69 +1121,7 @@ extension CallTypeChecker {
             return constantType
         }
 
-        guard memberStr == "fromBits",
-              args.count == 1,
-              let receiverType = driver.helpers.resolveBuiltinTypeName(
-                  receiverName, types: sema.types, interner: interner
-              )
-        else {
-            return nil
-        }
-        let resultType: TypeID? = if receiverType == sema.types.doubleType {
-            sema.types.doubleType
-        } else if receiverType == sema.types.floatType {
-            sema.types.floatType
-        } else {
-            nil
-        }
-        guard let resultType else {
-            return nil
-        }
-
-        let expectedArgumentType = receiverType == sema.types.doubleType
-            ? sema.types.longType
-            : sema.types.intType
-        let argumentTypes = args.map { argument in
-            driver.inferExpr(
-                argument.expr,
-                ctx: ctx,
-                locals: &locals,
-                expectedType: expectedArgumentType
-            )
-        }
-        let sourceFQName = [interner.intern("kotlin"), calleeName]
-        guard let chosenCallee = sema.symbols.lookupAll(fqName: sourceFQName).first(where: { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.receiverType == nil,
-                  signature.returnType == resultType,
-                  signature.parameterTypes.count == argumentTypes.count
-            else {
-                return false
-            }
-            return zip(signature.parameterTypes, argumentTypes).allSatisfy { parameterType, argumentType in
-                argumentType == parameterType || sema.types.isSubtype(argumentType, parameterType)
-            }
-        }) else {
-            return nil
-        }
-
-        sema.bindings.bindIdentifier(id, symbol: chosenCallee)
-        sema.bindings.bindCall(
-            id,
-            binding: CallBinding(
-                chosenCallee: chosenCallee,
-                substitutedTypeArguments: [],
-                parameterMapping: [0: 0]
-            )
-        )
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
-        sema.bindings.bindExprType(id, type: resultType)
-        // Lowering must not pass the type-name receiver as a runtime value.
-        sema.bindings.bindExprType(receiverID, type: sema.types.unitType)
-        return resultType
+        return nil
     }
 
 }
