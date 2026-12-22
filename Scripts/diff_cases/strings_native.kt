@@ -3997,6 +3997,10 @@ fun main() {
     case_char_case_conversion_helpers_handle_unicode_mappings()
     println("[string_get_by_index]")
     case_string_get_by_index()
+    println("[string_index_exception_and_erased_types]")
+    caseStringIndexExceptionAndErasedTypes()
+    println("[string_map_indexed_not_null_mixed_char_and_int]")
+    caseStringMapIndexedNotNullMixedCharAndInt()
     println("[for_loop_string_iteration_member_call]")
     case_for_loop_string_iteration_member_call()
     println("[for_loop_string_iteration_explicit_char_type]")
@@ -4162,4 +4166,44 @@ private fun caseStringBuilderSurrogatesAndBounds() {
     try { StringBuilder("ab").substring(1, 5) } catch (e: IndexOutOfBoundsException) { println("sub ${e.message}") }
     try { StringBuilder("ab").setLength(-1) } catch (e: IndexOutOfBoundsException) { println("len ${e.message}") }
     try { StringBuilder("ab").toCharArray(CharArray(1), 0, 0, 2) } catch (e: IndexOutOfBoundsException) { println("tca ${e.message}") }
+}
+
+private fun caseStringIndexExceptionAndErasedTypes() {
+    println(try { "abc"[5] } catch (e: StringIndexOutOfBoundsException) { "SIOOBE" })
+    println(StringIndexOutOfBoundsException("x"))
+    val e = try { "abc"[5]; null } catch (x: IndexOutOfBoundsException) { x }
+    println(e is StringIndexOutOfBoundsException)
+
+    val erased: Any = StringIndexOutOfBoundsException("typed")
+    println(erased is StringIndexOutOfBoundsException)
+    println(erased is IndexOutOfBoundsException)
+    println(erased is ArrayIndexOutOfBoundsException)
+    val sibling: Any = ArrayIndexOutOfBoundsException("array")
+    println(sibling is StringIndexOutOfBoundsException)
+
+    try {
+        throw StringIndexOutOfBoundsException("thrown")
+    } catch (e: StringIndexOutOfBoundsException) {
+        println(e.message)
+    }
+}
+
+// Preserve each branch's primitive type in an erased transform result.
+private fun caseStringMapIndexedNotNullMixedCharAndInt() {
+    val digits = mapOf("six" to 6)
+    val inferred = "7s".mapIndexedNotNull { _, c ->
+        if (c.isDigit()) c else listOf("six").firstNotNullOfOrNull { digits[it] }
+    }
+    println(inferred.joinToString())
+    val explicit: List<Any> = "7s".mapIndexedNotNull { _, c ->
+        if (c.isDigit()) c else listOf("six").firstNotNullOfOrNull { digits[it] }
+    }
+    println(explicit.joinToString())
+    println(inferred[0] is Char)
+    println(inferred[1] is Int)
+    println(explicit[0] is Char)
+    println(explicit[1] is Int)
+    println("7sx".mapIndexedNotNull { _, c -> if (c.isDigit()) c else digits[c.toString()] }.joinToString())
+    println("7s".mapIndexedNotNull { _, c -> if (c.isDigit()) null else digits["six"] }.joinToString())
+    println("7s".mapIndexedNotNull { _, c -> if (c.isDigit()) c else null }.joinToString())
 }
