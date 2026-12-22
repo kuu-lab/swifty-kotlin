@@ -15,24 +15,8 @@ extension CollectionVirtualCallRewriteLoweringPass {
         state: inout CollectionRewriteState,
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
-        // STDLIB-pipeline §5 / KSP-441〜447: source-backed Sequence calls stay
-        // on their Kotlin implementation unless the receiver is a confirmed
-        // RuntimeSequenceBox. The virtual `toMap` bridge remains the one
-        // representation-specific exception because its iterator failure must
-        // use the ABI outThrown channel.
-        let resolution = SourceBackedCalleeResolution(symbol: symbol, sema: context.sema)
-        if resolution == .sourceBacked {
-            let representation = sequenceRuntimeRepresentationForCall(
-                symbol: symbol,
-                receiver: receiver,
-                state: state,
-                module: module,
-                sema: context.sema,
-                interner: context.interner
-            )
-            if !(callee == lookup.toMapName && representation == .runtimeBox) {
-                return false
-            }
+        if SourceBackedCalleeResolution(symbol: symbol, sema: context.sema) == .sourceBacked {
+            return false
         }
 
         // The bundled source iterator cannot propagate an exception thrown from
@@ -51,27 +35,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             state.tagResult(.sequence, result)
             return true
         }
-
-        if callee == lookup.mapName || callee == lookup.filterName, arguments.count == 1 {
-            if state.contains(.sequence, receiver) {
-                let kkName = callee == lookup.mapName
-                    ? lookup.kkSequenceMapName : lookup.kkSequenceFilterName
-                loweredBody.append(.call(callee: kkName, arguments: [receiver] + arguments, result: result, canThrow: false))
-                state.tagResult(.sequence, result)
-                return true
-            }
-        }
-
-        if callee == lookup.flatMapName || callee == lookup.flatMapIndexedName, arguments.count == 1 {
-            if state.contains(.sequence, receiver) {
-                let kkName = callee == lookup.flatMapName
-                    ? lookup.kkSequenceFlatMapName : lookup.kkSequenceFlatMapIndexedName
-                loweredBody.append(.call(callee: kkName, arguments: [receiver] + arguments, result: result, canThrow: false))
-                state.tagResult(.sequence, result)
-                return true
-            }
-        }
-
 
         if callee == lookup.chunkedName, arguments.count == 1, state.contains(.list, receiver) {
             let transformResult = module.arena.appendTemporary(type: nil
