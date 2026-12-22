@@ -631,6 +631,53 @@ private class MutatingArrayIterable(private val array: Array<Int>) : Iterable<In
     }
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayAssociateWith() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 1u, UInt.MAX_VALUE)
+    var visits = 0
+    val map: Map<UInt, String?> = source.associateWith(valueSelector = {
+        visits++
+        if (visits == 1) source[1] = 9u
+        if (it == 9u) null else "v$visits"
+    })
+    println(map.keys.joinToString())
+    println(map.values.joinToString())
+    source[0] = 0u
+    val target = linkedMapOf<Any?, String?>("seed" to null)
+    val filled: MutableMap<Any?, String?> = source.associateWithTo(destination = target, valueSelector = { "$it" })
+    filled.put("tail", "end")
+    println(target.keys.joinToString())
+    println(target.values.joinToString())
+    val bytes = ubyteArrayOf(255u)
+    println(bytes.associateWith { "$it" }.keys.joinToString())
+    println(bytes.associateWithTo(linkedMapOf<UByte, String>()) { "$it" }.values.joinToString())
+    val shorts = ushortArrayOf(65535u)
+    println(shorts.associateWith { "$it" }.keys.joinToString())
+    println(shorts.associateWithTo(linkedMapOf<UShort, String>()) { "$it" }.values.joinToString())
+    val longs = ulongArrayOf(ULong.MAX_VALUE)
+    println(longs.associateWith { "$it" }.keys.joinToString())
+    println(longs.associateWithTo(linkedMapOf<ULong, String>()) { "$it" }.values.joinToString())
+    val empty = ulongArrayOf().associateWithTo(linkedMapOf(7uL to "seed")) { "unexpected" }
+    println(empty.values.joinToString())
+    println(unsignedArrayAssociateWithNonLocal())
+    val prefix = linkedMapOf<UInt, String>()
+    try {
+        uintArrayOf(1u, 2u).associateWithTo(prefix) {
+            if (it == 2u) throw IllegalArgumentException("selector")
+            it.toString()
+        }
+    } catch (error: IllegalArgumentException) {
+        println(prefix.keys.joinToString())
+        println(error.message)
+    }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayAssociateWithNonLocal(): String {
+    uintArrayOf(1u).associateWith { return "non-local" }
+    return "missed"
+}
+
 private fun caseArrayIterableExtensions() {
     println(inlineArrayReturn())
     println(arrayOf(1).zip("user"))
@@ -3219,6 +3266,8 @@ fun main() {
     caseArrayJoinToStringSeparator()
     println("[primitive_array_as_iterable]")
     casePrimitiveArrayAsIterable()
+    println("[unsigned_array_associate_with]")
+    unsignedArrayAssociateWith()
     println("[array_iterable_extensions]")
     caseArrayIterableExtensions()
     println("[array_join_to_string_prefix_postfix]")

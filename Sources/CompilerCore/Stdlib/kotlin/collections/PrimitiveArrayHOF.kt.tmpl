@@ -330,6 +330,30 @@ public fun {{T}}Array.findLast(predicate: ({{T}}) -> Boolean): {{T}}? {
     return null
 }
 
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <V> {{T}}Array.associateWith(valueSelector: ({{T}}) -> V): Map<{{T}}, V> =
+    associateWithTo(linkedMapOf<{{T}}, V>(), valueSelector)
+
+@SinceKotlin("1.4")
+@IgnorableReturnValue
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <V, M : MutableMap<in {{T}}, in V>> {{T}}Array.associateWithTo(
+    destination: M, valueSelector: ({{T}}) -> V
+): M {
+    var index = 0
+    while (index < size) {
+        val element = this[index]
+        destination.put(element, valueSelector(element))
+        index++
+    }
+    return destination
+}
+
+//@ end
 public fun {{T}}Array.first(): {{T}} {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")
     return this[0]
