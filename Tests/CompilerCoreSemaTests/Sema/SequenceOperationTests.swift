@@ -344,9 +344,9 @@ struct SequenceExtensionReceiverInferenceTests {
         fun Sequence<Int>.count(predicate: (Int) -> Boolean): Int = if (predicate(7)) 1 else 0
         fun Sequence<Int>.requireNoNulls(message: String): String = message
 
-        fun probe(values: Sequence<Int>) {
+        fun probe(values: Sequence<Int>, nullableValues: Sequence<Int?>) {
             val count: Int = values.count()
-            val checked: Sequence<Int> = values.requireNoNulls()
+            val checked: Sequence<Int> = nullableValues.requireNoNulls()
             val counted: Int = values.count { it > 0 }
             val local: String = values.requireNoNulls("local")
             val maximum: Int = values.max()

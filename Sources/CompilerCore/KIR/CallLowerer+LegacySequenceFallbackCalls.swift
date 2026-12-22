@@ -80,7 +80,6 @@ extension CallLowerer {
             case "none": runtimeCallee = "kk_sequence_none"
             case "mapNotNull": runtimeCallee = "kk_sequence_mapNotNull"
             case "mapIndexedNotNull": runtimeCallee = "kk_sequence_mapIndexedNotNull"
-            case "requireNoNulls": runtimeCallee = "kk_sequence_requireNoNulls"
             case "mapIndexed": runtimeCallee = "kk_sequence_mapIndexed"
             case "onEach": runtimeCallee = "kk_sequence_onEach"
             case "onEachIndexed": runtimeCallee = "kk_sequence_onEachIndexed"
