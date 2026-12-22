@@ -760,6 +760,32 @@ private fun caseEdgeSequenceMaxOfRuntime() {
         println("${e::class.simpleName}")
         println("empty")
     }
+
+    val trace = mutableListOf<String>()
+    val key: (Int) -> String = {
+        trace.add("key:$it")
+        it.toString()
+    }
+    val values = sequenceOf(2, 19, 29, 3).map {
+        trace.add("read:$it")
+        it
+    }
+    println(values.maxOf(selector = key))
+    println(trace)
+    println(sequenceOf(2, 19, 29, 3).minOf(selector = key))
+    println(sequenceOf(2, 19, 29, 3).maxOfOrNull(selector = key))
+    println(sequenceOf(2, 19, 29, 3).minOfOrNull(selector = key))
+    println(emptySequence<Int>().maxOfOrNull(selector = key))
+    try {
+        val fail: (Int) -> String = { throw IllegalStateException("selector first") }
+        val throwing = sequenceOf(1, 2).map {
+            if (it == 2) throw IllegalStateException("iterator later")
+            it
+        }
+        println(throwing.minOf(selector = fail))
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
 }
 
 private fun caseEdgeSequenceMinBy() {

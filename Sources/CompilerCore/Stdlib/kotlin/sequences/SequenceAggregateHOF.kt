@@ -236,14 +236,12 @@ public fun <T, R : Comparable<R>> Sequence<T>.maxBy(selector: (T) -> R): T {
 @OverloadResolutionByLambdaReturnType
 @kotlin.internal.InlineOnly
 public inline fun <T, R : Comparable<R>> Sequence<T>.minOf(selector: (T) -> R): R {
-    val elements = this.toList()
-    if (elements.isEmpty()) throw NoSuchElementException("Sequence is empty.")
-    var bestKey = selector(elements[0])
-    var i = 1
-    while (i < elements.size) {
-        val key = selector(elements[i])
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    var bestKey = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val key = selector(iterator.next())
         if (bestKey.compareTo(key) > 0) bestKey = key
-        i += 1
     }
     return bestKey
 }
@@ -253,14 +251,12 @@ public inline fun <T, R : Comparable<R>> Sequence<T>.minOf(selector: (T) -> R): 
 @OverloadResolutionByLambdaReturnType
 @kotlin.internal.InlineOnly
 public inline fun <T, R : Comparable<R>> Sequence<T>.maxOf(selector: (T) -> R): R {
-    val elements = this.toList()
-    if (elements.isEmpty()) throw NoSuchElementException("Sequence is empty.")
-    var bestKey = selector(elements[0])
-    var i = 1
-    while (i < elements.size) {
-        val key = selector(elements[i])
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    var bestKey = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val key = selector(iterator.next())
         if (bestKey.compareTo(key) < 0) bestKey = key
-        i += 1
     }
     return bestKey
 }
@@ -270,14 +266,12 @@ public inline fun <T, R : Comparable<R>> Sequence<T>.maxOf(selector: (T) -> R): 
 @OverloadResolutionByLambdaReturnType
 @kotlin.internal.InlineOnly
 public inline fun <T, R : Comparable<R>> Sequence<T>.minOfOrNull(selector: (T) -> R): R? {
-    val elements = this.toList()
-    if (elements.isEmpty()) return null
-    var bestKey = selector(elements[0])
-    var i = 1
-    while (i < elements.size) {
-        val key = selector(elements[i])
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var bestKey = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val key = selector(iterator.next())
         if (bestKey.compareTo(key) > 0) bestKey = key
-        i += 1
     }
     return bestKey
 }
@@ -287,14 +281,12 @@ public inline fun <T, R : Comparable<R>> Sequence<T>.minOfOrNull(selector: (T) -
 @OverloadResolutionByLambdaReturnType
 @kotlin.internal.InlineOnly
 public inline fun <T, R : Comparable<R>> Sequence<T>.maxOfOrNull(selector: (T) -> R): R? {
-    val elements = this.toList()
-    if (elements.isEmpty()) return null
-    var bestKey = selector(elements[0])
-    var i = 1
-    while (i < elements.size) {
-        val key = selector(elements[i])
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var bestKey = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val key = selector(iterator.next())
         if (bestKey.compareTo(key) < 0) bestKey = key
-        i += 1
     }
     return bestKey
 }
