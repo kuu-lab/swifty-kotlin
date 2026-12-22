@@ -2656,12 +2656,13 @@ extension ExprTypeChecker {
             return nil
         }
         let op: BinaryOp
-        switch interner.resolve(member) {
-        case "plus": op = .add
-        case "times": op = .multiply
-        case "and": op = .bitwiseAnd
-        case "or": op = .bitwiseOr
-        case "xor": op = .bitwiseXor
+        let knownNames = KnownCompilerNames(interner: interner)
+        switch member {
+        case knownNames.plus: op = .add
+        case knownNames.times: op = .multiply
+        case knownNames.and: op = .bitwiseAnd
+        case knownNames.or: op = .bitwiseOr
+        case knownNames.xor: op = .bitwiseXor
         default: return nil
         }
         let requiresExpectedType: Bool
@@ -3051,12 +3052,7 @@ extension ExprTypeChecker {
         else {
             return false
         }
-        switch interner.resolve(symbol.name) {
-        case "KProperty0", "KMutableProperty0", "KProperty1", "KMutableProperty1":
-            return true
-        default:
-            return false
-        }
+        return KnownCompilerNames(interner: interner).isConcreteKPropertyReferenceName(symbol.name)
     }
 
     private func isConcreteKFunctionReferenceShape(

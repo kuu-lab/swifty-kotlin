@@ -43,14 +43,25 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        registerAtomicReadOnlyProperty(
-            ownerSymbol: symbol,
-            propertyName: "size",
-            valueType: types.intType,
-            getterLinkName: "\(prefix)_size",
-            symbols: symbols,
-            interner: interner
-        )
+        // Only the canonical primitive arrays declare Kotlin size accessors.
+        // Keep the raw link on bootstrap and on legacy/Java array wrappers.
+        let sizeName = interner.intern("size")
+        let hasBundledSizeAccessor = packageFQName == ["kotlin", "concurrent", "atomics"].map(interner.intern)
+            && BundledSyntheticStubRegistration.bundledIndex.contains(
+                ownerFQName: packageFQName + [interner.intern(className)],
+                name: sizeName,
+                arity: 0
+            )
+        if !hasBundledSizeAccessor {
+            registerAtomicReadOnlyProperty(
+                ownerSymbol: symbol,
+                propertyName: "size",
+                valueType: types.intType,
+                getterLinkName: "\(prefix)_size",
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         registerAtomicMember(
             ownerSymbol: symbol,

@@ -184,13 +184,31 @@ private def decode (read : Nat → Nat) (wordCount : Nat) : Option (Bool × Bool
 
 -- Input: [stable, flowNonNull, nodeCount, ...nodes], with the root at index 0.
 -- Each node is [kind, nullable, dependencyCount, ...dependencyIndices].
+private def resolve (read : Nat → Nat) (wordCount : Nat) : Option Bool := do
+  let (stable, flowNonNull, nodes) ← decode read wordCount
+  return canBeNull nodes stable flowNonNull
+
+-- Retained for the generated compatibility export for the original C ABI.
 @[export kswiftk_lean_class_ref_receiver_nullability_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let some (stable, flowNonNull, nodes) :=
-      decode (fun index => (readInput context index.toUInt64).toNat) inputCount.toNat
+  let some result :=
+      resolve (fun index => (readInput context index.toUInt64).toNat) inputCount.toNat
     | return 18446744073709551615
-  writeOutput context 0 (if canBeNull nodes stable flowNonNull then 1 else 0)
+  writeOutput context 0 (if result then 1 else 0)
   return 1
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  nullable : Bool
+
+-- @describe word ParserProofs.Runtime.ClassRefReceiverNullabilityFFI.run
+def run (input : Input) : Result :=
+  match resolve (fun index => (input.words[index]?.getD 18446744073709551615).toNat) input.words.size with
+  | none => ⟨false, false⟩
+  | some nullable => ⟨true, nullable⟩
 
 end ParserProofs.Runtime.ClassRefReceiverNullabilityFFI
 
