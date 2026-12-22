@@ -1,3 +1,31 @@
+import kotlin.sequences.requireNoNulls as requireChecked
+
+private fun <T : Any> checkedElements(source: Sequence<T?>): Sequence<T> =
+    source.requireChecked()
+
+private fun requireNoNullsIsLazy() {
+    var pulls = 0
+    val source = sequenceOf<Int?>(1, null, 3).map { pulls++; it }
+    val checked: Sequence<Int> = checkedElements(source)
+    val first = checked.iterator()
+    println(pulls)
+    println(first.hasNext())
+    println(pulls)
+    println(first.next())
+    println(pulls)
+    println(first.hasNext())
+    println(pulls)
+    try {
+        println(first.next())
+    } catch (_: IllegalArgumentException) {
+        println("null rejected")
+    }
+    println(pulls)
+    println(checked.iterator().next())
+    println(pulls)
+    println(checkedElements(emptySequence<String?>()).toList())
+}
+
 fun main() {
     val distinct = sequenceOf(1, 1, 2, 3).distinct()
     println(distinct.toList()); println(distinct.toList())
@@ -11,4 +39,5 @@ fun main() {
     println("a::b:".split(":")); println("ab".split(""))
     println("\n  first\n    second\n".trimIndent())
     println("\n  |first\n  |second\n".trimMargin())
+    requireNoNullsIsLazy()
 }
