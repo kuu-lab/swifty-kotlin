@@ -290,6 +290,28 @@ struct KClassInvariantReceiverTests {
 
 @Suite
 struct KClassIsInstanceTests {
+    @Test func classHandlesAndUserExtensionsUseTheirDeclaredArgumentMappings() throws {
+        let ctx = try semaContext(from: """
+        package sample
+        import kotlin.reflect.KClass
+        fun KClass<*>.isInstance(marker: String, count: Int): String = marker
+        fun literal(): Boolean = Int::class.isInstance(value = 42)
+        fun typed(k: KClass<*>): Boolean = k.isInstance(value = null)
+        fun safe(k: KClass<*>?): Boolean? = k?.isInstance(value = 42)
+        fun extensionCall(): String = Int::class.isInstance(count = 2, marker = "user")
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let member = ["kotlin", "reflect", "KClass", "isInstance"].map(ctx.interner.intern)
+        let user = ["sample", "isInstance"].map(ctx.interner.intern)
+        let bindings = sema.bindings.callBindings.values
+        let memberCalls = bindings.filter { sema.symbols.symbol($0.chosenCallee)?.fqName == member }
+        #expect(memberCalls.count == 3)
+        #expect(memberCalls.allSatisfy { $0.parameterMapping == [0: 0] })
+        let extensionCall = try #require(bindings.first { sema.symbols.symbol($0.chosenCallee)?.fqName == user })
+        #expect(extensionCall.parameterMapping == [0: 1, 1: 0])
+    }
+
     @Test func starReceiverIssue1988() throws {
         let ctx = try semaContext(from: """
         import kotlin.reflect.KClass

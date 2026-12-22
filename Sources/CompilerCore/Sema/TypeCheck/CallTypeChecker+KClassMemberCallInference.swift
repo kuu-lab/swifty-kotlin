@@ -164,25 +164,6 @@ extension CallTypeChecker {
         ) else { return nil }
 
         switch plan.action {
-        case .isInstance:
-            guard let kClassSymbol = sema.types.kClassInterfaceSymbol,
-                  let owner = sema.symbols.symbol(kClassSymbol),
-                  let functionSymbol = sema.symbols.lookup(fqName: owner.fqName + [calleeName])
-            else { return nil }
-            for argument in args {
-                _ = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
-            }
-            sema.bindings.bindCall(
-                id,
-                binding: CallBinding(
-                    chosenCallee: functionSymbol,
-                    substitutedTypeArguments: [],
-                    parameterMapping: [0: 0]
-                )
-            )
-            sema.bindings.bindCallableTarget(id, target: .symbol(functionSymbol))
-            sema.bindings.bindExprType(id, type: sema.types.booleanType)
-            return sema.types.booleanType
         case .objectInstance, .sealedSubclasses, .constructors:
             let argumentType = plan.argumentType == .any ? sema.types.anyType : kClassArgumentType
             return bindKClassNativeProperty(
@@ -230,7 +211,7 @@ extension CallTypeChecker {
             sema.bindings.markCollectionExpr(id)
             sema.bindings.bindExprType(id, type: listType)
             return listType
-        case .ordinary:
+        case .ordinary, .isInstance:
             break
         }
         if calleeName == knownNames.findAssociatedObjectName {
