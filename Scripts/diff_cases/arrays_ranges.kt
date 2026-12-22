@@ -585,6 +585,44 @@ private fun caseArrayJoinToStringDefault() {
     println(arr.joinToString { (it * 10).toString() })
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayMapDestination() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 2u)
+    val destination = mutableListOf<Any?>("seed")
+    val mapped: MutableList<Any?> = source.mapTo(destination = destination, transform = {
+        if (it == UInt.MAX_VALUE) source[1] = 9u
+        if (it == 9u) null else it
+    })
+    mapped.add("tail")
+    println(destination.joinToString())
+    val indexed: MutableList<String> = source.mapIndexedTo(mutableListOf<String>()) { i, v -> "$i=$v" }
+    println(indexed.joinToString())
+    println(ubyteArrayOf(255u).mapTo(mutableListOf<String>()) { "$it" }.joinToString())
+    println(ubyteArrayOf(255u).mapIndexedTo(mutableListOf<String>()) { i, v -> "$i:$v" }.joinToString())
+    println(ushortArrayOf(65535u).mapTo(mutableListOf<UShort>()) { it }.joinToString())
+    println(ushortArrayOf(65535u).mapIndexedTo(mutableListOf<String>()) { i, v -> "$i:$v" }.joinToString())
+    println(ulongArrayOf(ULong.MAX_VALUE).mapTo(mutableListOf<ULong>()) { it }.joinToString())
+    println(ulongArrayOf(ULong.MAX_VALUE).mapIndexedTo(mutableListOf<String>()) { i, v -> "$i:$v" }.joinToString())
+    println(ulongArrayOf().mapIndexedTo(mutableListOf("untouched")) { _, _ -> "unexpected" }.joinToString())
+    println(unsignedArrayMapDestinationNonLocal())
+    val prefix = mutableListOf<String>()
+    try {
+        uintArrayOf(1u, 2u).mapTo(prefix) {
+            if (it == 2u) throw IllegalArgumentException("transform")
+            it.toString()
+        }
+    } catch (error: IllegalArgumentException) {
+        println(prefix.joinToString())
+        println(error.message)
+    }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayMapDestinationNonLocal(): String {
+    uintArrayOf(1u).mapIndexedTo(mutableListOf<String>()) { _, _ -> return "non-local" }
+    return "missed"
+}
+
 private fun caseArrayJoinToStringSeparator() {
     val arr = arrayOf(1, 2, 3)
     println(arr.joinToString(" | "))
@@ -3217,6 +3255,8 @@ fun main() {
     caseArrayJoinToStringDefault()
     println("[array_join_to_string_separator]")
     caseArrayJoinToStringSeparator()
+    println("[unsigned_array_map_destination]")
+    unsignedArrayMapDestination()
     println("[primitive_array_as_iterable]")
     casePrimitiveArrayAsIterable()
     println("[array_iterable_extensions]")
