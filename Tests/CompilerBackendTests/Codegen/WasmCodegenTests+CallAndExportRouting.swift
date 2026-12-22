@@ -371,6 +371,69 @@ extension WasmCodegenTests {
     }
 
     @Test
+    func copiesReferenceArrayStorageWithoutAliasingOrReboxing() throws {
+        guard nodePath() != nil else { return }
+        let source = """
+        enum class Entry { ZERO, ONE }
+        class Item
+        fun <T> capture(vararg values: T): Array<out T> = values
+        fun erase(values: Array<out Any>, index: Int): Any = values[index]
+        fun main(): Int {
+            val item = Item()
+            val source: Array<Any?> = arrayOf(item, null, 42)
+            val copy = capture(*source)
+            if (copy === source || copy.size != 3 || copy[0] !== item || copy[1] != null || copy[2] != 42) return 0
+            source[0] = "changed"
+            if (copy[0] !== item) return 0
+            val choices = Entry.values()
+            val copiedChoices = capture(*choices)
+            if (copiedChoices === choices || erase(copiedChoices, 1) !== erase(choices, 1)) return 0
+            val empty = arrayOf<Any?>()
+            val copiedEmpty = capture(*empty)
+            if (empty === copiedEmpty || copiedEmpty.size != 0) return 0
+            return 1
+        }
+        """
+        try withTemporaryFile(contents: source) { input in
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent("wasm-reference-array-copy-\(UUID().uuidString)").path
+            let wasmPath = output + ".wasm"
+            defer { try? FileManager.default.removeItem(atPath: wasmPath) }
+            let options = CompilerOptions(
+                moduleName: "WasmReferenceArrayCopy", inputs: [input], outputPath: output,
+                emit: .executable, target: .wasmWASI, includeStdlib: false,
+                allowDefaultStdlibLibrary: false
+            )
+            let context = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            _ = context.sourceManager.addFile(
+                path: "/wasm-array-copy-test/kotlin/ArrayOf.kt", contents: Data("""
+                package kotlin
+                @KsSymbolName("kk_array_of")
+                public external fun <T> arrayOf(vararg elements: T): Array<T>
+                """.utf8), origin: .bundledStdlib
+            )
+            try runToLowering(context)
+            try CodegenPhase().run(context)
+            try #require(!context.diagnostics.hasError)
+            let script = """
+            import assert from "node:assert/strict";
+            import fs from "node:fs";
+            import { WASI } from "node:wasi";
+            const wasi = new WASI({ version: "preview1", args: [], env: {}, returnOnExit: true });
+            const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+              { wasi_snapshot_preview1: wasi.wasiImport });
+            assert.equal(instance.exports.main(), 1n);
+            """
+            let bytes = try Data(contentsOf: URL(fileURLWithPath: wasmPath))
+            let result = try #require(try runUnderNode(Array(bytes), script: script))
+            #expect(result.status == 0, "\(result.stderr)")
+        }
+    }
+
+    @Test
     func selectsUniqueWasmExportsForKotlinMain() throws {
         guard nodePath() != nil else { return }
         try withTemporaryFile(contents: "fun main() {}") { input in
