@@ -439,7 +439,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
         code.op(WasmOpcode.i64Ne)
         code.openIf()
-        code.i64Const(1)
+        emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
         code.globalSet(ctx.thrownGlobal)
         code.i64Const(0)
         code.op(WasmOpcode.return)
