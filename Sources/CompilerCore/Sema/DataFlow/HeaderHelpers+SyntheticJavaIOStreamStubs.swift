@@ -817,24 +817,28 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        registerTopLevelResourceFunction(
-            packageFQName: kotlinIOPkg,
-            name: "resourceExists",
-            parameters: [("name", types.stringType)],
-            returnType: types.booleanType,
-            externalLinkName: "__kk_resource_exists",
-            symbols: symbols,
-            interner: interner
-        )
-        registerTopLevelResourceFunction(
-            packageFQName: kotlinIOPkg,
-            name: "readResourceAsText",
-            parameters: [("name", types.stringType)],
-            returnType: types.stringType,
-            externalLinkName: "__kk_readResourceAsText",
-            symbols: symbols,
-            interner: interner
-        )
+        if !bundledIndex.contains(owner: kotlinIOPkg, name: interner.intern("resourceExists"), arity: 1) {
+            registerTopLevelResourceFunction(
+                packageFQName: kotlinIOPkg,
+                name: "resourceExists",
+                parameters: [("name", types.stringType)],
+                returnType: types.booleanType,
+                externalLinkName: "__kk_resource_exists",
+                symbols: symbols,
+                interner: interner
+            )
+        }
+        if !bundledIndex.contains(owner: kotlinIOPkg, name: interner.intern("readResourceAsText"), arity: 1) {
+            registerTopLevelResourceFunction(
+                packageFQName: kotlinIOPkg,
+                name: "readResourceAsText",
+                parameters: [("name", types.stringType)],
+                returnType: types.stringType,
+                externalLinkName: "__kk_readResourceAsText",
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         let kotlinTextPkgFQName = ensurePackage(
             path: ["kotlin", "text"],
