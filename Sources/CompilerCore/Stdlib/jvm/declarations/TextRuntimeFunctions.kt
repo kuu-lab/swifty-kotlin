@@ -66,11 +66,8 @@ fun String?.isNullOrBlank(): Boolean {
     null!!
 }
 fun String.trim(): String = null!!
-fun String.trim(vararg chars: Char): String = null!!
 fun String.trimStart(): String = null!!
-fun String.trimStart(vararg chars: Char): String = null!!
 fun String.trimEnd(): String = null!!
-fun String.trimEnd(vararg chars: Char): String = null!!
 fun String.removePrefix(prefix: CharSequence): String = null!!
 fun String.removeSuffix(suffix: CharSequence): String = null!!
 fun String.removeSurrounding(delimiter: CharSequence): String = null!!

@@ -459,27 +459,6 @@ public fun CharSequence.trimEnd(): CharSequence {
     while (end > 0 && this[end - 1].isWhitespace()) end--
     return this.subSequence(0, end)
 }
-private fun containsChar(chars: CharArray, char: Char): Boolean {
-    for (candidate in chars) if (candidate == char) return true
-    return false
-}
-public fun String.trim(vararg chars: Char): String {
-    var start = 0
-    var end = this.length
-    while (start < end && containsChar(chars, this[start])) start++
-    while (end > start && containsChar(chars, this[end - 1])) end--
-    return __jvmSubstring(this, start, end)
-}
-public fun String.trimStart(vararg chars: Char): String {
-    var start = 0
-    while (start < this.length && containsChar(chars, this[start])) start++
-    return __jvmSubstring(this, start, this.length)
-}
-public fun String.trimEnd(vararg chars: Char): String {
-    var end = this.length
-    while (end > 0 && containsChar(chars, this[end - 1])) end--
-    return __jvmSubstring(this, 0, end)
-}
 
 public fun String.replace(oldValue: String, newValue: String, ignoreCase: Boolean = false): String {
     var found = this.indexOf(oldValue, 0, ignoreCase)

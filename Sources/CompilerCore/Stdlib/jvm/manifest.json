@@ -365,6 +365,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/text/StringsTrimCharacters.kt",
+      "virtualPath": "<kswiftk-jvm>/string-trim-characters.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/ByteArrayDecodeToString.kt",
       "virtualPath": "<kswiftk-jvm>/byte-array-decode-to-string.kt",
       "excludeFromStdlibBuild": true,
