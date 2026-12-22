@@ -5060,7 +5060,32 @@ private fun caseCollectionZip() {
     println(values.zip(arrayOf("x", "y")))
 }
 
+private fun caseListFilterMapOutput() {
+    val result = listOf(1, 2, 3, 4)
+        .filter { it > 1 }
+        .map { it * 2 }
+        .joinToString("-")
+    println(result)
+}
+
+private fun caseListSortedOutput() {
+    val result = listOf(3, 1, 4, 1, 5)
+        .sorted()
+        .joinToString(",")
+    println(result)
+}
+
+private fun caseListIntJoinTransformOutput() {
+    println(listOf(1, 2, 3).joinToString("-", "[", "]") { it.toString() })
+}
+
 fun main() {
+    println("[stdlib_list_filter_map_output]")
+    caseListFilterMapOutput()
+    println("[stdlib_list_sort_output]")
+    caseListSortedOutput()
+    println("[stdlib_list_int_join_transform_output]")
+    caseListIntJoinTransformOutput()
     println("[collection_zip]")
     caseCollectionZip()
     println("[zip_custom_iterator_stops_at_shorter_input]")

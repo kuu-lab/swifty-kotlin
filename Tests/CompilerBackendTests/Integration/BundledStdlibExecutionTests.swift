@@ -136,49 +136,6 @@ struct BundledStdlibExecutionTests {
     }
 
     @Test
-    func testListFilterMapPrintsExpectedOutput() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                val result = listOf(1, 2, 3, 4)
-                    .filter { it > 1 }
-                    .map { it * 2 }
-                    .joinToString("-")
-                println(result)
-            }
-            """,
-            expectedOutput: "4-6-8\n"
-        )
-    }
-
-    @Test
-    func testListSortedPrintsExpectedOutput() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                val result = listOf(3, 1, 4, 1, 5)
-                    .sorted()
-                    .joinToString(",")
-                println(result)
-            }
-            """,
-            expectedOutput: "1,1,3,4,5\n"
-        )
-    }
-
-    @Test
-    func testListIntJoinToStringWithTransformPrintsExpectedOutput() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                println(listOf(1, 2, 3).joinToString("-", "[", "]") { it.toString() })
-            }
-            """,
-            expectedOutput: "[1-2-3]\n"
-        )
-    }
-
-    @Test
     func testGenericHigherOrderFunctionInfersUnitAndValueLambdaReturnType() throws {
         try compileAndRunKotlin(
             """
