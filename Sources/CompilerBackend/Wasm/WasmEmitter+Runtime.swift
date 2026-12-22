@@ -35,7 +35,7 @@ enum WasmRuntimeHelpers {
         "__kk_uShortArray_size",
         "__kk_uIntArray_size",
         "__kk_uLongArray_size",
-        "kk_any_to_string",
+        "kk_any_to_string", "__kk_any_to_string_throwing",
         "kk_any_to_string_nullable",
         "kk_structural_eq",
         "kk_structural_ne",
@@ -529,6 +529,10 @@ enum WasmRuntimeHelpers {
             // whatever arity was requested first.
             extraLocals = max(0, 10 - argumentCount)
             emitAnyToStringBody(&code, ctx: ctx)
+        case "__kk_any_to_string_throwing":
+            guard argumentCount == 2 else { return nil }
+            extraLocals = 1
+            emitCheckedAnyToStringBody(&code, ctx: ctx)
         case "kk_structural_eq", "kk_structural_ne":
             extraLocals = 0
             emitStructuralEqBody(

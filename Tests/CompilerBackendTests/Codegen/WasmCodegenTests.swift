@@ -1468,6 +1468,87 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func checkedAnyStringRenderingPreservesOverrideAndTypedFailureUnderNodeWASI() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        let successful = SymbolID(rawValue: 2)
+        let throwing = SymbolID(rawValue: 3)
+        let nullable = SymbolID(rawValue: 4)
+        let printlnRaw = interner.intern("__kk_println_raw")
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func str(_ value: String) -> KIRExprID { arena.appendExpr(.stringLiteral(interner.intern(value))) }
+        func call(
+            _ name: String, _ args: [KIRExprID], thrown: KIRExprID? = nil, into body: inout [KIRInstruction]
+        ) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func override(_ id: SymbolID, body: [KIRInstruction]) -> KIRDeclID {
+            arena.appendDecl(.function(makeFunction(
+                symbol: id, name: "renderOverride\(id.rawValue)",
+                params: [KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0))], body: body
+            )))
+        }
+
+        let null = arena.appendExpr(.null)
+        let overriding = override(successful, body: [println(printlnRaw, str("called once")), .returnValue(str("shown"))])
+        var failure: [KIRInstruction] = [println(printlnRaw, str("throw called once"))]
+        let throwable = call("__kk_illegal_argument_exception_new_message", [str("checked")], into: &failure)
+        failure.append(.rethrow(value: throwable))
+        let rejecting = override(throwing, body: failure)
+        let returnsNull = override(nullable, body: [.returnValue(null)])
+
+        var body: [KIRInstruction] = []
+        func receiver(_ method: SymbolID) -> KIRExprID {
+            let object = call("kk_object_new", [int(0), int(42)], into: &body)
+            let function = arena.appendExpr(.symbolRef(method))
+            _ = call("kk_object_register_any_to_string", [object, function], into: &body)
+            return object
+        }
+        func render(_ value: KIRExprID, tag: Int64 = 1) -> KIRExprID {
+            let thrown = arena.appendExpr(.unit)
+            let result = call("__kk_any_to_string_throwing", [value, int(tag)], thrown: thrown, into: &body)
+            body.append(println(printlnRaw, result))
+            return thrown
+        }
+        func printInt(_ value: KIRExprID) {
+            body.append(println(printlnRaw, call("kk_any_to_string", [value, int(1)], into: &body)))
+        }
+
+        printInt(call("kk_op_eq", [render(receiver(successful)), int(0)], into: &body))
+        let thrown = render(receiver(throwing))
+        let expectedType = WasmRuntimeHelpers.stableNominalTypeID("kotlin.IllegalArgumentException")
+        let token = int(Int64(bitPattern: UInt64(expectedType) << 9 | 6))
+        printInt(call("kk_op_is", [thrown, token], into: &body))
+        _ = render(receiver(nullable))
+        _ = render(null)
+        _ = render(str("plain"))
+        _ = render(int(-42))
+        _ = render(int(1), tag: 2)
+        let boxed = call("kk_box_double_nonnull", [arena.appendExpr(.doubleLiteral(3.5))], into: &body)
+        _ = render(boxed)
+        printInt(call("kk_op_eq", [render(str("after catch")), int(0)], into: &body))
+        body.append(.returnUnit)
+
+        let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let module = KIRModule(
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry, overriding, rejecting, returnsNull])], arena: arena
+        )
+        let wasm = try emit(module, entry: main)
+        #expect(!String(decoding: wasm, as: UTF8.self).contains("$stub___kk_any_to_string_throwing"))
+        let output = try runUnderNode(wasm)
+        let result = try #require(output)
+        #expect(result.status == 0, Comment(rawValue: result.stderr))
+        #expect(result.stdout == [
+            "called once", "shown", "1", "throw called once", "", "1",
+            "null", "null", "plain", "-42", "true", "3.5", "after catch", "1", "",
+        ].joined(separator: "\n"))
+    }
+
+    @Test
     func runsCharSequenceItableAndWidePrimitiveIsUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
