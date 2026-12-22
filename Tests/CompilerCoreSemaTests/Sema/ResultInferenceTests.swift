@@ -218,6 +218,45 @@ struct ResultNothingGetOrElseInferenceTests {
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
+    @Test func implicitResultCallsUseScopedExtensionsAndNamedArguments() throws {
+        let ctx = try semaContext(from: """
+        class Nested(val marker: String)
+        inline fun <R> nested(block: Nested.() -> R): R = Nested("dsl").block()
+
+        fun <T> Result<T>.ordinaryDefault(): Any? = getOrDefault(defaultValue = "default")
+        fun Result<Int>.ordinaryElse(): Any = getOrElse<Any, Int>(onFailure = { "else" })
+        fun Result<Int>.outerDefault(): Any = nested { getOrDefault(defaultValue = marker) }
+        fun Result<Int>.lexicalDefault(): String {
+            fun Result<Int>.getOrDefault(defaultValue: String): String = defaultValue
+            return getOrDefault(defaultValue = "local")
+        }
+        fun Result<Int>.lexicalElse(): String {
+            fun Result<Int>.getOrElse(onFailure: (Throwable) -> String): String = "local"
+            return getOrElse { "other" }
+        }
+        """, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let names = Set(["getOrDefault", "getOrElse"].map(ctx.interner.intern))
+        let calls = sema.bindings.callBindings.values.compactMap { binding -> SemanticSymbol? in
+            guard let declaration = sema.symbols.symbol(binding.chosenCallee),
+                  names.contains(declaration.name)
+            else { return nil }
+            return declaration
+        }
+        #expect(calls.filter { $0.fqName.first == ctx.interner.intern("kotlin") }.count == 3)
+        #expect(calls.filter { $0.flags.contains(.localFunction) }.count == 2)
+    }
+
+    @Test func implicitResultCallsRejectUnknownArgumentLabels() throws {
+        _ = try semaContext(from: """
+        fun Result<Int>.invalid() {
+            getOrDefault(wrong = -1)
+            getOrElse(wrong = { _: Throwable -> -1 })
+        }
+        """, expecting: [.error("KSWIFTK-SEMA-0002", count: 2)], includeStdlib: true)
+    }
+
     @Test func testGetOrDefaultResolvesGenericSourceExtension() throws {
         let ctx = try semaContext(from: """
         fun widened(value: Result<Int>): Any =
