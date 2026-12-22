@@ -931,6 +931,21 @@ private fun caseNumberTypedLocalVarReassignment() {
     println(n)
 }
 
+private fun caseSmartcastAnyLocalCharCompoundAssignments() {
+    var v: Any = 'C'
+    if (v is Char) {
+        v++
+        println(v)
+        println(v.toInt())
+        v += 2
+        println(v)
+        println(v.toInt())
+        v--
+        println(v)
+        println(v.toInt())
+    }
+}
+
 fun main() {
     println("[unbraced_if_assignments]")
     case_codegen_unbraced_if_assignments()
@@ -987,6 +1002,8 @@ fun main() {
     println("[inline_captured_lambda_producer]")
     caseInlineCapturedLambdaProducer()
     println("[smartcast_capture] ${caseSmartCastCapture()}")
+    println("[smartcast_any_local_char_compound_assignments]")
+    caseSmartcastAnyLocalCharCompoundAssignments()
     println("[codegen_compiles_scope_functions]")
     caseCodegenCompilesScopeFunctions()
     println("[receiver_scope_function_body_passes_implicit_receiver]")

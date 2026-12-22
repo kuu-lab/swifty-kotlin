@@ -3628,7 +3628,40 @@ private fun caseStringDispatch() {
     println(matchesPattern("abc1", pattern))
 }
 
+private fun Char.code(): Int = this.code + 10
+private fun Char.implicitCode(): Int = code
+
+private fun caseCharCodePropertyAndSameNamedExtension() {
+    val present: Char? = 'b'
+    val absent: Char? = null
+    println('a'.code)
+    println('a'.code())
+    println('a'.implicitCode())
+    println(present?.code)
+    println(present?.code())
+    println(absent?.code)
+    println(absent?.code())
+}
+
+private fun classifyISOControl(c: Char): Boolean = c.isISOControl()
+
+private fun caseCharISOControlBoundaries() {
+    println(classifyISOControl('\u0000'))
+    println(classifyISOControl('\u001f'))
+    println(classifyISOControl(' '))
+    println(classifyISOControl('\u007e'))
+    println(classifyISOControl('\u007f'))
+    println(classifyISOControl('\u009f'))
+    println(classifyISOControl('\u00a0'))
+    println(classifyISOControl('\ud800'))
+    println(classifyISOControl('\uffff'))
+}
+
 fun main() {
+    println("[char_code_property_and_same_named_extension]")
+    caseCharCodePropertyAndSameNamedExtension()
+    println("[char_iso_control_boundaries]")
+    caseCharISOControlBoundaries()
     println("[string_dispatch]")
     caseStringDispatch()
     println("[string_builder_code_point_methods_use_utf16]")
