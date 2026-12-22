@@ -31,6 +31,82 @@ class AnyIdentityHolder(val owner: Any?) {
     fun ownedBy(candidate: Any): Boolean = owner == candidate
 }
 fun sameAnyIdentity(left: Any?, right: Any): Boolean = left == right
+data class Point(val x: Int, var label: String) { var ignored = 0 }
+data class Box<T>(val value: T)
+data class Samples(val value: Double, val flags: IntArray)
+data class Number(val value: Double)
+data class Custom(val value: Int) { override fun toString(): String = "custom"; override fun hashCode(): Int = 7 }
+private fun caseOwnedDataClassesComponentsCopyEqualityAndFormatting() {
+    val first = Point(21, "left")
+    println(first)
+    println(first.component1())
+    println(first.copy(x = 42))
+    println(first.copy())
+    val other = Point(21, "left")
+    other.ignored = 9
+    println(first == other)
+    println(first.hashCode() == other.hashCode())
+    val (x, label) = first
+    println(x); println(label)
+    println(Box("generic").copy().value)
+    val array = intArrayOf(1, 2)
+    println(Samples(0.5, array))
+    println(Samples(0.5, array) == Samples(0.5, array))
+    println(Samples(0.5, array) == Samples(0.5, intArrayOf(1, 2)))
+    val nan = 0.0 / 0.0
+    println(Number(nan) == Number(nan))
+    println(Number(-0.0) == Number(0.0))
+    println(Custom(1).copy())
+    println(Custom(1).hashCode())
+}
+
+enum class Mode(val code: Int) {
+    FIRST(20) { override fun result(): Int = code * 2 },
+    SECOND(22) { override fun result(): Int = code + 20 };
+    abstract fun result(): Int
+    companion object { fun total(): Int = FIRST.code + SECOND.code }
+}
+enum class Flag { ON { override val value: Int = 42 }; abstract val value: Int }
+enum class Empty { ; abstract fun unused(): Int }
+private fun caseOwnedEnumsEntriesValuesAndConstantBodies() {
+    println(Mode.FIRST.name)
+    println(Mode.SECOND.ordinal)
+    println(Mode.FIRST.result())
+    println(Mode.valueOf("SECOND").result())
+    println(Mode.total())
+    val values = Mode.values()
+    values[0] = Mode.SECOND
+    println(Mode.values()[0].name)
+    println(Mode.entries.size)
+    println(Mode.entries[1].name)
+    for (mode in Mode.entries) { println(mode.code) }
+    try { Mode.valueOf("missing") } catch (error: IllegalArgumentException) { println("missing") }
+    println(Flag.ON.value)
+    println(Empty.values().size)
+}
+
+sealed class Shape {
+    data class Circle(val radius: Int): Shape()
+    object Empty: Shape()
+}
+fun area(shape: Shape): Int = when (shape) {
+    is Shape.Circle -> shape.radius * 2
+    Shape.Empty -> 0
+}
+sealed interface Outcome
+object Done: Outcome
+fun result(outcome: Outcome): Int = when (outcome) { Done -> 42 }
+fun classify(value: Any?): Int = when (value) { is Int -> 1; is String? -> 2; else -> 3 }
+private fun caseOwnedSealedClassesNestedDataAndExhaustiveWhen() {
+    println(area(Shape.Circle(21)))
+    println(area(Shape.Empty))
+    println(Shape.Circle(2).copy(radius = 3))
+    val shape: Shape? = null
+    println(when (shape) { null -> 7; is Shape.Circle -> 8; Shape.Empty -> 9 })
+    println(classify(42)); println(classify(null)); println(classify(false))
+    println(result(Done))
+}
+
 private fun caseAnyIdentity() {
     val results = mutableListOf<String>()
     val first = Any()
@@ -145,6 +221,12 @@ private fun caseImportedSingletonReceivers() {
 fun main() {
     println("[any_identity]")
     caseAnyIdentity()
+    println("[owned_data_classes_components_copy_equality_and_formatting]")
+    caseOwnedDataClassesComponentsCopyEqualityAndFormatting()
+    println("[owned_enums_entries_values_and_constant_bodies]")
+    caseOwnedEnumsEntriesValuesAndConstantBodies()
+    println("[owned_sealed_classes_nested_data_and_exhaustive_when]")
+    caseOwnedSealedClassesNestedDataAndExhaustiveWhen()
     println("[enum_entries_find]")
     caseEnumEntriesFind()
     println("[enum_companion_values]")
