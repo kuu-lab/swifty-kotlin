@@ -4,7 +4,6 @@ extension CallLowerer {
         "kk_sequence_sortedBy", "kk_sequence_sortedByDescending",
         "kk_sequence_firstNotNullOf", "kk_sequence_firstNotNullOfOrNull",
         "kk_sequence_elementAt", "kk_sequence_elementAtOrElse",
-        "kk_sequence_last", "__kk_iterable_last",
         "kk_sequence_min", "kk_sequence_max",
         "kk_sequence_any", "__kk_iterable_any",
         "kk_sequence_all", "__kk_iterable_all",
@@ -73,8 +72,6 @@ extension CallLowerer {
             case "elementAtOrElse": runtimeCallee = "kk_sequence_elementAtOrElse"
             case "elementAtOrNull": runtimeCallee = "kk_sequence_elementAtOrNull"
             case "filterIndexed": runtimeCallee = "kk_sequence_filterIndexed"
-            case "last":
-                runtimeCallee = useIterableRuntimeForCollectionFallback ? "__kk_iterable_last" : "kk_sequence_last"
             case "min": runtimeCallee = "kk_sequence_min"
             case "max": runtimeCallee = "kk_sequence_max"
             case "any":
@@ -188,7 +185,6 @@ extension CallLowerer {
             let withIndexID = interner.intern("withIndex")
             let firstID = interner.intern("first")
             let firstOrNullID = interner.intern("firstOrNull")
-            let lastID = interner.intern("last")
             let lastOrNullID = interner.intern("lastOrNull")
             let countID = interner.intern("count")
             let sumID = interner.intern("sum")
@@ -203,7 +199,6 @@ extension CallLowerer {
 
             let seqFirstCallee = interner.intern("kk_sequence_first")
             let seqFirstOrNullCallee = interner.intern("kk_sequence_firstOrNull")
-            let seqLastCallee = interner.intern("kk_sequence_last")
             let seqLastOrNullCallee = interner.intern("kk_sequence_lastOrNull")
             let seqSingleCallee = interner.intern("kk_sequence_single")
             let seqSingleOrNullCallee = interner.intern("kk_sequence_singleOrNull")
@@ -233,8 +228,6 @@ extension CallLowerer {
                 seqFirstCallee
             case firstOrNullID:
                 seqFirstOrNullCallee
-            case lastID:
-                seqLastCallee
             case lastOrNullID:
                 seqLastOrNullCallee
             case interner.intern("single"):
@@ -284,7 +277,6 @@ extension CallLowerer {
                 }
                 let canThrow = runtimeCallee == seqFirstCallee
                     || runtimeCallee == seqFirstOrNullCallee
-                    || runtimeCallee == seqLastCallee
                     || runtimeCallee == seqLastOrNullCallee
                     || runtimeCallee == seqCountCallee
                     || runtimeCallee == seqToListCallee

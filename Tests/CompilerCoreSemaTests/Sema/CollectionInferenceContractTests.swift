@@ -388,6 +388,16 @@ extension CollectionInferenceContractTests {
         )
     }
 
+    @Test(arguments: ["Sequence", "Iterable", "Collection", "List"], [false, true])
+    func lastRequiresADeclaration(_ receiver: String, _ hasPredicate: Bool) throws {
+        let call = hasPredicate ? "s.last { it > 0 }" : "s.last()"
+        _ = try semaContext(
+            from: "fun probe(s: \(receiver)<Int>) = \(call)",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "last")],
+            includeStdlib: false
+        )
+    }
+
     @Test
     func sequenceIfEmptyAliasKeepsTheUserExtensionAndItsDefaultArgument() throws {
         let ctx = try semaContext(from: [
