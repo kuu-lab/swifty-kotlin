@@ -553,7 +553,7 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
-      "path": "declarations/ArrayRequireNoNulls.kt",
+      "path": "kotlin/collections/ArrayRequireNoNulls.kt",
       "virtualPath": "<kswiftk-jvm>/array-require-no-nulls.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
