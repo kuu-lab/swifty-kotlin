@@ -1,5 +1,6 @@
 import Foundation
 import CompilerCore
+import RuntimeABI
 
 final class WasmFunctionEmission {
     let ctx: WasmModuleContext
@@ -468,21 +469,50 @@ final class WasmFunctionEmission {
         }
     }
 
-    /// Materializes a flat String object {data, length, byteCount, hash} whose
-    /// UTF-8 bytes live in an active data segment.
+    /// Convert the Swift-side private-use escape representation to canonical
+    /// Wasm WTF-8; isolated Kotlin UTF-16 units remain recoverable at runtime.
     private func emitStringLiteral(_ literal: InternedString) {
-        let offset = stringOffset(for: literal)
         let string = ctx.interner.resolve(literal)
+        let bytes = Self.wtf8Bytes(forKotlinLiteral: string)
+        let offset: Int64
+        if let existing = ctx.stringOffsetByLiteral[literal] {
+            offset = existing
+        } else {
+            offset = ctx.dataOffset(for: bytes)
+            ctx.stringOffsetByLiteral[literal] = offset
+        }
         code.i64Const(offset)
-        code.i64Const(Int64(Array(string.utf8).count))
+        code.i64Const(Int64(bytes.count))
         code.call(ctx.emittedHelperIndex(for: "__kk_string_literal_from_utf8", argumentCount: 2))
     }
 
-    private func stringOffset(for literal: InternedString) -> Int64 {
-        if let existing = ctx.stringOffsetByLiteral[literal] { return existing }
-        let offset = ctx.dataOffset(for: Array(ctx.interner.resolve(literal).utf8))
-        ctx.stringOffsetByLiteral[literal] = offset
-        return offset
+    private static func wtf8Bytes(forKotlinLiteral string: String) -> [UInt8] {
+        guard string.unicodeScalars.contains(where: { $0.value == 0xE800 }) else {
+            return Array(string.utf8)
+        }
+        let units = KotlinStringSurrogateEncoding.utf16CodeUnits(string)
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(string.utf8.count)
+        var index = 0
+        while index < units.count {
+            var scalar = UInt32(units[index])
+            index += 1
+            if (0xD800 ... 0xDBFF).contains(scalar), index < units.count,
+               (0xDC00 ... 0xDFFF).contains(units[index])
+            {
+                scalar = 0x10000 + ((scalar - 0xD800) << 10) + UInt32(units[index]) - 0xDC00
+                index += 1
+            }
+            if let unicodeScalar = UnicodeScalar(scalar) {
+                bytes.append(contentsOf: String(unicodeScalar).utf8)
+            } else {
+                // This range is exactly the isolated-surrogate case.
+                bytes.append(UInt8(0xE0 | (scalar >> 12)))
+                bytes.append(UInt8(0x80 | ((scalar >> 6) & 0x3F)))
+                bytes.append(UInt8(0x80 | (scalar & 0x3F)))
+            }
+        }
+        return bytes
     }
 
     private func emitCallResult(result: KIRExprID?, canThrow: Bool, thrownResult: KIRExprID?) {

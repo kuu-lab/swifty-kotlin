@@ -289,20 +289,13 @@ extension WasmRuntimeHelpers {
         let last = name.contains("_last")
         let after = name.contains("after")
         let charDelim = name.hasSuffix("_char")
-        if charDelim {
-            // Char delimiter: box to a one-char string so the byte scan and
-            // delimiter length agree on UTF-8 units.
-            code.localGet(1)
-            emitHelperCall(&code, ctx: ctx, "__kk_wasm_char_to_string", 1)
-            code.localSet(1)
-        }
         code.localGet(0)
         code.localGet(1)
         code.i64Const(0)
         code.call(ctx.emittedHelperIndex(
             for: last
-                ? "__kk_wasm_string_last_index_of_nostart"
-                : "__kk_wasm_string_index_of",
+                ? (charDelim ? "__kk_wasm_string_last_index_of_char_nostart" : "__kk_wasm_string_last_index_of_nostart")
+                : (charDelim ? "__kk_wasm_string_index_of_char" : "__kk_wasm_string_index_of"),
             argumentCount: 3
         ))
         code.localSet(idx)
@@ -323,9 +316,17 @@ extension WasmRuntimeHelpers {
         }
         code.op(WasmOpcode.return)
         code.end()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        code.localGet(0)
+        code.i64Const(-1)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
         code.localSet(slen)
-        emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
+        if charDelim {
+            code.i64Const(1)
+        } else {
+            code.localGet(1)
+            code.i64Const(-1)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
+        }
         code.localSet(dlen)
         if after {
             code.localGet(idx)
@@ -343,7 +344,7 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.localGet(start)
         code.localGet(end)
-        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_slice_bytes", 3)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring_to", 3)
     }
 
     static func emitStringRemoveAffixBody(
@@ -354,10 +355,12 @@ extension WasmRuntimeHelpers {
     ) {
         let alen = argumentCount, slen = argumentCount + 1
         let ok = argumentCount + 2
-        emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
-        code.localSet(alen)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.localSet(slen)
+        for (input, output) in [(1, alen), (0, slen)] {
+            code.localGet(input)
+            code.i64Const(-1)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
+            code.localSet(output)
+        }
         code.localGet(0)
         code.localGet(1)
         code.call(ctx.emittedHelperIndex(
@@ -380,7 +383,7 @@ extension WasmRuntimeHelpers {
             code.localGet(alen)
             code.op(WasmOpcode.i64Sub)
         }
-        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_slice_bytes", 3)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring_to", 3)
         code.elseBranch()
         code.localGet(0)
         code.end()
