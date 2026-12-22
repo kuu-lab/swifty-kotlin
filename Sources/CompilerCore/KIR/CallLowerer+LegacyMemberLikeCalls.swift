@@ -185,6 +185,7 @@ extension CallLowerer {
             ?? arena.exprType(loweredReceiverID)
         if let memberReceiverType,
            CallLowerer.kclassMembers.contains(calleeNameStr),
+           calleeNameStr != "isInstance" || isSelectedKClassIsInstance(exprID, sema: sema, interner: interner),
            isKClassReceiverType(memberReceiverType, sema: sema, interner: interner)
         {
             return lowerKClassRuntimeMemberCall(

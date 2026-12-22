@@ -163,6 +163,22 @@ extension CallLowerer {
         )
     }
 
+    /// Keep the runtime bridge tied to the declared KClass method. A visible
+    /// extension can win when the member's parameter list is not applicable.
+    func isSelectedKClassIsInstance(
+        _ exprID: ExprID, sema: SemaModule, interner: StringInterner
+    ) -> Bool {
+        guard let chosen = sema.bindings.callBindings[exprID]?.chosenCallee else { return false }
+        return isDeclaredKClassIsInstance(chosen, sema: sema, interner: interner)
+    }
+
+    private func isDeclaredKClassIsInstance(
+        _ chosen: SymbolID, sema: SemaModule, interner: StringInterner
+    ) -> Bool {
+        guard let declaration = sema.symbols.symbol(chosen), declaration.kind == .function else { return false }
+        return declaration.fqName == ["kotlin", "reflect", "KClass", "isInstance"].map(interner.intern)
+    }
+
     func lowerKClassRuntimeMemberCall(
         _ exprID: ExprID,
         kclassExpr: KIRExprID,
@@ -903,12 +919,12 @@ extension CallLowerer {
     /// runtime bridges directly. Without this remap the call binds to the
     /// abstract member stub and silently returns the default value.
     func runtimeBackedKClassMemberCallee(
-        memberName: String,
+        chosenCallee: SymbolID,
         receiverType: TypeID,
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
-        guard memberName == "isInstance",
+        guard isDeclaredKClassIsInstance(chosenCallee, sema: sema, interner: interner),
               isKClassReceiverType(receiverType, sema: sema, interner: interner)
         else {
             return nil
