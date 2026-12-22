@@ -219,16 +219,6 @@ public fun <R> {{T}}Array.fold(initial: R, operation: (R, {{T}}) -> R): R {
     return acc
 }
 
-public fun <R> {{T}}Array.foldIndexed(initial: R, operation: (Int, R, {{T}}) -> R): R {
-    var acc = initial
-    var i = 0
-    while (i < this.size) {
-        acc = operation(i, acc, this[i])
-        i++
-    }
-    return acc
-}
-
 public fun <R> {{T}}Array.scanIndexed(initial: R, operation: (Int, R, {{T}}) -> R): List<R> {
     val result = mutableListOf<R>()
     var accumulator = initial

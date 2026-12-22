@@ -9,6 +9,7 @@
     "kotlin/IgnorableReturnValue.kt",
     "kotlin/Unit.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
+    "kotlin/collections/SignedArrayFoldIndexed.kt.tmpl",
     "kotlin/io/encoding/Base64.kt",
     "kotlin/io/encoding/HexFormat.kt",
     "kotlin/random/Random.kt",
@@ -585,6 +586,20 @@
       "virtualPath": "<kswiftk-jvm>/array-extrema.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "kotlin/collections/SignedArrayFoldIndexed.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/signed-array-fold-indexed.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/UnsignedArrayFoldIndexed.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/unsigned-array-fold-indexed.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
+      "commonSource": true
     },
     {
       "path": "declarations/ArrayFlatten.kt",
