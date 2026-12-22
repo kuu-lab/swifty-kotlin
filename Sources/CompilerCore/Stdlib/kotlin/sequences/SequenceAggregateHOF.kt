@@ -741,13 +741,13 @@ public fun <T> Sequence<T>.count(): Int {
 }
 
 public fun <T> Sequence<T>.count(predicate: (T) -> Boolean): Int {
-    val elements = this.toList()
     var count = 0
-    var i = 0
-    val sz = elements.size
-    while (i < sz) {
-        if (predicate(elements[i])) count += 1
-        i += 1
+    val iterator = this.iterator()
+    while (iterator.hasNext()) {
+        if (predicate(iterator.next())) {
+            if (count == Int.MAX_VALUE) throwCountOverflow()
+            count += 1
+        }
     }
     return count
 }

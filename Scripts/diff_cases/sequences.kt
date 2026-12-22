@@ -1,4 +1,5 @@
 import kotlin.random.Random
+import kotlin.sequences.count
 import kotlin.sequences.flatMap
 import kotlin.sequences.flatMap as expandSequence
 import kotlin.sequences.flatMapIndexed
@@ -1524,6 +1525,22 @@ private fun caseSequenceLazyPredicates() {
     sequenceTerminalReport(emptySequence<Int>().all { sequenceTerminalVisits++; false })
     sequenceTerminalReport(emptySequence<Int>().any { sequenceTerminalVisits++; true })
     sequenceTerminalReport(emptySequence<Int>().none { sequenceTerminalVisits++; true })
+
+    val effects = mutableListOf<String>()
+    val measured = sequenceOf(1, 2, 3).map { effects.add("pull:$it"); it }
+    println(measured.count { effects.add("test:$it"); it > 1 })
+    println(effects)
+    effects.clear()
+    try {
+        measured.count {
+            effects.add("test:$it")
+            if (it == 2) throw IllegalStateException("count predicate")
+            true
+        }
+    } catch (failure: IllegalStateException) {
+        println(failure.message)
+    }
+    println(effects)
 }
 
 private fun caseSequenceTerminalPlanner() {
