@@ -153,6 +153,19 @@ extension CallLowerer {
             break
         }
 
+        if let enumValue = lowerEnumValueOfCallExpr(
+            exprID,
+            args: args,
+            ast: ast,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        ) {
+            return enumValue
+        }
+
         if let typeOfResult = lowerTypeOfCallExpr(
             exprID,
             calleeExpr: exprID,

@@ -355,13 +355,28 @@ import Testing
     @Test
     func testCodegenEnumValuesAndValueOf() throws {
         let sourceValueOf = """
+        import kotlin.enumValueOf
+        import kotlin.enumValueOf as namedEnumValue
+
         enum class Color { RED, GREEN, BLUE }
 
+        inline fun <reified T : Enum<T>> reifiedValue(name: String): T = namedEnumValue<T>(name)
+
         fun main() {
-            println(enumValueOf<Color>("GREEN"))
+            println(enumValueOf<Color>(name = "GREEN").name)
+            println(reifiedValue<Color>("BLUE").name)
+            try {
+                reifiedValue<Color>("MISSING")
+            } catch (e: IllegalArgumentException) {
+                println(e.message ?: "null")
+            }
         }
         """
-        try assertKotlinOutput(sourceValueOf, moduleName: "EnumValueOf", expected: "GREEN\n")
+        try assertKotlinOutput(
+            sourceValueOf,
+            moduleName: "EnumValueOf",
+            expected: "GREEN\nBLUE\nNo enum constant Color.MISSING\n"
+        )
 
         let sourceValues = """
         enum class Color { RED, GREEN, BLUE }

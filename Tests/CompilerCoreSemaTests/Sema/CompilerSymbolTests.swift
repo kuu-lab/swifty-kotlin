@@ -104,7 +104,8 @@ struct WellKnownSymbolsTests {
         import kotlin.enumValueOf as evo
         import kotlin.enums.enumEntries as ee
         enum class Direction { NORTH, SOUTH }
-        fun south(): Direction = evo<Direction>("SOUTH")
+        fun south(): Direction = evo<Direction>(name = "SOUTH")
+        inline fun <reified T : Enum<T>> reifiedValue(name: String): T = evo<T>(name)
         fun entries() = ee<Direction>()
         """
         let (sema, interner) = try Self.fixture.make(source: source)
@@ -115,13 +116,11 @@ struct WellKnownSymbolsTests {
         let entriesSymbol = try #require(sema.symbols.lookup(fqName: [
             interner.intern("kotlin"), interner.intern("enums"), interner.intern("enumEntries"),
         ]))
-        #expect(
-            sema.bindings.callBindings.contains {
-                sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValueOf
-                    && $0.value.chosenCallee == valueOfSymbol
-            },
-            "evo<Direction>(...) must take the enumValueOf intrinsic path"
-        )
+        let valueCalls = sema.bindings.callBindings.values.filter { $0.chosenCallee == valueOfSymbol }
+        #expect(valueCalls.count == 2)
+        #expect(valueCalls.allSatisfy {
+            $0.parameterMapping == [0: 0] && $0.substitutedTypeArguments.count == 1
+        })
         #expect(
             sema.bindings.callBindings.contains {
                 sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumEntries

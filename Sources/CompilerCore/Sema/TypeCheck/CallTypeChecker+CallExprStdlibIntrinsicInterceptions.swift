@@ -91,20 +91,6 @@ extension CallTypeChecker {
            )
         {
             switch enumSpecialKind {
-            case let .enumValueOf(enumType, stubSymbol):
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.stringType)
-                sema.bindings.bindCall(
-                    id,
-                    binding: CallBinding(
-                        chosenCallee: stubSymbol,
-                        substitutedTypeArguments: explicitTypeArgs,
-                        parameterMapping: [0: 0]
-                    )
-                )
-                sema.bindings.bindCallableTarget(id, target: .symbol(stubSymbol))
-                sema.bindings.markStdlibSpecialCallExpr(id, kind: .enumValueOf)
-                sema.bindings.bindExprType(id, type: enumType)
-                return enumType
             case let .enumEntries(enumType, entriesType, stubSymbol):
                 sema.bindings.bindCall(
                     id,
