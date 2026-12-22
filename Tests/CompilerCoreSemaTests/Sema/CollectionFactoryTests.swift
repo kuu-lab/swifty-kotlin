@@ -6,6 +6,27 @@ import Testing
 
 @Suite
 struct BoundedLinkedHashMapConstructorInferenceTests {
+    @Test
+    func incompatibleNestedFactoryKeepsEachGenuineDiagnosticOnceOnJVM() throws {
+        let context = makeContextFromSource("""
+        class Bag<T>(val element: T)
+
+        fun <T, R, M : MutableList<in R>> Bag<T>.populate(destination: M, transform: (T) -> R): M {
+            destination.add(transform(element))
+            return destination
+        }
+
+        fun main() {
+            Bag("abc").populate(mutableMapOf()) { it.length }
+        }
+        """, emit: .jvmClass, includeStdlib: true)
+        try JVMPreparationPhase().run(context)
+        try runSema(context)
+
+        #expect(context.errorDiagnostics.map(\.code).sorted()
+            == ["KSWIFTK-SEMA-INFER", "KSWIFTK-TYPE-0001"])
+    }
+
     @Test func nestedMapUpperBoundInfersLinkedHashMapTypeArguments() throws {
         let ctx = try semaContext(from: """
         fun <T, K, M : MutableMap<in K, MutableList<T>>>

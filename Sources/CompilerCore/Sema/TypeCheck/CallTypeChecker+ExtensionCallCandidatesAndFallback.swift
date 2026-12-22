@@ -726,6 +726,47 @@ extension CallTypeChecker {
         guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee else {
             return nil
         }
+        // A losing member probe can overwrite an argument's expression type
+        // while leaving its successfully inferred call binding intact. Commit
+        // that earlier result only if the selected extension relied on exactly
+        // the same type. Do not start another speculative inference.
+        for (index, argument) in request.args.enumerated() {
+            let expr = argument.expr
+            let sema = request.sema
+            guard sema.bindings.exprType(for: expr) == sema.types.errorType,
+                  case let .call(callee, _, args, _) = request.ast.arena.expr(expr),
+                  args.isEmpty,
+                  case .nameRef = request.ast.arena.expr(callee),
+                  let range = request.ast.arena.exprRange(expr),
+                  let argumentType = cachedNonLambdaArgTypes[index],
+                  preparedArgs.argTypes[index] == argumentType,
+                  !typeContainsErrorType(argumentType, sema: sema),
+                  !typeContainsNothingType(argumentType, sema: sema),
+                  !typeContainsLeakedTypeParameterArgument(argumentType, sema: sema),
+                  let binding = sema.bindings.callBinding(for: expr),
+                  sema.bindings.callableTarget(for: expr) == .symbol(binding.chosenCallee),
+                  let signature = sema.symbols.functionSignature(for: binding.chosenCallee),
+                  signature.receiverType == nil,
+                  binding.substitutedTypeArguments.count == signature.typeParameterSymbols.count
+            else { continue }
+
+            let losingDiagnostics = removedArgumentDiagnostics.filter { $0.0 == expr }
+            guard !losingDiagnostics.isEmpty,
+                  losingDiagnostics.allSatisfy({
+                      $0.1.code == "KSWIFTK-SEMA-INFER" && $0.1.primaryRange == range
+                  })
+            else { continue }
+
+            let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+            let variables = typeVarBySymbol.values.sorted { $0.rawValue < $1.rawValue }
+            let substitution = Dictionary(uniqueKeysWithValues: zip(variables, binding.substitutedTypeArguments))
+            let boundType = sema.types.substituteTypeParameters(
+                in: signature.returnType, substitution: substitution, typeVarBySymbol: typeVarBySymbol
+            )
+            if boundType == argumentType {
+                sema.bindings.bindExprType(expr, type: boundType)
+            }
+        }
         if request.sema.symbols.symbol(chosen)?.flags.contains(.localFunction) == true {
             request.sema.bindings.bindIdentifier(request.id, symbol: chosen)
         }
