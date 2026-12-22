@@ -7,8 +7,15 @@ struct SequenceConversionVirtualCallTests {
         case toList, toSet, toMap, max, maxOrNull, minOrNull
         case constrainOnce, flatten, shuffled, shuffledWithRandom
         case map, filter, flatMap, flatMapIndexed
+        case requireNoNulls, requireNoNullsWithoutTracking
 
-        var name: String { self == .shuffledWithRandom ? "shuffled" : rawValue }
+        var name: String {
+            switch self {
+            case .shuffledWithRandom: "shuffled"
+            case .requireNoNullsWithoutTracking: "requireNoNulls"
+            default: rawValue
+            }
+        }
 
         var takesArgument: Bool {
             switch self {
@@ -34,7 +41,9 @@ struct SequenceConversionVirtualCallTests {
         let result = arena.appendTemporary(type: nil)
         let thrown = arena.appendTemporary(type: nil)
         var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
-        state.sequenceExprIDs.insert(receiver.rawValue)
+        if shape != .requireNoNullsWithoutTracking {
+            state.sequenceExprIDs.insert(receiver.rawValue)
+        }
         let arguments = shape.takesArgument ? [arena.appendTemporary(type: nil)] : []
         var emitted = KIRLoweringEmitContext()
 

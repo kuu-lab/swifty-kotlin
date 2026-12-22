@@ -19,15 +19,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             return false
         }
 
-        // The bundled source iterator cannot propagate an exception thrown from
-        // hasNext(), so the runtime pipeline step (which sets outThrown) is kept.
-        if callee == lookup.requireNoNullsName, arguments.isEmpty,
-           let kkName = lookup.collectionHOFRuntimeName(ownerKind: .sequence, callee: callee, arity: 0) {
-            loweredBody.append(.call(callee: kkName, arguments: [receiver], result: result, canThrow: false))
-            state.tagResult(.sequence, result)
-            return true
-        }
-
         if callee == lookup.asSequenceName, arguments.isEmpty,
            state.contains(.list, receiver)
         {
