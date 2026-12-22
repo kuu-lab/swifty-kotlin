@@ -670,7 +670,6 @@ extension CallLowerer {
             let ushortType = sema.types.ushortType
             let byteType = sema.types.byteType
             let shortType = sema.types.shortType
-            let charType = sema.types.charType
             let floatType = sema.types.make(.primitive(.float, .nonNull))
             let doubleType = sema.types.make(.primitive(.double, .nonNull))
             let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
@@ -752,7 +751,6 @@ extension CallLowerer {
             case ("toUShort", uintType, ushortType): interner.intern("kk_uint_to_ushort")
             case ("toUShort", ulongType, ushortType): interner.intern("kk_ulong_to_ushort")
             case ("toUShort", ubyteType, ushortType): interner.intern("kk_ubyte_to_ushort")
-            case ("toChar", charType, charType): nil
             default: nil
             }
             if let callee = conversionCallee {

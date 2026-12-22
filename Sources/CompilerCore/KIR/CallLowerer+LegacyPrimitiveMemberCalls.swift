@@ -306,7 +306,6 @@ extension CallLowerer {
             case ("toUShort", uintType, ushortType): interner.intern("kk_uint_to_ushort")
             case ("toUShort", ulongType, ushortType): interner.intern("kk_ulong_to_ushort")
             case ("toUShort", ubyteType, ushortType): interner.intern("kk_ubyte_to_ushort")
-            case ("toChar", charType, charType): nil
             default: nil
             }
             if let callee = conversionCallee {
@@ -321,8 +320,8 @@ extension CallLowerer {
                     || (calleeStr == "toLong" && (nonNullReceiverType == byteType || nonNullReceiverType == shortType) && nonNullResultType == longType)
                     || (calleeStr == "toShort" && nonNullReceiverType == byteType && nonNullResultType == shortType)
             let legacySameTypeCopy = nonNullReceiverType == nonNullResultType
-                && (nonNullReceiverType == intType || nonNullReceiverType == longType || nonNullReceiverType == charType)
-            if ["toInt", "toUInt", "toLong", "toULong", "toFloat", "toDouble", "toByte", "toShort", "toUByte", "toUShort", "toChar"].contains(calleeStr),
+                && (nonNullReceiverType == intType || nonNullReceiverType == longType)
+            if ["toInt", "toUInt", "toLong", "toULong", "toFloat", "toDouble", "toByte", "toShort", "toUByte", "toUShort"].contains(calleeStr),
                legacySameTypeCopy || isRepresentationPreservingConversion
             {
                 instructions.append(.copy(from: conversionReceiverID, to: result))

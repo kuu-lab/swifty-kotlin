@@ -2388,6 +2388,22 @@ private fun charPlusAsOperator(c: Char, other: String): String = c + other
 private fun Char.charPlusImplicit(other: String): String = plus(other = other)
 private fun charPlusSafely(c: Char?, other: String): String? = c?.plus(other = other)
 
+private fun Char.keepCharThroughImplicitReceiver(): Char = toChar()
+private fun Char?.keepNullableChar(): Char? = this?.toChar()
+private fun charIdentityFromAny(value: Any): Char? = if (value is Char) value.toChar() else null
+private fun printCharIdentity(c: Char) {
+    println("${c.toChar().code}:${c.keepCharThroughImplicitReceiver().code}:${c.keepNullableChar()?.code}:${charIdentityFromAny(c)?.code}")
+}
+private fun case_char_identity_preserves_code_units() {
+    printCharIdentity('\u0000')
+    printCharIdentity('A')
+    printCharIdentity('\u00E9')
+    printCharIdentity('\uD800')
+    printCharIdentity('\uFFFF')
+    println((null as Char?).keepNullableChar())
+    println(charIdentityFromAny(65))
+}
+
 private fun case_char_plus_string_uses_declared_operator() {
     println(charPlusAsMember('a', "b"))
     println(charPlusAsOperator('日', "本"))
@@ -2639,6 +2655,8 @@ fun main() {
     case_proven_primitive_safe_receiver_preserves_sentinel_values()
     println("[char_plus_string_uses_declared_operator]")
     case_char_plus_string_uses_declared_operator()
+    println("[char_identity_preserves_code_units]")
+    case_char_identity_preserves_code_units()
     println("[declared_primitive_arithmetic_uses_promoted_operands]")
     case_declared_primitive_arithmetic_uses_promoted_operands()
     println("[shift_amount_masking]")
