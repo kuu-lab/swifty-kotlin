@@ -1051,6 +1051,12 @@
       "runtimeFacade": "kotlin/collections/MapAccessorsKt"
     },
     {
+      "path": "kotlin/collections/CollectionRandom.kt",
+      "virtualPath": "<kswiftk-jvm>/collection-random.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "declarations/CollectionElements.kt",
       "virtualPath": "<kswiftk-jvm>/collection-elements.kt",
       "excludeFromStdlibBuild": true,
