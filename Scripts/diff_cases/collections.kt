@@ -682,6 +682,134 @@ private fun caseComparatorThenComparator() {
     println(values.sortedWith(cmp).map { "${it.group}:${it.score}" })
 }
 
+// bundled comparator factories must preserve captured function values.
+private fun caseBundledComparatorFactoriesPreserveFunctionCaptures() {
+    val c = compareBy<Int> { it }
+    println("made")
+    println(c.compare(1, 2))
+    println(listOf(3, 1, 2).sortedWith(compareBy<Int> { it }))
+    println(listOf(3, 1, 2).sortedWith(compareByDescending { it }))
+    val values = mutableListOf(3, 1, 2)
+    values.sortWith(compareBy { -it })
+    println(values)
+    val tied = compareBy<Int> { it % 2 }
+    println(listOf(3, 1, 2, 4).sortedWith(tied.thenBy { it }))
+    println(listOf(3, 1, 2, 4).sortedWith(tied.thenByDescending { it }))
+    println(listOf(3, 1, 2, 4).sortedWith(tied.thenComparator { a, b -> a.compareTo(b) }))
+    println(naturalOrder<Int>().compare(1, 2))
+    println(Comparator<Int> { a, b -> a - b }.compare(1, 2))
+}
+
+// JVM-compatible binary-lambda comparator composition.
+private fun caseThenComparingBinaryLambda() {
+    val natural = naturalOrder<Int>()
+    println(natural.thenComparing { x, y -> 0 }.compare(1, 1))
+
+    var calls = 0
+    val offset = 7
+    val secondary = natural.thenComparing { a, b ->
+        calls += 1
+        a - b + offset
+    }
+    println(secondary.compare(1, 2))
+    println(secondary.compare(2, 1))
+    println(calls)
+    println(secondary.compare(1, 1))
+    println(calls)
+
+    val tied = Comparator<Int> { a, b -> 0 }
+    val descending = tied.thenComparing { a, b -> b - a }
+    println(descending.compare(1, 3))
+    println(descending.compare(3, 1))
+    println(descending.compare(2, 2))
+    println(descending.thenComparing { a, b -> 9 }.compare(2, 2))
+    println(descending.reversed().compare(1, 3))
+    println(tied.thenComparator { a, b -> b - a }.compare(1, 3))
+    println(tied.thenComparing(descending).compare(1, 3))
+    println(natural.thenComparing(descending).compare(1, 3))
+}
+
+// returned Comparator SAMs must preserve selector environments and data class arguments.
+data class DirectCompareFixture(val g: Int, val s: Int)
+
+fun directCompareGroup(p: DirectCompareFixture): Int = p.g
+fun directCompareScore(p: DirectCompareFixture): Int = p.s
+
+fun directCompareCapturedComparator(direction: Int): Comparator<DirectCompareFixture> {
+    val first: (DirectCompareFixture) -> Int = { it.g * direction }
+    val second: (DirectCompareFixture) -> Int = { it.s * direction }
+    return compareBy<DirectCompareFixture>(first, second)
+}
+
+private fun caseCompareByDataClassDirectCompare() {
+    val comparator = compareBy<DirectCompareFixture>({ it.g }, { it.s })
+    println(comparator.compare(DirectCompareFixture(2, 1), DirectCompareFixture(1, 2)))
+    println(comparator.compare(DirectCompareFixture(1, 2), DirectCompareFixture(2, 1)))
+    println(comparator.compare(DirectCompareFixture(1, 2), DirectCompareFixture(1, 1)))
+    println(comparator.compare(DirectCompareFixture(1, 1), DirectCompareFixture(1, 2)))
+    println(comparator.compare(DirectCompareFixture(1, 2), DirectCompareFixture(1, 2)))
+
+    var firstCalls = 0
+    var secondCalls = 0
+    val first: (DirectCompareFixture) -> Int = { firstCalls++; it.g }
+    val second: (DirectCompareFixture) -> Int = { secondCalls++; it.s }
+    val counted = compareBy<DirectCompareFixture>(first, second)
+    println(counted.compare(DirectCompareFixture(2, 1), DirectCompareFixture(1, 2)))
+    println("$firstCalls:$secondCalls")
+    println(counted.compare(DirectCompareFixture(1, 2), DirectCompareFixture(1, 1)))
+    println("$firstCalls:$secondCalls")
+
+    val captured = directCompareCapturedComparator(-1)
+    println(captured.compare(DirectCompareFixture(2, 1), DirectCompareFixture(1, 2)))
+    println(captured.compare(DirectCompareFixture(1, 2), DirectCompareFixture(1, 1)))
+    println(captured.compare(DirectCompareFixture(1, 2), DirectCompareFixture(1, 2)))
+
+    val references = compareBy<DirectCompareFixture>(::directCompareGroup, ::directCompareScore)
+    println(references.compare(DirectCompareFixture(2, 1), DirectCompareFixture(1, 2)))
+    println(references.compare(DirectCompareFixture(1, 1), DirectCompareFixture(1, 2)))
+
+    val three = compareBy<DirectCompareFixture>({ it.g }, { 0 }, { it.s })
+    println(three.compare(DirectCompareFixture(2, 1), DirectCompareFixture(1, 2)))
+    println(three.compare(DirectCompareFixture(1, 2), DirectCompareFixture(1, 1)))
+    println(three.compare(DirectCompareFixture(1, 2), DirectCompareFixture(1, 2)))
+
+    val four = compareBy<DirectCompareFixture>({ it.g }, { 0 }, { 0 }, ::directCompareScore)
+    println(four.compare(DirectCompareFixture(2, 1), DirectCompareFixture(1, 2)))
+    println(four.compare(DirectCompareFixture(1, 1), DirectCompareFixture(1, 2)))
+    println(four.compare(DirectCompareFixture(1, 2), DirectCompareFixture(1, 2)))
+
+    val values = listOf(DirectCompareFixture(2, 1), DirectCompareFixture(1, 2), DirectCompareFixture(1, 1), DirectCompareFixture(1, 2))
+    println(values.sortedWith(comparator).map { "${it.g}:${it.s}" })
+    println(values.sortedWith(captured).map { "${it.g}:${it.s}" })
+    println(values.sortedWith(three).map { "${it.g}:${it.s}" })
+    println(values.sortedWith(four).map { "${it.g}:${it.s}" })
+
+    // Adjacent single-selector regression reported as KUU-1199.
+    println(compareBy<String> { it.length }.compare("a", "bbb"))
+    println(compareByDescending<String> { it.length }.compare("a", "bbb"))
+    println(arrayOf("bbb", "a", "cc").sortedArrayWith(compareBy<String> { it.length }).joinToString(","))
+}
+
+private fun caseCompareBySpreadSelectors() {
+    val values = listOf(13, 21, 12, 11)
+    val tens: (Int) -> Comparable<*>? = { it / 10 }
+    val units: (Int) -> Comparable<*>? = { it % 10 }
+    val decreasingUnits: (Int) -> Comparable<*>? = { -(it % 10) }
+    println(values.sortedWith(compareBy<Int>(*arrayOf(tens))))
+    println(values.sortedWith(compareBy<Int>(*arrayOf(tens, units))))
+    println(values.sortedWith(compareBy<Int>(*arrayOf(tens, units, decreasingUnits))))
+}
+
+data class CapturedValuesSelectorFixture(val n: String, val a: Int, val c: Int, val d: Int)
+
+private fun caseCompareValuesByVarargCapturedPrimitiveSelector() {
+    val t1 = CapturedValuesSelectorFixture("x", 1, 1, 1)
+    val t2 = CapturedValuesSelectorFixture("x", 1, 1, 2)
+    var calls = 0
+    println(compareValuesBy(t1, t2, { it.n }, { calls++; it.a }, { it.c }, { it.d }))
+    println(calls)
+}
+
 private fun caseCompareByVarargMultiCaptureSelector() {
     val hundredsDiv: Int = 100
     val tensBonus: Int = 3
@@ -5112,6 +5240,16 @@ fun main() {
     caseCompareBySelectorExceptions()
     println("[CompareByVarargSelectors]")
     caseCompareByVarargSelectors()
+    println("[bundled_comparator_factories_preserve_function_captures]")
+    caseBundledComparatorFactoriesPreserveFunctionCaptures()
+    println("[then_comparing_binary_lambda]")
+    caseThenComparingBinaryLambda()
+    println("[compare_by_data_class_direct_compare]")
+    caseCompareByDataClassDirectCompare()
+    println("[compare_by_spread_selectors]")
+    caseCompareBySpreadSelectors()
+    println("[compare_values_by_vararg_captured_primitive_selector]")
+    caseCompareValuesByVarargCapturedPrimitiveSelector()
     println("[CompareByFixedTwoSelectors]")
     caseCompareByFixedTwoSelectors()
     println("[CompareByFixedThreeSelectors]")
