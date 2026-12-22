@@ -38,3 +38,14 @@ public inline fun <R, T> Result<T>.fold(onSuccess: (value: T) -> R, onFailure: (
     val exception = this.exceptionOrNull()
     return if (exception == null) onSuccess(this.getOrThrow()) else onFailure(exception)
 }
+
+public inline fun <T> Result<T>.onSuccess(action: (value: T) -> Unit): Result<T> {
+    if (this.isSuccess) action(this.getOrThrow())
+    return this
+}
+
+public inline fun <T> Result<T>.onFailure(action: (exception: Throwable) -> Unit): Result<T> {
+    val exception = this.exceptionOrNull()
+    if (exception != null) action(exception)
+    return this
+}
