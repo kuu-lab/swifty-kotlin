@@ -1931,6 +1931,18 @@ extension OverloadResolver {
             )
         }
 
+        if let actualReceiver = candidateImplicitReceiverType,
+           let instantiatedReceiverType,
+           !typeVarBySymbol.isEmpty,
+           !isNominalMemberFunction(candidate, typeSystem: ctx.types)
+               || ctx.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
+           !matchesNestedInvariantReceiverProjections(
+               actualReceiver, instantiatedReceiverType: instantiatedReceiverType, typeSystem: ctx.types
+           )
+        {
+            return .rejected
+        }
+
         return .viable(ViableCandidate(
             symbol: candidate,
             signature: signature,
@@ -2184,6 +2196,70 @@ extension OverloadResolver {
         return typeSystem.make(.classType(typeSystem.classType(
             for: actual.classSymbol, arguments: arguments, nullability: actual.nullability
         )))
+    }
+
+    // Receiver capture is shallow. Within an invariant slot, the resolved
+    // nested types must remain equivalent, not just have equal readable
+    // bounds after decomposing the type variables.
+    private func matchesNestedInvariantReceiverProjections(
+        _ receiver: TypeID,
+        instantiatedReceiverType: TypeID,
+        typeSystem: TypeSystem
+    ) -> Bool {
+        guard case let .classType(actual) = typeSystem.kind(of: receiver),
+              case let .classType(instantiated) = typeSystem.kind(of: instantiatedReceiverType),
+              let actualArgs = typeSystem.liftedNominalSupertypeArgs(from: actual, to: instantiated.classSymbol)
+        else { return true }
+
+        let declaredVariances = typeSystem.allTypeParameterVariances(for: instantiated.classSymbol)
+        let instantiatedArgs = typeSystem.allTypeArguments(for: instantiated)
+        for (index, (actualArg, instantiatedArg)) in zip(actualArgs, instantiatedArgs).enumerated() {
+            guard declaredVariances.indices.contains(index), declaredVariances[index] == .invariant,
+                  case let .invariant(actualType) = actualArg,
+                  case let .invariant(instantiatedType) = instantiatedArg,
+                  actualType != instantiatedType,
+                  containsUseSiteProjection(in: [actualType, instantiatedType], typeSystem: typeSystem)
+            else { continue }
+
+            if !typeSystem.isSubtype(actualType, instantiatedType)
+                || !typeSystem.isSubtype(instantiatedType, actualType)
+            {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func containsUseSiteProjection(in roots: [TypeID], typeSystem: TypeSystem) -> Bool {
+        var pending = roots
+        var visited: Set<TypeID> = []
+        while let next = pending.popLast() {
+            guard visited.insert(next).inserted else { continue }
+            switch typeSystem.kind(of: next) {
+            case let .classType(classType):
+                for argument in typeSystem.allTypeArguments(for: classType) {
+                    switch argument {
+                    case let .invariant(type):
+                        pending.append(type)
+                    case .in, .out, .star:
+                        return true
+                    }
+                }
+            case let .functionType(function):
+                pending.append(contentsOf: function.contextReceivers)
+                pending.append(contentsOf: function.params)
+                pending.append(contentsOf: function.throws)
+                if let receiver = function.receiver { pending.append(receiver) }
+                pending.append(function.returnType)
+            case let .intersection(parts):
+                pending.append(contentsOf: parts)
+            case let .kClassType(kClassType):
+                pending.append(kClassType.argument)
+            default:
+                continue
+            }
+        }
+        return false
     }
 
     private func receiverBoundMatches(
