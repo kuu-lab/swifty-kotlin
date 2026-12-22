@@ -588,10 +588,12 @@ extension CallLowerer {
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        // String.toRegex() has a compiled Kotlin body. The arity-zero
-        // table entry is only for calls without a selected source extension.
-        if args.isEmpty,
-           calleeName == interner.intern("toRegex"),
+        // These Regex operations have ordinary Kotlin implementations.
+        // The compatibility table must not replace a selected extension,
+        // whose parameter and result types can differ from the runtime ABI.
+        let hasRegexCompatibilityEntry = (args.isEmpty && calleeName == interner.intern("toRegex"))
+            || (args.count == 1 && calleeName == interner.intern("matches"))
+        if hasRegexCompatibilityEntry,
            let selectedCallee,
            sema.symbols.isSourceBackedSymbol(selectedCallee),
            !sema.symbols.isSyntheticStubSymbol(selectedCallee),
