@@ -73,7 +73,7 @@ extension LexerParserEdgeCaseTests {
         }
         """
 
-        let ctx = try kirContext(from: source, includeStdlib: true)
+        let ctx = try kirContext(from: source, includeStdlib: false)
 
         let sema = try #require(ctx.sema)
         let all = sema.symbols.allSymbols()
@@ -110,7 +110,7 @@ extension LexerParserEdgeCaseTests {
         """
 
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runToKIR(ctx)
             #expect(!(ctx.diagnostics.hasError))
         }
@@ -124,7 +124,7 @@ extension LexerParserEdgeCaseTests {
         """
 
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runToKIR(ctx)
             #expect(!(ctx.diagnostics.hasError))
         }
