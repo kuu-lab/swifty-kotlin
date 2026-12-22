@@ -7,7 +7,7 @@ struct SequenceConversionVirtualCallTests {
         case toList, toSet, toMap, max, maxOrNull, minOrNull
         case constrainOnce, flatten, shuffled, shuffledWithRandom
         case map, filter, flatMap, flatMapIndexed
-        case requireNoNulls, requireNoNullsWithoutTracking
+        case requireNoNulls, requireNoNullsWithoutTracking, asSequence
 
         var name: String {
             switch self {
@@ -41,7 +41,9 @@ struct SequenceConversionVirtualCallTests {
         let result = arena.appendTemporary(type: nil)
         let thrown = arena.appendTemporary(type: nil)
         var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
-        if shape != .requireNoNullsWithoutTracking {
+        if shape == .asSequence {
+            state.listExprIDs.insert(receiver.rawValue)
+        } else if shape != .requireNoNullsWithoutTracking {
             state.sequenceExprIDs.insert(receiver.rawValue)
         }
         let arguments = shape.takesArgument ? [arena.appendTemporary(type: nil)] : []
