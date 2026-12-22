@@ -921,6 +921,22 @@ private fun caseIterableAssociateNonlocal(source: Iterable<String?>): String {
     return "not returned"
 }
 
+private fun caseJvmImportedGenericNullability() {
+    val missing: String? = null
+    val pair = Pair(missing, missing)
+    println("${pair.first}/${pair.second}")
+
+    val values: Iterable<String?> = listOf("a", null)
+    val nullableReferences = values.associate { Pair(it, it) }
+    val nullablePrimitives = values.associate { Pair(it?.length, it) }
+    val contextual: Map<String?, String?> = values.associate { Pair(it, it) }
+    println(nullableReferences)
+    println(nullablePrimitives)
+    println(contextual)
+
+    println(requireNotNull("non-null"))
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -961,6 +977,8 @@ fun main() {
 
     println("[list_associate]")
     case_list_associate()
+    println("[jvm_imported_generic_nullability]")
+    caseJvmImportedGenericNullability()
     println("[list_associate_by]")
     case_list_associate_by()
     println("[list_associate_with]")

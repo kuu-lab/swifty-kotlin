@@ -403,8 +403,11 @@ extension OverloadResolver {
             } else {
                 subtypeShape = .other
             }
+            // Only an explicit T? supplies its own nullable wrapper. A
+            // platform T! accepts a nullable argument without wrapping T, so
+            // the argument's nullability must remain in the inferred bound.
             switch LeanSubtypeDecompositionPlanner.decide(
-                rightIsNullable: typeParam.nullability != .nonNull,
+                rightIsNullable: typeParam.nullability == .nullable,
                 shape: subtypeShape
             ) {
             case .varToVar:
