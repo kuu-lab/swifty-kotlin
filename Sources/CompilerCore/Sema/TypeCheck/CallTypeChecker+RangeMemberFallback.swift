@@ -168,11 +168,7 @@ extension CallTypeChecker {
 
         // A declared overload that failed applicability needs ordinary
         // resolution or diagnostics, not a synthesized bootstrap result.
-        if earlySource?.candidates.isEmpty == false
-            || (!explicitTypeArgs.isEmpty && foundSourceDeclaration)
-        {
-            return nil
-        }
+        if earlySource?.candidates.isEmpty == false || foundSourceDeclaration { return nil }
 
         if sema.bindings.isFloatingPointRangeExpr(receiverID),
            args.isEmpty,
@@ -711,42 +707,37 @@ extension CallTypeChecker {
             return nil
         }
         let candidates: [SymbolID]
-        if args.isEmpty, ctx.ast.arena.isExplicitCall(id) {
-            // No argument needs a provisional declaration. Use the eligible
-            // member tier first, otherwise the nearest visible lexical tier.
+        if let earlySource {
+            candidates = earlySource.candidates
+        } else {
             let declared = sourceRangeHOFCandidates(
-                calleeName: calleeName, rangeKind: rangeKind, argCount: 0,
+                calleeName: calleeName, rangeKind: rangeKind, argCount: args.count,
+                argumentTypes: argumentTypesForSourceLookup, argumentLabels: argumentLabelsForSourceLookup,
                 ctx: ctx, sema: sema, interner: interner
             )
             let visible = Set(ctx.filterByVisibility(declared).0)
-            let nominal = driver.helpers.collectMemberFunctionCandidates(
-                named: calleeName, receiverType: sourceLookupReceiverType, sema: sema, interner: interner
-            ).filter(visible.contains)
+            let exactMemberFQName = driver.helpers.nominalSymbol(of: sourceLookupReceiverType, types: sema.types)
+                .flatMap(sema.symbols.symbol).map { $0.fqName + [calleeName] }
+            let nominal = declared.filter { candidate in
+                exactMemberFQName == sema.symbols.symbol(candidate)?.fqName
+                    && sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
+                    && visible.contains(candidate)
+            }
             if !nominal.isEmpty {
                 candidates = nominal
             } else {
                 let scoped = ctx.scope.lookup(calleeName, matching: visible.contains)
                 candidates = scoped.isEmpty ? declared.filter(visible.contains) : scoped
             }
-        } else if let earlySource {
-            candidates = earlySource.candidates
-        } else {
-            guard let source = sourceRangeHOFSymbol(
-                calleeName: calleeName, rangeKind: rangeKind, argCount: args.count,
-                argumentTypes: argumentTypesForSourceLookup, argumentLabels: argumentLabelsForSourceLookup,
-                ctx: ctx, sema: sema, interner: interner
-            ) else { return nil }
-            candidates = [source]
         }
         guard !candidates.isEmpty else { return nil }
         foundSourceDeclaration = true
         if !args.isEmpty {
-            guard let source = candidates.first,
-                  let signature = sema.symbols.functionSignature(for: source),
-                  let parameterMapping = earlySource?.argumentMapping ?? parameterMappingForCallArguments(
-                      args, in: signature, callRange: callRange, ctx: ctx
-                  )
-            else { return nil }
+            let signature = candidates.count == 1
+                ? sema.symbols.functionSignature(for: candidates[0]) : nil
+            let parameterMapping = earlySource?.argumentMapping ?? signature.flatMap {
+                parameterMappingForCallArguments(args, in: $0, callRange: callRange, ctx: ctx)
+            }
 
             // Resolve non-lambda inputs first so a reordered named accumulator
             // supplies the same contextual type as a positional one.
@@ -757,8 +748,10 @@ extension CallTypeChecker {
                     callbackIndices.append(index)
                     continue
                 }
-                let expected = parameterMapping[index].flatMap { parameterIndex in
-                    contextualCallArgumentType(argument, parameterIndex: parameterIndex, in: signature, ctx: ctx)
+                let expected = signature.flatMap { signature in
+                    parameterMapping?[index].flatMap { parameterIndex in
+                        contextualCallArgumentType(argument, parameterIndex: parameterIndex, in: signature, ctx: ctx)
+                    }
                 }
                 let expectedType = expected.flatMap { typeMentionsTypeParameter($0, sema: sema) ? nil : $0 }
                 nonLambdaArgumentTypes[index] = driver.inferExpr(
