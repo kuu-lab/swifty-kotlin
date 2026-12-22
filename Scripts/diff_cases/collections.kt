@@ -1437,6 +1437,115 @@ private fun caseListSortedByDescendingOrdersNullKeysLast() {
     println(words.sortedByDescending { if (it.length == 1) null else it.length })
 }
 
+private fun caseListMaxByNegatedIntAndEmpty() {
+    val values = listOf(3, 1, 4, 2)
+    println(values.maxBy { -it })
+    try {
+        emptyList<Int>().maxBy { -it }
+        println("missing")
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
+}
+
+private fun caseListMaxWithIntNaturalOrderAndEmpty() {
+    val values = listOf(3, 1, 4, 2)
+    println(values.maxWith(naturalOrder<Int>()))
+    try {
+        emptyList<Int>().maxWith(naturalOrder<Int>())
+        println("missing")
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
+}
+
+private fun caseListMinByModuloAndEmpty() {
+    val values = listOf(5, 2, 3)
+    println(values.minBy { it % 3 })
+    try {
+        emptyList<Int>().minBy { it }
+        println("missing")
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
+}
+
+private fun caseListMinIntAndEmpty() {
+    val values = listOf(3, 1, 4, 2)
+    println(values.min())
+    try {
+        emptyList<Int>().min()
+        println("missing")
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
+}
+
+private fun caseListTransformsPrefixSuffixAndExceptions() {
+    val list = listOf(3, 1, 2, 1)
+    println(list.take(3))
+    println(list.drop(2))
+    println(list.reversed())
+    println(list.sorted())
+    println(list.distinct())
+    println(list.takeWhile { it > 2 })
+    println(list.dropLastWhile { it == 1 })
+    renderListTransformPrefix(list)
+    renderListTransformSuffix(list)
+    try {
+        println(list.take(-1))
+        println("missing-take")
+    } catch (e: IllegalArgumentException) {
+        println("negative-take")
+    }
+    try {
+        println(list.drop(-1))
+        println("missing-drop")
+    } catch (e: IllegalArgumentException) {
+        println("negative-drop")
+    }
+    renderListTakeBounds(list)
+}
+
+private fun renderListTakeBounds(values: List<Int>) {
+    try {
+        println(values.take(-1))
+        println("missing-param-take")
+    } catch (e: IllegalArgumentException) {
+        println("negative-param-take")
+    }
+}
+
+private fun renderListTransformPrefix(values: List<Int>) {
+    println(values.takeWhile { it > 2 })
+    try {
+        println(values.takeWhile {
+            if (it == 3) {
+                throw IllegalArgumentException("prefix")
+            }
+            true
+        })
+        println("missing-prefix")
+    } catch (e: IllegalArgumentException) {
+        println("negative-prefix")
+    }
+}
+
+private fun renderListTransformSuffix(values: List<Int>) {
+    println(values.dropLastWhile { it == 1 })
+    try {
+        println(values.dropLastWhile {
+            if (it == 1) {
+                throw IllegalArgumentException("suffix")
+            }
+            true
+        })
+        println("missing-suffix")
+    } catch (e: IllegalArgumentException) {
+        println("thrown-suffix")
+    }
+}
+
 private fun caseListSortExtremaHandleEmptyInput() {
     val empty = emptyList<String>()
     println(empty.sorted())
@@ -5258,6 +5367,16 @@ fun main() {
     caseListSortedByDescendingOrdersNullKeysLast()
     println("[list_sort_extrema_handle_empty_input]")
     caseListSortExtremaHandleEmptyInput()
+    println("[list_max_by_negated_int_and_empty]")
+    caseListMaxByNegatedIntAndEmpty()
+    println("[list_max_with_int_natural_order_and_empty]")
+    caseListMaxWithIntNaturalOrderAndEmpty()
+    println("[list_min_by_modulo_and_empty]")
+    caseListMinByModuloAndEmpty()
+    println("[list_min_int_and_empty]")
+    caseListMinIntAndEmpty()
+    println("[list_transforms_prefix_suffix_and_exceptions]")
+    caseListTransformsPrefixSuffixAndExceptions()
     println("[list_maxby_minby]")
     case_list_maxby_minby()
     println("[list_minof_float_double_nan]")
