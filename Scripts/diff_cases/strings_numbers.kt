@@ -2080,6 +2080,25 @@ private fun case_unsigned_subtraction_and_multiplication_wrap_at_the_result_widt
     println(absent?.times(other = 2u.toUByte()))
 }
 
+private fun ULong.checkedUnsignedDivision(other: UInt): String =
+    try { "${div(other = other)}" } catch (e: ArithmeticException) { "caught-div" }
+
+private fun ULong?.checkedUnsignedRemainder(other: () -> UInt): String =
+    try { "${this?.rem(other = other())}" } catch (e: ArithmeticException) { "caught-rem" }
+
+private fun case_unsigned_division_and_remainder_use_checked_arithmetic() {
+    val high: ULong = 18446744073709551615uL
+    val absent: ULong? = null
+    var evaluations = 0
+    val zero: () -> UInt = { evaluations += 1; 0u }
+    println(high.checkedUnsignedDivision(2u))
+    println(high.checkedUnsignedDivision(0u))
+    println(high.checkedUnsignedRemainder({ 2u }))
+    println(high.checkedUnsignedRemainder(zero))
+    println(absent.checkedUnsignedRemainder(zero))
+    println(evaluations)
+}
+
 fun main() {
     println("[edge_compiles_math_edge_cases]")
     caseEdgeCompilesMathEdgeCases()
@@ -2281,6 +2300,7 @@ fun main() {
     case_implicit_numeric_remainder_promotes_and_preserves_exceptions()
     case_unsigned_addition_promotes_and_wraps_at_the_result_width()
     case_unsigned_subtraction_and_multiplication_wrap_at_the_result_width()
+    case_unsigned_division_and_remainder_use_checked_arithmetic()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")

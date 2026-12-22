@@ -262,7 +262,8 @@ extension DataFlowSemaPhase {
         ]
         // Signed and unsigned wrapping arithmetic share the same low-bit
         // operations. The declared result type supplies the narrowing width.
-        let wrappingOperations = [
+        typealias Operation = (String, String, String?, String?, Bool)
+        let wrappingOperations: [Operation] = [
             ("plus", "kk_op_add", "kk_op_fadd", "kk_op_dadd", false),
             ("minus", "kk_op_sub", "kk_op_fsub", "kk_op_dsub", false),
             ("times", "kk_op_mul", "kk_op_fmul", "kk_op_dmul", false),
@@ -271,13 +272,18 @@ extension DataFlowSemaPhase {
             ("div", "kk_op_div", "kk_op_fdiv", "kk_op_ddiv", true),
             ("rem", "kk_op_mod", "kk_op_fmod", "kk_op_dmod", true),
         ]
-        for (arithmeticTypes, supportedOperations) in [(signedTypes, signedOperations), (unsignedTypes, wrappingOperations)] {
+        let unsignedOperations = wrappingOperations + [
+            ("div", "kk_op_udiv", nil, nil, true),
+            ("rem", "kk_op_urem", nil, nil, true),
+        ]
+        for (arithmeticTypes, supportedOperations) in [(signedTypes, signedOperations), (unsignedTypes, unsignedOperations)] {
             for (receiverIndex, (name, receiver)) in arithmeticTypes.enumerated() {
                 let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
                 for (operandIndex, (_, operand)) in arithmeticTypes.enumerated() {
                     let (_, result) = arithmeticTypes[max(2, receiverIndex, operandIndex)]
                     let isFloatingResult = result == types.floatType || result == types.doubleType
                     for (operation, integralLink, floatLink, doubleLink, integralCanThrow) in supportedOperations {
+                        let floatingLink = result == types.doubleType ? doubleLink : result == types.floatType ? floatLink : nil
                         registerSyntheticFunctionStub(
                             named: operation,
                             ownerFQName: kotlinPkg + [interner.intern(name)],
@@ -285,7 +291,7 @@ extension DataFlowSemaPhase {
                             receiverType: receiver,
                             parameters: [(name: "other", type: operand, hasDefault: false, isVararg: false)],
                             returnType: result,
-                            externalLinkName: result == types.doubleType ? doubleLink : result == types.floatType ? floatLink : integralLink,
+                            externalLinkName: floatingLink ?? integralLink,
                             flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
                             canThrow: integralCanThrow && !isFloatingResult,
                             matchReturnType: true,

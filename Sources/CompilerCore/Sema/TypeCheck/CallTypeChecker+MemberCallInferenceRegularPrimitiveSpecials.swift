@@ -82,17 +82,7 @@ extension CallTypeChecker {
                 request.sema.bindings.bindExprType(request.id, type: request.sema.types.errorType)
                 return request.sema.types.errorType
             }
-            let isRangeReceiver = ["plus", "minus"].contains(request.interner.resolve(request.calleeName))
-                && (MemberRuntimeDispatch.rangeReceiverKind(
-                    receiverExpr: request.receiverID,
-                    receiverType: lookupReceiverType,
-                    sema: request.sema,
-                    interner: request.interner
-                ) != nil
-                    || ControlFlowTypeChecker.isRangeExpression(request.receiverID, ast: request.ctx.ast))
             let rawRhsType = argTypes[0]
-            let isPrimitiveReceiver = !isRangeReceiver
-                && (receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
             let isSmallUnsigned = { (t: TypeID) -> Bool in t == ubyteType || t == ushortType }
             let isUnsignedInteger = { (t: TypeID) -> Bool in
                 t == uintType || t == ulongType || isSmallUnsigned(t)
@@ -122,15 +112,6 @@ extension CallTypeChecker {
                 )
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
             }
-            let unsignedOperandResultType = { (operand: TypeID) -> TypeID? in
-                if isUnsignedInteger(operand) {
-                    receiverForCheck == ulongType || operand == ulongType ? ulongType : uintType
-                } else if case .nothing(.nonNull) = request.sema.types.kind(of: operand) {
-                    receiverForCheck == ulongType ? ulongType : uintType
-                } else {
-                    nil
-                }
-            }
             let arithmeticOp: BinaryOp? = switch request.calleeName {
             case request.knownNames.plus: .add
             case request.knownNames.minus: .subtract
@@ -146,30 +127,14 @@ extension CallTypeChecker {
             {
                 return nil
             }
-            let isNumericReceiver = isPrimitiveReceiver
-                || receiverForCheck == floatType
-                || receiverForCheck == doubleType
-                || receiverForCheck == charType
             switch request.calleeName {
             case request.knownNames.plus:
-                let resultType: TypeID? = if !isNumericReceiver {
-                    nil
-                } else if receiverForCheck == charType && request.sema.types.isString(rawRhsType) {
-                    driver.exprChecker.collectScopedOperatorExtensionCandidates(
-                        names: [request.calleeName], receiverType: receiverForCheck, argumentType: rawRhsType, ctx: request.ctx
-                    ).isEmpty ? request.sema.types.stringType : nil
-                } else {
-                    nil
-                }
-                if let resultType {
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-                }
-            case request.knownNames.div, request.knownNames.rem:
-                let resultType = isPrimitiveReceiver && isUnsignedInteger(receiverForCheck)
-                    ? unsignedOperandResultType(rawRhsType) : nil
-                if let resultType {
+                if receiverForCheck == charType, request.sema.types.isString(rawRhsType),
+                   driver.exprChecker.collectScopedOperatorExtensionCandidates(
+                       names: [request.calleeName], receiverType: receiverForCheck, argumentType: rawRhsType, ctx: request.ctx
+                   ).isEmpty
+                {
+                    let resultType = request.sema.types.stringType
                     let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
