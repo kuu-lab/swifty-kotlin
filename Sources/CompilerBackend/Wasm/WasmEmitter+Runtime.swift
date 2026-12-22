@@ -6,13 +6,20 @@ enum WasmRuntimeHelpers {
 
     static let wasiRandomSeedBridge = "__kk_random_seed_entropy"
 
-    static let wasiMonotonicClockBridgeArities = [
+    static let wasiClockBridgeArities = [
         "__kk_time_source_monotonic_mark_now": 1,
         "__kk_time_mark_now_reading_nanos": 0,
+        "kk_clock_system_now": 0,
+    ]
+
+    static let instantAccessorOffsets = [
+        "kk_instant_epoch_seconds": L.instantEpochSecondsOffset,
+        "kk_instant_nano_of_second": L.instantNanoOfSecondOffset,
     ]
 
     static let functionCalleeNames: Set<String> = [
         "$__kk_wasm_monotonic_now",
+        "$__kk_wasm_clock_timestamp",
         "$__kk_wasm_alloc",
         "$__kk_wasm_vtable",
         "$__kk_wasm_is_assignable",
@@ -440,8 +447,9 @@ enum WasmRuntimeHelpers {
     ]
 
     static func isEmittedHelperName(_ name: String) -> Bool {
-        functionCalleeNames.contains(name) || wasiMonotonicClockBridgeArities[name] != nil
-            || name == wasiRandomSeedBridge || throwableHelperKind(for: name) != nil
+        functionCalleeNames.contains(name) || wasiClockBridgeArities[name] != nil
+            || name == wasiRandomSeedBridge || instantAccessorOffsets[name] != nil
+            || throwableHelperKind(for: name) != nil
     }
 
     static func emittedBody(
@@ -967,19 +975,48 @@ enum WasmRuntimeHelpers {
             code.i64Const(0)
             code.i64Store(offset: 0)
             code.localGet(0)
-        case let name where wasiMonotonicClockBridgeArities[name] != nil:
-            guard ctx.monotonicClockImport != nil,
-                  wasiMonotonicClockBridgeArities[name] == argumentCount
+        case let name where wasiClockBridgeArities[name] != nil:
+            guard ctx.clockTimeGetImport != nil,
+                  wasiClockBridgeArities[name] == argumentCount
             else { return nil }
+            let realtime = name == "kk_clock_system_now"
+            extraLocals = realtime ? 2 : 0
+            if realtime {
+                // Split the unsigned Preview 1 count before any signed
+                // conversion: both results fit in the corresponding Kotlin field.
+                code.i64Const(0) // WASI CLOCKID_REALTIME
+                emitHelperCall(&code, ctx: ctx, "$__kk_wasm_clock_timestamp", 1)
+                code.localSet(0)
+                code.i64Const(4)
+                code.i64Const(stableNominalTypeID("kotlin.time.Instant"))
+                emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+                code.localSet(1)
+                emitAddress(&code, baseLocal: 1, byteOffset: L.instantEpochSecondsOffset)
+                code.localGet(0)
+                code.i64Const(1_000_000_000)
+                code.op(WasmOpcode.i64DivU)
+                code.i64Store(offset: 0)
+                emitAddress(&code, baseLocal: 1, byteOffset: L.instantNanoOfSecondOffset)
+                code.localGet(0)
+                code.i64Const(1_000_000_000)
+                code.op(WasmOpcode.i64RemU)
+                code.i64Store(offset: 0)
+                code.localGet(1)
+            } else {
+                emitHelperCall(&code, ctx: ctx, "$__kk_wasm_monotonic_now", 0)
+            }
+        case let name where instantAccessorOffsets[name] != nil:
+            guard ctx.isWASI, argumentCount == 1, let offset = instantAccessorOffsets[name] else { return nil }
             extraLocals = 0
-            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_monotonic_now", 0)
-        case "$__kk_wasm_monotonic_now":
-            guard let clockImport = ctx.monotonicClockImport, argumentCount == 0 else { return nil }
-            extraLocals = 1
+            emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
+        case "$__kk_wasm_clock_timestamp":
+            guard let clockImport = ctx.clockTimeGetImport, argumentCount == 1 else { return nil }
+            extraLocals = 0
             // WASI hosts may reject an unaligned pointer to the u64 timestamp.
             let storage = ctx.dataOffset(for: Array(repeating: 0, count: 15))
             let address = Int32(truncatingIfNeeded: (storage + 7) & ~7)
-            code.i32Const(1) // WASI CLOCKID_MONOTONIC
+            code.localGet(0)
+            code.op(WasmOpcode.i32WrapI64)
             code.i64Const(1)
             code.i32Const(address)
             code.call(clockImport)
@@ -988,6 +1025,11 @@ enum WasmRuntimeHelpers {
             code.end()
             code.i32Const(address)
             code.i64Load(offset: 0)
+        case "$__kk_wasm_monotonic_now":
+            guard ctx.clockTimeGetImport != nil, argumentCount == 0 else { return nil }
+            extraLocals = 1
+            code.i64Const(1) // WASI CLOCKID_MONOTONIC
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_clock_timestamp", 1)
             code.localTee(0)
             code.i64Const(Int64.max)
             code.op(WasmOpcode.i64GtU)
