@@ -137,6 +137,32 @@ private fun case_signed_unsigned_scalar_reinterpretation() {
     println(4294967296uL.toInt())
 }
 
+private fun case_uint_companion_and_type_boundary_values() {
+    val directMax: UInt = UInt.MAX_VALUE
+    val directMin: UInt = UInt.MIN_VALUE
+    val receiverMax: UInt = UInt.Companion.MAX_VALUE
+    val receiverMin: UInt = UInt.Companion.MIN_VALUE
+    println(directMax)
+    println(directMin)
+    println(receiverMax)
+    println(receiverMin)
+    println(UInt.MAX_VALUE + 1u)
+    println(UInt.MIN_VALUE - 1u)
+}
+
+private fun case_uint_add_subtract_multiply_wraps() {
+    println(UInt.MAX_VALUE + 1u)
+    println(0u - 1u)
+    println(UInt.MAX_VALUE * 2u)
+}
+
+private fun case_ulong_to_uint_truncation_and_control() {
+    println(ULong.MAX_VALUE.toUInt())
+    println(ULong.MAX_VALUE.toUInt() == UInt.MAX_VALUE)
+    println(4294967301uL.toUInt())
+    println(100uL.toUInt())
+}
+
 fun caseUnsignedNarrowingRegression(): String {
     val maximum = ULong.MAX_VALUE.toUInt()
     val wrapped = 4_294_967_301uL.toUInt()
@@ -1969,6 +1995,12 @@ fun main() {
     case_unsigned_scalar_narrowing_conversions()
     println("[signed_unsigned_scalar_reinterpretation]")
     case_signed_unsigned_scalar_reinterpretation()
+    println("[uint_companion_and_type_boundary_values]")
+    case_uint_companion_and_type_boundary_values()
+    println("[uint_add_subtract_multiply_wraps]")
+    case_uint_add_subtract_multiply_wraps()
+    println("[ulong_to_uint_truncation_and_control]")
+    case_ulong_to_uint_truncation_and_control()
     println("[unsigned_narrowing_regression] ${caseUnsignedNarrowingRegression()}")
     println("[boxed_numeric_sentinels] ${caseBoxedNumericSentinels()}")
 
