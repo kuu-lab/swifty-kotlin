@@ -2252,6 +2252,31 @@ private fun caseGenericCovariantAbstractBridge(): Any {
     return value.foo()
 }
 
+open class GenericDelegatedContent { override fun toString() = "OK" }
+interface GenericDelegatedBox<E> { fun get(): E }
+interface GenericDelegatedContentBox<T : GenericDelegatedContent> : GenericDelegatedBox<T>
+object GenericDelegatedContentImpl : GenericDelegatedContentBox<GenericDelegatedContent> { override fun get(): GenericDelegatedContent = GenericDelegatedContent() }
+class GenericDelegatedContentUser<T : GenericDelegatedContent> : GenericDelegatedContentBox<T> by (GenericDelegatedContentImpl as GenericDelegatedContentBox<T>)
+private fun caseGenericDelegatePreservesReturnDispatch() { println(GenericDelegatedContentUser<GenericDelegatedContent>().get().toString()) }
+
+// KUU-3282: context member extensions retain dispatch, extension, and context receivers through interface dispatch.
+class ContextExtensionReceiver(val a: String)
+interface ContextExtensionInterface<T> { context(a: ContextExtensionReceiver) fun T.foo(): String }
+object ContextExtensionObject : ContextExtensionInterface<ContextExtensionReceiver> { context(a: ContextExtensionReceiver) override fun ContextExtensionReceiver.foo() = a.a }
+
+fun contextExtensionThroughInterface(i: ContextExtensionInterface<ContextExtensionReceiver>): String = with(ContextExtensionReceiver("OK")) {
+    with(i) { ContextExtensionReceiver("x").foo() }
+}
+
+private fun caseContextMemberExtensionKeepsReceivers() {
+    with(ContextExtensionReceiver("OK")) {
+        with(ContextExtensionObject as ContextExtensionInterface<ContextExtensionReceiver>) {
+            println(ContextExtensionReceiver("x").foo())
+        }
+    }
+    println(contextExtensionThroughInterface(ContextExtensionObject))
+}
+
 fun main() {
     println("[object_literal_super_ctor_overload]")
     caseObjectLiteralSuperCtorOverload()
@@ -2514,6 +2539,10 @@ fun main() {
     case_enum_companion_and_synthetic_members()
     println("[enum_interface_dispatch_collections_vararg]")
     case_enum_interface_dispatch_collections_vararg()
+    println("[generic_delegate_return_dispatch]")
+    caseGenericDelegatePreservesReturnDispatch()
+    println("[context_member_extension_interface_dispatch]")
+    caseContextMemberExtensionKeepsReceivers()
 }
 
 data class LoweredDouble(val value: Double)
