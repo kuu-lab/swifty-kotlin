@@ -1,4 +1,4 @@
-import ParserProofs.NamedTypeScan
+import ParserProofs.TypeReferenceSyntax
 
 namespace ParserProofs.Tests
 

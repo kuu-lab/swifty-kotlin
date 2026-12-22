@@ -2,8 +2,8 @@
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFAggregateAndSortCases(locals: inout LocalBindings) -> TypeID? {
-        switch calleeStr {
-        case "foldIndexed", "foldRight", "foldRightIndexed":
+        switch calleeName {
+        case knownNames.foldIndexed, knownNames.foldRight, knownNames.foldRightIndexed:
             guard args.count == 2 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -15,11 +15,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             let initialType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
             let accumulatorType = inferFoldAccumulatorType(initialType: initialType, locals: &locals)
             foldAccumulatorType = accumulatorType
-            let isRightFold = calleeStr == "foldRight" || calleeStr == "foldRightIndexed"
+            let isRightFold = calleeName == knownNames.foldRight || calleeName == knownNames.foldRightIndexed
             var parameters = isRightFold
                 ? [collectionElementType, accumulatorType]
                 : [accumulatorType, collectionElementType]
-            if calleeStr == "foldIndexed" || calleeStr == "foldRightIndexed" {
+            if calleeName == knownNames.foldIndexed || calleeName == knownNames.foldRightIndexed {
                 parameters.insert(sema.types.intType, at: 0)
             }
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
@@ -35,7 +35,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType, accumulatorType]
             }
 
-        case "reduceRight":
+        case knownNames.reduceRight:
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -62,7 +62,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
-        case "reduceRightIndexed":
+        case knownNames.reduceRightIndexed:
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -89,7 +89,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
-        case "reduceRightIndexedOrNull":
+        case knownNames.reduceRightIndexedOrNull:
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -116,7 +116,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
-        case "reduceRightOrNull":
+        case knownNames.reduceRightOrNull:
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -143,7 +143,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
-        case "reduce":
+        case knownNames.reduce:
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -165,7 +165,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
-        case "reduceOrNull":
+        case knownNames.reduceOrNull:
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -187,7 +187,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
-        case "reduceIndexed":
+        case knownNames.reduceIndexed:
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -209,7 +209,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
-        case "reduceIndexedOrNull":
+        case knownNames.reduceIndexedOrNull:
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -231,7 +231,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
-        case "scan", "runningFold":
+        case knownNames.scan, knownNames.runningFold:
             guard args.count == 2 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -269,7 +269,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType, initialType]
             }
 
-        case "runningFoldIndexed", "scanIndexed":
+        case knownNames.runningFoldIndexed, knownNames.scanIndexed:
             guard args.count == 2 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -307,7 +307,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType, initialType]
             }
 
-        case "runningReduce":
+        case knownNames.runningReduce:
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -369,7 +369,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
-        case "runningReduceIndexed":
+        case knownNames.runningReduceIndexed:
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -431,8 +431,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
-        case "associateByTo", "associateWithTo", "groupByTo":
-            guard args.count == 2 || (args.count == 3 && calleeStr != "associateWithTo") else {
+        case knownNames.associateByTo, knownNames.associateWithTo, knownNames.groupByTo:
+            guard args.count == 2 || (args.count == 3 && calleeName != knownNames.associateWithTo) else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
             }
@@ -501,7 +501,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
             let firstLambdaReturnType: TypeID = destinationNeedsDeferredInference
                 ? sema.types.nullableAnyType
-                : ((calleeStr == "associateWithTo") ? destValueType : destKeyType)
+                : ((calleeName == knownNames.associateWithTo) ? destValueType : destKeyType)
             let firstLambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [collectionElementType],
                 returnType: firstLambdaReturnType,
@@ -521,7 +521,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 let secondLambdaExpectedReturn: TypeID
                 if destinationNeedsDeferredInference {
                     secondLambdaExpectedReturn = sema.types.nullableAnyType
-                } else if calleeStr == "groupByTo" {
+                } else if calleeName == knownNames.groupByTo {
                     secondLambdaExpectedReturn = extractListElementType(destValueType, sema: sema, interner: interner)
                 } else {
                     secondLambdaExpectedReturn = destValueType
@@ -543,12 +543,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
             if destinationNeedsDeferredInference,
                let mapSymbol = lookupStdlibSymbol("MutableMap", symbols: sema.symbols, interner: interner) {
-                let keyType = calleeStr == "associateWithTo" ? collectionElementType : firstLambdaReturn
+                let keyType = calleeName == knownNames.associateWithTo ? collectionElementType : firstLambdaReturn
                 let inferredValueType = args.count == 3 ? valueType : collectionElementType
                 let mapValueType: TypeID
-                if calleeStr == "associateWithTo" {
+                if calleeName == knownNames.associateWithTo {
                     mapValueType = firstLambdaReturn
-                } else if calleeStr == "groupByTo",
+                } else if calleeName == knownNames.groupByTo,
                           let listSymbol = lookupStdlibSymbol("MutableList", symbols: sema.symbols, interner: interner) {
                     mapValueType = sema.types.make(.classType(ClassType(
                         classSymbol: listSymbol,
@@ -609,12 +609,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             let requiredKeyType: TypeID?
             let requiredValueType: TypeID?
             let requiredGroupElementType: TypeID?
-            switch calleeStr {
-            case "associateWithTo":
+            switch calleeName {
+            case knownNames.associateWithTo:
                 requiredKeyType = receiverDeclaresElementArgument ? collectionElementType : nil
                 requiredValueType = producedLambdaReturn(args[1].expr)
                 requiredGroupElementType = nil
-            case "associateByTo":
+            case knownNames.associateByTo:
                 requiredKeyType = producedLambdaReturn(args[1].expr)
                 requiredValueType = args.count == 3
                     ? producedLambdaReturn(args[2].expr)
@@ -633,7 +633,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                !typeContainsNothingType(nonNullableDestType, sema: sema),
                let mutableMapSymbol = lookupStdlibSymbol("MutableMap", symbols: sema.symbols, interner: interner)
             {
-                if calleeStr == "groupByTo" {
+                if calleeName == knownNames.groupByTo {
                     if let requiredGroupElementType,
                        let mutableListSymbol = lookupStdlibSymbol("MutableList", symbols: sema.symbols, interner: interner)
                     {
@@ -716,8 +716,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
 
-        case "sortedBy", "sortedByDescending", "sortBy", "sortByDescending":
-            let isInPlaceMutation = calleeStr == "sortBy" || calleeStr == "sortByDescending"
+        case knownNames.sortedBy, knownNames.sortedByDescending, knownNames.sortBy, knownNames.sortByDescending:
+            let isInPlaceMutation = calleeName == knownNames.sortBy || calleeName == knownNames.sortByDescending
             guard args.count == 1 else {
                 let failedType = isInPlaceMutation ? sema.types.unitType : sema.types.anyType
                 sema.bindings.bindExprType(id, type: failedType)
@@ -793,8 +793,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedIterableAggregateTypeArguments = [collectionElementType, selectorType]
             }
 
-        case "sort", "sorted", "sortedDescending":
-            let isInPlaceMutation = calleeStr == "sort"
+        case knownNames.sort, knownNames.sorted, knownNames.sortedDescending:
+            let isInPlaceMutation = calleeName == knownNames.sort
             guard args.isEmpty else {
                 let failedType = isInPlaceMutation ? sema.types.unitType : sema.types.anyType
                 sema.bindings.bindExprType(id, type: failedType)
@@ -828,14 +828,14 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 resultType = listResultType
             }
 
-        case "sortedWith", "sortedArrayWith", "sortWith":
-            let isInPlaceMutation = calleeStr == "sortWith"
+        case knownNames.sortedWith, knownNames.sortedArrayWith, knownNames.sortWith:
+            let isInPlaceMutation = calleeName == knownNames.sortWith
             guard args.count == 1 else {
                 let failedType = isInPlaceMutation ? sema.types.unitType : sema.types.anyType
                 sema.bindings.bindExprType(id, type: failedType)
                 return failedType
             }
-            let usesRuntimeFunctionPointerComparator = calleeStr == "sortedArrayWith"
+            let usesRuntimeFunctionPointerComparator = calleeName == knownNames.sortedArrayWith
             let functionExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [collectionElementType, collectionElementType],
                 returnType: sema.types.intType
@@ -864,7 +864,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 } else {
                     _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: nil)
                 }
-            } else if (calleeStr == "sortedWith" || calleeStr == "sortWith"),
+            } else if (calleeName == knownNames.sortedWith || calleeName == knownNames.sortWith),
                       receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver
             {
                 let argExpr = ast.arena.expr(args[0].expr)
@@ -897,7 +897,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         matchingParameterType: comparatorExpectedType ?? sema.types.nothingType
                     )
                 }
-            } else if calleeStr == "sortedWith", !isSequenceReceiver {
+            } else if calleeName == knownNames.sortedWith, !isSequenceReceiver {
                 let argExpr = ast.arena.expr(args[0].expr)
                 if argExpr?.isLambdaOrCallableRef == true {
                     _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
@@ -912,7 +912,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
             if isInPlaceMutation {
                 resultType = sema.types.unitType
-            } else if calleeStr == "sortedArrayWith" {
+            } else if calleeName == knownNames.sortedArrayWith {
                 resultType = receiverType
             } else if isSequenceReceiver {
                 resultType = receiverType
@@ -923,9 +923,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
-        case "maxWith", "minWith", "maxWithOrNull", "minWithOrNull":
+        case knownNames.maxWith, knownNames.minWith, knownNames.maxWithOrNull, knownNames.minWithOrNull:
             guard args.count == 1 else {
-                let failedType = (calleeStr == "maxWithOrNull" || calleeStr == "minWithOrNull")
+                let failedType = (calleeName == knownNames.maxWithOrNull || calleeName == knownNames.minWithOrNull)
                     ? sema.types.makeNullable(sema.types.errorType)
                     : sema.types.errorType
                 sema.bindings.bindExprType(id, type: failedType)
@@ -943,8 +943,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
             if isMapReceiver,
-               calleeStr == "maxWith" || calleeStr == "minWith"
-                   || calleeStr == "maxWithOrNull" || calleeStr == "minWithOrNull"
+               calleeName == knownNames.maxWith || calleeName == knownNames.minWith
+                   || calleeName == knownNames.maxWithOrNull || calleeName == knownNames.minWithOrNull
             {
                 _ = bindBundledMapSourceFunction(locals: &locals)
             } else if !isSequenceReceiver, bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
@@ -955,13 +955,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             if isComparatorTypedArgument(args[0].expr) {
                 sourceBackedIterableAggregateTypeArguments = [collectionElementType]
             }
-            resultType = (calleeStr == "maxWithOrNull" || calleeStr == "minWithOrNull")
+            resultType = (calleeName == knownNames.maxWithOrNull || calleeName == knownNames.minWithOrNull)
                 ? sema.types.makeNullable(collectionElementType)
                 : collectionElementType
 
-        case "maxOfWith", "minOfWith", "maxOfWithOrNull", "minOfWithOrNull":
+        case knownNames.maxOfWith, knownNames.minOfWith, knownNames.maxOfWithOrNull, knownNames.minOfWithOrNull:
             guard args.count == 2 else {
-                let failedType = (calleeStr == "maxOfWithOrNull" || calleeStr == "minOfWithOrNull")
+                let failedType = (calleeName == knownNames.maxOfWithOrNull || calleeName == knownNames.minOfWithOrNull)
                     ? sema.types.makeNullable(sema.types.errorType)
                     : sema.types.errorType
                 sema.bindings.bindExprType(id, type: failedType)
@@ -985,7 +985,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.types.anyType
             }
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
-            let usesIterableMinComparator = (calleeStr == "minOfWith" || calleeStr == "minOfWithOrNull")
+            let usesIterableMinComparator = (calleeName == knownNames.minOfWith || calleeName == knownNames.minOfWithOrNull)
                 && !isSequenceReceiver
                 && !isMapReceiver
                 && !receiverClassifier.isConcreteListLikeType(receiverType)
@@ -1001,8 +1001,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
             if isMapReceiver,
-               calleeStr == "maxOfWith" || calleeStr == "minOfWith"
-                   || calleeStr == "maxOfWithOrNull" || calleeStr == "minOfWithOrNull"
+               calleeName == knownNames.maxOfWith || calleeName == knownNames.minOfWith
+                   || calleeName == knownNames.maxOfWithOrNull || calleeName == knownNames.minOfWithOrNull
             {
                 if bindBundledMapSourceFunction(matchingLambdaReturnType: selectorResultType, locals: &locals) {
                     if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
@@ -1023,7 +1023,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             if isComparatorTypedArgument(args[0].expr) {
                 sourceBackedIterableAggregateTypeArguments = [collectionElementType, selectorResultType]
             }
-            resultType = (calleeStr == "maxOfWithOrNull" || calleeStr == "minOfWithOrNull")
+            resultType = (calleeName == knownNames.maxOfWithOrNull || calleeName == knownNames.minOfWithOrNull)
                 ? sema.types.makeNullable(selectorResultType)
                 : selectorResultType
 

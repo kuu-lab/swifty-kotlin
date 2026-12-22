@@ -161,6 +161,63 @@ private fun caseCompanionConstructorArgumentInitializationOrder() {
 }
 
 enum class MigrationEnumCompanionD { A, B; companion object { fun f(): Int = 1 } }
+// KUU-2037: abstract Enum receivers must read tagged enum boxes, not stored fields.
+fun <T : Enum<T>> enumName(value: T): String = value.name
+fun <T : Enum<T>> enumOrdinal(value: T): Int = value.ordinal
+fun <T : Enum<T>> names(values: Array<T>): String = values.joinToString { it.name }
+fun <T : Enum<T>> ordinals(values: Array<T>): String = values.joinToString { it.ordinal.toString() }
+fun <T : Enum<T>> T.implicitName(): String = name
+fun <T : Enum<T>> T.implicitOrdinal(): Int = ordinal
+fun <T : Enum<T>> T.same(other: T): Boolean = this == other
+fun <T : Enum<T>> safeName(value: T?): String? = value?.name
+fun <T : Enum<T>> safeOrdinal(value: T?): Int? = value?.ordinal
+fun baseName(value: Enum<*>): String = value.name
+fun baseOrdinal(value: Enum<*>): Int = value.ordinal
+fun Enum<*>.baseImplicitName(): String = name
+fun Enum<*>.baseImplicitOrdinal(): Int = ordinal
+inline fun <T : Enum<T>> inlineName(value: T): String = value.name
+inline fun inlineBaseName(value: Enum<*>): String = value.name
+inline fun <T : Enum<T>> T.inlineImplicitName(): String = name
+class Named(val name: String, val ordinal: Int)
+enum class E { A, B }
+enum class Other { A, C; override fun toString(): String = "override" }
+private fun caseGenericEnumBaseProperties() {
+    println(enumName(E.A))
+    println(enumName(E.B))
+    println(enumOrdinal(E.A))
+    println(enumOrdinal(E.B))
+    println(names(E.values()))
+    println(ordinals(E.values()))
+    println(E.B.implicitName())
+    println(E.B.implicitOrdinal())
+    println(safeName(E.B))
+    println(safeName<E>(null))
+    println(safeOrdinal(E.A))
+    println(safeOrdinal<E>(null))
+    println(baseName(Other.C))
+    println(baseOrdinal(Other.C))
+    println(enumName(Other.C))
+    println(Other.C.toString())
+    val boxed: Any = E.B
+    println(enumName(boxed as E))
+    println(E.B.name)
+    println(E.B.ordinal)
+    val named = Named("field", 7)
+    println(named.name)
+    println(named.ordinal)
+    println(inlineName(E.A))
+    println(inlineBaseName(E.B))
+    println(E.B.inlineImplicitName())
+    val otherBoxed: Any = Other.C
+    println(otherBoxed)
+    println(names(Other.values()))
+    println(E.A.baseImplicitName())
+    println(Other.C.baseImplicitOrdinal())
+    println((boxed as E).same(E.B))
+    println((otherBoxed as Other).same(Other.C))
+    println(E.B.same(E.B))
+}
+
 private fun case_enum_companion_class_name() {
     println(MigrationEnumCompanionD.f())
 }
@@ -699,6 +756,39 @@ open class Derived1(p: String) : CodegenKt116344Base(p) {
 fun case_codegen_kt11634_4(): String {
     val outer = Derived1("OK")
     return outer.Derived2("inner").x.foo()
+}
+
+fun interface SAMObjectDelegateFunction { fun f(): String }
+object SAMObjectDelegateContainer : SAMObjectDelegateFunction by { "OK" } {
+    val marker: Int = 1
+}
+private fun case_migrated_sam_lambda_object_delegation() {
+    println(SAMObjectDelegateContainer.f())
+    println(SAMObjectDelegateContainer.marker)
+}
+
+interface ObjectDelegateInitService { fun value(): String }
+object ObjectDelegateInitImpl : ObjectDelegateInitService { override fun value(): String = "delegate" }
+fun makeObjectDelegateInitService(): ObjectDelegateInitService = ObjectDelegateInitImpl
+
+class ObjectDelegateInitPropertyDelegate {
+    operator fun getValue(thisRef: Any?, property: Any?): String = "property delegate"
+}
+
+val objectDelegateInitActual by ObjectDelegateInitPropertyDelegate()
+val objectDelegateInitDirect = object : ObjectDelegateInitService by ObjectDelegateInitImpl {}
+val objectDelegateInitChosen = object : ObjectDelegateInitService by when (true) { else -> ObjectDelegateInitImpl } {}
+val objectDelegateInitCalled = object : ObjectDelegateInitService by makeObjectDelegateInitService() {}
+val objectDelegateInitOrdinary = object : ObjectDelegateInitService { override fun value(): String = "ordinary" }
+class ObjectDelegateInitHolder { val member = object : ObjectDelegateInitService by ObjectDelegateInitImpl {} }
+
+private fun case_migrated_object_interface_delegation_property_initializers() {
+    println(objectDelegateInitDirect.value())
+    println(objectDelegateInitChosen.value())
+    println(objectDelegateInitCalled.value())
+    println(ObjectDelegateInitHolder().member.value())
+    println(objectDelegateInitActual)
+    println(objectDelegateInitOrdinary.value())
 }
 
 open class ObjectOverrideProbeBase { open fun describe(): String = "base" }
@@ -1868,6 +1958,59 @@ class EdgeComparableMaxOfMinOfUserDefinedCompareToVersion(val major: Int, val mi
     override fun toString(): String = "$major.$minor"
 }
 
+private enum class ArtifactReifiedValuesEntry { A, B }
+private enum class ArtifactReifiedValuesOther { X, Y, Z }
+private enum class ArtifactReifiedValuesEmpty
+
+private inline fun <reified T : Enum<T>> artifactReifiedValues(unused: Int = 0): List<T> = enumValues<T>().toList()
+private inline fun <reified T : Enum<T>> artifactReifiedNestedValues(): List<T> = artifactReifiedValues<T>()
+
+private class ArtifactReifiedValueFactory {
+    companion object {
+        inline fun <reified T : Enum<T>> choices(unused: Int = 0): List<T> = enumValues<T>().toList()
+    }
+}
+
+private fun caseArtifactReifiedEnumValues() {
+    println(artifactReifiedValues<ArtifactReifiedValuesEntry>())
+    println(artifactReifiedValues<ArtifactReifiedValuesOther>())
+    println(artifactReifiedNestedValues<ArtifactReifiedValuesEntry>())
+    println(artifactReifiedValues<ArtifactReifiedValuesEmpty>())
+    println(artifactReifiedValues<kotlin.annotation.AnnotationRetention>())
+    println(ArtifactReifiedValueFactory.choices<ArtifactReifiedValuesEntry>())
+    val first = enumValues<ArtifactReifiedValuesEntry>()
+    first[0] = ArtifactReifiedValuesEntry.B
+    println(artifactReifiedValues<ArtifactReifiedValuesEntry>())
+}
+
+private enum class ArtifactReifiedNoinlineEntry { A, B }
+
+private class ArtifactReifiedNoinlineChoice<T>(
+    val variants: List<T>,
+    val toVariant: (String) -> T,
+    val toString: (T) -> String
+)
+
+private inline fun <reified T : Enum<T>> ArtifactReifiedNoinlineChoice(
+    noinline toVariant: ((String) -> T)? = null,
+    noinline toString: (T) -> String = { it.toString().lowercase() }
+): ArtifactReifiedNoinlineChoice<T> {
+    return ArtifactReifiedNoinlineChoice(
+        enumValues<T>().toList(),
+        toVariant ?: {
+            enumValues<T>().find { e -> toString(e).equals(it, ignoreCase = true) }
+                ?: throw IllegalArgumentException("No enum constant $it")
+        },
+        toString
+    )
+}
+
+private fun caseArtifactReifiedEnumValuesNoinline() {
+    val choice = ArtifactReifiedNoinlineChoice<ArtifactReifiedNoinlineEntry>()
+    println(choice.variants)
+    println(choice.toVariant("b"))
+}
+
 private fun caseEdgeComparableMaxOfMinOfUserDefinedCompareTo() {
     val v1 = EdgeComparableMaxOfMinOfUserDefinedCompareToVersion(1, 2)
     val v2 = EdgeComparableMaxOfMinOfUserDefinedCompareToVersion(1, 5)
@@ -1927,6 +2070,14 @@ private fun caseCodegenEnumWidenedToAnyAnswersTypeChecks() {
 
 private enum class EnumAnyMixedDirection { NORTH, SOUTH }
 private enum class EnumAnyMixedColor { RED, GREEN }
+
+private enum class ArtifactEnumPropertyReferenceEntry { I }
+
+private fun caseArtifactEnumPropertyReferenceGet() {
+    val name = (ArtifactEnumPropertyReferenceEntry::name).get(ArtifactEnumPropertyReferenceEntry.I)
+    val ordinal = (ArtifactEnumPropertyReferenceEntry::ordinal).get(ArtifactEnumPropertyReferenceEntry.I)
+    print("$name:$ordinal")
+}
 
 private fun caseCodegenMixedEnumClassesInAnyCollectionFilterCorrectly() {
     val mixed: List<Any> = listOf(EnumAnyMixedDirection.NORTH, EnumAnyMixedColor.RED, EnumAnyMixedDirection.SOUTH, EnumAnyMixedColor.GREEN)
@@ -2234,15 +2385,26 @@ fun main() {
     caseEdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrder()
     println("[edge_comparable_max_of_min_of_user_defined_compare_to]")
     caseEdgeComparableMaxOfMinOfUserDefinedCompareTo()
+    println("[artifact_reified_enum_values]")
+    caseArtifactReifiedEnumValues()
+    println("[artifact_reified_enum_values_noinline]")
+    caseArtifactReifiedEnumValuesNoinline()
 
     caseGenericOverrideValueClassReturn()
     println("[codegen_enum_widened_to_any_answers_type_checks]")
     caseCodegenEnumWidenedToAnyAnswersTypeChecks()
     println("[codegen_mixed_enum_classes_in_any_collection_filter_correctly]")
     caseCodegenMixedEnumClassesInAnyCollectionFilterCorrectly()
+    print("[enum_property_reference_get] ")
+    caseArtifactEnumPropertyReferenceGet()
+    println() // Delimit the original no-newline result from the following case.
     caseGenericValueClassErasedRead()
     println("[kuu_2914_virtual_call_during_super_init]")
     case_codegen_kuu_2914_virtual_call_during_super_init()
+    println("[migrated_sam_lambda_object_delegation]")
+    case_migrated_sam_lambda_object_delegation()
+    println("[migrated_object_interface_delegation_property_initializers]")
+    case_migrated_object_interface_delegation_property_initializers()
     println("[object_literal_member_nested_interface_delegation] ${case_codegen_object_literal_member_nested_interface_delegation()}")
     println("[kt11634_4] ${case_codegen_kt11634_4()}")
     println("[anonymous_object_interface_delegation_members]")
@@ -2346,6 +2508,8 @@ fun main() {
     caseInterfacePropertyOverriddenByConstructorPropertyThroughInterface()
     println("[enum_companion_class_name]")
     case_enum_companion_class_name()
+    println("[generic_enum_base_properties]")
+    caseGenericEnumBaseProperties()
     println("[enum_companion_and_synthetic_members]")
     case_enum_companion_and_synthetic_members()
     println("[enum_interface_dispatch_collections_vararg]")

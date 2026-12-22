@@ -22,7 +22,9 @@ env:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A scheduled run and a manual retry on the same ref share this group.
+  # Let the active verification finish; keep one active run per ref.
+  cancel-in-progress: false
 
 jobs:
   lean-proofs:
@@ -443,12 +445,15 @@ jobs:
           SWIFT_BUILD_JOBS: "4"
           SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
         run: swift build -c release --product kswiftc -j "$SWIFT_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
-      - name: Build packaged stdlib artifacts
+      - name: Build packaged Native stdlib
         run: |
           release_bin_dir="$(swift build -c release --show-bin-path)"
           mkdir -p "$release_bin_dir/wasm-stdlib"
           "$release_bin_dir/kswiftc" --stdlib-only --emit library \
             -o "$release_bin_dir/KSwiftKStdlib.kklib"
+      - name: Build packaged Wasm stdlib
+        run: |
+          release_bin_dir="$(swift build -c release --show-bin-path)"
           "$release_bin_dir/kswiftc" --target wasm32-wasi --stdlib-only --emit library \
             -o "$release_bin_dir/wasm-stdlib/KSwiftKStdlib.kklib"
           test -f "$release_bin_dir/KSwiftKStdlib.kklib/manifest.json"

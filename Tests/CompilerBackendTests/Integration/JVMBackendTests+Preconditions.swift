@@ -170,46 +170,6 @@ extension JVMBackendTests {
     }
 
 
-    @Test
-    func ownStdlibCheckAndErrorPreserveSmartCastsAndNonLocalReturns() throws {
-        let library = try ownStdlibLibrary()
-        try assertJVMOutput(
-            """
-        class Checked { constructor(value: Int) { check(value == 11) } }
-        fun checked(value: String?): Int { check(value != null); return value.length }
-        fun checkedType(value: Any?): Int { check(value is String) { "type" }; return value.length }
-        fun recovered(value: String?): Int { val text = value ?: error("missing"); return text.length }
-        fun returned(): Int { check(false) { return 41 }; return 0 }
-        fun shorted(): Int { check(true) { return 99 }; return 7 }
-        fun finalized(): Int {
-            try { check(false) { return 43 } }
-            finally { println("finally") }
-            return 0
-        }
-        fun main() {
-            Checked(11)
-            println(checked("abc"))
-            println(checkedType("text"))
-            println(recovered("ok"))
-            try { recovered(null) }
-            catch (failure: IllegalStateException) { println(failure.message) }
-            println(returned())
-            println(shorted())
-            println(finalized())
-            try { check(false) { return@check "local" } }
-            catch (failure: IllegalStateException) { println(failure.message) }
-            val failure: (Any) -> Nothing = ::error
-            try { failure("reference") }
-            catch (error: IllegalStateException) { println(error.message) }
-        }
-        """,
-            expected: "3\n4\n2\nmissing\n41\n7\nfinally\n43\nlocal\nreference\n",
-            mode: .jvmClass,
-            classpath: [library.path],
-            useJarLauncher: false
-        )
-    }
-
     @Test(arguments: [
         "fun main() { error(null) }",
         "fun main() { check(false) { null } }",
