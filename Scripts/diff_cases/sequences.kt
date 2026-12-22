@@ -221,6 +221,14 @@ private fun caseForInGenericObjectExpressionSequenceExecution() {
     }
 }
 
+private class SequenceToMapProbeKey(val value: Int, val trace: MutableList<String>) {
+    override fun hashCode(): Int {
+        trace.add("key:$value")
+        return value
+    }
+    override fun equals(other: Any?): Boolean = other is SequenceToMapProbeKey && value == other.value
+}
+
 private fun caseSequenceToMapOneShotRuntime() {
     var pairEvaluations = 0
     val destination = mutableMapOf<Int, Int>()
@@ -239,6 +247,18 @@ private fun caseSequenceToMapOneShotRuntime() {
     } catch (error: IllegalStateException) {
         println("one-shot")
     }
+
+    val trace = mutableListOf<String>()
+    val observed = mutableListOf<Boolean>()
+    val values = sequenceOf(1, 2, 1).map {
+        observed.add(if (it == 2) trace.contains("key:1") else trace.contains("key:2"))
+        Pair(SequenceToMapProbeKey(it, trace), if (observed.size == 3) 9 else it)
+    }
+    val map = values.toMap()
+    val visible = mutableListOf<Pair<Int, Int>>()
+    for (entry in map.entries) visible.add(Pair(entry.key.value, entry.value))
+    println(observed)
+    println(visible)
 }
 
 private fun caseEmptySequenceTerminals() {
