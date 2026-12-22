@@ -2237,6 +2237,41 @@ private fun case_proven_primitive_safe_receiver_preserves_sentinel_values() {
     println(primitiveSafeCallArgumentCount)
 }
 
+private fun Byte.narrowSignedImplicitFloat(): Float = toFloat()
+private fun Byte.narrowSignedImplicitDouble(): Double = toDouble()
+private fun Short.narrowSignedImplicitFloat(): Float = toFloat()
+private fun Short.narrowSignedImplicitDouble(): Double = toDouble()
+private fun narrowSignedFloatingRow(value: Byte): String =
+    "${value.toFloat()}:${value.toDouble()}:${value.narrowSignedImplicitFloat()}:${value.narrowSignedImplicitDouble()}"
+private fun narrowSignedFloatingRow(value: Short): String =
+    "${value.toFloat()}:${value.toDouble()}:${value.narrowSignedImplicitFloat()}:${value.narrowSignedImplicitDouble()}"
+private fun narrowSignedFloatingSafe(b: Byte?, s: Short?): String =
+    "${b?.toFloat()}:${b?.toDouble()}:${s?.toFloat()}:${s?.toDouble()}"
+private fun narrowSignedFloatingFromAny(value: Any): String = when (value) {
+    is Byte -> "${value.toFloat()}:${value.toDouble()}"
+    is Short -> "${value.toFloat()}:${value.toDouble()}"
+    else -> "other"
+}
+private fun narrowSignedFloatingFromNumber(value: Number): String = "${value.toFloat()}:${value.toDouble()}"
+private fun case_narrow_signed_members_widen_without_losing_sign() {
+    val bMin: Byte = -128
+    val bMax: Byte = 127
+    val sMin: Short = -32768
+    val sMax: Short = 32767
+    println(narrowSignedFloatingRow(bMin))
+    println(narrowSignedFloatingRow(bMax))
+    println(narrowSignedFloatingRow(sMin))
+    println(narrowSignedFloatingRow(sMax))
+    println(narrowSignedFloatingSafe(bMin, sMin))
+    println(narrowSignedFloatingSafe(null, sMax))
+    println(narrowSignedFloatingSafe(bMax, null))
+    println(narrowSignedFloatingSafe(null, null))
+    println(narrowSignedFloatingFromAny(bMin))
+    println(narrowSignedFloatingFromAny(sMax))
+    println(narrowSignedFloatingFromNumber(bMin))
+    println(narrowSignedFloatingFromNumber(sMin))
+}
+
 private fun case_floating_mod_uses_kotlin_extension_declarations() {
     val f = -7.0f
     val d = -7.0
@@ -2504,6 +2539,8 @@ fun main() {
     case_floating_integral_members_truncate_and_saturate()
     println("[floating_width_members_preserve_ieee_values]")
     case_floating_width_members_preserve_ieee_values()
+    println("[narrow_signed_members_widen_without_losing_sign]")
+    case_narrow_signed_members_widen_without_losing_sign()
     println("[proven_primitive_safe_receiver_preserves_sentinel_values]")
     case_proven_primitive_safe_receiver_preserves_sentinel_values()
     println("[char_plus_string_uses_declared_operator]")

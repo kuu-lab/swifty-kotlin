@@ -252,19 +252,30 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         kotlinPkg: [InternedString]
     ) {
-        // Float and Double's conversions are nominal members in Kotlin.
-        // Keep the bundled forwarding declarations for stored metadata callers,
-        // but resolve primitive syntax through the standard member scope.
-        for (name, receiver, stem, widthConversion) in [
-            ("Float", types.floatType, "float", ("toDouble", types.doubleType, "__kk_float_to_double_bits")),
-            ("Double", types.doubleType, "double", ("toFloat", types.floatType, "kk_double_to_float")),
-        ] {
+        // Kotlin defines these as nominal primitive members. Keep older
+        // package-level conversion adapters for their existing callers.
+        typealias PrimitiveConversion = (String, TypeID, String)
+        let narrowSigned: [PrimitiveConversion] = [
+            ("toFloat", types.floatType, "kk_int_to_float"),
+            ("toDouble", types.doubleType, "kk_int_to_double_bits"),
+        ]
+        let conversions: [(String, TypeID, [PrimitiveConversion])] = [
+            ("Byte", types.byteType, narrowSigned),
+            ("Short", types.shortType, narrowSigned),
+            ("Float", types.floatType, [
+                ("toInt", types.intType, "__kk_float_to_int"),
+                ("toLong", types.longType, "__kk_float_to_long"),
+                ("toDouble", types.doubleType, "__kk_float_to_double_bits"),
+            ]),
+            ("Double", types.doubleType, [
+                ("toInt", types.intType, "__kk_double_to_int"),
+                ("toLong", types.longType, "__kk_double_to_long"),
+                ("toFloat", types.floatType, "kk_double_to_float"),
+            ]),
+        ]
+        for (name, receiver, members) in conversions {
             let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
-            for (conversion, result, link) in [
-                ("toInt", types.intType, "__kk_\(stem)_to_int"),
-                ("toLong", types.longType, "__kk_\(stem)_to_long"),
-                widthConversion,
-            ] {
+            for (conversion, result, link) in members {
                 registerSyntheticFunctionStub(
                     named: conversion,
                     ownerFQName: kotlinPkg + [interner.intern(name)],
