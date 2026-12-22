@@ -19,7 +19,7 @@ public extension RuntimeABISpec {
         abiParity.nt("__kk_class_get_enclosing_method", "classRaw"),
         abiParity.nt("__kk_class_get_declaring_class", "classRaw"),
         abiParity.nt("__kk_function_set_enclosing_class", "value enclosingClassNameRaw", ret: .void),
-        abiParity.th("kk_future_getState", "futureRaw"),
+        abiParity.nt("kk_future_getState", "futureRaw"),
         abiParity.th("kk_future_invoke", "fnPtr closureRaw valueRaw outThrown"),
         abiParity.th("component1", "pairRaw"),
         abiParity.th("component2", "pairRaw"),

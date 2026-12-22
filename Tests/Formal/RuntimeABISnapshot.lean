@@ -69,6 +69,13 @@ def main (arguments : List String) : IO Unit := do
   requireError "unknown Runtime ABI type: unknown"
     (readCurrent (source.setObjValAs! "declarations" #[unknownType]) version layout)
 
+  let some futureState := snapshot.declarations.find? (·.name == "kk_future_getState")
+    | throw (IO.userError "missing Runtime ABI declaration kk_future_getState")
+  let futureStateCall ← requireOk (futureState.callType layout 0)
+  unless !futureState.isThrowing && futureStateCall.parameters.size == 1 &&
+      (futureStateCall.parameters[0]?.map (·.role)) == some .value do
+    throw (IO.userError "Future state is a nonthrowing lookup on one handle")
+
   let mut linkDeclarations := #[]
   let mut caller ← IO.FS.readFile callerPath
   for (declaration, expectedCall) in snapshot.declarations.zip expected do
