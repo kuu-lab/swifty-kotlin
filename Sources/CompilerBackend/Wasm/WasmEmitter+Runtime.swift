@@ -397,6 +397,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_iterable_element_at", "__kk_wasm_iterable_element_at_or_null",
         "__kk_wasm_prim_array_sum_int", "__kk_wasm_prim_array_sum_fp",
         "__kk_wasm_int_array_sorted", "__kk_wasm_int_array_sorted_desc",
+        "__kk_wasm_println_int", "__kk_wasm_print_int",
         "__kk_println_any", "__kk_print_any", "__kk_wasm_println_empty",
         "__kk_wasm_noop",
         "__kk_wasm_list_to_string", "__kk_wasm_map_to_string",
@@ -2056,12 +2057,15 @@ enum WasmRuntimeHelpers {
             extraLocals = 5
             emitPrimArrayScanBody(&code, ctx: ctx, mode: .sortedCopyDesc,
                                   argumentCount: argumentCount)
-        case "__kk_println_any", "__kk_print_any":
+        case "__kk_println_any", "__kk_print_any", "__kk_wasm_println_int", "__kk_wasm_print_int":
             guard ctx.isWASI else { return nil }
             ctx.module.addDataSegment(offset: L.newlineAddress, bytes: [0x0A])
             extraLocals = 1
-            emitPrintAnyBody(&code, ctx: ctx,
-                             newline: name == "__kk_println_any")
+            emitPrintAnyBody(
+                &code, ctx: ctx,
+                newline: name == "__kk_println_any" || name == "__kk_wasm_println_int",
+                stringificationTag: name.hasSuffix("_int") ? 14 : 1
+            )
         case "__kk_wasm_noop":
             extraLocals = 0
             code.i64Const(0)

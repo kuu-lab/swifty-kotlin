@@ -987,12 +987,19 @@ final class WasmModuleContext {
                 else { return false }
                 return true
             }()
+            // The declared overload, not the runtime word, distinguishes
+            // a signed Int payload from an erased value or object handle.
+            let isIntParam = argumentCount == 1 && types.map { types in
+                symbols?.functionSignature(for: symbol)?.parameterTypes.first == types.intType
+            } == true
             switch fq[2] {
             case "println":
                 if argumentCount == 0 { return "__kk_wasm_println_empty" }
+                if isIntParam { return "__kk_wasm_println_int" }
                 return isStringParam ? "__kk_println_raw" : "__kk_println_any"
             case "print":
                 if argumentCount == 0 { return "__kk_wasm_noop" }
+                if isIntParam { return "__kk_wasm_print_int" }
                 return isStringParam ? "__kk_print_raw" : "__kk_print_any"
             default: return nil
             }
