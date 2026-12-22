@@ -311,11 +311,7 @@ extension OverloadResolver {
                 else {
                     continue
                 }
-                let signatureBounds = index < signature.typeParameterUpperBoundsList.count
-                    ? signature.typeParameterUpperBoundsList[index]
-                    : []
-                let symbolBounds = symbolTable?.typeParameterUpperBounds(for: typeParamSymbol) ?? []
-                let upperBounds = signatureBounds + symbolBounds.filter { !signatureBounds.contains($0) }
+                let upperBounds = inferenceUpperBounds(in: signature, at: index, symbols: symbolTable)
                 for upperBound in upperBounds {
                     // A partial solution is not a fixed assignment. Keep
                     // inference variables in the bound symbolic so the
@@ -387,6 +383,20 @@ extension OverloadResolver {
                 && (lowerBoundedVariables.contains($0.key)
                     || lambdaInputTypeVariables.contains($0.key))
         }
+    }
+
+
+    /// Preserve declaration order and supplement signature bounds with
+    /// symbol-table bounds from the same binder. Probing and committed
+    /// inference must see the same sources, even when an imported signature
+    /// did not encode every bound directly.
+    private func inferenceUpperBounds(
+        in signature: FunctionSignature, at index: Int, symbols: SymbolTable?
+    ) -> [TypeID] {
+        let declared = index < signature.typeParameterUpperBoundsList.count
+            ? signature.typeParameterUpperBoundsList[index] : []
+        let stored = symbols?.typeParameterUpperBounds(for: signature.typeParameterSymbols[index]) ?? []
+        return declared + stored.filter { !declared.contains($0) }
     }
 
     public func resolveCall(
@@ -1195,10 +1205,7 @@ extension OverloadResolver {
                           let typeParameterIndex = signature.typeParameterSymbols.firstIndex(of: parameter.symbol)
                     else { continue }
 
-                    let signatureBounds = typeParameterIndex < signature.typeParameterUpperBoundsList.count
-                        ? signature.typeParameterUpperBoundsList[typeParameterIndex] : []
-                    let symbolBounds = ctx.symbols.typeParameterUpperBounds(for: parameter.symbol)
-                    let upperBounds = signatureBounds + symbolBounds.filter { !signatureBounds.contains($0) }
+                    let upperBounds = inferenceUpperBounds(in: signature, at: typeParameterIndex, symbols: ctx.symbols)
                     var integerPrimitiveBounds: [TypeID] = []
                     for upperBound in upperBounds {
                         let substitutedBound = ctx.types.makeNonNullable(ctx.types.substituteTypeParameters(
@@ -1270,10 +1277,7 @@ extension OverloadResolver {
                 guard let variable = typeVarBySymbol[symbol],
                       let inputBounds = callbackInputUpperBounds[variable]
                 else { continue }
-                let signatureBounds = index < signature.typeParameterUpperBoundsList.count
-                    ? signature.typeParameterUpperBoundsList[index] : []
-                let symbolBounds = ctx.symbols.typeParameterUpperBounds(for: symbol)
-                for bound in signatureBounds + symbolBounds.filter({ !signatureBounds.contains($0) }) {
+                for bound in inferenceUpperBounds(in: signature, at: index, symbols: ctx.symbols) {
                     guard !containsTypeVariable(bound, typeVarBySymbol: typeVarBySymbol, typeSystem: ctx.types),
                           !inputBounds.contains(where: { ctx.types.isSubtype($0, bound) })
                     else { continue }
@@ -1304,9 +1308,7 @@ extension OverloadResolver {
             guard index < signature.typeParameterUpperBoundsList.count else {
                 continue
             }
-            let signatureBounds = signature.typeParameterUpperBoundsList[index]
-            let symbolBounds = ctx.symbols.typeParameterUpperBounds(for: typeParamSymbol)
-            let upperBounds = signatureBounds + symbolBounds.filter { !signatureBounds.contains($0) }
+            let upperBounds = inferenceUpperBounds(in: signature, at: index, symbols: ctx.symbols)
             for upperBound in upperBounds {
                 guard case let .typeParam(boundTypeParam) = ctx.types.kind(of: upperBound),
                       let typeParamVariable = typeVarBySymbol[typeParamSymbol],
@@ -1357,11 +1359,7 @@ extension OverloadResolver {
                     continue
                 }
 
-                var defaultUpperBounds = index < signature.typeParameterUpperBoundsList.count
-                    ? signature.typeParameterUpperBoundsList[index]
-                    : []
-                defaultUpperBounds.append(contentsOf: ctx.symbols.typeParameterUpperBounds(for: typeParamSymbol)
-                    .filter { !defaultUpperBounds.contains($0) })
+                var defaultUpperBounds = inferenceUpperBounds(in: signature, at: index, symbols: ctx.symbols)
                 if defaultUpperBounds.isEmpty {
                     defaultUpperBounds = [ctx.types.nullableAnyType]
                 }
@@ -1394,11 +1392,7 @@ extension OverloadResolver {
                 return false
             }
 
-            let signatureBounds = index < signature.typeParameterUpperBoundsList.count
-                ? signature.typeParameterUpperBoundsList[index]
-                : []
-            let symbolBounds = ctx.symbols.typeParameterUpperBounds(for: returnParameter.symbol)
-            let upperBounds = signatureBounds + symbolBounds.filter { !signatureBounds.contains($0) }
+            let upperBounds = inferenceUpperBounds(in: signature, at: index, symbols: ctx.symbols)
             return upperBounds.contains(where: ctx.types.isDefinitelyNonNull)
         }
 
@@ -1682,10 +1676,7 @@ extension OverloadResolver {
                       let inferred = partial[variable],
                       inferred != ctx.types.errorType
                 else { continue }
-                let signatureBounds = index < signature.typeParameterUpperBoundsList.count
-                    ? signature.typeParameterUpperBoundsList[index] : []
-                let symbolBounds = ctx.symbols.typeParameterUpperBounds(for: symbol)
-                let bounds = signatureBounds + symbolBounds.filter { !signatureBounds.contains($0) }
+                let bounds = inferenceUpperBounds(in: signature, at: index, symbols: ctx.symbols)
                 let dependentVariables = typeVarBySymbol.filter { $0.key != symbol }
                 for bound in bounds where containsTypeVariable(
                     bound, typeVarBySymbol: dependentVariables, typeSystem: ctx.types
@@ -1756,10 +1747,7 @@ extension OverloadResolver {
             else {
                 continue
             }
-            let signatureBounds = signature.typeParameterUpperBoundsList.indices.contains(index)
-                ? signature.typeParameterUpperBoundsList[index] : []
-            let upperBounds = signatureBounds + ctx.symbols.typeParameterUpperBounds(for: typeParamSymbol)
-                .filter { !signatureBounds.contains($0) }
+            let upperBounds = inferenceUpperBounds(in: signature, at: index, symbols: ctx.symbols)
             let violatesUpperBound = upperBounds.contains { bound in
                 let substitutedBound = ctx.types.substituteTypeParameters(
                     in: bound,
@@ -3132,10 +3120,7 @@ extension OverloadResolver {
               lhs.receiverType == rhs.receiverType.map(renamed)
         else { return false }
         func bounds(_ signature: FunctionSignature, _ index: Int) -> [TypeID] {
-            let declared = index < signature.typeParameterUpperBoundsList.count
-                ? signature.typeParameterUpperBoundsList[index] : []
-            let stored = symbols.typeParameterUpperBounds(for: signature.typeParameterSymbols[index])
-            let result = declared + stored.filter { !declared.contains($0) }
+            let result = inferenceUpperBounds(in: signature, at: index, symbols: symbols)
             return result.isEmpty ? [typeSystem.nullableAnyType] : result
         }
         var strictlyMoreSpecific = false
