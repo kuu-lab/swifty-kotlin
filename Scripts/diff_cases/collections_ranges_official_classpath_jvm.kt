@@ -203,6 +203,28 @@ private fun caseMapFactoriesAndConversions() {
     observeMapFactoriesAndConversions(sortedMapOf("b" to 2, "a" to 1, "b" to 3))
 }
 
+private class CoerceIntWindow(
+    override val start: Int,
+    override val endInclusive: Int
+) : ClosedRange<Int> {
+    override fun isEmpty(): Boolean = start > endInclusive
+}
+private fun Int.coerceIn(label: String): String = "$label:$this"
+private fun clampInRange(value: Int, range: ClosedRange<Int>): Int = value.coerceIn(range = range)
+private fun clampByBounds(value: Int, low: Int, high: Int): Int =
+    value.coerceIn(minimumValue = low, maximumValue = high)
+private fun caseDeclaredIntCoercion() {
+    val window = CoerceIntWindow(-3, 4)
+    println(3.coerceIn(label = "lexical"))
+    println(clampInRange(-5, window))
+    println(clampInRange(2, window))
+    println(clampInRange(8, window))
+    println(clampByBounds(Int.MIN_VALUE, -8, 9))
+    println(clampByBounds(Int.MAX_VALUE, -8, 9))
+    try { println(clampInRange(0, CoerceIntWindow(4, -3))) } catch (_: IllegalArgumentException) { println("empty range") }
+    try { println(clampByBounds(0, 3, 2)) } catch (_: IllegalArgumentException) { println("inverted bounds") }
+}
+
 private val rowsSortedRangeDirect = mutableListOf<String>()
 private fun <T> observeSortedRangeDirect(x: T) { val text = x.toString(); rowsSortedRangeDirect.add(text); println(text) }
 private fun caseM22SortedCollectionRangeMethods() {
@@ -298,6 +320,8 @@ fun main() {
     println("[mutable_map_put_all_copies_mapped_values]")
     caseMutableMapPutAllCopiesMappedValues()
     check(rowsMutableMapPutAllCopiesMappedValues == listOf("{source=override, count=2, label=x}", "{source=test}"))
+    println("[declared_int_coercion]")
+    caseDeclaredIntCoercion()
     println("[map_factories_and_conversions]")
     caseMapFactoriesAndConversions()
     check(rowsMapFactoriesAndConversions == listOf("{b=3, a=1}", "{b=3, a=1}", "{b=3, a=1, c=4}", "{}", "{only=7}", "{b=3, a=1}", "{a=1, b=3}", "{a=1, b=3}"))
