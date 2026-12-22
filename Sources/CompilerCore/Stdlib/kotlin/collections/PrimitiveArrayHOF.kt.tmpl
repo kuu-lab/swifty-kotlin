@@ -310,6 +310,23 @@ public fun {{T}}Array.reduceIndexedOrNull(operation: (Int, {{T}}, {{T}}) -> {{T}
     return accumulator
 }
 
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.reduceRightIndexedOrNull(operation: (index: Int, {{T}}, acc: {{T}}) -> {{T}}): {{T}}? {
+    var index = size - 1
+    if (index < 0) return null
+    var accumulator = this[index]
+    index--
+    while (index >= 0) {
+        accumulator = operation(index, this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
+//@ end
 public fun {{T}}Array.find(predicate: ({{T}}) -> Boolean): {{T}}? {
     var i = 0
     while (i < this.size) {

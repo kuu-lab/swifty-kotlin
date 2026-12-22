@@ -2862,6 +2862,37 @@ private fun caseDefaultRangeMaxima() {
     println(c.nextLong(Long.MAX_VALUE..Long.MAX_VALUE) == Long.MAX_VALUE)
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayReduceRightIndexedOrNull() {
+    val visits = mutableListOf<String>()
+    val source = uintArrayOf(UInt.MAX_VALUE, 10u, 2u)
+    val reduced: UInt? = source.reduceRightIndexedOrNull(operation = { index, value, acc ->
+        visits.add("$index:$value:$acc")
+        if (index == 1) source[0] = UInt.MAX_VALUE - 1u
+        value - acc + index.toUInt()
+    })
+    val byte: UByte? = ubyteArrayOf(255u).reduceRightIndexedOrNull { _, _, _ -> 0u }
+    val short: UShort? = ushortArrayOf().reduceRightIndexedOrNull { _, _, _ -> 65535u }
+    val long: ULong? = ulongArrayOf(ULong.MAX_VALUE, 1uL).reduceRightIndexedOrNull { _, value, _ -> value }
+    println(visits.joinToString())
+    println(reduced?.toString())
+    println(byte?.toString())
+    println(short == null)
+    println(long?.toString())
+    println(unsignedArrayReduceRightIndexedOrNullNonLocal())
+    try {
+        uintArrayOf(5u, 3u).reduceRightIndexedOrNull { _, _, _ -> throw IllegalArgumentException("callback") }
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayReduceRightIndexedOrNullNonLocal(): String {
+    uintArrayOf(2u, 1u).reduceRightIndexedOrNull { _, _, _ -> return "non-local" }
+    return "missed"
+}
+
 private fun caseEdgeRandomNextLongRange() {
     val r = Random(7)
     val value = r.nextLong(10L..15L)
@@ -3049,6 +3080,8 @@ fun main() {
     caseMigratedLongRangeHOFExecution()
     println("[migrated_uint_range_map_filter_hof_execution]")
     caseMigratedUIntRangeMapFilterHOFExecution()
+    println("[unsigned_array_reduce_right_indexed_or_null]")
+    unsignedArrayReduceRightIndexedOrNull()
     println("[migrated_uint_range_iterator_step_and_windowing_execution]")
     caseMigratedUIntRangeIteratorStepAndWindowingExecution()
     println("[migrated_ulong_range_iterator_step_and_windowing_execution]")
