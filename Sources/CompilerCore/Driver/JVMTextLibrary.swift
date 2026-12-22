@@ -294,6 +294,17 @@ extension JVMProgramBuilder {
                         if property.modifiers.contains(.const) {
                             textLibraryFields[symbol] = JVMField(owner: owner, name: name, type: try type(valueType), access: 0x19)
                         } else if let receiverSemantic = sema.symbols.extensionPropertyReceiverType(for: symbol) {
+                            if !property.isVar, property.contextReceivers.isEmpty,
+                               let getter = property.getter, property.modifiers.contains(.inline) || getter.isInline,
+                               getter.body != .unit, let accessor = sema.symbols.extensionPropertyGetterAccessor(for: symbol) {
+                                inlineDeclarations[accessor] = FunDecl(
+                                    range: getter.range, name: property.name, modifiers: property.modifiers,
+                                    annotations: property.annotations + getter.annotations, typeParams: property.typeParams,
+                                    receiverType: property.receiverType, contextReceivers: property.contextReceivers,
+                                    returnType: getter.returnType ?? property.type, body: getter.body, isInline: true
+                                )
+                                continue
+                            }
                             let receiverType = try type(receiverSemantic)
                             let resultType = try type(valueType)
                             let booleanIs = name.hasPrefix("is") && name.count > 2 && name.dropFirst(2).first!.isUppercase
@@ -536,6 +547,23 @@ extension JVMFunctionBuilder {
         ))
     }
 
+    func catalogInlineExtensionGetterBinding(_ id: ExprID) -> CallBinding? {
+        let sema = program.sema
+        let bindings = sema.bindings
+        if let binding = bindings.extensionPropertyGetterCalls[id],
+           program.inlineDeclarations[binding.chosenCallee] != nil {
+            return binding
+        }
+        // Bare property reads can carry only the selected property symbol.
+        // Use its exact getter when there is no substitution to recover.
+        guard case .nameRef = arena.expr(id), let property = bindings.identifierSymbol(for: id),
+              let accessor = sema.symbols.extensionPropertyGetterAccessor(for: property),
+              program.inlineDeclarations[accessor] != nil,
+              let signature = sema.symbols.functionSignature(for: accessor),
+              signature.typeParameterSymbols.isEmpty, signature.contextParameterTypes.isEmpty else { return nil }
+        return CallBinding(chosenCallee: accessor, substitutedTypeArguments: [], parameterMapping: [:])
+    }
+
     func textLibraryProperty(_ id: ExprID, receiver: ExprID? = nil) throws -> JVMValue? {
         let bindings = program.sema.bindings
         let call = bindings.callBinding(for: id)?.chosenCallee
@@ -548,6 +576,11 @@ extension JVMFunctionBuilder {
         }
         let symbol = bindings.identifierSymbol(for: id) ?? accessorProperty ?? call
         guard let symbol else { return nil }
+        if let getter = catalogInlineExtensionGetterBinding(id),
+           call == nil || call == getter.chosenCallee,
+           let result = try inlineBoundCall([], binding: getter, receiver: receiver, id: id) {
+            return result.value
+        }
         let knownNames = KnownCompilerNames(interner: context.interner)
         if let fqName = program.sema.symbols.symbol(symbol)?.fqName,
            fqName.count == 5,

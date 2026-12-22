@@ -278,6 +278,16 @@ private fun case_list_iterator() {
     println()
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun case_unsigned_array_index_properties() {
+    println(ubyteArrayOf(7u, 8u).indices.toList())
+    println(ushortArrayOf(9u).indices.toList())
+    println(uintArrayOf(10u, 11u, 12u).indices.toList())
+    println(ulongArrayOf(13u, 14u).indices.toList())
+    println(ulongArrayOf().indices.toList())
+    println(with(ubyteArrayOf(15u, 16u)) { indices.toList() })
+}
+
 private fun case_list_join_to_string() {
     val list = listOf(1, 2, 3)
     println(list.joinToString())
@@ -590,6 +600,8 @@ fun main() {
     case_list_index_properties()
     println("[list_iterator]")
     case_list_iterator()
+    println("[unsigned_array_index_properties]")
+    case_unsigned_array_index_properties()
     println("[list_join_to_string]")
     case_list_join_to_string()
     println("[list_ksp429_safe_join_defaults]")

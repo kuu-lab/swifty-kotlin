@@ -21,8 +21,16 @@ extension JVMFunctionBuilder {
         return inlineArguments[name]
     }
     func inlineCall(_ args: [CallArgument], receiver: ExprID? = nil, receiverValue: JVMValue? = nil, id: ExprID, expectedResult: JVMValueType? = nil) throws -> JVMIntrinsicResult? {
-        guard let binding = program.sema.bindings.callBinding(for: id),
-              let declaration = program.inlineDeclarations[binding.chosenCallee] else { return nil }
+        guard let binding = program.sema.bindings.callBinding(for: id) else { return nil }
+        return try inlineBoundCall(args, binding: binding, receiver: receiver, receiverValue: receiverValue,
+                                   id: id, expectedResult: expectedResult)
+    }
+
+    func inlineBoundCall(
+        _ args: [CallArgument], binding: CallBinding, receiver: ExprID? = nil,
+        receiverValue: JVMValue? = nil, id: ExprID, expectedResult: JVMValueType? = nil
+    ) throws -> JVMIntrinsicResult? {
+        guard let declaration = program.inlineDeclarations[binding.chosenCallee] else { return nil }
         // Nested user-level calls to the same inline function (e.g. synchronized
         // inside synchronized's lambda) are legal; only unbounded self-expansion
         // must fail, so bound re-entry depth instead of rejecting outright.
@@ -153,7 +161,13 @@ extension JVMFunctionBuilder {
             contextualReceivers[owner] = dispatch
             contextualReceivers[SyntheticSymbolScheme.receiverParameterSymbol(for: owner)] = dispatch
         }
-        if let receiver = extensionReceiver ?? dispatch { contextualReceivers[SyntheticSymbolScheme.receiverParameterSymbol(for: binding.chosenCallee)] = receiver }
+        if let receiver = extensionReceiver ?? dispatch {
+            contextualReceivers[SyntheticSymbolScheme.receiverParameterSymbol(for: binding.chosenCallee)] = receiver
+            if let property = program.sema.symbols.propertySymbol(forAccessor: binding.chosenCallee)
+                ?? program.sema.symbols.accessorOwnerProperty(for: binding.chosenCallee) {
+                contextualReceivers[SyntheticSymbolScheme.receiverParameterSymbol(for: property)] = receiver
+            }
+        }
         inlineStack[binding.chosenCallee, default: 0] += 1
         defer {
             program.inlineTypeArguments = savedTypes

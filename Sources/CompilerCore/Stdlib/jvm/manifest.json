@@ -612,6 +612,13 @@
       "runtimeFacade": "kotlin/collections/unsigned/UArraysKt"
     },
     {
+      "path": "declarations/UnsignedArrayIndices.kt",
+      "virtualPath": "<kswiftk-jvm>/unsigned-array-indices.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
+      "consumerIdentifiers": ["indices"]
+    },
+    {
       "path": "declarations/UnsignedArrayConversions.kt",
       "virtualPath": "<kswiftk-jvm>/unsigned-array-conversions.kt",
       "excludeFromStdlibBuild": true,
