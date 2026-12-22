@@ -570,6 +570,17 @@ package struct KnownCompilerNames {
     let pair: InternedString
     let iterable: InternedString
     let comparator: InternedString
+    let then: InternedString
+    let thenDescending: InternedString
+    let thenBy: InternedString
+    let thenByDescending: InternedString
+    let thenComparator: InternedString
+    let kProperty0: InternedString
+    let kMutableProperty0: InternedString
+    let kProperty1: InternedString
+    let kMutableProperty1: InternedString
+    let javaInteger: InternedString
+    let number: InternedString
     let sequenceScope: InternedString
     let closedRange: InternedString
     let closedFloatingPointRange: InternedString
@@ -1388,6 +1399,17 @@ package struct KnownCompilerNames {
         kotlinRangesULongProgressionFQName = [kotlin, kotlinRanges, ulongProgression]
         indexLabel = interner.intern("index")
         kotlinSequencesSequenceScopeFQName = [kotlin, kotlinSequences, sequenceScope]
+        then = interner.intern("then")
+        thenDescending = interner.intern("thenDescending")
+        thenBy = interner.intern("thenBy")
+        thenByDescending = interner.intern("thenByDescending")
+        thenComparator = interner.intern("thenComparator")
+        kProperty0 = interner.intern("KProperty0")
+        kMutableProperty0 = interner.intern("KMutableProperty0")
+        kProperty1 = interner.intern("KProperty1")
+        kMutableProperty1 = interner.intern("KMutableProperty1")
+        javaInteger = interner.intern("Integer")
+        number = interner.intern("Number")
         kotlinSequencesBuilderIteratorFQName = [kotlin, kotlinSequences, interner.intern("BuilderIterator")]
         kotlinPropertiesDelegatesFQName = ["kotlin", "properties", "Delegates"].map(interner.intern)
         kotlinTimeDurationFQName = [kotlin, kotlinTime, interner.intern("Duration")]
@@ -2472,6 +2494,17 @@ package struct KnownCompilerNames {
     func isRangeLikeSymbol(_ symbol: SemanticSymbol) -> Bool {
         symbol.fqName.starts(with: kotlinRangesPackageFQName)
             && (symbol.fqName.last.map { isRangeLikeClassName($0) } ?? false)
+    }
+
+    func isConcreteKPropertyReferenceName(_ name: InternedString) -> Bool {
+        // Kotlin identifiers are exact UTF-16 spellings. In particular, a
+        // user-defined KProperty0 must not match the built-in KProperty0.
+        switch name {
+        case kProperty0, kMutableProperty0, kProperty1, kMutableProperty1:
+            return true
+        default:
+            return false
+        }
     }
 
     func isArrayLikeName(_ name: InternedString) -> Bool {
