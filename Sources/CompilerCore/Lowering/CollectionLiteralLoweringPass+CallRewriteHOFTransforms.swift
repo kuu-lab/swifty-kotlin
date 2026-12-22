@@ -221,48 +221,6 @@ extension CollectionLiteralLoweringSupport {
         return true
     }
 
-    // list *To variants with [receiver, dest, lambda, closureRaw?]
-    if callee == lookup.associateByToName || callee == lookup.associateWithToName
-        || callee == lookup.groupByToName
-    {
-        if arguments.count == 3 || arguments.count == 4,
-           state.listExprIDs.contains(arguments[0].rawValue)
-        {
-            let receiverID = arguments[0]
-            let destID = arguments[1]
-            let lambdaID = arguments[2]
-            let closureRawID: KIRExprID
-            if arguments.count == 4 {
-                closureRawID = arguments[3]
-            } else {
-                let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-                loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                closureRawID = zeroExpr
-            }
-            let kkName: InternedString = switch callee {
-            case lookup.associateByToName: lookup.kkListAssociateByToName
-            case lookup.associateWithToName: lookup.kkListAssociateWithToName
-            case lookup.groupByToName: lookup.kkListGroupByToName
-            default: callee
-            }
-            let hofResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(
-                callee: kkName,
-                arguments: [receiverID, destID, lambdaID, closureRawID],
-                result: hofResult,
-                canThrow: canThrow,
-                thrownResult: thrownResult
-            ))
-            if let result {
-                state.mapExprIDs.insert(result.rawValue)
-                state.mapExprIDs.insert(hofResult.rawValue)
-                loweredBody.append(.copy(from: hofResult, to: result))
-            }
-            return true
-        }
-    }
-
     if callee == lookup.windowedName, arguments.count >= 3 {
         let receiverID = arguments[0]
         let supportsReceiver = state.listExprIDs.contains(receiverID.rawValue)

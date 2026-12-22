@@ -169,13 +169,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             state: &state, loweredBody: &loweredBody
         ) { return true }
 
-        if rewriteAssociateToHOF(
-            callee: callee, receiver: receiver, arguments: arguments,
-            result: result, origCanThrow: origCanThrow,
-            origThrownResult: origThrownResult, context: context,
-            state: &state, loweredBody: &loweredBody
-        ) { return true }
-
         if rewriteZipAndIndexedHOF(
             callee: callee, receiver: receiver, arguments: arguments,
             result: result, origCanThrow: origCanThrow,
@@ -348,61 +341,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
                 state.mapExprIDs.insert(result.rawValue)
                 state.mapExprIDs.insert(hofResult.rawValue)
             }
-        }
-        return true
-    }
-
-    private func rewriteAssociateToHOF(
-        callee: InternedString,
-        receiver: KIRExprID,
-        arguments: [KIRExprID],
-        result: KIRExprID?,
-        origCanThrow: Bool,
-        origThrownResult: KIRExprID?,
-        context: VirtualCallRewriteContext,
-        state: inout CollectionRewriteState,
-        loweredBody: inout KIRLoweringEmitContext
-    ) -> Bool {
-        let module = context.module
-        let lookup = context.lookup
-        guard callee == lookup.associateByToName || callee == lookup.associateWithToName
-            || callee == lookup.groupByToName
-        else {
-            return false
-        }
-        guard arguments.count == 2 || arguments.count == 3,
-              state.listExprIDs.contains(receiver.rawValue)
-        else { return false }
-
-        let destID = arguments[0]
-        let lambdaID = arguments[1]
-
-        let closureRawExpr: KIRExprID
-        if arguments.count == 3 {
-            closureRawExpr = arguments[2]
-        } else {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            closureRawExpr = zeroExpr
-        }
-
-        let kkName: InternedString = switch callee {
-        case lookup.associateByToName: lookup.kkListAssociateByToName
-        case lookup.associateWithToName: lookup.kkListAssociateWithToName
-        case lookup.groupByToName: lookup.kkListGroupByToName
-        default: callee
-        }
-
-        let hofResult = emitHOFCall(
-            kkName: kkName, receiver: receiver,
-            arguments: [destID, lambdaID, closureRawExpr],
-            result: result, origCanThrow: origCanThrow,
-            origThrownResult: origThrownResult, module: module,
-            loweredBody: &loweredBody
-        )
-        if let result {
-            state.mapExprIDs.insert(result.rawValue)
-            state.mapExprIDs.insert(hofResult.rawValue)
         }
         return true
     }
