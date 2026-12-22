@@ -1004,6 +1004,80 @@ private fun caseAbstractClassesCovariantBridgesAndInterfaceSuper() {
     observeCaseLine(inherited.current.number())
 }
 
+class InstanceChainOuter(private var value: Int) {
+    private fun read(): Int = value
+    inner class Inner(val extra: Int = value) {
+        fun sum(): Int = read() + extra
+        fun change(n: Int) { value = n }
+        fun owner(): InstanceChainOuter = this@InstanceChainOuter
+        inner class Deep { fun sum(): Int = this@Inner.sum() + this@InstanceChainOuter.read() }
+    }
+    fun make(): Inner = Inner()
+}
+class Names(val p0: Int) { inner class Inner(val p1: Int = p0, val p2: Int = p1 + 1) }
+private fun caseInnerInstancesAndNestedOuterChains() {
+    observeCaseLine(Names(40).Inner().p2)
+    val first = InstanceChainOuter(10)
+    val second = InstanceChainOuter(20)
+    val a = first.Inner(extra = 2)
+    val b = second.make()
+    observeCaseLine(a.sum()); observeCaseLine(b.sum())
+    a.change(30)
+    observeCaseLine(a.sum()); observeCaseLine(b.sum())
+    observeCaseLine(a.owner() == first)
+    observeCaseLine(a.Deep().sum())
+}
+
+interface AnonymousCapturedCounter { fun next(): Int }
+open class AnonymousCaptureSeedBase(val seed: Int = 10) { open fun next(): Int = seed }
+fun counter(start: Int): AnonymousCapturedCounter {
+    var n = start
+    val first = object: AnonymousCapturedCounter { override fun next(): Int { n++; return n } }
+    val second = object: AnonymousCapturedCounter { override fun next(): Int { n += 10; return n } }
+    first.next()
+    second.next()
+    return first
+}
+class Owner(private var n: Int) {
+    private fun read(): Int = n
+    fun make(): AnonymousCapturedCounter = object: AnonymousCapturedCounter {
+        override fun next(): Int { n++; return read() }
+    }
+}
+private fun caseAnonymousObjectsCaptureAndInitializePerInstance() {
+    val a = counter(0); val b = counter(100)
+    observeCaseLine(a.next()); observeCaseLine(b.next()); observeCaseLine(a.next())
+    var local = 2
+    val x = object: AnonymousCaptureSeedBase(seed = local + 1), AnonymousCapturedCounter {
+        val initial = local
+        init { local += 10 }
+        override fun next(): Int = super.next() + local + initial
+        fun own(): Int = initial
+    }
+    observeCaseLine(x.next()); observeCaseLine(x.own()); observeCaseLine(local)
+    val owner = Owner(20)
+    val c = owner.make(); val d = owner.make()
+    observeCaseLine(c.next()); observeCaseLine(d.next())
+    val anonymous = object { val answer = 42; fun read(): Int = answer }
+    observeCaseLine(anonymous.read())
+}
+
+open class CaptureInitializationBase { init { observeCaseLine(value()) }; open fun value(): Int = 0 }
+class CaptureInitializationOuter(private val x: Int) {
+    open inner class Parent: CaptureInitializationBase() { override fun value(): Int = x }
+    inner class Child: Parent()
+    fun anonymous(): CaptureInitializationBase = object: Parent() { override fun value(): Int = x + 1 }
+}
+private fun caseCapturesExistDuringBaseInitializationAndAnonymousDefaults() {
+    val x = 42
+    val a = object: CaptureInitializationBase() { override fun value(): Int = x }
+    val b = object { fun result(n: Int = x): Int = n }
+    observeCaseLine(b.result())
+    val outer = CaptureInitializationOuter(20)
+    outer.Child()
+    outer.anonymous()
+}
+
 interface Getter<T> { fun get(): T }
 fun <T> getter(value: T): Getter<T> = object: Getter<T> { override fun get(): T = value }
 class Outer<T>(val value: T) { inner class Inner<U>(val other: U) { fun first(): T = value; fun second(): U = other } }
@@ -1479,4 +1553,16 @@ fun main() {
     standaloneOutput = ""
     caseNullableSAMConversionsPreserveNullAndEvaluateOnce()
     if (!standaloneOutput.equals("true\nfalse\ntrue\nfalse\nfalse\ntrue\nfalse\n2\n15\n")) throw IllegalStateException("Unexpected nullable_s_a_m_conversions_preserve_null_and_evaluate_once output")
+    println("[inner_instances_and_nested_outer_chains]")
+    standaloneOutput = ""
+    caseInnerInstancesAndNestedOuterChains()
+    if (!standaloneOutput.equals("41\n12\n40\n32\n40\ntrue\n62\n")) throw IllegalStateException("Unexpected inner_instances_and_nested_outer_chains output")
+    println("[anonymous_objects_capture_and_initialize_per_instance]")
+    standaloneOutput = ""
+    caseAnonymousObjectsCaptureAndInitializePerInstance()
+    if (!standaloneOutput.equals("12\n112\n13\n17\n2\n12\n21\n22\n42\n")) throw IllegalStateException("Unexpected anonymous_objects_capture_and_initialize_per_instance output")
+    println("[captures_exist_during_base_initialization_and_anonymous_defaults]")
+    standaloneOutput = ""
+    caseCapturesExistDuringBaseInitializationAndAnonymousDefaults()
+    if (!standaloneOutput.equals("42\n42\n20\n21\n")) throw IllegalStateException("Unexpected captures_exist_during_base_initialization_and_anonymous_defaults output")
 }
