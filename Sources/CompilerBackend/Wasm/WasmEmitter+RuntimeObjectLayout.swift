@@ -597,6 +597,25 @@ extension WasmRuntimeHelpers {
         // Enum objects use a shared storage tag, while their Kotlin class
         // ID lives in the boxed entry payload. Only the checked enum object
         // tag authorizes this load; an arbitrary scalar is not a box.
+        // An EnumEntries view shares the ordinary List storage tag, but only
+        // its own constructor sets the nominal flag. Check the storage tag
+        // before loading the list-specific flags slot.
+        code.localGet(3)
+        code.i64Const(Self.stableNominalTypeID("kotlin.enums.EnumEntries"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.listTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
+        code.i64Const(L.enumEntriesListFlag)
+        code.op(WasmOpcode.i64And)
+        code.i64Truthy()
+        code.i64ExtendFromComparison()
+        code.op(WasmOpcode.return)
+        code.end()
+        code.end()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.localTee(2)
         code.i64Const(L.enumEntryTypeID)

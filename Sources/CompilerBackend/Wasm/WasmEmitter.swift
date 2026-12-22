@@ -150,8 +150,9 @@ final class WasmModuleContext {
         static let listParentOffset: Int64 = 40
         static let listExpectedModOffset: Int64 = 48
         /// flags bit layout (list/set/view boxes): bit0 = readOnly,
-        /// bit1 = view marker, bits 8+ = modCount (structural-mod epoch).
+        /// bit1 = view marker, bit2 = EnumEntries, bits 8+ = modCount (structural-mod epoch).
         static let listViewFlag: Int64 = 0x2
+        static let enumEntriesListFlag: Int64 = 0x4
         static let modCountShift: Int64 = 8
         static let mapIteratorTypeID: Int64 = -9_013
         static let mutableMapIteratorTypeID: Int64 = -9_014

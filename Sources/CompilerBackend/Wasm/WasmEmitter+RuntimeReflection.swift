@@ -606,6 +606,13 @@ extension WasmRuntimeHelpers {
             &code, ctx: ctx, typeID: L.listTypeID, readOnly: true,
             arrayLocal: arrL, countLocal: safeL, objectLocal: boxL
         )
+        // Preserve the read-only List layout while retaining the producer's
+        // more precise nominal contract across Any and List aliases.
+        emitAddress(&code, baseLocal: boxL, byteOffset: L.listFlagsOffset)
+        emitLoadAt(&code, baseLocal: boxL, byteOffset: L.listFlagsOffset)
+        code.i64Const(L.enumEntriesListFlag)
+        code.op(WasmOpcode.i64Or)
+        code.i64Store(offset: 0)
         emitStoreAt(&code, baseLocal: recL, byteOffset: 56, valueLocal: boxL)
         code.end()
         code.localGet(boxL)
