@@ -172,6 +172,76 @@ struct WasmCodegenTests {
         #expect(result.stubbedCallees.contains("kk_some_missing_runtime_fn"))
     }
 
+    @Test
+    func signedIntConsoleOverloadDistinguishesNumericWordsFromReferences() throws {
+        let arena = KIRArena()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let name = interner.intern("println")
+        func overload(_ type: TypeID) -> SymbolID {
+            let symbol = symbols.define(
+                kind: .function, name: name, fqName: ["kotlin", "io", "println"].map(interner.intern),
+                declSite: nil, visibility: .public
+            )
+            symbols.setFunctionSignature(FunctionSignature(parameterTypes: [type], returnType: types.unitType), for: symbol)
+            return symbol
+        }
+        let typed = overload(types.intType)
+        let erased = overload(types.anyType)
+        let routing = WasmModuleContext(
+            kir: KIRModule(files: [], arena: KIRArena()),
+            interner: interner, symbols: symbols, types: types, isWASI: true
+        )
+        // The context only routes here; actual helper emission is exercised
+        // below once emitModule has initialized globals and WASI imports.
+        routing.helperIndexByName["__kk_wasm_println_int/1"] = 41
+        routing.helperIndexByName["__kk_println_any/1"] = 42
+        func route(_ symbol: SymbolID, _ argumentType: TypeID) -> Int? {
+            guard case let .emittedHelper(index) = routing.resolveCallee(
+                name: "println", symbol: symbol, argumentCount: 1, argumentTypes: [argumentType]
+            ) else { return nil }
+            return index
+        }
+        // The small isolated module cannot reproduce the full stdlib heap
+        // placement. Verify that the typed and erased calls no longer share
+        // the route, then execute representative ordinary values in Node.
+        let typedRoute = try #require(route(typed, types.intType))
+        let erasedRoute = try #require(route(erased, types.anyType))
+        #expect(typedRoute != erasedRoute)
+        let main = SymbolID(rawValue: 123)
+        let value = arena.appendExpr(.unit)
+        let text = arena.appendExpr(.unit)
+        let boxed = arena.appendExpr(.unit)
+        func write(_ symbol: SymbolID, _ argument: KIRExprID) -> KIRInstruction {
+            .call(symbol: symbol, callee: name, arguments: [argument], result: nil,
+                  canThrow: false, thrownResult: nil)
+        }
+        let body: [KIRInstruction] = [
+            .constValue(result: value, value: .intLiteral(872_415_232)),
+            write(typed, value),
+            .constValue(result: value, value: .intLiteral(-2_147_483_648)),
+            write(typed, value),
+            .constValue(result: value, value: .intLiteral(42)),
+            .call(callee: interner.intern("kk_box_int"), arguments: [value], result: boxed, canThrow: false),
+            write(erased, boxed),
+            .constValue(result: text, value: .stringLiteral(interner.intern("kotlin.Metadata"))),
+            write(erased, text),
+            .returnUnit,
+        ]
+        let decl = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena)
+        let diagnostics = DiagnosticEngine()
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: symbols, types: types,
+            entrySymbol: main, target: .wasmWASI, diagnostics: diagnostics
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        if let run = try runUnderNode(emission.bytes) {
+            #expect(run.status == 0, "\(run.stderr)")
+            #expect(run.stdout == "872415232\n-2147483648\n42\nkotlin.Metadata\n")
+        }
+    }
+
     func nodePath() -> String? {
         let env = ProcessInfo.processInfo.environment["PATH"] ?? ""
         for dir in env.split(separator: ":") {
