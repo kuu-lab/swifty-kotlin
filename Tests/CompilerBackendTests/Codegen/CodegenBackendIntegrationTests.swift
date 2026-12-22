@@ -681,24 +681,6 @@ import Testing
     }
 
     @Test
-    func testCodegenLinkedSetOfFactoryUsesMutableRuntimeSet() throws {
-        let source = """
-        fun main() {
-            val set = linkedSetOf(1, 2, 2)
-            println(set)
-            println(set.add(3))
-            println(set)
-
-            val empty = linkedSetOf<String>()
-            empty.add("x")
-            println(empty)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "LinkedSetOfFactoryRuntime", expected: "[1, 2]\ntrue\n[1, 2, 3]\n[x]\n")
-    }
-
-    @Test
     func testCodegenHashSetOfFactoryUsesMutableRuntimeSet() throws {
         let source = """
         fun main() {

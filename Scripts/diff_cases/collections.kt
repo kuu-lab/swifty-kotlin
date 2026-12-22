@@ -2784,6 +2784,62 @@ private fun case_stdlib_kotlin_collections_HashMap_HashMap_n() {
     println(map.isEmpty())
 }
 
+private fun caseLinkedSetFactoryMutability() {
+    val set = linkedSetOf(1, 2, 2)
+    println(set)
+    println(set.add(3))
+    println(set)
+
+    val empty = linkedSetOf<String>()
+    empty.add("x")
+    println(empty)
+}
+
+private class staticSetDiffCustomSet : LinkedHashSet<Int>() {
+    override val size: Int
+        get() = 42
+    override fun contains(element: Int): Boolean = true
+}
+private class staticSetDiffPlainHashSet : HashSet<Int>()
+
+private fun staticSetDiffProbeLinked(value: LinkedHashSet<Int>) {
+    println(value.size)
+    println(value.contains(999))
+}
+private fun staticSetDiffProbeHash(value: HashSet<Int>) {
+    println(value.size)
+    println(value.contains(999))
+}
+private fun staticSetDiffProbeMutable(value: MutableSet<Int>) {
+    println(value.size)
+    println(value.contains(999))
+}
+
+private fun caseSetOverrideViaStaticSupertypes() {
+    val custom = staticSetDiffCustomSet()
+    staticSetDiffProbeLinked(custom)
+    staticSetDiffProbeHash(custom)
+    staticSetDiffProbeMutable(custom)
+
+    val plainHash = staticSetDiffPlainHashSet()
+    plainHash.add(1)
+    staticSetDiffProbeHash(plainHash)
+
+    val linked: LinkedHashSet<Int> = LinkedHashSet()
+    linked.add(1)
+    println(linked.size)
+    println(linked.contains(1))
+
+    val hash: HashSet<Int> = HashSet()
+    hash.add(1)
+    println(hash.size)
+    println(hash.contains(1))
+
+    val mutable: MutableSet<Int> = mutableSetOf(1)
+    println(mutable.size)
+    println(mutable.contains(1))
+}
+
 private fun case_stdlib_kotlin_collections_HashSet_HashSet_n() {
     val set = HashSet<String?>()
     println(set.isEmpty())
@@ -5395,6 +5451,10 @@ fun main() {
     case_stdlib_kotlin_collections_HashMap_HashMap_n()
     println("[stdlib_kotlin_collections_HashSet_HashSet_n]")
     case_stdlib_kotlin_collections_HashSet_HashSet_n()
+    println("[LinkedSetFactoryMutability]")
+    caseLinkedSetFactoryMutability()
+    println("[SetOverrideViaStaticSupertypes]")
+    caseSetOverrideViaStaticSupertypes()
     println("[stdlib_kotlin_collections_HashSet_n_n]")
     case_stdlib_kotlin_collections_HashSet_n_n()
     println("[codegen_set_sorted_by_direct_call]")
