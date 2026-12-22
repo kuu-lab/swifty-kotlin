@@ -2125,7 +2125,6 @@ package struct KnownCompilerNames {
             "collectLatest",
             "first",
             "single",
-            "transform",
             "flatMapConcat",
             "flatMapMerge",
             "flatMapLatest",
