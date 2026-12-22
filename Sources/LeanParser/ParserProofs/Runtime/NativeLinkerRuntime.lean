@@ -630,36 +630,53 @@ opaque readInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
-private def readNat (context : USize) (total index : Nat) : IO Nat := do
-  if index >= total then
-    throw (IO.userError "native vtable root ABI input ended before its declared length")
-  return (readInput context (UInt64.ofNat index)).toNat
+structure Input where
+  words : Array UInt64
 
-@[export kswiftk_lean_native_vtable_root_abi_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let total := inputCount.toNat
+structure Result where
+  valid : Bool
+  selection : UInt64
+
+private def readNat (wordAt : Nat → UInt64) (total index : Nat) : Except String Nat := do
+  if index >= total then
+    throw "native vtable root ABI input ended before its declared length"
+  return (wordAt index).toNat
+
+private def selectEncoded (total : Nat) (wordAt : Nat → UInt64) : Except String UInt64 := do
   if total < 2 then
-    throw (IO.userError "native vtable root ABI input is missing its header")
-  let slot ← readNat context total 0
-  let candidateCount ← readNat context total 1
+    throw "native vtable root ABI input is missing its header"
+  let slot ← readNat wordAt total 0
+  let candidateCount ← readNat wordAt total 1
   if candidateCount * 4 + 2 != total then
-    throw (IO.userError "native vtable root ABI input length does not match its candidate count")
+    throw "native vtable root ABI input length does not match its candidate count"
   let mut reversedCandidates : List Candidate := []
   for index in [:candidateCount] do
     let base := 2 + index * 4
-    let candidateSlot ← readNat context total base
-    let distanceCode ← readNat context total (base + 1)
-    let symbolID ← readNat context total (base + 2)
-    let hasABI ← readNat context total (base + 3)
+    let candidateSlot ← readNat wordAt total base
+    let distanceCode ← readNat wordAt total (base + 1)
+    let symbolID ← readNat wordAt total (base + 2)
+    let hasABI ← readNat wordAt total (base + 3)
     if hasABI > 1 then
-      throw (IO.userError "native vtable root ABI candidate has an invalid ABI flag")
+      throw "native vtable root ABI candidate has an invalid ABI flag"
     let nominalDistance := if distanceCode == 0 then none else some (distanceCode - 1)
     reversedCandidates :=
       ⟨candidateSlot, nominalDistance, symbolID, hasABI == 1⟩ :: reversedCandidates
   let selected := selectRootCandidateIndex slot reversedCandidates.reverse
-  let encoded := selected.map (fun index => UInt64.ofNat (index + 1)) |>.getD 0
-  writeOutput context 0 encoded
-  return 1
+  return selected.map (fun index => UInt64.ofNat (index + 1)) |>.getD 0
+
+-- @describe word ParserProofs.Runtime.NativeVTableRootABIFFI.run
+def run (input : Input) : Result :=
+  match selectEncoded input.words.size (fun index => input.words.getD index 0) with
+  | .error _ => ⟨false, 0⟩
+  | .ok encoded => ⟨true, encoded⟩
+
+@[export kswiftk_lean_native_vtable_root_abi_compute]
+def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  match selectEncoded inputCount.toNat (fun index => readInput context index.toUInt64) with
+  | .error message => throw (IO.userError message)
+  | .ok encoded =>
+    writeOutput context 0 encoded
+    return 1
 
 end ParserProofs.Runtime.NativeVTableRootABIFFI
 

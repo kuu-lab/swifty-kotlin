@@ -433,6 +433,12 @@ def generate_enum_codes(
     (out / "GeneratedEnumCodes.swift").write_text("\n".join(swift) + "\n")
 
 
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.NativeVTableRootABIFFI.run"] = (
+    "kswiftk_lean_parser_native_vtable_root_abi",
+    "kswiftk_lean_native_vtable_root_abi_compute",
+)
+
+
 def register_shard_enum(table, prefix, spec):
     name = spec["name"]
     entry = table.get(name)
