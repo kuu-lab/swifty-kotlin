@@ -648,7 +648,29 @@ private fun caseMapEntryToPair() {
     println(modified)
 }
 
+private fun caseMapPlusPairCollections() {
+    val original = linkedMapOf<Int, String?>(2 to null, 7 to "old")
+    val projected: Map<out Number, String?> = original
+    val iterable: Map<Number, String?> =
+        projected.plus(pairs = listOf(7 to "new", 11 to "early", 11 to "late"))
+    val array = projected.plus(pairs = arrayOf<Pair<Number, String?>>(7 to null, 11 to "array"))
+    val sequence = projected.plus(pairs = sequenceOf<Pair<Number, String?>>(7 to "sequence", 11 to null))
+    original.put(2, "changed")
+    println(iterable.entries.map { "${it.key}:${it.value}" })
+    println(array.entries.map { "${it.key}:${it.value}" })
+    println(sequence.entries.map { "${it.key}:${it.value}" })
+    println(original.entries.map { "${it.key}:${it.value}" })
+
+    val empty = emptyMap<Int, String?>()
+    println(empty.plus(pairs = emptyList<Pair<Int, String?>>()))
+    println(empty.plus(pairs = arrayOf(7 to "only")))
+    println(empty.plus(pairs = sequenceOf(7 to "only")))
+    println(empty.plus(pairs = emptySequence<Pair<Int, String?>>()))
+}
+
 fun main() {
+    println("[map_plus_pair_collections]")
+    caseMapPlusPairCollections()
     println("[grouping_aggregate]")
     caseGroupingAggregate()
     println("[grouping_reduce_to]")
