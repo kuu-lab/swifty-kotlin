@@ -227,6 +227,22 @@ private fun case_list_index_properties() {
     println(emptySequence.indices.toList())
 }
 
+private fun case_iterable_list_copy_routes() {
+    val values = mutableListOf("first", null, "last")
+    val iterable: Iterable<String?> = values
+    val collection: Collection<String?> = values
+    val iterableCopy = iterable.toMutableList()
+    val collectionCopy = collection.toMutableList()
+    val snapshot = iterable.toList()
+    iterableCopy.add("one")
+    collectionCopy.add("two")
+    values.add("later")
+    println(iterableCopy.joinToString(","))
+    println(collectionCopy.joinToString(","))
+    println(snapshot.joinToString(","))
+    println(values.joinToString(","))
+}
+
 private fun case_list_iterator() {
     val list = listOf(10, 20, 30)
     val iter = list.listIterator()
@@ -606,6 +622,8 @@ fun main() {
     case_list_get_add_index_messages()
     println("[list_index_properties]")
     case_list_index_properties()
+    println("[iterable_list_copy_routes]")
+    case_iterable_list_copy_routes()
     println("[list_iterator]")
     case_list_iterator()
     println("[list_join_to_string]")

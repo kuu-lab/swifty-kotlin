@@ -704,6 +704,12 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/IterableListConversions.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-iterable-list-conversions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "kotlin/collections/IterableSetConversions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-iterable-set-conversions.kt",
       "excludeFromStdlibBuild": true,

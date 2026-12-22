@@ -2,7 +2,6 @@ package kotlin.collections
 
 import kotlin.jvm.internal.__jvmAddAllCollection
 import kotlin.jvm.internal.__jvmRemoveAllCollection
-import kotlin.jvm.internal.__jvmCopyList
 import kotlin.jvm.internal.__jvmReverseOrder
 import kotlin.jvm.internal.__jvmSortListWithComparator
 import kotlin.jvm.internal.__jvmSortList
@@ -68,15 +67,6 @@ public operator fun <T> List<T>.component3(): T = this[2]
 public operator fun <T> List<T>.component4(): T = this[3]
 public operator fun <T> List<T>.component5(): T = this[4]
 
-// Official Kotlin consumers select this Collection receiver overload.
-public fun <T> Collection<T>.toMutableList(): MutableList<T> = __jvmCopyList(this)
-
-public fun <T> Iterable<T>.toMutableList(): MutableList<T> {
-    if (this is Collection<*>) return __jvmCopyList(this as Collection<T>)
-    val result = mutableListOf<T>()
-    for (element in this) result.add(element)
-    return result
-}
 public fun <T> Iterable<Iterable<T>>.flatten(): List<T> {
     val result = mutableListOf<T>()
     for (element in this) {
@@ -85,20 +75,6 @@ public fun <T> Iterable<Iterable<T>>.flatten(): List<T> {
     return result
 }
 
-public fun <T> Iterable<T>.toList(): List<T> {
-    if (this is Collection<*>) {
-        if (this.size == 0) return emptyList<T>()
-        if (this.size == 1) {
-            val element = if (this is List<*>) this[0] as T else this.iterator().next()
-            return listOf(element)
-        }
-    }
-    val result = this.toMutableList()
-    if (this is Collection<*>) return result
-    if (result.size == 0) return emptyList<T>()
-    if (result.size == 1) return listOf(result[0])
-    return result
-}
 public infix fun <T> Iterable<T>.intersect(other: Iterable<T>): Set<T> {
     val result = toMutableSet()
     result.retainAll(other)
