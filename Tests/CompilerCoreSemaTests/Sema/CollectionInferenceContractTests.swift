@@ -216,7 +216,10 @@ extension CollectionInferenceContractTests {
     fun <T> Iterable<T>.elementAtOrNull(index: Int): T? = null
     """
 
-    private static func makeMinimalFixtureContext(userSources: [String]) throws -> CompilationContext {
+    private static func makeMinimalFixtureContext(
+        userSources: [String],
+        additionalBundledDeclarations: String = ""
+    ) throws -> CompilationContext {
         let fixtureID = UUID().uuidString
         let collectionPath = "__bundled_iterable_element/Collections-\(fixtureID).kt"
         let userPaths = userSources.enumerated().map { index, _ in
@@ -233,7 +236,7 @@ extension CollectionInferenceContractTests {
         )
         _ = ctx.sourceManager.addFile(
             path: collectionPath,
-            contents: Data(collectionDeclarations.utf8),
+            contents: Data((collectionDeclarations + "\n" + additionalBundledDeclarations).utf8),
             origin: .bundledStdlib
         )
         for (path, source) in zip(userPaths, userSources) {
@@ -372,5 +375,61 @@ extension CollectionInferenceContractTests {
         }
     }
 
+    @Test
+    func requireNoNullsUsesDeclaredReceiverAndArity() throws {
+        let declarations = """
+        interface Set<out E> : Collection<E>
+
+        fun <T : Any> Iterable<T?>.requireNoNulls(): Iterable<T> = null!!
+        fun <T : Any> List<T?>.requireNoNulls(): List<T> = null!!
+        """
+        let positive = try Self.makeMinimalFixtureContext(userSources: [
+            """
+            import kotlin.collections.requireNoNulls as checked
+
+            fun List<Int?>.requireNoNulls(label: String): String = label
+
+            fun probe(list: List<Int?>, collection: Collection<Int?>, set: Set<Int?>, iterable: Iterable<Int?>) {
+                val narrowedList: List<Int> = list.checked()
+                val narrowedCollection: Iterable<Int> = collection.checked()
+                val narrowedSet: Iterable<Int> = set.checked()
+                val narrowedIterable: Iterable<Int> = iterable.checked()
+                val lexical: String = list.requireNoNulls("local")
+            }
+            """,
+        ], additionalBundledDeclarations: declarations)
+        try runSema(positive)
+        #expect(positive.errorDiagnostics.isEmpty, "Unexpected diagnostics: \(positive.diagnostics.diagnostics)")
+
+        let invalid = try Self.makeMinimalFixtureContext(userSources:
+            ["List", "Collection", "Set", "Iterable"].enumerated().map { index, receiver in
+                """
+                package wrongarity\(index)
+                fun probe(values: \(receiver)<Int?>) { values.requireNoNulls(7) }
+                """
+            },
+            additionalBundledDeclarations: declarations
+        )
+        try runSema(invalid)
+        #expect(invalid.errorDiagnostics.count == 4, "Unexpected diagnostics: \(invalid.diagnostics.diagnostics)")
+        for input in invalid.options.inputs where input.contains("/User") {
+            let file = try #require(invalid.sourceManager.fileID(forPath: input))
+            let errors = invalid.errorDiagnostics.filter { $0.primaryRange?.start.file == file }
+            #expect(errors.count == 1)
+            let error = try #require(errors.first)
+            #expect(["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024"].contains(error.code))
+        }
+    }
+
+    @Test
+    func requireNoNullsBootstrapRetainsNullableElementNarrowing() throws {
+        let ctx = makeContextFromSource("""
+        fun list(values: List<Int?>): List<Int> = values.requireNoNulls()
+        fun iterable(values: Iterable<Int?>): Iterable<Int> = values.requireNoNulls()
+        fun sequence(values: Sequence<Int?>): Sequence<Int> = values.requireNoNulls()
+        """, includeStdlib: false)
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.isEmpty, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
 }
 #endif
