@@ -2212,6 +2212,21 @@ private fun caseEdgeArraySortedArrayWith() {
     println(words.sortedArrayWith(compareBy<String> { it.length }).toList())
 }
 
+private fun readonlyArraySortedCopy() {
+    val input = arrayOf("zz", "b", "a", "yyy")
+    val projected: Array<out String> = input
+    val comparator: Comparator<CharSequence> = compareBy { it.length }
+    val result: Array<out String> = projected.sortedArrayWith(comparator)
+    println(result.toList())
+    println(input.toList())
+    val empty = emptyArray<String>()
+    println(empty.sortedArrayWith(comparator) === empty)
+    val ascending: Array<String> = input.sortedArray()
+    val descending: Array<String> = input.sortedArrayDescending()
+    println(ascending.toList())
+    println(descending.toList())
+}
+
 private fun caseEdgeArrayOfNulls() {
     val values: Array<String?> = arrayOfNulls<String>(3)
     val first: String? = values[0]
@@ -3115,6 +3130,8 @@ fun main() {
     caseEdgeArrayCopyContractBoundariesAndOverlap()
     println("[edge_array_sorted_array_with]")
     caseEdgeArraySortedArrayWith()
+    println("[readonly_array_sorted_copy]")
+    readonlyArraySortedCopy()
     println("[edge_array_of_nulls]")
     caseEdgeArrayOfNulls()
     println("[edge_array_first_not_null_of_or_null]")
