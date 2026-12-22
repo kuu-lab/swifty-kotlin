@@ -156,13 +156,14 @@ def linkName (kind : Receiver) (member : String) (arity : Int) : Option String :
   | "toList" => runtimeName kind member .longAndCharProgression
   | "iterator" | "forEach" | "map" | "average" => runtimeName kind member .long
   | "first" | "last" =>
-    if arity > 0 then runtimeName kind (member ++ "_predicate")
+    if arity > 0 then
+      if kind.isULong then none else runtimeName kind (member ++ "_predicate")
     else runtimeName kind member .long
   | "start" => runtimeName kind "first" .long
   | "end" => runtimeName kind "last" .long
   | "firstOrNull" | "lastOrNull" =>
     if arity = 0 then runtimeName kind member .long
-    else runtimeName kind (member ++ "_predicate")
+    else if kind.isULong then none else runtimeName kind (member ++ "_predicate")
   | "take" | "drop" | "sorted" => runtimeName kind member .longAndChar
   | "step" =>
     if arity = 0 then runtimeName kind member .longAndCharProgression
@@ -200,8 +201,10 @@ private def allowsResultFallback (receiver : Receiver) (member : String) (arity 
   | "count" | "reversed" | "sum" | "sorted" | "toList" =>
     arity == 0 && hasRuntimeRoute receiver member arity
   | "firstOrNull" | "lastOrNull" =>
-    arity == 1 || (arity == 0 && hasRuntimeRoute receiver member arity)
-  | "random" | "randomOrNull" | "step" | "first" | "last" => arity ≤ 1
+    arity ≤ 1 && hasRuntimeRoute receiver member arity
+  | "first" | "last" =>
+    arity == 0 || (arity == 1 && hasRuntimeRoute receiver member arity)
+  | "random" | "randomOrNull" | "step" => arity ≤ 1
   | "mapIndexed" | "mapNotNull" | "filter" | "filterIndexed" | "filterNot"
   | "find" | "findLast" | "any" | "all" | "none"
   | "reduce" | "reduceIndexed" | "take" | "drop" | "chunked" =>
