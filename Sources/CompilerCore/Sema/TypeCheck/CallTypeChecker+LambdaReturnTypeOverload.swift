@@ -662,6 +662,10 @@ extension CallTypeChecker {
                         argumentLabel: argument.label,
                         args: args,
                         inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
+                        allowsUnconstrainedLambdaInput: candidates.count == 1 && args.count == 1
+                            && explicitTypeArgs.isEmpty
+                            && !ctx.isElvisBranchExpectedTypeHint
+                            && ast.arena.lambdaParamTypeRefs(for: argument.expr)?.contains(where: { $0 != nil }) != true,
                         sema: sema
                     )
                     contextualArgExpectedTypes[index] = contextualLambdaType
@@ -1742,8 +1746,14 @@ extension CallTypeChecker {
         argumentLabel: InternedString? = nil,
         args: [CallArgument] = [],
         inferredNonLambdaArgTypes: [Int: TypeID] = [:],
+        allowsUnconstrainedLambdaInput: Bool = false,
         sema: SemaModule
     ) -> TypeID? {
+        func fallback() -> TypeID? {
+            contextualNestedResultLambdaType(
+                expectation, callResultType: callResultType, candidates: candidates, sema: sema
+            ) ?? expectation
+        }
         guard let callResultType,
               candidates.count == 1,
               let signature = sema.symbols.functionSignature(for: candidates[0]),
@@ -1751,17 +1761,37 @@ extension CallTypeChecker {
               case let .typeParam(resultParameter) = sema.types.kind(of: signature.returnType),
               let expectation, case let .functionType(function) = sema.types.kind(of: expectation),
               case let .typeParam(returnParameter) = sema.types.kind(of: function.returnType),
-              returnParameter.symbol == resultParameter.symbol,
-              !(function.params + function.contextReceivers + (function.receiver.map { [$0] } ?? [])).contains(where: {
-                  sema.types.typeContainsTypeParam($0, symbol: resultParameter.symbol)
-              })
+              returnParameter.symbol == resultParameter.symbol
         else {
-            return contextualNestedResultLambdaType(
-                expectation,
-                callResultType: callResultType,
-                candidates: candidates,
-                sema: sema
-            ) ?? expectation
+            return fallback()
+        }
+        let types = sema.types
+        let inputs = function.params + function.contextReceivers + (function.receiver.map { [$0] } ?? [])
+        let bindsInput = inputs.contains {
+            types.typeContainsTypeParam($0, symbol: resultParameter.symbol)
+        }
+        if bindsInput {
+            // A lone, unannotated lambda cannot infer `T` from its own
+            // input in `fun <T> transform(f: (T) -> T): T`. A concrete
+            // contextual result provides the missing upper bound. Do not
+            // override receiver evidence, a discarded/nullable result hint,
+            // or an explicit lambda input constraint.
+            let receiverHasEvidence = signature.receiverType.map {
+                types.typeContainsTypeParam($0, symbol: resultParameter.symbol)
+            } ?? false
+            guard allowsUnconstrainedLambdaInput,
+                  !receiverHasEvidence,
+                  !(signature.contextReceiverTypes + signature.contextParameterTypes).contains(where: {
+                      types.typeContainsTypeParam($0, symbol: resultParameter.symbol)
+                  }),
+                  callResultType != types.unitType,
+                  callResultType != types.errorType,
+                  callResultType != types.nothingType,
+                  types.makeNonNullable(callResultType) == callResultType,
+                  !types.typeContainsAnyTypeParam(callResultType)
+            else {
+                return fallback()
+            }
         }
         // The discarded call result can guide a generic lambda result only
         // when the type parameter is not already constrained by another
@@ -1789,7 +1819,7 @@ extension CallTypeChecker {
                 if sema.types.typeContainsTypeParam(
                     signature.parameterTypes[otherParameterIndex], symbol: resultParameter.symbol
                 ) {
-                    return expectation
+                    return bindsInput ? fallback() : expectation
                 }
             }
         }
@@ -1802,8 +1832,17 @@ extension CallTypeChecker {
             .filter { !declaredBounds.contains($0) }
         for bound in bounds where !sema.types.isSubtype(contextualResult, bound) {
             guard !sema.types.typeContainsAnyTypeParam(bound),
-                  sema.types.isSubtype(bound, contextualResult) else { return expectation }
+                  sema.types.isSubtype(bound, contextualResult) else { return bindsInput ? fallback() : expectation }
             contextualResult = bound
+        }
+        if bindsInput {
+            let variables = types.makeTypeVarBySymbol([resultParameter.symbol])
+            if let variable = variables[resultParameter.symbol] {
+                return types.substituteTypeParameters(
+                    in: expectation, substitution: [variable: contextualResult], typeVarBySymbol: variables
+                )
+            }
+            return fallback()
         }
         return sema.types.make(.functionType(FunctionType(
             contextReceivers: function.contextReceivers, receiver: function.receiver, params: function.params,
