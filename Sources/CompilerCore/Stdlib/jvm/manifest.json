@@ -332,8 +332,14 @@
     },
     {
       "path": "declarations/Charsets.kt",
-      "virtualPath": "<kswiftk-jvm>/charsets.kt",
+      "virtualPath": "<kswiftk-jvm>/charset-alias.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/text/Charsets.kt",
+      "virtualPath": "<kswiftk-jvm>/charsets.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/Charsets"
     },
     {
       "path": "kotlin/io/path/PathFunctions.kt",

@@ -33,6 +33,17 @@ struct JVMStdlibCatalogTests {
     }
 
     @Test
+    func charsetCatalogUsesThePackagedObjectAndPreservesItsTypealias() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let object = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/charsets.kt" })
+        #expect(object.path == "kotlin/text/Charsets.kt")
+        #expect(object.excludeFromStdlibBuild)
+        let alias = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/charset-alias.kt" })
+        let aliasSource = try JVMStdlibCatalog.read(alias.path)
+        #expect(String(decoding: aliasSource, as: UTF8.self).contains("typealias Charset = java.nio.charset.Charset"))
+    }
+
+    @Test
     func manifestDeclarationVirtualPathsAreUnique() throws {
         let manifestURL = try JVMStdlibCatalog.resourceRoot()
             .appendingPathComponent("jvm/manifest.json")
