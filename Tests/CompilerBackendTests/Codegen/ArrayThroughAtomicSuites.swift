@@ -1,6 +1,7 @@
 #if canImport(Testing)
 @testable import CompilerCore
 import Testing
+import TestStdlibCache
 
 @Suite
 struct ArrayUninitializedSourceTests {
@@ -114,6 +115,66 @@ struct ArrayWithIndexCodegenTests {
             text=0:e
 
             """, optLevel: optLevel, allowDefaultStdlibLibrary: true
+        )
+    }
+}
+
+@Suite
+struct AtomicLongArrayCompareAndExchangeCodegenTests {
+    @Test(arguments: [false, true])
+    func nominalCompareAndExchangePreservesLongValuesBoundsAndAliases(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import java.util.concurrent.atomic.AtomicLongArray as JavaAtomicLongArray
+        import java.util.concurrent.atomic.compareAndExchangeAt as javaCAX
+        import kotlin.concurrent.atomics.AtomicLongArray
+        import kotlin.concurrent.atomics.compareAndExchangeAt as legacyCAX
+
+        fun main() {
+            val array = AtomicLongArray(longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE))
+            println(array.compareAndExchangeAt(newValue = 4294967297L, expectedValue = Long.MIN_VALUE, index = 0))
+            println(array.legacyCAX(update = -4294967297L, expectedValue = Long.MAX_VALUE, index = 1))
+            println(array.compareAndExchangeAt(0, Long.MIN_VALUE, 99L))
+            println(array.legacyCAX(1, Long.MAX_VALUE, 99L))
+            for (index in intArrayOf(-1, array.size)) {
+                try {
+                    println(array.compareAndExchangeAt(index, 0L, 99L))
+                } catch (e: IndexOutOfBoundsException) {
+                    println(e.message)
+                }
+                try {
+                    println(array.legacyCAX(index, 0L, 99L))
+                } catch (e: IndexOutOfBoundsException) {
+                    println(e.message)
+                }
+            }
+            println(array)
+
+            val java = JavaAtomicLongArray(1)
+            println(java.javaCAX(update = 4294967297L, expectedValue = 0L, index = 0))
+            println(java[0])
+        }
+        """
+        try compileAndRunKotlin(
+            source,
+            expectedOutput: """
+                -9223372036854775808
+                9223372036854775807
+                4294967297
+                -4294967297
+                Index -1 out of bounds for length 2
+                Index -1 out of bounds for length 2
+                Index 2 out of bounds for length 2
+                Index 2 out of bounds for length 2
+                [4294967297, -4294967297]
+                0
+                4294967297
+
+                """,
+            moduleName: "AtomicLongArrayNominalCompareAndExchange",
+            allowDefaultStdlibLibrary: useArtifact,
+            expectedStderr: ""
         )
     }
 }
