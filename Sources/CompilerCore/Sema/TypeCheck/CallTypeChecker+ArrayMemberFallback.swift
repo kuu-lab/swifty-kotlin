@@ -189,6 +189,13 @@ extension CallTypeChecker {
         let hasSingleArgument = fixedArguments?.count == 1
         let argumentLabel = hasSingleArgument ? arguments?.first?.label : nil
         let candidates = userCandidates + sourceCandidates
+        if let arguments, !userCandidates.isEmpty, !sourceCandidates.isEmpty,
+           let applicableTier = applicableArrayExtensionTier(
+               candidates, named: calleeName, arguments: arguments, ctx: ctx,
+               receiverType: sema.types.makeNonNullable(receiverType)
+           ) {
+            return applicableTier
+        }
         let preferred: Set<SymbolID>
         if fixedArguments != nil, !userCandidates.isEmpty, !sourceCandidates.isEmpty {
             let candidateIDs = Set(candidates)
@@ -273,6 +280,65 @@ extension CallTypeChecker {
             sourceCandidates: sourceCandidates.map { plannerCandidate($0, isUserCandidate: false) },
             shadowedSignatureArity: 0
         )
+    }
+
+    /// Keep lexical tiers separate from within-tier specificity when the
+    /// already-typed call can be probed without choosing a contextual type.
+    private func applicableArrayExtensionTier(
+        _ candidates: [SymbolID],
+        named calleeName: InternedString,
+        arguments: [CallArgument],
+        ctx: TypeInferenceContext,
+        receiverType: TypeID
+    ) -> [SymbolID]? {
+        let sema = ctx.sema
+        let argTypes = arguments.compactMap { sema.bindings.exprTypes[$0.expr] }
+        var seen = Set<SymbolID>()
+        let unique = candidates.filter { seen.insert($0).inserted }
+        guard unique.count > 1, arguments.count >= 2, arguments.count == argTypes.count,
+              let first = arguments.first,
+              let range = ctx.ast.arena.exprRange(first.expr),
+              arguments.allSatisfy({ argument in
+                  !argument.isSpread && !ctx.ast.arena.isAnonymousFunction(argument.expr)
+                      && ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef != true
+              }),
+              argTypes.allSatisfy({ $0 != sema.types.errorType && $0 != sema.types.anyType
+                  && !sema.types.typeContainsAnyTypeParam($0) })
+        else { return nil }
+
+        let signatures = unique.compactMap { sema.symbols.functionSignature(for: $0) }
+        guard signatures.count == unique.count,
+              Set(signatures.map { $0.parameterTypes.count }).count > 1,
+              signatures.allSatisfy({ signature in
+                  signature.typeParameterSymbols.isEmpty && signature.contextReceiverTypes.isEmpty
+                      && !signature.valueParameterIsVararg.contains(true)
+              })
+        else { return nil }
+
+        let call = CallExpr(
+            range: range,
+            calleeName: calleeName,
+            args: zip(arguments, argTypes).map { argument, type in
+                let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
+                return CallArg.source(
+                    argument, type: type, callRange: range, ast: ctx.ast,
+                    signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned
+                )
+            }
+        )
+        let visible = unique.filter { candidate in
+            guard let symbol = sema.symbols.symbol(candidate) else { return false }
+            return !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+                && ctx.visibilityChecker.isAccessible(
+                    symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                )
+        }
+        let viable = Set(ctx.resolver.probeCall(
+            candidates: visible, call: call, expectedType: nil,
+            implicitReceiverType: receiverType, ctx: sema
+        ).viableCandidates.map(\.symbol))
+        let tier = Set(ctx.valueScopeLookup(calleeName, matching: viable.contains).matches)
+        return tier.isEmpty ? nil : unique.filter(tier.contains)
     }
 
     func tryArrayMemberFallback(

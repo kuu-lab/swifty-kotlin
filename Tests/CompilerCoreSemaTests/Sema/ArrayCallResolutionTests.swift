@@ -346,6 +346,75 @@ struct ArrayCallResolutionTests {
         ], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
     }
 
+    @Test(arguments: [true, false])
+    func viableNearerArrayExtensionPrecedesShorterLowerTier(argumentFitsNearer: Bool) throws {
+        let parameter = argumentFitsNearer ? "Int" : "String"
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            fun IntArray.copyInto(destination: IntArray, destinationOffset: Int): IntArray = destination
+            """,
+            """
+            package test.shadow
+            private fun IntArray.copyInto(
+                destination: IntArray, destinationOffset: \(parameter), useDefaults: Boolean = true
+            ): IntArray = destination
+            fun use(a: IntArray, b: IntArray) = a.copyInto(b, destinationOffset = 1)
+            """,
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let call = try #require(memberCallExprIDs(named: "copyInto", in: ast, interner: ctx.interner)
+            .first { isUserSourceExpr($0, in: ctx) })
+        let sema = try #require(ctx.sema)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
+        let owner = argumentFitsNearer ? ["test", "shadow"] : ["kotlin", "collections"]
+        #expect(selected.fqName == (owner + ["copyInto"]).map(ctx.interner.intern))
+    }
+
+    @Test(arguments: [true, false])
+    func viableArrayTierPreservesSuspendContext(isSuspendCaller: Bool) throws {
+        let modifier = isSuspendCaller ? "suspend " : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            fun IntArray.copyInto(destination: IntArray, destinationOffset: Int): IntArray = destination
+            """,
+            """
+            package test.shadow
+            private suspend fun IntArray.copyInto(
+                destination: IntArray, destinationOffset: Int, flag: Boolean = false
+            ): IntArray = destination
+            \(modifier)fun use(a: IntArray, b: IntArray): IntArray = a.copyInto(b, destinationOffset = 1)
+            """,
+        ], expecting: isSuspendCaller ? [] : [.error("KSWIFTK-SEMA-0308")], includeStdlib: false)
+        if isSuspendCaller {
+            let ast = try #require(ctx.ast)
+            let call = try #require(memberCallExprIDs(named: "copyInto", in: ast, interner: ctx.interner)
+                .first { isUserSourceExpr($0, in: ctx) })
+            let sema = try #require(ctx.sema)
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            #expect(sema.symbols.functionSignature(for: binding.chosenCallee)?.isSuspend == true)
+        }
+    }
+
+    @Test
+    func viableArrayTierDoesNotUseReturnTypeToChooseOuterOverload() throws {
+        _ = try semaContext(from: [
+            """
+            package kotlin.collections
+            fun IntArray.copyInto(destination: IntArray, destinationOffset: Int): IntArray = destination
+            """,
+            """
+            package test.shadow
+            private fun IntArray.copyInto(
+                destination: IntArray, destinationOffset: Int, flag: Boolean = false
+            ): String = "nearer"
+            fun use(a: IntArray, b: IntArray): IntArray = a.copyInto(b, destinationOffset = 1)
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0469")], includeStdlib: false)
+    }
+
     @Test
     func suspendMismatchKeepsTheStandardLibraryCandidate() throws {
         _ = try arrayCandidateContext(
