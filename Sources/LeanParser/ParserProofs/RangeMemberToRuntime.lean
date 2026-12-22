@@ -201,15 +201,14 @@ private def allowsResultFallback (receiver : Receiver) (member : String) (arity 
   | "random" | "randomOrNull" | "step" | "first" | "last" | "firstOrNull" | "lastOrNull" => arity ≤ 1
   | "mapIndexed" | "mapNotNull" | "filter" | "filterIndexed" | "filterNot"
   | "find" | "findLast" | "any" | "all" | "none"
-  | "reduce" | "reduceIndexed" =>
+  | "reduce" | "reduceIndexed" | "take" | "drop" | "chunked" =>
     -- The direct bootstrap call must have an ABI route. A suppressed
     -- source-owned link is not enough to synthesize a result type.
     arity == 1 && hasRuntimeRoute receiver member arity
   | "foldIndexed" => arity == 2 && hasRuntimeRoute receiver member arity
-  | "forEach" | "map"
-  | "take" | "drop" | "chunked" => arity == 1
+  | "forEach" | "map" => arity == 1
   | "fold" => arity == 2
-  | "windowed" => isWindowedArity arity
+  | "windowed" => isWindowedArity arity && hasRuntimeRoute receiver member arity
   | _ => false
 
 structure Eligibility where
@@ -225,7 +224,7 @@ def eligibility (receiver : Receiver) (member : String) (arity : Nat) : Eligibil
 
 theorem windowedResultFallback (receiver : Receiver) (arity : Nat) :
     (eligibility receiver "windowed" arity).resultFallback =
-      (decide (1 ≤ arity) && decide (arity ≤ 3)) := rfl
+      ((decide (1 ≤ arity) && decide (arity ≤ 3)) && hasRuntimeRoute receiver "windowed" arity) := rfl
 
 end ParserProofs.RangeMemberFallback
 end

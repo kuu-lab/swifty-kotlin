@@ -111,4 +111,17 @@ struct RangeWindowOverloadResolutionTests {
             """,
         ], expecting: [.error("KSWIFTK-SEMA-0002", count: 2)])
     }
+
+    @Test
+    func bootstrapRangeSegmentationRequiresADeclarationWhenUnwired() throws {
+        _ = try semaContext(from: """
+        fun prefix() = (1..3).take(2)
+        fun suffix() = (1..3).drop(2)
+        fun chunks() = (1..3).chunked(2)
+        fun windows() = (1..3).windowed(2)
+        fun strideWindows() = (1..3).windowed(2, 1)
+        fun partialWindows() = (1..3).windowed(2, 1, true)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 6)], includeStdlib: false)
+    }
+
 }
