@@ -227,7 +227,25 @@ private fun caseGenericArraySortByCompilesAndRuns() {
     observeFreshGenericArraySortByCompilesAndRuns(arrayOf("a", "bb", "c").sortedByDescending { if (it.length == 1) null else it.length })
 }
 
+private fun caseListSliceIterableIndices() {
+    val values = mutableListOf("a", "b", "c")
+    val indices: Iterable<Int> = listOf(2, 0, 2)
+    val result = values.slice(indices = indices)
+    values[2] = "changed"
+    println(result)
+    val empty: Iterable<Int> = emptyList()
+    println(values.slice(indices = empty))
+    println(values.slice(indices = 1..2))
+    try {
+        values.slice(indices = listOf(3))
+    } catch (_: IndexOutOfBoundsException) {
+        println("bounds")
+    }
+}
+
 fun main() {
+    println("[list_slice_iterable_indices]")
+    caseListSliceIterableIndices()
     println("[iterableForEachIndexedPreservesOrderAndReturns]")
     caseIterableForEachIndexedPreservesOrderAndReturns()
     println("[collectionHigherOrderOperationsAndArrayInitializers]")

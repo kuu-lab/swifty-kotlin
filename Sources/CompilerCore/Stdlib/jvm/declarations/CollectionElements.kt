@@ -93,3 +93,4 @@ fun <T> Iterable<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T = n
 fun <T> Iterable<T>.elementAtOrNull(index: Int): T? = null!!
 
 fun <T> List<T>.slice(indices: IntRange): List<T> = null!!
+fun <T> List<T>.slice(indices: Iterable<Int>): List<T> = null!!
