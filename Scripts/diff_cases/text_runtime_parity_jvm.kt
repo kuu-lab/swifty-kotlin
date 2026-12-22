@@ -13,6 +13,24 @@ private fun <T> checkTextRuntime(actual: T, expected: String) {
     println(rendered)
 }
 
+private fun caseCharSequenceReversal() {
+    val original = StringBuilder("A🌙界")
+    val sequence: CharSequence = original
+    val reverseString = String::reversed
+    val boundString = "A🌙界"::reversed
+    checkTextRuntime(reverseString("A🌙界"), "界🌙A")
+    checkTextRuntime(boundString(), "界🌙A")
+    val reverse = CharSequence::reversed
+    val result = reverse(sequence)
+    checkTextRuntime(result, "界🌙A")
+    checkTextRuntime(result is StringBuilder, "true")
+    if (result is StringBuilder) {
+        result.append('!')
+        checkTextRuntime(result, "界🌙A!")
+    }
+    checkTextRuntime(original, "A🌙界")
+}
+
 private val resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes = mutableListOf<String>()
 private fun observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(value: Any?) {
     val text = value.toString()
@@ -294,6 +312,8 @@ private fun caseCharConversionAndCategories() {
 }
 
 fun main() {
+    println("[charSequenceReversal]")
+    caseCharSequenceReversal()
     println("[kuu4734_text_callable_references_run_on_own_and_official_runtimes]")
     resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes.clear()
     caseKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes()

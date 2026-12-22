@@ -214,10 +214,6 @@ public fun String.replaceFirstChar(transform: (Char) -> Char): String {
 public fun String.replaceFirstChar(transform: (Char) -> CharSequence): String =
     if (isNotEmpty()) transform(this[0]).toString() + substring(1) else this
 
-public fun String.reversed(): String {
-    val builder = StringBuilder(this)
-    return builder.reverse().toString()
-}
 public fun String?.toBoolean(): Boolean = this != null && __jvmEqualsIgnoreCase(this, "true")
 public fun String.toBooleanStrict(): Boolean {
     if (this == "true") return true
