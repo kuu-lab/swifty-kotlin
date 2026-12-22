@@ -6,6 +6,7 @@ enum WasmRuntimeHelpers {
 
     static let functionCalleeNames: Set<String> = [
         "$__kk_wasm_alloc",
+        "$__kk_wasm_string_slice_bytes",
         "$__kk_wasm_vtable",
         "$__kk_wasm_is_assignable",
         "__kk_wasm_itable_lookup",
@@ -1766,7 +1767,10 @@ enum WasmRuntimeHelpers {
                                upper: name == "__kk_wasm_string_upper" || name == "kk_string_uppercase")
         case "__kk_wasm_string_substring", "__kk_wasm_string_substring_to":
             extraLocals = 3
-            emitSubstringBody(&code, ctx: ctx, argumentCount: argumentCount)
+            emitStringByteSliceBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "$__kk_wasm_string_slice_bytes":
+            extraLocals = 3
+            emitStringByteSliceBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_string_repeat":
             extraLocals = 7
             emitStringRepeatBody(&code, ctx: ctx, argumentCount: argumentCount)
