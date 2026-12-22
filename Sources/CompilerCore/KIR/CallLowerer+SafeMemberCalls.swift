@@ -395,63 +395,39 @@ extension CallLowerer {
         // non-null receiver to operator lowering so nullable boxing is removed
         // before the intrinsic reads its bits. Floating-point operands need the
         // operator path for the same widening conversions as non-safe calls.
-        let chosenArithmeticCallee = sema.bindings.callBinding(for: exprID)?.chosenCallee
-        let isSourceArithmeticExtension = chosenArithmeticCallee.map {
-            sema.symbols.isSourceBackedSymbol($0)
-                && sema.symbols.functionSignature(for: $0)?.receiverType != nil
-        } == true
-        if !isSourceArithmeticExtension,
-           args.count == 1,
-           let binaryOp = explicitFloatingOrCharArithmeticOp(calleeStr),
-           isNumericPrimitiveOperand(args[0].expr, sema: sema),
-           !(sema.bindings.isRangeExpr(receiverExpr)
-               || ControlFlowTypeChecker.isRangeExpression(receiverExpr, ast: ast))
+        if args.count == 1,
+           let binaryOp = selectedPrimitiveBinaryOperation(selectedNumericCallee, sema: sema)
         {
-            let floatType = sema.types.make(.primitive(.float, .nonNull))
-            let doubleType = sema.types.make(.primitive(.double, .nonNull))
-            let receiverType = sema.types.makeNonNullable(
-                sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            )
-            let argumentType = sema.types.makeNonNullable(
-                sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
-            )
-            let receiverIsFloatingOrChar = receiverType == sema.types.charType
-                || receiverType == floatType
-                || receiverType == doubleType
-            let usesFloatingPointOperands = receiverIsFloatingOrChar
-                || argumentType == floatType
-                || argumentType == doubleType
-            if usesFloatingPointOperands, sema.types.isBuiltinArithmeticOperand(receiverType) {
-                let nonNullLabel = driver.ctx.makeLoopLabel()
-                let endLabel = driver.ctx.makeLoopLabel()
-                let callResultType = sema.types.makeNonNullable(boundType ?? sema.types.anyType)
-                let nullableResultType = sema.types.makeNullable(callResultType)
-                let nullValue = arena.appendExpr(.unit, type: nullableResultType)
-                instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
-                instructions.append(.constValue(result: nullValue, value: .null))
-                let nullableResult = arena.appendTemporary(type: nullableResultType)
-                instructions.append(.copy(from: nullValue, to: nullableResult))
-                instructions.append(.jump(endLabel))
-                instructions.append(.label(nonNullLabel))
+            let receiverType = sema.types.makeNonNullable(safeReceiverType)
+            let nonNullLabel = driver.ctx.makeLoopLabel()
+            let endLabel = driver.ctx.makeLoopLabel()
+            let callResultType = sema.types.makeNonNullable(boundType ?? sema.types.anyType)
+            let nullableResultType = sema.types.makeNullable(callResultType)
+            let nullValue = arena.appendExpr(.unit, type: nullableResultType)
+            instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
+            instructions.append(.constValue(result: nullValue, value: .null))
+            let nullableResult = arena.appendTemporary(type: nullableResultType)
+            instructions.append(.copy(from: nullValue, to: nullableResult))
+            instructions.append(.jump(endLabel))
+            instructions.append(.label(nonNullLabel))
 
-                let nonNullReceiver = arena.appendTemporary(type: receiverType)
-                instructions.append(.copy(from: loweredReceiverID, to: nonNullReceiver))
-                let loweredArgument = driver.lowerExpr(
-                    args[0].expr,
-                    shared: shared,
-                    emit: &instructions
-                )
-                let nonNullResult = arena.appendTemporary(type: callResultType)
-                instructions.append(.binary(
-                    op: binaryOp,
-                    lhs: nonNullReceiver,
-                    rhs: loweredArgument,
-                    result: nonNullResult
-                ))
-                instructions.append(.copy(from: nonNullResult, to: nullableResult))
-                instructions.append(.label(endLabel))
-                return nullableResult
-            }
+            let nonNullReceiver = arena.appendTemporary(type: receiverType)
+            instructions.append(.copy(from: loweredReceiverID, to: nonNullReceiver))
+            let loweredArgument = driver.lowerExpr(
+                args[0].expr,
+                shared: shared,
+                emit: &instructions
+            )
+            let nonNullResult = arena.appendTemporary(type: callResultType)
+            instructions.append(.binary(
+                op: binaryOp,
+                lhs: nonNullReceiver,
+                rhs: loweredArgument,
+                result: nonNullResult
+            ))
+            instructions.append(.copy(from: nonNullResult, to: nullableResult))
+            instructions.append(.label(endLabel))
+            return nullableResult
         }
 
         if !selectsUserNumericExtension, args.count == 1 {

@@ -102,7 +102,7 @@ extension CallLowerer {
             }
         }
 
-        let isSourceArithmeticExtension = explicitFloatingOrCharArithmeticOp(calleeNameStr) != nil
+        let isSourceArithmeticExtension = isLegacyArithmeticMemberName(calleeNameStr)
             && chosenCalleeForArgumentAdaptation.map {
                 sema.symbols.isSourceBackedSymbol($0)
                     && sema.symbols.functionSignature(for: $0)?.receiverType != nil
@@ -124,28 +124,11 @@ extension CallLowerer {
             return result
         }
 
-        // operator/narrowing passes type it. The integer-receiver fast path
-        // below only knows `kk_op_*` on integral slots, so any floating-point
-        // operand must take the operator path to get its widening conversions.
-        if !isSourceArithmeticExtension, args.count == 1,
-           let binaryOp = explicitFloatingOrCharArithmeticOp(calleeNameStr),
-           isNumericPrimitiveOperand(args[0].expr, sema: sema),
-           !(sema.bindings.isRangeExpr(receiverExpr) || ControlFlowTypeChecker.isRangeExpression(receiverExpr, ast: ast))
+        if args.count == 1,
+           let binaryOp = selectedPrimitiveBinaryOperation(chosenCalleeForArgumentAdaptation, sema: sema)
         {
-            let receiverType = sema.types.makeNonNullable(sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType)
-            let argumentType = sema.types.makeNonNullable(
-                sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
-            )
-            let receiverIsFloatingOrChar = receiverType == sema.types.charType
-                || receiverType == sema.types.floatType
-                || receiverType == sema.types.doubleType
-            let usesFloatingPointOperands = receiverIsFloatingOrChar
-                || argumentType == sema.types.floatType
-                || argumentType == sema.types.doubleType
-            if usesFloatingPointOperands, sema.types.isBuiltinArithmeticOperand(receiverType) {
-                instructions.append(.binary(op: binaryOp, lhs: loweredReceiverID, rhs: loweredArgIDs[0], result: result))
-                return result
-            }
+            instructions.append(.binary(op: binaryOp, lhs: loweredReceiverID, rhs: loweredArgIDs[0], result: result))
+            return result
         }
 
         if !isSourceArithmeticExtension, !selectsUserNumericExtension, args.count == 1,
@@ -387,8 +370,7 @@ extension CallLowerer {
         interner: StringInterner
     ) -> Bool {
         guard let chosenCallee, let symbol = sema.symbols.symbol(chosenCallee) else { return false }
-        if let op = explicitFloatingOrCharArithmeticOp(name),
-           op == .add || op == .subtract || op == .multiply || op == .divide || op == .modulo,
+        if isLegacyArithmeticMemberName(name),
            let receiver = sema.symbols.functionSignature(for: chosenCallee)?.receiverType
         {
             let nonNullReceiver = sema.types.makeNonNullable(receiver)
@@ -408,14 +390,10 @@ extension CallLowerer {
         return false
     }
 
-    func explicitFloatingOrCharArithmeticOp(_ name: String) -> KIRBinaryOp? {
+    private func isLegacyArithmeticMemberName(_ name: String) -> Bool {
         switch name {
-        case "plus": .add
-        case "minus": .subtract
-        case "times": .multiply
-        case "div": .divide
-        case "rem": .modulo
-        default: nil
+        case "plus", "minus", "times", "div", "rem": true
+        default: false
         }
     }
 
