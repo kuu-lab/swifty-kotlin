@@ -871,7 +871,7 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
-      "path": "declarations/UnsignedCollectionAggregates.kt",
+      "path": "kotlin/collections/UnsignedCollectionAggregates.kt",
       "virtualPath": "<kswiftk-jvm>/unsigned-collection-aggregates.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/UCollectionsKt"
