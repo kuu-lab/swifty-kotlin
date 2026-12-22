@@ -181,6 +181,7 @@ enum WasmRuntimeHelpers {
         "__kk_kparameter_set_array_component",
         "__kk_kproperty_stub_create",
         "__kk_kfunction_create",
+        "kk_callable_ref_tag_kfunction",
         "__kk_kconstructor_create",
         "__kk_kconstructor_set_jvm_visibility",
         "__kk_kconstructor_set_parameter_type",
@@ -986,6 +987,12 @@ enum WasmRuntimeHelpers {
                 &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 4,
                 fields: [16: 0, 24: 1], boxLocal: argumentCount
             )
+        case "kk_callable_ref_tag_kfunction":
+            extraLocals = 0
+            // Preserve the existing invocable value. KIR emits the separate
+            // KCallable metadata registrations after tagging; this does not
+            // implement the remaining KFunction reflection surface on Wasm.
+            code.localGet(0)
         case "__kk_kfunction_create":
             extraLocals = 1
             emitSmallBoxBody(

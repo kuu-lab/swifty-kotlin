@@ -395,6 +395,58 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func preservesInvocationWhenTaggingAFunctionReferenceUnderNodeWASI() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let mainSymbol = SymbolID(rawValue: 1)
+        let entrySymbol = SymbolID(rawValue: 2)
+        var body: [KIRInstruction] = []
+        func value(_ kind: KIRExprKind) -> KIRExprID {
+            let id = arena.appendExpr(kind)
+            body.append(.constValue(result: id, value: kind))
+            return id
+        }
+        func call(_ name: String, _ arguments: [KIRExprID], canThrow: Bool = false) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: arguments,
+                              result: result, canThrow: canThrow))
+            return result
+        }
+
+        let entry = value(.symbolRef(entrySymbol))
+        let zero = value(.intLiteral(0))
+        let closure = call("kk_function_create_0", [entry, zero])
+        let tagged = call("kk_callable_ref_tag_kfunction", [
+            closure, value(.stringLiteral(interner.intern("entry"))),
+            value(.stringLiteral(interner.intern("String"))), zero, zero,
+        ])
+        body.append(.jumpIfEqual(lhs: closure, rhs: tagged, target: 70))
+        let changed = value(.stringLiteral(interner.intern("changed handle")))
+        body.append(println(interner.intern("__kk_println_raw"), changed))
+        body.append(.returnUnit)
+        body.append(.label(70))
+        let returned = call("kk_function_invoke_0", [tagged], canThrow: true)
+        body.append(println(interner.intern("__kk_println_raw"), returned))
+        body.append(.returnUnit)
+        let main = arena.appendDecl(.function(makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)))
+        let greeting = arena.appendExpr(.unit)
+        let target = arena.appendDecl(.function(makeFunction(
+            symbol: entrySymbol, name: "entry",
+            params: [KIRParameter(symbol: SymbolID(rawValue: 3), type: TypeID(rawValue: 0))],
+            body: [
+                .constValue(result: greeting, value: .stringLiteral(interner.intern("hello"))),
+                .returnValue(greeting),
+            ]
+        )))
+        let module = KIRModule(files: [
+            KIRFile(fileID: FileID(rawValue: 0), decls: [main, target]),
+        ], arena: arena)
+        let run = try #require(runUnderNode(try emit(module, entry: mainSymbol)))
+        #expect(run.status == 0)
+        #expect(run.stdout == "hello\n")
+    }
+
+    @Test
     func runsVirtualDispatchUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
