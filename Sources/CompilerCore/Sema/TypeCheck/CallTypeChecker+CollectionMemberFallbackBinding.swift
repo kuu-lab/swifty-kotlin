@@ -1082,40 +1082,6 @@ extension CallTypeChecker {
                     allCandidates = labelMatches
                 }
             }
-            // KSP-1001: List.slice has both IntRange and Iterable<Int>
-            // overloads. The collection fallback is intentionally arity-based
-            // for most legacy members, but selecting the first slice overload
-            // would route a List<Int> argument to the IntRange declaration.
-            if memberName == knownNames.slice,
-               argCount == 1,
-               let firstArgExpr = argExprs.first
-            {
-                let isIntRangeArgument: Bool = if let firstArgType = sema.bindings.exprTypes[firstArgExpr] {
-                    if let (_, argumentSymbol) = resolveClassTypeSymbol(
-                        sema.types.makeNonNullable(firstArgType), sema: sema
-                    ) {
-                        argumentSymbol.name == knownNames.intRange
-                    } else {
-                        sema.bindings.isRangeExpr(firstArgExpr) && firstArgType == sema.types.intType
-                    }
-                } else {
-                    sema.bindings.isRangeExpr(firstArgExpr)
-                }
-                let targetParameterID = isIntRangeArgument ? knownNames.intRange : knownNames.iterable
-                if let sliceMatch = allCandidates.first(where: { candidate in
-                    guard let signature = sema.symbols.functionSignature(for: candidate),
-                          signature.parameterTypes.count == 1,
-                          let (_, parameterSymbol) = resolveClassTypeSymbol(
-                              sema.types.makeNonNullable(signature.parameterTypes[0]), sema: sema
-                          )
-                    else {
-                        return false
-                    }
-                    return parameterSymbol.name == targetParameterID
-                }) {
-                    return sliceMatch
-                }
-            }
             if memberName == knownNames.addAll,
                argCount == 1,
                let firstArgExpr = argExprs.first,
