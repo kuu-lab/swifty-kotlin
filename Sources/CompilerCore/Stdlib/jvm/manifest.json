@@ -15,6 +15,7 @@
     "kotlin/time/DurationEncoding.kt",
     "kotlin/time/DurationUnit.kt",
     "kotlin/time/InstantFormatting.kt",
+    "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
     "kotlin/time/InstantParsing.kt",
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt"
@@ -579,6 +580,20 @@
       "virtualPath": "<kswiftk-jvm>/array-require-no-nulls.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/signed-array-indexed-filters.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/UnsignedArrayIndexedFilters.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/unsigned-array-indexed-filters.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
+      "commonSource": true
     },
     {
       "path": "declarations/ArrayExtrema.kt",

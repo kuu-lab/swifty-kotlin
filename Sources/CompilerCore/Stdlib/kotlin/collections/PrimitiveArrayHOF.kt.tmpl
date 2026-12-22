@@ -154,28 +154,6 @@ public fun {{T}}Array.filter(predicate: ({{T}}) -> Boolean): List<{{T}}> {
     return result
 }
 
-public fun {{T}}Array.filterIndexed(predicate: (Int, {{T}}) -> Boolean): List<{{T}}> {
-    val result = mutableListOf<{{T}}>()
-    var i = 0
-    while (i < this.size) {
-        val element = this[i]
-        if (predicate(i, element)) result.add(element)
-        i++
-    }
-    return result
-}
-
-public fun {{T}}Array.filterNot(predicate: ({{T}}) -> Boolean): List<{{T}}> {
-    val result = mutableListOf<{{T}}>()
-    var i = 0
-    while (i < this.size) {
-        val element = this[i]
-        if (!predicate(element)) result.add(element)
-        i++
-    }
-    return result
-}
-
 public fun {{T}}Array.reduce(operation: ({{T}}, {{T}}) -> {{T}}): {{T}} {
     if (this.size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
     var acc = this[0]
