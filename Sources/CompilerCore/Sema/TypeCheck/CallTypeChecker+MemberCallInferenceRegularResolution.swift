@@ -64,6 +64,8 @@ extension CallTypeChecker {
             && request.args.count == 1
             && request.sema.types.makeNonNullable(receiverType) == request.sema.types.longType
             && driver.callChecker.isContextualizableIntegerLiteral(request.args[0].expr, ast: request.ast)
+        let ulongRangeLiteralMember = isULongRangeLiteralContainsCall
+            ? applicableULongRangeContainsMember(request, receiverType: receiverType) : nil
         contextualizeArrayComparatorArgument(
             calleeName: request.calleeName, receiverID: request.receiverID, receiverType: receiverType,
             args: request.args, ctx: request.ctx, locals: &locals
@@ -104,7 +106,7 @@ extension CallTypeChecker {
                     expectedType: request.sema.types.longType
                 )
             }
-            if isULongRangeLiteralContainsCall {
+            if ulongRangeLiteralMember != nil {
                 return driver.inferExpr(
                     arg.expr,
                     ctx: memberArgumentCtx,
@@ -570,6 +572,7 @@ extension CallTypeChecker {
             declaredRangeCandidates: declaredRangeSource?.candidates,
             isSourceBackedProgressionExtremum: progressionExtremumLookupType != nil,
             isLongRangeLiteralContainsCall: isLongRangeLiteralContainsCall,
+            ulongRangeLiteralMember: ulongRangeLiteralMember,
             callableReferenceFunctionType: callableReferenceFunctionType,
             locals: locals,
             typeAliasConstructor: &typeAliasConstructor
@@ -660,7 +663,7 @@ extension CallTypeChecker {
             isSuperCall: isSuperCall,
             companionReceiverType: companionReceiverType,
             isLongRangeLiteralContainsCall: isLongRangeLiteralContainsCall,
-            isULongRangeLiteralContainsCall: isULongRangeLiteralContainsCall,
+            isULongRangeLiteralContainsCall: ulongRangeLiteralMember != nil,
             typeAliasConstructor: typeAliasConstructor,
             locals: &locals
         )
