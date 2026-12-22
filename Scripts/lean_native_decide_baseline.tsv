@@ -5,14 +5,11 @@
 # infer reviewer approval or compare against Git history.
 AnnotationOptInDiagnosticMarkers.lean	3
 CallableReferenceToReflection.lean	4
-ConsolePrintPrimitive.lean	3
 ConstructorThisReceivers.lean	2
 ErasedGenericReturnLambdaClaims.lean	3
-InlineAnalysis.lean	2
 JVMAnnotationsReified.lean	4
 JVMMetadata.lean	1
 JVMMetadataContract.lean	2
-JVMValueGenericSignature.lean	3
 KotlinStringEscapeDecoding.lean	3
 LSPDiagnostics.lean	3
 LinuxMappedPaths.lean	2
