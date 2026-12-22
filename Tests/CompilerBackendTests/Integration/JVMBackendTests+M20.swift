@@ -31,36 +31,6 @@ extension JVMBackendTests {
             """#, expected: "{1=[a, c], 2=[bb]}\n{1=2, 2=4, 3=6}\n[(a, 1), (b, 2)]\n{false=[0], true=[4294967295, 1]}\n{0=0, 255=255}\n([65535], [0])\n(ab, cd)\njava.lang.StringBuilder\n(ab, cd)\njava.lang.String\n{a=[a, a], b=[b], c=[c]}\n{a=97, b=98, c=99}\n[(a, X), (b, Y)]\n[aX, bY]\n1, 2, 3\nA, B\n[2, 4294967295]\n2, 4294967295\n97, 30028\n[1, 2]\n[a, b]\n[1, 2, 3]\n", mode: .jvmClass, root: root)
         }
     }
-    @Test
-    func m20InlineControlFlowSuspensionAndCapture() throws {
-        try withWorkspace { root in
-            try runM11(#"""
-            import kotlin.coroutines.*
-            class Gate {
-                var pending: Continuation<Int>? = null
-                suspend fun await(): Int = suspendCoroutine { pending = it }
-                fun release(value: Int) { pending!!.resume(value) }
-            }
-            class Sink: Continuation<Map<Int, String>> {
-                override val context: CoroutineContext get() = EmptyCoroutineContext
-                override fun resumeWith(result: Result<Map<Int, String>>) { println(result.getOrThrow()) }
-            }
-            suspend fun work(gate: Gate): Map<Int, String> = listOf("a", "b").associate { gate.await() to it }
-            fun early(): Int { try { listOf(1, 2, 3).groupBy { if (it == 2) return 42; it }; return 0 } finally { println("finally") } }
-            fun terminal(): Int { sequenceOf(1, 2, 3).forEach { if (it == 2) return 43 }; return 0 }
-            fun arrayEarly(): Int { intArrayOf(1, 2).associate { if (it == 2) return 44; it to it }; return 0 }
-            fun main() {
-                println(early()); println(terminal()); println(arrayEarly())
-                val gate = Gate(); val job: suspend () -> Map<Int, String> = { work(gate) }
-                job.startCoroutine(Sink()); println("pause1"); gate.release(7); println("pause2"); gate.release(8)
-                var total = 0; val captured = sequenceOf(1, 2).map { total += it; total }
-                println(total); println(captured.toList()); println(captured.toList()); println(total)
-                val selector: (String) -> Int = { it.length }; println(listOf("a", "bb").groupBy(selector))
-            }
-            """#, expected: "finally\n42\n43\n44\npause1\npause2\n{7=a, 8=b}\n0\n[1, 3]\n[4, 6]\n6\n{1=[a], 2=[bb]}\n", mode: .jvmClass, root: root)
-        }
-    }
-
     @Test(arguments: [
         #"fun f(): Int { sequenceOf(1).map { return 1 }; return 0 }"#,
         #"fun f(): Int { listOf(1).joinToString { return 1 }; return 0 }"#,

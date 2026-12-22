@@ -15,16 +15,16 @@ enum KClassMemberCallPolicy {
         case constructors = 7
         case isInstance = 8
 
-        static func resolve(_ name: InternedString, interner: StringInterner) -> Self? {
-            switch interner.resolve(name) {
-            case "java": .java
-            case "js": .js
-            case "javaClass": .javaClass
-            case "properties": .properties
-            case "objectInstance": .objectInstance
-            case "sealedSubclasses": .sealedSubclasses
-            case "constructors": .constructors
-            case "isInstance": .isInstance
+        static func resolve(_ name: InternedString, knownNames: KnownCompilerNames) -> Self? {
+            switch name {
+            case knownNames.java: .java
+            case knownNames.js: .js
+            case knownNames.javaClass: .javaClass
+            case knownNames.propertiesName: .properties
+            case knownNames.objectInstance: .objectInstance
+            case knownNames.sealedSubclasses: .sealedSubclasses
+            case knownNames.constructors: .constructors
+            case knownNames.isInstance: .isInstance
             default: nil
             }
         }

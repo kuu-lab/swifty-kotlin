@@ -167,6 +167,15 @@ private fun caseCollectionTransformsResolveAndRunOnJVM() {
     observeLanguageJarOfficial(listOf(1, 2, 3).mapIndexed { i, v -> i * v })
 }
 
+fun IntArray.withIndex(): List<IndexedValue<Int>> = listOf(IndexedValue(9, 90))
+
+private fun caseArrayWithIndexUsesUserDefinedExtension() {
+    val values = intArrayOf(10, 20)
+    for ((index, value) in values.withIndex()) observeLanguageJarOfficial("$index:$value")
+    val indexed = values.withIndex()
+    for ((index, value) in indexed) observeLanguageJarOfficial("$index:$value")
+}
+
 fun main() {
     println("[annotatedCatchParameterPreservesExceptionBinding]")
     officialLanguageJarResults.clear()
@@ -216,4 +225,8 @@ fun main() {
     officialLanguageJarResults.clear()
     caseCollectionTransformsResolveAndRunOnJVM()
     check(officialLanguageJarResults == listOf("[1, 2, 3]", "[2, 3]", "[1, 3]", "[1, 2]", "[0, 2, 6]"))
+    println("[arrayWithIndexUsesUserDefinedExtension]")
+    officialLanguageJarResults.clear()
+    caseArrayWithIndexUsesUserDefinedExtension()
+    check(officialLanguageJarResults == listOf("9:90", "9:90"))
 }
