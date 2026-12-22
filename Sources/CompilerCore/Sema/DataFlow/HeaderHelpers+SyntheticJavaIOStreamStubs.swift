@@ -338,10 +338,24 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(bufferedReaderType, for: bufferedReaderSymbol)
 
         let bufferedReaderMembers = fileMemberRows(of: bufferedReaderSymbol, type: bufferedReaderType, symbols: symbols, interner: interner)
-        bufferedReaderMembers.fn("readLine", "__kk_buffered_reader_readLine", ret: nullableStringType)
+        let bufferedReaderFQName = javaIOPkg + [interner.intern("BufferedReader")]
+        let bundledIndex = BundledSyntheticStubRegistration.bundledIndex
+        // The Kotlin declarations own these members when the stdlib is loaded.
+        // Preserve the synthetic bootstrap for no-stdlib compilations.
+        if !bundledIndex.contains(owner: bufferedReaderFQName, name: interner.intern("readLine"), arity: 0) {
+            bufferedReaderMembers.fn("readLine", "__kk_buffered_reader_readLine", ret: nullableStringType)
+        }
         bufferedReaderMembers.fn("readLines", "__kk_buffered_reader_readLines", ret: listOfStringType)
 
-        bufferedReaderMembers.fn("close", "__kk_buffered_reader_close", ret: types.unitType)
+        // In bundled-source mode the Kotlin override owns close's dispatch.
+        // Keep the bootstrap row for compilations without that declaration.
+        if !BundledSyntheticStubRegistration.bundledIndex.contains(
+            owner: javaIOPkg + [interner.intern("BufferedReader")],
+            name: interner.intern("close"),
+            arity: 0
+        ) {
+            bufferedReaderMembers.fn("close", "__kk_buffered_reader_close", ret: types.unitType)
+        }
 
         let readerCloseableSymbol = types.ioCloseableInterfaceSymbol ?? javaIOCloseableSymbol
         symbols.setDirectSupertypes([readerCloseableSymbol], for: readerSymbol)
@@ -391,7 +405,9 @@ extension DataFlowSemaPhase {
         }
 
         bufferedReaderMembers.fn("read", "__kk_buffered_reader_read", ret: intType)
-        bufferedReaderMembers.fn("ready", "__kk_buffered_reader_ready", ret: types.booleanType)
+        if !bundledIndex.contains(owner: bufferedReaderFQName, name: interner.intern("ready"), arity: 0) {
+            bufferedReaderMembers.fn("ready", "__kk_buffered_reader_ready", ret: types.booleanType)
+        }
 
         let iteratorOfStringType = syntheticIteratorType(
             elementType: types.stringType,

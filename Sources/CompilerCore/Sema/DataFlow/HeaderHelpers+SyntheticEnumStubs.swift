@@ -251,6 +251,13 @@ extension DataFlowSemaPhase {
 
         func ensureProperty(name: String, returnType: TypeID) {
             let nameInterned = interner.intern(name)
+            // Prefer the bundled Enum.kt declarations but retain these
+            // fields for the synthetic Enum shell used without the stdlib.
+            guard !BundledSyntheticStubRegistration.bundledIndex.contains(
+                ownerFQName: enumFQName,
+                name: nameInterned,
+                arity: 0
+            ) else { return }
             let fqName = enumFQName + [nameInterned]
             guard symbols.lookupAll(fqName: fqName).compactMap({ symbols.symbol($0) }).allSatisfy({ $0.kind != .property }) else {
                 return

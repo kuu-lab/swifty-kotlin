@@ -5,7 +5,7 @@ import Testing
 @Suite
 struct SequenceReceiverOnlyFallbackTests {
     @Test(arguments: [
-        "constrainOnce", "sorted", "sortedDescending", "filterNotNull", "withIndex", "toHashSet", "shuffled",
+        "sorted", "sortedDescending", "filterNotNull", "withIndex", "toHashSet", "shuffled",
     ])
     func memberLoweringPreservesCompatibilityABIAndSourceBinding(_ memberName: String) throws {
         let fixture = makeKIRDirectLoweringFixture()

@@ -4,6 +4,24 @@ import Testing
 
 @Suite
 struct KClassMemberCallLeanMigrationTests {
+    @Test func resolvesKnownMembersUsingTheCurrentInterner() {
+        let interner = StringInterner()
+        _ = interner.intern("unrelated")
+        _ = interner.intern("isInstance")
+        let knownNames = KnownCompilerNames(interner: interner)
+        let probes: [(String, KClassMemberCallPolicy.Member)] = [
+            ("java", .java), ("js", .js), ("javaClass", .javaClass),
+            ("properties", .properties), ("objectInstance", .objectInstance),
+            ("sealedSubclasses", .sealedSubclasses), ("constructors", .constructors),
+            ("isInstance", .isInstance),
+        ]
+        for (literal, member) in probes {
+            #expect(KClassMemberCallPolicy.Member.resolve(interner.intern(literal), knownNames: knownNames) == member)
+        }
+        #expect(KClassMemberCallPolicy.Member.resolve(interner.intern("isinstance"), knownNames: knownNames) == nil)
+        #expect(KClassMemberCallPolicy.Member.resolve(interner.intern("other"), knownNames: knownNames) == nil)
+    }
+
     @Test
     func bridgeDecodesActionsAndArgumentTypes() throws {
         // Lean proves the decision policy; exercise every action tag and both
