@@ -71,4 +71,27 @@ struct StringCompareIgnoreCaseResolutionTests {
         #expect(unresolved.first?.message.contains("'compareTo'") == true)
     }
 
+    @Test
+    func bootstrapCompareRequiresNonNullableOperand() throws {
+        let manager = SourceManager()
+        let path = "bootstrap-string-operand.kt"
+        _ = manager.addFile(path: path, contents: Data("""
+        fun binary(left: String, right: String): Int = left.compareTo(right)
+        fun safe(left: String?, right: String): Int? = left?.compareTo(right)
+        fun narrowed(left: String, right: String?): Int =
+            if (right != null) left.compareTo(right) else 0
+        fun bad(left: String, right: String?): Int = left.compareTo(right)
+        fun badSafe(left: String?, right: String?): Int? = left?.compareTo(right)
+        """.utf8))
+        let context = CompilationContext(
+            options: CompilerOptions(moduleName: "BootstrapStringOperand", inputs: [path],
+                outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false),
+            sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        try runFrontendSyntaxPhases(context)
+        try SemaPhase().run(context)
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.map(\.code) == ["KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0024"])
+    }
 }

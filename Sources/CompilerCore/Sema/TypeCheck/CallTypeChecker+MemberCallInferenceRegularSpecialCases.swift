@@ -282,8 +282,10 @@ extension CallTypeChecker {
             let receiverTypeForCheck = request.safeCall
                 ? request.sema.types.makeNonNullable(lookupReceiverType)
                 : lookupReceiverType
-            let arg0Type = request.sema.types.makeNonNullable(argTypes[0])
-            let stringArgMatches = request.sema.types.isSubtype(arg0Type, request.sema.types.stringType)
+            // A safe call guards only the receiver, not a nullable argument.
+            let arg0Type = argTypes[0]
+            let stringArgMatches = arg0Type != request.sema.types.errorType
+                && request.sema.types.isSubtype(arg0Type, request.sema.types.stringType)
             if request.sema.types.isSubtype(receiverTypeForCheck, request.sema.types.stringType),
                stringArgMatches
             {
