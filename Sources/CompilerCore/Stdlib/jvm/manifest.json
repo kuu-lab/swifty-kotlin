@@ -835,6 +835,12 @@
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
+      "path": "kotlin/sequences/SequenceNaturalSorting.kt",
+      "virtualPath": "<kswiftk-jvm>/jvm-sequence-natural-sorting.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/SequenceElementOperators.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-element-operators.kt",
       "excludeFromStdlibBuild": true,

@@ -423,6 +423,27 @@ private fun case_sequence_sorted() {
     println(sequenceOf(3, 1, 2).sortedDescending().toList())
 }
 
+private class SequenceNaturalSortRanked(val rank: Int, val label: String) : Comparable<SequenceNaturalSortRanked> {
+    override fun compareTo(other: SequenceNaturalSortRanked): Int = rank.compareTo(other.rank)
+    override fun toString(): String = label
+}
+private fun case_sequence_natural_sort() {
+    var reads = 0
+    val input = sequenceOf(SequenceNaturalSortRanked(2, "b1"), SequenceNaturalSortRanked(1, "a1"), SequenceNaturalSortRanked(2, "b2"), SequenceNaturalSortRanked(1, "a2")).onEach { reads++ }
+    val asc = input.sorted()
+    val desc = input.sortedDescending()
+    println(reads)
+    println(asc.toList())
+    println(reads)
+    println(desc.toList())
+    println(reads)
+    println(asc.toList())
+    println(reads)
+    println(sequenceOf(3, 1, 2, 1).sorted().toList())
+    println(sequenceOf(3, 1, 2, 1).sortedDescending().toList())
+    println(emptySequence<Int>().sorted().toList())
+}
+
 private fun case_sequence_sorted_by_descending() {
     println(sequenceOf("cc", "a", "bbb").sortedByDescending { it.length }.toList())
     println(sequenceOf(1, 2, 3).sortedByDescending {
@@ -703,6 +724,8 @@ fun main() {
     case_sequence_single_or_null()
     println("[sequence_sorted]")
     case_sequence_sorted()
+    println("[sequence_natural_sort]")
+    case_sequence_natural_sort()
     println("[sequence_sorted_by_descending]")
     case_sequence_sorted_by_descending()
     println("[sequence_sorted_descending]")
