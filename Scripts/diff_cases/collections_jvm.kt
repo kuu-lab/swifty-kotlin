@@ -1,6 +1,22 @@
 // DIFF_JVM
 // DIFF_SKIP_NATIVE: This regression exercises JVM interface dispatch.
 
+private fun caseDeclaredMapEntryMapOnJVM() {
+    val values: Map<out Int, String?> = mapOf(1 to "one", -2 to null, 11 to "eleven")
+    var calls = 0
+    println(values.map(transform = { (key, value) ->
+        calls++
+        if (key > 0) value?.length else null
+    }))
+    println(calls)
+}
+
+private fun firstNegativeMapKeyFromInlineMap(): Int {
+    val values = linkedMapOf(2 to "two", -3 to "minus three", 4 to "four")
+    values.map(transform = { entry -> if (entry.key < 0) return entry.key else entry.value })
+    return 0
+}
+
 private fun caseSetBackedInterfaceDispatch(): String {
     val collection: Collection<Int> = setOf(1, 2, 3)
     var sum = 0
@@ -551,6 +567,9 @@ private fun case_list_zip() {
 fun main() {
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")
     println("[primitive_map_boxing] ${casePrimitiveMapBoxing()}")
+    println("[declared_map_entry_map]")
+    caseDeclaredMapEntryMapOnJVM()
+    println(firstNegativeMapKeyFromInlineMap())
 
     println("[list_associate]")
     case_list_associate()
