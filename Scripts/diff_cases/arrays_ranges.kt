@@ -284,6 +284,14 @@ private fun caseUIntRangeScopedMembership() {
         "${missing?.contains(scopedMarker = marker)}")
 }
 
+private fun caseScopedCrossWidthMembership() {
+    operator fun IntRange.contains(value: Byte): Boolean = value.toInt() == 7
+    val positive: Byte = 7
+    val negative: Byte = 3
+    val rx = 1..4
+    println("[range_scoped_cross_width_operator] ${positive in rx}/${negative in rx}")
+}
+
 private fun caseUnsignedComparisonHighBitSetULong() {
     val small: ULong = 5uL
     val big: ULong = 17663719463477156090uL
@@ -3276,6 +3284,7 @@ fun main() {
     caseIntRangeStepReturnsProgression()
     println("[u_int_range_membership_and_aggregates]")
     caseUIntRangeMembershipAndAggregates()
+    caseScopedCrossWidthMembership()
     caseUIntRangeScopedMembership()
     println("[UnsignedComparisonHighBitSetULong]")
     caseUnsignedComparisonHighBitSetULong()
