@@ -116,8 +116,42 @@ fun main() {
     caseFloatAdjacentValues()
     caseFloatSignalingNaNPayload()
     caseDoubleAdjacentValues()
+    caseFloatingRoundingABI()
     caseDoubleSignalingNaNPayload()
     caseFloatBitABI()
     caseIntShiftABI()
     caseLongShiftABI()
+}
+
+private fun printDoubleRounding(value: Double) {
+    println(kotlin.math.ceil(value).toRawBits())
+    println(kotlin.math.floor(value).toRawBits())
+    println(kotlin.math.round(value).toRawBits())
+    println(kotlin.math.truncate(value).toRawBits())
+}
+private fun printFloatRounding(value: Float) {
+    println(kotlin.math.ceil(value).toRawBits())
+    println(kotlin.math.floor(value).toRawBits())
+    println(kotlin.math.round(value).toRawBits())
+    println(kotlin.math.truncate(value).toRawBits())
+}
+private fun checkRoundNaN(d: Double, f: Float) {
+    println(kotlin.math.ceil(d).isNaN() && kotlin.math.floor(d).isNaN() &&
+        kotlin.math.round(d).isNaN() && kotlin.math.truncate(d).isNaN())
+    println(kotlin.math.ceil(f).isNaN() && kotlin.math.floor(f).isNaN() &&
+        kotlin.math.round(f).isNaN() && kotlin.math.truncate(f).isNaN())
+}
+private fun caseFloatingRoundingABI() {
+    println("[floating_rounding_abi]")
+    printDoubleRounding(1.5)
+    printDoubleRounding(2.5)
+    printDoubleRounding(-1.5)
+    printDoubleRounding(-0.4)
+    printDoubleRounding(1.0 / 0.0)
+    printDoubleRounding(-1.0 / 0.0)
+    printDoubleRounding(9007199254740992.0)
+    printFloatRounding(2.5f)
+    printFloatRounding(-0.4f)
+    printFloatRounding(-0.0f)
+    checkRoundNaN(0.0 / 0.0, 0.0f / 0.0f)
 }

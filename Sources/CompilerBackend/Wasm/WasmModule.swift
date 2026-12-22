@@ -110,6 +110,8 @@ enum WasmOpcode {
     static let f64Le: UInt8 = 0x65
     static let f64Ge: UInt8 = 0x66
     static let f64Trunc: UInt8 = 0x9D
+    static let f64Nearest: UInt8 = 0x9E
+    static let f64Ceil: UInt8 = 0x9B
     static let f64Floor: UInt8 = 0x9C
     static let f64Add: UInt8 = 0xA0
     static let f64Sub: UInt8 = 0xA1

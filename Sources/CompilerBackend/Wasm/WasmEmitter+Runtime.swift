@@ -319,6 +319,7 @@ enum WasmRuntimeHelpers {
         "kk_double_to_float",
         "kk_float_to_double", "__kk_float_to_double_bits",
         "kk_double_to_bits", "kk_bits_to_double",
+        "__kk_math_ceil", "__kk_math_floor", "__kk_math_round", "__kk_math_truncate",
         "__kk_double_toBits", "__kk_double_toRawBits", "__kk_double_fromBits",
         "kk_float_to_bits", "kk_bits_to_float", "__kk_float_fromBits",
         "__kk_float_toBits", "__kk_float_toRawBits",
@@ -1687,6 +1688,18 @@ enum WasmRuntimeHelpers {
         case "kk_double_to_bits", "kk_bits_to_double", "__kk_double_toRawBits", "__kk_double_fromBits":
             extraLocals = 0
             code.localGet(0)
+        case "__kk_math_ceil", "__kk_math_floor", "__kk_math_round", "__kk_math_truncate":
+            extraLocals = 0
+            let opcode = switch name {
+            case "__kk_math_ceil": WasmOpcode.f64Ceil
+            case "__kk_math_floor": WasmOpcode.f64Floor
+            case "__kk_math_round": WasmOpcode.f64Nearest
+            default: WasmOpcode.f64Trunc
+            }
+            code.localGet(0)
+            code.op(WasmOpcode.f64ReinterpretI64)
+            code.op(opcode)
+            code.op(WasmOpcode.i64ReinterpretF64)
         case "__kk_double_toBits":
             extraLocals = 0
             code.localGet(0)
