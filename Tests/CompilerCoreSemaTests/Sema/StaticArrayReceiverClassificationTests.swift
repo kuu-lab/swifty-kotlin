@@ -84,6 +84,14 @@ struct StaticArrayReceiverClassificationTests {
                 #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
                 #expect(callee.fqName.map(ctx.interner.resolve) == ["kotlin", namespace, method])
                 #expect(receiverSymbol.fqName.map(ctx.interner.resolve) == receiver)
+                if namespace == "collections" {
+                    guard case let .classType(array) = sema.types.kind(of: receiverType),
+                          case .out = array.args.first
+                    else {
+                        Issue.record("Expected the read-only Array receiver for \(method)")
+                        continue
+                    }
+                }
             }
         }
     }
