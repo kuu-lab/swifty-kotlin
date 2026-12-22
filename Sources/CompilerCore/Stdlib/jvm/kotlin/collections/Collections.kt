@@ -62,6 +62,14 @@ public fun <T> List<T>.slice(indices: IntRange): List<T> {
     return subList(indices.first, indices.last + 1).toList()
 }
 
+public fun <T> List<T>.slice(indices: Iterable<Int>): List<T> {
+    val capacity = if (indices is Collection<*>) indices.size else 10
+    if (capacity == 0) return emptyList()
+    val result = java.util.ArrayList<T>(capacity)
+    for (index in indices) result.add(this[index])
+    return result
+}
+
 public operator fun <T> List<T>.component1(): T = this[0]
 public operator fun <T> List<T>.component2(): T = this[1]
 public operator fun <T> List<T>.component3(): T = this[2]

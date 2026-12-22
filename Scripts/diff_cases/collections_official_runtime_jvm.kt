@@ -156,6 +156,12 @@ private fun caseMapForLoopEvaluatesIterableOnce() {
     observeCollectionOfficial(officialCollectionAppendResults, calls)
 }
 
+private fun caseDownToProgressionUsesJvmFactory() {
+    val actual = (10 downTo 1).toList()
+    println(actual)
+    check(actual.toString() == "[10, 9, 8, 7, 6, 5, 4, 3, 2, 1]")
+}
+
 private fun caseSteppedRangeAndProgressionExpressions() {
     observeCollectionOfficial(officialCollectionAppendResults, (1..10 step 2).toList())
     observeCollectionOfficial(officialCollectionAppendResults, (1..10).step(3).toList())
@@ -221,7 +227,25 @@ private fun caseGenericArraySortByCompilesAndRuns() {
     observeFreshGenericArraySortByCompilesAndRuns(arrayOf("a", "bb", "c").sortedByDescending { if (it.length == 1) null else it.length })
 }
 
+private fun caseListSliceIterableIndices() {
+    val values = mutableListOf("a", "b", "c")
+    val indices: Iterable<Int> = listOf(2, 0, 2)
+    val result = values.slice(indices = indices)
+    values[2] = "changed"
+    println(result)
+    val empty: Iterable<Int> = emptyList()
+    println(values.slice(indices = empty))
+    println(values.slice(indices = 1..2))
+    try {
+        values.slice(indices = listOf(3))
+    } catch (_: IndexOutOfBoundsException) {
+        println("bounds")
+    }
+}
+
 fun main() {
+    println("[list_slice_iterable_indices]")
+    caseListSliceIterableIndices()
     println("[iterableForEachIndexedPreservesOrderAndReturns]")
     caseIterableForEachIndexedPreservesOrderAndReturns()
     println("[collectionHigherOrderOperationsAndArrayInitializers]")
@@ -254,6 +278,8 @@ fun main() {
     check(officialCollectionAppendResults == listOf(
         "22", "1", "22", "2"
     ))
+    println("[downToProgressionUsesJvmFactory]")
+    caseDownToProgressionUsesJvmFactory()
     println("[steppedRangeAndProgressionExpressions]")
     officialCollectionAppendResults.clear()
     caseSteppedRangeAndProgressionExpressions()

@@ -98,32 +98,6 @@ private fun caseListOfNotNull() {
     println(empty)
 }
 
-private fun caseMapEntryToPair() {
-    val values = linkedMapOf("a" to 1, "b" to 2)
-    val expected = arrayOf("(a, 1)", "(b, 2)")
-    var index = 0
-    for (entry in values.entries) {
-        val item = entry.toPair()
-        check(item.toString() == expected[index++])
-        println(item)
-    }
-    check(index == expected.size)
-    val pair: Pair<String, Int> = values.entries.first().toPair()
-    val rendered = pair.first + pair.second
-    check(rendered == "a1")
-    println(rendered)
-    val nullable = mapOf<String?, Int?>(Pair(null, null))
-    val nullablePair = nullable.entries.first().toPair()
-    check(nullablePair.toString() == "(null, null)")
-    println(nullablePair)
-    val mutable = mutableMapOf("x" to 10)
-    val entry = mutable.entries.first()
-    entry.setValue(11)
-    val modified = entry.toPair()
-    check(modified.toString() == "(x, 11)")
-    println(modified)
-}
-
 private fun caseMapToListPreservesOrder() {
     val empty = emptyMap<String, Int>().toList()
     check(empty.toString() == "[]")
@@ -336,8 +310,6 @@ fun main() {
     caseArrayAsListSharesStorage()
     println("[list_of_not_null]")
     caseListOfNotNull()
-    println("[map_entry_to_pair]")
-    caseMapEntryToPair()
     println("[map_to_list_preserves_order]")
     caseMapToListPreservesOrder()
     println("[mutable_map_iterator_entry_write_through]")

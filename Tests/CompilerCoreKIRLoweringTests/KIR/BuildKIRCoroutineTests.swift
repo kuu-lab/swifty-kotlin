@@ -331,8 +331,8 @@ extension BuildKIRRegressionTests {
         let adapter = try #require(main.body.compactMap { instruction -> KIRFunction? in
             guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
                   let entry = arguments.first,
-                  let function = try? referencedKIRFunction(entry, in: module),
-                  function.isSuspend
+                  case let .symbolRef(symbol) = module.arena.expr(entry),
+                  let function = functions.first(where: { $0.symbol == symbol && $0.isSuspend })
             else { return nil }
             return function
         }.first)

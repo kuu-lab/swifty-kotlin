@@ -432,13 +432,12 @@ extension CallTypeChecker {
         let sema = ctx.sema
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
-        let resolvedName = interner.resolve(memberName)
 
         guard [
-            "containsKey", "containsValue", "getValue",
-            "getOrDefault", "getOrElse", "getOrPut",
-            "putAll", "plus", "minus",
-        ].contains(resolvedName) else {
+            knownNames.containsKey, knownNames.containsValue, knownNames.getValue,
+            knownNames.getOrDefault, knownNames.getOrElse, knownNames.getOrPut,
+            knownNames.putAll, knownNames.plus, knownNames.minus,
+        ].contains(memberName) else {
             return true
         }
 
@@ -522,44 +521,44 @@ extension CallTypeChecker {
 
         func expectationShapes(for argument: CallArgument, position: Int) -> [TypeID] {
             if let label = argument.label {
-                switch interner.resolve(label) {
-                case "key": return [keyType]
-                case "value" where resolvedName == "containsValue": return [valueType]
-                case "defaultValue":
-                    switch resolvedName {
-                    case "getOrDefault": return [valueType]
-                    case "getOrElse", "getOrPut": return [defaultValueFunctionType]
+                switch label {
+                case knownNames.keyLabel: return [keyType]
+                case knownNames.value where memberName == knownNames.containsValue: return [valueType]
+                case knownNames.defaultValueLabel:
+                    switch memberName {
+                    case knownNames.getOrDefault: return [valueType]
+                    case knownNames.getOrElse, knownNames.getOrPut: return [defaultValueFunctionType]
                     default: return []
                     }
-                case "from" where resolvedName == "putAll":
+                case knownNames.fromLabel where memberName == knownNames.putAll:
                     return mapArgumentType.map { [$0] } ?? []
-                case "keys" where resolvedName == "minus": return minusKeyCollectionShapes
-                case "pair" where resolvedName == "plus":
+                case knownNames.keysLabel where memberName == knownNames.minus: return minusKeyCollectionShapes
+                case knownNames.pairLabel where memberName == knownNames.plus:
                     return pairArgumentType.map { [$0] } ?? []
-                case "map" where resolvedName == "plus":
+                case knownNames.mapMember where memberName == knownNames.plus:
                     return mapArgumentType.map { [$0] } ?? []
-                case "pairs" where resolvedName == "plus": return plusPairCollectionShapes
+                case knownNames.pairsLabel where memberName == knownNames.plus: return plusPairCollectionShapes
                 default: return []
                 }
             }
-            switch (resolvedName, position) {
-            case ("containsKey", 0), ("getValue", 0):
+            switch (memberName, position) {
+            case (knownNames.containsKey, 0), (knownNames.getValue, 0):
                 return [keyType]
-            case ("containsValue", 0):
+            case (knownNames.containsValue, 0):
                 return [valueType]
-            case ("getOrDefault", 0):
+            case (knownNames.getOrDefault, 0):
                 return [keyType]
-            case ("getOrDefault", 1):
+            case (knownNames.getOrDefault, 1):
                 return [valueType]
-            case ("getOrElse", 0), ("getOrPut", 0):
+            case (knownNames.getOrElse, 0), (knownNames.getOrPut, 0):
                 return [keyType]
-            case ("getOrElse", 1), ("getOrPut", 1):
+            case (knownNames.getOrElse, 1), (knownNames.getOrPut, 1):
                 return [defaultValueFunctionType]
-            case ("putAll", 0):
+            case (knownNames.putAll, 0):
                 return mapArgumentType.map { [$0] } ?? []
-            case ("minus", 0):
+            case (knownNames.minus, 0):
                 return [keyType] + minusKeyCollectionShapes
-            case ("plus", 0):
+            case (knownNames.plus, 0):
                 return plusUnlabeledShapes
             default:
                 return []

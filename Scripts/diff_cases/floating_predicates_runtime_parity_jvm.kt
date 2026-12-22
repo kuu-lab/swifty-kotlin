@@ -33,6 +33,42 @@ private fun <T> checkResult(actual: T, expected: T) {
 var reads = 0
 fun source(present: Boolean): Double? { reads++; return if (present) Double.POSITIVE_INFINITY else null }
 fun floatSource(present: Boolean): Float? { reads++; return if (present) Float.NaN else null }
+private val outputNumericBoundary = mutableListOf<String>()
+
+private fun observeNumericBoundary(value: Any?) {
+    val text = value.toString()
+    outputNumericBoundary.add(text)
+    println(text)
+}
+
+private fun checkNumericBoundary(vararg expected: String) {
+    check(outputNumericBoundary == expected.toList())
+}
+
+
+fun contextualIntegerOverflow(): Long = 2147483647 + 1
+private fun caseContextualIntegerOverflow() {
+    outputNumericBoundary.clear()
+    val sum: Long = 2147483647 + 1
+    val product: Long = 100000 * 100000
+    observeNumericBoundary(sum)
+    observeNumericBoundary(contextualIntegerOverflow())
+    observeNumericBoundary(product)
+    observeNumericBoundary(2147483647L + 1L)
+    observeNumericBoundary(Long.MAX_VALUE + 1L)
+    observeNumericBoundary(Long.MIN_VALUE - 1L)
+    observeNumericBoundary('a' - 'b')
+    observeNumericBoundary('a' + 2)
+    observeNumericBoundary('a' - 2)
+    observeNumericBoundary(2 + 3)
+    observeNumericBoundary(7.5 / 2.5)
+    checkNumericBoundary(
+        "-2147483648", "-2147483648", "1410065408", "2147483648",
+        "-9223372036854775808", "9223372036854775807", "-1", "c",
+        "_", "5", "3.0"
+    )
+}
+
 private fun caseFloatingPredicateBoundaries() {
     doubles(Double.NaN, Classification.NAN)
     doubles(Double.POSITIVE_INFINITY, Classification.INFINITE)
@@ -172,6 +208,8 @@ private fun caseFloatingPredicateGenericBounds() {
 }
 
 fun main() {
+    println("[contextual_integer_overflow]")
+    caseContextualIntegerOverflow()
     println("[floating_predicate_boundaries]")
     caseFloatingPredicateBoundaries()
     println("[comparable_operators_use_signed_compare_to_results]")

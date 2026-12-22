@@ -772,6 +772,29 @@ private fun case_list_flat_map_non_list_transforms() {
     println(values.flatMap(f))
 }
 
+private fun case_list_null_transform_preserves_zero() {
+    val values = listOf(1, 0, 2)
+    val numbers = values.mapNotNull { it }
+    println(numbers)
+
+    val nullable = listOf("a", null, "b", null)
+    println(nullable.filterNotNull())
+}
+
+private fun case_list_filter_not_even() {
+    val values = listOf(1, 2, 3, 4)
+    println(values.filterNot { it % 2 == 0 })
+}
+
+private fun case_list_indexed_foreach_map_filter() {
+    val values = listOf("a", "bb")
+    values.forEachIndexed { index, value ->
+        println(index * 10 + value.length)
+    }
+    println(values.mapIndexed { index, value -> index + value.length })
+    println(listOf(10, 20, 30, 40).filterIndexed { index, value -> index + value > 21 })
+}
+
 private fun case_list_filter_is_instance() {
     val mixed: List<Any> = listOf(1, "hello", 2, "world", 3)
     val strings = mixed.filterIsInstance<String>()
@@ -4920,6 +4943,49 @@ private fun case_codegen_list_sublist_exception_kinds() {
     }
 }
 
+private class ZipParityFixedItems<Marker>(private val pulls: IntArray) : Iterable<String?> {
+    override fun iterator(): Iterator<String?> = object : Iterator<String?> {
+        private var index = 0
+        override fun hasNext(): Boolean = index < 3
+        override fun next(): String? {
+            pulls[0] = pulls[0] + 1
+            val value = if (index == 0) null else if (index == 1) "s" else "end"
+            index = index + 1
+            return value
+        }
+    }
+}
+
+private fun caseZipCustomIteratorStopsAtShorterInput() {
+    val pulls = intArrayOf(0)
+    val lhs = listOf(10, 20)
+    val rhs = ZipParityFixedItems<Boolean>(pulls)
+    val result: List<Pair<Int, String?>> = lhs.zip(rhs)
+    println(result)
+    println(pulls[0])
+}
+
+private fun caseZipStdlibOverloadsResolveNormally() {
+    val a = listOf(1, 2, 3)
+    println(a.zip(listOf("x", "y")))
+    println(a.zip(arrayOf('p', 'q', 'r')))
+    println(a.zip(listOf(10, 20)) { x, y -> x + y })
+    println(setOf(1, 2).let { it.zip(it) })
+    val pairs: List<Pair<Int, String>> = a.zip(listOf("u"))
+    println(pairs)
+    println(mutableListOf("m").zip(1..3) { x, y -> x + y })
+    println((1..3).zip(listOf(7, 8)) { x, y -> x * y })
+}
+
+private fun <T> List<T>.zip(f: () -> Int): Int = f() + size
+private fun <T> Iterable<T>.zip(f: () -> Int): Int = f() + count()
+
+private fun caseZipUserExtensionsAreNotShadowed() {
+    val a = listOf(1, 2, 3)
+    println(a.zip { 5 })
+    println((1..4).zip { 5 })
+}
+
 private fun caseCollectionZip() {
     val values = listOf(1, 2, 3)
     println(values.zip(listOf("a", "b")))
@@ -4929,6 +4995,12 @@ private fun caseCollectionZip() {
 fun main() {
     println("[collection_zip]")
     caseCollectionZip()
+    println("[zip_custom_iterator_stops_at_shorter_input]")
+    caseZipCustomIteratorStopsAtShorterInput()
+    println("[zip_stdlib_overloads_resolve_normally]")
+    caseZipStdlibOverloadsResolveNormally()
+    println("[zip_user_extensions_are_not_shadowed]")
+    caseZipUserExtensionsAreNotShadowed()
     println("[list_chunked_invalid_size]")
     case_codegen_list_chunked_invalid_size()
     println("[list_index_of_first_duplicate]")
@@ -5088,6 +5160,12 @@ fun main() {
     case_list_flat_map_indexed()
     println("[list_flat_map_non_list_transforms]")
     case_list_flat_map_non_list_transforms()
+    println("[list_null_transform_preserves_zero]")
+    case_list_null_transform_preserves_zero()
+    println("[list_filter_not_even]")
+    case_list_filter_not_even()
+    println("[list_indexed_foreach_map_filter]")
+    case_list_indexed_foreach_map_filter()
     println("[list_filter_is_instance]")
     case_list_filter_is_instance()
     println("[list_fold_right]")

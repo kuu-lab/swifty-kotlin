@@ -81,7 +81,7 @@ jvm_own_reference_marker() {
 
 jvm_uses_only_official_runtime() {
   case "$1" in
-    standalone-class|official-class|official-jar|official-class-with-classpath|official-jar-with-classpath|official-class-with-stdlib|official-class-stdlib-runtime) return 0 ;;
+    standalone-class|official-class|official-jar|official-class-with-classpath|official-jar-with-classpath|official-class-with-stdlib|official-class-stdlib-runtime|official-class-with-embedded-reference) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -273,6 +273,63 @@ run_jvm_official_runtime_parity() {
   fi
   echo "PASS $file (JVM official-runtime parity, $profile)"
 }
+
+# The Swift runM10 class contract. Never put reference user code on the
+# candidate classpath: only the Kotlin classes bundled by kotlinc are shared.
+run_jvm_embedded_reference_parity() (
+  local file="$1" dir="$2" variant compiler stock java
+  if [[ -n "$DIFF_KSWIFTC_FLAGS" || -n "$KOTLINC_CLASSPATH" || "$dir" == *:* ]]; then
+    echo "FAIL $file (embedded-reference parity uses fixed compiler options and classpaths)"
+    return 1
+  fi
+  # Preserve caller-relative tool paths when stock kotlinc runs inside the case.
+  compiler="$(command -v "$KSWIFTC")" || return 1
+  stock="$(command -v "$KOTLINC")" || return 1
+  java="$(command -v "$JAVA_BIN")" || return 1
+  [[ "$compiler" == /* ]] || compiler="$PWD/$compiler"
+  [[ "$stock" == /* ]] || stock="$PWD/$stock"
+  [[ "$java" == /* ]] || java="$PWD/$java"
+  cp "$file" "$dir/hello.kt" || return 1
+  cd "$dir" || return 1
+  dir="$(pwd -P)" || return 1
+  if ! run_with_timeout "$COMPILE_TIMEOUT" "$compiler" --emit class -m JVMTest -jvm-target 1.8 \
+      "$dir/hello.kt" -o "$dir/classes" >candidate-compile.out 2>candidate-compile.err; then
+    echo "FAIL $file (kswiftc embedded-reference parity compilation)"
+    sed -n '1,80p' candidate-compile.err
+    return 1
+  fi
+  if ! run_with_timeout "$COMPILE_TIMEOUT" "$stock" hello.kt -include-runtime -d reference.jar \
+      >reference-compile.out 2>reference-compile.err; then
+    echo "FAIL $file (embedded reference producer compilation)"
+    sed -n '1,80p' reference-compile.err
+    return 1
+  fi
+  if ! UNZIP= UNZIPOPT= unzip -qq reference.jar 'kotlin/*.class' -d official-runtime >/dev/null 2>extract.err; then
+    echo "FAIL $file (extracting Kotlin classes from embedded reference)"
+    sed -n '1,80p' extract.err
+    return 1
+  fi
+  for variant in candidate reference; do
+    local launch=()
+    if [[ "$variant" == candidate ]]; then
+      launch=(-cp "$dir/classes:$dir/official-runtime" HelloKt)
+    else
+      launch=(-jar "$dir/reference.jar")
+    fi
+    if ! run_with_timeout "$RUN_TIMEOUT" "$java" -Xverify:all -Dfile.encoding=UTF-8 "${launch[@]}" \
+        >"$variant.stdout" 2>"$variant.err" || ! only_jvm_launcher_notes "$variant.err"; then
+      echo "FAIL $file ($variant nonzero exit or unexpected stderr)"
+      sed -n '1,80p' "$variant.err"
+      return 1
+    fi
+  done
+  if ! cmp -s reference.stdout candidate.stdout; then
+    echo "FAIL $file (embedded-reference parity stdout differs)"
+    diff -u reference.stdout candidate.stdout || true
+    return 1
+  fi
+  echo "PASS $file (JVM official-runtime parity, official-class-with-embedded-reference)"
+)
 
 # Preserve the two producers in the parameterized M22 repository-stdlib tests.
 # This lane consumes existing adjacent .out fixtures; never manufactures one or
@@ -468,7 +525,9 @@ run_case() {
       return 1
     fi
     if [[ -n "$xfail_reason" ]]; then echo "FAIL $file (strict JVM runtime parity cannot use XFAIL)"; return 1; fi
-    if jvm_uses_only_official_runtime "$parity_mode"; then
+    if [[ "$parity_mode" == official-class-with-embedded-reference ]]; then
+      run_jvm_embedded_reference_parity "$file" "$dir"
+    elif jvm_uses_only_official_runtime "$parity_mode"; then
       run_jvm_official_runtime_parity "$file" "$dir" "$parity_mode"
     else
       run_jvm_runtime_parity "$file" "$dir" "$parity_mode"

@@ -218,6 +218,49 @@ struct ArraySortByUserExtensionTests {
         }
         #expect(count == 1)
     }
+    @Test
+    func arraySortByUsesDefaultImportWhenNearerExtensionDoesNotAcceptLabel() throws {
+        let ctx = try semaContext(from: """
+        fun Array<out Int>.sortBy(localSelector: (Int) -> Int?) {}
+        fun probe(values: Array<out Int>) { values.sortBy(selector = { it }) }
+        """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = memberCallExprIDs(named: "sortBy", in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        try #require(calls.count == 1)
+        let call = try #require(calls.first)
+        let candidate = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let symbol = try #require(sema.symbols.symbol(candidate))
+        #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "sortBy"])
+    }
+
+    @Test
+    func arraySortByInfersNearerExtensionResultFromContext() throws {
+        let ctx = try semaContext(from: """
+        fun <R> Array<out Int>.sortBy(selector: (Int) -> Int?): R = error("not executed")
+        fun probe(values: Array<out Int>): String = values.sortBy { it }
+        """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = memberCallExprIDs(named: "sortBy", in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        try #require(calls.count == 1)
+        let call = try #require(calls.first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(symbol.fqName.map(ctx.interner.resolve) == ["sortBy"])
+        #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
+    }
+
+    @Test
+    func arraySortByReportsAmbiguityWithinNearestApplicableTier() throws {
+        _ = try semaContext(from: """
+        fun Array<out Int>.sortBy(selector: (Int) -> Int?, tie: Int = 0) {}
+        fun Array<out Int>.sortBy(selector: (Int) -> Int?, tie: String = "") {}
+        fun probe(values: Array<out Int>) { values.sortBy(selector = { value: Int -> value }) }
+        """, expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: true)
+    }
 }
 
 @Suite

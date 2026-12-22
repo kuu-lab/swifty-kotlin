@@ -314,24 +314,6 @@ extension CallLowerer {
             let knownNames = KnownCompilerNames(interner: interner)
             return knownNames.sourceBackedArrayCopyFQNames.contains(symbol.fqName)
         }()
-        let isSourceBackedArrayToListCall: Bool = {
-            guard calleeNameStr == "toList",
-                  let chosenCallee = chosenCalleeForArgumentAdaptation,
-                  chosenCallee != .invalid,
-                  let symbol = sema.symbols.symbol(chosenCallee),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(chosenCallee)
-            else {
-                return false
-            }
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            guard let (_, receiverSymbol) = resolveClassTypeSymbol(
-                sema.types.makeNonNullable(receiverType), sema: sema
-            ) else {
-                return false
-            }
-            return Self.sourceBackedArrayNames.contains(interner.resolve(receiverSymbol.name))
-        }()
         // `kk_array_toMutableList` shortcut, which boxed every element as a
         // plain word and lost Long/ULong's type-specific null-sentinel and
         // signedness handling (e.g. `longArrayOf(Long.MIN_VALUE).toMutableList()`
@@ -737,7 +719,6 @@ extension CallLowerer {
                 args: args,
                 sema: sema,
                 interner: interner,
-                isSourceBackedArrayToListCall: isSourceBackedArrayToListCall,
                 isSourceBackedArrayToMutableListCall: isSourceBackedArrayToMutableListCall,
                 isSourceBackedArrayConversionCall: isSourceBackedArrayConversionCall,
                 isSourceBackedArrayCopyCall: isSourceBackedArrayCopyCall,

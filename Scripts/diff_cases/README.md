@@ -82,6 +82,16 @@ the no-reflect callable-reference rendering contract; stock compilation
 uses the same stdlib-only classpath without context-parameter flags.
 
 
+For former `runM10` class-directory tests, use
+`// DIFF_JVM_RUNTIME_PARITY: official-class-with-embedded-reference`.
+KSwiftK emits `JVMTest` class files for Java 8 without an explicit classpath.
+Stock `kotlinc` builds an executable JAR with `-include-runtime`; the candidate
+runs with only the Kotlin classes extracted from that JAR, never the JAR
+itself or its reference user classes. The stock artifact runs via
+`java -jar`. The opt-in profile requires both launches to succeed with
+identical stdout and no program stderr; external flags and classpaths
+aren't permitted. It does not build or load the self-hosted stdlib.
+
 ## Standalone exceptions
 
 Keep a case standalone only when combining it would change the execution
@@ -92,8 +102,11 @@ contract is no longer needed. Do not fold the ten independent compile-reject
 inputs into executable suites.
 
 - `collections_class_runtime_parity_jvm.kt` and
-  `collections_jar_runtime_parity_jvm.kt` are strict JVM-only suites with
-  different emission modes. They compare official and self-hosted runtimes.
+  `collections_jar_runtime_parity_jvm.kt` keep JVM class and JAR emission
+  coverage with official and self-hosted runtimes. Inlined grouping
+  operations and entry-to-pair output live in `collections_jvm.kt`;
+  the strict suites still cover concrete grouping destinations, collection
+  runtime overloads, backed views, and boxed and unboxed iterator entry points.
 - `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
   domain would lose Wasm coverage, and adding a Wasm marker would opt every
   other case in that domain in.
