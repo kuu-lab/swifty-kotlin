@@ -631,9 +631,31 @@ private fun caseIterableSearch() {
     println(list.indexOf("b"))
 }
 
+private fun caseCollectionNullableEnds() {
+    val list: List<String?> = listOf(null, "middle", "last")
+    val asIterable: Iterable<String?> = list
+    val onlyIterator: Iterable<String?> = SearchInput(list)
+    val noValues: List<String?> = emptyList()
+    val single: Iterable<String?> = SearchInput(listOf("single"))
+    println(list.firstOrNull())
+    println(list.lastOrNull())
+    println(asIterable.firstOrNull())
+    println(asIterable.lastOrNull())
+    println(onlyIterator.firstOrNull())
+    println(onlyIterator.lastOrNull())
+    println(noValues.firstOrNull())
+    println(noValues.lastOrNull())
+    println(SearchInput(noValues).firstOrNull())
+    println(SearchInput(noValues).lastOrNull())
+    println(single.firstOrNull())
+    println(single.lastOrNull())
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
+    println("[collection_nullable_ends]")
+    caseCollectionNullableEnds()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")

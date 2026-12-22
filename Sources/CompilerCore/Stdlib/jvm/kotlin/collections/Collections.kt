@@ -248,26 +248,6 @@ public fun <T> List<T>.last(): T {
     return this[this.size - 1]
 }
 
-public fun <T> Iterable<T>.firstOrNull(): T? {
-    if (this is List<*>) return (this as List<T>).firstOrNull()
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    return iterator.next()
-}
-
-public fun <T> List<T>.firstOrNull(): T? = if (this.isEmpty()) null else this[0]
-
-public fun <T> Iterable<T>.lastOrNull(): T? {
-    if (this is List<*>) return (this as List<T>).lastOrNull()
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var result = iterator.next()
-    while (iterator.hasNext()) result = iterator.next()
-    return result
-}
-
-public fun <T> List<T>.lastOrNull(): T? = if (this.isEmpty()) null else this[this.size - 1]
-
 public fun <T> Iterable<T>.elementAt(index: Int): T {
     if (this is List<*>) {
         if (index < 0 || index >= this.size) {
