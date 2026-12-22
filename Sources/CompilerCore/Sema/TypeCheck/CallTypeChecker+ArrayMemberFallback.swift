@@ -263,18 +263,8 @@ extension CallTypeChecker {
         ))
         guard fallbackDecision.isSupported, fallbackDecision.hasValidArity else { return nil }
 
-        // KSP-687: primitive-array source members are bundled Kotlin extensions, not
-        // unresolved members. Let ordinary overload resolution select the
-        // source declaration so the legacy raw-array bridge cannot intercept
-        // the call (especially joinToString(transform)).
-        if !collectPrimitiveArraySourceMembers(
-            named: calleeName,
-            receiverType: sema.bindings.exprTypes[receiverID] ?? sema.types.anyType,
-            sema: sema,
-            interner: interner
-        ).isEmpty {
-            return nil
-        }
+        // Raw fallback names do not overlap the primitive-only registry.
+        // Let the shared registry send declared overloads to ordinary resolution.
         if !collectArraySourceBackedCandidates(
             named: calleeName,
             receiverType: sema.bindings.exprTypes[receiverID] ?? sema.types.anyType,
