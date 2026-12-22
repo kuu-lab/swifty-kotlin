@@ -150,14 +150,7 @@ struct ABIMismatchRuntimeExportParityTests {
             RuntimeABISpec.charSequenceLengthSpec,
             // KSP-426: source-backed in ListSortingHOF.kt / ListExtremaHOF.kt;
             // retained only in RuntimeABISpec and test-only compatibility shims.
-            RuntimeABISpec.listMaxBySpec,
-            RuntimeABISpec.listMaxByOrNullSpec,
-            RuntimeABISpec.listMinBySpec,
-            RuntimeABISpec.listMinByOrNullSpec,
-            RuntimeABISpec.listMaxOfSpec,
             RuntimeABISpec.listMaxOfOrNullSpec,
-            RuntimeABISpec.listMinOfSpec,
-            RuntimeABISpec.listMinOfOrNullSpec,
             RuntimeABISpec.listMaxOfWithSpec,
             RuntimeABISpec.listMaxOfWithOrNullSpec,
             RuntimeABISpec.listMinOfWithSpec,
