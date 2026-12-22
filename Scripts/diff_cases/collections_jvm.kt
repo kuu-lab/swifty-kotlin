@@ -864,6 +864,24 @@ private fun caseIterableZipNonlocal(left: Iterable<String?>, right: Iterable<Int
     return "not returned"
 }
 
+private fun caseIterableMappingOverloads() {
+    val source: Iterable<String?> = SearchInput(listOf("a", null, "long"))
+    println(source.map { it?.length })
+    println(source.mapIndexed { index, value -> "$index:$value" })
+    println(source.mapNotNull { it })
+    val destination = mutableListOf<Any?>("existing")
+    val returned = source.mapTo(destination) { it?.length }
+    println(returned === destination)
+    println(destination)
+    println(emptyList<String?>().map { it?.length })
+    println(caseIterableMapNonlocal(source))
+}
+
+private fun caseIterableMapNonlocal(source: Iterable<String?>): String {
+    source.map { if (it == null) return "nonlocal"; it.length }
+    return "not returned"
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -891,6 +909,8 @@ fun main() {
     caseIterableQuantifiers()
     println("[iterable_zip_overloads]")
     caseIterableZipOverloads()
+    println("[iterable_mapping_overloads]")
+    caseIterableMappingOverloads()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")
