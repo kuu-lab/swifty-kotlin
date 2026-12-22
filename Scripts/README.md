@@ -12,10 +12,20 @@
 | `shard_swift_tests.sh` | ✓ | Split one slow test target across CI jobs (`--mode dynamic` per-test / `--mode static` per-suite) |
 | `diff_kotlinc.sh` | ✓ | Compare `kswiftc` E2E behavior with the real `kotlinc` oracle over compact domain suites |
 | `test_all.sh` | ✓ | Run every `Scripts/test_*.sh` regression test and summarize; new `test_*.sh` files are picked up automatically |
+| `merge_lean_domains.py` | – | Plan Lean module consolidation by domain; manual maintenance only |
 | `validate_runtime_abi_links.sh` | – | Shorthand for the `RuntimeABIExternalLinkValidationTests` filter |
 | `validate_jvm_stdlib.py` | – | Check Kotlin class/member references in repository-built JVM stdlib and consumer JARs; see [JVM stdlib](../docs/jvm-stdlib.md) |
 | `lib/common.sh` | (sourced) | Shared Swift script helpers: worker detection, compiler-cache flags, Testing plugin paths |
 | `lib/scriptkit.py` | (imported) | Shared Python helpers (`sha256_*`, `write_json`, `run_process` with process-group timeout kill); consumers add `sys.path.insert(0, str(Path(__file__).resolve().parents[N]))` for the `Scripts/` dir, then `from lib.scriptkit import ...` |
+
+## Manual Lean domain consolidation
+
+Run `python3 Scripts/merge_lean_domains.py` from the repository root to print a
+plan and write it to `.audit/lean-domain-merge-plan.txt` without changing
+sources. Use `--apply` only from a clean worktree after reviewing the plan, then
+review the affected imports and Lean bridge changes, and run targeted Lake
+builds and Lean source-layout checks. The tool reorganizes source modules; it
+is not a build prerequisite or a CI self-test.
 
 ## Lean regression checks
 

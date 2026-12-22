@@ -24,6 +24,7 @@ private const val CATEGORY_DECIMAL_DIGIT_NUMBER = 9
 private const val CATEGORY_SPACE_SEPARATOR = 12
 private const val CATEGORY_LINE_SEPARATOR = 13
 private const val CATEGORY_PARAGRAPH_SEPARATOR = 14
+private const val CATEGORY_FORMAT = 16
 
 public fun Char.isLetter(): Boolean {
     val category = __charUnicodeCategory(this.code)
@@ -57,4 +58,12 @@ public fun Char.isDefined(): Boolean = __charUnicodeCategory(this.code) != CATEG
 public fun Char.isISOControl(): Boolean {
     val code = this.code
     return code <= 0x1F || (code >= 0x7F && code <= 0x9F)
+}
+
+public fun Char.isIdentifierIgnorable(): Boolean {
+    val code = this.code
+    return code in 0x0000..0x0008 ||
+        code in 0x000E..0x001B ||
+        code in 0x007F..0x009F ||
+        __charUnicodeCategory(code) == CATEGORY_FORMAT
 }
