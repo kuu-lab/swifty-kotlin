@@ -83,10 +83,6 @@ extension CallTypeChecker {
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
-        // reversed is not available on Sequence at all.
-        if isSequenceReceiver, memberName == knownNames.reversed {
-            return false
-        }
         // KUU-1413: kotlin.sequences has no reduceRight family (a one-pass
         // Sequence cannot fold from the right), so the legacy collection
         // fallback must not admit these names for a Sequence receiver either.
@@ -251,7 +247,7 @@ extension CallTypeChecker {
             return argCount == 0
         case knownNames.iterator, knownNames.asSequence,
              knownNames.asIterable,
-             knownNames.toList, knownNames.toTypedArray, knownNames.reversed,
+             knownNames.toList, knownNames.toTypedArray,
             knownNames.asReversed, knownNames.sorted,
              knownNames.distinct, knownNames.withIndex,
              knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending,
