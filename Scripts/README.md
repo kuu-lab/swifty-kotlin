@@ -7,6 +7,7 @@
 | `build_lean.sh` | ✓ | Build the Lean parser resource bundled by SwiftPM |
 | `check_lean.sh` | ✓ | Run Lean regression checks declared in `lean_checks.tsv` (via `check_lean.py`) |
 | `resolve_ci_test_sources.py` | ✓ | Select Swift test sources and shared helpers for the PR FFI gate |
+| `check_test_growth.py <base> [head]` | ✓ | Advisory review of newly added simple stdout wrappers, literal KIR presence pins, and stdlib opt-in in the FFI smoke file. Existing tests are not reported; the runtime FFI guard remains the enforcement mechanism. |
 | `swift_test.sh` | ✓ | `swift test` wrapper: parallel defaults, grouped failure summary, golden-update hint, GitHub annotations, crash-signal retry |
 | `swift_build.sh` | – | Thin `swift build` wrapper matching `swift_test.sh` flags |
 | `shard_swift_tests.sh` | ✓ | Split one slow test target across CI jobs (`--mode dynamic` per-test / `--mode static` per-suite) |
