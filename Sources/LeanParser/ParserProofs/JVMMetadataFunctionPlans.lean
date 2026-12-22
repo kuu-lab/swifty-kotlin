@@ -25,11 +25,17 @@ theorem normalReturn_outOfRange (parameterCount condition : Nat)
     (h : parameterCount ≤ condition) : normalReturn parameterCount condition = none := by
   simp [normalReturn, Nat.not_lt.mpr h]
 
-theorem noEffects : plan 1 1 [(0, 0)] = [] := by native_decide
+theorem noEffects : plan 1 1 [(0, 0)] = [] := by decide +kernel
 
 theorem effectsInMetadataOrder :
     plan 5 2 [(4, 3), (1, 2), (0, 0), (3, 1)] =
-      [.normalReturn 3, .callsInPlace 2 1, .callsInPlace 4 0, .callsInPlace 5 2] := by native_decide
+      [.normalReturn 3, .callsInPlace 2 1, .callsInPlace 4 0, .callsInPlace 5 2] := by
+  have sorted : ([(4, 3), (1, 2), (0, 0), (3, 1)] : List (Nat × Nat)).mergeSort
+      (fun a b => a.1 ≤ b.1) = [(0, 0), (1, 2), (3, 1), (4, 3)] := by
+    simp [List.mergeSort]
+  unfold plan
+  rw [sorted]
+  decide +kernel
 
 end ParserProofs.JVMMetadataContract
 
