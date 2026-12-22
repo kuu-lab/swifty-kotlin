@@ -8,6 +8,64 @@ private fun <T> observeCollectionOfficial(results: MutableList<String>, value: T
     println(text)
 }
 
+private fun collectionFirstPresent(results: MutableList<String>, entries: Iterable<Pair<String, String?>>): Int {
+    entries.forEachIndexed { index, (key, value) ->
+        observeCollectionOfficial(results, "$index:$key")
+        if (value == null) return@forEachIndexed
+        return index
+    }
+    return -1
+}
+
+private fun caseIterableForEachIndexedPreservesOrderAndReturns() {
+    val results = mutableListOf<String>()
+    observeCollectionOfficial(results, collectionFirstPresent(results, emptyList()))
+    observeCollectionOfficial(results, collectionFirstPresent(results, listOf("empty" to null, "hit" to "yes", "skipped" to "no")))
+    check(results == listOf(
+        "-1", "0:empty", "1:hit", "1"
+    ))
+}
+
+private fun caseCollectionHigherOrderOperationsAndArrayInitializers() {
+    val results = mutableListOf<String>()
+    var total = 0
+    val mapped = listOf(1, 2, 3).map { it * 2 }.filter { it > 2 }
+    mapped.forEach { value -> if (value == 4) return@forEach; total += value }
+    observeCollectionOfficial(results, total)
+    observeCollectionOfficial(results, mapped.fold(10) { sum, value -> sum + value })
+    val values = IntArray(3) { index -> index + 1 }
+    observeCollectionOfficial(results, values.fold(0) { sum, value -> sum + value })
+    val words = Array<String>(2) { index -> if (index == 0) "first" else "second" }
+    words.forEach { observeCollectionOfficial(results, it) }
+    val emit: (String) -> Unit = { observeCollectionOfficial(results, it) }
+    words.forEach(emit)
+    val action: () -> Unit = { observeCollectionOfficial(results, "unit") }
+    action()
+    val square: (Int) -> Int = { it * it }
+    val squared = values.map(square)
+    observeCollectionOfficial(results, squared[2])
+    check(results == listOf(
+        "6", "20", "6", "first",
+        "second", "first", "second", "unit",
+        "9"
+    ))
+}
+
+private fun caseMapIsNotEmptyMatchesKotlinc() {
+    val results = mutableListOf<String>()
+    val maps: List<Map<String, String?>> = listOf(emptyMap(), mapOf("key" to null))
+    observeCollectionOfficial(results, maps.filter { it.isNotEmpty() }.size)
+    val empty: Map<*, *> = maps[0]
+    observeCollectionOfficial(results, empty.isNotEmpty())
+    val populated = maps[1]
+    observeCollectionOfficial(results, populated.isNotEmpty())
+    val predicate: () -> Boolean = populated::isNotEmpty
+    observeCollectionOfficial(results, predicate())
+    check(results == listOf(
+        "1", "false", "true", "true"
+    ))
+}
+
 private fun caseCollectionIndexPropertiesUseKotlinGetters() {
     val results = mutableListOf<String>()
     val values = listOf("first", "second")
@@ -140,6 +198,12 @@ private fun caseGenericArraySortByCompilesAndRuns() {
 }
 
 fun main() {
+    println("[iterableForEachIndexedPreservesOrderAndReturns]")
+    caseIterableForEachIndexedPreservesOrderAndReturns()
+    println("[collectionHigherOrderOperationsAndArrayInitializers]")
+    caseCollectionHigherOrderOperationsAndArrayInitializers()
+    println("[mapIsNotEmptyMatchesKotlinc]")
+    caseMapIsNotEmptyMatchesKotlinc()
     println("[collectionIndexPropertiesUseKotlinGetters]")
     caseCollectionIndexPropertiesUseKotlinGetters()
     println("[emptyCollectionFactoriesUsePublicABI]")
