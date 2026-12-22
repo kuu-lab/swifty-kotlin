@@ -1810,7 +1810,6 @@ package struct KnownCompilerNames {
             "sumOf",
             "sumBy",
             "sumByDouble",
-            "binarySearch",
             "binarySearchBy",
             "maxWith",
             "maxWithOrNull",

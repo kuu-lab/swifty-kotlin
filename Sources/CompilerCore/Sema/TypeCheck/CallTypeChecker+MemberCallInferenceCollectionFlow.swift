@@ -280,8 +280,6 @@ extension CallTypeChecker {
                 || ((calleeStr == "runningReduce" || calleeStr == "runningReduceIndexed") && isIterableReceiver))
             && !(isArrayReceiver && calleeStr == "map")
             && progressionExtremumSourceLookupType(request, receiverType: receiverType) == nil
-            && !(calleeStr == "binarySearch"
-                && isArrayReceiver)
             // KUU-1432: every destination HOF takes exactly two arguments
             // (destination + lambda). The destination arm below only handles
             // the arity-2 shape, so a call at any other arity fell through to
