@@ -28,6 +28,14 @@ fun <T, R> Sequence<T>.flatMap(transform: (T) -> Sequence<R>): Sequence<R> = nul
 @OverloadResolutionByLambdaReturnType
 @kotlin.jvm.JvmName("flatMapIterable")
 fun <T, R> Sequence<T>.flatMap(transform: (T) -> Iterable<R>): Sequence<R> = null!!
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.jvm.JvmName("flatMapIndexedSequence")
+fun <T, R> Sequence<T>.flatMapIndexed(transform: (Int, T) -> Sequence<R>): Sequence<R> = null!!
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.jvm.JvmName("flatMapIndexedIterable")
+fun <T, R> Sequence<T>.flatMapIndexed(transform: (Int, T) -> Iterable<R>): Sequence<R> = null!!
 @kotlin.jvm.JvmName("flattenSequenceOfIterable")
 fun <T> Sequence<Iterable<T>>.flatten(): Sequence<T> = null!!
 fun <T> Sequence<Sequence<T>>.flatten(): Sequence<T> = null!!
