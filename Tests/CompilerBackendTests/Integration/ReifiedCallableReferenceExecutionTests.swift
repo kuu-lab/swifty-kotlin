@@ -4,6 +4,38 @@ import Testing
 
 @Suite(.serialized)
 struct ReifiedCallableReferenceExecutionTests {
+    private static let expectedStdout = """
+    String
+    Int
+    String
+    true
+    false
+    String
+    Int
+    String
+    String
+    Int
+    String
+    String:3
+    [String, String]
+    String
+    String:Int
+    true
+    String
+    [String:3, String:3]
+    String:3
+    String
+    String
+    String
+    true
+    true
+    true
+    typeName
+    true
+    1
+    UnsupportedOperationException
+    """ + "\n"
+
     private var repository: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -29,7 +61,7 @@ struct ReifiedCallableReferenceExecutionTests {
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout == (try fixture("expected")))
+        #expect(result.stdout == Self.expectedStdout)
     }
 
     @Test
@@ -62,6 +94,6 @@ struct ReifiedCallableReferenceExecutionTests {
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout == (try fixture("expected")))
+        #expect(result.stdout == Self.expectedStdout)
     }
 }

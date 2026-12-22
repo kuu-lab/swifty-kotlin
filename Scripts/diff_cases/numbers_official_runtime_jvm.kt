@@ -70,6 +70,110 @@ private fun caseNumericConversionExecutesWithJVMCategoriesAndUnsignedHelpers() {
     observeNumericOfficial(narrowChar(-1L).code)
 }
 
+class Whole(private val number: Int) : Number() {
+    override fun toByte(): Byte = number.toByte()
+    override fun toDouble(): Double = number.toDouble()
+    override fun toFloat(): Float = number.toFloat()
+    override fun toInt(): Int = number
+    override fun toLong(): Long = number.toLong()
+    override fun toShort(): Short = number.toShort()
+}
+
+class CustomConversions : Number() {
+    override fun toByte(): Byte = 1
+    override fun toShort(): Short = 2
+    override fun toInt(): Int = 3
+    override fun toLong(): Long = 4L
+    override fun toFloat(): Float = 5.0f
+    override fun toDouble(): Double = 6.0
+}
+
+fun printConversions(value: Number) {
+    observeNumericOfficial(value.toByte())
+    observeNumericOfficial(value.toShort())
+    observeNumericOfficial(value.toInt())
+    observeNumericOfficial(value.toLong())
+    observeNumericOfficial(value.toFloat())
+    observeNumericOfficial(value.toDouble())
+}
+
+private fun caseCustomNumberSubclassDispatchesJvmConversionOverrides() {
+    observeNumericOfficial(Whole(7).toInt())
+    printConversions(Whole(7))
+    printConversions(CustomConversions())
+    val primitive: Number = 7
+    printConversions(primitive)
+}
+
+inline fun <reified T> matches(x: Any): Boolean = x is T
+fun maybe(x: UInt?): UInt? = x
+fun unsignedIdentity(x: UInt): UInt = x
+fun arrayMaybe(x: UIntArray?): UIntArray? = x
+private fun caseM17UnsignedArraysBoxingGenericsAndCapture() {
+    val bytes = ubyteArrayOf(0u, 255u); bytes[0] = 254u; observeNumericOfficial(bytes[0]); observeNumericOfficial(bytes[1])
+    val shorts = ushortArrayOf(65535u); observeNumericOfficial(shorts[0].toInt())
+    val ints = UIntArray(2) { i -> i.toUInt() + 4294967294u }; observeNumericOfficial(ints[0]); observeNumericOfficial(ints[1])
+    val longs = ulongArrayOf(18446744073709551615uL); observeNumericOfficial(longs[0] / 2uL)
+    var total = 0u; for (item in bytes) { total += item }; observeNumericOfficial(total)
+    observeNumericOfficial(ints.map { it.toLong() }); observeNumericOfficial(same(bytes)[1]); observeNumericOfficial(same(255u.toUByte()))
+    val values = listOf(0u, 4294967295u); observeNumericOfficial(values); observeNumericOfficial(values[1] > values[0])
+    observeNumericOfficial(maybe(null)); observeNumericOfficial(maybe(4294967295u)); observeNumericOfficial(maybe(2u)!! + 1u)
+    observeNumericOfficial(arrayMaybe(null)); observeNumericOfficial(arrayMaybe(ints)!![1])
+    val boxed: Any = 4294967295u; observeNumericOfficial(boxed is UInt); observeNumericOfficial(matches<UInt>(boxed)); observeNumericOfficial(matches<Int>(boxed))
+    val c: Char = same('界'); val b: Byte = same(127.toByte()); observeNumericOfficial(c); observeNumericOfficial(b)
+    var captured = 255u.toUByte(); val next = { captured++; captured }; observeNumericOfficial(next()); observeNumericOfficial(next())
+    observeNumericOfficial(UInt::class.simpleName); observeNumericOfficial(Char::class.simpleName)
+    val reference = ::unsignedIdentity; observeNumericOfficial(reference.name); observeNumericOfficial(reference(4294967295u))
+}
+
+private fun caseUnsignedArrayViewConversionsRunOnOfficialRuntime() {
+    val bytes = byteArrayOf(1, -1)
+    val ubytes = bytes.asUByteArray()
+    bytes[0] = -2
+    observeNumericOfficial(ubytes[0].toInt())
+    observeNumericOfficial(ubytes[1].toInt())
+    val signedBytes = ubytes.asByteArray()
+    observeNumericOfficial(signedBytes[0].toInt())
+    signedBytes[1] = 3
+    observeNumericOfficial(bytes[1].toInt())
+
+    val shorts = shortArrayOf(1, -1)
+    val ushorts = shorts.asUShortArray()
+    shorts[0] = -2
+    observeNumericOfficial(ushorts[0].toInt())
+    observeNumericOfficial(ushorts[1].toInt())
+    val signedShorts = ushorts.asShortArray()
+    observeNumericOfficial(signedShorts[0].toInt())
+    signedShorts[1] = 3
+    observeNumericOfficial(shorts[1].toInt())
+
+    val ints = intArrayOf(1, -1)
+    val uints = ints.asUIntArray()
+    ints[0] = -2
+    observeNumericOfficial(uints[0].toString())
+    observeNumericOfficial(uints[1].toString())
+    val signedInts = uints.asIntArray()
+    observeNumericOfficial(signedInts[0].toString())
+    signedInts[1] = 3
+    observeNumericOfficial(ints[1].toString())
+
+    val longs = longArrayOf(1L, -1L)
+    val ulongs = longs.asULongArray()
+    longs[0] = -2L
+    observeNumericOfficial(ulongs[0].toString())
+    observeNumericOfficial(ulongs[1].toString())
+    val signedLongs = ulongs.asLongArray()
+    observeNumericOfficial(signedLongs[0].toString())
+    signedLongs[1] = 3
+    observeNumericOfficial(longs[1].toString())
+
+    with(shortArrayOf(1, -1)) {
+        val implicitUnsigned = asUShortArray()
+        this[0] = -2
+        observeNumericOfficial(implicitUnsigned.asShortArray()[0].toInt())
+    }
+}
+
 fun main() {
     println("[m17SignedNarrowTypesAndUnicode]")
     officialNumericResults.clear()
@@ -101,5 +205,23 @@ fun main() {
     check(officialNumericResults == listOf(
         "4294967295", "255", "65535", "4294967296", "true", "4294967295",
         "42", "-1", "65535"
+    ))
+    println("[customNumberSubclassDispatchesJvmConversionOverrides]")
+    officialNumericResults.clear()
+    caseCustomNumberSubclassDispatchesJvmConversionOverrides()
+    check(officialNumericResults == listOf(
+        "7", "7", "7", "7", "7", "7.0", "7.0", "1", "2", "3", "4", "5.0", "6.0", "7", "7", "7", "7", "7.0", "7.0"
+    ))
+    println("[m17UnsignedArraysBoxingGenericsAndCapture]")
+    officialNumericResults.clear()
+    caseM17UnsignedArraysBoxingGenericsAndCapture()
+    check(officialNumericResults == listOf(
+        "254", "255", "65535", "4294967294", "4294967295", "9223372036854775807", "509", "[4294967294, 4294967295]", "255", "255", "[0, 4294967295]", "true", "null", "4294967295", "3", "null", "4294967295", "true", "true", "false", "界", "127", "0", "1", "UInt", "Char", "unsignedIdentity", "4294967295"
+    ))
+    println("[unsignedArrayViewConversionsRunOnOfficialRuntime]")
+    officialNumericResults.clear()
+    caseUnsignedArrayViewConversionsRunOnOfficialRuntime()
+    check(officialNumericResults == listOf(
+        "254", "255", "-2", "3", "65534", "65535", "-2", "3", "4294967294", "4294967295", "-2", "3", "18446744073709551614", "18446744073709551615", "-2", "3", "-2"
     ))
 }

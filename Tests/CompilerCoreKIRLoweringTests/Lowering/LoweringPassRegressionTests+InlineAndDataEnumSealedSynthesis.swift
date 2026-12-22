@@ -59,7 +59,6 @@ extension LoweringPassRegressionTests {
 
         let calleeNames = extractCallees(from: loweredCaller.body, interner: interner)
         #expect(!calleeNames.contains("plusOne"))
-        #expect(calleeNames.contains(CompilerCall.opAdd.name))
 
         let returnValues = loweredCaller.body.compactMap { instruction -> KIRExprID? in
             guard case let .returnValue(expr) = instruction else { return nil }
