@@ -597,14 +597,10 @@ public inline fun <T, K, V, M : MutableMap<in K, MutableList<V>>> Sequence<T>.gr
 }
 
 public fun <T> Sequence<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, List<T>> {
-    val elements = this.toList()
     val matched = mutableListOf<T>()
     val unmatched = mutableListOf<T>()
-    var i = 0
-    while (i < elements.size) {
-        val elem = elements[i]
-        if (predicate(elem)) matched.add(elem) else unmatched.add(elem)
-        i += 1
+    for (element in this) {
+        if (predicate(element)) matched.add(element) else unmatched.add(element)
     }
     return Pair(matched.toList(), unmatched.toList())
 }

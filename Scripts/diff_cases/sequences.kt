@@ -483,6 +483,31 @@ private fun caseEdgeSequencePartition() {
     println(odds)
     println(emptyYes.size)
     println(emptyNo.size)
+
+    val events = mutableListOf<String>()
+    val nullable = sequenceOf<Int?>(1, null, 2).map {
+        events.add("read:$it")
+        it
+    }
+    val (present, missing) = nullable.partition(predicate = {
+        events.add("test:$it")
+        it != null
+    })
+    println(present)
+    println(missing)
+    println(events)
+
+    val laterFailure = sequenceOf(1, 2).map {
+        if (it == 2) throw IllegalArgumentException("later iterator failure")
+        it
+    }
+    try {
+        println(laterFailure.partition { throw IllegalStateException("first predicate failure") })
+    } catch (failure: IllegalStateException) {
+        println(failure.message)
+    } catch (failure: IllegalArgumentException) {
+        println(failure.message)
+    }
 }
 
 private fun caseEdgeSequenceNoneOverloads() {
