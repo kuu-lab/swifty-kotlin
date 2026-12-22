@@ -782,6 +782,37 @@ private fun caseEdgeSequenceMaxWith() {
         println("${t::class.simpleName}")
         println("caught")
     }
+
+    val trace = mutableListOf<String>()
+    val compare = Comparator<String> { left, right ->
+        trace.add("cmp:$left:$right")
+        left.length.compareTo(right.length)
+    }
+    val convert: (Int) -> String = { value ->
+        trace.add("key:$value")
+        value.toString()
+    }
+    val values = sequenceOf(2, 19, 29, 3).map {
+        trace.add("read:$it")
+        it
+    }
+    println(values.maxOfWith(comparator = compare, selector = convert))
+    println(trace)
+    println(sequenceOf(2, 19, 29, 3).minOfWith(comparator = compare, selector = convert))
+    println(sequenceOf(2, 19, 29, 3).maxOfWithOrNull(comparator = compare, selector = convert))
+    println(sequenceOf(2, 19, 29, 3).minOfWithOrNull(comparator = compare, selector = convert))
+    println(emptySequence<Int>().maxOfWithOrNull(comparator = compare, selector = convert))
+
+    val fail: (Int) -> String = { throw IllegalStateException("selector first") }
+    try {
+        val throwing = sequenceOf(1, 2).map {
+            if (it == 2) throw IllegalStateException("iterator later")
+            it
+        }
+        println(throwing.minOfWith(comparator = compare, selector = fail))
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
 }
 
 private fun caseEdgeSequenceMaxByRuntime() {

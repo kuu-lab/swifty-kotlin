@@ -425,27 +425,23 @@ public inline fun <T> Sequence<T>.maxOfOrNull(selector: (T) -> Float): Float? {
 }
 
 public fun <T, R> Sequence<T>.maxOfWith(comparator: Comparator<in R>, selector: (T) -> R): R {
-    val elements = this.toList()
-    if (elements.isEmpty()) throw NoSuchElementException("Sequence is empty.")
-    var result = selector(elements[0])
-    var i = 1
-    while (i < elements.size) {
-        val value = selector(elements[i])
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
         if (comparator.compare(result, value) < 0) result = value
-        i += 1
     }
     return result
 }
 
 public fun <T, R> Sequence<T>.maxOfWithOrNull(comparator: Comparator<in R>, selector: (T) -> R): R? {
-    val elements = this.toList()
-    if (elements.isEmpty()) return null
-    var result = selector(elements[0])
-    var i = 1
-    while (i < elements.size) {
-        val value = selector(elements[i])
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
         if (comparator.compare(result, value) < 0) result = value
-        i += 1
     }
     return result
 }
@@ -515,27 +511,23 @@ public inline fun <T> Sequence<T>.minOfOrNull(selector: (T) -> Float): Float? {
 }
 
 public fun <T, R> Sequence<T>.minOfWith(comparator: Comparator<in R>, selector: (T) -> R): R {
-    val elements = this.toList()
-    if (elements.isEmpty()) throw NoSuchElementException("Sequence is empty.")
-    var result = selector(elements[0])
-    var i = 1
-    while (i < elements.size) {
-        val value = selector(elements[i])
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
         if (comparator.compare(result, value) > 0) result = value
-        i += 1
     }
     return result
 }
 
 public fun <T, R> Sequence<T>.minOfWithOrNull(comparator: Comparator<in R>, selector: (T) -> R): R? {
-    val elements = this.toList()
-    if (elements.isEmpty()) return null
-    var result = selector(elements[0])
-    var i = 1
-    while (i < elements.size) {
-        val value = selector(elements[i])
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
         if (comparator.compare(result, value) > 0) result = value
-        i += 1
     }
     return result
 }
