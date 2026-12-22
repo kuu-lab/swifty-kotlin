@@ -518,6 +518,15 @@ private fun case_list_to_map() {
     println(listOf("a" to 1, "b" to 2, "a" to 3).toMap())
 }
 
+private fun case_iterable_reversed_snapshot() {
+    val original = mutableListOf("first", null, "middle", "last")
+    val values: Iterable<String?> = original
+    println(values.reversed().joinToString(","))
+    println(original.joinToString(","))
+    println(emptyList<Int>().reversed().size)
+    println(listOf("only").reversed().joinToString(","))
+}
+
 private fun case_iterable_set_conversions() {
     val values: Iterable<String?> = listOf("b", null, "a", "b", null, "c")
     println(values.toSet().joinToString(","))
@@ -628,6 +637,8 @@ fun main() {
     case_list_take_drop_last()
     println("[list_to_map]")
     case_list_to_map()
+    println("[iterable_reversed_snapshot]")
+    case_iterable_reversed_snapshot()
     println("[iterable_set_conversions]")
     case_iterable_set_conversions()
     println("[list_transforms]")
