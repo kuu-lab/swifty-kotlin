@@ -5,6 +5,45 @@ import Testing
 @Suite
 struct SequenceAssociationSourceMigrationTests {
     @Test
+    func groupByToKeepsOfficialAndCompatibilityImports() throws {
+        let source = """
+        import kotlin.sequences.groupByTo as officialGroup
+        import kotlin.collections.groupByTo as legacyGroup
+
+        fun use(values: Sequence<String>) {
+            values.officialGroup(destination = mutableMapOf<Int, MutableList<String>>(), keySelector = { it.length })
+            values.officialGroup(mutableMapOf<Int, MutableList<String>>(), { it.length }, { it })
+            values.legacyGroup(destination = mutableMapOf<Int, MutableList<String>>(), keySelector = { it.length })
+            values.legacyGroup(mutableMapOf<Int, MutableList<String>>(), { it.length }, { it })
+            values.groupByTo(mutableMapOf<Int, MutableList<String>>()) { it.length }
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let userFile = try #require(ctx.sourceManager.fileIDs().first { ctx.sourceManager.origin(of: $0) == .user })
+        var verified = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+                  range.start.file == userFile
+            else { continue }
+            let callName = ctx.interner.resolve(name)
+            guard ["officialGroup", "legacyGroup", "groupByTo"].contains(callName) else { continue }
+            let callee = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(callee))
+            let owner = callName == "legacyGroup" ? "collections" : "sequences"
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", owner, "groupByTo"])
+            #expect(symbol.visibility == .public)
+            #expect(symbol.flags.contains(.inlineFunction))
+            #expect(sema.symbols.isSourceBackedSymbol(callee))
+            verified += 1
+        }
+        #expect(verified == 5)
+    }
+
+    @Test
     func canonicalAliasesBindAllEightSourceOverloads() throws {
         let ctx = try semaContext(from: """
         import kotlin.sequences.associate as seqAssociate

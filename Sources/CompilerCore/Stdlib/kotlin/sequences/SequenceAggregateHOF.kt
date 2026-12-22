@@ -2,6 +2,7 @@ package kotlin.collections
 
 import kotlin.comparisons.minOf as comparisonMinOf
 import kotlin.internal.__valuesEqual
+import kotlin.sequences.groupByTo as sequenceGroupByTo
 
 // Float/Double maxOf uses these existing shared numeric helpers directly, the
 // shared with Iterables.kt, so NaN and signed-zero behavior stays identical
@@ -557,44 +558,21 @@ public fun <T> Sequence<T>.sumOf(selector: (T) -> Double): Double {
     return sum
 }
 
+// Compatibility for callers that explicitly imported the old package.
+@kotlin.internal.LowPriorityInOverloadResolution
 @IgnorableReturnValue
 public inline fun <T, K, M : MutableMap<in K, MutableList<T>>> Sequence<T>.groupByTo(
     destination: M,
     keySelector: (T) -> K
-): M {
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<T>()
-            bucket.add(element)
-            destination[key] = bucket
-        } else {
-            existing.add(element)
-        }
-    }
-    return destination
-}
+): M = this.sequenceGroupByTo(destination, keySelector)
 
+@kotlin.internal.LowPriorityInOverloadResolution
 @IgnorableReturnValue
 public inline fun <T, K, V, M : MutableMap<in K, MutableList<V>>> Sequence<T>.groupByTo(
     destination: M,
     keySelector: (T) -> K,
     valueTransform: (T) -> V
-): M {
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<V>()
-            bucket.add(valueTransform(element))
-            destination[key] = bucket
-        } else {
-            existing.add(valueTransform(element))
-        }
-    }
-    return destination
-}
+): M = this.sequenceGroupByTo(destination, keySelector, valueTransform)
 
 public fun <T> Sequence<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, List<T>> {
     val elements = this.toList()
