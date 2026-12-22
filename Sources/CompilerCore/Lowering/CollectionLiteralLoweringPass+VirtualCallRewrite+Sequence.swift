@@ -62,17 +62,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             }
         }
 
-        if callee == lookup.flatMapName || callee == lookup.flatMapIndexedName, arguments.count == 1 {
-            if state.contains(.sequence, receiver) {
-                let kkName = callee == lookup.flatMapName
-                    ? lookup.kkSequenceFlatMapName : lookup.kkSequenceFlatMapIndexedName
-                loweredBody.append(.call(callee: kkName, arguments: [receiver] + arguments, result: result, canThrow: false))
-                state.tagResult(.sequence, result)
-                return true
-            }
-        }
-
-
         if callee == lookup.chunkedName, arguments.count == 1, state.contains(.list, receiver) {
             let transformResult = module.arena.appendTemporary(type: nil
             )

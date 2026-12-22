@@ -165,6 +165,33 @@ struct SequenceExtensionReceiverInferenceTests {
         """, includeStdlib: false)
     }
 
+    @Test(arguments: ["flatMap", "flatMapIndexed"], [false, true])
+    func sequenceFlatMapRequiresAnActualDeclaration(_ member: String, literal: Bool) throws {
+        let parameters = member == "flatMap" ? "Int" : "Int, Int"
+        let lambda = member == "flatMap" ? "{ item -> transform(item) }" : "{ index, item -> transform(index, item) }"
+        let argument = literal ? lambda : "transform"
+        _ = try semaContext(
+            from: """
+            fun probe(values: Sequence<Int>, transform: (\(parameters)) -> Sequence<Int>) {
+                values.\(member)(\(argument))
+            }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: member)],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func localSequenceFlatMapResolvesNormallyWithoutStdlib() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.flatMap(transform: (Int) -> Int): Int = transform(7)
+        fun Sequence<Int>.flatMapIndexed(transform: (Int, Int) -> Int): Int = transform(0, 7)
+
+        fun flat(values: Sequence<Int>): Int = values.flatMap { it }
+        fun indexed(values: Sequence<Int>): Int = values.flatMapIndexed { i, value -> i + value }
+        """, includeStdlib: false)
+    }
+
     @Test
     func infersElementFromExtensionReceiver() throws {
         let statements = [

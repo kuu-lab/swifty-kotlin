@@ -59,8 +59,6 @@ extension CallLowerer {
             switch interner.resolve(calleeName) {
             case "map": runtimeCallee = "kk_sequence_map"
             case "filter": runtimeCallee = "kk_sequence_filter"
-            case "flatMap": runtimeCallee = "kk_sequence_flatMap"
-            case "flatMapIndexed": runtimeCallee = "kk_sequence_flatMapIndexed"
             case "sortedBy": runtimeCallee = "kk_sequence_sortedBy"
             case "sortedByDescending": runtimeCallee = "kk_sequence_sortedByDescending"
             case "firstNotNullOf": runtimeCallee = "kk_sequence_firstNotNullOf"

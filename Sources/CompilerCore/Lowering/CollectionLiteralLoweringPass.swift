@@ -850,60 +850,6 @@ final class CollectionLiteralLoweringPass: LoweringPass {
     }
 }
 
-enum LeanSequenceFlatMapPlanner {
-    enum Operation: UInt8 {
-        case flatMap = 0
-        case flatMapIndexed = 1
-    }
-
-    enum CallbackForm: UInt8 {
-        case packedFunctionValue = 0
-        case expandedCalleeEnvironment = 1
-    }
-
-    typealias Action = LeanBindings.SequenceFlatMapPlan.Action
-
-    struct Plan: Equatable {
-        let action: Action
-        let resultIsSequence: Bool
-    }
-
-    static func plan(
-        operation: Operation,
-        callbackForm: CallbackForm,
-        receiverIsSequence: Bool,
-        receiverIsArray: Bool,
-        isSequenceStdlibFunction: Bool
-    ) -> Plan? {
-        guard let encoded = LeanParser.sequenceFlatMapPlan(
-            operation: operation.rawValue,
-            callbackForm: callbackForm.rawValue,
-            receiverIsSequence: receiverIsSequence,
-            receiverIsArray: receiverIsArray,
-            isSequenceStdlibFunction: isSequenceStdlibFunction
-        ) else {
-            return nil
-        }
-        return Plan(action: encoded.action, resultIsSequence: encoded.resultIsSequence)
-    }
-
-    static func authoritativePlan(
-        operation: Operation,
-        callbackForm: CallbackForm,
-        receiverIsSequence: Bool,
-        receiverIsArray: Bool,
-        isSequenceStdlibFunction: Bool
-    ) -> Plan {
-        requireLeanResult(plan(
-            operation: operation,
-            callbackForm: callbackForm,
-            receiverIsSequence: receiverIsSequence,
-            receiverIsArray: receiverIsArray,
-            isSequenceStdlibFunction: isSequenceStdlibFunction
-        ))
-    }
-}
-
 enum LeanToCollectionRewritePlanner {
     typealias Runtime = LeanBindings.ToCollectionRewrite.Runtime
     typealias ResultKind = LeanBindings.ToCollectionRewrite.ResultKind

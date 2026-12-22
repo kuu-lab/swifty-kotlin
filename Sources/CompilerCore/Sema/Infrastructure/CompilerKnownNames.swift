@@ -1668,8 +1668,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         collectionHOFNames = Set([
             "forEach",
-            "flatMap",
-            "flatMapIndexed",
             "foldRight",
             "reduce",
             "reduceOrNull",
@@ -1758,7 +1756,6 @@ package struct KnownCompilerNames {
             "filterValues",
             "filterTo",
             "filterNotTo",
-            "flatMap",
             "count",
             "contains",
             "asSequence",

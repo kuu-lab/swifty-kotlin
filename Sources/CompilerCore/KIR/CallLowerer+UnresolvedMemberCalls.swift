@@ -608,8 +608,6 @@ extension CallLowerer {
             let mapName = interner.intern("map")
             let filterName = interner.intern("filter")
             let toListName = interner.intern("toList")
-            let flatMapName = interner.intern("flatMap")
-            let flatMapIndexedName = interner.intern("flatMapIndexed")
             let sortedName = interner.intern("sorted")
             let sortedByName = interner.intern("sortedBy")
             let sortedByDescendingName = interner.intern("sortedByDescending")
@@ -629,10 +627,6 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_to_list")
             case interner.intern("constrainOnce") where hofArity == 0:
                 return interner.intern("kk_sequence_constrainOnce")
-            case flatMapName:
-                return interner.intern("kk_sequence_flatMap")
-            case flatMapIndexedName:
-                return interner.intern("kk_sequence_flatMapIndexed")
             case sortedName:
                 return interner.intern("kk_sequence_sorted")
             case sortedByName:
