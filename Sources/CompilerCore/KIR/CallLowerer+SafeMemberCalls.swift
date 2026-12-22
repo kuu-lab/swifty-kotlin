@@ -470,21 +470,9 @@ extension CallLowerer {
                 let isBitwiseReceiver = isShiftReceiver || nonNullReceiverType == ubyteType || nonNullReceiverType == ushortType
                 let isUnsignedReceiver = sema.types.isUnsigned(nonNullReceiverType)
                 let primitiveCallee: InternedString? = switch calleeStr {
-                case "plus":
-                    interner.intern("kk_op_add")
-                case "minus":
-                    interner.intern("kk_op_sub")
-                case "times":
-                    interner.intern("kk_op_mul")
-                case "div":
-                    // swiftlint:disable:next void_function_in_ternary
-                    isUnsignedReceiver ? interner.intern("kk_op_udiv") : interner.intern("kk_op_div")
                 case "floorDiv":
                     // swiftlint:disable:next void_function_in_ternary
                     isUnsignedReceiver ? interner.intern("kk_op_udiv") : interner.intern("kk_op_floor_div")
-                case "rem":
-                    // swiftlint:disable:next void_function_in_ternary
-                    isUnsignedReceiver ? interner.intern("kk_op_urem") : interner.intern("kk_op_mod")
                 case "mod":
                     isUnsignedReceiver
                         // swiftlint:disable:next void_function_in_ternary
