@@ -12,6 +12,18 @@ private fun <T> observeNoReflectText(value: T) {
     println(text)
 }
 
+private fun caseFilteringWithoutReflect() {
+    val text = "a😀b"
+    val sequence: CharSequence = StringBuilder(text)
+    val filter: (String, (Char) -> Boolean) -> String = String::filter
+    val indexed: ((Int, Char) -> Boolean) -> CharSequence = sequence::filterIndexed
+    println(filter(text) { it == 'a' || it == 'b' })
+    val result = indexed { i, _ -> i == 0 || i == 3 }
+    println(result is StringBuilder)
+    println(result)
+    println(sequence.filterNot { it == 'a' || it == 'b' })
+}
+
 private class VisitedText(private val value: String) : CharSequence {
     override val length: Int get() = value.length
     override fun get(index: Int): Char = value[index]
@@ -137,6 +149,8 @@ private fun caseCharSequenceFoldsAndReductionsWithoutReflect() {
 }
 
 fun main() {
+    println("[text_filtering_without_reflect]")
+    caseFilteringWithoutReflect()
     println("[char_sequence_visiting_without_reflect]")
     caseCharSequenceVisitingWithoutReflect()
     println("[char_sequence_quantifiers_without_reflect]")
