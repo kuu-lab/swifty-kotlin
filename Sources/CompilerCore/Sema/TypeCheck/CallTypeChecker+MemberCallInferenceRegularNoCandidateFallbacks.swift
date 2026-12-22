@@ -853,22 +853,6 @@ extension CallTypeChecker {
                 return finalType
             }
         }
-        if request.ctx.isBuilderLambdaScope, let activeBuilderKind = request.ctx.builderKind {
-            let name = request.calleeStr
-            let isBuilderMember: Bool = switch activeBuilderKind {
-            case .buildList: false
-            case .buildSet: name == "add" && request.args.count == 1
-            case .buildMap: name == "put" && request.args.count == 2
-            }
-            if isBuilderMember {
-                _ = request.args.map { argument in
-                    driver.inferExpr(argument.expr, ctx: request.ctx, locals: &locals)
-                }
-                request.sema.bindings.bindExprType(request.id, type: request.sema.types.unitType)
-                return request.sema.types.unitType
-            }
-        }
-
         if request.calleeStr == "orEmpty", request.args.isEmpty {
             let receiverType = request.sema.bindings.exprTypes[request.receiverID] ?? request.sema.types.anyType
             let nonNullReceiverType = request.sema.types.makeNonNullable(receiverType)
