@@ -248,8 +248,9 @@ extension CallTypeChecker {
             return nil
         }
 
-        if args.isEmpty, hasApplicableScopedExtensionWithNoArguments(
-            callID: id, named: calleeName, receiverType: receiverType, safeCall: safeCall, ctx: ctx
+        if hasApplicableScopedCollectionExtension(
+            callID: id, named: calleeName, args: args, receiverType: receiverType,
+            safeCall: safeCall, ctx: ctx, locals: locals
         ) {
             // The applicable declaration must go through ordinary resolution;
             // do not let a receiver-only runtime fallback bind ahead of it.
@@ -949,12 +950,14 @@ extension CallTypeChecker {
         return mapping
     }
 
-    func hasApplicableScopedExtensionWithNoArguments(
+    func hasApplicableScopedCollectionExtension(
         callID: ExprID,
         named name: InternedString,
+        args: [CallArgument],
         receiverType: TypeID,
         safeCall: Bool,
-        ctx: TypeInferenceContext
+        ctx: TypeInferenceContext,
+        locals: LocalBindings
     ) -> Bool {
         let range: SourceRange
         switch ctx.ast.arena.expr(callID) {
@@ -967,6 +970,31 @@ extension CallTypeChecker {
             return false
         }
         let sema = ctx.sema
+        // Let the resolver map named arguments, defaults and varargs, but
+        // do not infer new argument types to decide whether to skip recovery.
+        var inputs: [CallArg] = []
+        if !args.isEmpty {
+            guard ctx.builderInference == nil else { return false }
+            let thisName = KnownCompilerNames(interner: ctx.interner).thisName
+            for arg in args {
+                guard !arg.isSpread, !arg.isTrailingLambda,
+                      case let .nameRef(argumentName, _) = ctx.ast.arena.expr(arg.expr),
+                      argumentName != thisName,
+                      let local = locals[argumentName], local.isInitialized, !local.isMutable,
+                      !locals.delegatedLocalSymbols.contains(local.symbol),
+                      let symbol = ctx.cachedSymbol(local.symbol),
+                      symbol.kind == .local || symbol.kind == .valueParameter,
+                      !typeContainsErrorType(local.type, sema: sema),
+                      !ctx.resolver.containsTypeVariable(
+                          local.type, typeVarBySymbol: [:], typeSystem: sema.types
+                      )
+                else { return false }
+                if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(local.type)) {
+                    return false
+                }
+                inputs.append(CallArg.source(arg, type: local.type, callRange: range, ast: ctx.ast))
+            }
+        }
         let candidates = ctx.filterByVisibility(ctx.scope.lookupMergingChain(name)).visible.filter { candidate in
             sema.symbols.isSourceBackedSymbol(candidate)
                 && !sema.symbols.isSyntheticStubSymbol(candidate)
@@ -984,9 +1012,7 @@ extension CallTypeChecker {
                 && sema.symbols.externalLinkName(for: candidate)?.isEmpty == false
         }
         guard candidates.contains(where: isOrdinaryDeclaration) else { return false }
-        // The resolver decides whether all parameters can be omitted; an
-        // empty call can still invoke a declaration with defaults or varargs.
-        let call = CallExpr(range: range, calleeName: name, args: [], explicitTypeArgs: [])
+        let call = CallExpr(range: range, calleeName: name, args: inputs, explicitTypeArgs: [])
         let viable = Set(ctx.resolver.probeCall(
             candidates: candidates, call: call, expectedType: nil,
             implicitReceiverType: safeCall ? sema.types.makeNonNullable(receiverType) : receiverType, ctx: sema

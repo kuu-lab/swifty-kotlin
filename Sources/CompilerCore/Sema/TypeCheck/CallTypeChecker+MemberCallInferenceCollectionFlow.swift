@@ -293,13 +293,6 @@ extension CallTypeChecker {
             // parameter" rejection.
             && !(request.knownNames.destinationCollectionHOFs.contains(request.calleeName) && request.args.count != 2)
 
-        if isCollectionHOF, request.args.isEmpty, hasApplicableScopedExtensionWithNoArguments(
-            callID: request.id, named: request.calleeName, receiverType: receiverType,
-            safeCall: request.safeCall, ctx: request.ctx
-        ) {
-            return nil
-        }
-
         let isSourceBackedGenericOnEach = !isSequenceReceiver
             && !isArrayReceiver
             && !isListReceiver
@@ -309,6 +302,12 @@ extension CallTypeChecker {
         let isIterableDropFamily = !isSequenceReceiver
             && (calleeStr == "drop" || calleeStr == "dropWhile")
             && (isCollectionReceiver || isIterableReceiver)
+        if (isCollectionHOF || isIterableDropFamily), hasApplicableScopedCollectionExtension(
+            callID: request.id, named: request.calleeName, args: request.args, receiverType: receiverType,
+            safeCall: request.safeCall, ctx: request.ctx, locals: locals
+        ) {
+            return nil
+        }
         let flow = MemberCallCollectionFlowContext(
             checker: self,
             driver: driver,
