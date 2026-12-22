@@ -616,6 +616,10 @@ fun main() {
     freshBundledJvmRequireAndTodoAreAvailableAndCatchableRows.clear()
     caseBundledJvmRequireAndTodoAreAvailableAndCatchable()
     check(freshBundledJvmRequireAndTodoAreAvailableAndCatchableRows == listOf("2", "Failed requirement.", "lazy requirement", "Required value was null.", "lazy null requirement", "caught", "An operation is not implemented: later"))
+    println("[multiline_postfix_preserves_statement_boundary]")
+    caseOutputRegressionMultilinePostfix()
+    println("[when_subject_retains_null_and_type_narrowing]")
+    caseOutputRegressionWhenSubjectNarrowing()
     println("[m11_when_subject_range_membership_branches]")
     officialControlResults.clear()
     caseM11WhenSubjectRangeMembershipBranches()
@@ -654,4 +658,44 @@ fun main() {
     check(officialControlResults == listOf(
         "x", "empty", "y", "caught"
     ))
+}
+
+class OutputRegressionBox(var value: Int)
+
+private fun caseOutputRegressionMultilinePostfix() {
+    val box: Any = OutputRegressionBox(1)
+    println("before")
+    (box as OutputRegressionBox).value = 3
+    val value = when (box.value) {
+        3 -> "matched"
+        else -> "different"
+    }.uppercase()
+    println(value)
+    println(box.value == 3
+        && value == "MATCHED")
+    println(box.value)
+}
+
+interface OutputRegressionProblem { val message: String }
+class OutputRegressionFirst : OutputRegressionProblem { override val message: String = "first" }
+class OutputRegressionSecond : OutputRegressionProblem { override val message: String = "second" }
+
+fun outputRegressionDescribe(value: Int?): String = when (val count = value) {
+    null -> "missing"
+    in -3..0 -> "negative"
+    else -> "other"
+}
+
+fun outputRegressionMessage(problem: OutputRegressionProblem?): String = when (problem) {
+    is OutputRegressionFirst, is OutputRegressionSecond -> problem.message
+    else -> "none"
+}
+
+private fun caseOutputRegressionWhenSubjectNarrowing() {
+    println(outputRegressionDescribe(null))
+    println(outputRegressionDescribe(-1))
+    println(outputRegressionDescribe(4))
+    println(outputRegressionMessage(OutputRegressionFirst()))
+    println(outputRegressionMessage(OutputRegressionSecond()))
+    println(outputRegressionMessage(null))
 }
