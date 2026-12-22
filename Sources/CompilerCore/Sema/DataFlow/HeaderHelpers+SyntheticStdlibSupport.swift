@@ -252,6 +252,36 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         kotlinPkg: [InternedString]
     ) {
+        // Float and Double's conversions are nominal members in Kotlin.
+        // Keep the bundled forwarding declarations for stored metadata callers,
+        // but resolve primitive syntax through the standard member scope.
+        for (name, receiver, stem) in [
+            ("Float", types.floatType, "float"),
+            ("Double", types.doubleType, "double"),
+        ] {
+            let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
+            for (conversion, result, suffix) in [
+                ("toInt", types.intType, "int"),
+                ("toLong", types.longType, "long"),
+            ] {
+                registerSyntheticFunctionStub(
+                    named: conversion,
+                    ownerFQName: kotlinPkg + [interner.intern(name)],
+                    parentSymbol: owner,
+                    receiverType: receiver,
+                    parameters: [],
+                    returnType: result,
+                    externalLinkName: "__kk_\(stem)_to_\(suffix)",
+                    flags: [.synthetic, .compilerDefinedMember],
+                    matchReturnType: true,
+                    requireSyntheticOrNoDeclSiteForExisting: true,
+                    existingFlagsToInsert: [.compilerDefinedMember],
+                    types: types,
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
+        }
         let signedTypes: [(String, TypeID)] = [
             ("Byte", types.byteType), ("Short", types.shortType), ("Int", types.intType),
             ("Long", types.longType), ("Float", types.floatType), ("Double", types.doubleType),
