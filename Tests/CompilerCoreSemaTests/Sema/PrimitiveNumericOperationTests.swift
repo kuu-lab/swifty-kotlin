@@ -74,8 +74,8 @@ struct PrimitiveBitFunctionTypeTests {
         ("UInt", "UShort", "UInt"), ("ULong", "UByte", "ULong"),
         ("UByte", "Nothing", "UInt"), ("ULong", "Nothing", "ULong"),
     ])
-    func unsignedWrappingOperatorsSelectTypedPrimitiveMembers(receiver: String, operand: String, result: String) throws {
-        for operation in ["plus", "minus", "times"] {
+    func unsignedArithmeticOperatorsSelectTypedPrimitiveMembers(receiver: String, operand: String, result: String) throws {
+        for operation in ["plus", "minus", "times", "div", "rem"] {
             let context = try semaContext(from: """
             fun \(receiver).probe(rhs: \(operand)): \(result) = \(operation)(other = rhs)
             """, includeStdlib: false)
@@ -93,7 +93,7 @@ struct PrimitiveBitFunctionTypeTests {
             let expectedResult = try #require(types[result])
             #expect(symbol.fqName.map(context.interner.resolve) == ["kotlin", receiver, operation])
             #expect(symbol.flags.contains(.operatorFunction))
-            #expect(!signature.canThrow)
+            #expect(signature.canThrow == (operation == "div" || operation == "rem"))
             #expect(signature.parameterTypes == [expectedParameter])
             #expect(signature.returnType == expectedResult)
         }
