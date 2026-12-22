@@ -402,6 +402,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_pair_to_string", "__kk_wasm_entry_to_string",
         "__kk_wasm_range_to_string", "__kk_wasm_indexed_value_to_string",
         "__kk_wasm_char_to_string", "__kk_wasm_array_identity_to_string",
+        "__kk_math_sqrt",
         "__kk_wasm_string_to_int", "__kk_wasm_string_to_long",
         "__kk_wasm_string_to_int_or_null", "__kk_wasm_string_to_long_or_null",
         "__kk_wasm_string_to_boolean",
@@ -2092,6 +2093,12 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_array_identity_to_string":
             extraLocals = 7
             emitArrayIdentityToStringBody(&code, ctx: ctx)
+        case "__kk_math_sqrt":
+            extraLocals = 0
+            code.localGet(0)
+            code.op(WasmOpcode.f64ReinterpretI64)
+            code.op(WasmOpcode.f64Sqrt)
+            code.op(WasmOpcode.i64ReinterpretF64)
         case "__kk_wasm_string_to_int", "__kk_string_toInt_flat":
             extraLocals = 6
             emitStringParseIntBody(&code, ctx: ctx, wide: false, orNull: false,

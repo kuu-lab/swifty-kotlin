@@ -54,6 +54,24 @@ private fun printNeighbors(bits: Int) {
     println(value.nextDown().toRawBits())
 }
 
+private fun sqrtDouble(value: Double): Long = kotlin.math.sqrt(value).toRawBits()
+private fun sqrtFloat(value: Float): Int = kotlin.math.sqrt(value).toRawBits()
+
+private fun caseSquareRootABI() {
+    println("[square_root_abi]")
+    println(sqrtDouble(2.0))
+    println(sqrtDouble(81.0))
+    println(sqrtDouble(4.9e-324))
+    println(sqrtDouble(1.0 / 0.0))
+    println(sqrtDouble(-0.0))
+    println(kotlin.math.sqrt(-1.0).isNaN())
+    println(kotlin.math.sqrt(0.0 / 0.0).isNaN())
+    println(sqrtFloat(2.0f))
+    println(sqrtFloat(1.4e-45f))
+    println(sqrtFloat(-0.0f))
+    println(kotlin.math.sqrt(-1.0f).isNaN())
+}
+
 private fun caseFloatAdjacentValues() {
     println("[float_adjacent_values]")
     for (bits in intArrayOf(
@@ -119,5 +137,6 @@ fun main() {
     caseDoubleSignalingNaNPayload()
     caseFloatBitABI()
     caseIntShiftABI()
+    caseSquareRootABI()
     caseLongShiftABI()
 }
