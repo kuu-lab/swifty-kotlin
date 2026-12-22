@@ -8,6 +8,7 @@ private struct SyntheticStubRegistryEntry {
 struct SyntheticDelegateStubRegistryContext {
     let kotlinPkg: [InternedString]
     let bundledIndex: BundledDeclarationIndex
+    let nativeSourceIndex: BundledDeclarationIndex
     let skipStats: SyntheticStubSkipStatsCollector
     let projectsCoroutineContextIsActive: Bool
     let isJVMTarget: Bool
@@ -131,8 +132,13 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
         SyntheticDelegateStubRegistryEntry(name: "JavaIOStream") { phase, symbols, types, interner, _ in
             phase.registerSyntheticJavaIOStreamStubs(symbols: symbols, types: types, interner: interner)
         },
-        SyntheticDelegateStubRegistryEntry(name: "Coercion") { phase, symbols, types, interner, _ in
-            phase.registerSyntheticCoercionStubs(symbols: symbols, types: types, interner: interner)
+        SyntheticDelegateStubRegistryEntry(name: "Coercion") { phase, symbols, types, interner, context in
+            phase.registerSyntheticCoercionStubs(
+                symbols: symbols,
+                types: types,
+                interner: interner,
+                nativeSourceIndex: context.nativeSourceIndex
+            )
         },
         SyntheticDelegateStubRegistryEntry(name: "ExtendedStdlibBuckets") { phase, symbols, types, interner, _ in
             phase.registerSyntheticBucketedExtendedStdlibStubs(symbols: symbols, types: types, interner: interner)
