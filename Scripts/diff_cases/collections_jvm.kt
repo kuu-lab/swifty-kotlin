@@ -842,6 +842,28 @@ private fun caseIterableQuantifierNonlocal(values: Iterable<Int?>): String {
     return "not returned"
 }
 
+private fun caseIterableZipOverloads() {
+    val left: Iterable<String?> = SearchInput(listOf("left", null, "right"))
+    val other: Iterable<Int> = SearchInput(listOf(1, 2))
+    println(left zip other)
+    println(left zip arrayOf(1, 2))
+    println(left.zip(other = other) { text, number -> "${text}:$number" })
+    println(left.zip(arrayOf(1, 2)) { text, number -> "${text}:$number" })
+    println(left.zipWithNext())
+    println(left.zipWithNext { a, b -> "${a}:$b" })
+    println(emptyList<String?>().zip(other))
+    println(emptyList<String?>().zipWithNext())
+    println(caseIterableZipNonlocal(left, other))
+}
+
+private fun caseIterableZipNonlocal(left: Iterable<String?>, right: Iterable<Int>): String {
+    left.zip(right) { text, _ ->
+        if (text == null) return "nonlocal"
+        text
+    }
+    return "not returned"
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -867,6 +889,8 @@ fun main() {
     caseIterablePlusOverloads()
     println("[iterable_quantifiers]")
     caseIterableQuantifiers()
+    println("[iterable_zip_overloads]")
+    caseIterableZipOverloads()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")
