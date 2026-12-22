@@ -50,6 +50,7 @@ interface KClass<T>: KAnnotatedElement, KClassifier, KDeclarationContainer {
     val simpleName: String?
     val qualifiedName: String?
     val constructors: Collection<KFunction<T>>
+    val sealedSubclasses: List<KClass<out T>>
     val nestedClasses: Collection<KClass<*>>
     val objectInstance: T?
     val isFinal: Boolean; val isOpen: Boolean; val isAbstract: Boolean; val isSealed: Boolean

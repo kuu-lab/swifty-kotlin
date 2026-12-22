@@ -87,6 +87,26 @@ private fun caseExperimentalUuidAnnotation() {
     ))
 }
 
+private sealed class ParitySealedRoot {
+    class Nested : ParitySealedRoot()
+    sealed class Branch : ParitySealedRoot()
+}
+
+private class ParitySealedLeaf : ParitySealedRoot.Branch()
+private sealed interface ParitySealedFamily
+private object ParitySealedSingleton : ParitySealedFamily
+
+private fun caseSealedSubclasses() {
+    val direct: List<KClass<out ParitySealedRoot>> = ParitySealedRoot::class.sealedSubclasses
+    val root = direct.size == 2 && direct.contains(ParitySealedRoot.Branch::class) && direct.contains(ParitySealedRoot.Nested::class)
+    val branch = ParitySealedRoot.Branch::class.sealedSubclasses.single().simpleName
+    val family = ParitySealedFamily::class.sealedSubclasses.single().simpleName
+    println("$root/$branch/$family")
+    println(Sample::class.sealedSubclasses.isEmpty())
+    val nullable: KClass<*>? = null
+    println(nullable?.sealedSubclasses == null)
+}
+
 fun main() {
     println("[logical_reflection_return_types]")
     caseLogicalReflectionReturnTypes()
@@ -96,4 +116,6 @@ fun main() {
     caseSuppressedThrowableReferences()
     println("[experimental_uuid_annotation]")
     caseExperimentalUuidAnnotation()
+    println("[sealed_subclasses]")
+    caseSealedSubclasses()
 }

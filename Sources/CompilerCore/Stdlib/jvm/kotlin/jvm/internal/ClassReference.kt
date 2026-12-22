@@ -28,6 +28,23 @@ class ClassReference<T>(val jClass: java.lang.Class<T>): KClass<T> {
         for (node in metadata.constructors()) result.add(RuntimeFunction(jClass, "<init>", metadata.signature(node, true), null, false) as KFunction<T>)
         return result
     }
+    override val sealedSubclasses: List<KClass<out T>> get() {
+        val info = metadata
+        if (!info.isClass || (info.root.number(1) and 48) != 48) return emptyList()
+        val children = mutableListOf<KClass<out T>>()
+        // Kotlin class metadata records direct sealed children as qualified names.
+        for (index in info.root.packed(16)) {
+            val name = info.string(index)
+            if (name.isEmpty()) continue
+            try {
+                val child = loadMetadataType(name, jClass)
+                children.add(ClassReference(child as java.lang.Class<T>))
+            } catch (missing: java.lang.ClassNotFoundException) {
+                // A missing optional subclass is not a loaded KClass.
+            }
+        }
+        return children
+    }
     override val nestedClasses: Collection<KClass<*>> get() {
         val result = mutableListOf<KClass<*>>()
         for (nested in __jvmDeclaredClasses(jClass)) result.add(ClassReference(nested as java.lang.Class<Any>))
