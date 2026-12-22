@@ -152,7 +152,7 @@ extension CallTypeChecker {
                         && (isAddAllArrayArgument || isAddAllSequenceArgument || isAddAllIterableArgument)
                 )
         }
-        if memberName == knownNames.getOrPut || memberName == knownNames.putAll {
+        if memberName == knownNames.getOrPut {
             return isMutableMapReceiver
         }
         if memberName == knownNames.requireNoNulls {
