@@ -216,6 +216,7 @@ final class DataFlowSemaPhase: CompilerPhase {
         // generated stdlib artifact supplies the rest of the synthetic surface.
         let kotlinPkg = [ctx.interner.intern("kotlin")]
         registerSyntheticBooleanOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
+        registerSyntheticCharArithmetic(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         registerSyntheticIntegralBitwiseOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         registerSyntheticIntegralShifts(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         // Apply imported class/interface layouts after synthetic bootstrap
