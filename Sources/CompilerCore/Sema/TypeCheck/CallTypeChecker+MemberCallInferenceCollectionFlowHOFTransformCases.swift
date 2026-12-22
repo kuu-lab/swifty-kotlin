@@ -8,7 +8,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
              knownNames.flatMapIndexed, knownNames.count, knownNames.associateBy, knownNames.associateWith,
              knownNames.associate, knownNames.mapValues, knownNames.mapKeys, knownNames.takeWhile,
              knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile, knownNames.onEach,
-             knownNames.distinct, knownNames.withIndex, knownNames.requireNoNulls, knownNames.asSequence,
+             knownNames.distinct, knownNames.withIndex, knownNames.requireNoNulls,
              knownNames.sum, knownNames.average, knownNames.reversed, knownNames.asReversed:
             if args.isEmpty {
                 switch calleeName {
@@ -69,14 +69,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     } else {
                         resultType = sema.types.anyType
                     }
-                case knownNames.asSequence:
-                    resultType = makeSyntheticSequenceType(
-                        symbols: sema.symbols,
-                        types: sema.types,
-                        interner: interner,
-                        elementType: collectionElementType
-                    )
-                    _ = bindBundledAsSequenceSourceIfAvailable(typeArguments: [collectionElementType], locals: &locals)
                 case knownNames.distinct:
                     if isSequenceReceiver {
                         resultType = makeSyntheticSequenceType(

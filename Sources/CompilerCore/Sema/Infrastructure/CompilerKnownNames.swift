@@ -1833,7 +1833,6 @@ package struct KnownCompilerNames {
             "distinctBy",
             "zip",
             "zipWithNext",
-            "asSequence",
             "sum",
             "average",
             "reversed",

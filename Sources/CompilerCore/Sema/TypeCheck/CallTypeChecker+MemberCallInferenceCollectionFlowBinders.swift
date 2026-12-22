@@ -652,61 +652,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         return extracted
     }
 
-    @discardableResult
-    func bindBundledAsSequenceSourceIfAvailable(typeArguments: [TypeID], locals: inout LocalBindings) -> Bool {
-        // Sequence.asSequence() is an identity conversion. The bundled
-        // Iterable.asSequence() implementation is only valid for an
-        // Iterable receiver; binding it to Sequence produces an empty
-        // result because Sequence is not an Iterable in Kotlin.
-        guard !isSequenceReceiver,
-              (isCollectionReceiver || isIterableReceiver),
-              !isArrayReceiver,
-              args.isEmpty else {
-            return false
-        }
-        guard calleeName == knownNames.asSequence else {
-            return false
-        }
-        if isMapReceiver, bindBundledMapSourceFunction(locals: &locals) {
-            return true
-        }
-        let sourcePackages: [[InternedString]] = [
-            [interner.intern("kotlin"), interner.intern("sequences")],
-            [interner.intern("kotlin"), interner.intern("collections")],
-        ]
-        for packageFQName in sourcePackages {
-            if let chosenCallee = sema.symbols.lookupAll(fqName: packageFQName + [calleeName]).first(where: { candidate in
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.count == args.count,
-                      let signatureReceiver = signature.receiverType
-                else {
-                    return false
-                }
-                let signatureIsSequence = receiverClassifier.isSequenceLikeType(signatureReceiver)
-                if isSequenceReceiver {
-                    return signatureIsSequence
-                }
-                if signatureIsSequence {
-                    return false
-                }
-                return receiverClassifier.isIterableLikeType(signatureReceiver)
-                    || receiverClassifier.isCollectionLikeType(signatureReceiver)
-            }) {
-                sema.bindings.bindCall(id, binding: CallBinding(
-                    chosenCallee: chosenCallee,
-                    substitutedTypeArguments: typeArguments,
-                    parameterMapping: [:]
-                ))
-                sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
-                return true
-            }
-        }
-        return false
-    }
-
     func typeIDFromTypeArg(_ typeArg: TypeArg) -> TypeID {
         switch typeArg {
         case let .invariant(type), let .out(type), let .in(type):
