@@ -21,6 +21,18 @@ extension CallTypeChecker {
         let isOpenEndRangeReceiver = receiverType.map {
             driver.helpers.isOpenEndRangeType($0, sema: sema, interner: interner)
         } ?? false
+        // JVM interface values dispatch through their declarations, not the
+        // concrete Native range representation hinted at by range marks.
+        if driver.compilationContext?.options.emit.isJVM == true,
+           let receiverType,
+           resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema)?.symbol.fqName
+               == knownNames.kotlinRangesOpenEndRangeFQName,
+           !driver.helpers.collectMemberFunctionCandidates(
+               named: calleeName, receiverType: receiverType,
+               sema: sema, allowedOwnerSymbols: nil, interner: interner
+           ).isEmpty {
+            return nil
+        }
         let receiverKind = MemberRuntimeDispatch.rangeReceiverKind(
             receiverExpr: receiverID,
             receiverType: receiverType ?? sema.types.anyType,

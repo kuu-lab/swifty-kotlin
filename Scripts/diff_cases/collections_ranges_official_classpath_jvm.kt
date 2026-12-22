@@ -9,6 +9,23 @@ private fun <T> observeClosedFloatingPointRangesSupportContains(value: T) {
     println(text)
 }
 
+private class CustomOpenIntWindow : OpenEndRange<Int> {
+    override val start: Int get() = 3
+    override val endExclusive: Int get() = 8
+    override operator fun contains(value: Int): Boolean = value == 4
+    override fun isEmpty(): Boolean = false
+}
+
+private fun describeOpenIntWindow(range: OpenEndRange<Int>): String =
+    "${range.start}:${range.endExclusive}:${range.contains(4)}:${range.isEmpty()}"
+
+private fun caseDeclaredOpenRangeInterfaceDispatch() {
+    println(describeOpenIntWindow(CustomOpenIntWindow()))
+    println(describeOpenIntWindow((1..<4) as OpenEndRange<Int>))
+    val range: OpenEndRange<Int>? = null
+    println(range?.contains(4))
+}
+
 private fun caseClosedFloatingPointRangesSupportContains() {
     observeClosedFloatingPointRangesSupportContains((1.0..2.0).contains(1.5))
     observeClosedFloatingPointRangesSupportContains((1.0..2.0).contains(2.5))
@@ -275,6 +292,8 @@ fun main() {
     rowsClosedFloatingPointRangesSupportContains.clear()
     caseClosedFloatingPointRangesSupportContains()
     check(rowsClosedFloatingPointRangesSupportContains == listOf("true", "false", "true", "false", "true", "true", "true", "true"))
+    println("[declared_open_range_interface_dispatch]")
+    caseDeclaredOpenRangeInterfaceDispatch()
     println("[delegatedGetOrDefaultUsesOverriddenGet]")
     rowsDelegatedGetOrDefaultUsesOverriddenGet.clear()
     caseDelegatedGetOrDefaultUsesOverriddenGet()
