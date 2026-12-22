@@ -4369,6 +4369,19 @@ private fun caseIterableZipTransformPreservesNonLocalReturn() {
     println(returnFromCollectionZip(listOf(1, 2, 3)))
 }
 
+private fun case_comparable_string_min_of_two_inferred_locals() {
+    val a = "banana"
+    val b = "apple"
+    println(minOf(a, b))
+}
+
+private fun case_comparable_string_min_of_three_inferred_locals() {
+    val a = "banana"
+    val b = "apple"
+    val c = "cherry"
+    println(minOf(a, b, c))
+}
+
 private fun caseCodegenCompilesComparableMinOfEdgeCases() {
     // 2-arg Comparable minOf
     println(minOf("banana", "apple"))
@@ -5207,6 +5220,10 @@ fun main() {
     caseCodegenCollectionOnEachRunsActionAndReturnsReceiver()
     println("[iterable_zip_transform_preserves_non_local_return]")
     caseIterableZipTransformPreservesNonLocalReturn()
+    println("[comparable_string_min_of_two_inferred_locals]")
+    case_comparable_string_min_of_two_inferred_locals()
+    println("[comparable_string_min_of_three_inferred_locals]")
+    case_comparable_string_min_of_three_inferred_locals()
     println("[codegen_compiles_comparable_min_of_edge_cases]")
     caseCodegenCompilesComparableMinOfEdgeCases()
     println("[stdlib_kotlin_collections_n_linked]")

@@ -994,33 +994,6 @@ import Testing
         try assertKotlinOutput(source, moduleName: "ListToHashSetRuntime", expected: "[1, 2, 3]\ntrue\nfalse\n[1, 2, 3, 4]\n")
     }
 
-    @Test
-    func testCodegenCompilesMinOfComparableTwoArgCall() throws {
-        let source = """
-        fun main() {
-            val a = "banana"
-            val b = "apple"
-            println(minOf(a, b))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinOfComparableTwoArg", expected: "apple\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinOfComparableThreeArgCall() throws {
-        let source = """
-        fun main() {
-            val a = "banana"
-            val b = "apple"
-            val c = "cherry"
-            println(minOf(a, b, c))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinOfComparableThreeArg", expected: "apple\n")
-    }
-
     private func assertDeterministicCodegenOutput(source: String, emit: EmitMode) throws {
         try withTemporaryFile(contents: source) { path in
             let fm = FileManager.default
