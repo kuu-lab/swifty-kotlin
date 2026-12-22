@@ -210,12 +210,11 @@ final class DataFlowSemaPhase: CompilerPhase {
                     projectsCoroutineContextIsActive: ctx.jvmImports?.projectsCoroutineContextIsActive == true,
                     isJVMTarget: ctx.options.emit.isJVM
                 )
-                if !ctx.options.emit.isJVM, !ctx.options.target.isWasm,
-                   !ctx.options.includeStdlib, ctx.options.stdlibLibraryPath == nil,
+                if !ctx.options.emit.isJVM, !ctx.options.includeStdlib, ctx.options.stdlibLibraryPath == nil,
                    !ctx.sourceManager.fileIDs().contains(where: {
                        ctx.sourceManager.origin(of: $0) == .bundledStdlib
                    }) {
-                    registerNativeBootstrapStringComparison(
+                    registerBootstrapStringComparison(
                         symbols: symbols, types: types, interner: ctx.interner
                     )
                 }

@@ -95,8 +95,8 @@ struct StringCompareIgnoreCaseResolutionTests {
         #expect(errors.map(\.code) == ["KSWIFTK-SEMA-0473", "KSWIFTK-SEMA-0473"])
     }
 
-    @Test(arguments: [false, true])
-    func binaryCompareUsesItsDeclaredMemberOrBundledSource(_ bundledSource: Bool) throws {
+    @Test(arguments: [TargetTriple.hostDefault(), .wasmWASI, .wasmJS], [false, true])
+    func binaryCompareUsesItsDeclaredMemberOrBundledSource(_ target: TargetTriple, _ bundledSource: Bool) throws {
         let manager = SourceManager()
         let path = "declared-bootstrap-string-compare.kt"
         _ = manager.addFile(path: path, contents: Data("""
@@ -117,7 +117,7 @@ struct StringCompareIgnoreCaseResolutionTests {
         }
         let context = CompilationContext(
             options: CompilerOptions(moduleName: "DeclaredBootstrapStringCompare", inputs: [path],
-                outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),
+                outputPath: "unused.kir", emit: .kirDump, target: target,
                 includeStdlib: false, allowDefaultStdlibLibrary: false),
             sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
         )
