@@ -1265,15 +1265,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    static func whenBranchHeader(_ input: [UInt64]) -> Bool? {
-        guard input.count >= 1 else { return nil }
-        guard let result = runScan(WhenBranchHeaderInput(words: Array(input.dropFirst()))) else { return nil }
-        guard result.accept <= 1 else { return nil }
-        return result.accept == 1
-    }
-}
-
-extension LeanParser {
     private static func sortedUnique(_ values: [UInt64]) -> [UInt64] {
         let sorted = values.sorted()
         var unique: [UInt64] = []

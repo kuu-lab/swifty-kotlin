@@ -1438,7 +1438,8 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
 
     enum LookaheadOperation: UInt8 {
         case emptyLambdaParamTypeArrow = 48
-        case angles = 0, parens, annotation
+        case angles = 0
+        // Old standalone parenthesis and annotation scans occupied slots 1 and 2.
         // Keep the existing wire values after retiring sender-only slots 3, 6, 11 and 16.
         case anonymousFunction = 4, leadingPrefix
         case primaryConstructorHeader = 7, propertyTailAccessor, explicitBackingField
@@ -1638,20 +1639,10 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         lookahead(parser, offset: offset, operation: .angles, reader: readTokenKind).map { $0 - parser.stream.index } ?? offset
     }
 
-    static func offsetPastParens(_ parser: KotlinParser, from offset: Int, maxDistance: Int?) -> Int {
-        let limit = maxDistance.map { UInt(clamping: $0) + 1 } ?? 0
-        return lookahead(parser, offset: offset, operation: .parens, argument: limit)
-            .map { $0 - parser.stream.index } ?? offset
-    }
-
     static func offsetAfterParenthesizedReceiver(_ parser: KotlinParser, from offset: Int, maxDistance: Int?) -> Int? {
         let limit = maxDistance.map { UInt(clamping: $0) + 1 } ?? 0
         return lookahead(parser, offset: offset, operation: .parenthesizedReceiver, argument: limit, reader: readTokenKind)
             .map { $0 - parser.stream.index }
-    }
-
-    static func offsetPastAnnotation(_ parser: KotlinParser, from offset: Int) -> Int? {
-        lookahead(parser, offset: offset, operation: .annotation).map { $0 - parser.stream.index }
     }
 
     static func findWhereKeywordIndex(in tokens: [Token], diagnostics: DiagnosticEngine?) -> Int? {
