@@ -1575,7 +1575,6 @@ package struct KnownCompilerNames {
             "subList",
             "slice",
             "getOrNull",
-            "binarySearch",
             "binarySearchBy",
         ].map { interner.intern($0) })
         collectionSpecificMembers = Set([

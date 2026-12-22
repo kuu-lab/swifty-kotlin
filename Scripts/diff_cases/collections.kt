@@ -454,6 +454,9 @@ private fun case_list_binary_search() {
     println(list.binarySearch { it - 4 })
     fun comparison(value: Int): Int = value - 2
     println(list.binarySearch(comparison = ::comparison))
+    println(list.binarySearch(toIndex = 2, element = 5, fromIndex = 0))
+    val comparator = Comparator<Int> { left, right -> left - right }
+    println(list.binarySearch(comparator = comparator, element = 5, toIndex = 2))
 }
 
 private fun caseIteratorNextPastEnd() {

@@ -266,7 +266,7 @@ extension CallTypeChecker {
         case knownNames.unzip, knownNames.eachCount:
             return argCount == 0
         case knownNames.get, knownNames.getOrNull,
-             knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast, knownNames.binarySearch,
+             knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast,
              knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed, knownNames.take, knownNames.drop,
              knownNames.sortedByDescending, knownNames.sortedWith,
              knownNames.sortBy, knownNames.sortByDescending, knownNames.distinctBy,
@@ -276,9 +276,6 @@ extension CallTypeChecker {
              knownNames.maxWith, knownNames.maxWithOrNull,
              knownNames.minWith, knownNames.minWithOrNull,
              knownNames.minusElement:
-            if memberName == knownNames.binarySearch {
-                return (1...4).contains(argCount)
-            }
             return argCount == 1
         case knownNames.binarySearchBy:
             return argCount == 2 || argCount == 3 || argCount == 4
