@@ -297,6 +297,11 @@ private fun case_list_join_to_string() {
 
     val iter: Iterable<Int> = list
     println(iter.joinToString("-") { (it * 2).toString() })
+
+    val buffer = StringBuilder("before:")
+    val same = iter.joinTo(buffer, limit = 2, separator = "|", truncated = "..", postfix = "!")
+    println(same === buffer)
+    println(buffer.toString())
 }
 
 // Minimal regression for source-backed joinToString defaults through a safe call.
