@@ -132,6 +132,12 @@ private fun caseMapForLoopEvaluatesIterableOnce() {
     observeCollectionOfficial(officialCollectionAppendResults, calls)
 }
 
+private fun caseDownToProgressionUsesJvmFactory() {
+    val actual = (10 downTo 1).toList()
+    println(actual)
+    check(actual.toString() == "[10, 9, 8, 7, 6, 5, 4, 3, 2, 1]")
+}
+
 private fun caseSteppedRangeAndProgressionExpressions() {
     observeCollectionOfficial(officialCollectionAppendResults, (1..10 step 2).toList())
     observeCollectionOfficial(officialCollectionAppendResults, (1..10).step(3).toList())
@@ -218,6 +224,8 @@ fun main() {
     check(officialCollectionAppendResults == listOf(
         "22", "1", "22", "2"
     ))
+    println("[downToProgressionUsesJvmFactory]")
+    caseDownToProgressionUsesJvmFactory()
     println("[steppedRangeAndProgressionExpressions]")
     officialCollectionAppendResults.clear()
     caseSteppedRangeAndProgressionExpressions()
