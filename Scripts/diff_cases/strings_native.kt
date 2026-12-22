@@ -1,4 +1,5 @@
 import java.io.StringWriter
+import java.lang.Character as JCharacter
 
 // Execution coverage for the string APIs checked by the RF-FIXTURE-022 Sema
 // fixtures but not covered by stdlib_string_ops.kt / string_edge_cases.kt /
@@ -110,6 +111,31 @@ private fun case_char_is_java_identifier_part_typical_values() {
 private fun case_char_is_java_identifier_part_digit_allowed_but_start_forbids() {
     println('5'.isJavaIdentifierPart())
     println('5'.isJavaIdentifierStart())
+}
+
+private fun case_char_java_identifier_part_unicode_matrix() {
+    val inputs = charArrayOf('A', '0', '_', '$', '\u2160', '\u203f', '\u20ac',
+        '\u0300', '\u0903', '\u0488', '\u20dd', '\u034f', '\u0000', '\u0009',
+        '\u000e', '\u001b', '\u001c', '\u007f', '\u009f', '\u00a0', '\u00ad',
+        '\u200c', '\ud800', '\udfff', '\uffff')
+    for (input in inputs) {
+        println(input.isJavaIdentifierPart())
+    }
+    println(JCharacter.isJavaIdentifierPart(0x10400))
+    println(JCharacter.isJavaIdentifierPart(0x1f600))
+}
+
+private fun case_char_java_identifier_start_unicode_matrix() {
+    val inputs = charArrayOf('A', 'z', '0', '_', '$', '\u03a3', '\u2160', '\u203f',
+        '\u20ac', '\u0300', '\u20dd', '\u034f', '\u0000', '\u00ad', '\ud800', '\udfff', '\uffff')
+    for (ch in inputs) {
+        println(ch.isJavaIdentifierStart())
+        if (ch.isJavaIdentifierStart() != JCharacter.isJavaIdentifierStart(ch.code)) {
+            println("mismatch " + ch.code)
+        }
+    }
+    println(JCharacter.isJavaIdentifierStart(0x10400))
+    println(JCharacter.isJavaIdentifierStart(0x1f600))
 }
 
 private fun case_for_loop_char_range_explicit_char_type() {
@@ -3992,6 +4018,10 @@ fun main() {
     caseCodegenCharDirectionalityArabic()
     println("[char_is_java_identifier_part_digit_allowed_but_start_forbids]")
     case_char_is_java_identifier_part_digit_allowed_but_start_forbids()
+    println("[char_java_identifier_part_unicode_matrix]")
+    case_char_java_identifier_part_unicode_matrix()
+    println("[char_java_identifier_start_unicode_matrix]")
+    case_char_java_identifier_start_unicode_matrix()
     println("[for_loop_char_range_explicit_char_type]")
     case_for_loop_char_range_explicit_char_type()
     println("[char_predicate_helpers_match_expected_output]")
