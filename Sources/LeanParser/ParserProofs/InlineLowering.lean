@@ -530,9 +530,9 @@ end ParserProofs.InlinePrimitiveInvokeResults
 
 -- KUU-4908: routing of unprotected throws spliced into a caller by inlining.
 -- Protected throws (instructions already carrying a thrown-result slot) keep
--- their target; unprotected calls and rethrows outside any finally guard are
--- redirected to the caller's throw dispatch. Instructions inside a finally
--- guard are never rerouted.
+-- their target; unprotected calls outside finally guards and rethrows are
+-- redirected to the caller's throw dispatch. A terminal rethrow already
+-- leaves every callee-local handler, even inside a lexical guard.
 
 namespace ParserProofs
 
@@ -554,12 +554,12 @@ inductive RouteAction where
   deriving DecidableEq, Repr
 
 /-- The routing decision for one instruction at a given guard depth.
-    Only unprotected calls and rethrows outside every finally guard are routed;
-    everything else passes through unchanged. -/
+    Unprotected calls inside local guards retain their existing routing.
+    A terminal rethrow always escapes the callee and must reach the caller. -/
 def routeOne (depth : Int) : ThrowInstr → RouteAction
   | .callUnprotected => if depth == 0 then .routeCall else .pass
   | .virtualUnprotected => if depth == 0 then .routeCall else .pass
-  | .rethrow => if depth == 0 then .routeRethrow else .pass
+  | .rethrow => .routeRethrow
   | _ => .pass
 
 /-- The guard depth after processing one instruction. -/
@@ -573,23 +573,18 @@ def routeScan : List ThrowInstr → Int → List RouteAction
   | [], _ => []
   | i :: rest, depth => routeOne depth i :: routeScan rest (depthAfter depth i)
 
-/-- Instructions inside a finally guard are never rerouted. -/
-theorem routeOne_guarded_passes (depth : Int) (h : depth > 0) (i : ThrowInstr) :
-    routeOne depth i = .pass ∨ i = .beginGuard ∨ i = .endGuard ∨ i = .other := by
-  have hz : ¬(depth == 0) = true := by
-    intro hb
-    have : depth = 0 := of_decide_eq_true (by simpa [beq_iff_eq] using hb)
-    omega
-  cases i <;> simp [routeOne, hz]
-
-/-- A rethrow inside a guard passes through unchanged. -/
-theorem routeOne_guarded_rethrow (depth : Int) (h : depth > 0) :
-    routeOne depth .rethrow = .pass := by
+/-- Ordinary calls belonging to a finally guard retain local control flow. -/
+theorem routeOne_guarded_calls_pass (depth : Int) (h : depth > 0) :
+    routeOne depth .callUnprotected = .pass ∧ routeOne depth .virtualUnprotected = .pass := by
   have hz : ¬(depth == 0) = true := by
     intro hb
     have : depth = 0 := of_decide_eq_true (by simpa [beq_iff_eq] using hb)
     omega
   simp [routeOne, hz]
+
+/-- An escaping rethrow must route regardless of the surrounding lexical guards. -/
+theorem routeOne_rethrow (depth : Int) :
+    routeOne depth .rethrow = .routeRethrow := rfl
 
 /-- Unprotected calls at guard depth zero are always routed. -/
 theorem routeOne_top_call_routed :
