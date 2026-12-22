@@ -100,51 +100,40 @@ extension CallLowerer {
         guard args.count == 1 else { return nil }
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        if isConcreteArrayLikeType(nonNullReceiverType, sema: sema, interner: interner) {
-            let calleeStr = calleeNameStr
-            let rawRuntimeCallee: String? = switch calleeStr {
-            case "firstNotNullOf":
-                "__kk_iterable_firstNotNullOf"
-            case "firstNotNullOfOrNull":
-                if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
-                   !sema.symbols.isSyntheticStubSymbol(chosenCallee) {
-                    nil
-                } else {
-                    "__kk_iterable_firstNotNullOfOrNull"
-                }
-            default:
-                nil
+        guard isConcreteArrayLikeType(nonNullReceiverType, sema: sema, interner: interner) else { return nil }
+        let runtimeCallee: String
+        switch calleeNameStr {
+        case "firstNotNullOf":
+            runtimeCallee = "__kk_iterable_firstNotNullOf"
+        case "firstNotNullOfOrNull":
+            if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+               !sema.symbols.isSyntheticStubSymbol(chosenCallee) {
+                return nil
             }
-            if let runtimeCallee = rawRuntimeCallee {
-                let canThrow = runtimeCallee == "__kk_iterable_firstNotNullOf"
-                    || runtimeCallee == "__kk_iterable_firstNotNullOfOrNull"
-                let thrownResult = canThrow
-                    ? arena.appendExpr(
-                        .temporary(Int32(arena.expressions.count)),
-                        type: sema.types.nullableAnyType
-                    )
-                    : nil
-                let hofArgIDs: [KIRExprID]
-                if (calleeStr == "firstNotNullOf" || calleeStr == "firstNotNullOfOrNull"),
-                   normalizedArgIDs.count < 2
-                {
-                    let closureRawExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                    instructions.append(.constValue(result: closureRawExpr, value: .intLiteral(0)))
-                    hofArgIDs = normalizedArgIDs + [closureRawExpr]
-                } else {
-                    hofArgIDs = normalizedArgIDs
-                }
-                instructions.append(.call(
-                    callee: interner.intern(runtimeCallee),
-                    arguments: [loweredReceiverID] + hofArgIDs,
-                    result: result,
-                    canThrow: canThrow,
-                    thrownResult: thrownResult
-                ))
-                return result
-            }
+            runtimeCallee = "__kk_iterable_firstNotNullOfOrNull"
+        default:
+            return nil
         }
-        return nil
+
+        // Both ABI entries carry an outThrown channel, including the nullable variant's callback errors.
+        let thrownResult = arena.appendExpr(
+            .temporary(Int32(arena.expressions.count)),
+            type: sema.types.nullableAnyType
+        )
+        var hofArgIDs = normalizedArgIDs
+        if hofArgIDs.count < 2 {
+            let closureRawExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
+            instructions.append(.constValue(result: closureRawExpr, value: .intLiteral(0)))
+            hofArgIDs.append(closureRawExpr)
+        }
+        instructions.append(.call(
+            callee: interner.intern(runtimeCallee),
+            arguments: [loweredReceiverID] + hofArgIDs,
+            result: result,
+            canThrow: true,
+            thrownResult: thrownResult
+        ))
+        return result
     }
 
     func lowerLegacySingleArgListMemberCall(
