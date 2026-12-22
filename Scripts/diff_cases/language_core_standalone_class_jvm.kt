@@ -1004,6 +1004,130 @@ private fun caseAbstractClassesCovariantBridgesAndInterfaceSuper() {
     observeCaseLine(inherited.current.number())
 }
 
+fun Int.receiverTwice(): Int = this * 2
+fun Int.withOperation(block: Int.() -> Int): Int = block()
+fun String?.orFallback(): String = if (this == null) "fallback" else this!!
+fun <T> T.receiverPipe(block: (T) -> T): T = block(this)
+class LambdaReceiverCounter(var value: Int) {
+    private fun add(n: Int): Int { value += n; return value }
+    fun make(): (Int) -> Int = { n -> add(n) }
+    fun Int.shift(): Int = this + value
+    fun run(): Int = 2.shift()
+}
+class LambdaReceiverOuter(val n: Int) { fun score(): Int = n }
+class LambdaReceiverInner
+class MemberPriority { fun pick(): Int = 5 }
+fun exercise(): Int {
+    val f: LambdaReceiverOuter.() -> Int = outer@ {
+        val g: LambdaReceiverInner.() -> Int = { score() + this@outer.n }
+        g(LambdaReceiverInner())
+    }
+    return f(LambdaReceiverOuter(7))
+}
+private fun caseExtensionFunctionsReceiverLambdasAndNestedReceivers() {
+    observeCaseLine(21.receiverTwice())
+    observeCaseLine(20.withOperation { this + 22 })
+    observeCaseLine((null as String?).orFallback())
+    val c = LambdaReceiverCounter(1)
+    val change = c.make()
+    observeCaseLine(change(2))
+    observeCaseLine(c.run())
+    val receiver: Int.(Int) -> Int = { other -> this + other }
+    observeCaseLine(20.receiver(22))
+    observeCaseLine(exercise())
+    observeCaseLine(21.receiverPipe { it * 2 })
+    val pick: MemberPriority.() -> Int = { 99 }
+    observeCaseLine(MemberPriority().pick())
+    val increment: Int.() -> Int = { this + 1 }
+    val escaped = { 41.increment() }
+    observeCaseLine(escaped())
+    val outer: Int.() -> Int = {
+        val callback: Int.() -> Int = { this * 2 }
+        val inner: LambdaReceiverInner.() -> Int = { callback() }
+        inner(LambdaReceiverInner())
+    }
+    observeCaseLine(outer(21))
+}
+
+open class ClosureConstructorParent(val block: () -> Int) { fun result(): Int = block() }
+class ClosureConstructorChild(start: Int): ClosureConstructorParent({ start + 1 })
+interface Source {
+    fun base(): Int
+    fun callback(): () -> Int = { base() }
+}
+class Impl: Source { override fun base(): Int = 11 }
+interface Extension<T> { fun T.score(): Int; fun run(value: T): Int = value.score() }
+class IntExtension: Extension<Int> { override fun Int.score(): Int = this * 2 }
+class Accessor {
+    var value: Int = 7
+        get() { val read = { val nested = { field }; nested() }; return read() }
+        set(value) { val write = { val nested = { field = value }; nested() }; write() }
+}
+class ClosureMemberOwner(private var number: Int) {
+    private fun plus(value: Int): Int { number += value; return number }
+    val callback: (Int) -> Int = { value -> plus(value) }
+    fun action(): () -> Int = { number += 1; number }
+}
+private fun caseClosuresInMembersInterfacesAndConstructorArguments() {
+    observeCaseLine(ClosureConstructorChild(41).result())
+    observeCaseLine(Impl().callback()())
+    val owner = ClosureMemberOwner(10)
+    observeCaseLine(owner.callback(2))
+    observeCaseLine(owner.action()())
+    val accessor = Accessor()
+    observeCaseLine(accessor.value)
+    accessor.value = 9
+    observeCaseLine(accessor.value)
+    val extension: Extension<Int> = IntExtension()
+    observeCaseLine(extension.run(21))
+}
+
+fun operate(block: (Int) -> Int): Int = block(2)
+private fun caseLambdaLocalReturnsAndExceptionsPreserveCapturedCells() {
+    var total = 0
+    val change: (Int) -> Int = action@ { n ->
+        try {
+            total += n
+            if (n < 0) throw IllegalStateException("negative")
+            if (n == 0) return@action total
+            total
+        } finally { observeCaseLine("finally") }
+    }
+    observeCaseLine(change(3))
+    try { change(-1) } catch(e: IllegalStateException) { observeCaseLine(e.message) }
+    observeCaseLine(change(0))
+    observeCaseLine(operate { value -> if (value == 2) return@operate 42; 0 })
+    var index = 0
+    val callbacks = mutableListOf<() -> Int>()
+    for (i in 1..3) { callbacks.add { i } }
+    while (index < callbacks.size) { observeCaseLine(callbacks[index]()); index++ }
+}
+
+fun later(callback: (Int) -> Int): () -> Int = { callback(21) }
+private fun caseClosuresPreserveLexicalBindingsAndCallableCaptures() {
+    val outer = 7
+    val read = { outer }
+    observeCaseLine(({ val outer = 100; read() + outer })())
+    val typed = { left: Int, right: Int -> left + right }
+    val callback = later { typed(it, it) }
+    observeCaseLine(callback())
+    var operation: ((Int) -> Int)? = null
+    val replace = { operation = { it * 2 } }
+    replace()
+    observeCaseLine(operation!!(21))
+    val callbacks = mutableListOf<() -> Int>()
+    for (i in 1..3) {
+        var value = i
+        callbacks.add { value += 10; value }
+    }
+    observeCaseLine(callbacks[0]())
+    observeCaseLine(callbacks[1]())
+    observeCaseLine(callbacks[0]())
+    val wide = 20L
+    val decimal = 0.5
+    observeCaseLine(({ wide + decimal })())
+}
+
 class InstanceChainOuter(private var value: Int) {
     private fun read(): Int = value
     inner class Inner(val extra: Int = value) {
@@ -1565,4 +1689,20 @@ fun main() {
     standaloneOutput = ""
     caseCapturesExistDuringBaseInitializationAndAnonymousDefaults()
     if (!standaloneOutput.equals("42\n42\n20\n21\n")) throw IllegalStateException("Unexpected captures_exist_during_base_initialization_and_anonymous_defaults output")
+    println("[extension_functions_receiver_lambdas_and_nested_receivers]")
+    standaloneOutput = ""
+    caseExtensionFunctionsReceiverLambdasAndNestedReceivers()
+    if (!standaloneOutput.equals("42\n42\nfallback\n3\n5\n42\n14\n42\n5\n42\n42\n")) throw IllegalStateException("Unexpected extension_functions_receiver_lambdas_and_nested_receivers output")
+    println("[closures_in_members_interfaces_and_constructor_arguments]")
+    standaloneOutput = ""
+    caseClosuresInMembersInterfacesAndConstructorArguments()
+    if (!standaloneOutput.equals("42\n11\n12\n13\n7\n9\n42\n")) throw IllegalStateException("Unexpected closures_in_members_interfaces_and_constructor_arguments output")
+    println("[lambda_local_returns_and_exceptions_preserve_captured_cells]")
+    standaloneOutput = ""
+    caseLambdaLocalReturnsAndExceptionsPreserveCapturedCells()
+    if (!standaloneOutput.equals("finally\n3\nfinally\nnegative\nfinally\n2\n42\n1\n2\n3\n")) throw IllegalStateException("Unexpected lambda_local_returns_and_exceptions_preserve_captured_cells output")
+    println("[closures_preserve_lexical_bindings_and_callable_captures]")
+    standaloneOutput = ""
+    caseClosuresPreserveLexicalBindingsAndCallableCaptures()
+    if (!standaloneOutput.equals("107\n42\n42\n11\n12\n21\n20.5\n")) throw IllegalStateException("Unexpected closures_preserve_lexical_bindings_and_callable_captures output")
 }

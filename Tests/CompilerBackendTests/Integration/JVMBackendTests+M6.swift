@@ -6,57 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func extensionFunctionsReceiverLambdasAndNestedReceivers() throws {
-        try withWorkspace { root in
-            try runM4("""
-            fun Int.twice(): Int = this * 2
-            fun Int.withOperation(block: Int.() -> Int): Int = block()
-            fun String?.orFallback(): String = if (this == null) "fallback" else this!!
-            fun <T> T.pipe(block: (T) -> T): T = block(this)
-            class Counter(var value: Int) {
-                private fun add(n: Int): Int { value += n; return value }
-                fun make(): (Int) -> Int = { n -> add(n) }
-                fun Int.shift(): Int = this + value
-                fun run(): Int = 2.shift()
-            }
-            class Outer(val n: Int) { fun score(): Int = n }
-            class Inner
-            class MemberPriority { fun pick(): Int = 5 }
-            fun exercise(): Int {
-                val f: Outer.() -> Int = outer@ {
-                    val g: Inner.() -> Int = { score() + this@outer.n }
-                    g(Inner())
-                }
-                return f(Outer(7))
-            }
-            fun main() {
-                println(21.twice())
-                println(20.withOperation { this + 22 })
-                println((null as String?).orFallback())
-                val c = Counter(1)
-                val change = c.make()
-                println(change(2))
-                println(c.run())
-                val receiver: Int.(Int) -> Int = { other -> this + other }
-                println(20.receiver(22))
-                println(exercise())
-                println(21.pipe { it * 2 })
-                val pick: MemberPriority.() -> Int = { 99 }
-                println(MemberPriority().pick())
-                val increment: Int.() -> Int = { this + 1 }
-                val escaped = { 41.increment() }
-                println(escaped())
-                val outer: Int.() -> Int = {
-                    val callback: Int.() -> Int = { this * 2 }
-                    val inner: Inner.() -> Int = { callback() }
-                    inner(Inner())
-                }
-                println(outer(21))
-            }
-            """, expected: "42\n42\nfallback\n3\n5\n42\n14\n42\n5\n42\n42\n", mode: .jvmClass, root: root)
-        }
-    }
-    @Test
     func collectionHigherOrderOperationsAndArrayInitializers() throws {
         try withWorkspace { root in
             try runM11("""
@@ -81,73 +30,6 @@ extension JVMBackendTests {
             """, expected: "6\n20\n6\nfirst\nsecond\nfirst\nsecond\nunit\n9\n", mode: .jvmClass, root: root)
         }
     }
-    @Test
-    func closuresInMembersInterfacesAndConstructorArguments() throws {
-        try withWorkspace { root in
-            try runM4("""
-            open class Parent(val block: () -> Int) { fun result(): Int = block() }
-            class Child(start: Int): Parent({ start + 1 })
-            interface Source {
-                fun base(): Int
-                fun callback(): () -> Int = { base() }
-            }
-            class Impl: Source { override fun base(): Int = 11 }
-            interface Extension<T> { fun T.score(): Int; fun run(value: T): Int = value.score() }
-            class IntExtension: Extension<Int> { override fun Int.score(): Int = this * 2 }
-            class Accessor {
-                var value: Int = 7
-                    get() { val read = { val nested = { field }; nested() }; return read() }
-                    set(value) { val write = { val nested = { field = value }; nested() }; write() }
-            }
-            class Owner(private var number: Int) {
-                private fun plus(value: Int): Int { number += value; return number }
-                val callback: (Int) -> Int = { value -> plus(value) }
-                fun action(): () -> Int = { number += 1; number }
-            }
-            fun main() {
-                println(Child(41).result())
-                println(Impl().callback()())
-                val owner = Owner(10)
-                println(owner.callback(2))
-                println(owner.action()())
-                val accessor = Accessor()
-                println(accessor.value)
-                accessor.value = 9
-                println(accessor.value)
-                val extension: Extension<Int> = IntExtension()
-                println(extension.run(21))
-            }
-            """, expected: "42\n11\n12\n13\n7\n9\n42\n", mode: .jvmClass, root: root)
-        }
-    }
-    @Test
-    func lambdaLocalReturnsAndExceptionsPreserveCapturedCells() throws {
-        try withWorkspace { root in
-            try runM4("""
-            fun operate(block: (Int) -> Int): Int = block(2)
-            fun main() {
-                var total = 0
-                val change: (Int) -> Int = action@ { n ->
-                    try {
-                        total += n
-                        if (n < 0) throw IllegalStateException("negative")
-                        if (n == 0) return@action total
-                        total
-                    } finally { println("finally") }
-                }
-                println(change(3))
-                try { change(-1) } catch(e: IllegalStateException) { println(e.message) }
-                println(change(0))
-                println(operate { value -> if (value == 2) return@operate 42; 0 })
-                var index = 0
-                val callbacks = mutableListOf<() -> Int>()
-                for (i in 1..3) { callbacks.add { i } }
-                while (index < callbacks.size) { println(callbacks[index]()); index++ }
-            }
-            """, expected: "finally\n3\nfinally\nnegative\nfinally\n2\n42\n1\n2\n3\n", mode: .jvmClass, root: root)
-        }
-    }
-
     @Test
     func functionTypesAndExtensionsAreCallableFromJavaAndOfficialKotlin() throws {
         try withWorkspace { root in
@@ -205,38 +87,6 @@ extension JVMBackendTests {
             for classpath in [consumer + ":" + jar, jar + ":" + consumer] {
                 #expect(try java(["-cp", classpath, "ConsumerKt"]).stdout == "42\n9\n10\n42\n42\n63\n7\nunit\ntrue\n")
             }
-        }
-    }
-
-    @Test
-    func closuresPreserveLexicalBindingsAndCallableCaptures() throws {
-        try withWorkspace { root in
-            try runM4("""
-            fun later(callback: (Int) -> Int): () -> Int = { callback(21) }
-            fun main() {
-                val outer = 7
-                val read = { outer }
-                println(({ val outer = 100; read() + outer })())
-                val typed = { left: Int, right: Int -> left + right }
-                val callback = later { typed(it, it) }
-                println(callback())
-                var operation: ((Int) -> Int)? = null
-                val replace = { operation = { it * 2 } }
-                replace()
-                println(operation!!(21))
-                val callbacks = mutableListOf<() -> Int>()
-                for (i in 1..3) {
-                    var value = i
-                    callbacks.add { value += 10; value }
-                }
-                println(callbacks[0]())
-                println(callbacks[1]())
-                println(callbacks[0]())
-                val wide = 20L
-                val decimal = 0.5
-                println(({ wide + decimal })())
-            }
-            """, expected: "107\n42\n42\n11\n12\n21\n20.5\n", mode: .jvmClass, root: root)
         }
     }
 
