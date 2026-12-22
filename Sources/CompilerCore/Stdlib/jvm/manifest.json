@@ -16,7 +16,8 @@
     "kotlin/time/InstantFormatting.kt",
     "kotlin/time/InstantParsing.kt",
     "kotlin/text/HexFormatFactory.kt",
-    "kotlin/text/CharDirectionality/CharDirectionality.kt"
+    "kotlin/text/CharDirectionality/CharDirectionality.kt",
+    "kotlin/collections/MapPutAll/Maps.kt"
   ],
   "requiredLazyClassNames": [
     "kotlin/ranges/CharProgression",
@@ -936,6 +937,13 @@
       "virtualPath": "<kswiftk-jvm>/map-builders.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapsKt"
+    },
+    {
+      "path": "kotlin/collections/MapPutAll/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-put-all.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
     },
     {
       "path": "declarations/MapHigherOrderFunctions.kt",

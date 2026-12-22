@@ -23,6 +23,16 @@ private fun caseSetBackedInterfaceDispatch(): String {
     ).joinToString("|")
 }
 
+private fun caseDeclaredMutableMapPutAllMember(): String {
+    val input = linkedMapOf<Number, Any?>(7 to "seven", 2 to null)
+    val projected: MutableMap<in Int, in String?> = input
+    projected.putAll(from = mapOf(2 to "updated", 9 to "nine"))
+    projected.putAll(pairs = listOf(5 to "five", 7 to "changed"))
+    projected.putAll(pairs = sequenceOf(8 to null))
+    projected.putAll(pairs = arrayOf(3 to "three"))
+    return input.entries.joinToString(",") { "${it.key}:${it.value}" }
+}
+
 private fun casePrimitiveMapBoxing(): String {
     val doubles: MutableMap<String, Double> = mutableMapOf()
     doubles["d"] = 1.5
@@ -546,13 +556,6 @@ private fun case_list_zip() {
     for (p in pairs) {
         println("${p.first} -> ${p.second}")
     }
-}
-
-private fun caseDeclaredMutableMapPutAllMember(): String {
-    val input = linkedMapOf<Number, Any?>(7 to "seven", 2 to null)
-    val projected: MutableMap<in Int, in String?> = input
-    projected.putAll(from = mapOf(2 to "updated", 9 to "nine"))
-    return input.entries.joinToString(",") { "${it.key}:${it.value}" }
 }
 
 fun main() {
