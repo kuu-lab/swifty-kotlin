@@ -8,7 +8,6 @@ fun CharSequence.codePoints(): IntStream = null!!
 operator fun CharSequence.get(index: Int): Char = null!!
 fun CharSequence.subSequence(startIndex: Int, endIndex: Int): CharSequence = null!!
 fun String.substring(startIndex: Int, endIndex: Int = null!!): String = null!!
-fun String.substring(range: kotlin.ranges.IntRange): String = null!!
 fun String.trimIndent(): String = null!!
 fun String.replaceIndent(newIndent: String = null!!): String = null!!
 fun String.prependIndent(indent: String = null!!): String = null!!

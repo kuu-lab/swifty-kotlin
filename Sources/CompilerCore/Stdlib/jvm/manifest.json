@@ -371,8 +371,8 @@
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
-      "path": "kotlin/text/StringsCountSlices.kt",
-      "virtualPath": "<kswiftk-jvm>/string-count-slices.kt",
+      "path": "kotlin/text/StringsSlices.kt",
+      "virtualPath": "<kswiftk-jvm>/string-slices.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },

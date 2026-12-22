@@ -20,7 +20,7 @@ struct JVMStdlibCatalogTests {
             try JVMPreparationPhase().run(context)
             #expect(!context.diagnostics.hasError)
             let paths = context.sourceManager.fileIDs().map { context.sourceManager.path(of: $0) }
-            #expect(paths.contains("<kswiftk-jvm>/string-count-slices.kt") == !stdlib)
+            #expect(paths.contains("<kswiftk-jvm>/string-slices.kt") == !stdlib)
             #expect(paths.contains("<kswiftk-jvm>/stdlib-bridges.kt") == stdlib)
             #expect(paths.contains("<kswiftk-jvm>/console.kt") == !stdlib)
             #expect(paths.contains("<kswiftk-jvm>/unit.kt") == !stdlib)

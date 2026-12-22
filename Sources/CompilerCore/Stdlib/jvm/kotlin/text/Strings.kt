@@ -115,18 +115,6 @@ public fun CharSequence.last(): Char {
 public fun CharSequence.firstOrNull(): Char? = if (this.length == 0) null else this[0]
 public fun CharSequence.lastOrNull(): Char? = if (this.length == 0) null else this[this.length - 1]
 
-public fun String.slice(indices: IntRange): String {
-    if (indices.isEmpty()) return ""
-    return __jvmSubstring(this, indices.start, indices.endInclusive + 1)
-}
-public fun String.substring(range: IntRange): String = __jvmSubstring(this, range.start, range.endInclusive + 1)
-public fun CharSequence.slice(indices: Iterable<Int>): CharSequence {
-    val result = StringBuilder()
-    for (index in indices) {
-        result.append(this[index])
-    }
-    return result.toString()
-}
 public fun String.padStart(length: Int, padChar: Char = ' '): String {
     if (length < 0) throw IllegalArgumentException("Desired length $length is less than zero.")
     if (length <= this.length) return this
