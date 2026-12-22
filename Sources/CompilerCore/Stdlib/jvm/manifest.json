@@ -371,6 +371,12 @@
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
+      "path": "kotlin/text/StringsCountSlices.kt",
+      "virtualPath": "<kswiftk-jvm>/string-count-slices.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/StringFormattingCaseFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/string-formatting-case-functions.kt",
       "excludeFromStdlibBuild": true,
