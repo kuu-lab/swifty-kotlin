@@ -54,7 +54,33 @@ private fun caseTextCallableReferencesWithoutReflect() {
     ))
 }
 
+private var capturedReceiverEvaluations = 0
+private fun privateExtensionReceiver(): String {
+    capturedReceiverEvaluations++
+    return "receiver"
+}
+
+private fun String.privateAppendNumber(value: Int): String = this + ":" + value
+private fun String.privateWideMeasure(value: Long): Long = length + value
+private fun String.privateNote() { println(this) }
+
+private fun casePrivateExtensionReferencesWithoutReflect() {
+    val unbound = String::privateAppendNumber
+    val bound = privateExtensionReceiver()::privateAppendNumber
+    val wide: (String, Long) -> Long = String::privateWideMeasure
+    val note: () -> Unit = "unit"::privateNote
+    println(unbound("text", 1))
+    println(bound(2))
+    println(bound(3))
+    println(capturedReceiverEvaluations)
+    println(wide("x", 4_294_967_301))
+    note()
+    println(unbound.name)
+}
+
 fun main() {
     println("[text_callable_references_without_reflect]")
     caseTextCallableReferencesWithoutReflect()
+    println("[private_extension_references_without_reflect]")
+    casePrivateExtensionReferencesWithoutReflect()
 }

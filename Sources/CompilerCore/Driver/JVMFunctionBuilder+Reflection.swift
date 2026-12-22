@@ -280,6 +280,16 @@ extension JVMFunctionBuilder {
         let targetName = ref?.name ?? method!.name
         let name = constructor || targetName == "constructor-impl" ? "<init>"
             : program.sema.symbols.symbol(symbol).map { context.interner.resolve($0.name) } ?? targetName.components(separatedBy: "$unsigned$")[0]
+        if let ref, isExtension, !suspended,
+           ref.owner == program.facadeName,
+           program.sema.symbols.symbol(symbol)?.visibility == .private,
+           let function = functionType(id), function.contextReceivers.isEmpty,
+           let direct = try privateFacadeExtensionReference(
+               id, target: ref, name: name, bound: bound, function: function
+           )
+        {
+            return direct
+        }
         let signature = try value(.string)
         instructions.append(.callableSignature(ownerName, targetName, ref?.descriptor ?? method!.descriptor, signature))
         let klass = try javaClass(.reference(ownerName, nullable: false))
@@ -321,6 +331,60 @@ extension JVMFunctionBuilder {
         declaration.emitMetadata = false; program.closureClasses.append(declaration)
         return try constructJDK(generated, parameters: types, arguments: values)
     }
+    private func privateFacadeExtensionReference(
+        _ id: ExprID, target: JVMFunctionReference, name: String,
+        bound: JVMValue?, function: FunctionType
+    ) throws -> JVMValue? {
+        guard let targetOwner = target.owner else { return nil }
+        let captures = [bound].compactMap { $0 }
+        let inputTypes = try ([function.receiver].compactMap { $0 } + function.params).map(program.type)
+        let parameterTypes = captures.map(\.type) + inputTypes
+        guard parameterTypes.count == target.parameters.count, !function.isSuspend else { return nil }
+        let resultType = try program.type(function.returnType)
+        let number = program.nextClosure
+        program.nextClosure += 1
+        let adapter = JVMFunctionReference(
+            name: "$privateExtensionReference" + String(number),
+            parameters: parameterTypes, result: resultType, owner: targetOwner
+        )
+        let body = JVMFunctionBuilder(
+            program: program,
+            declaration: FunDecl(
+                range: arena.exprRange(id)!, name: context.interner.intern(adapter.name),
+                modifiers: [], body: .unit
+            ),
+            reference: adapter, owner: nil
+        )
+        body.isStaticBody = true
+        let inputs = try parameterTypes.map { try body.value($0) }
+        let arguments = try zip(inputs, target.parameters).map { try body.convert($0, to: $1) }
+        let returned = target.result == .unit ? nil : try body.value(target.result)
+        body.instructions.append(.call(target, arguments, returned))
+        body.instructions.append(.returnValue(resultType == .unit ? nil : try returned.map {
+            try body.convert($0, to: resultType)
+        }))
+        var bridge = body.finish()
+        // The generated callable class is in the same JVM package. Keep the
+        // target private and the adapter package-private and Java-source-hidden.
+        bridge.access = 0x1008 // ACC_SYNTHETIC | ACC_STATIC
+        program.syntheticFunctions[targetOwner, default: []].append(bridge)
+
+        let className = targetOwner + "$Reference" + String(number)
+        var generated = try program.closureClass(
+            className, captures: captures.enumerated().map { ("capture" + String($0.offset), $0.element.type) },
+            inputs: inputTypes, result: resultType, helper: adapter,
+            superclass: "kotlin/jvm/internal/FunctionReferenceImpl"
+        )
+        try initializeReferenceSuperclass(
+            &generated, arity: inputTypes.count, bound: bound,
+            sourceOwner: targetOwner, sourceName: name, signatureName: target.name,
+            sourceDescriptor: target.descriptor, flags: 1
+        )
+        program.functionArities.insert(inputTypes.count)
+        program.closureClasses.append(generated)
+        return try constructJDK(className, parameters: captures.map(\.type), arguments: captures)
+    }
+
     func objectArray(_ values: [JVMValue]) throws -> JVMValue {
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
         let result = try value(.reference("[Ljava/lang/Object;", nullable: false)), count = try constant(.int(Int32(values.count)), .int)
