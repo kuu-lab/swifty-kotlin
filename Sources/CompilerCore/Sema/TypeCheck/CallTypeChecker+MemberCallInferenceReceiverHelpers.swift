@@ -793,7 +793,7 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case knownNames.take, knownNames.buffer:
+        case knownNames.buffer:
             guard args.count == 1 else {
                 return nil
             }
