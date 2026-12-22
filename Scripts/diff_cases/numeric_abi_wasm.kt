@@ -48,6 +48,41 @@ private fun caseLongShiftABI() {
     printShifts(Long.MIN_VALUE, 63)
 }
 
+private fun printIntFloorPair(a: Int, b: Int) {
+    println(a.floorDiv(b))
+    println(a.mod(b))
+}
+private fun printLongFloorPair(a: Long, b: Long) {
+    println(a.floorDiv(b))
+    println(a.mod(b))
+}
+private fun catchFloorZero(zero: Int) {
+    try {
+        println((-7).floorDiv(zero))
+    } catch (e: ArithmeticException) {
+        println(e.message ?: "missing")
+    }
+    try {
+        println((-4294967297L).mod(zero.toLong()))
+    } catch (e: ArithmeticException) {
+        println(e.message ?: "missing")
+    }
+}
+
+private fun caseSignedFloorDivModABI() {
+    println("[signed_floor_divmod_abi]")
+    printIntFloorPair(-7, 3)
+    printIntFloorPair(7, -3)
+    printIntFloorPair(-7, -3)
+    printIntFloorPair(6, -3)
+    printIntFloorPair(-2147483647 - 1, -1)
+    printLongFloorPair(-4294967297L, 2L)
+    printLongFloorPair(4294967297L, -2L)
+    printLongFloorPair(-4294967297L, -2L)
+    printLongFloorPair(-9223372036854775807L - 1L, -1L)
+    catchFloorZero(0)
+}
+
 private fun printNeighbors(bits: Int) {
     val value = Float.fromBits(bits)
     println(value.nextUp().toRawBits())
@@ -118,6 +153,7 @@ fun main() {
     caseDoubleAdjacentValues()
     caseDoubleSignalingNaNPayload()
     caseFloatBitABI()
+    caseSignedFloorDivModABI()
     caseIntShiftABI()
     caseLongShiftABI()
 }

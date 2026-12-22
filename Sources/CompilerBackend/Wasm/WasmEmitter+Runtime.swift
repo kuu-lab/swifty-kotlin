@@ -37,6 +37,8 @@ enum WasmRuntimeHelpers {
         "__kk_uLongArray_size",
         "kk_any_to_string",
         "kk_any_to_string_nullable",
+        "kk_op_floor_div", "kk_op_lfloor_div",
+        "kk_op_floor_mod", "kk_op_lfloor_mod",
         "kk_structural_eq",
         "kk_structural_ne",
         "kk_nullable_primitive_eq",
@@ -523,6 +525,10 @@ enum WasmRuntimeHelpers {
             emitLoadMetaBody(&code)
             code.op(WasmOpcode.i64Eqz)
             code.i64ExtendFromComparison()
+        case "kk_op_floor_div", "kk_op_lfloor_div",
+             "kk_op_floor_mod", "kk_op_lfloor_mod":
+            extraLocals = 1
+            emitSignedFloorDivMod(&code, ctx: ctx, remainder: name.hasSuffix("_mod"))
         case "kk_any_to_string", "kk_any_to_string_nullable":
             // Body uses fixed locals 2...9; extras must cover index 9 for
             // whatever arity was requested first.
@@ -2167,6 +2173,70 @@ enum WasmRuntimeHelpers {
             return emittedThrowableBody(for: name, argumentCount: argumentCount, context: ctx)
         }
         return finish(code: &code, extraLocals: extraLocals)
+    }
+
+    /// Floor division/remainder over signed runtime words. Int results are
+    /// narrowed by KIR as on Native; Long retains all 64 bits.
+    private static func emitSignedFloorDivMod(
+        _ code: inout WasmCode, ctx: WasmModuleContext, remainder: Bool
+    ) {
+        let lhs = 0, rhs = 1, rawRemainder = 2
+        code.localGet(rhs)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "/ by zero")
+        emitHelperCall(&code, ctx: ctx, "__kk_arithmetic_exception_new_message", 1)
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // rem_s handles MIN/-1 (returns zero), but div_s traps.
+        if !remainder {
+            code.localGet(lhs)
+            code.i64Const(.min)
+            code.op(WasmOpcode.i64Eq)
+            code.localGet(rhs)
+            code.i64Const(-1)
+            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i32And)
+            code.openIf()
+            code.localGet(lhs)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+
+        code.localGet(lhs)
+        code.localGet(rhs)
+        code.op(WasmOpcode.i64RemS)
+        code.localSet(rawRemainder)
+
+        if remainder {
+            code.localGet(rawRemainder)
+        } else {
+            code.localGet(lhs)
+            code.localGet(rhs)
+            code.op(WasmOpcode.i64DivS)
+        }
+        code.localGet(lhs)
+        code.localGet(rhs)
+        code.op(WasmOpcode.i64Xor)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.localGet(rawRemainder)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64Ne)
+        code.op(WasmOpcode.i32And)
+        code.openIf(result: .i64)
+        if remainder {
+            code.localGet(rhs)
+        } else {
+            code.i64Const(-1)
+        }
+        code.elseBranch()
+        code.i64Const(0)
+        code.end()
+        code.op(WasmOpcode.i64Add)
     }
 
     static func finish(code: inout WasmCode, extraLocals: Int) -> [UInt8] {
