@@ -807,6 +807,9 @@ private fun case_list_filter_is_instance() {
 
     val empty: List<Any> = listOf()
     println(empty.filterIsInstance<String>())
+
+    val values: List<Any> = listOf(1, "two", 3)
+    println(values.filterIsInstance<Int>())
 }
 
 private fun caseCodegenCollectionPlusHandlesListAndMapVariants() {

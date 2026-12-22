@@ -392,29 +392,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
     }
 
     @Test
-    func testCodegenListFilterIsInstanceUsesRuntimeHelper() throws {
-        let source = """
-        fun main() {
-            val values: List<Any> = listOf(1, "two", 3)
-            println(values.filterIsInstance<Int>())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListFilterIsInstanceRuntime", expected: "[1, 3]\n")
-    }
-
-    @Test
-    func testCodegenStringContainsEmptyNeedleReturnsTrue() throws {
-        let source = """
-        fun main() {
-            println("hello world".contains(""))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "StringContainsEmptyNeedle", expected: "true\n")
-    }
-
-    @Test
     func testCodegenRepeatDelayCancellationReachesLocalCatch() throws {
         let source = """
         import kotlinx.coroutines.*

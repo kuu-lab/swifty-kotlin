@@ -554,6 +554,8 @@ private fun case_string_contains() {
     val cs: CharSequence = s
     println(cs.contains("World"))
     println(cs.contains("world", true))
+
+    println("hello world".contains(""))
 }
 
 private fun case_string_conversions() {
