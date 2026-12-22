@@ -158,7 +158,13 @@ extension DataFlowSemaPhase {
                 ("toUByte", "kk_ulong_to_ubyte", types.ulongType, types.ubyteType),
                 ("toUShort", "kk_ulong_to_ushort", types.ulongType, types.ushortType),
             ]
+            let ubyteOwner = kotlinPkg + [interner.intern("UByte")]
             for stub in unsignedConversionStubs {
+                if stub.receiver == types.ubyteType,
+                   nativeSourceIndex.contains(owner: ubyteOwner, name: interner.intern(stub.name), arity: 0)
+                {
+                    continue
+                }
                 coercions.fn(stub.name, stub.link, on: stub.receiver, ret: stub.result)
             }
 
