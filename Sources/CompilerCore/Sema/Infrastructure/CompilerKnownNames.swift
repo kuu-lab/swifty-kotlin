@@ -2277,7 +2277,6 @@ package struct KnownCompilerNames {
             "copyInto",
             "fill",
             "size",
-            "get",
             "contains",
             "isEmpty",
             "concatToString",

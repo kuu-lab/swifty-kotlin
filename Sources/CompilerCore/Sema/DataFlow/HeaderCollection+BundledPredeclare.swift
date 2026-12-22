@@ -281,3 +281,63 @@ extension DataFlowSemaPhase {
         }
     }
 }
+
+extension DataFlowSemaPhase {
+    /// Array storage is a language builtin even when no stdlib headers were loaded.
+    /// Attach its read signature to the bootstrap shells, not to source or imported
+    /// owners, so their actual operator declarations retain ordinary ownership.
+    func registerArrayReadIntrinsics(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        let kotlin = interner.intern("kotlin")
+        let name = interner.intern("get")
+        let indexName = interner.intern("index")
+        let arrays: [(String, TypeID?)] = [
+            ("Array", nil), ("BooleanArray", types.booleanType),
+            ("ByteArray", types.byteType), ("CharArray", types.charType),
+            ("DoubleArray", types.doubleType), ("FloatArray", types.floatType),
+            ("IntArray", types.intType), ("LongArray", types.longType),
+            ("ShortArray", types.shortType), ("UByteArray", types.ubyteType),
+            ("UShortArray", types.ushortType), ("UIntArray", types.uintType),
+            ("ULongArray", types.ulongType),
+        ]
+        for (arrayName, scalar) in arrays {
+            let ownerName = [kotlin, interner.intern(arrayName)]
+            let memberName = ownerName + [name]
+            guard let owner = symbols.lookup(fqName: ownerName),
+                  let symbol = symbols.symbol(owner), symbol.kind == .class,
+                  symbol.flags.contains(.synthetic),
+                  !symbols.isSourceBackedSymbol(owner),
+                  symbols.lookupAll(fqName: memberName).isEmpty
+            else { continue }
+
+            let parameters = types.nominalTypeParameterSymbols(for: owner)
+            let element: TypeID
+            if let scalar { element = scalar }
+            else if let parameter = parameters.first {
+                element = types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
+            } else { continue }
+            let receiver = types.make(.classType(ClassType(
+                classSymbol: owner, args: parameters.isEmpty ? [] : [.invariant(element)], nullability: .nonNull
+            )))
+            let member = symbols.define(
+                kind: .function, name: name, fqName: memberName, declSite: nil,
+                visibility: .public, flags: [.synthetic, .operatorFunction, .arrayReadIntrinsic]
+            )
+            symbols.setParentSymbol(owner, for: member)
+            let index = symbols.define(
+                kind: .valueParameter, name: indexName, fqName: memberName + [indexName],
+                declSite: nil, visibility: .private, flags: [.synthetic]
+            )
+            symbols.setParentSymbol(member, for: index)
+            symbols.setPropertyType(types.intType, for: index)
+            symbols.setFunctionSignature(
+                FunctionSignature(
+                    receiverType: receiver, parameterTypes: [types.intType], returnType: element,
+                    valueParameterSymbols: [index], typeParameterSymbols: parameters,
+                    classTypeParameterCount: parameters.count
+                ), for: member
+            )
+        }
+    }
+}

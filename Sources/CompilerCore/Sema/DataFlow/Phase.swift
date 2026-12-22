@@ -283,6 +283,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                 files: filesToCollect, bundledIndex: bundledIndex
             )
         }
+        registerArrayReadIntrinsics(symbols: symbols, types: types, interner: ctx.interner)
         registerMissingCInteropPointerGetFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
