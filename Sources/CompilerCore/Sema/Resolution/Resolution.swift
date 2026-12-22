@@ -2105,8 +2105,7 @@ extension OverloadResolver {
         typeSystem: TypeSystem
     ) -> TypeID {
         guard case let .classType(actual) = typeSystem.kind(of: receiver),
-              case let .classType(declared) = typeSystem.kind(of: declaredReceiver),
-              actual.classSymbol == declared.classSymbol
+              case let .classType(declared) = typeSystem.kind(of: declaredReceiver)
         else { return receiver }
 
         let actualArgs = typeSystem.allTypeArguments(for: actual)
@@ -2115,17 +2114,30 @@ extension OverloadResolver {
             return true
         }) else { return receiver }
         let declaredArgs = typeSystem.allTypeArguments(for: declared)
+        let declaredVariances = typeSystem.allTypeParameterVariances(for: declared.classSymbol)
+        let inferredSlots = declaredArgs.indices.filter { index in
+            guard declaredVariances.indices.contains(index), declaredVariances[index] == .invariant,
+                  case let .invariant(declaredArg) = declaredArgs[index],
+                  case let .typeParam(parameter) = typeSystem.kind(of: declaredArg),
+                  parameter.capture == nil
+            else { return false }
+            return typeVarBySymbol[parameter.symbol] != nil
+        }
+        guard !inferredSlots.isEmpty else { return receiver }
+        let isDirectReceiver = actual.classSymbol == declared.classSymbol
+        guard isDirectReceiver || typeSystem.isNominalSubtypeSymbol(actual.classSymbol, of: declared.classSymbol)
+        else { return receiver }
+
         let parameters = typeSystem.allTypeParameterSymbols(for: actual.classSymbol)
         let variances = typeSystem.allTypeParameterVariances(for: actual.classSymbol)
         var arguments = actualArgs
         for index in actualArgs.indices {
-            guard declaredArgs.indices.contains(index),
+            // An inherited receiver may carry a child argument into a different
+            // or nested slot. Capture it before the nominal lift substitutes
+            // the supertype template, not after its projection has widened.
+            guard !isDirectReceiver || inferredSlots.contains(index),
                   parameters.indices.contains(index),
-                  variances.indices.contains(index), variances[index] == .invariant,
-                  case let .invariant(declaredArg) = declaredArgs[index],
-                  case let .typeParam(parameter) = typeSystem.kind(of: declaredArg),
-                  parameter.capture == nil,
-                  typeVarBySymbol[parameter.symbol] != nil
+                  variances.indices.contains(index), variances[index] == .invariant
             else { continue }
 
             let lower: TypeID
