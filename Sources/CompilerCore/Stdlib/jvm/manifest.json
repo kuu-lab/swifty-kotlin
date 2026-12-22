@@ -244,6 +244,11 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/jvm/JvmSynthetic.kt",
+      "virtualPath": "<kswiftk-jvm>/jvmSynthetic.kt",
+      "excludeFromStdlibBuild": true
+    },
+    {
       "path": "declarations/AnnotationTypes.kt",
       "virtualPath": "<kswiftk-jvm>/annotationTypes.kt",
       "excludeFromStdlibBuild": true
