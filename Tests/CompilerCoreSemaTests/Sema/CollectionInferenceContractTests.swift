@@ -1,0 +1,376 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Foundation
+import Testing
+
+@Suite
+struct CollectionInferenceContractTests {}
+
+extension CollectionInferenceContractTests {
+    private static let collectionSurface = """
+    package kotlin.collections
+
+    class ArrayList<E> : MutableCollection<E> { constructor() }
+
+    interface Map<K, out V>
+    interface MutableMap<K, V> : Map<K, V>
+    class HashMap<K, V> : MutableMap<K, V> { constructor() }
+    """
+
+    private static let pairSurface = """
+    package kotlin
+
+    class Pair<out A, out B>(val first: A, val second: B)
+    """
+
+    private func semaContextOnMinimalSurface(
+        _ source: String,
+        expecting expected: [ExpectedDiagnostic] = []
+    ) throws -> (ctx: CompilationContext, path: String) {
+        let ctx = try semaContext(
+            from: [Self.collectionSurface, Self.pairSurface, source],
+            expecting: expected,
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
+        return (ctx, ctx.options.inputs[2])
+    }
+
+    @Test
+    func mapToBindsMutableCollectionDestinationOnMinimalSurface() throws {
+        let (ctx, path) = try semaContextOnMinimalSurface("""
+        package test
+
+        import kotlin.collections.ArrayList
+        import kotlin.collections.List
+
+        fun probe(values: List<String>) {
+            values.mapTo(ArrayList<String>()) { it }
+        }
+        """)
+
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let callID = try #require(memberCallExprIDs(
+            named: "mapTo",
+            in: ast,
+            path: path,
+            ctx: ctx,
+            interner: ctx.interner
+        ).first)
+        let resultType = try #require(sema.bindings.exprType(for: callID))
+        guard case let .classType(classType) = sema.types.kind(of: resultType),
+              let classSymbol = sema.symbols.symbol(classType.classSymbol)
+        else {
+            Issue.record("Expected mapTo to return the ArrayList destination type, got \(sema.types.renderType(resultType))")
+            return
+        }
+        #expect(ctx.interner.resolve(classSymbol.name) == "ArrayList")
+        #expect(
+            classType.args == [.invariant(sema.types.stringType)],
+            "Expected mapTo to preserve ArrayList<String>, got \(sema.types.renderType(resultType))"
+        )
+    }
+
+    @Test
+    func mapToRejectsContravariantViolationOnMinimalSurface() throws {
+        let (ctx, _) = try semaContextOnMinimalSurface(
+            """
+            package test
+
+            import kotlin.collections.ArrayList
+            import kotlin.collections.List
+
+            fun probe(values: List<String>, transform: (String) -> String) {
+                values.mapTo(ArrayList<Int>(), transform)
+            }
+            """,
+            expecting: [.error("KSWIFTK-TYPE-0001", containing: "MutableCollection<in String>")]
+        )
+
+        let boundErrors = ctx.diagnosticsWithCode("KSWIFTK-TYPE-0001", severity: .error)
+        #expect(boundErrors.count == 1)
+        #expect(boundErrors[0].message.contains("ArrayList<Int>"))
+    }
+
+    @Test
+    func associateToBindsMutableMapDestinationOnMinimalSurface() throws {
+        let (ctx, path) = try semaContextOnMinimalSurface("""
+        package test
+
+        import kotlin.collections.HashMap
+        import kotlin.collections.List
+        import kotlin.Pair
+
+        fun probe(values: List<String>) {
+            values.associateTo(HashMap<String, String>()) { Pair<String, String>(it, it) }
+        }
+        """)
+
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let callID = try #require(memberCallExprIDs(
+            named: "associateTo",
+            in: ast,
+            path: path,
+            ctx: ctx,
+            interner: ctx.interner
+        ).first)
+        let resultType = try #require(sema.bindings.exprType(for: callID))
+        guard case let .classType(classType) = sema.types.kind(of: resultType),
+              let classSymbol = sema.symbols.symbol(classType.classSymbol)
+        else {
+            Issue.record("Expected associateTo to return the HashMap destination type, got \(sema.types.renderType(resultType))")
+            return
+        }
+        #expect(ctx.interner.resolve(classSymbol.name) == "HashMap")
+        #expect(
+            classType.args == [.invariant(sema.types.stringType), .invariant(sema.types.stringType)],
+            "Expected associateTo to preserve HashMap<String, String>, got \(sema.types.renderType(resultType))"
+        )
+    }
+
+    @Test
+    func associateToRejectsMutableMapValueViolationOnMinimalSurface() throws {
+        let (ctx, _) = try semaContextOnMinimalSurface(
+            """
+            package test
+
+            import kotlin.collections.HashMap
+            import kotlin.collections.List
+            import kotlin.Pair
+
+            fun probe(values: List<String>, transform: (String) -> Pair<String, String>) {
+                values.associateTo(HashMap<String, Int>(), transform)
+            }
+            """,
+            expecting: [.error("KSWIFTK-TYPE-0001", containing: "MutableMap<in String, in String>")]
+        )
+
+        let boundErrors = ctx.diagnosticsWithCode("KSWIFTK-TYPE-0001", severity: .error)
+        #expect(boundErrors.count == 1)
+    }
+
+    @Test
+    func starProjectedArrayListPassesNothingSeededInitialMapToBoundOnMinimalSurface() throws {
+        let (ctx, path) = try semaContextOnMinimalSurface("""
+        package test
+
+        import kotlin.collections.ArrayList
+        import kotlin.collections.List
+
+        fun probe(values: List<String>, destination: ArrayList<*>, transform: (String) -> String) {
+            values.mapTo(destination, transform)
+        }
+        """)
+
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let callID = try #require(memberCallExprIDs(
+            named: "mapTo",
+            in: ast,
+            path: path,
+            ctx: ctx,
+            interner: ctx.interner
+        ).first)
+        let resultType = try #require(sema.bindings.exprType(for: callID))
+        #expect(resultType != sema.types.errorType)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0473", severity: .error).isEmpty)
+    }
+
+    @Test
+    func nonClassDestinationUsesNothingSeededCollectionBoundOnMinimalSurface() throws {
+        let (ctx, _) = try semaContextOnMinimalSurface(
+            """
+            package test
+
+            import kotlin.collections.List
+
+            fun probe(values: List<String>) {
+                values.mapTo(1) { it }
+            }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0473", containing: "MutableCollection<in Nothing>")]
+        )
+
+        let boundErrors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0473", severity: .error)
+        #expect(boundErrors.count == 1)
+    }
+}
+
+#if canImport(Testing)
+extension CollectionInferenceContractTests {
+    private static let collectionDeclarations = """
+    package kotlin.collections
+
+    interface Iterable<out T>
+    interface Collection<out E> : Iterable<E>
+    interface List<out E> : Collection<E>
+    interface Map<K, V>
+
+    fun <T> List<T>.elementAt(index: Int): T = null!!
+    fun <T> Iterable<T>.elementAt(index: Int): T = null!!
+    fun <T> List<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T = defaultValue(index)
+    fun <T> Iterable<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T = defaultValue(index)
+    fun <T> List<T>.elementAtOrNull(index: Int): T? = null
+    fun <T> Iterable<T>.elementAtOrNull(index: Int): T? = null
+    """
+
+    private static func makeMinimalFixtureContext(userSources: [String]) throws -> CompilationContext {
+        let fixtureID = UUID().uuidString
+        let collectionPath = "__bundled_iterable_element/Collections-\(fixtureID).kt"
+        let userPaths = userSources.enumerated().map { index, _ in
+            "/virtual/iterable-element-\(fixtureID)/User\(index).kt"
+        }
+        // Keep the fixture small, but mark the kotlin.collections declarations
+        // as bundled source so they replace the compiler's synthetic collection
+        // shells instead of colliding with them. The elementAt overloads remain
+        // real source-backed declarations, which is what the Sema binding path
+        // selects in the full bundled stdlib.
+        let ctx = makeCompilationContext(
+            inputs: [collectionPath] + userPaths,
+            includeStdlib: false
+        )
+        _ = ctx.sourceManager.addFile(
+            path: collectionPath,
+            contents: Data(collectionDeclarations.utf8),
+            origin: .bundledStdlib
+        )
+        for (path, source) in zip(userPaths, userSources) {
+            _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        }
+        return ctx
+    }
+
+    @Test
+    func semaBindsPositiveFixtureWithSourceOverloadsLambdaShapeAndNullability() throws {
+        let source = """
+        fun probe(values: List<Int>, iterable: Iterable<Int>, nullable: List<Int>?) {
+            val listElement: Int = values.elementAt(0)
+            val iterableElement: Int = iterable.elementAt(0)
+            val listOrElse: Int = values.elementAtOrElse(8) { it + 100 }
+            val iterableOrElse: Int = iterable.elementAtOrElse(8) { it + 100 }
+            val listOrNull: Int? = values.elementAtOrNull(99)
+            val iterableOrNull: Int? = iterable.elementAtOrNull(-1)
+            val safeElement: Int? = nullable?.elementAt(0)
+        }
+        """
+        let ctx = try Self.makeMinimalFixtureContext(userSources: [source])
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let inputPaths = Set(ctx.options.inputs.filter { $0.contains("/User") })
+        var bindings = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id),
+                  inputPaths.contains(ctx.sourceManager.path(of: range.start.file))
+            else { continue }
+
+            let calleeName: InternedString
+            let receiver: ExprID
+            let arguments: [CallArgument]
+            let isSafeCall: Bool
+            switch ast.arena.expr(id) {
+            case let .memberCall(memberReceiver, callee, _, memberArguments, _):
+                receiver = memberReceiver
+                calleeName = callee
+                arguments = memberArguments
+                isSafeCall = false
+            case let .safeMemberCall(memberReceiver, callee, _, memberArguments, _):
+                receiver = memberReceiver
+                calleeName = callee
+                arguments = memberArguments
+                isSafeCall = true
+            default:
+                continue
+            }
+            let name = ctx.interner.resolve(calleeName)
+            guard ["elementAt", "elementAtOrElse", "elementAtOrNull"].contains(name) else { continue }
+            bindings += 1
+
+            let chosen = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+            #expect(sema.symbols.isSourceBackedSymbol(chosen))
+            let signature = try #require(sema.symbols.functionSignature(for: chosen))
+            let sourceReceiver = try #require(signature.receiverType)
+            guard case let .classType(receiverClass) = sema.types.kind(of: sema.types.makeNonNullable(sourceReceiver)),
+                  let owner = sema.symbols.symbol(receiverClass.classSymbol)
+            else {
+                Issue.record("Expected a nominal source extension receiver")
+                continue
+            }
+            guard case let .nameRef(receiverName, _) = ast.arena.expr(receiver) else {
+                Issue.record("Expected a named receiver in the fixture")
+                continue
+            }
+            let expectedOwner = ctx.interner.resolve(receiverName) == "iterable"
+                ? "kotlin.collections.Iterable"
+                : "kotlin.collections.List"
+            #expect(owner.fqName.map(ctx.interner.resolve).joined(separator: ".") == expectedOwner)
+
+            let resultType = try #require(sema.bindings.exprType(for: id))
+            let expectedNullability: Nullability = name == "elementAtOrNull" || isSafeCall ? .nullable : .nonNull
+            #expect(sema.types.nullability(of: resultType) == expectedNullability)
+
+            if name == "elementAtOrElse" {
+                let lambdaArgument = try #require(arguments.last)
+                let lambdaType = try #require(sema.bindings.exprType(for: lambdaArgument.expr))
+                guard case let .functionType(lambdaFunction) = sema.types.kind(of: lambdaType) else {
+                    Issue.record("Expected the elementAtOrElse default argument to be typed as a function")
+                    continue
+                }
+                #expect(lambdaFunction.params == [sema.types.intType])
+                #expect(lambdaFunction.returnType == sema.types.intType)
+                #expect(!sema.bindings.isCollectionHOFLambdaExpr(lambdaArgument.expr))
+            }
+        }
+        #expect(bindings == 7)
+    }
+
+    @Test
+    func ordinaryElementAccessRejectsNonIntIndex() throws {
+        let ctx = try Self.makeMinimalFixtureContext(userSources: [
+            """
+            fun invalidList(values: List<Int>) = values.elementAt("index")
+            fun invalidIterable(values: Iterable<Int>) = values.elementAtOrNull("index")
+            """,
+        ])
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.count == 2, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func semaRejectsNegativeArityAndReceiverFixtures() throws {
+        let bodies = [
+            "values.elementAt()",
+            "values.elementAtOrElse(1)",
+            "values.elementAtOrNull(0, 1)",
+        ]
+        let sources = bodies.enumerated().map { index, body in
+            """
+            package arity\(index)
+            fun probe(values: List<Int>) { \(body) }
+            """
+        } + [
+            """
+            package receiver3
+            fun probe(values: Map<String, Int>) { values.elementAt(0) }
+            """,
+        ]
+        let ctx = try Self.makeMinimalFixtureContext(userSources: sources)
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.count == 4, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        for (index, input) in ctx.options.inputs.filter({ $0.contains("/User") }).enumerated() {
+            let fileID = try #require(ctx.sourceManager.fileID(forPath: input))
+            let errors = ctx.errorDiagnostics.filter { $0.primaryRange?.start.file == fileID }
+            #expect(errors.count == 1, "Expected one diagnostic for fixture \(index), got \(errors)")
+            let error = try #require(errors.first)
+            #expect(["KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0003", "KSWIFTK-TYPE-0001",
+                     "KSWIFTK-SEMA-0480", "KSWIFTK-SEMA-0002"].contains(error.code),
+                    "Unexpected diagnostic for fixture \(index): \(errors)")
+        }
+    }
+
+}
+#endif
