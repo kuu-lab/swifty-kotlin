@@ -86,6 +86,9 @@ jobs:
         run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
       - name: Free disk space before running tests
         run: rm -rf -- "$SWIFT_CAS_PATH"
+      - name: Verify stdlib-free compiler guard
+        timeout-minutes: 2
+        run: bash Scripts/check_stdlib_free_ci.sh
       - name: Run Lean FFI regression checks
         env:
           KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS: "1"
@@ -116,6 +119,7 @@ jobs:
           export KSWIFTK_CI_TEST_SOURCES_JSON="$sources"
           flags=(-Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency)
           bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" "${flags[@]}"
+          bash Scripts/check_stdlib_free_ci.sh
           KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1 LEAN_CHECK_SKIP_ENUM_GEN=1 LEAN_CHECK_SCOPE=ffi \
             bash Scripts/check_lean.sh --skip-build "${flags[@]}"
           ```
