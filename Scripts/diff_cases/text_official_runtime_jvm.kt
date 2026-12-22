@@ -36,6 +36,20 @@ private fun caseM18TextOperationsUnicodeAndDefaults() {
     val missing: String? = null; observeM18TextOfficial(missing.orEmpty()); observeM18TextOfficial(missing.isNullOrEmpty()); observeM18TextOfficial(missing.isNullOrBlank()); observeM18TextOfficial(missing.toString())
 }
 
+private fun caseCharSequenceCharacterBoundaries() {
+    val input: CharSequence = StringBuilder("Σ😀z")
+    val starts: (CharSequence, Char, Boolean) -> Boolean = CharSequence::startsWith
+    val ends: (Char, Boolean) -> Boolean = input::endsWith
+    println(starts(input, 'ς', true))
+    println(ends('Z', true))
+    println(input.startsWith(char = 'Σ'))
+    println(input.endsWith(char = 'z'))
+    println("İ".startsWith(char = 'i', ignoreCase = true))
+    println("😀".startsWith('\uD83D'))
+    println("😀".endsWith('\uDE00'))
+    println("".endsWith('x'))
+}
+
 private fun caseM18StringNumericConversionsAndFailures() {
     observeM18TextOfficial("7f".toByte(16)); observeM18TextOfficial("32767".toShort()); observeM18TextOfficial("ff".toInt(16)); observeM18TextOfficial("9223372036854775807".toLong())
     observeM18TextOfficial("１２".toInt()); observeM18TextOfficial("-0.5".toDouble()); observeM18TextOfficial("1.5".toFloat())
@@ -366,6 +380,8 @@ fun main() {
         "界Z", "界", "", "true", "true",
         "null"
     ).joinToString("\n", postfix = "\n"))
+    println("[charSequenceCharacterBoundaries]")
+    caseCharSequenceCharacterBoundaries()
     println("[m18_string_numeric_conversions_and_failures]")
     m18TextOfficialOutput = ""
     caseM18StringNumericConversionsAndFailures()

@@ -677,6 +677,12 @@
       "onlyForStdlibBuild": true
     },
     {
+      "path": "kotlin/text/CharacterBoundaries.kt",
+      "virtualPath": "<kswiftk-jvm>/character-boundaries.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/Serializable.kt",
       "virtualPath": "<kswiftk-jvm>/serializable.kt",
       "excludeFromStdlibBuild": false
