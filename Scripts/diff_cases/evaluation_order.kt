@@ -147,6 +147,44 @@ fun box(): String {
     return "OK"
 }
 
+private fun caseMeasureNanoTimeReturnsNonNegativeLong() {
+    val elapsed = kotlin.system.measureNanoTime {
+        var sum = 0L
+        for (i in 1..100) sum += i
+    }
+    println(elapsed >= 0)
+}
+
+private fun caseMeasureNanoTimeBlockBodyExecutes() {
+    var executed = false
+    val elapsed = kotlin.system.measureNanoTime {
+        executed = true
+    }
+    println(executed)
+    println(elapsed >= 0)
+}
+
+private fun caseMeasureNanoTimeSideEffectsAreVisible() {
+    var counter = 0
+    kotlin.system.measureNanoTime {
+        counter += 1
+        counter += 1
+        counter += 1
+    }
+    println(counter)
+}
+
+private fun caseMeasureNanoTimeNestedCalls() {
+    val outer = kotlin.system.measureNanoTime {
+        val inner = kotlin.system.measureNanoTime {
+            var x = 0
+            for (i in 1..10) x += i
+        }
+        println(inner >= 0)
+    }
+    println(outer >= 0)
+}
+
 private fun caseTypedBlockGetterIncrement() {
     println("[typed_block_getter_increment]")
     println(box())
@@ -207,6 +245,14 @@ fun main() {
     caseTypedBlockGetterIncrement()
     caseBlockGetterIndependentType()
     caseUnaryPlusLocalSnapshot()
+    println("[measure_nano_time_nonnegative]")
+    caseMeasureNanoTimeReturnsNonNegativeLong()
+    println("[measure_nano_time_block_executes]")
+    caseMeasureNanoTimeBlockBodyExecutes()
+    println("[measure_nano_time_side_effects]")
+    caseMeasureNanoTimeSideEffectsAreVisible()
+    println("[measure_nano_time_nested_calls]")
+    caseMeasureNanoTimeNestedCalls()
     println("[bitwise_or_accumulator_loop]")
     caseBitwiseOrAccumulatorLoop()
     println("[compound_assignment_order] ${caseCompoundAssignmentEvaluationOrder()}")
