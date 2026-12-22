@@ -409,15 +409,9 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let multiDollarInterpolationEntry = featureSymbol("kswiftk_lean_parser_multi_dollar_interpolation", as: MultiDollarInterpolation.self)
+    private static let multiDollarScan = MultiDollarScanScalar(resolve: resolveFeatureSymbol)
 
-    private typealias MultiDollarInterpolation = @convention(c) (UInt, UInt, UInt8) -> UInt64
-
-    enum MultiDollarInterpolationKind {
-        case literal
-        case expression
-        case simpleName
-    }
+    typealias MultiDollarInterpolationKind = LeanBindings.MultiDollarInterpolation.InterpolationKind
 
     struct MultiDollarInterpolationDecision {
         let kind: MultiDollarInterpolationKind
@@ -428,24 +422,28 @@ extension LeanParser {
     static func multiDollarInterpolation(
         requiredWidth: Int, consecutiveDollars: Int, followingByteKind: UInt8
     ) -> MultiDollarInterpolationDecision? {
-        guard let multiDollarInterpolationCall = multiDollarInterpolationEntry,
-              let required = UInt(exactly: requiredWidth),
-              let runLength = UInt(exactly: consecutiveDollars)
+        guard let required = UInt64(exactly: requiredWidth),
+              let runLength = UInt64(exactly: consecutiveDollars),
+              let result = multiDollarScan?.call(MultiDollarScanInput(
+                  requiredWidth: required, runLength: runLength, following: followingByteKind
+              ))
         else {
             return nil
         }
 
-        let packed = multiDollarInterpolationCall(required, runLength, followingByteKind)
-        guard let literalDollars = Int(exactly: packed >> 2) else {
-            return nil
+        // A successful interpolation consumes exactly the requested width; a
+        // literal decision leaves the entire run in the string segment.
+        let kind = result.kind
+        let literalRun: UInt64
+        switch kind {
+        case .literal: literalRun = runLength
+        case .expression, .simpleName:
+            guard runLength >= required else { return nil }
+            literalRun = runLength - required
         }
-        let kind: MultiDollarInterpolationKind
-        switch packed & 3 {
-        case 0: kind = .literal
-        case 1: kind = .expression
-        case 2: kind = .simpleName
-        default: return nil
-        }
+        // Match the previous 62-bit packed projection even for synthetic
+        // counts that could not actually fit in a Swift source buffer.
+        guard let literalDollars = Int(exactly: (literalRun << 2) >> 2) else { return nil }
         let consumedLength: Int
         switch kind {
         case .expression: consumedLength = consecutiveDollars + 1
