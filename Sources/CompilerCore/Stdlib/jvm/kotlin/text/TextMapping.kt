@@ -34,3 +34,16 @@ public inline fun <R : Any> CharSequence.mapIndexedNotNull(transform: (Int, Char
     }
     return result
 }
+
+public inline fun <R> CharSequence.flatMap(transform: (Char) -> Iterable<R>): List<R> {
+    val result = ArrayList<R>()
+    for (c in this) {
+        val items = transform(c)
+        if (items is Collection<R>) {
+            result.addAll(items)
+        } else {
+            for (item in items) result.add(item)
+        }
+    }
+    return result
+}
