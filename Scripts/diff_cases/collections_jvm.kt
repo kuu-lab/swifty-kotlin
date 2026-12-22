@@ -1306,6 +1306,43 @@ fun case_comparator_selector_extrema() {
     println(floats.minOfWithOrNull(doubleCmp) { it })
 }
 
+fun case_natural_selector_extrema() {
+    val values: Iterable<String> = listOf("b", "a", "c")
+    println(values.maxOf { print("$it "); it })
+    println(values.minOf { it })
+    println(values.maxOfOrNull { it })
+    println(values.minOfOrNull { it })
+
+    val doubles: Iterable<Double> = listOf(0.0, -0.0, Double.NaN)
+    val doubleZeros: Iterable<Double> = listOf(0.0, -0.0)
+    println(doubles.maxOf { it })
+    println(doubles.minOf { it })
+    println(doubleZeros.maxOfOrNull { it })
+    println(doubleZeros.minOfOrNull { it })
+
+    val floats: Iterable<Float> = listOf(0.0f, -0.0f, Float.NaN)
+    val floatZeros: Iterable<Float> = listOf(0.0f, -0.0f)
+    println(floats.maxOf { it })
+    println(floats.minOf { it })
+    println(floatZeros.maxOfOrNull { it })
+    println(floatZeros.minOfOrNull { it })
+
+    val empty: Iterable<String> = listOf()
+    println(empty.maxOfOrNull { it })
+    println(empty.minOfOrNull { it })
+    println(empty.maxOfOrNull { it.length.toDouble() })
+    println(empty.minOfOrNull { it.length.toFloat() })
+    try { empty.maxOf { it }; println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-max") }
+    try { empty.minOf { it }; println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-min") }
+    println(escapeNaturalSelector(values))
+}
+private fun escapeNaturalSelector(values: Iterable<String>): String {
+    values.maxOf { if (it == "a") return "escaped"; it }
+    return "unexpected"
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1440,4 +1477,6 @@ fun main() {
     case_collection_random()
     println("[comparator_selector_extrema]")
     case_comparator_selector_extrema()
+    println("[natural_selector_extrema]")
+    case_natural_selector_extrema()
 }
