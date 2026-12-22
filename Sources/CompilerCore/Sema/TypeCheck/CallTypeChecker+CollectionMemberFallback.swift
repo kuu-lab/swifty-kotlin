@@ -1272,7 +1272,7 @@ extension CallTypeChecker {
             }
         }
 
-        if memberName == knownNames.reduceRight || memberName == knownNames.reduce || memberName == knownNames.reduceOrNull, argCount == 1 {
+        if memberName == knownNames.reduce || memberName == knownNames.reduceOrNull, argCount == 1 {
             let expectedType = sema.types.make(.functionType(FunctionType(
                 params: [sema.types.anyType, sema.types.anyType],
                 returnType: sema.types.anyType,
@@ -1315,15 +1315,10 @@ extension CallTypeChecker {
 
         if memberName == knownNames.runningReduce
             || memberName == knownNames.runningReduceIndexed
-            || memberName == knownNames.reduceRightIndexed
-            || memberName == knownNames.reduceRightIndexedOrNull
-            || memberName == knownNames.reduceRightOrNull
             || memberName == knownNames.reduceIndexedOrNull, argCount == 1
         {
             let params: [TypeID] = if memberName == knownNames.runningReduceIndexed
                 || memberName == knownNames.reduceIndexedOrNull
-                || memberName == knownNames.reduceRightIndexed
-                || memberName == knownNames.reduceRightIndexedOrNull
             {
                 [sema.types.intType, receiverElementType, receiverElementType]
             } else {

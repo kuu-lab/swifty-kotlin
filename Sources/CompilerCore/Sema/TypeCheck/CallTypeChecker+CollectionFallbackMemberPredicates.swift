@@ -319,7 +319,7 @@ extension CallTypeChecker {
             return argCount == 2
         case knownNames.slice:
             return argCount == 1
-        case knownNames.reduceRight, knownNames.reduceRightIndexed, knownNames.reduceRightIndexedOrNull, knownNames.reduceRightOrNull, knownNames.reduceIndexed:
+        case knownNames.reduceIndexed:
             return argCount == 1
         case knownNames.windowed:
             return argCount == 1 || argCount == 2 || argCount == 3 || argCount == 4
