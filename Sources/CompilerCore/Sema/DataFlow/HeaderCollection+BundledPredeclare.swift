@@ -100,6 +100,10 @@ extension BundledPredeclareRow {
         ),
         .init(packageFQName: ["kotlin", "native", "runtime"], names: ["GCInfo"]),
         .init(packageFQName: ["kotlin", "native", "runtime"], names: ["RootSetStatistics"]),
+        // Pinned's existing native bridge signatures must refer to the source
+        // nominal when available, not to a competing synthetic class.
+        .init(packageFQName: ["kotlinx", "cinterop"], kind: .classOnly,
+              names: ["Pinned"], bundledStdlibOnly: true),
     ]
 }
 
