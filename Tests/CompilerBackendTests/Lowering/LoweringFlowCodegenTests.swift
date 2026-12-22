@@ -888,6 +888,8 @@ struct LoweringFlowCodegenTests {
     @Test
     func testNestedFlowCollectorsDoNotReenterTheInnerCollector() throws {
         let source = """
+        import kotlinx.coroutines.flow.toList
+
         fun main() {
             runBlocking {
                 flow { emit(1); emit(2) }
