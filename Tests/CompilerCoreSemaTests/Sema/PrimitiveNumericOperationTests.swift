@@ -90,6 +90,19 @@ struct PrimitiveBitFunctionTypeTests {
         #expect(sema.symbols.symbol(callee)?.fqName.map(context.interner.resolve) == ["kotlin", primitive, "inv"])
     }
 
+    @Test(arguments: ["Int", "Long"], ["shl", "shr", "ushr"])
+    func implicitSignedShiftBindsThePrimitiveMember(primitive: String, name: String) throws {
+        let context = try semaContext(from: """
+        fun \(primitive).probe(count: Int): \(primitive) = \(name)(bitCount = count)
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: name, in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.symbol(callee)?.fqName.map(context.interner.resolve) == ["kotlin", primitive, name])
+        #expect(sema.symbols.functionSignature(for: callee)?.parameterTypes == [sema.types.intType])
+    }
+
     @Test
     func testUnsignedRotationsPreserveReceiverType() throws {
         let source = """

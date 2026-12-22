@@ -338,15 +338,7 @@ extension CallTypeChecker {
                     return finalType
                 }
             case request.knownNames.shl, request.knownNames.shr:
-                if isShiftReceiver,
-                   rawRhsType == intType || isNonNullNothingOperand
-                {
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(receiverForCheck) : receiverForCheck
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-                }
-            case request.knownNames.ushr:
-                if (receiverForCheck == intType || receiverForCheck == longType),
+                if receiverForCheck == uintType || receiverForCheck == ulongType,
                    rawRhsType == intType || isNonNullNothingOperand
                 {
                     let finalType = request.safeCall ? request.sema.types.makeNullable(receiverForCheck) : receiverForCheck

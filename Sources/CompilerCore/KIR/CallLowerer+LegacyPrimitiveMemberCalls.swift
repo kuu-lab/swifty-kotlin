@@ -152,6 +152,7 @@ extension CallLowerer {
             && (sema.bindings.isRangeExpr(receiverExpr)
                 || ControlFlowTypeChecker.isRangeExpression(receiverExpr, ast: ast))
         if !isSourceArithmeticExtension, !selectsUserNumericExtension, args.count == 1,
+           !hasOrdinaryPrimitiveMemberSelection(chosenCalleeForArgumentAdaptation, sema: sema, interner: interner),
            !isRangePlusMinusReceiver,
            shouldLowerPrimitiveInv(receiverExpr: receiverExpr, sema: sema, nullableReceiverAllowed: requireNonNullableReceiverForConstFold),
            isNumericPrimitiveOperand(args[0].expr, sema: sema)
@@ -428,6 +429,25 @@ extension CallLowerer {
             }
         }
         return nil
+    }
+
+    // A declared primitive member and an applicable source overload both
+    // own their selected ABI; the legacy operator table is not an overload resolver.
+    func hasOrdinaryPrimitiveMemberSelection(
+        _ selected: SymbolID?,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> Bool {
+        guard let selected, let symbol = sema.symbols.symbol(selected) else { return false }
+        if symbol.flags.contains(.compilerDefinedMember) { return true }
+        guard sema.symbols.isSourceBackedSymbol(selected), !sema.symbols.isSyntheticStubSymbol(selected),
+              let receiver = sema.symbols.functionSignature(for: selected)?.receiverType,
+              case let .primitive(primitive, _) = sema.types.kind(of: receiver)
+        else { return false }
+        let memberFQName = [interner.intern("kotlin"), interner.intern(primitive.kotlinName), symbol.name]
+        return sema.symbols.lookupAll(fqName: memberFQName).contains {
+            sema.symbols.symbol($0)?.flags.contains(.compilerDefinedMember) == true
+        }
     }
 
     func selectsUserNumericExtension(

@@ -322,9 +322,12 @@ extension CallLowerer {
             }
         }
 
+        let selectedNumericCallee = sema.bindings.callBinding(for: exprID)?.chosenCallee
+        // As with a selected numeric extension, a declared primitive member
+        // owns its call rather than using the compatibility operator table.
         let selectsUserNumericExtension = selectsUserNumericExtension(
-            calleeStr, chosenCallee: sema.bindings.callBinding(for: exprID)?.chosenCallee, sema: sema, interner: interner
-        )
+            calleeStr, chosenCallee: selectedNumericCallee, sema: sema, interner: interner
+        ) || hasOrdinaryPrimitiveMemberSelection(selectedNumericCallee, sema: sema, interner: interner)
         if !selectsUserNumericExtension, args.count == 1,
            calleeStr == "mod"
         {

@@ -247,6 +247,36 @@ extension DataFlowSemaPhase {
         }
     }
 
+    func registerSyntheticSignedIntegralShifts(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        kotlinPkg: [InternedString]
+    ) {
+        let shifts = [("shl", "kk_op_shl"), ("shr", "kk_op_shr"), ("ushr", "kk_op_ushr")]
+        for (name, type) in [("Int", types.intType), ("Long", types.longType)] {
+            let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
+            for (shift, link) in shifts {
+                registerSyntheticFunctionStub(
+                    named: shift,
+                    ownerFQName: kotlinPkg + [interner.intern(name)],
+                    parentSymbol: owner,
+                    receiverType: type,
+                    parameters: [(name: "bitCount", type: types.intType, hasDefault: false, isVararg: false)],
+                    returnType: type,
+                    externalLinkName: link,
+                    flags: [.synthetic, .infixFunction, .compilerDefinedMember],
+                    matchReturnType: true,
+                    requireSyntheticOrNoDeclSiteForExisting: true,
+                    existingFlagsToInsert: [.compilerDefinedMember],
+                    types: types,
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
+        }
+    }
+
     func setupPrimitiveComparableImplementations(
         symbols: SymbolTable,
         types: TypeSystem,
