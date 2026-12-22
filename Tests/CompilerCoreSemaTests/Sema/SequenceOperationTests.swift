@@ -107,6 +107,32 @@ struct SequenceExtensionReceiverInferenceTests {
         """, includeStdlib: false)
     }
 
+    @Test(arguments: ["action", "{ index, element -> action(index, element) }"])
+    func sequenceOnEachIndexedRequiresAnActualDeclaration(_ argument: String) throws {
+        _ = try semaContext(
+            from: """
+            fun probe(values: Sequence<Int>, action: (Int, Int) -> Unit) {
+                values.onEachIndexed(\(argument))
+            }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "onEachIndexed")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func localSequenceOnEachIndexedStillResolvesNormallyWithoutStdlib() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.onEachIndexed(action: (Int, Int) -> Unit): Int {
+            action(0, 7)
+            return 8
+        }
+
+        fun probe(values: Sequence<Int>, action: (Int, Int) -> Unit): Int =
+            values.onEachIndexed(action)
+        """, includeStdlib: false)
+    }
+
     private let declarations = """
     import kotlin.sequences.SequenceScope
     class Path(val n: Int)

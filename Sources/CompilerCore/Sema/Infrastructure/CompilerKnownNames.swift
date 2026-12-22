@@ -543,7 +543,6 @@ package struct KnownCompilerNames {
     let associateTo: InternedString
     let mapKeysTo: InternedString
     let mapValuesTo: InternedString
-    let onEachIndexed: InternedString
     let pair: InternedString
     let iterable: InternedString
     let comparator: InternedString
@@ -1706,7 +1705,6 @@ package struct KnownCompilerNames {
             "filterNotNullTo",
             "mapKeysTo",
             "mapValuesTo",
-            "onEachIndexed",
             "withIndex",
             "requireNoNulls",
             "sumOf",
@@ -1766,7 +1764,6 @@ package struct KnownCompilerNames {
             "count",
             "contains",
             "asSequence",
-            "onEachIndexed",
             "maxBy",
             "minBy",
             "maxByOrNull",
@@ -1991,7 +1988,6 @@ package struct KnownCompilerNames {
             "asIterable",
             "constrainOnce",
             "onEach",
-            "onEachIndexed",
             "take",
             "takeLast",
             "takeWhile",
@@ -2091,7 +2087,6 @@ package struct KnownCompilerNames {
             "mapNotNull",
             "filterIndexed",
             "onEach",
-            "onEachIndexed",
             "ifEmpty",
             "flatMap",
             "flatMapIndexed",
@@ -2311,7 +2306,6 @@ package struct KnownCompilerNames {
         associateTo = interner.intern("associateTo")
         mapKeysTo = interner.intern("mapKeysTo")
         mapValuesTo = interner.intern("mapValuesTo")
-        onEachIndexed = interner.intern("onEachIndexed")
         arrayFactoryFunctionNames = Set([
             "arrayOf",
             "emptyArray",
