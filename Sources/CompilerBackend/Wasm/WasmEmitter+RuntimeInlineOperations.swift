@@ -356,6 +356,7 @@ extension WasmRuntimeHelpers {
         "kk_op_shr": WasmOpcode.i64ShrS,
         "kk_op_ushr": WasmOpcode.i64ShrU,
         "kk_op_lshl": WasmOpcode.i64Shl,
+        "kk_op_lshr": WasmOpcode.i64ShrS,
         "kk_op_lushr": WasmOpcode.i64ShrU,
     ]
 

@@ -35,6 +35,7 @@ private fun caseIntShiftABI() {
 
 private fun printShifts(value: Long, count: Int) {
     println(value shl count)
+    println(value shr count)
     println(value ushr count)
 }
 
@@ -44,6 +45,7 @@ private fun caseLongShiftABI() {
     printShifts(-5L, 64)
     printShifts(-5L, 65)
     printShifts(1L, -1)
+    printShifts(4294967296L, 32)
     printShifts(Long.MIN_VALUE, 1)
     printShifts(Long.MIN_VALUE, 63)
 }
