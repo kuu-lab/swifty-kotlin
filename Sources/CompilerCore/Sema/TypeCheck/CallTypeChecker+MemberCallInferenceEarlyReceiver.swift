@@ -389,7 +389,7 @@ extension CallTypeChecker {
 
         if let result = tryInferKClassReceiverMemberCall(
             request.id, receiverType: receiverType, calleeName: request.calleeName, args: request.args,
-            explicitTypeArgs: request.explicitTypeArgs, range: request.range, ctx: request.ctx,
+            range: request.range, ctx: request.ctx,
             expectedType: request.expectedType, locals: &locals
         ) {
             return result
