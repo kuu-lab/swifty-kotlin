@@ -636,7 +636,8 @@ final class WasmModuleContext {
             // `kotlin.collections` member/extension calls on the shared
             // `{array,count,flags}` box. Owner guard keeps Map-box members
             // (`isEmpty`, `contains`…) from reading the wrong slot layout;
-            // extension fns have no owner component (nil = allowed).
+            // List-box-only helpers must also check the declared receiver
+            // of extensions: their package does not identify their layout.
             if components.count >= 3, components[1] == "collections" {
                 let listBoxOwners: Set<String> = [
                     "Iterable", "MutableIterable", "Collection",
@@ -690,10 +691,28 @@ final class WasmModuleContext {
                         "Array": "__kk_array_toList",
                     ]
                     let sig = symbols?.functionSignature(for: symbol)
+                    let hasListBoxReceiver: Bool
+                    if components.count > 3 {
+                        hasListBoxReceiver = true  // Owner checked above.
+                    } else if let receiver = sig?.receiverType, let types,
+                              case let .classType(receiverClass) = types.kind(of: receiver),
+                              receiverClass.nullability == .nonNull,
+                              let receiverSymbol = symbols?.symbol(receiverClass.classSymbol)
+                    {
+                        let receiverPath = receiverSymbol.fqName.map { interner.resolve($0) }
+                        hasListBoxReceiver = receiverPath.count == 3
+                            && receiverPath[0] == "kotlin" && receiverPath[1] == "collections"
+                            && listBoxOwners.contains(receiverPath[2])
+                    } else {
+                        hasListBoxReceiver = false
+                    }
+                    func listBoxShim(_ helper: String) -> String? {
+                        hasListBoxReceiver ? helper : nil
+                    }
                     switch member {
-                    case "indexOf": return "__kk_list_index_of"
-                    case "lastIndexOf": return "__kk_list_last_index_of"
-                    case "contains": return "__kk_set_contains"
+                    case "indexOf": return listBoxShim("__kk_list_index_of")
+                    case "lastIndexOf": return listBoxShim("__kk_list_last_index_of")
+                    case "contains": return listBoxShim("__kk_set_contains")
                     case "first":
                         return argumentCount == 1 ? "__kk_wasm_iterable_first" : nil
                     case "firstOrNull":
@@ -713,7 +732,7 @@ final class WasmModuleContext {
                         return "__kk_wasm_iterable_element_at"
                     case "elementAtOrNull":
                         return "__kk_wasm_iterable_element_at_or_null"
-                    case "isEmpty": return "__kk_list_is_empty"
+                    case "isEmpty": return listBoxShim("__kk_list_is_empty")
                     case "count":
                         return argumentCount == 1 ? "__kk_wasm_iterable_count" : nil
                     case "min":
@@ -735,7 +754,7 @@ final class WasmModuleContext {
                            let helper = arrayToListHelpers[recv] {
                             return helper
                         }
-                        return argumentCount == 1 ? "__kk_list_to_list" : nil
+                        return argumentCount == 1 ? listBoxShim("__kk_list_to_list") : nil
                     case "toMutableList":
                         if primReceiverName(sig) != nil {
                             return "__kk_wasm_prim_array_to_mutable_list"
