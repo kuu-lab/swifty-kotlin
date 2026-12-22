@@ -448,6 +448,21 @@ private fun unsignedChecks() {
     }
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayLastIndexOf() {
+    val bytes: Int = ubyteArrayOf(255u, 3u, 255u).lastIndexOf(element = 255u)
+    val shorts: Int = ushortArrayOf(255u, 65535u, 255u).lastIndexOf(65535u)
+    val ints: Int = uintArrayOf(UInt.MAX_VALUE, 65535u, UInt.MAX_VALUE, 65535u).lastIndexOf(UInt.MAX_VALUE)
+    val longs: Int = ulongArrayOf(ULong.MAX_VALUE, 4294967295uL, ULong.MAX_VALUE, 4294967295uL).lastIndexOf(ULong.MAX_VALUE)
+    println(bytes)
+    println(shorts)
+    println(ints)
+    println(longs)
+    println(ulongArrayOf(1uL, 4294967297uL).lastIndexOf(1uL))
+    println(uintArrayOf(2u, 1u).lastIndexOf(UInt.MAX_VALUE))
+    println(ubyteArrayOf().lastIndexOf(0u))
+}
+
 private fun caseArrayRandomOverloads() {
     val ints = intArrayOf(3, 1, 4, 1, 5, 9)
     println(ints.toList().contains(ints.random()))
@@ -3227,6 +3242,8 @@ fun main() {
     caseArrayJoinToStringEmpty()
     println("[list_array_join_to_string_edge_cases]")
     caseListArrayJoinToStringEdgeCases()
+    println("[unsigned_array_last_index_of]")
+    unsignedArrayLastIndexOf()
     println("[array_random_overloads]")
     caseArrayRandomOverloads()
     println("[primitive_array_user_extensions]")
