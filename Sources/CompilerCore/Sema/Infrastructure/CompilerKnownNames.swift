@@ -1835,7 +1835,6 @@ package struct KnownCompilerNames {
             "zipWithNext",
             "sum",
             "average",
-            "reversed",
             "sort",
             "sortBy",
             "sortByDescending",
