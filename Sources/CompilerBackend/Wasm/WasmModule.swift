@@ -45,6 +45,7 @@ enum WasmOpcode {
     static let localTee: UInt8 = 0x22
     static let globalGet: UInt8 = 0x23
     static let globalSet: UInt8 = 0x24
+    static let i32Load: UInt8 = 0x28
     static let i64Load: UInt8 = 0x29
     static let i32Store: UInt8 = 0x36
     static let i64Store: UInt8 = 0x37
@@ -167,6 +168,12 @@ struct WasmCode {
     }
     mutating func i64Store(offset: UInt64, align: UInt64 = 0) {
         op(WasmOpcode.i64Store); u(align); u(offset)
+    }
+    mutating func i32Load(offset: UInt64, align: UInt64 = 0) {
+        op(WasmOpcode.i32Load); u(align); u(offset)
+    }
+    mutating func i64Load8S() {
+        op(0x30); u(0); u(0)
     }
     mutating func i32Store(offset: UInt64 = 0, align: UInt64 = 0) {
         op(WasmOpcode.i32Store); u(align); u(offset)

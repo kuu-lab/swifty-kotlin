@@ -499,6 +499,106 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func wasiFileReadCopiesSignedBytesAtTheRequestedOffsetAndPreservesTypedErrors() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        let printlnRaw = interner.intern("__kk_println_raw")
+        var body: [KIRInstruction] = []
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], thrown: KIRExprID? = nil) -> KIRExprID {
+            let out = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: out,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return out
+        }
+        func report(_ value: KIRExprID) {
+            body.append(println(printlnRaw, call("kk_any_to_string", [value, int(1)])))
+        }
+        func read(_ fd: Int64, _ array: KIRExprID, _ offset: Int64, _ count: Int64) -> (KIRExprID, KIRExprID) {
+            let error = arena.appendExpr(.unit)
+            return (call("__kk_io_fs_read", [int(fd), array, int(offset), int(count)], thrown: error), error)
+        }
+        func reportError(_ error: KIRExprID, _ name: String) {
+            let id = WasmRuntimeHelpers.stableNominalTypeID(name)
+            report(call("kk_op_is", [error, int(Int64(bitPattern: UInt64(id) << 9 | 6))]))
+            body.append(println(printlnRaw, call("__kk_throwable_message", [error])))
+        }
+        let dst = call("kk_array_new", [int(6)])
+        let bytes = call("kk_array_tag_type", [dst, int(WasmRuntimeHelpers.stableNominalTypeID("kotlin.ByteArray"))])
+        for index: Int64 in 0..<6 {
+            _ = call("kk_array_set", [bytes, int(index), int(44)])
+        }
+        // The positive read reaches the last slot of the latest heap
+        // allocation, before anything else is allocated.
+        let (count, error) = read(0, bytes, 3, 3)
+        report(count)
+        report(error)
+        for index: Int64 in 0..<6 {
+            report(call("kk_array_get_inbounds", [bytes, int(index)]))
+        }
+        report(read(0, int(0), 999, 0).0)
+        reportError(read(-1, bytes, 0, 0).1, "kotlinx.io.IOException")
+        reportError(read(Int64(Int32.max) + 1, bytes, 0, 1).1, "kotlinx.io.IOException")
+        reportError(read(0, int(Int64.min), 0, 1).1, "kotlin.IllegalArgumentException")
+        reportError(read(0, bytes, 0, -1).1, "kotlin.IllegalArgumentException")
+        reportError(read(0, bytes, 5, 2).1, "kotlin.IllegalArgumentException")
+        reportError(read(30, bytes, 1, 1).1, "java.io.IOException")
+        let (eof, eofError) = read(0, bytes, 0, 6)
+        report(eof)
+        report(eofError)
+        body.append(.returnUnit)
+
+        let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry])], arena: arena)
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: main,
+            target: .wasmWASI, diagnostics: nil
+        )
+        try #require(wasm.stubbedCallees.isEmpty)
+        let script = """
+        import { WASI } from "node:wasi";
+        import fs from "node:fs";
+        const fixture = new URL("input.bin", import.meta.url);
+        fs.writeFileSync(fixture, Buffer.from([0, 128, 255]));
+        const stdin = fs.openSync(fixture, "r");
+        try {
+          const wasi = new WASI({ version: "preview1", args: [], env: {}, stdin });
+          const calls = [];
+          const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), {
+            wasi_snapshot_preview1: { ...wasi.wasiImport, fd_read(fd, iov, count, result) {
+              calls.push(fd);
+              if (calls.length === 1) return 27; // Interrupted before input was consumed.
+              return wasi.wasiImport.fd_read(fd, iov, count, result);
+            } },
+          });
+          wasi.start(instance);
+          if (calls.join(",") !== "0,0,30,0") throw new Error("unexpected fd_read calls");
+        } finally { fs.closeSync(stdin); }
+        """
+        let run = try runUnderNode(wasm.bytes, script: script)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == [
+            "3", "0", "44", "44", "44", "0", "-128", "-1",
+            "0", "1", "Stream Closed", "1", "Read failed: Bad file descriptor",
+            "1", "Destination range [0, 1) is out of bounds.", "1", "byteCount (-1) < 0",
+            "1", "Destination range [5, 7) is out of bounds.", "1", "Read failed: Bad file descriptor",
+            "0", "0",
+        ].joined(separator: "\n") + "\n")
+
+        let js = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: main,
+            target: .wasmJS, diagnostics: nil
+        )
+        #expect(js.stubbedCallees.contains("__kk_io_fs_read"))
+        #expect(!String(decoding: js.bytes, as: UTF8.self).contains("fd_read"))
+        let (helloModule, helloEntry) = makeHelloModule()
+        let hello = try emit(helloModule, entry: helloEntry)
+        #expect(!String(decoding: hello, as: UTF8.self).contains("fd_read"))
+    }
+
+    @Test
     func runsSourceUppercaseHelperUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
