@@ -13,11 +13,12 @@ struct KClassMemberCallLeanMigrationTests {
             ("java", .java), ("js", .js), ("javaClass", .javaClass),
             ("properties", .properties), ("objectInstance", .objectInstance),
             ("sealedSubclasses", .sealedSubclasses), ("constructors", .constructors),
-            ("isInstance", .isInstance),
         ]
         for (literal, member) in probes {
             #expect(KClassMemberCallPolicy.Member.resolve(interner.intern(literal), knownNames: knownNames) == member)
         }
+        // The declared method is resolved by ordinary overload lookup.
+        #expect(KClassMemberCallPolicy.Member.resolve(knownNames.isInstance, knownNames: knownNames) == nil)
         #expect(KClassMemberCallPolicy.Member.resolve(interner.intern("isinstance"), knownNames: knownNames) == nil)
         #expect(KClassMemberCallPolicy.Member.resolve(interner.intern("other"), knownNames: knownNames) == nil)
     }
