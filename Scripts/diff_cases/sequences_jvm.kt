@@ -614,7 +614,32 @@ private fun case_sequence_materialization() {
     println(sequenceOf(null).toSet())
 }
 
+private fun case_sequence_scalar_terminals() {
+    var seen = 0
+    val source: Sequence<String?> = sequenceOf("b", null, "a").onEach { seen++ }
+    println(source.any())
+    println(source.none())
+    println(seen)
+    println(source.first())
+    println(seen)
+    println(source.last())
+    println(seen)
+    println(source.count())
+    println(seen)
+    println(source.singleOrNull())
+    val empty = emptySequence<String>()
+    println(listOf(empty.any(), empty.none(), empty.count(), empty.firstOrNull(), empty.lastOrNull(), empty.singleOrNull()))
+    println(sequenceOf("one").single())
+    println(sequenceOf(null).firstOrNull())
+    try { empty.first(); println("unexpected") } catch (_: NoSuchElementException) { println("empty-first") }
+    try { empty.last(); println("unexpected") } catch (_: NoSuchElementException) { println("empty-last") }
+    try { empty.single(); println("unexpected") } catch (_: NoSuchElementException) { println("empty-single") }
+    try { source.single(); println("unexpected") } catch (_: IllegalArgumentException) { println("many-single") }
+}
+
 fun main() {
+    println("[sequence_scalar_terminals]")
+    case_sequence_scalar_terminals()
     println("[sequence_materialization]")
     case_sequence_materialization()
     println("[sequence_views_laziness_and_once]")
