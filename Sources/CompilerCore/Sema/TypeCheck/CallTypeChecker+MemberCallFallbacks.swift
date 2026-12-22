@@ -126,11 +126,6 @@ extension CallTypeChecker {
         guard !isClassNameReceiver else {
             return nil
         }
-        let regexSymbol = sema.symbols.lookup(fqName: [
-            interner.intern("kotlin"),
-            interner.intern("text"),
-            interner.intern("Regex"),
-        ])
         let matchResultSymbol = sema.symbols.lookup(fqName: [
             interner.intern("kotlin"),
             interner.intern("text"),
@@ -139,22 +134,6 @@ extension CallTypeChecker {
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         let memberName = interner.resolve(calleeName)
-
-        if let regexSymbol {
-            let regexType = sema.types.make(.classType(ClassType(
-                classSymbol: regexSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-            if nonNullReceiverType == regexType {
-                if memberName == "pattern", args.isEmpty {
-                    let resultType = sema.types.stringType
-                    let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-                    sema.bindings.bindExprType(id, type: finalType)
-                    return finalType
-                }
-            }
-        }
 
         if let matchResultSymbol {
             let matchResultType = sema.types.make(.classType(ClassType(
