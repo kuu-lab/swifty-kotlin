@@ -261,6 +261,7 @@ extension DataFlowSemaPhase {
             ("minus", "kk_op_sub", "kk_op_fsub", "kk_op_dsub", false),
             ("times", "kk_op_mul", "kk_op_fmul", "kk_op_dmul", false),
             ("div", "kk_op_div", "kk_op_fdiv", "kk_op_ddiv", true),
+            ("rem", "kk_op_mod", "kk_op_fmod", "kk_op_dmod", true),
         ]
         for (receiverIndex, (name, receiver)) in arithmeticTypes.enumerated() {
             let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)

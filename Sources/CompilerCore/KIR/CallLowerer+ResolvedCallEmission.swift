@@ -1002,6 +1002,7 @@ extension CallLowerer {
             case "kk_op_fsub", "kk_op_dsub": .subtract
             case "kk_op_fmul", "kk_op_dmul": .multiply
             case "kk_op_fdiv", "kk_op_ddiv": .divide
+            case "kk_op_fmod", "kk_op_dmod": .modulo
             default: nil
             }
             if let operation {

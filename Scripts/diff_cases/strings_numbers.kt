@@ -2032,6 +2032,24 @@ private fun case_implicit_numeric_division_promotes_and_preserves_exceptions() {
     println((-2147483647 - 1).catchesPrimitiveDivisionByZero(-1))
 }
 
+private fun Byte.remainderFloatForPrimitivePromotion(other: Float): Float = rem(other = other)
+private fun Float.remainderDoubleForPrimitivePromotion(other: Double): Double = rem(other = other)
+
+private fun safeRemainderFloatForPrimitivePromotion(value: Int?, other: Float): Float? =
+    value?.rem(other = other)
+
+private fun Long.catchesPrimitiveRemainderByZero(other: Int): String =
+    try { "value:" + rem(other = other) } catch (e: ArithmeticException) { "caught" }
+
+private fun case_implicit_numeric_remainder_promotes_and_preserves_exceptions() {
+    println(3.toByte().remainderFloatForPrimitivePromotion(1.25f))
+    println((-7.5f).remainderDoubleForPrimitivePromotion(2.0))
+    println(safeRemainderFloatForPrimitivePromotion(3, 2.5f))
+    println(safeRemainderFloatForPrimitivePromotion(null, 2.5f))
+    println((-7L).catchesPrimitiveRemainderByZero(0))
+    println((-9223372036854775807L - 1L).catchesPrimitiveRemainderByZero(-1))
+}
+
 fun main() {
     println("[edge_compiles_math_edge_cases]")
     caseEdgeCompilesMathEdgeCases()
@@ -2229,6 +2247,8 @@ fun main() {
     case_implicit_numeric_multiplication_promotes_both_operands()
     println("[implicit_numeric_division_promotes_and_preserves_exceptions]")
     case_implicit_numeric_division_promotes_and_preserves_exceptions()
+    println("[implicit_numeric_remainder_promotes_and_preserves_exceptions]")
+    case_implicit_numeric_remainder_promotes_and_preserves_exceptions()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")
