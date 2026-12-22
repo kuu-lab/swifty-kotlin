@@ -1159,6 +1159,28 @@ fun case_iterable_selector_reductions() {
     for (which in 0..2) println(escapeIterableReduction(values, which))
 }
 
+private fun escapeIterableMaterialization(values: Iterable<Int>, which: Int): String {
+    when (which) {
+        0 -> values.partition { if (it == 2) return "partition"; true }
+        1 -> values.flatMap { if (it == 2) return "flatMap"; listOf(it) }
+        else -> values.distinctBy { if (it == 2) return "distinctBy"; it }
+    }
+    return "unexpected"
+}
+fun case_iterable_materializing_transforms() {
+    val values: Iterable<Int> = listOf(1, 2, 3, 4)
+    val partition = values.partition(predicate = { print("$it "); it % 2 == 0 })
+    println(partition.first)
+    println(partition.second)
+    println(values.flatMap(transform = { print("$it "); if (it % 2 == 0) listOf(it, -it) else listOf() }))
+    println(values.distinctBy(selector = { print("$it "); it % 2 }))
+    val nullable: Iterable<String?> = listOf(null, "a", null, "b")
+    println(nullable.distinctBy { it })
+    val empty: Iterable<Int> = listOf()
+    println(empty.flatMap { println("unexpected"); listOf(it) })
+    for (which in 0..2) println(escapeIterableMaterialization(values, which))
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1279,4 +1301,6 @@ fun main() {
     case_iterable_windows()
     println("[iterable_selector_reductions]")
     case_iterable_selector_reductions()
+    println("[iterable_materializing_transforms]")
+    case_iterable_materializing_transforms()
 }
