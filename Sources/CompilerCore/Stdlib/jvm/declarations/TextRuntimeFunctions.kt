@@ -30,8 +30,6 @@ fun String.uppercase(): String = null!!
 fun String.lowercase(): String = null!!
 fun String.reversed(): String = null!!
 fun String.repeat(n: Int): String = null!!
-fun String.padStart(length: Int, padChar: Char = null!!): String = null!!
-fun String.padEnd(length: Int, padChar: Char = null!!): String = null!!
 fun String.toByte(radix: Int = null!!): Byte = null!!
 fun String.toByteOrNull(radix: Int = null!!): Byte? = null!!
 fun String.toShort(radix: Int = null!!): Short = null!!

@@ -23,6 +23,8 @@ struct JVMStdlibCatalogTests {
             #expect(paths.contains("<kswiftk-jvm>/stdlib-bridges.kt") == stdlib)
             #expect(paths.contains("<kswiftk-jvm>/console.kt") == !stdlib)
             #expect(paths.contains("<kswiftk-jvm>/unit.kt") == !stdlib)
+            // Padding defaults are declared in the producer's original Kotlin bodies.
+            #expect(paths.contains("<kswiftk-jvm>/string-padding.kt") == !stdlib)
             if !stdlib {
                 #expect(!paths.contains("<kswiftk-jvm>/path-functions.kt"))
                 #expect(!paths.contains("<kswiftk-jvm>/kotlin-io-path.kt"))
