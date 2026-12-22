@@ -438,8 +438,6 @@ extension CallLowerer {
                receiverSymbol.fqName == knownNames.kotlinNativeConcurrentWorkerFQName
             {
                 switch fallbackName {
-                case "asCPointer":
-                    return interner.intern("kk_worker_as_cpointer")
                 case "execute":
                     return interner.intern("kk_worker_execute")
                 case "executeAfter":
