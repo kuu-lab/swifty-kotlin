@@ -324,6 +324,34 @@ struct SequenceExtensionReceiverInferenceTests {
         """, includeStdlib: false)
     }
 
+    @Test(arguments: [
+        "values.requireNoNulls(1)", "values.requireNoNulls(1, 2)", "values.requireNoNulls(1, 2, 3)",
+        "values.count(predicate)", "values.count(predicate = predicate)",
+        "values.count { it > 0 }", "values.count({ it > 0 }, 1)", "values.count({ it > 0 }, 1, 2)",
+    ])
+    func sequenceCatalogArityAlsoConstrainsEarlyFallbacks(_ call: String) throws {
+        _ = try semaContext(
+            from: "fun probe(values: Sequence<Int>, predicate: (Int) -> Boolean) { \(call) }",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "Unresolved member function")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func localSequenceOverloadsAndCatalogedZeroArgumentCallsResolve() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.count(predicate: (Int) -> Boolean): Int = if (predicate(7)) 1 else 0
+        fun Sequence<Int>.requireNoNulls(message: String): String = message
+
+        fun probe(values: Sequence<Int>) {
+            val count: Int = values.count()
+            val checked: Sequence<Int> = values.requireNoNulls()
+            val counted: Int = values.count { it > 0 }
+            val local: String = values.requireNoNulls("local")
+        }
+        """, includeStdlib: false)
+    }
+
     @Test
     func flatMapLambdaResultsSelectBothDeclaredOverloadsThroughAliases() throws {
         let context = try semaContext(from: """

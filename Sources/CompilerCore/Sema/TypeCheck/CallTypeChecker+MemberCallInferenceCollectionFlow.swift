@@ -133,6 +133,17 @@ extension CallTypeChecker {
             guard request.knownNames.collectionHOFNames.contains(request.calleeName),
                   request.calleeName != request.knownNames.zip
             else { return false }
+            // Cataloged bootstrap operations do not establish overloads at
+            // other arities; let ordinary candidate lookup handle those calls.
+            if isSequenceReceiver,
+               sequenceCatalogAcceptsFallbackArity(
+                   memberName: request.calleeName,
+                   argCount: request.args.count,
+                   interner: request.interner
+               ) == false
+            {
+                return false
+            }
             if !isMutableListReceiver, request.knownNames.mutableListOnlyCollectionHOFNames.contains(request.calleeName) {
                 return false
             }

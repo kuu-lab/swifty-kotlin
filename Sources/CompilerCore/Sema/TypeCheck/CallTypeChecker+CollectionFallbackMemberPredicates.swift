@@ -34,6 +34,18 @@ extension CallTypeChecker {
         }
     }
 
+    // Nil means the Sequence catalog does not own this member's fallback.
+    func sequenceCatalogAcceptsFallbackArity(
+        memberName: InternedString,
+        argCount: Int,
+        interner: StringInterner
+    ) -> Bool? {
+        let specs = stdlibSurfaceSpecsForCollectionFallback(
+            memberName: memberName, ownerKinds: [.sequence], interner: interner
+        )
+        return specs.isEmpty ? nil : specs.contains { $0.arity.accepts(argCount) }
+    }
+
     func stdlibSurfaceSpecForCollectionFallback(
         memberName: InternedString,
         argCount: Int,
@@ -234,6 +246,13 @@ extension CallTypeChecker {
             ownerKinds: surfaceOwnerKinds,
             interner: interner
         )
+        if isSequenceReceiver,
+           let acceptsArity = sequenceCatalogAcceptsFallbackArity(
+               memberName: memberName, argCount: argCount, interner: interner
+           )
+        {
+            return acceptsArity
+        }
         if surfaceSpecs.contains(where: { $0.arity.accepts(argCount) }) {
             return true
         }
@@ -331,9 +350,7 @@ extension CallTypeChecker {
         case knownNames.count:
             return argCount == 0 || argCount == 1
         default:
-            // A cataloged Sequence fallback cannot borrow an unregistered arity.
-            // Real overloads with other signatures use normal resolution.
-            return !isSequenceReceiver || surfaceSpecs.isEmpty
+            return true
         }
     }
 
