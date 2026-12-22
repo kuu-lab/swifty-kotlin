@@ -52,6 +52,18 @@ public inline fun <R : Comparable<R>> {{T}}Array.minByOrNull(selector: ({{T}}) -
     return bestElement
 }
 
+@SinceKotlin("1.7")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R : Comparable<R>> {{T}}Array.maxBy(selector: ({{T}}) -> R): {{T}} =
+    maxByOrNull(selector) ?: throw NoSuchElementException()
+
+@SinceKotlin("1.7")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R : Comparable<R>> {{T}}Array.minBy(selector: ({{T}}) -> R): {{T}} =
+    minByOrNull(selector) ?: throw NoSuchElementException()
+
 public fun {{T}}Array.elementAt(index: Int): {{T}} = this[index]
 
 public fun {{T}}Array.getOrNull(index: Int): {{T}}? =
