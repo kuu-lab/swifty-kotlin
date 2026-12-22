@@ -371,6 +371,11 @@ package struct KnownCompilerNames {
     let foldIndexed: InternedString
     let foldRight: InternedString
     let foldRightIndexed: InternedString
+    let associateByTo: InternedString
+    let associateWithTo: InternedString
+    let groupByTo: InternedString
+    let sortedArrayWith: InternedString
+    let sortWith: InternedString
     let forEach: InternedString
     let format: InternedString
     let getOrNull: InternedString
@@ -2137,6 +2142,11 @@ package struct KnownCompilerNames {
             "CharRange",
             "CharProgression",
         ].map { interner.intern($0) })
+        associateByTo = interner.intern("associateByTo")
+        associateWithTo = interner.intern("associateWithTo")
+        groupByTo = interner.intern("groupByTo")
+        sortedArrayWith = interner.intern("sortedArrayWith")
+        sortWith = interner.intern("sortWith")
         stdlibCollectionFactoryNames = Set([
             "listOf",
             "mutableListOf",
