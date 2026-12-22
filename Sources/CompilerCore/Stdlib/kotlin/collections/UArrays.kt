@@ -263,6 +263,34 @@ public fun UIntArray.toMutableList(): MutableList<UInt> = this.toList().toMutabl
 @ExperimentalUnsignedTypes
 public fun ULongArray.toMutableList(): MutableList<ULong> = this.toList().toMutableList()
 
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UByteArray.slice(indices: IntRange): List<UByte> {
+    if (indices.isEmpty()) return emptyList()
+    return copyOfRange(indices.start, indices.endInclusive + 1).asList()
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UShortArray.slice(indices: IntRange): List<UShort> {
+    if (indices.isEmpty()) return emptyList()
+    return copyOfRange(indices.start, indices.endInclusive + 1).asList()
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UIntArray.slice(indices: IntRange): List<UInt> {
+    if (indices.isEmpty()) return emptyList()
+    return copyOfRange(indices.start, indices.endInclusive + 1).asList()
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun ULongArray.slice(indices: IntRange): List<ULong> {
+    if (indices.isEmpty()) return emptyList()
+    return copyOfRange(indices.start, indices.endInclusive + 1).asList()
+}
+
 @ExperimentalUnsignedTypes
 public fun UByteArray.asList(): List<UByte> = __kkUByteArrayAsList(this)
 @ExperimentalUnsignedTypes
