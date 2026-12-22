@@ -80,8 +80,11 @@ contract is no longer needed. Do not fold the ten independent compile-reject
 inputs into executable suites.
 
 - `collections_class_runtime_parity_jvm.kt` and
-  `collections_jar_runtime_parity_jvm.kt` are strict JVM-only suites with
-  different emission modes. They compare official and self-hosted runtimes.
+  `collections_jar_runtime_parity_jvm.kt` keep JVM class and JAR emission
+  coverage with official and self-hosted runtimes. Inlined grouping
+  operations and entry-to-pair output live in `collections_jvm.kt`;
+  the strict suites still cover concrete grouping destinations, collection
+  runtime overloads, backed views, and boxed and unboxed iterator entry points.
 - `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
   domain would lose Wasm coverage, and adding a Wasm marker would opt every
   other case in that domain in.
