@@ -394,7 +394,7 @@ extension CallTypeChecker {
             }
             return listType
         }()
-        case ("matches", 1), ("contains", 1):
+        case ("contains", 1):
             sema.types.booleanType
         case ("split", 1):
             listStringType
@@ -462,7 +462,7 @@ extension CallTypeChecker {
         }
         if args.indices.contains(0), let regexType {
             let expectedType = memberName == "replace" || memberName == "replaceFirst"
-                || memberName == "contains" || memberName == "matches" || memberName == "split"
+                || memberName == "contains" || memberName == "split"
                 ? regexType
                 : nil
             if let expectedType {
