@@ -119,4 +119,15 @@ theorem predicateExtremumFallbackUsesExistingRuntimeRoutes :
     (eligibility .ulongProgression "last" 0).resultFallback = true ∧
     (eligibility .intRange "lastOrNull" 1).sourceLookup = true := by decide
 
+open ParserProofs.RangeMemberFallback in
+theorem rangeForEachRetainsExistingDirectRoutes :
+    linkName .intRange "forEach" 1 = some "__kk_range_forEach" ∧
+    (eligibility .intProgression "forEach" 1).resultFallback = true ∧
+    (eligibility .longProgression "forEach" 1).resultFallback = true ∧
+    (eligibility .charRange "forEach" 1).resultFallback = true ∧
+    (eligibility .uintRange "forEach" 1).resultFallback = false ∧
+    (eligibility .ulongRange "forEach" 1).resultFallback = false ∧
+    (eligibility .uintRange "forEach" 1).sourceLookup = true ∧
+    (eligibility .longRange "forEach" 1).sourceLookup = true := by decide
+
 end ParserProofs.Tests.RangeRuntimeDispatch

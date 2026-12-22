@@ -197,4 +197,28 @@ struct RangeGenericOverloadResolutionTests {
         """, expecting: [.error("KSWIFTK-SEMA-0024", count: 4)], includeStdlib: false)
     }
 
+    @Test
+    func bootstrapRangeForEachRequiresADeclarationWhenUnwired() throws {
+        _ = try semaContext(from: """
+        fun signed() = (1..3).forEach { }
+        fun long() = (1L..3L step 2L).forEach { }
+        fun chars() = ('a'..'c').forEach { }
+        fun unsigned() = (1u..3u).forEach { }
+        fun unsignedStepped() = (1u..3u step 2).forEach { }
+        fun ulong() = (1uL..3uL).forEach { }
+        fun ulongStepped() = (1uL..3uL step 2L).forEach { }
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 4)], includeStdlib: false)
+
+        _ = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class UIntRange
+            fun UIntRange.forEach(action: (UInt) -> Unit) { action(1u) }
+            """,
+            """
+            fun source(range: UIntRange) { range.forEach { value: UInt -> } }
+            """,
+        ], includeStdlib: false)
+    }
+
 }
