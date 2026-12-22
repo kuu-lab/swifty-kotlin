@@ -126,5 +126,67 @@ struct MemberApplicabilityScopeTests {
         let symbol = try #require(sema.symbols.symbol(chosen))
         #expect(symbol.fqName.map(ctx.interner.resolve) == ["route"])
     }
+
+    @Test
+    func outerExtensionFallbackSkipsDslHiddenReceiverWithoutReorderingVisibleOnes() throws {
+        let ctx = makeContextFromSource("""
+        annotation class DslMarker
+        @DslMarker annotation class Stage
+        @Stage class Near
+        @Stage class Hidden
+        class Visible
+        fun Hidden.read(): Int = 1
+        fun Visible.read(): Int = 2
+        """, includeStdlib: false)
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let interner = ctx.interner
+        let near = try #require(ctx.symbol("Near"))
+        let hidden = try #require(ctx.symbol("Hidden"))
+        let visible = try #require(ctx.symbol("Visible"))
+        func receiverType(_ symbol: SymbolID) -> TypeID {
+            sema.types.make(.classType(ClassType(classSymbol: symbol, args: [], nullability: .nonNull)))
+        }
+        let resolver = OverloadResolver()
+        let flow = DataFlowAnalyzer()
+        let driver = TypeCheckDriver(
+            ast: ast, sema: sema, sourceManager: ctx.sourceManager,
+            solver: ConstraintSolver(), resolver: resolver, dataFlow: flow,
+            interner: interner, diagnostics: ctx.diagnostics
+        )
+        let inference = TypeInferenceContext(
+            ast: ast, sema: sema, resolver: resolver, dataFlow: flow,
+            interner: interner, scope: PackageScope(parent: nil, symbols: sema.symbols),
+            implicitReceiverType: receiverType(near), loopDepth: 0, loopLabelStack: [],
+            lambdaLabelStack: [], exportBlockLocalsForExpr: nil, flowState: DataFlowState(),
+            currentFileID: try #require(ast.files.first?.fileID), enclosingClassSymbol: nil,
+            visibilityChecker: VisibilityChecker(symbols: sema.symbols, interner: interner),
+            outerReceiverTypes: [
+                (interner.intern("Visible"), receiverType(visible), visible),
+                (interner.intern("Hidden"), receiverType(hidden), hidden),
+            ],
+            semaCacheContext: nil, useNewInference: false, useUnrestrictedBuilderInference: false,
+            useProperTypeInferenceConstraintsProcessing: false, globalOptInMarkerNames: []
+        )
+        let name = interner.intern("read")
+        let candidates = sema.symbols.lookupAll(fqName: [name])
+        #expect(candidates.count == 2)
+        let result = try #require(driver.callChecker.resolveOuterImplicitReceiverExtensionCall(
+            candidates: candidates, args: [],
+            preparedArgs: .init(
+                argTypes: [], lambdaLiteralIndices: [], inputOnlyLambdaIndices: [],
+                blockedLambdaRefinement: false, hasUnresolvableImplicitLambdaParameter: false
+            ),
+            range: makeRange(start: 0, end: 1), calleeName: name, explicitTypeArgs: [],
+            expectedType: sema.types.intType, ctx: inference
+        ))
+        #expect(result.receiverSymbol == visible)
+        let chosen = try #require(result.resolved.chosenCallee)
+        #expect(sema.symbols.functionSignature(for: chosen)?.receiverType == receiverType(visible))
+        #expect(result.resolved.diagnostic == nil)
+    }
+
 }
 #endif

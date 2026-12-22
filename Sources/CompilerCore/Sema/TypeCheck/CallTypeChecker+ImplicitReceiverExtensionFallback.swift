@@ -278,16 +278,16 @@ extension CallTypeChecker {
 
     func isCallCandidateBlockedByDslHiddenReceivers(
         _ candidate: SymbolID,
-        hiddenReceiverTypes: Set<TypeID>,
+        tower: ImplicitReceiverLookupTower,
         ctx: TypeInferenceContext
     ) -> Bool {
-        guard !hiddenReceiverTypes.isEmpty,
+        guard !tower.hiddenReceiverTypes.isEmpty,
               ctx.sema.symbols.functionSignature(for: candidate)?.receiverType != nil
         else { return false }
         var sawMatchingEntry = false
-        for entry in ctx.implicitReceiverMemberLookupEntries()
+        for entry in tower.entries
         where callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: entry.type, ctx: ctx) {
-            guard hiddenReceiverTypes.contains(entry.type) else { return false }
+            guard tower.hiddenReceiverTypes.contains(entry.type) else { return false }
             sawMatchingEntry = true
         }
         return sawMatchingEntry
@@ -305,10 +305,10 @@ extension CallTypeChecker {
     ) -> (resolved: ResolvedCall, receiverSymbol: SymbolID)? {
         let extensions = candidates.filter { isScopeExtensionCandidate($0, ctx: ctx) }
         guard !extensions.isEmpty else { return nil }
-        let dslHiddenReceiverTypes = ctx.dslHiddenImplicitReceiverTypes()
-        for receiver in ctx.implicitReceiverMemberLookupEntries() {
+        let tower = ctx.implicitReceiverLookupTower()
+        for receiver in tower.entries {
             guard let symbol = receiver.symbol,
-                  !dslHiddenReceiverTypes.contains(receiver.type)
+                  !tower.hiddenReceiverTypes.contains(receiver.type)
             else { continue }
             let resolved = resolveCallRespectingLambdaReturnType(
                 candidates: extensions,
