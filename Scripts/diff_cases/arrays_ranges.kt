@@ -1147,6 +1147,27 @@ private fun caseGenericArrayCastFromAny() {
 
 data class GenericArrayCastData(val x: String)
 
+private interface ReadonlyReductionValue {
+    val trace: String
+}
+
+private class ReadonlyReductionItem(override val trace: String) : ReadonlyReductionValue
+private class ReadonlyReductionResult(override val trace: String) : ReadonlyReductionValue
+
+private fun readonlyVarargArrayReductions(vararg values: ReadonlyReductionItem) {
+    val reduced: ReadonlyReductionValue = values.reduce { acc: ReadonlyReductionValue, value ->
+        ReadonlyReductionResult(acc.trace + ":" + value.trace)
+    }
+    val indexed = values.reduceIndexed<ReadonlyReductionValue, ReadonlyReductionItem> { index, acc, value ->
+        ReadonlyReductionResult(acc.trace + ":" + index + "=" + value.trace)
+    }
+    println(reduced.trace)
+    println(indexed.trace)
+    val empty = emptyArray<ReadonlyReductionItem>()
+    println(empty.reduceOrNull { a, _ -> a })
+    println(empty.reduceIndexedOrNull { _, a, _ -> a })
+}
+
 private fun caseCodegenArrayReduceComputesSum() {
     val arr = arrayOf(1, 2, 3)
     println(arr.reduce { acc, x -> acc + x })
@@ -3279,6 +3300,8 @@ fun main() {
     caseCodegenArrayReduceOrNullReturnsValueForNonEmptyArray()
     println("[codegen_array_reduce_indexed_accumulates_with_index]")
     caseCodegenArrayReduceIndexedAccumulatesWithIndex()
+    println("[readonly_vararg_array_reductions]")
+    readonlyVarargArrayReductions(ReadonlyReductionItem("a"), ReadonlyReductionItem("bc"), ReadonlyReductionItem("def"))
     println("[codegen_array_fold_computes_sum_with_initial]")
     caseCodegenArrayFoldComputesSumWithInitial()
     println("[codegen_array_fold_indexed_accumulates_with_index_and_initial]")

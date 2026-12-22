@@ -27,9 +27,9 @@ public fun <T, R> Array<T>.foldIndexed(initial: R, operation: (Int, R, T) -> R):
     return acc
 }
 
-public fun <T> Array<T>.reduce(operation: (T, T) -> T): T {
+public inline fun <S, T : S> Array<out T>.reduce(operation: (S, T) -> S): S {
     if (this.size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
-    var acc = this[0]
+    var acc: S = this[0]
     var i = 1
     val sz = this.size
     while (i < sz) {
@@ -39,9 +39,9 @@ public fun <T> Array<T>.reduce(operation: (T, T) -> T): T {
     return acc
 }
 
-public fun <T> Array<T>.reduceIndexed(operation: (Int, T, T) -> T): T {
+public inline fun <S, T : S> Array<out T>.reduceIndexed(operation: (Int, S, T) -> S): S {
     if (this.size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
-    var acc = this[0]
+    var acc: S = this[0]
     var i = 1
     val sz = this.size
     while (i < sz) {
@@ -51,9 +51,9 @@ public fun <T> Array<T>.reduceIndexed(operation: (Int, T, T) -> T): T {
     return acc
 }
 
-public fun <T> Array<T>.reduceOrNull(operation: (T, T) -> T): T? {
+public inline fun <S, T : S> Array<out T>.reduceOrNull(operation: (S, T) -> S): S? {
     if (this.size == 0) return null
-    var acc = this[0]
+    var acc: S = this[0]
     var i = 1
     val sz = this.size
     while (i < sz) {
@@ -63,9 +63,9 @@ public fun <T> Array<T>.reduceOrNull(operation: (T, T) -> T): T? {
     return acc
 }
 
-public fun <T> Array<T>.reduceIndexedOrNull(operation: (Int, T, T) -> T): T? {
+public inline fun <S, T : S> Array<out T>.reduceIndexedOrNull(operation: (Int, S, T) -> S): S? {
     if (this.size == 0) return null
-    var acc = this[0]
+    var acc: S = this[0]
     var i = 1
     val sz = this.size
     while (i < sz) {
