@@ -1133,19 +1133,6 @@ extension CallLowerer {
                 arguments: &finalArguments
             )
         }
-        if loweredCalleeText == "kk_list_zip_transform",
-           finalArguments.count == 3
-        {
-            let (fnPtrExpr, envPtrExpr) = splitCallableLambdaArgument(
-                finalArguments[2],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            finalArguments[2] = fnPtrExpr
-            finalArguments.append(envPtrExpr)
-        }
         let isStringRuntimeHOFCallee = switch loweredCalleeText {
         case "kk_string_indexOfFirst",
              "kk_string_indexOfLast":
