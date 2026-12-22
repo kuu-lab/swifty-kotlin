@@ -993,6 +993,71 @@ private fun case_list_indexed_helpers() {
     println(values.mapIndexed { index, value -> index + value.length })
 }
 
+private fun caseDefaultCapacityBuildList() {
+    val list = buildList {
+        add(1)
+        add(2)
+    }
+    println(list.size)
+    println(list.get(0))
+    println(list.get(1))
+}
+
+private fun caseDefaultCapacityBuildMap() {
+    val m = buildMap {
+        put("a", 1)
+        put("b", 2)
+    }
+    println(m)
+}
+
+private fun caseDefaultCapacityBuildSet() {
+    val s = buildSet {
+        add("a")
+        add("b")
+        add("a")
+        addAll(setOf("c", "b"))
+    }
+    println(s)
+    println(s.size)
+    println(s.contains("c"))
+}
+
+private data class BuildMapQueuePoint(val x: Int, val y: Int)
+
+// Keep separate builder lambdas: the first exercises expected-type inference,
+// and the second is the explicit type argument control.
+private fun inferredBuildMapQueue(): Map<BuildMapQueuePoint, Int> = buildMap {
+    val queue = ArrayDeque<Pair<BuildMapQueuePoint, Int>>().apply {
+        add(BuildMapQueuePoint(0, 0) to 0)
+    }
+    while (queue.isNotEmpty()) {
+        queue.removeFirst().let { (location, distance) ->
+            if (location !in this) {
+                this[location] = distance
+            }
+        }
+    }
+}
+
+private fun explicitBuildMapQueue(): Map<BuildMapQueuePoint, Int> = buildMap<BuildMapQueuePoint, Int> {
+    val queue = ArrayDeque<Pair<BuildMapQueuePoint, Int>>().apply {
+        add(BuildMapQueuePoint(0, 0) to 0)
+    }
+    while (queue.isNotEmpty()) {
+        queue.removeFirst().let { (location, distance) ->
+            if (location !in this) {
+                this[location] = distance
+            }
+        }
+    }
+}
+
+private fun caseBuildMapQueueInferredAndExplicit() {
+    println(inferredBuildMapQueue().values)
+    println(explicitBuildMapQueue().values)
+}
+
 private fun caseBuildFamilyCapacityOverloadsPreserveContents() {
     val list = buildList(4) { add(1); add(2) }
     println(list)
@@ -5202,6 +5267,14 @@ fun main() {
     caseIndexSearchAndSetOperationsResolveThroughOverloads()
     println("[list_indexed_ops]")
     case_list_indexed_ops()
+    println("[default_capacity_build_list]")
+    caseDefaultCapacityBuildList()
+    println("[default_capacity_build_map]")
+    caseDefaultCapacityBuildMap()
+    println("[default_capacity_build_set]")
+    caseDefaultCapacityBuildSet()
+    println("[build_map_queue_inferred_and_explicit]")
+    caseBuildMapQueueInferredAndExplicit()
     println("[build_family_capacity_overloads_preserve_contents]")
     caseBuildFamilyCapacityOverloadsPreserveContents()
     println("[build_family_negative_capacity_throws_illegal_argument_exception]")

@@ -30,23 +30,6 @@ private func runWithStdin(_ source: String, moduleName: String, shellInvocation:
 struct CodegenBackendIOHelpersTests {
 
     @Test
-    func testCodegenBuildListProducesCorrectly() throws {
-        let source = """
-        fun main() {
-            val list = buildList {
-                add(1)
-                add(2)
-            }
-            println(list.size)
-            println(list.get(0))
-            println(list.get(1))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "BuildListRuntime", expected: "2\n1\n2\n")
-    }
-
-    @Test
     func testCodegenBuildStringCapacityProducesCorrectly() throws {
         let source = """
         fun main() {

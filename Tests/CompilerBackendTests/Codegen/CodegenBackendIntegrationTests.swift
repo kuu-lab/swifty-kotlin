@@ -788,40 +788,6 @@ import Testing
     }
 
     @Test
-    func testCodegenBuildMapUseRuntimeBuilder() throws {
-        let source = """
-        fun main() {
-            val m = buildMap {
-                put("a", 1)
-                put("b", 2)
-            }
-            println(m)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "BuildMapRuntime", expected: "{a=1, b=2}\n")
-    }
-
-    @Test
-    func testCodegenBuildSetUseRuntimeBuilder() throws {
-        let source = """
-        fun main() {
-            val s = buildSet {
-                add("a")
-                add("b")
-                add("a")
-                addAll(setOf("c", "b"))
-            }
-            println(s)
-            println(s.size)
-            println(s.contains("c"))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "BuildSetRuntime", expected: "[a, b, c]\n3\ntrue\n")
-    }
-
-    @Test
     func testCodegenListMaxOfOrNullReturnsLargestTransformedValueOrNull() throws {
         let source = """
         fun main() {
