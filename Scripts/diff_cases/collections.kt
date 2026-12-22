@@ -699,6 +699,27 @@ private fun case_list_comparator_consumers() {
     println(mutableValues)
 }
 
+private fun case_list_filter_is_instance_accumulates_destination() {
+    val values: List<Any> = listOf(1, "two", 3, "four")
+    val dest = mutableListOf<Int>(99)
+    val result = values.filterIsInstanceTo(dest)
+    println(result)
+    println(dest)
+}
+
+private fun case_list_and_set_membership_and_subsets() {
+    val list = listOf(1, 2, 3)
+    println(list.contains(2))
+    println(list.contains(9))
+    println(list.containsAll(listOf(1, 3)))
+    println(list.containsAll(listOf(1, 9)))
+
+    val set = setOf("a", "b")
+    println(set.contains("a"))
+    println(set.containsAll(listOf("a", "b")))
+    println(set.containsAll(listOf("a", "c")))
+}
+
 private fun case_list_contains_all() {
     val list = listOf(1, 2, 3, 4, 5)
     println(list.containsAll(listOf(1, 3)))
@@ -4785,6 +4806,10 @@ fun main() {
     caseForwardDeclaredInterfaceIteratorDispatch()
     println("[nullable_comparator_method_reference]")
     caseNullableComparatorMethodReference()
+    println("[list_filter_is_instance_accumulates_destination]")
+    case_list_filter_is_instance_accumulates_destination()
+    println("[list_and_set_membership_and_subsets]")
+    case_list_and_set_membership_and_subsets()
     println("[list_contains_all]")
     case_list_contains_all()
     println("[list_flat_map_plain]")
