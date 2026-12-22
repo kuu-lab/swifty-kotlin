@@ -366,7 +366,6 @@ enum WasmRuntimeHelpers {
         "__kk_char_uppercase_code", "__kk_char_lowercase_code",
         "__kk_char_titlecase_code",
         "__kk_wasm_compare_values",
-        "__kk_wasm_string_compare",
         "__kk_wasm_invoke_comparator",
         "__kk_compare_with_comparator",
         "__kk_comparable_compareTo", "kk_comparable_compareTo",
@@ -1916,9 +1915,6 @@ enum WasmRuntimeHelpers {
              "kk_compare_any":
             extraLocals = 9
             emitCompareValuesBody(&code, ctx: ctx, argumentCount: argumentCount)
-        case "__kk_wasm_string_compare":
-            extraLocals = 7
-            emitStringCompareBody(&code, argumentCount: argumentCount)
         case "__kk_wasm_invoke_comparator", "__kk_compare_with_comparator":
             extraLocals = 1
             emitInvokeComparatorBody(&code, ctx: ctx, argumentCount: argumentCount)
