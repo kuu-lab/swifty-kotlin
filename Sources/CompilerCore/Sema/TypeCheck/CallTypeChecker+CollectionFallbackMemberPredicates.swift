@@ -125,7 +125,7 @@ extension CallTypeChecker {
             return isSequenceReceiver || (memberName == knownNames.singleOrNull && (isListReceiver || isSetReceiver))
         }
         if memberName == knownNames.getOrElse {
-            return isListReceiver || isMapReceiver
+            return isListReceiver
         }
         if memberName == knownNames.elementAtOrElse {
             return isListReceiver
@@ -416,7 +416,7 @@ extension CallTypeChecker {
 
     /// KUU-4330: Map members admitted by the synthetic fallback
     /// (`contains`/`containsKey`/`containsValue`/`getValue`/`getOrDefault`/
-    /// `getOrElse`/`getOrPut`/`putAll`/`plus`/`minus`) are not in
+    /// `getOrPut`/`putAll`/`plus`/`minus`) are not in
     /// `sourceBackedCollectionMemberNames`, so they bind here before regular
     /// overload resolution without consulting their real `K`/`V` parameter
     /// signatures — `map.containsValue(2..4)` compiled even though kotlinc
@@ -437,7 +437,7 @@ extension CallTypeChecker {
 
         guard [
             knownNames.containsKey, knownNames.containsValue, knownNames.getValue,
-            knownNames.getOrDefault, knownNames.getOrElse, knownNames.getOrPut,
+            knownNames.getOrDefault, knownNames.getOrPut,
             knownNames.putAll, knownNames.plus, knownNames.minus,
         ].contains(memberName) else {
             return true
@@ -529,7 +529,7 @@ extension CallTypeChecker {
                 case knownNames.defaultValueLabel:
                     switch memberName {
                     case knownNames.getOrDefault: return [valueType]
-                    case knownNames.getOrElse, knownNames.getOrPut: return [defaultValueFunctionType]
+                    case knownNames.getOrPut: return [defaultValueFunctionType]
                     default: return []
                     }
                 case knownNames.fromLabel where memberName == knownNames.putAll:
@@ -552,9 +552,9 @@ extension CallTypeChecker {
                 return [keyType]
             case (knownNames.getOrDefault, 1):
                 return [valueType]
-            case (knownNames.getOrElse, 0), (knownNames.getOrPut, 0):
+            case (knownNames.getOrPut, 0):
                 return [keyType]
-            case (knownNames.getOrElse, 1), (knownNames.getOrPut, 1):
+            case (knownNames.getOrPut, 1):
                 return [defaultValueFunctionType]
             case (knownNames.putAll, 0):
                 return mapArgumentType.map { [$0] } ?? []
