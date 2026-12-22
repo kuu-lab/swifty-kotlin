@@ -20,36 +20,6 @@ struct CodegenBackendInterfacePropertyDispatchTests {
     }
 
     @Test
-    func testBug211CharSequenceLengthDispatchAcrossImplementations() throws {
-        let source = """
-        fun lengthOf(value: CharSequence): Int = value.length
-        fun CharSequence.lengthViaExtension(): Int = this.length
-
-        class CustomSequence(private val content: String) : CharSequence {
-            override val length: Int
-                get() = content.length
-            override fun get(index: Int): Char = content[index]
-            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
-                content.substring(startIndex, endIndex)
-        }
-
-        fun main() {
-            println(lengthOf("hello"))
-            println("world".lengthViaExtension())
-            println(StringBuilder("xyz").lengthViaExtension())
-            println(lengthOf(CustomSequence("custom")))
-            println(CustomSequence("custom").lengthViaExtension())
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "Bug211CharSequenceLengthDispatch",
-            expected: "5\n5\n3\n6\n6\n"
-        )
-    }
-
-    @Test
     func testSourceStdlibTopLevelExtensionsKeepCharSequenceLengthItableSlot() throws {
         let source = """
         fun lengthOf(value: CharSequence): Int = value.length
@@ -61,33 +31,6 @@ struct CodegenBackendInterfacePropertyDispatchTests {
             moduleName: "CharSequenceLengthSourceStdlibItable",
             expected: "2\n",
             allowDefaultStdlibLibrary: false
-        )
-    }
-
-    @Test
-    func testKsp817CharSequenceGetDispatchAcrossImplementations() throws {
-        let source = """
-        fun getAt(value: CharSequence, index: Int): Char = value[index]
-
-        class CustomSequence(private val content: String) : CharSequence {
-            override val length: Int
-                get() = content.length
-            override fun get(index: Int): Char = content[index]
-            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
-                content.substring(startIndex, endIndex)
-        }
-
-        fun main() {
-            println(getAt("hello", 1))
-            println(getAt(StringBuilder("xyz"), 2))
-            println(getAt(CustomSequence("custom"), 3))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "Ksp817CharSequenceGetDispatch",
-            expected: "e\nz\nt\n"
         )
     }
 

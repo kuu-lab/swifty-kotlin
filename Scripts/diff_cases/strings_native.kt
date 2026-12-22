@@ -1928,6 +1928,33 @@ private fun caseInheritedObjectToStringAcrossStringPaths() {
     println(Own.toString())
 }
 
+private fun dispatchProbeLength(value: CharSequence): Int = value.length
+private fun CharSequence.dispatchProbeLengthExtension(): Int = this.length
+
+private class DispatchProbeCharSequence(private val content: String) : CharSequence {
+    override val length: Int
+        get() = content.length
+    override fun get(index: Int): Char = content[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        content.substring(startIndex, endIndex)
+}
+
+private fun caseCharSequenceLengthAcrossImplementations() {
+    println(dispatchProbeLength("hello"))
+    println("world".dispatchProbeLengthExtension())
+    println(StringBuilder("xyz").dispatchProbeLengthExtension())
+    println(dispatchProbeLength(DispatchProbeCharSequence("custom")))
+    println(DispatchProbeCharSequence("custom").dispatchProbeLengthExtension())
+}
+
+private fun dispatchProbeGetAt(value: CharSequence, index: Int): Char = value[index]
+
+private fun caseCharSequenceGetAcrossImplementations() {
+    println(dispatchProbeGetAt("hello", 1))
+    println(dispatchProbeGetAt(StringBuilder("xyz"), 2))
+    println(dispatchProbeGetAt(DispatchProbeCharSequence("custom"), 3))
+}
+
 private fun caseListOfStringJoinToStringDispatchesCharSequenceLength() {
     println(listOf("A", "B").joinToString("|"))
 }
@@ -3639,6 +3666,10 @@ fun main() {
     caseInheritedObjectToStringAcrossStringPaths()
     println("[list_of_string_join_to_string_dispatches_char_sequence_length]")
     caseListOfStringJoinToStringDispatchesCharSequenceLength()
+    println("[char_sequence_length_across_implementations]")
+    caseCharSequenceLengthAcrossImplementations()
+    println("[char_sequence_get_across_implementations]")
+    caseCharSequenceGetAcrossImplementations()
     println("[polymorphic_class_to_string_uses_virtual_dispatch_in_concat_and_println]")
     casePolymorphicClassToStringUsesVirtualDispatchInConcatAndPrintln()
     println("[sorted_result_join_to_string_binds_iterable_extension]")
