@@ -254,6 +254,38 @@ public fun ULongArray.toList(): List<ULong> = __kkULongArrayToList(this)
 // RF-LOWER-CALL-013: reuse the type-correct `toList` above instead of the
 // generic `kk_array_toMutableList` bridge, which boxed unsigned elements as
 // signed (ULong.MAX_VALUE printed as -1).
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UByteArray.dropLast(n: Int): List<UByte> {
+    require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n >= size) return emptyList()
+    return asList().take(size - n)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UShortArray.dropLast(n: Int): List<UShort> {
+    require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n >= size) return emptyList()
+    return asList().take(size - n)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UIntArray.dropLast(n: Int): List<UInt> {
+    require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n >= size) return emptyList()
+    return asList().take(size - n)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun ULongArray.dropLast(n: Int): List<ULong> {
+    require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n >= size) return emptyList()
+    return asList().take(size - n)
+}
+
 @ExperimentalUnsignedTypes
 public fun UByteArray.toMutableList(): MutableList<UByte> = this.toList().toMutableList()
 @ExperimentalUnsignedTypes

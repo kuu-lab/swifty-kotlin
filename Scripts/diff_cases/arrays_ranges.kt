@@ -853,6 +853,29 @@ private fun casePortableArrayMapNotNull() {
     println(arr.mapNotNull { if (it % 2 == 0) it * 10 else null })
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayDropLastCount() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 2u, 0u)
+    val slice: List<UInt> = source.dropLast(n = 1)
+    val all: List<UInt> = source.dropLast(0)
+    source[0] = 0u
+    val bytes: List<UByte> = ubyteArrayOf(255u, 2u).dropLast(1)
+    val shorts: List<UShort> = ushortArrayOf(65535u).dropLast(0)
+    val longs: List<ULong> = ulongArrayOf(ULong.MAX_VALUE, 1uL).dropLast(1)
+    println(slice.joinToString())
+    println(all.joinToString())
+    println(bytes.joinToString())
+    println(shorts.joinToString())
+    println(longs.joinToString())
+    println(source.dropLast(Int.MAX_VALUE).size)
+    println(uintArrayOf().dropLast(0).size)
+    try {
+        source.dropLast(Int.MIN_VALUE)
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
 private fun casePortableArrayFilterNot() {
     val arr = arrayOf(1, 2, 3, 4, 5)
     println(arr.filterNot { it % 2 == 0 })
@@ -3263,6 +3286,8 @@ fun main() {
     casePortableArrayFilterNot()
     println("[portable_array_filter_not_null]")
     casePortableArrayFilterNotNull()
+    println("[unsigned_array_drop_last_count]")
+    unsignedArrayDropLastCount()
     println("[primitive_array_flat_map_range_transform]")
     casePrimitiveArrayFlatMapRangeTransform()
     println("[collection_plus_minus_range_receiver]")
