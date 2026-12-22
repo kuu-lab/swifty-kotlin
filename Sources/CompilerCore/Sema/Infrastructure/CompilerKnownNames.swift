@@ -698,6 +698,7 @@ package struct KnownCompilerNames {
     let kotlinTimeAbstractDoubleTimeSourceFQName: [InternedString]
     let kotlinTimeAbstractLongTimeSourceFQName: [InternedString]
     let kotlinJsJsFileNameFQName: [InternedString]
+    let kotlinJsExperimentalJsFileNameFQName: [InternedString]
     let kotlinJsJsStaticFQName: [InternedString]
     let kotlinJsJsExportFQName: [InternedString]
     let kotlinJvmJvmRecordFQName: [InternedString]
@@ -1348,6 +1349,7 @@ package struct KnownCompilerNames {
         kotlinTimeAbstractDoubleTimeSourceFQName = [kotlin, kotlinTime, interner.intern("AbstractDoubleTimeSource")]
         kotlinTimeAbstractLongTimeSourceFQName = [kotlin, kotlinTime, interner.intern("AbstractLongTimeSource")]
         kotlinJsJsFileNameFQName = ["kotlin", "js", "JsFileName"].map(interner.intern)
+        kotlinJsExperimentalJsFileNameFQName = ["kotlin", "js", "ExperimentalJsFileName"].map(interner.intern)
         kotlinJsJsStaticFQName = ["kotlin", "js", "JsStatic"].map(interner.intern)
         kotlinJsJsExportFQName = ["kotlin", "js", "JsExport"].map(interner.intern)
         kotlinJvmJvmRecordFQName = ["kotlin", "jvm", "JvmRecord"].map(interner.intern)
