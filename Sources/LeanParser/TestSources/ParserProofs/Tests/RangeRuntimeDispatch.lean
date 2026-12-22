@@ -141,4 +141,12 @@ theorem rangeMapKeepsWiredBootstrapAndOrdinarySourceLookup :
     (eligibility .uintRange "map" 1).sourceLookup = true ∧
     (eligibility .ulongProgression "map" 1).sourceLookup = true := by decide
 
+open ParserProofs.RangeMemberFallback in
+theorem rangeRandomRequiresDeclarations :
+    (eligibility .intRange "random" 0).resultFallback = false ∧
+    (eligibility .longRange "randomOrNull" 1).resultFallback = false ∧
+    (eligibility .ulongRange "random" 1).sourceLookup = true ∧
+    (eligibility .charRange "randomOrNull" 0).sourceLookup = true ∧
+    (eligibility .longRange "step" 1).resultFallback = true := by decide
+
 end ParserProofs.Tests.RangeRuntimeDispatch

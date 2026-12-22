@@ -404,7 +404,7 @@ extension CallLowerer {
         if let rangeDispatchKey,
            !hasHOFLambdaArg,
            !hasSelectedSourceRangeExtremum,
-           ["random", "firstOrNull", "lastOrNull", "randomOrNull"].contains(fallbackName),
+           (fallbackName == "firstOrNull" || fallbackName == "lastOrNull"),
            let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey)
         {
             return interner.intern(runtimeLinkName)
