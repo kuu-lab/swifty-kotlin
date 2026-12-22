@@ -164,7 +164,22 @@ private def namedCall : Call := {
 }
 
 theorem named_argument_uses_parameter_mapping_and_type_argument :
-    collectCall namedCall = #[100, 11, 77] := by native_decide
+    collectCall namedCall = #[100, 11, 77] := by
+  have lookup : (parameterIndexMap #[5, 11])[(11 : UInt64)]? = some 1 := by
+    have branch (m : Std.HashMap UInt64 Nat) (n : Nat) :
+        (if !m.contains (#[5, 11].getD n 0) then
+          (pure (.yield (m.insert (#[5, 11].getD n 0) n)) : Id (ForInStep (Std.HashMap UInt64 Nat)))
+        else pure (.yield m)) =
+        pure (.yield (if !m.contains (#[5, 11].getD n 0) then m.insert (#[5, 11].getD n 0) n else m)) := by
+      split <;> rfl
+    simp only [parameterIndexMap, branch, Std.Legacy.Range.forIn_eq_forIn_range',
+      List.forIn_pure_yield_eq_foldl]
+    simp [List.range', Std.HashMap.mem_insert]
+  change #[100, 11, (match (parameterIndexMap #[5, 11])[(11 : UInt64)]? with
+    | some index => (#[50, 77] : Array UInt64).getD index 903
+    | none => 900)] = #[100, 11, 77]
+  rw [lookup]
+  decide +kernel
 
 private def expressionFallbackCall : Call := {
   arguments := #[
@@ -177,7 +192,7 @@ private def expressionFallbackCall : Call := {
 }
 
 theorem lambda_function_return_is_the_fallback :
-    collectCall expressionFallbackCall = #[200, 30, 201] := by native_decide
+    collectCall expressionFallbackCall = #[200, 30, 201] := by decide +kernel
 
 private def declaredFallbackCall : Call := {
   arguments := #[
@@ -190,6 +205,6 @@ private def declaredFallbackCall : Call := {
 }
 
 theorem declared_return_is_the_final_fallback :
-    collectCall declaredFallbackCall = #[300, 31, 904] := by native_decide
+    collectCall declaredFallbackCall = #[300, 31, 904] := by decide +kernel
 
 end ParserProofs.ErasedGenericReturnLambdaClaims
