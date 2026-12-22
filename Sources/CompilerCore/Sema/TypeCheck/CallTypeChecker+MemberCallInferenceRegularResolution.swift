@@ -318,7 +318,9 @@ extension CallTypeChecker {
         } else {
             nil
         }
-        let rangeExtensionLookupType: TypeID? = if !isSuperCall,
+        // The alternate extension receiver is only used after the concrete
+        // source receiver lookup fails; do not classify that receiver again.
+        let rangeExtensionLookupType: TypeID? = if rangeSourceMemberLookupType == nil, !isSuperCall,
                                                   case .primitive = request.sema.types.kind(of: lookupReceiverType)
         {
             floatingPointRangeArgumentType(

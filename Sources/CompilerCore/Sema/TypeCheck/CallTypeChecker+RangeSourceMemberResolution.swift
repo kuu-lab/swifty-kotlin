@@ -57,15 +57,22 @@ extension CallTypeChecker {
         interner: StringInterner,
         allowSyntacticRangeExpression: Bool = false
     ) -> TypeID? {
-        guard let rangeKind = leanRangeSourceMemberResolution(
+        let resolution = leanRangeSourceMemberResolution(
             receiverExpr: receiverExpr,
             receiverType: receiverType,
             sema: sema,
             interner: interner,
             allowSyntacticRangeExpression: allowSyntacticRangeExpression
-        ).lookupTypeKind else {
-            return nil
-        }
+        )
+        return sourceLevelRangeMemberLookupType(resolution, sema: sema, interner: interner)
+    }
+
+    private func sourceLevelRangeMemberLookupType(
+        _ resolution: LeanRangeSourceMemberResolution,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> TypeID? {
+        guard let rangeKind = resolution.lookupTypeKind else { return nil }
 
         let knownNames = KnownCompilerNames(interner: interner)
         let typeID: InternedString
@@ -195,10 +202,7 @@ extension CallTypeChecker {
             return nil
         }
         guard let lookupType = sourceLevelRangeMemberLookupType(
-            receiverExpr: request.receiverID,
-            receiverType: receiverType,
-            sema: request.sema,
-            interner: request.interner
+            resolution, sema: request.sema, interner: request.interner
         ) else { return nil }
 
         let candidates = collectRangeSourceExtensionCandidates(
