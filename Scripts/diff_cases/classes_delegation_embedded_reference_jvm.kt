@@ -153,6 +153,74 @@ fun caseMemberExtensionDelegationAndNamedFactories() {
     for (line in namedFactoriesTrace) println(line)
 }
 
+private val initializationTrace = mutableListOf<String>()
+
+fun mark(n: Int): Int { initializationTrace.add(n.toString()); return n }
+interface I { fun read(): Int }
+class Impl(val n: Int): I { override fun read(): Int = n }
+open class Base { init { initializationTrace.add(1.toString()) } }
+class Wrapper: Base(), I by Impl(mark(2)) {
+    val value: Int by lazy { mark(5) }
+    val initial = mark(3)
+    init { initializationTrace.add(4.toString()) }
+}
+
+fun caseStandardDelegatesAndInitializationOrder() {
+    val wrapper = Wrapper()
+    initializationTrace.add(wrapper.read().toString())
+    initializationTrace.add(wrapper.value.toString())
+    initializationTrace.add(wrapper.value.toString())
+    var observed: Int by Delegates.observable(1) { p, old, new ->
+        initializationTrace.add(p.name)
+        initializationTrace.add(old.toString())
+        initializationTrace.add(new.toString())
+    }
+    observed = 2
+    initializationTrace.add(observed.toString())
+    var accepted: Int by Delegates.vetoable(10) { p, old, new -> new > old }
+    accepted = 5
+    initializationTrace.add(accepted.toString())
+    accepted = 20
+    initializationTrace.add(accepted.toString())
+    var required: String by Delegates.notNull()
+    try { initializationTrace.add(required) } catch (e: IllegalStateException) { initializationTrace.add("missing") }
+    required = "ready"
+    initializationTrace.add(required)
+    check(initializationTrace == listOf(
+        "1", "2", "3", "4", "2", "5", "5", "5",
+        "observed", "1", "2", "2",
+        "10", "20", "missing", "ready",
+    ))
+    for (line in initializationTrace) println(line)
+}
+
+interface Operation { operator fun invoke(n: Int = 21): Int }
+class DoubleOperation: Operation { override fun invoke(n: Int): Int = n * 2 }
+class OperationForward(delegate: Operation): Operation by delegate
+class Immediate: Lazy<Int> {
+    override val value: Int get() = 42
+    override fun isInitialized(): Boolean = true
+}
+class LazyForward(delegate: Lazy<Int>): Lazy<Int> by delegate
+
+fun caseDelegatedInvokeAndLazyInterfaceBridges() {
+    val observed = mutableListOf<String>()
+    val operation = OperationForward(DoubleOperation())
+    observed.add(operation().toString())
+    observed.add(OperationForward(DoubleOperation())(20).toString())
+    val direct: Lazy<Int> = Immediate()
+    observed.add(direct.value.toString())
+    val forwarded: Lazy<Int> = LazyForward(direct)
+    observed.add(forwarded.value.toString())
+    observed.add(forwarded.isInitialized().toString())
+    val delegated: Int by Immediate()
+    observed.add(delegated.toString())
+    check(observed == listOf(
+        "42", "40", "42", "42", "true", "42",
+    ))
+    for (line in observed) println(line)
+}
+
 fun main() {
     println("[class_delegation_and_overrides]")
     caseClassDelegationAndOverrides()
@@ -162,4 +230,8 @@ fun main() {
     caseDelegatedPropertiesAndProvideDelegate()
     println("[member_extension_delegation_and_named_factories]")
     caseMemberExtensionDelegationAndNamedFactories()
+    println("[standard_delegates_and_initialization_order]")
+    caseStandardDelegatesAndInitializationOrder()
+    println("[delegated_invoke_and_lazy_interface_bridges]")
+    caseDelegatedInvokeAndLazyInterfaceBridges()
 }
