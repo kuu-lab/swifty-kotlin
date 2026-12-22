@@ -215,35 +215,9 @@ extension CollectionVirtualCallRewriteLoweringPass {
             return true
         }
 
-        if callee == lookup.toListName, arguments.isEmpty {
-            if state.contains(.sequence, receiver) {
-                if let result {
-                    let toListResult = module.arena.appendTemporary(type: nil
-                    )
-                    loweredBody.append(.call(callee: lookup.kkSequenceToListName, arguments: [receiver], result: toListResult, canThrow: true))
-                    state.tagListResult(result, temporary: toListResult)
-                    loweredBody.append(.copy(from: toListResult, to: result))
-                } else {
-                    loweredBody.append(.call(callee: lookup.kkSequenceToListName, arguments: [receiver], result: nil, canThrow: true))
-                }
-                return true
-            }
-        }
-
         if callee == lookup.constrainOnceName, arguments.isEmpty, state.contains(.sequence, receiver) {
             loweredBody.append(.call(callee: lookup.kkSequenceConstrainOnceName, arguments: [receiver], result: result, canThrow: false))
             state.tagResult(.sequence, result)
-            return true
-        }
-
-        if callee == lookup.toSetName, arguments.isEmpty, state.contains(.sequence, receiver) {
-            let toSetResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(callee: lookup.kkSequenceToSetName, arguments: [receiver], result: toSetResult, canThrow: false))
-            if let result {
-                state.tagResult(.set, result, temporary: toSetResult)
-                loweredBody.append(.copy(from: toSetResult, to: result))
-            }
             return true
         }
 
