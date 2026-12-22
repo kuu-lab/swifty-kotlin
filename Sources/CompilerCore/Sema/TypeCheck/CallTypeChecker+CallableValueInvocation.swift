@@ -89,6 +89,26 @@ extension CallTypeChecker {
         }
     }
 
+    /// Wasm can invoke the concrete enum's generated lookup, but does not
+    /// yet support this template's runtime lookup with a symbolic enum token.
+    func validateWasmEnumValueOfToken(
+        _ chosen: SymbolID, resolved: ResolvedCall, range: SourceRange, sema: SemaModule
+    ) -> Bool {
+        guard driver.compilationContext?.options.target.isWasm == true,
+              sema.wellKnownSymbols.enumIntrinsic(for: chosen) == .enumValueOf,
+              resolved.substitutedTypeArguments.values.contains(where: {
+                  if case .typeParam = sema.types.kind(of: $0) { return true }
+                  return false
+              })
+        else { return true }
+        sema.diagnostics.error(
+            "KSWIFTK-SEMA-0002",
+            "WebAssembly enum value lookup requires a concrete enum type argument.",
+            range: range
+        )
+        return false
+    }
+
     func bindCallAndResolveReturnType(
         _ id: ExprID,
         chosen initialCallee: SymbolID,
@@ -100,6 +120,12 @@ extension CallTypeChecker {
         let chosen = nullableConsoleCallee(id, chosen: initialCallee, sema: sema)
         if let range = driver.ast.arena.exprRange(id),
            !validateReifiedTypeArguments(for: chosen, substitutedTypeArguments: resolved.substitutedTypeArguments, range: range, sema: sema) {
+            sema.bindings.bindExprType(id, type: sema.types.errorType)
+            return sema.types.errorType
+        }
+        if let range = driver.ast.arena.exprRange(id),
+           !validateWasmEnumValueOfToken(chosen, resolved: resolved, range: range, sema: sema)
+        {
             sema.bindings.bindExprType(id, type: sema.types.errorType)
             return sema.types.errorType
         }

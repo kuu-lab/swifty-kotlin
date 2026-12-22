@@ -131,6 +131,35 @@ struct WellKnownSymbolsTests {
     }
 
     @Test
+    func wasmEnumValueOfAllowsConcreteButNotSymbolicTokens() throws {
+        let builtin = "/virtual/EnumValueOf.kt"
+        let input = "/virtual/wasm-enum-value.kt"
+        let manager = SourceManager()
+        _ = manager.addFile(path: builtin, contents: Data("""
+        package kotlin
+        inline fun <reified T : Enum<T>> enumValueOf(name: String): T = null!!
+        """.utf8), origin: .bundledStdlib)
+        _ = manager.addFile(path: input, contents: Data("""
+        import kotlin.enumValueOf as enumLookup
+        enum class Color { RED, GREEN }
+        fun concrete(): Color = enumLookup<Color>("GREEN")
+        inline fun <reified T : Enum<T>> aliased(name: String): T = enumLookup<T>(name)
+        inline fun <reified T : Enum<T>> qualified(name: String): T = kotlin.enumValueOf<T>(name)
+        """.utf8))
+        let ctx = CompilationContext(
+            options: CompilerOptions(moduleName: "WasmEnumLookup", inputs: [builtin, input],
+                                     outputPath: "unused", emit: .kirDump, target: .wasmWASI,
+                                     includeStdlib: false),
+            sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.map(\.message) == Array(
+            repeating: "WebAssembly enum value lookup requires a concrete enum type argument.",
+            count: 2
+        ))
+    }
+
+    @Test
     func enumCollectionCallsKeepIntrinsicLoweringAfterResolution() throws {
         let source = """
         import kotlin.enumValues
