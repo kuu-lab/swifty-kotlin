@@ -256,35 +256,6 @@ extension CallTypeChecker {
         }
 
         let memberName = interner.resolve(calleeName)
-        if memberName == "replace", args.count == 2 {
-            let firstType = sema.bindings.exprType(for: args[0].expr)
-                ?? driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            let secondType = sema.bindings.exprType(for: args[1].expr)
-                ?? driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals)
-            let firstIsCharLiteral: Bool
-            if case .charLiteral? = ctx.ast.arena.expr(args[0].expr) {
-                firstIsCharLiteral = true
-            } else {
-                firstIsCharLiteral = false
-            }
-            let secondIsCharLiteral: Bool
-            if case .charLiteral? = ctx.ast.arena.expr(args[1].expr) {
-                secondIsCharLiteral = true
-            } else {
-                secondIsCharLiteral = false
-            }
-            let firstIsChar = sema.types.makeNonNullable(firstType) == sema.types.charType
-                || firstIsCharLiteral
-            let secondIsChar = sema.types.makeNonNullable(secondType) == sema.types.charType
-                || secondIsCharLiteral
-            if firstIsChar || secondIsChar {
-                guard firstType == sema.types.charType,
-                      secondType == sema.types.charType
-                else {
-                    return nil
-                }
-            }
-        }
         let regexType = sema.symbols.lookup(fqName: [
             interner.intern("kotlin"),
             interner.intern("text"),
@@ -398,10 +369,6 @@ extension CallTypeChecker {
             sema.types.booleanType
         case ("split", 1):
             listStringType
-        case ("replace", 2):
-            sema.types.stringType
-        case ("replaceFirst", 2):
-            sema.types.stringType
         case ("chunked", 1):
             listStringType
         case ("windowed", 1):
@@ -461,8 +428,7 @@ extension CallTypeChecker {
             _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
         }
         if args.indices.contains(0), let regexType {
-            let expectedType = memberName == "replace" || memberName == "replaceFirst"
-                || memberName == "contains" || memberName == "matches" || memberName == "split"
+            let expectedType = memberName == "contains" || memberName == "matches" || memberName == "split"
                 ? regexType
                 : nil
             if let expectedType {
@@ -484,9 +450,6 @@ extension CallTypeChecker {
                 }
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
             }
-        }
-        if memberName == "replace" || memberName == "replaceFirst", args.indices.contains(1) {
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: sema.types.stringType)
         }
         if memberName == "ifBlank" || memberName == "ifEmpty", args.indices.contains(0) {
             let expectedType = sema.types.make(.functionType(FunctionType(
