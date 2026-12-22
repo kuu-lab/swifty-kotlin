@@ -433,34 +433,38 @@ extension DataFlowSemaPhase {
             promoteIteratorToOperator()
         }
 
-        // BufferedReader.useLines { lines: Sequence<String> -> T } (STDLIB-IO-FN-040)
-        //
-        // Kotlin declares `useLines` as an extension function on `kotlin.io.Reader`
-        // (which `BufferedReader` extends). The lambda is invoked with the receiver's
-        // remaining lines as a `Sequence<String>`, and the reader is closed before
-        // the function returns. The runtime hands the block a lazy pull-source
-        // sequence, matching Kotlin's real `(Sequence<String>) -> T` signature —
-        // so a block that only scans a prefix never drains the whole reader.
-        let sequenceSymbol = resolveSequenceSymbol(symbols: symbols, interner: interner)
-        if sequenceSymbol == nil {
-            assertionFailure("kotlin.sequences.Sequence symbol not found; BufferedReader.useLines will use Any as fallback")
-        }
-        let sequenceOfStringType: TypeID = if let seqSym = sequenceSymbol {
-            types.make(.classType(ClassType(
-                classSymbol: seqSym,
-                args: [.out(types.stringType)],
+        // The public Reader extension takes precedence when its Kotlin declaration is present.
+        // Keep the older BufferedReader ABI only for bootstrap without bundled stdlib.
+        if !bundledIndex.contains(owner: javaIOPkg + [interner.intern("Reader")], name: interner.intern("useLines"), arity: 1) {
+            // BufferedReader.useLines { lines: Sequence<String> -> T } (STDLIB-IO-FN-040)
+            //
+            // Kotlin declares `useLines` as an extension function on `kotlin.io.Reader`
+            // (which `BufferedReader` extends). The lambda is invoked with the receiver's
+            // remaining lines as a `Sequence<String>`, and the reader is closed before
+            // the function returns. The runtime hands the block a lazy pull-source
+            // sequence, matching Kotlin's real `(Sequence<String>) -> T` signature —
+            // so a block that only scans a prefix never drains the whole reader.
+            let sequenceSymbol = resolveSequenceSymbol(symbols: symbols, interner: interner)
+            if sequenceSymbol == nil {
+                assertionFailure("kotlin.sequences.Sequence symbol not found; BufferedReader.useLines will use Any as fallback")
+            }
+            let sequenceOfStringType: TypeID = if let seqSym = sequenceSymbol {
+                types.make(.classType(ClassType(
+                    classSymbol: seqSym,
+                    args: [.out(types.stringType)],
+                    nullability: .nonNull
+                )))
+            } else {
+                types.anyType
+            }
+            let sequenceOfStringToAnyTypeBR = types.make(.functionType(FunctionType(
+                params: [sequenceOfStringType],
+                returnType: types.anyType,
+                isSuspend: false,
                 nullability: .nonNull
             )))
-        } else {
-            types.anyType
+            bufferedReaderMembers.fn("useLines", "__kk_buffered_reader_useLines", [("block", sequenceOfStringToAnyTypeBR)], ret: types.anyType)
         }
-        let sequenceOfStringToAnyTypeBR = types.make(.functionType(FunctionType(
-            params: [sequenceOfStringType],
-            returnType: types.anyType,
-            isSuspend: false,
-            nullability: .nonNull
-        )))
-        bufferedReaderMembers.fn("useLines", "__kk_buffered_reader_useLines", [("block", sequenceOfStringToAnyTypeBR)], ret: types.anyType)
 
         if !bundledIndex.contains(owner: bufferedReaderFQName, name: interner.intern("forEachLine"), arity: 1) {
             bufferedReaderMembers.fn("forEachLine", "__kk_buffered_reader_forEachLine", [("action", stringToUnitType)], ret: types.unitType)

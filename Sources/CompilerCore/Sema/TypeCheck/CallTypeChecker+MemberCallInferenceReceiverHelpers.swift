@@ -1040,21 +1040,6 @@ extension CallTypeChecker {
             && symbol.fqName[symbol.fqName.count - 2] == knownNames.io
     }
 
-    func isBufferedReaderType(
-        _ receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> Bool {
-        let knownNames = KnownCompilerNames(interner: interner)
-        let nonNullType = sema.types.makeNonNullable(receiverType)
-        guard let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema) else {
-            return false
-        }
-        return symbol.fqName.count >= 2
-            && symbol.fqName.last! == knownNames.bufferedReader
-            && symbol.fqName[symbol.fqName.count - 2] == knownNames.io
-    }
-
     func kClassReceiverArgumentType(
         _ receiverType: TypeID,
         sema: SemaModule,
