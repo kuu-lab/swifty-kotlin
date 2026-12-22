@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: Preserve JVM class output and both official/self-hosted runtime pairings.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+import java.io.File
+
 import java.util.Locale
 import kotlin.reflect.KFunction
 
@@ -264,6 +266,33 @@ private fun caseCharIsDefined() {
     ))
 }
 
+private fun caseFileExtensionBasenames() {
+    checkTextRuntime(File("name").extension, "")
+    checkTextRuntime(File("dir.txt/name").extension, "")
+    checkTextRuntime(File("settings.preferences_pb").extension, "preferences_pb")
+    checkTextRuntime(File("archive.tar.gz").extension, "gz")
+    checkTextRuntime(File("name.").extension, "")
+    checkTextRuntime(File(".profile").extension, "profile")
+}
+
+private fun caseCharConversionAndCategories() {
+    checkTextRuntime('a'.toByte(), "97")
+    checkTextRuntime('\u00FF'.toByte(), "-1")
+    checkTextRuntime('5'.isDigit(), "true")
+    checkTextRuntime('\u0665'.isDigit(), "true")
+    checkTextRuntime('a'.isDigit(), "false")
+    checkTextRuntime('a'.isLowerCase(), "true")
+    checkTextRuntime('\u2170'.isLowerCase(), "true")
+    checkTextRuntime('A'.isLowerCase(), "false")
+    checkTextRuntime('A'.isUpperCase(), "true")
+    checkTextRuntime('\u2160'.isUpperCase(), "true")
+    checkTextRuntime('a'.isUpperCase(), "false")
+    checkTextRuntime(' '.isWhitespace(), "true")
+    checkTextRuntime('\u00A0'.isWhitespace(), "true")
+    checkTextRuntime('x'.isWhitespace(), "false")
+    checkTextRuntime('a'.uppercaseChar(), "A")
+}
+
 fun main() {
     println("[kuu4734_text_callable_references_run_on_own_and_official_runtimes]")
     resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes.clear()
@@ -305,6 +334,10 @@ fun main() {
     ).joinToString("\n", postfix = "\n"))
     println("[inline_char_functions]")
     caseInlineCharFunctions()
+    println("[file_extension_basenames]")
+    caseFileExtensionBasenames()
+    println("[char_conversion_and_categories]")
+    caseCharConversionAndCategories()
     println("[locale_formatting]")
     caseLocaleFormatting()
     println("[check_not_null_variants]")
