@@ -12,29 +12,36 @@ extension JVMFunctionBuilder {
         "and": .bitwiseAnd, "or": .bitwiseOr, "xor": .bitwiseXor, "shl": .shl, "shr": .shr, "ushr": .ushr,
     ]
 
-    func implicitCompilerDefinedScalarCall(
+    func implicitSelectedScalarCall(
         _ symbolID: SymbolID, args: [CallArgument], id: ExprID
     ) throws -> JVMIntrinsicResult? {
         let sema = program.sema
         guard let symbol = sema.symbols.symbol(symbolID),
-              symbol.flags.contains(.compilerDefinedMember),
               let signature = sema.symbols.functionSignature(for: symbolID),
               let receiverType = signature.receiverType,
-              case .primitive = sema.types.kind(of: receiverType),
+              case let .primitive(primitive, nullability) = sema.types.kind(of: receiverType),
               let receiver = implicitExtensionReceiver(id)
         else { return nil }
+        let isNominalPrimitiveMember = symbol.flags.contains(.compilerDefinedMember)
+        let isSignedPackageAdapter = symbol.flags.contains(.synthetic) && symbol.declSite == nil
+            && symbol.fqName == [context.interner.intern("kotlin"), symbol.name]
+            && nullability == .nonNull && [.byte, .short, .int, .long].contains(primitive)
+        if args.isEmpty, signature.parameterTypes.isEmpty,
+           let target = Self.numericConversions[context.interner.resolve(symbol.name)],
+           isNominalPrimitiveMember || (isSignedPackageAdapter && (target == .float || target == .double)),
+           target == (try program.type(signature.returnType))
+        {
+            // Bare compilation can select a compiler-owned package adapter
+            // for signed-to-floating conversions instead of a nominal member.
+            return JVMIntrinsicResult(value: try convert(receiver, to: target))
+        }
+        guard isNominalPrimitiveMember else { return nil }
         if isCompilerDefinedBooleanNot(symbolID, args: args) {
             return try emitBooleanNot(receiver)
         }
         if args.isEmpty, signature.parameterTypes.isEmpty,
            sema.symbols.externalLinkName(for: symbolID) == "kk_op_inv" {
             return try emitIntegralInverse(receiver, type: program.type(signature.returnType))
-        }
-        if args.isEmpty, signature.parameterTypes.isEmpty,
-           let target = Self.numericConversions[context.interner.resolve(symbol.name)],
-           target == (try program.type(signature.returnType))
-        {
-            return JVMIntrinsicResult(value: try convert(receiver, to: target))
         }
         guard let op = Self.scalarBinaryOperations[context.interner.resolve(symbol.name)],
               signature.parameterTypes.count == 1, args.count == 1, !args[0].isSpread

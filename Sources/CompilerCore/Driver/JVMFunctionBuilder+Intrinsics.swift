@@ -80,7 +80,7 @@ extension JVMFunctionBuilder {
             return JVMIntrinsicResult(value: try foreign(method, receiver: receiver, args: args, id: id))
         }
         guard let symbol = program.sema.symbols.symbol(symbolID), symbol.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) ?? true else { return nil }
-        if let result = try implicitCompilerDefinedScalarCall(symbolID, args: args, id: id) { return result }
+        if let result = try implicitSelectedScalarCall(symbolID, args: args, id: id) { return result }
         if let result = try resultCompanionCall(symbolID, args: args, id: id) { return result }
         if let result = try stringCompanionFormatCall(symbolID, receiver: nil, args: args, id: id) { return result }
         if let delegate = try delegationIntrinsic(symbol, args: args, id: id) { return delegate }

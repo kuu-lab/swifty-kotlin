@@ -2298,6 +2298,35 @@ private fun case_floating_identity_preserves_raw_payload_bits() {
     println(floatingIdentityFromAny(-0.0))
 }
 
+private fun Int.jvmImplicitSignedFloat(): Float = toFloat()
+private fun Long.jvmImplicitSignedFloat(): Float = toFloat()
+private fun Long.jvmImplicitSignedDouble(): Double = toDouble()
+private fun Int.toFloat(marker: String): String = marker
+private fun Int.jvmImplicitNumericUser(marker: String): String = toFloat(marker = marker)
+private fun Int.jvmImplicitNumericLocal(): Float {
+    fun toFloat(): Float = 73.25f
+    return toFloat()
+}
+private fun Int?.jvmImplicitSafeSignedFloat(): Float? = this?.jvmImplicitSignedFloat()
+private fun Long?.jvmImplicitSafeSignedDouble(): Double? = this?.jvmImplicitSignedDouble()
+private fun case_implicit_signed_floating_conversions_use_selected_declarations() {
+    val signed: Int = -129
+    val rounded: Long = 16_777_217L
+    val beyondExact: Long = 9_007_199_254_740_993L
+    val min: Long = Long.MIN_VALUE
+    println(signed.jvmImplicitSignedFloat())
+    println(rounded.jvmImplicitSignedFloat())
+    println(rounded.jvmImplicitSignedDouble())
+    println(beyondExact.jvmImplicitSignedDouble().toRawBits())
+    println(min.jvmImplicitSignedDouble().toRawBits())
+    println(signed.jvmImplicitNumericUser("user"))
+    println(signed.jvmImplicitNumericLocal())
+    println((null as Int?).jvmImplicitSafeSignedFloat())
+    println((null as Long?).jvmImplicitSafeSignedDouble())
+    println(signed.jvmImplicitSafeSignedFloat())
+    println(rounded.jvmImplicitSafeSignedDouble())
+}
+
 private fun case_floating_mod_uses_kotlin_extension_declarations() {
     val f = -7.0f
     val d = -7.0
@@ -2569,6 +2598,8 @@ fun main() {
     case_narrow_signed_members_widen_without_losing_sign()
     println("[floating_identity_preserves_raw_payload_bits]")
     case_floating_identity_preserves_raw_payload_bits()
+    println("[implicit_signed_floating_conversions_use_selected_declarations]")
+    case_implicit_signed_floating_conversions_use_selected_declarations()
     println("[proven_primitive_safe_receiver_preserves_sentinel_values]")
     case_proven_primitive_safe_receiver_preserves_sentinel_values()
     println("[char_plus_string_uses_declared_operator]")
