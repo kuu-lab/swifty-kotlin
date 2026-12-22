@@ -775,7 +775,7 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case knownNames.mapMember, knownNames.collect:
+        case knownNames.collect:
             guard args.count == 1 else { return nil }
             let expectsLambdaTypeConstraint = switch ast.arena.expr(args[0].expr) {
             case .callableRef:
@@ -783,16 +783,10 @@ extension CallTypeChecker {
             default:
                 true
             }
-            let lambdaReturnType: TypeID = switch calleeName {
-            case knownNames.collect:
-                sema.types.unitType
-            default:
-                sema.types.anyType
-            }
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [receiverElementType],
-                returnType: lambdaReturnType,
-                isSuspend: [knownNames.collect, knownNames.mapMember].contains(calleeName),
+                returnType: sema.types.unitType,
+                isSuspend: true,
                 nullability: .nonNull
             )))
             if expectsLambdaTypeConstraint {
@@ -801,28 +795,7 @@ extension CallTypeChecker {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
             }
 
-            if calleeName != knownNames.collect {
-                sema.bindings.markFlowExpr(id)
-                let resultElementType: TypeID = if calleeName == knownNames.mapMember,
-                                                   case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr),
-                                                   let mappedType = sema.bindings.exprType(for: bodyExpr)
-                {
-                    mappedType
-                } else {
-                    receiverElementType
-                }
-                sema.bindings.bindFlowElementType(resultElementType, forExpr: id)
-            }
-
-            let resultType: TypeID
-            if calleeName == knownNames.collect {
-                resultType = sema.types.unitType
-            } else {
-                let resultElement = sema.bindings.flowElementType(forExpr: id) ?? receiverElementType
-                resultType = driver.helpers.makeFlowType(
-                    elementType: resultElement, sema: sema, interner: ctx.interner
-                ) ?? sema.types.anyType
-            }
+            let resultType = sema.types.unitType
             let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
