@@ -1471,15 +1471,10 @@ package func discoverRuntimeObjectPathsWithLean(
 }
 
 extension LeanParser {
-    private static let runtimeObjectDiscoveryEntry = featureSymbol(
-        "kswiftk_lean_parser_runtime_object_discovery", as: WordPlan.self
-    )
-
     static func runtimeObjectDiscovery(
         roots: [LeanRuntimeObjectSearchRootEvidence],
         wholeModule: LeanRuntimeObjectWholeModuleEvidence?
     ) -> [String]? {
-        guard let entry = runtimeObjectDiscoveryEntry else { return nil }
         var input: [UInt64] = [UInt64(roots.count)]
 
         func appendPath(_ path: String, to words: inout [UInt64]) {
@@ -1528,17 +1523,10 @@ extension LeanParser {
             input.append(0)
         }
 
-        var output = [UInt64](repeating: 0, count: input.count + 8)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                guard let inputBase = inputBuffer.baseAddress, let outputBase = outputBuffer.baseAddress else {
-                    return UInt64.max
-                }
-                return entry(inputBase, inputBuffer.count, outputBase, outputBuffer.count)
-            }
-        }
-        guard written != UInt64.max, written >= 1, written <= UInt64(output.count) else { return nil }
-        let count = Int(written)
+        guard let result = runScan(RuntimeObjectDiscoveryFFIInput(words: input)),
+              result.valid, !result.paths.isEmpty, result.paths.count <= input.count + 8 else { return nil }
+        let output = result.paths
+        let count = output.count
         guard output[0] <= UInt64(Int.max) else { return nil }
         let pathCount = Int(output[0])
         var offset = 1

@@ -1,4 +1,6 @@
 import kotlin.random.Random
+import kotlin.random.nextInt
+import kotlin.random.nextLong
 
 // KUU-3600: a prefix increment with an omitted extension-operator argument
 // must call the default-argument stub even when no postfix increment precedes it.
@@ -271,6 +273,36 @@ private fun caseUIntRangeMembershipAndAggregates() {
     println(maxR.contains(UInt.MAX_VALUE))
     println(maxR.sum())
     println(maxR.toList())
+}
+
+private fun caseUnsignedComparisonHighBitSetULong() {
+    val small: ULong = 5uL
+    val big: ULong = 17663719463477156090uL
+    println(small >= 0uL)
+    println(big >= 0uL)
+    println(big > small)
+    println(big >= small)
+    println(small < big)
+    println(small <= big)
+    println(big < small)
+    println(big <= small)
+}
+
+private fun caseUnsignedComparisonULongMaxValueBoundary() {
+    println(ULong.MAX_VALUE >= 0uL)
+    println(ULong.MAX_VALUE > 0uL)
+    println(0uL < ULong.MAX_VALUE)
+    println(ULong.MAX_VALUE >= ULong.MAX_VALUE)
+    println(ULong.MAX_VALUE <= ULong.MAX_VALUE)
+}
+
+private fun caseUnsignedComparisonAndToStringUIntUnaffected() {
+    val small: UInt = 5u
+    val big: UInt = UInt.MAX_VALUE
+    println(small >= 0u)
+    println(big >= 0u)
+    println(big > small)
+    println(big.toString())
 }
 
 private fun caseUnsignedRangeMembershipOperator() {
@@ -1143,6 +1175,64 @@ private fun caseCodegenArrayFoldIndexedAccumulatesWithIndexAndInitial() {
     // index=1: acc=0, x=2 → 0+2*1=2
     // index=2: acc=2, x=3 → 2+3*2=8
     println(arr.foldIndexed(0) { index, acc, x -> acc + x * index })
+}
+
+fun CharArray.arrayReceiverProbeBareSize(): Int = size
+fun CharArray.arrayReceiverProbeExplicitSize(): Int = this.size
+fun IntArray.arrayReceiverProbeBareSize(): Int = size
+fun IntArray.arrayReceiverProbeExplicitSize(): Int = this.size
+fun IntArray.arrayReceiverProbeLocalSize(): Int {
+    val size = 41
+    return size
+}
+fun String.arrayReceiverProbeBareLength(): Int = length
+class ArrayReceiverProbeBox(val size: Int) {
+    fun arrayReceiverProbeBareSize(): Int = size
+}
+
+private fun case_migrated_primitive_array_bare_and_explicit_size() {
+    val chars = charArrayOf('a', 'b', 'c', 'd')
+    val ints = intArrayOf(2, 4, 6)
+    println("${chars.arrayReceiverProbeBareSize()}:${chars.arrayReceiverProbeExplicitSize()}")
+    println("${ints.arrayReceiverProbeBareSize()}:${ints.arrayReceiverProbeExplicitSize()}")
+    println("${charArrayOf().arrayReceiverProbeBareSize()}:${intArrayOf().arrayReceiverProbeBareSize()}")
+    println("${"abc".arrayReceiverProbeBareLength()}:${ArrayReceiverProbeBox(27).arrayReceiverProbeBareSize()}")
+    println(ints.arrayReceiverProbeLocalSize())
+}
+
+// KUU-1226: Inline selector results must be unboxed before Double arithmetic.
+private fun case_migrated_array_sum_of_double_selector_representations() {
+    val values = arrayOf("a", "bb", "ccc")
+    println(values.sumOf { it.length.toDouble() })
+    val selector: (String) -> Double = { it.length.toDouble() / 2.0 - 1.25 }
+    println(values.sumOf(selector))
+    val offset = 0.25
+    println(values.sumOf { if (it.length > 1) it.length.toDouble() + offset else -0.5 })
+    println(emptyArray<String>().sumOf { it.length.toDouble() })
+    println(arrayOf(-1.5, 0.25, 2.0).sumOf { it })
+}
+
+private fun case_migrated_list_to_typed_array() {
+    val array = listOf(3, 1, 2).toTypedArray()
+    println(array.size)
+    println(array[0])
+    println(array[2])
+    println(array.toList())
+}
+
+fun <T> Array<T>.arrayProbeGetLength(): Int = size
+fun Any.arrayProbeGetLength(): Int = if (this is Array<*>) size else -1
+
+fun arrayProbeReceiverBox(): String {
+    val array1: Array<String> = arrayOf("1", "2", "3")
+    val array2: Any = arrayOf("1", "2", "3")
+    if (array1.arrayProbeGetLength() + array2.arrayProbeGetLength() != 6) return "FAILURE"
+    if ((42 as Any).arrayProbeGetLength() != -1) return "FAILURE"
+    return "OK"
+}
+
+private fun case_migrated_any_receiver_array_extension_overload() {
+    println(arrayProbeReceiverBox())
 }
 
 private fun caseCodegenArrayAsIterableAndSumOfOverloads() {
@@ -2723,6 +2813,86 @@ private fun caseEdgeRangeRandomEdgeCases() {
     println(randomULongValue in 100uL..110uL)
 }
 
+private class RecordingRandom : Random() {
+    override fun nextBits(bitCount: Int): Int = error("unexpected nextBits")
+    override fun nextInt(): Int = 17
+    override fun nextLong(): Long = 33L
+    override fun nextInt(from: Int, until: Int): Int = from
+    override fun nextLong(from: Long, until: Long): Long = from
+}
+
+private fun caseSeededAndEmptyRanges() {
+    println("[seeded_and_empty_ranges]")
+    val a = Random(42)
+    val b = Random(42)
+    println(a.nextInt(-7..20) == b.nextInt(-7, 21))
+    println(a.nextInt(Int.MAX_VALUE - 50..Int.MAX_VALUE) == b.nextInt(Int.MAX_VALUE - 51, Int.MAX_VALUE) + 1)
+    println(a.nextInt(Int.MIN_VALUE..Int.MAX_VALUE) == b.nextInt())
+    println(a.nextLong(-7L..20L) == b.nextLong(-7L, 21L))
+    println(a.nextLong(Long.MAX_VALUE - 50L..Long.MAX_VALUE) == b.nextLong(Long.MAX_VALUE - 51L, Long.MAX_VALUE) + 1L)
+    println(a.nextLong(Long.MIN_VALUE..Long.MAX_VALUE) == b.nextLong())
+    try {
+        a.nextInt(5..4)
+        println("No exception")
+    } catch (_: IllegalArgumentException) {
+        println("IllegalArgumentException")
+    }
+    try {
+        a.nextLong(8L..3L)
+        println("No exception")
+    } catch (_: IllegalArgumentException) {
+        println("IllegalArgumentException")
+    }
+    println(a.nextInt() == b.nextInt())
+}
+
+private fun caseVirtualDispatch() {
+    println("[virtual_dispatch]")
+    val custom: Random = RecordingRandom()
+    println(custom.nextInt(8..10) == 8)
+    println(custom.nextLong((Long.MAX_VALUE - 3L)..Long.MAX_VALUE) == Long.MAX_VALUE - 3L)
+    println(custom.nextInt(Int.MIN_VALUE..Int.MAX_VALUE) == 17)
+    println(custom.nextLong(Long.MIN_VALUE..Long.MAX_VALUE) == 33L)
+}
+
+private fun caseDefaultRangeMaxima() {
+    println("[default_range_maxima]")
+    val c: Random = Random.Default
+    println(c.nextInt(Int.MAX_VALUE..Int.MAX_VALUE) == Int.MAX_VALUE)
+    println(c.nextLong(Long.MAX_VALUE..Long.MAX_VALUE) == Long.MAX_VALUE)
+}
+
+private fun caseEdgeRandomNextLongRange() {
+    val r = Random(7)
+    val value = r.nextLong(10L..15L)
+    println(value >= 10L && value <= 15L)
+
+    try {
+        r.nextLong(15L..10L)
+        println(false)
+    } catch (_: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println(true)
+    }
+}
+
+private fun caseEdgeRandomNextIntRange() {
+    val r = Random(7)
+    val value = r.nextInt(10..15)
+    println(value >= 10 && value <= 15)
+    val range = 20..25
+    val variableRangeValue = r.nextInt(range)
+    println(variableRangeValue >= 20 && variableRangeValue <= 25)
+
+    try {
+        r.nextInt(15..10)
+        println(false)
+    } catch (_: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println(true)
+    }
+}
+
 private fun caseEdgeRangeRandomOrNullAndEmptyExceptions() {
     val r = Random(42)
     println((1..0).randomOrNull() == null)
@@ -2831,7 +3001,44 @@ private fun caseCollectionMemberRewriteRanges() {
     println(unsignedNonEmpty.count())
 }
 
+fun compareUInts(a: UInt, b: UInt) = a compareTo b
+fun compareULongs(a: ULong, b: ULong) = a compareTo b
+
+private fun kuu2320Box(): String {
+    if (compareUInts(0u, 1u) != -1) return "Fail 1"
+    if (compareULongs(0u, 1u) != -1) return "Fail 2"
+    return "OK"
+}
+
+private fun caseBundledUnsignedInfixCompareTo() {
+    println(0u compareTo 1u)
+    println(0uL compareTo 1uL)
+    println(kuu2320Box())
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseBundledUnsignedMemberCompareToAndUIntArrayMax() {
+    println(1u.compareTo(2u))
+    println(1uL.compareTo(2uL))
+    println(1.toUByte().compareTo(2.toUByte()))
+    println(1.toUShort().compareTo(2.toUShort()))
+    println(1u < 2u)
+    println(uintArrayOf(1u, 2u).max())
+    println(uintArrayOf(1u, 2u).min())
+}
+
+private fun caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact() {
+    println((1..5).reduce { acc, value -> acc + value })
+    println((1..5).reduceIndexed { index, acc, value -> acc + index * value })
+}
+
 fun main() {
+    println("[artifact_range_hof_reduce]")
+    caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact()
+    println("[bundled_unsigned_infix]")
+    caseBundledUnsignedInfixCompareTo()
+    println("[bundled_unsigned_member]")
+    caseBundledUnsignedMemberCompareToAndUIntArrayMax()
     println("[collection_member_rewrite_ranges]")
     caseCollectionMemberRewriteRanges()
     println("[migrated_uint_range_hof_execution]")
@@ -3078,6 +3285,14 @@ fun main() {
     caseCodegenArrayFoldIndexedAccumulatesWithIndexAndInitial()
     println("[codegen_array_as_iterable_and_sum_of_overloads]")
     caseCodegenArrayAsIterableAndSumOfOverloads()
+    println("[migrated_primitive_array_bare_and_explicit_size]")
+    case_migrated_primitive_array_bare_and_explicit_size()
+    println("[migrated_array_sum_of_double_selector_representations]")
+    case_migrated_array_sum_of_double_selector_representations()
+    println("[migrated_list_to_typed_array]")
+    case_migrated_list_to_typed_array()
+    println("[migrated_any_receiver_array_extension_overload]")
+    case_migrated_any_receiver_array_extension_overload()
     println("[array_and_collection_is_empty_conditions]")
     caseArrayAndCollectionIsEmptyConditions()
     println("[byte_array_negative_size]")
@@ -3132,6 +3347,12 @@ fun main() {
     caseIntRangeStepReturnsProgression()
     println("[u_int_range_membership_and_aggregates]")
     caseUIntRangeMembershipAndAggregates()
+    println("[UnsignedComparisonHighBitSetULong]")
+    caseUnsignedComparisonHighBitSetULong()
+    println("[UnsignedComparisonULongMaxValueBoundary]")
+    caseUnsignedComparisonULongMaxValueBoundary()
+    println("[UnsignedComparisonAndToStringUIntUnaffected]")
+    caseUnsignedComparisonAndToStringUIntUnaffected()
     println("[unsigned_range_membership_operator]")
     caseUnsignedRangeMembershipOperator()
     println("[floating_point_range_membership_and_stringification]")
@@ -3153,4 +3374,12 @@ fun main() {
     caseMigratedArrayFirstAndLastZeroArgReturnEndpointsAndThrowWhenEmpty()
     println("[migrated_array_first_and_last_with_predicate_return_match_or_throw]")
     caseMigratedArrayFirstAndLastWithPredicateReturnMatchOrThrow()
+    println("[edge_random_next_long_range]")
+    caseEdgeRandomNextLongRange()
+    println("[edge_random_next_int_range]")
+    caseEdgeRandomNextIntRange()
+
+    caseSeededAndEmptyRanges()
+    caseVirtualDispatch()
+    caseDefaultRangeMaxima()
 }

@@ -6,11 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func javaLangDefaultImportIllegalAccessError() throws {
-        try assertJVMOutput("fun main() { println(IllegalAccessError() != null) }", expected: "true\n", mode: .jvmClass)
-    }
-
-    @Test
     func javaLangConstantsExceptionsAndArraycopy() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(

@@ -10,8 +10,6 @@ interner id plus one, so zero is reserved for missing components). The fixed
 vocabulary ids are inputs rather than constants because interning is a runtime
 operation; the decision table itself lives here.
 -/
-import Std
-
 set_option warningAsError true
 
 namespace ParserProofs.CoroutineLauncherLambda
