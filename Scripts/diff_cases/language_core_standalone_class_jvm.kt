@@ -1004,6 +1004,77 @@ private fun caseAbstractClassesCovariantBridgesAndInterfaceSuper() {
     observeCaseLine(inherited.current.number())
 }
 
+interface DispatchLabel {
+    val name: String
+    fun label(): String = name
+}
+open class DispatchBase(val start: Int) {
+    protected fun adjusted(value: Int): Int = value + start
+    open fun score(): Int = start
+}
+class DispatchCounter(var count: Int): DispatchBase(count), DispatchLabel {
+    override val name: String = "counter"
+    val doubled: Int get() = count * 2
+    init { count += 1 }
+    constructor(): this(10) { count += 2 }
+    override fun score(): Int = super.score() + count
+    fun add(n: Int): Int { count += n; return count }
+    fun protectedCall(): Int = adjusted(count)
+    private fun secret(): Int = 3
+    fun privateCall(): Int = secret()
+}
+fun show(x: DispatchLabel): String = x.label()
+private fun caseClassesConstructorsPropertiesAndDynamicDispatch() {
+    val c = DispatchCounter()
+    observeCaseLine(c.count)
+    c.count = 20
+    observeCaseLine(c.add(2))
+    observeCaseLine(c.doubled)
+    observeCaseLine(c.score())
+    observeCaseLine(show(c))
+    val b: DispatchBase = c
+    observeCaseLine(b.score())
+    observeCaseLine(c.protectedCall())
+    observeCaseLine(c.privateCall())
+}
+
+interface Provider {
+    fun get(): Int
+    companion object { fun answer(): Int = 42 }
+}
+open class ObjectProviderBase(protected val n: Int) { init { observeCaseLine("base") }; open fun value(): Int = n }
+object Answer: ObjectProviderBase(20), Provider {
+    init { observeCaseLine("answer") }
+    override fun value(): Int = n + 22
+    override fun get(): Int = value()
+}
+private fun caseObjectsInheritClassesAndInterfaces() { observeCaseLine(Answer.get()); observeCaseLine(Answer.value()); observeCaseLine(Provider.answer()) }
+
+object CompanionWitnessCounter {
+    var value = 1
+    val self = CompanionWitnessCounter
+    val delayed: Int
+    init { observeCaseLine("counter"); value += 1; delayed = 42 }
+    fun add(n: Int): Int { value += n; return value }
+}
+class CompanionWitnessFactory private constructor(private val value: Int) {
+    private fun read(): Int = value
+    companion object Named {
+        private val offset: Int
+        init { offset = 20 }
+        fun create(n: Int): CompanionWitnessFactory = CompanionWitnessFactory(n + offset)
+        fun read(factory: CompanionWitnessFactory): Int = factory.read()
+    }
+}
+private fun caseObjectsCompanionsInitializationAndPrivateAccess() {
+    observeCaseLine(CompanionWitnessCounter.add(40))
+    observeCaseLine(CompanionWitnessCounter.value)
+    observeCaseLine(CompanionWitnessCounter.delayed)
+    observeCaseLine(CompanionWitnessCounter == CompanionWitnessCounter.self)
+    observeCaseLine(CompanionWitnessFactory.read(CompanionWitnessFactory.create(22)))
+    observeCaseLine(CompanionWitnessFactory.Named.read(CompanionWitnessFactory.create(1)))
+}
+
 class StandaloneGenericBox<T>(var value: T) { fun get(): T = value }
 fun <T> standaloneGenericIdentity(value: T): T = value
 fun <T: Any> bounded(value: T): T = value
@@ -1866,4 +1937,16 @@ fun main() {
     standaloneOutput = ""
     caseFinallyLexicalScopesOverridesAndPendingConstructors()
     if (!standaloneOutput.equals("1\n2\n8\ninner\nouter\n2\ninner\nouter\nreplacement\n9\n42\n11\ncatch-finally\ncatch\ntrue\nnull\ncast\n")) throw IllegalStateException("Unexpected finally_lexical_scopes_overrides_and_pending_constructors output")
+    println("[classes_constructors_properties_and_dynamic_dispatch]")
+    standaloneOutput = ""
+    caseClassesConstructorsPropertiesAndDynamicDispatch()
+    if (!standaloneOutput.equals("13\n22\n44\n32\ncounter\n32\n32\n3\n")) throw IllegalStateException("Unexpected classes_constructors_properties_and_dynamic_dispatch output")
+    println("[objects_inherit_classes_and_interfaces]")
+    standaloneOutput = ""
+    caseObjectsInheritClassesAndInterfaces()
+    if (!standaloneOutput.equals("base\nanswer\n42\n42\n42\n")) throw IllegalStateException("Unexpected objects_inherit_classes_and_interfaces output")
+    println("[objects_companions_initialization_and_private_access]")
+    standaloneOutput = ""
+    caseObjectsCompanionsInitializationAndPrivateAccess()
+    if (!standaloneOutput.equals("counter\n42\n42\n42\ntrue\n42\n21\n")) throw IllegalStateException("Unexpected objects_companions_initialization_and_private_access output")
 }
