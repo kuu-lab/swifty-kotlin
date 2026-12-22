@@ -14,7 +14,6 @@ JVMMetadata.lean	1
 JVMMetadataContract.lean	2
 JVMValueGenericSignature.lean	3
 KotlinStringEscapeDecoding.lean	3
-LSPDiagnostics.lean	3
 LinuxMappedPaths.lean	2
 ReifiedTypeTokenCapture.lean	1
 StringLiteralToTemplate.lean	3
