@@ -1389,6 +1389,8 @@ private fun caseInlineDependentReturnCarrier() {
     println(control is String)
     println(covariant.value is String)
     println(unknownDependentReturn("unknown") == null)
+    val primitive: Any = 7.inlineDependentReturn<Int, Any>(true) { "fallback" }
+    println(primitive)
 }
 
 fun main() {
