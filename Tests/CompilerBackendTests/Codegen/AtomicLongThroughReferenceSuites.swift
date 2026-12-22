@@ -1,9 +1,61 @@
 #if canImport(Testing)
 @testable import CompilerCore
 import Testing
+import TestStdlibCache
 
 @Suite
 struct AtomicLongArraySourceMigrationCodegenTests {
+    @Test(arguments: [false, true])
+    func nominalStoreAtPreservesLongValuesBoundsAndAliases(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import java.util.concurrent.atomic.AtomicLongArray as JavaAtomicLongArray
+        import java.util.concurrent.atomic.storeAt as javaStore
+        import kotlin.concurrent.atomics.AtomicLongArray
+        import kotlin.concurrent.atomics.storeAt as legacyStore
+
+        fun main() {
+            val array = AtomicLongArray(2)
+            array.storeAt(newValue = 4294967297L, index = 0)
+            array.legacyStore(value = -4294967297L, index = 1)
+            println(array)
+            for (index in intArrayOf(-1, array.size)) {
+                try {
+                    array.storeAt(index, 99L)
+                } catch (e: IndexOutOfBoundsException) {
+                    println(e.message)
+                }
+                try {
+                    array.legacyStore(index, 99L)
+                } catch (e: IndexOutOfBoundsException) {
+                    println(e.message)
+                }
+            }
+            println(array)
+            val java = JavaAtomicLongArray(1)
+            java.javaStore(value = Long.MAX_VALUE, index = 0)
+            println(java[0])
+        }
+        """
+        try compileAndRunKotlin(
+            source,
+            expectedOutput: """
+                [4294967297, -4294967297]
+                Index -1 out of bounds for length 2
+                Index -1 out of bounds for length 2
+                Index 2 out of bounds for length 2
+                Index 2 out of bounds for length 2
+                [4294967297, -4294967297]
+                9223372036854775807
+
+                """,
+            moduleName: "AtomicLongArrayNominalStoreAt",
+            allowDefaultStdlibLibrary: useArtifact,
+            expectedStderr: ""
+        )
+    }
+
     @Test
     func nominalLoadAtPreservesBoundsAndExplicitAlias() throws {
         let source = """
