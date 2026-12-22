@@ -310,6 +310,64 @@ extension OverloadResolver {
         })
     }
 
+    // Invariant receiver argument equality with T? entails that the actual
+    // argument contains null. In particular, a capture's readable upper
+    // bound can be nullable without promising that null fits its lower bound.
+    func nullableInvariantExtensionReceiverRequirements(
+        _ receiver: TypeID,
+        declaredReceiver: TypeID,
+        typeVarBySymbol: [SymbolID: TypeVarID],
+        typeSystem: TypeSystem,
+        blameRange: SourceRange
+    ) -> [VariableConstraint] {
+        guard case let .classType(actual) = typeSystem.kind(of: receiver),
+              case let .classType(declared) = typeSystem.kind(of: declaredReceiver)
+        else { return [] }
+
+        let declaredArgs = typeSystem.allTypeArguments(for: declared)
+        let variances = typeSystem.allTypeParameterVariances(for: declared.classSymbol)
+        let nullableSlots = declaredArgs.indices.filter { index in
+            guard variances.indices.contains(index), variances[index] == .invariant,
+                  case let .invariant(declaredArg) = declaredArgs[index],
+                  case let .typeParam(parameter) = typeSystem.kind(of: declaredArg),
+                  parameter.capture == nil, parameter.nullability == .nullable
+            else { return false }
+            return typeVarBySymbol[parameter.symbol] != nil
+        }
+        guard !nullableSlots.isEmpty,
+              let actualArgs = typeSystem.liftedNominalSupertypeArgs(
+                  from: actual, to: declared.classSymbol
+              )
+        else { return [] }
+
+        return nullableSlots.compactMap { index in
+            guard actualArgs.indices.contains(index),
+                  case let .invariant(actualArg) = actualArgs[index]
+            else { return nil }
+            let lowerBound: TypeID
+            if case let .typeParam(parameter) = typeSystem.kind(of: actualArg) {
+                // A rigid, unmarked lexical parameter isn't proven to be
+                // non-null by its spelling. Leave it to ordinary inference.
+                guard let capture = parameter.capture else { return nil }
+                lowerBound = capture.lower
+            } else {
+                lowerBound = actualArg
+            }
+            if case let .typeParam(parameter) = typeSystem.kind(of: lowerBound),
+               parameter.capture == nil {
+                return nil
+            }
+            guard !typeSystem.isSubtype(typeSystem.nullableNothingType, lowerBound)
+            else { return nil }
+            return VariableConstraint(
+                kind: .subtype,
+                left: .type(typeSystem.nullableNothingType),
+                right: .type(lowerBound),
+                blameRange: blameRange
+            )
+        }
+    }
+
     func decomposeSubtypeConstraint(
         subtype: TypeID,
         supertype: TypeID,
