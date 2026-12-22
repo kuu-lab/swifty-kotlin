@@ -241,12 +241,50 @@ private fun caseSequenceToMapOneShotRuntime() {
     }
 }
 
+private fun sequenceProbeSource(label: String, items: Int, trace: MutableList<String>): Sequence<Int> =
+    object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            trace.add("iterator:$label")
+            return object : Iterator<Int> {
+                var seen = 0
+                override fun hasNext(): Boolean {
+                    trace.add("hasNext:$label:$seen")
+                    return seen < items
+                }
+                override fun next(): Int {
+                    trace.add("next:$label:$seen")
+                    if (seen >= items) throw NoSuchElementException()
+                    return ++seen
+                }
+            }
+        }
+    }
+
+private fun traceIfEmptyProbes(items: Int) {
+    val trace = mutableListOf<String>()
+    val it = sequenceProbeSource("source", items, trace).ifEmpty {
+        trace.add("default")
+        sequenceProbeSource("fallback", 2, trace)
+    }.iterator()
+    println(trace)
+    println(it.hasNext())
+    println(it.hasNext())
+    println(it.next())
+    println(it.next())
+    println(it.hasNext())
+    println(it.hasNext())
+    println(trace)
+}
+
 private fun caseEmptySequenceTerminals() {
     val empty = emptySequence<Int>()
 
     println(empty.count())
     println(empty.toList())
     println(empty.firstOrNull())
+
+    traceIfEmptyProbes(2)
+    traceIfEmptyProbes(0)
 }
 
 private fun caseSequenceFirstRuntime() {
