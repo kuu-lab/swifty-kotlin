@@ -246,46 +246,55 @@ extension DataFlowSemaPhase {
         }
     }
 
-    func registerSyntheticSignedArithmeticOperators(
+    func registerSyntheticArithmeticOperators(
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
         kotlinPkg: [InternedString]
     ) {
-        let arithmeticTypes: [(String, TypeID)] = [
+        let signedTypes: [(String, TypeID)] = [
             ("Byte", types.byteType), ("Short", types.shortType), ("Int", types.intType),
             ("Long", types.longType), ("Float", types.floatType), ("Double", types.doubleType),
         ]
-        let operations = [
-            ("plus", "kk_op_add", "kk_op_fadd", "kk_op_dadd", false),
+        let unsignedTypes: [(String, TypeID)] = [
+            ("UByte", types.ubyteType), ("UShort", types.ushortType),
+            ("UInt", types.uintType), ("ULong", types.ulongType),
+        ]
+        let addition = ("plus", "kk_op_add", "kk_op_fadd", "kk_op_dadd", false)
+        let signedOperations = [
+            addition,
             ("minus", "kk_op_sub", "kk_op_fsub", "kk_op_dsub", false),
             ("times", "kk_op_mul", "kk_op_fmul", "kk_op_dmul", false),
             ("div", "kk_op_div", "kk_op_fdiv", "kk_op_ddiv", true),
             ("rem", "kk_op_mod", "kk_op_fmod", "kk_op_dmod", true),
         ]
-        for (receiverIndex, (name, receiver)) in arithmeticTypes.enumerated() {
-            let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
-            for (operandIndex, (_, operand)) in arithmeticTypes.enumerated() {
-                let (_, result) = arithmeticTypes[max(2, receiverIndex, operandIndex)]
-                let isFloatingResult = result == types.floatType || result == types.doubleType
-                for (operation, integralLink, floatLink, doubleLink, integralCanThrow) in operations {
-                    registerSyntheticFunctionStub(
-                        named: operation,
-                        ownerFQName: kotlinPkg + [interner.intern(name)],
-                        parentSymbol: owner,
-                        receiverType: receiver,
-                        parameters: [(name: "other", type: operand, hasDefault: false, isVararg: false)],
-                        returnType: result,
-                        externalLinkName: result == types.doubleType ? doubleLink : result == types.floatType ? floatLink : integralLink,
-                        flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
-                        canThrow: integralCanThrow && !isFloatingResult,
-                        matchReturnType: true,
-                        requireSyntheticOrNoDeclSiteForExisting: true,
-                        existingFlagsToInsert: [.compilerDefinedMember],
-                        types: types,
-                        symbols: symbols,
-                        interner: interner
-                    )
+        // Unsigned addition uses the same low-bit operation as signed addition.
+        // Its declared result type determines whether the result wraps at 32 or 64 bits.
+        for (arithmeticTypes, supportedOperations) in [(signedTypes, signedOperations), (unsignedTypes, [addition])] {
+            for (receiverIndex, (name, receiver)) in arithmeticTypes.enumerated() {
+                let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
+                for (operandIndex, (_, operand)) in arithmeticTypes.enumerated() {
+                    let (_, result) = arithmeticTypes[max(2, receiverIndex, operandIndex)]
+                    let isFloatingResult = result == types.floatType || result == types.doubleType
+                    for (operation, integralLink, floatLink, doubleLink, integralCanThrow) in supportedOperations {
+                        registerSyntheticFunctionStub(
+                            named: operation,
+                            ownerFQName: kotlinPkg + [interner.intern(name)],
+                            parentSymbol: owner,
+                            receiverType: receiver,
+                            parameters: [(name: "other", type: operand, hasDefault: false, isVararg: false)],
+                            returnType: result,
+                            externalLinkName: result == types.doubleType ? doubleLink : result == types.floatType ? floatLink : integralLink,
+                            flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
+                            canThrow: integralCanThrow && !isFloatingResult,
+                            matchReturnType: true,
+                            requireSyntheticOrNoDeclSiteForExisting: true,
+                            existingFlagsToInsert: [.compilerDefinedMember],
+                            types: types,
+                            symbols: symbols,
+                            interner: interner
+                        )
+                    }
                 }
             }
         }
