@@ -59,15 +59,6 @@ extension CallTypeChecker {
             }
         }
         let receiverClassification = receiverClassifier.classify(receiverID: receiverID)
-        // Once List.slice has source declarations, argument labels and
-        // receiver/parameter applicability belong to normal overload resolution.
-        // The legacy range-vs-indices shortcut otherwise binds even an unknown
-        // argument label; retain it only for stdlib-free configurations.
-        if calleeName == knownNames.slice,
-           receiverClassification.isListReceiver,
-           hasDeclaredListSlice(sema: sema, knownNames: knownNames) {
-            return nil
-        }
         let isArrayReceiver = receiverClassification.isArrayReceiver
         let isIterableWindowedTransformCall: Bool = {
             guard memberName == "windowed",
@@ -445,17 +436,6 @@ extension CallTypeChecker {
         let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
         sema.bindings.bindExprType(id, type: finalType)
         return finalType
-    }
-
-    private func hasDeclaredListSlice(sema: SemaModule, knownNames: KnownCompilerNames) -> Bool {
-        let fqName = knownNames.kotlinCollectionsPackage + [knownNames.slice]
-        return sema.symbols.lookupAll(fqName: fqName).contains { candidate in
-            guard sema.symbols.isSourceBackedSymbol(candidate),
-                  let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
-                  let owner = driver.helpers.nominalSymbol(of: receiver, types: sema.types)
-            else { return false }
-            return sema.symbols.symbol(owner)?.fqName == knownNames.kotlinCollectionsListFQName
-        }
     }
 
     func bindMutableCollectionSourceExtension(

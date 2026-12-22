@@ -1393,7 +1393,6 @@ package struct KnownCompilerNames {
         listOnlyMembers = Set([
             "get",
             "subList",
-            "slice",
             "getOrNull",
             "binarySearch",
             "binarySearchBy",
@@ -1476,7 +1475,6 @@ package struct KnownCompilerNames {
             "sortedWith",
             "toCollection",
             "subList",
-            "slice",
             "scan",
             "scanIndexed",
             "runningFold",
