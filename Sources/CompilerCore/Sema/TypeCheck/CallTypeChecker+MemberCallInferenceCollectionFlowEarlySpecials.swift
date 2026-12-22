@@ -614,35 +614,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         return nil
     }
 
-    func inferBinarySearchLambdaSpecial(locals: inout LocalBindings) -> TypeID? {
-        if calleeName == knownNames.binarySearch,
-           receiverClassifier.isConcreteListLikeType(receiverType),
-           args.count == 1,
-           let lambdaExpr = ast.arena.expr(args[0].expr),
-           lambdaExpr.isLambdaOrCallableRef
-        {
-            let collectionElementType = resolvedCollectionElementType(
-                receiverID: receiverID,
-                receiverType: receiverType,
-                sema: sema,
-                interner: interner,
-                ctx: ctx)
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: sema.types.intType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            _ = bindBundledListBinarySearchSource()
-            let finalType = safeCall ? sema.types.makeNullable(sema.types.intType) : sema.types.intType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        }
-        return nil
-    }
-
     func inferGenericOnEachSpecial(locals: inout LocalBindings) -> TypeID? {
         if isSourceBackedGenericOnEach {
             guard args.count == 1 else {
