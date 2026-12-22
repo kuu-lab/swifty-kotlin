@@ -56,7 +56,6 @@ CompilerCoreKIRLoweringTests --> CompilerCore, CompilerTestSupport, TestStdlibCa
 CompilerBackendTests --> CompilerBackend, CompilerCore, CompilerTestSupport, TestStdlibCache
 Runtime              --> RuntimeABI, RuntimeCAtomics, CSQLite
 RuntimeTests         --> Runtime, RuntimeABI
-RuntimeTestsParallel --> Runtime, RuntimeABI
 KSwiftKCLITests      --> KSwiftKCLI, CompilerCore, CompilerBackend
 LSPServerTests       --> LSPServer, CompilerCore
 ```
@@ -239,7 +238,7 @@ Tests/
  |    +-- Sema/           # LibraryMetadataImportIntegrationTests
  |    +-- KIR/            # BuildKIRRegressionTests+AbiBoxingAndArrayLowering, DelegatePropertyKIRTests, ClockNowKIRRegressionTests
  +-- RuntimeTests/            # ランタイムユニットテスト
- +-- RuntimeTestsParallel/    # ランタイム並列テスト
+ |   +-- Parallel/           # ランタイム並列テスト（同一ターゲット）
  +-- KSwiftKCLITests/         # CLI 統合テスト
  +-- LSPServerTests/          # LSP サーバテスト
  +-- Scripts/                # SwiftPM target ではない Python helper tests
@@ -310,7 +309,7 @@ bash Scripts/diff_kotlinc.sh Scripts/diff_cases   # kotlinc 差分回帰テス�
 | `CompilerCore{Frontend,Sema,KIRLowering,}Tests` のフェーズ別テストと Driver / Integration / Golden harness など、LLVM 非依存で値検証中心のテスト | Swift Testing suite。近接の既存 suite（`+<責務>` 分割ファイル）に追加する |
 | `KSwiftKCLITests` / `LSPServerTests` の小さな protocol・parser・flow テスト | Swift Testing |
 | `CompilerBackendTests` の codegen/link 実行、LLVM・subprocess・fixture cleanup に依存するテスト | Swift Testing；stdout 比較なら `Fixtures/`（上記ガイドライン）、共通 helper は assertion を持たない |
-| `RuntimeTests` / `RuntimeTestsParallel` でプロセス全体の runtime state を変更 / GC するテスト | Swift Testing with `.runtimeIsolation(...)` |
+| `RuntimeTests` でプロセス全体の runtime state を変更 / GC するテスト | Swift Testing with `.runtimeIsolation(...)` |
 
 共通 helper が複数 suite から必要な場合は、assertion API を持たない helper（`CompilerTestSupport` など）に切り出す。
 
@@ -437,7 +436,7 @@ CI は 2 つの workflow に分かれる。`.github/workflows/ci.yml` は PR と
 |---|---|
 | `build-debug-tests` | `Scripts/build_swift_tests.sh` でコンパイラと全テストターゲットをデバッグビルドし、`swift-debug-tests-<run id>` artifact にする（1 回だけ） |
 | `verify-core` | `build-debug-tests` の成果物を展開し、`CompilerCore{Frontend,Sema,KIRLowering,}Tests` の 4 ターゲットをメソッド単位の動的シャード（8 分割）で実行。Golden 4 スイートは `KSWIFTK_GOLDEN_SHARD_INDEX/COUNT` で分割。shard 1 だけ `SmokeTests` と `FrontendParallelBenchmarkTests` も実行。LLVM 不要 |
-| `verify-self-hosted` | 同じ成果物で `CompilerBackendTests` を静的シャード（8 分割）で実行。shard 1 だけ `RuntimeTests`（直列・チャンク）/ `RuntimeTestsParallel` / `KSwiftKCLITests` / `LSPServerTests` も実行。`setup-llvm` で LLVM を導入 |
+| `verify-self-hosted` | 同じ成果物で `CompilerBackendTests` を静的シャード（8 分割）で実行。shard 1 だけ `RuntimeTests`（直列・チャンクと並列コホートを別実行） / `KSwiftKCLITests` / `LSPServerTests` も実行。`setup-llvm` で LLVM を導入 |
 | `build-release-kswiftc` | `swift build -c release --product kswiftc` を 1 回だけ実行し `kswiftc-release-<run id>` artifact にする |
 | `verify-diff` | JDK 21 + kotlinc 2.4.20 と release `kswiftc` でドメインスイートを O0 / O2 で一度ずつ実行し、`compile_fail/` は両コンパイラの拒否一致を確認 |
 | `verify-jvm-diff` | `DIFF_BACKEND=jvm` で `// DIFF_JVM` 付きスイートを kotlinc 参照と実行比較し、JVM stdlib jar も静的検証 |

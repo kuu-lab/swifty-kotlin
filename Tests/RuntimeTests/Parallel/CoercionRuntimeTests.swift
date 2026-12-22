@@ -2,7 +2,7 @@
 import Testing
 @testable import Runtime
 
-@Suite
+@Suite(.runtimeParallelUse)
 struct CoercionRuntimeTests {
 
     // MARK: - Helpers

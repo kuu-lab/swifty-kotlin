@@ -2,7 +2,7 @@
 import Testing
 @testable import Runtime
 
-@Suite
+@Suite(.runtimeParallelUse)
 struct RuntimeImmutableBlobTests {
     @Test func factoryTruncatesShortsAndCopiesElements() {
         let shorts = kk_array_new(4)

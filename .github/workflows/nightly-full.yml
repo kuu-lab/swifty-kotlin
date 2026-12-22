@@ -379,11 +379,14 @@ jobs:
         if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: |
           bash Scripts/shard_swift_tests.sh \
-            --mode static --tests-dir Tests/RuntimeTests --target-prefix RuntimeTests \
+            --mode static --require-matches --tests-dir Tests/RuntimeTests --exclude-subdirectory Parallel --target-prefix RuntimeTests \
             -- --no-parallel $SWIFT_XSWIFTC_FLAGS
-      - name: Run RuntimeTestsParallel with strict concurrency warnings
+      - name: Run RuntimeTests parallel cohort with strict concurrency warnings
         if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
-        run: bash Scripts/swift_test.sh --skip-build --filter '^RuntimeTestsParallel\.' $SWIFT_XSWIFTC_FLAGS
+        run: |
+          bash Scripts/shard_swift_tests.sh \
+            --mode static --require-matches --tests-dir Tests/RuntimeTests/Parallel --target-prefix RuntimeTests \
+            -- $SWIFT_XSWIFTC_FLAGS
       - name: Run KSwiftKCLITests with strict concurrency warnings
         if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: bash Scripts/swift_test.sh --skip-build --filter '^KSwiftKCLITests\.' $SWIFT_XSWIFTC_FLAGS
@@ -400,8 +403,8 @@ jobs:
             echo 'KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=native SWIFT_ENABLE_COMPILE_CACHE=1 bash Scripts/build_swift_tests.sh -j "$worker_count" $SWIFT_XSWIFTC_FLAGS'
             echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/shard_swift_tests.sh --mode dynamic --require-matches --continue-on-failure --list-filter '^CompilerBackendTests\\.' --target-prefix CompilerBackendTests --shard-index ${{ matrix.shard_index }} --shard-count 8 -- $SWIFT_XSWIFTC_FLAGS"
             if [[ "${{ matrix.shard_index }}" == "0" ]]; then
-              echo 'SWIFT_BUILD_SYSTEM=native SWIFT_TEST_BUILD_JOBS="$worker_count" bash Scripts/shard_swift_tests.sh --mode static --tests-dir Tests/RuntimeTests --target-prefix RuntimeTests -- --no-parallel $SWIFT_XSWIFTC_FLAGS'
-              echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --filter '^RuntimeTestsParallel\\.' $SWIFT_XSWIFTC_FLAGS"
+              echo 'SWIFT_BUILD_SYSTEM=native SWIFT_TEST_BUILD_JOBS="$worker_count" bash Scripts/shard_swift_tests.sh --mode static --require-matches --tests-dir Tests/RuntimeTests --exclude-subdirectory Parallel --target-prefix RuntimeTests -- --no-parallel $SWIFT_XSWIFTC_FLAGS'
+              echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/shard_swift_tests.sh --mode static --require-matches --tests-dir Tests/RuntimeTests/Parallel --target-prefix RuntimeTests -- $SWIFT_XSWIFTC_FLAGS"
               echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --filter '^KSwiftKCLITests\\.' $SWIFT_XSWIFTC_FLAGS"
               echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --filter '^LSPServerTests\\.' $SWIFT_XSWIFTC_FLAGS"
             fi

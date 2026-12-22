@@ -66,11 +66,6 @@ let allTestTargets: [Target] = [
         path: "Tests/RuntimeTests"
     ),
     .testTarget(
-        name: "RuntimeTestsParallel",
-        dependencies: ["Runtime", "RuntimeABI"],
-        path: "Tests/RuntimeTestsParallel"
-    ),
-    .testTarget(
         name: "KSwiftKCLITests",
         dependencies: ["KSwiftKCLI", "CompilerCore", "CompilerBackend"],
         path: "Tests/KSwiftKCLITests"

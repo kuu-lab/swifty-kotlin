@@ -10,7 +10,7 @@ import Testing
 // CAS uses identity semantics (pointer equality), not structural equality.
 
 
-@Suite
+@Suite(.runtimeParallelUse)
 struct RuntimeAtomicRefArrayTests {
 
     // MARK: - new / size

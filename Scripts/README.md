@@ -220,6 +220,9 @@ bash Scripts/shard_swift_tests.sh --mode dynamic --list-filter '^CompilerCore(Fr
   --list-exclude '^CompilerCoreTests\.(FrontendParallelBenchmarkTests|SmokeTests)/' \
   --target-prefix CompilerCoreTests \
   --shard-index 0 --shard-count 6
-bash Scripts/shard_swift_tests.sh --mode static --tests-dir Tests/RuntimeTests \
+# RuntimeTests is one test target, with separate Nightly execution cohorts.
+bash Scripts/shard_swift_tests.sh --mode static --require-matches --tests-dir Tests/RuntimeTests \
+  --exclude-subdirectory Parallel --target-prefix RuntimeTests -- --no-parallel
+bash Scripts/shard_swift_tests.sh --mode static --require-matches --tests-dir Tests/RuntimeTests/Parallel \
   --target-prefix RuntimeTests
 ```

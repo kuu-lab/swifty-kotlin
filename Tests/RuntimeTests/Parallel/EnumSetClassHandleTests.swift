@@ -1,7 +1,7 @@
 @testable import Runtime
 import Testing
 
-@Suite
+@Suite(.runtimeParallelUse)
 struct EnumSetClassHandleTests {
     @Test
     func classLiteralHandlePreservesIdentity() {
