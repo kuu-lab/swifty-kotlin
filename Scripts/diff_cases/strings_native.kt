@@ -2075,6 +2075,11 @@ private fun caseEdgeStringHOFMap() {
     println("".mapNotNull { it })
 }
 
+private fun scanCharSequenceWithNone(source: CharSequence): String {
+    val none = source.none { if (it == 'x') return "nonlocal"; it == 'y' }
+    return if (none) "none" else "matched"
+}
+
 private fun caseEdgeStringHOFAggregates() {
     println("abc".all { it != 'z' })
     println("abc".all { it == 'a' })
@@ -2085,6 +2090,10 @@ private fun caseEdgeStringHOFAggregates() {
     println("abc".none { it == '0' })
     println("abc".none { it == 'b' })
     println("".none { it == 'a' })
+    println(scanCharSequenceWithNone("abx"))
+    println(scanCharSequenceWithNone("ab"))
+    println(scanCharSequenceWithNone("aby"))
+    println(scanCharSequenceWithNone(""))
     println("hello".count { it == 'l' })
     println("hello".count { it == 'z' })
     println("".count { it == 'a' })
