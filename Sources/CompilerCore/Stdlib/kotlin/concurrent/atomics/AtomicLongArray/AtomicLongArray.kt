@@ -4,6 +4,9 @@ package kotlin.concurrent.atomics
 
 import kotlin.internal.KsSymbolName
 
+@KsSymbolName("__kk_atomic_long_array_store")
+private external fun __kkStoreAt(array: AtomicLongArray, index: Int, value: Long): Long
+
 @KsSymbolName("kk_atomic_long_array_size")
 private external fun __kkSize(array: AtomicLongArray): Int
 
@@ -15,6 +18,14 @@ private external fun __kkLoadAt(array: AtomicLongArray, index: Int): Long
 public class AtomicLongArray private constructor() {
     public val size: Int
         get() = __kkSize(this)
+
+    public fun storeAt(index: Int, newValue: Long): Unit {
+        val length = this.size
+        if (index < 0 || index >= length) {
+            throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
+        }
+        __kkStoreAt(this, index, newValue)
+    }
 
     public fun loadAt(index: Int): Long {
         val length = this.size
