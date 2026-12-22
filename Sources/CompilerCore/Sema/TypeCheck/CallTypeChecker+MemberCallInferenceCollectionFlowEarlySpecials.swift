@@ -440,6 +440,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
            !isMapReceiver,
            isCollectionReceiver || isSequenceReceiver
         {
+            if isSequenceReceiver,
+               checker.canResolveNamedSequenceDestinationNormally(args, ctx: ctx) {
+                return nil
+            }
             let destinationExpectedType = mutableCollectionDestinationExpectedType(
                 argumentExpr: args[0].expr,
                 elementType: resolvedCollectionElementType(
