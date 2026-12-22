@@ -595,6 +595,12 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
+      "path": "kotlin/collections/ListSortBy.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-list-sort-by-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "kotlin/collections/ListMutations.kt",
       "virtualPath": "<kswiftk-jvm>/list-mutations.kt",
       "excludeFromStdlibBuild": true,

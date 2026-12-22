@@ -548,6 +548,20 @@ private fun case_list_zip() {
     }
 }
 
+private fun case_list_sort_by_nullable_stable_keys() {
+    val keys = mutableListOf("bad", "22", "2", "1", "xx", "02")
+    val selector: (String) -> Int? = { it.toIntOrNull() }
+    keys.sortBy(selector = selector)
+    println(keys.joinToString(","))
+    keys.sortByDescending(selector = selector)
+    println(keys.joinToString(","))
+    val one = mutableListOf("one")
+    var calls = 0
+    one.sortBy { _: String -> calls += 1; 42 }
+    one.sortByDescending { _: String -> calls += 1; 42 }
+    println(calls)
+}
+
 fun main() {
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")
     println("[primitive_map_boxing] ${casePrimitiveMapBoxing()}")
@@ -588,6 +602,8 @@ fun main() {
     case_list_partition()
     println("[list_plus_minus]")
     case_list_plus_minus()
+    println("[list_sort_by_nullable_stable_keys]")
+    case_list_sort_by_nullable_stable_keys()
     println("[list_sublist]")
     case_list_sublist()
     println("[list_take_drop_last]")
