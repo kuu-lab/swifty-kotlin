@@ -113,8 +113,6 @@ extension CallLowerer {
             }
 
             let rawRuntimeCallee: String? = switch calleeStr {
-            case "fill":
-                "kk_array_fill"
             case "firstNotNullOf":
                 "__kk_iterable_firstNotNullOf"
             case "firstNotNullOfOrNull":
@@ -424,7 +422,6 @@ extension CallLowerer {
         args: [CallArgument],
         sema: SemaModule,
         interner: StringInterner,
-        isSourceBackedArrayToListCall: Bool,
         isSourceBackedArrayToMutableListCall: Bool,
         isSourceBackedArrayConversionCall: Bool,
         isSourceBackedArrayCopyCall: Bool,
@@ -437,16 +434,12 @@ extension CallLowerer {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         if isConcreteArrayLikeType(nonNullReceiverType, sema: sema, interner: interner) {
             let runtimeCallee: String? = switch calleeNameStr {
-            case "toList":
-                isSourceBackedArrayToListCall ? nil : "__kk_array_toList"
             case "toMutableList":
                 isSourceBackedArrayToMutableListCall ? nil : "kk_array_toMutableList"
             case "toTypedArray":
                 isSourceBackedArrayConversionCall ? nil : "__kk_array_copyOf"
             case "copyOf":
                 isSourceBackedArrayCopyCall ? nil : "__kk_array_copyOf"
-            case "concatToString":
-                "kk_chararray_concatToString"
             default:
                 nil
             }
