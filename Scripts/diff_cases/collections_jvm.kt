@@ -799,6 +799,23 @@ private fun caseIterableMinusOverloads() {
     println(source.toList())
 }
 
+private fun caseIterablePlusOverloads() {
+    val source: Collection<String?> = linkedSetOf("b", null, "a")
+    val iteratorOnly: Iterable<String?> = SearchInput(source.toList())
+    val elements: Iterable<String?> = SearchInput(listOf("b", null))
+    val nullable: String? = null
+    println(source + "b")
+    println(source.plus(elements = elements))
+    println(source + arrayOf("b", null))
+    println(source + sequenceOf("b", null))
+    println(iteratorOnly.plus(element = nullable))
+    println(iteratorOnly + elements)
+    println(iteratorOnly + arrayOf("b", null))
+    println(iteratorOnly + sequenceOf("b", null))
+    println(iteratorOnly + emptyArray<String?>())
+    println(source)
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -820,6 +837,8 @@ fun main() {
     caseMutableCollectionBulkFiltering()
     println("[iterable_minus_overloads]")
     caseIterableMinusOverloads()
+    println("[iterable_plus_overloads]")
+    caseIterablePlusOverloads()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")
