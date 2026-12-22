@@ -39,15 +39,13 @@ extension CallTypeChecker {
         }
         let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
-        // JVM callbacks with explicit argument names must reach the resolver
-        // when a visible extension declares a compatible callback slot. The
-        // nominal fallback's positional mapping otherwise binds an unrelated
-        // member even when none of its parameters has that name.
-        if sema.requiresResolvedLibraryCalls,
-           !sema.bindings.isSuperCallExpr(id),
+        // A nominal member with a value parameter is not a callback target.
+        // When the callable argument has an ordinary extension candidate, let
+        // overload resolution handle its scope, labels and expected type before
+        // the legacy collection fallback can reinterpret it as a value.
+        if !sema.bindings.isSuperCallExpr(id),
            args.count == 1,
            let arg = args.first,
-           arg.label != nil,
            ctx.ast.arena.expr(arg.expr)?.isLambdaOrCallableRef == true
         {
             func hasCallbackSlot(_ candidate: SymbolID) -> Bool {
@@ -58,19 +56,47 @@ extension CallTypeChecker {
                 else { return false }
                 return true
             }
-            let candidates = collectExtensionCallCandidates(
+
+            let isNamedJVMCallback = sema.requiresResolvedLibraryCalls && arg.label != nil
+            let shadowsValueMember = driver.helpers.collectMemberFunctionCandidates(
                 named: calleeName,
-                memberLookupType: receiverType,
-                isSuperCall: false,
-                supertypeSymbols: [],
-                ctx: ctx,
-                locals: locals,
+                receiverType: sema.types.makeNonNullable(receiverType),
                 sema: sema,
-                interner: interner,
-                callShapeMatches: hasCallbackSlot
-            )
-            let (visible, _) = ctx.filterByVisibility(candidates)
-            if visible.contains(where: hasCallbackSlot) { return nil }
+                interner: interner
+            ).contains { candidate in
+                guard let signature = sema.symbols.functionSignature(for: candidate),
+                      signature.parameterTypes.count == 1,
+                      signature.returnType == sema.types.booleanType
+                else { return false }
+                return !hasCallbackSlot(candidate)
+            }
+
+            if isNamedJVMCallback || shadowsValueMember {
+                let candidates = collectExtensionCallCandidates(
+                    named: calleeName,
+                    memberLookupType: receiverType,
+                    isSuperCall: false,
+                    supertypeSymbols: [],
+                    ctx: ctx,
+                    locals: locals,
+                    sema: sema,
+                    interner: interner,
+                    callShapeMatches: hasCallbackSlot
+                )
+                let (visible, _) = ctx.filterByVisibility(candidates)
+                if visible.contains(where: { candidate in
+                    guard hasCallbackSlot(candidate) else { return false }
+                    if isNamedJVMCallback { return true }
+                    guard let signature = sema.symbols.functionSignature(for: candidate),
+                          signature.returnType == sema.types.booleanType,
+                          let parameter = signature.parameterTypes.first,
+                          case let .functionType(callback) = sema.types.kind(of: sema.types.makeNonNullable(parameter))
+                    else { return false }
+                    return callback.returnType == sema.types.booleanType
+                }) {
+                    return nil
+                }
+            }
         }
         // List.reduce must keep normal overload applicability and the distinct
         // S/T callback types; this fallback only models an erased accumulator.
@@ -220,18 +246,6 @@ extension CallTypeChecker {
                 && !receiverClassifier.isSequenceLikeType(firstArgType)
         } else {
             false
-        }
-
-        if let sourceType = bindMutableSetPredicateSourceExtension(
-            exprID: id,
-            memberName: calleeName,
-            receiverID: receiverID,
-            args: args,
-            safeCall: safeCall,
-            ctx: ctx,
-            locals: &locals
-        ) {
-            return sourceType
         }
 
         if let sourceType = bindMutableCollectionSourceExtension(
@@ -724,93 +738,6 @@ extension CallTypeChecker {
             sema: sema
         )
         let finalType = safeCall ? sema.types.makeNullable(returnType) : returnType
-        sema.bindings.bindExprType(exprID, type: finalType)
-        return finalType
-    }
-
-    private func bindMutableSetPredicateSourceExtension(
-        exprID: ExprID,
-        memberName: InternedString,
-        receiverID: ExprID,
-        args: [CallArgument],
-        safeCall: Bool,
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) -> TypeID? {
-        guard args.count == 1, args[0].label == nil else { return nil }
-
-        let sema = ctx.sema
-        let interner = ctx.interner
-        let knownNames = KnownCompilerNames(interner: interner)
-        guard memberName == knownNames.removeAll || memberName == knownNames.retainAll,
-              let predicateExpr = ctx.ast.arena.expr(args[0].expr),
-              predicateExpr.isLambdaOrCallableRef
-        else {
-            return nil
-        }
-
-        let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
-        guard receiverClassifier.classify(receiverID: receiverID).isMutableSetReceiver else {
-            return nil
-        }
-
-        let sourceFQName = knownNames.kotlinCollectionsPackage + [memberName]
-        let chosenCallee = sema.symbols.lookupAll(fqName: sourceFQName).first { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.parameterTypes.count == 1,
-                  let signatureReceiver = signature.receiverType,
-                  let (_, receiverSymbol) = resolveClassTypeSymbol(
-                      sema.types.makeNonNullable(signatureReceiver),
-                      sema: sema
-                  ),
-                  receiverSymbol.fqName == knownNames.kotlinCollectionsMutableIterableFQName,
-                  case let .functionType(predicateType) = sema.types.kind(of:
-                      sema.types.makeNonNullable(signature.parameterTypes[0])
-                  )
-            else {
-                return false
-            }
-            return predicateType.params.count == 1
-        }
-        guard let chosenCallee else { return nil }
-
-        let receiverElementType = collectionFallbackElementType(
-            receiverID: receiverID,
-            sema: sema,
-            interner: interner
-        )
-        let predicateType = sema.types.make(.functionType(FunctionType(
-            params: [receiverElementType],
-            returnType: sema.types.booleanType
-        )))
-
-        // Pair properties on a collection HOF lambda use the collection element
-        // binding path. The selected MutableIterable extension is source-backed,
-        // so remove the marker again after inference to keep its ordinary
-        // function-value ABI at the call site.
-        sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-        _ = driver.inferExpr(
-            args[0].expr,
-            ctx: ctx,
-            locals: &locals,
-            expectedType: predicateType
-        )
-        sema.bindings.bindCall(
-            exprID,
-            binding: CallBinding(
-                chosenCallee: chosenCallee,
-                substitutedTypeArguments: [receiverElementType],
-                parameterMapping: [0: 0]
-            )
-        )
-        sema.bindings.bindCallableTarget(exprID, target: .symbol(chosenCallee))
-        sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-
-        let resultType = sema.types.booleanType
-        let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
         sema.bindings.bindExprType(exprID, type: finalType)
         return finalType
     }

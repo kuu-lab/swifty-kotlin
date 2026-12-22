@@ -3324,6 +3324,16 @@ private fun caseCodegenMutableIterablePredicateOperationsMutateRuntimeCollection
     val customValues = arrayListOf(1, 2, 3)
     println(PredicateTrackingIterable(customValues).removeAll { it == 2 })
     println(customValues)
+
+    val pairs = mutableSetOf(Pair(1, "a"), Pair(2, "b"), Pair(3, "c"))
+    val seen = mutableListOf<Int>()
+    println(pairs.retainAll { seen.add(it.first); it.second != "b" })
+    println(pairs)
+    println(seen)
+
+    val optional: MutableSet<Int>? = mutableSetOf(1, 2, 3)
+    println(optional?.retainAll(predicate = { it % 2 == 1 }))
+    println(optional)
 }
 
 private fun caseCodegenMutableMapEntriesPredicateOperationsMutateMap() {
