@@ -790,64 +790,81 @@ extension CallTypeChecker {
             member: interner.resolve(calleeName),
             arity: args.count
         ))
-        guard eligibility.sourceLookup,
-              let sourceSymbol = sourceRangeHOFSymbol(
-                  calleeName: calleeName,
-                  rangeKind: rangeKind,
-                  argCount: args.count,
-                  argumentTypes: argumentTypesForSourceLookup,
-                  argumentLabels: argumentLabelsForSourceLookup,
-                  preferredCandidates: Set(scopedRangeUserCandidates),
-                  ctx: ctx,
-                  sema: sema,
-                  interner: interner
-              ),
-              let signature = sema.symbols.functionSignature(for: sourceSymbol)
-        else {
+        guard eligibility.sourceLookup, let callRange = ctx.ast.arena.exprRange(id) else {
             return nil
         }
-
-        guard let callRange = ctx.ast.arena.exprRange(id),
-              let parameterMapping = parameterMappingForCallArguments(
-                  args, in: signature, callRange: callRange, ctx: ctx
-              )
-        else { return nil }
-
-        // Resolve non-lambda inputs first so a reordered named accumulator
-        // supplies the same contextual type as a positional one.
-        var nonLambdaArgumentTypes: [Int: TypeID] = [:]
-        var callbackIndices: [Int] = []
-        for (index, argument) in args.enumerated() {
-            if ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
-                callbackIndices.append(index)
-                continue
-            }
-            let expected = parameterMapping[index].flatMap { parameterIndex in
-                contextualCallArgumentType(argument, parameterIndex: parameterIndex, in: signature, ctx: ctx)
-            }
-            let expectedType = expected.flatMap { typeMentionsTypeParameter($0, sema: sema) ? nil : $0 }
-            nonLambdaArgumentTypes[index] = driver.inferExpr(
-                argument.expr, ctx: ctx, locals: &locals, expectedType: expectedType
+        let candidates: [SymbolID]
+        if args.isEmpty, ctx.ast.arena.isExplicitCall(id) {
+            // No argument needs a provisional declaration. Use the eligible
+            // member tier first, otherwise the nearest visible lexical tier.
+            let declared = sourceRangeHOFCandidates(
+                calleeName: calleeName, rangeKind: rangeKind, argCount: 0,
+                ctx: ctx, sema: sema, interner: interner
             )
-        }
-        for index in callbackIndices {
-            let argument = args[index]
-            let expectedType: TypeID?
-            if case .callableRef = ctx.ast.arena.expr(argument.expr) {
-                expectedType = callableReferenceExpectedType(
-                    at: index, argumentLabel: argument.label, args: args, callRange: callRange,
-                    candidates: [sourceSymbol], receiverType: sourceLookupReceiverType,
-                    inferredNonLambdaArgTypes: nonLambdaArgumentTypes, resolver: ctx.resolver, ctx: ctx
-                )
+            let visible = Set(ctx.filterByVisibility(declared).0)
+            let nominal = driver.helpers.collectMemberFunctionCandidates(
+                named: calleeName, receiverType: sourceLookupReceiverType, sema: sema, interner: interner
+            ).filter(visible.contains)
+            if !nominal.isEmpty {
+                candidates = nominal
             } else {
-                expectedType = lambdaLiteralExpectedType(
-                    at: index, args: args, callRange: callRange, candidates: [sourceSymbol],
-                    receiverType: sourceLookupReceiverType, inferredNonLambdaArgTypes: nonLambdaArgumentTypes,
-                    resolver: ctx.resolver, sema: sema, ctx: ctx
-                ).type
+                let scoped = ctx.scope.lookup(calleeName, matching: visible.contains)
+                candidates = scoped.isEmpty ? declared.filter(visible.contains) : scoped
             }
-            _ = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals, expectedType: expectedType)
-            sema.bindings.markCollectionHOFLambdaExpr(argument.expr)
+        } else {
+            guard let source = sourceRangeHOFSymbol(
+                calleeName: calleeName, rangeKind: rangeKind, argCount: args.count,
+                argumentTypes: argumentTypesForSourceLookup, argumentLabels: argumentLabelsForSourceLookup,
+                preferredCandidates: Set(scopedRangeUserCandidates),
+                ctx: ctx, sema: sema, interner: interner
+            ) else { return nil }
+            candidates = [source]
+        }
+        guard !candidates.isEmpty else { return nil }
+        if !args.isEmpty {
+            guard let source = candidates.first,
+                  let signature = sema.symbols.functionSignature(for: source),
+                  let parameterMapping = parameterMappingForCallArguments(
+                      args, in: signature, callRange: callRange, ctx: ctx
+                  )
+            else { return nil }
+
+            // Resolve non-lambda inputs first so a reordered named accumulator
+            // supplies the same contextual type as a positional one.
+            var nonLambdaArgumentTypes: [Int: TypeID] = [:]
+            var callbackIndices: [Int] = []
+            for (index, argument) in args.enumerated() {
+                if ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
+                    callbackIndices.append(index)
+                    continue
+                }
+                let expected = parameterMapping[index].flatMap { parameterIndex in
+                    contextualCallArgumentType(argument, parameterIndex: parameterIndex, in: signature, ctx: ctx)
+                }
+                let expectedType = expected.flatMap { typeMentionsTypeParameter($0, sema: sema) ? nil : $0 }
+                nonLambdaArgumentTypes[index] = driver.inferExpr(
+                    argument.expr, ctx: ctx, locals: &locals, expectedType: expectedType
+                )
+            }
+            for index in callbackIndices {
+                let argument = args[index]
+                let expectedType: TypeID?
+                if case .callableRef = ctx.ast.arena.expr(argument.expr) {
+                    expectedType = callableReferenceExpectedType(
+                        at: index, argumentLabel: argument.label, args: args, callRange: callRange,
+                        candidates: candidates, receiverType: sourceLookupReceiverType,
+                        inferredNonLambdaArgTypes: nonLambdaArgumentTypes, resolver: ctx.resolver, ctx: ctx
+                    )
+                } else {
+                    expectedType = lambdaLiteralExpectedType(
+                        at: index, args: args, callRange: callRange, candidates: candidates,
+                        receiverType: sourceLookupReceiverType, inferredNonLambdaArgTypes: nonLambdaArgumentTypes,
+                        resolver: ctx.resolver, sema: sema, ctx: ctx
+                    ).type
+                }
+                _ = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals, expectedType: expectedType)
+                sema.bindings.markCollectionHOFLambdaExpr(argument.expr)
+            }
         }
 
         // Keep early callback context, but let the resolver validate the call
@@ -861,15 +878,15 @@ extension CallTypeChecker {
             )
         }
         let resolved = ctx.resolver.resolveCall(
-            candidates: [sourceSymbol],
+            candidates: candidates,
             call: CallExpr(range: callRange, calleeName: calleeName, args: callArgs),
             expectedType: nil,
             implicitReceiverType: sourceLookupReceiverType,
             ctx: sema
         )
-        guard resolved.diagnostic == nil, resolved.chosenCallee == sourceSymbol else { return nil }
+        guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee else { return nil }
 
-        let returnType = bindCallAndResolveReturnType(id, chosen: sourceSymbol, resolved: resolved, sema: sema)
+        let returnType = bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: sema)
         if isRangeMemberReturningCollection(calleeName, knownNames: knownNames) {
             sema.bindings.markCollectionExpr(id)
         }
