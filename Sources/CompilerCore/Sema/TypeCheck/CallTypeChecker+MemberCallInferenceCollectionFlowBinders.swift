@@ -258,8 +258,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     ? (isIterableReceiver || !isCollectionReceiver)
                     : (isCollectionReceiver || (isIterableReceiver && (calleeStr == "drop"
                     || calleeStr == "dropWhile"
-                    || calleeStr == "runningReduce"
-                    || calleeStr == "runningReduceIndexed"
                     || calleeStr == "groupByTo"
                     || calleeStr == "associate"
                     || calleeStr == "associateBy"

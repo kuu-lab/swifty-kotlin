@@ -1241,6 +1241,16 @@ private fun caseCodegenCollectionRunningReduceIndexedUsesListRuntimeForParameter
     println(listOf<Int>().runningReduceIndexed { index, acc, value -> acc + index + value })
 }
 
+private fun caseIterableRunningReductionsUseDeclaredOverloads() {
+    val values: Iterable<Int> = listOf(1, 2, 3)
+    val nullableValues: Iterable<Int?> = listOf(null, 2, 3)
+    println(values.runningReduce(operation = { acc: Number, item: Int -> acc.toDouble() + item }))
+    println(values.runningReduce<Number, Int>(operation = { acc, item -> acc.toDouble() + item }))
+    println(nullableValues.runningReduceIndexed<Int?, Int?>(operation = { i, acc, item ->
+        i + (acc ?: 0) + (item ?: 0)
+    }))
+}
+
 private fun printScans(values: List<Int>) {
     println(values.scan(10) { acc, value -> acc + value })
 }
@@ -5146,6 +5156,8 @@ fun main() {
     caseCodegenCollectionRunningReduceUsesListRuntimeForParameterReceiver()
     println("[codegen_collection_running_reduce_indexed_uses_list_runtime_for_parameter_receiver]")
     caseCodegenCollectionRunningReduceIndexedUsesListRuntimeForParameterReceiver()
+    println("[iterable_running_reductions_use_declared_overloads]")
+    caseIterableRunningReductionsUseDeclaredOverloads()
     println("[codegen_collection_scan_uses_list_runtime_for_parameter_receiver]")
     caseCodegenCollectionScanUsesListRuntimeForParameterReceiver()
     println("[codegen_collection_scan_indexed_uses_list_runtime]")

@@ -507,8 +507,6 @@ package struct KnownCompilerNames {
     let reversed: InternedString
     let runningFold: InternedString
     let runningFoldIndexed: InternedString
-    let runningReduce: InternedString
-    let runningReduceIndexed: InternedString
     let scan: InternedString
     let scanIndexed: InternedString
     let shuffled: InternedString
@@ -1194,8 +1192,6 @@ package struct KnownCompilerNames {
         reversed = interner.intern("reversed")
         runningFold = interner.intern("runningFold")
         runningFoldIndexed = interner.intern("runningFoldIndexed")
-        runningReduce = interner.intern("runningReduce")
-        runningReduceIndexed = interner.intern("runningReduceIndexed")
         scan = interner.intern("scan")
         scanIndexed = interner.intern("scanIndexed")
         shuffled = interner.intern("shuffled")
@@ -1765,8 +1761,6 @@ package struct KnownCompilerNames {
             "foldRightIndexed",
             "reduceIndexed",
             "reduceIndexedOrNull",
-            "runningReduce",
-            "runningReduceIndexed",
             "sortedBy",
             "count",
             "associateBy",
