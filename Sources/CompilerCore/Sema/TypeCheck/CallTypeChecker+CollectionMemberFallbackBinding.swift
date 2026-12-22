@@ -39,6 +39,39 @@ extension CallTypeChecker {
         }
         let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
+        // JVM callbacks with explicit argument names must reach the resolver
+        // when a visible extension declares a compatible callback slot. The
+        // nominal fallback's positional mapping otherwise binds an unrelated
+        // member even when none of its parameters has that name.
+        if sema.requiresResolvedLibraryCalls,
+           !sema.bindings.isSuperCallExpr(id),
+           args.count == 1,
+           let arg = args.first,
+           arg.label != nil,
+           ctx.ast.arena.expr(arg.expr)?.isLambdaOrCallableRef == true
+        {
+            func hasCallbackSlot(_ candidate: SymbolID) -> Bool {
+                guard let signature = sema.symbols.functionSignature(for: candidate),
+                      signature.parameterTypes.count == 1,
+                      let parameter = signature.parameterTypes.first,
+                      case .functionType = sema.types.kind(of: sema.types.makeNonNullable(parameter))
+                else { return false }
+                return true
+            }
+            let candidates = collectExtensionCallCandidates(
+                named: calleeName,
+                memberLookupType: receiverType,
+                isSuperCall: false,
+                supertypeSymbols: [],
+                ctx: ctx,
+                locals: locals,
+                sema: sema,
+                interner: interner,
+                callShapeMatches: hasCallbackSlot
+            )
+            let (visible, _) = ctx.filterByVisibility(candidates)
+            if visible.contains(where: hasCallbackSlot) { return nil }
+        }
         // List.reduce must keep normal overload applicability and the distinct
         // S/T callback types; this fallback only models an erased accumulator.
         if calleeName == knownNames.reduce,

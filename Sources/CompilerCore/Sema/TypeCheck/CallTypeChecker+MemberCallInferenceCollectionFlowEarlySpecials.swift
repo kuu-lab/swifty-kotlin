@@ -129,6 +129,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         let isMutableListPredicateName = calleeName == knownNames.removeAll || calleeName == knownNames.retainAll
         let hasMutableListPredicateArgument = args.count == 1
             && (ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef ?? false)
+            && (!sema.requiresResolvedLibraryCalls || args[0].label == nil)
         let isJVMSequencedCollectionMember = driver.compilationContext?.options.emit.isJVM == true
             && (calleeName == knownNames.removeFirst || calleeName == knownNames.removeLast)
         if isMutableListReceiver,

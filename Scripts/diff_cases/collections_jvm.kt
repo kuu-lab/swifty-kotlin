@@ -629,6 +629,22 @@ private fun caseGroupingReduceTo() {
     println(completed)
 }
 
+private fun caseMutableCollectionRetainPredicates() {
+    val list = mutableListOf<Int?>(1, null, 2, 2, 3)
+    val visited = mutableListOf<Int?>()
+    println(list.retainAll(predicate = { visited.add(it); it != null && it % 2 == 0 }))
+    println(list)
+    println(visited)
+    println(list.retainAll { true })
+
+    val set: MutableSet<Int> = linkedSetOf(1, 3, 2)
+    val keep: (Int) -> Boolean = { it != 3 }
+    println(set.retainAll(keep))
+    println(set)
+    val optional: MutableSet<Int>? = null
+    println(optional?.retainAll(predicate = { it > 0 }))
+}
+
 private fun caseMapEntryToPair() {
     val values = linkedMapOf("a" to 1, "b" to 2)
     for (entry in values.entries) {
@@ -676,6 +692,8 @@ fun main() {
     case_list_drop_last_while()
     println("[list_element_at]")
     case_list_element_at()
+    println("[mutable_collection_retain_predicates]")
+    caseMutableCollectionRetainPredicates()
     println("[list_get_add_index_messages]")
     case_list_get_add_index_messages()
     println("[list_index_properties]")
