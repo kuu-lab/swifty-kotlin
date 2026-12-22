@@ -50,6 +50,14 @@ def main (arguments : List String) : IO Unit := do
   unless cTypes.map (toJson ∘ CType.llvmType layout) == expectedTypes do
     throw (IO.userError "C type mappings differ")
 
+  -- These entry points can report Kotlin failures from traversal and callbacks.
+  for name in ["kk_sequence_box_iterator", "kk_sequence_iterator_hasNext", "kk_sequence_iterator_next"] do
+    let some iteratorOp := snapshot.declarations.find? (·.name == name)
+      | throw (IO.userError s!"missing Runtime ABI declaration {name}")
+    let iteratorCall ← requireOk (iteratorOp.callType layout 0)
+    unless iteratorOp.isThrowing && (iteratorCall.parameters.back?.map (·.role)) == some .thrown do
+      throw (IO.userError s!"expected an exception channel at {name}")
+
   requireError "unsupported Runtime ABI schema version"
     (readCurrent (source.setObjValAs! "schemaVersion" (2 : Nat)) version layout)
   requireError "Runtime ABI spec version mismatch"
