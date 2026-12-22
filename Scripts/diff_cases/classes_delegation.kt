@@ -701,6 +701,39 @@ fun case_codegen_kt11634_4(): String {
     return outer.Derived2("inner").x.foo()
 }
 
+fun interface SAMObjectDelegateFunction { fun f(): String }
+object SAMObjectDelegateContainer : SAMObjectDelegateFunction by { "OK" } {
+    val marker: Int = 1
+}
+private fun case_migrated_sam_lambda_object_delegation() {
+    println(SAMObjectDelegateContainer.f())
+    println(SAMObjectDelegateContainer.marker)
+}
+
+interface ObjectDelegateInitService { fun value(): String }
+object ObjectDelegateInitImpl : ObjectDelegateInitService { override fun value(): String = "delegate" }
+fun makeObjectDelegateInitService(): ObjectDelegateInitService = ObjectDelegateInitImpl
+
+class ObjectDelegateInitPropertyDelegate {
+    operator fun getValue(thisRef: Any?, property: Any?): String = "property delegate"
+}
+
+val objectDelegateInitActual by ObjectDelegateInitPropertyDelegate()
+val objectDelegateInitDirect = object : ObjectDelegateInitService by ObjectDelegateInitImpl {}
+val objectDelegateInitChosen = object : ObjectDelegateInitService by when (true) { else -> ObjectDelegateInitImpl } {}
+val objectDelegateInitCalled = object : ObjectDelegateInitService by makeObjectDelegateInitService() {}
+val objectDelegateInitOrdinary = object : ObjectDelegateInitService { override fun value(): String = "ordinary" }
+class ObjectDelegateInitHolder { val member = object : ObjectDelegateInitService by ObjectDelegateInitImpl {} }
+
+private fun case_migrated_object_interface_delegation_property_initializers() {
+    println(objectDelegateInitDirect.value())
+    println(objectDelegateInitChosen.value())
+    println(objectDelegateInitCalled.value())
+    println(ObjectDelegateInitHolder().member.value())
+    println(objectDelegateInitActual)
+    println(objectDelegateInitOrdinary.value())
+}
+
 open class ObjectOverrideProbeBase { open fun describe(): String = "base" }
 fun makeObjectOverrideProbe(): ObjectOverrideProbeBase = object : ObjectOverrideProbeBase() { override fun describe(): String = "anon" }
 private fun caseMigratedObjectLiteralOverrideDispatchesThroughBaseTypedStaticType() { println(makeObjectOverrideProbe().describe()) }
@@ -2243,6 +2276,10 @@ fun main() {
     caseGenericValueClassErasedRead()
     println("[kuu_2914_virtual_call_during_super_init]")
     case_codegen_kuu_2914_virtual_call_during_super_init()
+    println("[migrated_sam_lambda_object_delegation]")
+    case_migrated_sam_lambda_object_delegation()
+    println("[migrated_object_interface_delegation_property_initializers]")
+    case_migrated_object_interface_delegation_property_initializers()
     println("[object_literal_member_nested_interface_delegation] ${case_codegen_object_literal_member_nested_interface_delegation()}")
     println("[kt11634_4] ${case_codegen_kt11634_4()}")
     println("[anonymous_object_interface_delegation_members]")
