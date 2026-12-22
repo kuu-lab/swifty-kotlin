@@ -541,9 +541,18 @@ extension CallTypeChecker {
     func recheckSelectedNestedArgumentDiagnostics(
         in argumentRange: SourceRange?,
         sema: SemaModule,
+        firstPassErrors: Set<Diagnostic>? = nil,
         infer: () -> TypeID
     ) {
-        let removed = argumentRange.map { sema.diagnostics.removeErrorDiagnostics(containedIn: $0) } ?? []
+        let rangeErrors = argumentRange.map { sema.diagnostics.removeErrorDiagnostics(containedIn: $0) } ?? []
+        let removed = rangeErrors.filter { diagnostic in
+            guard let firstPassErrors else { return true }
+            guard firstPassErrors.contains(diagnostic) else {
+                sema.diagnostics.emit(diagnostic)
+                return false
+            }
+            return true
+        }
         let baselineErrors = Set(sema.diagnostics.diagnostics.filter { $0.severity == .error })
         let type = infer()
         let emittedError = sema.diagnostics.diagnostics.contains {

@@ -86,8 +86,25 @@ extension CallTypeChecker {
         // `emptyList()` keeps its Nothing-shaped intermediate so the chosen
         // member parameter can pin it afterwards (KUU-4002).
         var memberArgumentCtx = request.ctx
+        var conditionalProbeErrors: [ExprID: Set<Diagnostic>] = [:]
         let argTypes = request.args.map { arg -> TypeID in
             memberArgumentCtx.callArgumentExprBeingInferred = arg.expr
+            // Nested retries can remove earlier diagnostics, so use identity
+            // rather than their ordinal position to isolate this probe's errors.
+            let preProbeErrors: Set<Diagnostic>? = if case .ifExpr = request.ast.arena.expr(arg.expr) {
+                Set(request.sema.diagnostics.diagnostics.filter { $0.severity == .error })
+            } else {
+                nil
+            }
+            defer {
+                if let preProbeErrors {
+                    let errors = Set(request.sema.diagnostics.diagnostics.filter { $0.severity == .error })
+                        .subtracting(preProbeErrors)
+                    if !errors.isEmpty {
+                        conditionalProbeErrors[arg.expr] = errors
+                    }
+                }
+            }
             if let expr = request.ast.arena.expr(arg.expr) {
                 switch expr {
                 case .lambdaLiteral, .callableRef:
@@ -640,6 +657,7 @@ extension CallTypeChecker {
             request,
             candidates: candidates,
             argTypes: argTypes,
+            conditionalProbeErrors: conditionalProbeErrors,
             effectiveReceiverType: effectiveReceiverType,
             isClassNameReceiver: isClassNameReceiver,
             isSuperCall: isSuperCall,

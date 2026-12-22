@@ -205,6 +205,7 @@ extension CallTypeChecker {
         _ request: MemberCallInferenceRequest,
         candidates: [SymbolID],
         argTypes: [TypeID],
+        conditionalProbeErrors: [ExprID: Set<Diagnostic>],
         effectiveReceiverType: TypeID,
         isClassNameReceiver: Bool,
         isSuperCall: Bool,
@@ -503,10 +504,8 @@ extension CallTypeChecker {
             }
         }
 
-        if resolved.diagnostic == nil,
-           let chosen = resolved.chosenCallee,
-           let expectedTypes = selectedNestedCallTypes?.expectedTypesByCandidate[chosen]
-        {
+        if resolved.diagnostic == nil, let chosen = resolved.chosenCallee {
+            let expectedTypes = selectedNestedCallTypes?.expectedTypesByCandidate[chosen] ?? [:]
             for (index, expectedArgumentType) in expectedTypes.sorted(by: { $0.key < $1.key }) {
                 recheckSelectedNestedArgumentDiagnostics(
                     in: request.ast.arena.exprRange(request.args[index].expr), sema: request.sema
@@ -515,6 +514,35 @@ extension CallTypeChecker {
                         request.args[index].expr, ctx: request.ctx, locals: &locals,
                         expectedType: expectedArgumentType
                     )
+                }
+            }
+            if !conditionalProbeErrors.isEmpty,
+               let signature = request.sema.symbols.functionSignature(for: chosen)
+            {
+                let sema = request.sema
+                let variables = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                for (index, argument) in request.args.enumerated() {
+                    guard let firstPassErrors = conditionalProbeErrors[argument.expr],
+                          let parameter = resolved.parameterMapping[index],
+                          let parameterType = contextualCallArgumentType(
+                              argument, parameterIndex: parameter, in: signature, ctx: request.ctx
+                          )
+                    else { continue }
+                    let expectedType = sema.types.substituteTypeParameters(
+                        in: parameterType, substitution: resolved.substitutedTypeArguments, typeVarBySymbol: variables
+                    )
+                    guard !typeContainsErrorType(expectedType, sema: sema),
+                          !request.ctx.resolver.containsTypeVariable(expectedType, typeVarBySymbol: variables, typeSystem: sema.types)
+                    else { continue }
+                    recheckSelectedNestedArgumentDiagnostics(
+                        in: request.ast.arena.exprRange(argument.expr), sema: sema, firstPassErrors: firstPassErrors
+                    ) {
+                        var argumentContext = request.ctx
+                        argumentContext.callArgumentExprBeingInferred = argument.expr
+                        return driver.inferExpr(
+                            argument.expr, ctx: argumentContext, locals: &locals, expectedType: expectedType
+                        )
+                    }
                 }
             }
         }
