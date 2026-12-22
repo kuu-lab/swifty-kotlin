@@ -417,9 +417,6 @@ extension CallLowerer {
                         [loweredReceiverID, normalizedArgIDs[0], fnPtrExpr, envPtrExpr],
                         canThrow: true
                     )
-                case "zipWithNext" where normalizedArgIDs.isEmpty:
-                    guard !usesKotlinZipPairOverload(chosenCallee, sema: sema) else { return nil }
-                    return appendBridgeCall("__kk_list_zipWithNext", [loweredReceiverID])
                 case "zipWithNext" where hasHOFLambdaArg && normalizedArgIDs.count == 1:
                     let (fnPtrExpr, envPtrExpr) = splitErasedTransformBridgeArgument(
                         normalizedArgIDs[0],
