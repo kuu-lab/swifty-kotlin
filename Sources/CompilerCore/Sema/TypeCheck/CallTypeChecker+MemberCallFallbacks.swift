@@ -3,7 +3,6 @@ extension CallTypeChecker {
     private enum CommonMemberCallFallback {
         case collection
         case regex
-        case kFunction
         case string
         case file
         case array
@@ -18,8 +17,8 @@ extension CallTypeChecker {
         locals: inout LocalBindings
     ) -> TypeID? {
         let fallbackOrder: [CommonMemberCallFallback] = collectionFallbackFirst
-            ? [.collection, .regex, .kFunction, .string, .file, .array, .range]
-            : [.regex, .kFunction, .string, .file, .collection, .array, .range]
+            ? [.collection, .regex, .string, .file, .array, .range]
+            : [.regex, .string, .file, .collection, .array, .range]
 
         for fallback in fallbackOrder {
             let fallbackType: TypeID?
@@ -39,17 +38,6 @@ extension CallTypeChecker {
                 )
             case .regex:
                 fallbackType = tryRegexMemberFallback(
-                    request.id,
-                    calleeName: request.calleeName,
-                    isClassNameReceiver: isClassNameReceiver,
-                    safeCall: request.safeCall,
-                    receiverID: request.receiverID,
-                    args: request.args,
-                    ctx: request.ctx,
-                    locals: &locals
-                )
-            case .kFunction:
-                fallbackType = tryKFunctionMemberFallback(
                     request.id,
                     calleeName: request.calleeName,
                     isClassNameReceiver: isClassNameReceiver,

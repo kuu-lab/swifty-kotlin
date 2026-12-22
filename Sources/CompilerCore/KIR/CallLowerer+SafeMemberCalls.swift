@@ -1582,8 +1582,9 @@ extension CallLowerer {
                     // declare the outThrown channel in their ABI; the virtual
                     // call must append it so the looked-up implementation's
                     // exception path stays intact.
-                    canThrow: (usesBoxedCollectionVirtualBridge || usesJavaIOStreamVirtualBridge)
-                        && needsThrownChannel(calleeName: virtualCalleeName, interner: interner),
+                    canThrow: isThrowingBootstrapCallableMember(chosen, sema: sema)
+                        || ((usesBoxedCollectionVirtualBridge || usesJavaIOStreamVirtualBridge)
+                            && needsThrownChannel(calleeName: virtualCalleeName, interner: interner)),
                     dispatch: dispatchKind
                 )
                 if let probeEndLabel = emitFloatingPointRangeMemberProbe(
