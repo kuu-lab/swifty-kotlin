@@ -333,28 +333,6 @@ extension CallTypeChecker {
             return sema.types.anyType
         }
 
-        if memberName == knownNames.firstNotNullOf {
-            if let expectedType {
-                return sema.types.makeNonNullable(expectedType)
-            }
-            guard let firstArg = args.first else { return sema.types.anyType }
-            if case let .functionType(fnType) = sema.types.kind(of: sema.bindings.exprTypes[firstArg.expr] ?? sema.types.anyType) {
-                return sema.types.makeNonNullable(fnType.returnType)
-            }
-            return sema.types.anyType
-        }
-
-        if memberName == knownNames.firstNotNullOfOrNull {
-            if let expectedType {
-                return sema.types.makeNullable(sema.types.makeNonNullable(expectedType))
-            }
-            guard let firstArg = args.first else { return sema.types.nullableAnyType }
-            if case let .functionType(fnType) = sema.types.kind(of: sema.bindings.exprTypes[firstArg.expr] ?? sema.types.anyType) {
-                return sema.types.makeNullable(sema.types.makeNonNullable(fnType.returnType))
-            }
-            return sema.types.nullableAnyType
-        }
-
         if memberName == knownNames.asIterable {
             return makeSyntheticIterableType(
                 symbols: sema.symbols,
@@ -1106,20 +1084,6 @@ extension CallTypeChecker {
             return surfaceExpectation
         }
 
-        if isMapReceiver,
-           argCount == 1,
-           memberName == knownNames.firstNotNullOf
-               || memberName == knownNames.firstNotNullOfOrNull
-        {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [receiverElementType],
-                returnType: sema.types.nullableAnyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 0, expectedType: expectedType)
-        }
-
         let boolOneParamMembers = knownNames.boolOneParamMembers
         let oneParamMembers = knownNames.oneParamMembers
         if memberName == knownNames.getOrDefault {
@@ -1134,8 +1098,6 @@ extension CallTypeChecker {
                 ? sema.types.intType
                 : memberName == knownNames.sumByDouble
                 ? sema.types.doubleType
-                : memberName == knownNames.firstNotNullOf || memberName == knownNames.firstNotNullOfOrNull
-                ? sema.types.nullableAnyType
                 : memberName == knownNames.sortedBy || memberName == knownNames.sortedByDescending
                 ? sema.types.nullableAnyType
                 : memberName == knownNames.sortBy || memberName == knownNames.sortByDescending

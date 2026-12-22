@@ -333,8 +333,6 @@ struct StdlibSurfaceSpecTests {
     @Test func testCollectionHOFSpecContainsV1Surface() {
         let expected: Set<SpecKey> = [
             list("forEach", 1),
-            list("firstNotNullOf", 1),
-            list("firstNotNullOfOrNull", 1),
             list("maxOfOrNull", 1),
 
             // Map and Set HOFs are source-backed and intentionally have no
@@ -443,7 +441,7 @@ struct StdlibSurfaceSpecTests {
         }
 
         fun sequenceFirstNotNullOfSpec(values: Sequence<Int>): String {
-            return values.firstNotNullOf<String> { value -> if (value == 2) "two" else null }
+            return values.firstNotNullOf<Int, String> { value -> if (value == 2) "two" else null }
         }
         """
 

@@ -82,28 +82,6 @@ extension CallTypeChecker {
             }
             return lastArgExprNode.isLambdaOrCallableRef
         }()
-        let isIterableFirstNotNullOfCall: Bool = {
-            guard memberName == "firstNotNullOf",
-                  args.count == 1,
-                  receiverClassification.isIterableReceiver || isArrayReceiver,
-                  let firstArgExpr = args.first?.expr,
-                  let firstArgNode = ctx.ast.arena.expr(firstArgExpr)
-            else {
-                return false
-            }
-            return firstArgNode.isLambdaOrCallableRef
-        }()
-        let isIterableFirstNotNullOfOrNullCall: Bool = {
-            guard memberName == "firstNotNullOfOrNull",
-                  args.count == 1,
-                  receiverClassification.isIterableReceiver || isArrayReceiver,
-                  let firstArgExpr = args.first?.expr,
-                  let firstArgNode = ctx.ast.arena.expr(firstArgExpr)
-            else {
-                return false
-            }
-            return firstArgNode.isLambdaOrCallableRef
-        }()
         let isIterableRequireNoNullsCall =
             memberName == "requireNoNulls"
             && args.isEmpty
@@ -124,8 +102,6 @@ extension CallTypeChecker {
                 || admitIterableReceiver
                 || isIterableWindowedTransformCall
                 || isIterableChunkedTransformCall
-                || isIterableFirstNotNullOfCall
-                || isIterableFirstNotNullOfOrNullCall
                 || isIterableRequireNoNullsCall
         else {
             return nil
@@ -312,23 +288,12 @@ extension CallTypeChecker {
             if let lambdaExpr = ctx.ast.arena.expr(lambdaArgExpr), lambdaExpr.isLambdaOrCallableRef {
                 sema.bindings.markCollectionHOFLambdaExpr(lambdaArgExpr)
             }
-            if memberName == "firstNotNullOf" || memberName == "firstNotNullOfOrNull" {
-                inferFirstNotNullTransformArgument(
-                    lambdaArgExpr,
-                    parameterTypes: [receiverElementType],
-                    expectedCallResultType: expectedType,
-                    fallbackReturnType: sema.types.nullableAnyType,
-                    ctx: ctx,
-                    locals: &locals
-                )
-            } else {
-                _ = driver.inferExpr(
-                    lambdaArgExpr,
-                    ctx: ctx,
-                    locals: &locals,
-                    expectedType: expectation.expectedType
-                )
-            }
+            _ = driver.inferExpr(
+                lambdaArgExpr,
+                ctx: ctx,
+                locals: &locals,
+                expectedType: expectation.expectedType
+            )
         }
         if (memberName == "add" || memberName == "remove"), args.count == 1 {
             let argumentType = driver.inferExpr(
