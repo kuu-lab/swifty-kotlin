@@ -2550,6 +2550,24 @@ private fun caseEdgeUnsignedPrimitiveArrayCopyOfRangeReturnsUnsignedArrays() {
     println(ulongCopy[1])
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayElementAtOrNull() {
+    val bytes = ubyteArrayOf(0.toUByte(), 255.toUByte())
+    val shorts = ushortArrayOf(0.toUShort(), 65535.toUShort())
+    val ints = uintArrayOf(0u, UInt.MAX_VALUE)
+    val longs = ulongArrayOf(0uL, 1uL shl 63, ULong.MAX_VALUE)
+    println(bytes.elementAtOrNull(index = 1))
+    println(shorts.elementAtOrNull(index = 1))
+    println(ints.elementAtOrNull(index = 1))
+    println(longs.elementAtOrNull(index = 1))
+    println(longs.elementAtOrNull(index = 2))
+    println(bytes.elementAtOrNull(-1))
+    println(shorts.elementAtOrNull(shorts.size))
+    println(ints.elementAtOrNull(Int.MIN_VALUE))
+    println(longs.elementAtOrNull(Int.MAX_VALUE))
+    println(ulongArrayOf().elementAtOrNull(0))
+}
+
 private fun caseEdgeListToIntArrayRoundTrip() {
     val list = listOf(5, 10, 15)
     val arr = list.toIntArray()
@@ -3161,6 +3179,8 @@ fun main() {
     caseEdgeUnsignedPrimitiveArrayCopyOfNewSizeAndInit()
     println("[edge_unsigned_primitive_array_copy_of_range_returns_unsigned_arrays]")
     caseEdgeUnsignedPrimitiveArrayCopyOfRangeReturnsUnsignedArrays()
+    println("[unsigned_array_element_at_or_null]")
+    caseUnsignedArrayElementAtOrNull()
     println("[edge_list_to_int_array_round_trip]")
     caseEdgeListToIntArrayRoundTrip()
     println("[edge_list_to_byte_array_round_trip]")
