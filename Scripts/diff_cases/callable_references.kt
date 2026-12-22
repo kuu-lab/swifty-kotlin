@@ -289,7 +289,101 @@ private fun caseImportedObjectVarargReference() {
     println(invokeVarargReferenceWithO(::foo))
 }
 
+// KUU-4137: package-qualified `kotlin.X::member` receivers hit the same
+// intrinsic/member paths as the bare `X::member` forms -- `kotlin.Int::plus`
+// parses as a memberCall qualifier chain, not a nameRef, so the primitive
+// operator reference path must accept the qualified shape too.
+val plusRef: (Int, Int) -> Int = kotlin.Int::plus
+val timesRef: (Int, Int) -> Int = kotlin.Int::times
+val andRef: (Boolean, Boolean) -> Boolean = kotlin.Boolean::and
+val orRef = kotlin.Boolean::or
+val xorRef = kotlin.Boolean::xor
+val notRef: (Boolean) -> Boolean = kotlin.Boolean::not
+
+private fun kuu4137Box(): String {
+    if (plusRef(2, 3) != 5) return "Fail plus"
+    if (timesRef(2, 3) != 6) return "Fail times"
+    if (!andRef(true, true)) return "Fail and"
+    if (andRef(true, false)) return "Fail and false"
+    if (!orRef(false, true)) return "Fail or"
+    if (xorRef(true, true)) return "Fail xor"
+    if (!xorRef(true, false)) return "Fail xor true"
+    if (!notRef(false)) return "Fail not"
+    if (kotlin.Boolean::and.name != "and") return "Fail and.name"
+    return "OK"
+}
+
+private fun caseKUU4137QualifiedPrimitiveCallableReference() {
+    println(kuu4137Box())
+    println(kotlin.Boolean::or.name)
+    println(listOf(1, 2, 3).fold(0, kotlin.Int::plus))
+    println(listOf(true, false).fold(true, kotlin.Boolean::and))
+    println(listOf(2L, 3L).fold(1L, kotlin.Long::times))
+}
+
+// KUU-4092: unbound `Boolean::and` / `::or` / `::xor` are intrinsic members
+// (upstream: `infix fun` members of kotlin.Boolean) with no backing decl, so
+// they resolve through the primitive-operator reference path like
+// `Boolean::not`. The unique `(Boolean, Boolean) -> Boolean` signature
+// resolves without an expected type and KCallable.name reflects the member.
+val bundledAndRef: (Boolean, Boolean) -> Boolean = Boolean::and
+val bundledOrRef = Boolean::or
+val bundledXorRef = Boolean::xor
+
+private fun kuu4092Box(): String {
+    if (!bundledAndRef(true, true)) return "Fail andRef"
+    if (bundledAndRef(true, false)) return "Fail andRef false"
+    if (!bundledOrRef(false, true)) return "Fail orRef"
+    if (bundledXorRef(true, true)) return "Fail xorRef"
+    if (!bundledXorRef(true, false)) return "Fail xorRef true"
+    if (Boolean::and.name != "and") return "Fail and.name"
+    if (Boolean::or.name != "or") return "Fail or.name"
+    if (Boolean::xor.name != "xor") return "Fail xor.name"
+    if ((Boolean::and).let { it(true, false) }) return "Fail let and"
+    if (!(Boolean::or).let { it(false, true) }) return "Fail let or"
+    if ((Boolean::xor).let { it(true, true) }) return "Fail let xor"
+    return "OK"
+}
+
+private fun caseKUU4092BooleanBitwiseReference() {
+    println(kuu4092Box())
+    println(Boolean::and.name)
+    println(Boolean::or.name)
+    println(Boolean::xor.name)
+    println(bundledAndRef(true, false))
+    println(bundledOrRef(false, true))
+    println(bundledXorRef(true, true))
+    println(listOf(true, false).fold(true, Boolean::and))
+    println(listOf(false, true).fold(false, Boolean::or))
+    println(listOf(true, true).fold(false, Boolean::xor))
+}
+
+val invert: (Boolean) -> Boolean = Boolean::not
+val flip: (Boolean) -> Boolean = Boolean::flipExtension
+
+fun Boolean.flipExtension(): Boolean = !this
+
+private fun kuu2341Box(): String {
+    if ((Boolean::not).let { it(true) } != false) return "Fail 1"
+    if ((Boolean::not).let { it(false) } != true) return "Fail 2"
+    return if (!invert(true) && invert(false)) "OK" else "FAIL"
+}
+
+private fun caseKUU2341BooleanNotReference() {
+    println(kuu2341Box())
+    println(flip(true))
+    println(flip(false))
+    println(true.not())
+    println(!true)
+}
+
 fun main() {
+    println("[kuu_4092_boolean_bitwise_reference]")
+    caseKUU4092BooleanBitwiseReference()
+    println("[kuu_2341_boolean_not_reference]")
+    caseKUU2341BooleanNotReference()
+    println("[kuu_4137_qualified_primitive_callable_reference]")
+    caseKUU4137QualifiedPrimitiveCallableReference()
     caseBoundCrossinlineReference()
     caseVarargAndDefaultReferenceAdaptation()
     caseStringPlusCallableArrayFold()
