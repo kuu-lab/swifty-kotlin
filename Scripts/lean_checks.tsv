@@ -112,7 +112,7 @@ sema	^CompilerCoreFrontendTests\.JVMJDKPackageBoundaryTests/
 sema	^CompilerCoreFrontendTests\.JVMJavaToKotlinClassMapTests/
 sema	^CompilerCoreFrontendTests\.KotlinStringEscapeDecodingTests
 sema	^CompilerCoreFrontendTests\.LambdaBodyPlanLeanTests/
-sema	^CompilerCoreFrontendTests\.LexerIdentifierLeanParityTests/
+sema	^CompilerCoreFrontendTests\.LexerIdentifierClassificationTests/preservesDiagnosticsAndUTF8ByteBoundaries
 sema	^CompilerCoreFrontendTests\.LocalDeclarationTailLeanTests/
 sema	^CompilerCoreFrontendTests\.LocalFunctionHeaderTailLeanTests/
 sema	^CompilerCoreFrontendTests\.LocalNominalHeaderLeanTests/
