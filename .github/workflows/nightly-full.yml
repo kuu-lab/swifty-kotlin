@@ -203,6 +203,7 @@ jobs:
           test -d .build
           mkdir -p "$SWIFT_CAS_PATH"
       - name: Configure CompilerCore test parallelism
+        id: core-test-setup
         run: |
           worker_count="$(sysctl -n hw.logicalcpu 2>/dev/null || getconf _NPROCESSORS_ONLN)"
           if ! [[ "$worker_count" =~ ^[1-9][0-9]*$ ]]; then
@@ -220,6 +221,7 @@ jobs:
         if: matrix.shard_index == 0
         run: bash Scripts/swift_test.sh --skip-build --filter '^CompilerCoreTests\.SmokeTests/' $SWIFT_XSWIFTC_FLAGS
       - name: Run CompilerCoreTests method shard with strict concurrency warnings
+        if: ${{ !cancelled() && steps.core-test-setup.outcome == 'success' }}
         run: |
           bash Scripts/shard_swift_tests.sh \
             --mode dynamic --list-filter '^Compiler(Core(Frontend|Sema|KIRLowering)?|ProcessSupport)Tests\.' \
@@ -228,12 +230,13 @@ jobs:
             --shard-index "${{ matrix.shard_index }}" --shard-count 8 \
             -- $SWIFT_XSWIFTC_FLAGS
       - name: Run GoldenHarness full inventory gate
-        if: matrix.shard_index == 0
+        if: ${{ !cancelled() && steps.core-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: |
           bash Scripts/swift_test.sh --skip-build --no-parallel \
             --filter '^CompilerCoreTests\.GoldenHarnessInventoryTests/' \
             $SWIFT_XSWIFTC_FLAGS
       - name: Run CompilerCore golden batch shard
+        if: ${{ !cancelled() && steps.core-test-setup.outcome == 'success' }}
         env:
           KSWIFTK_GOLDEN_SHARD_INDEX: ${{ matrix.shard_index }}
           KSWIFTK_GOLDEN_SHARD_COUNT: 8
@@ -242,7 +245,7 @@ jobs:
             --filter '^CompilerCoreTests\.Golden(Diagnostics|Lexer|Parser|Sema)GoldenTests/' \
             $SWIFT_XSWIFTC_FLAGS
       - name: Run CompilerCore frontend benchmarks separately
-        if: matrix.shard_index == 0
+        if: ${{ !cancelled() && steps.core-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: |
           bash Scripts/swift_test.sh --skip-build --no-parallel \
             --filter '^CompilerCoreTests\.FrontendParallelBenchmarkTests/' \
@@ -361,6 +364,7 @@ jobs:
           distribution: temurin
           java-version: "21"
       - name: Install Kotlin for JVM interoperability tests
+        id: backend-test-setup
         uses: ./.github/actions/setup-kotlinc
       # JVMBackendTests is one very large suite, so static suite-level sharding
       # leaves all its methods on one runner. Discover and partition exact IDs.
@@ -372,19 +376,19 @@ jobs:
             --shard-index "${{ matrix.shard_index }}" --shard-count 8 \
             -- $SWIFT_XSWIFTC_FLAGS
       - name: Run RuntimeTests (serialized, chunked) with strict concurrency warnings
-        if: matrix.shard_index == 0
+        if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: |
           bash Scripts/shard_swift_tests.sh \
             --mode static --tests-dir Tests/RuntimeTests --target-prefix RuntimeTests \
             -- --no-parallel $SWIFT_XSWIFTC_FLAGS
       - name: Run RuntimeTestsParallel with strict concurrency warnings
-        if: matrix.shard_index == 0
+        if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: bash Scripts/swift_test.sh --skip-build --filter '^RuntimeTestsParallel\.' $SWIFT_XSWIFTC_FLAGS
       - name: Run KSwiftKCLITests with strict concurrency warnings
-        if: matrix.shard_index == 0
+        if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: bash Scripts/swift_test.sh --skip-build --filter '^KSwiftKCLITests\.' $SWIFT_XSWIFTC_FLAGS
       - name: Run LSPServerTests with strict concurrency warnings
-        if: matrix.shard_index == 0
+        if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: bash Scripts/swift_test.sh --skip-build --filter '^LSPServerTests\.' $SWIFT_XSWIFTC_FLAGS
       - name: Reproduce hints
         if: always()
