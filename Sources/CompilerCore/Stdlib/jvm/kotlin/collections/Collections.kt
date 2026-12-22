@@ -1,6 +1,5 @@
 package kotlin.collections
 
-import kotlin.jvm.internal.__jvmAddAllCollection
 import kotlin.jvm.internal.__jvmRemoveAllCollection
 import kotlin.jvm.internal.__jvmReverseOrder
 import kotlin.jvm.internal.__jvmSortListWithComparator
@@ -252,12 +251,6 @@ fun <T> Iterable<T>.sortedWith(comparator: Comparator<in T>): List<T> {
     __jvmSortListWithComparator(result, comparator)
     return result
 }
-fun <T> MutableCollection<in T>.addAll(elements: Iterable<T>): Boolean {
-    if (elements is Collection<*>) return __jvmAddAllCollection(this, elements as Collection<T>)
-    var changed = false
-    for (element in elements) if (this.add(element)) changed = true
-    return changed
-}
 
 public fun <T> arrayListOf(vararg elements: T): java.util.ArrayList<T> {
     val result = __jvmNewArrayList<T>()
@@ -342,12 +335,6 @@ public operator fun <T> Iterable<T>.minus(elements: kotlin.sequences.Sequence<T>
     return result
 }
 
-public fun <T> MutableCollection<in T>.addAll(elements: Array<out T>): Boolean = __jvmAddAllCollection(this, __jvmArrayList(elements))
-public fun <T> MutableCollection<in T>.addAll(elements: kotlin.sequences.Sequence<T>): Boolean {
-    var changed = false
-    for (element in elements) if (this.add(element)) changed = true
-    return changed
-}
 public fun <T> MutableList<T>.removeAll(predicate: (T) -> Boolean): Boolean {
     val list: MutableList<T> = this
     if (this !is java.util.RandomAccess) return (this as MutableIterable<T>).removeAll(predicate)
