@@ -238,7 +238,7 @@ extension WasmRuntimeHelpers {
         method(3, 7, "__kk_list_last_index_of", arity: 2)
         method(3, 9, "__kk_list_size", arity: 1)
         reg("kotlin.collections.MutableList", slot: 4)
-        method(4, 2, "__kk_mutable_list_add", arity: 2)
+        method(4, 2, "__kk_wasm_mutable_list_add_storage", arity: 2)
     }
 
     static func emitIterableItableRegistration(

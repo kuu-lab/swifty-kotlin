@@ -81,7 +81,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_list_modcount",
         "__kk_wasm_view_check",
         "__kk_list_get",
-        "__kk_mutable_list_add",
+        "__kk_mutable_list_add", "__kk_wasm_mutable_list_add_storage",
         "__kk_list_to_list",
         "__kk_intArray_toList", "__kk_longArray_toList",
         "__kk_shortArray_toList", "__kk_byteArray_toList",
@@ -148,7 +148,7 @@ enum WasmRuntimeHelpers {
         "__kk_map_keys",
         "__kk_map_values",
         "__kk_map_entries",
-        "__kk_mutable_map_put",
+        "__kk_mutable_map_put", "__kk_wasm_mutable_map_put_storage",
         "__kk_mutable_map_remove",
         "__kk_mutable_map_clear",
         "__kk_mutable_map_entry_setValue",
@@ -675,6 +675,14 @@ enum WasmRuntimeHelpers {
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
             emitListGetBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_mutable_list_add":
+            extraLocals = 1
+            emitMutableContainerDispatch(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                interface: "kotlin.collections.MutableList", methodSlot: 2,
+                storageHelper: "__kk_wasm_mutable_list_add_storage", missingResult: 0,
+                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID]
+            )
+        case "__kk_wasm_mutable_list_add_storage":
             extraLocals = 5
             emitMutableListAddBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_list_to_list":
@@ -908,6 +916,18 @@ enum WasmRuntimeHelpers {
             extraLocals = 4
             emitMapViewBody(&code, ctx: ctx, view: .entries, argumentCount: argumentCount)
         case "__kk_mutable_map_put":
+            extraLocals = 1
+            emitMutableContainerDispatch(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                interface: "kotlin.collections.MutableMap", methodSlot: 0,
+                storageHelper: "__kk_wasm_mutable_map_put_storage", missingResult: L.nullSentinel,
+                unregisteredStorageTypes: [
+                    stableNominalTypeID("kotlin.collections.Map"),
+                    stableNominalTypeID("kotlin.collections.HashMap"),
+                    stableNominalTypeID("kotlin.collections.LinkedHashMap"),
+                ]
+            )
+        case "__kk_wasm_mutable_map_put_storage":
             extraLocals = 8
             emitMutableMapPutBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_mutable_map_remove":

@@ -146,6 +146,67 @@ extension WasmRuntimeHelpers {
         code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
     }
 
+    /// Dynamic source objects and boxed collections both enter here. Box
+    /// itables point at the separate storage helper, never at this wrapper.
+    static func emitMutableContainerDispatch(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int,
+        interface: String,
+        methodSlot: Int64,
+        storageHelper: String,
+        missingResult: Int64,
+        unregisteredStorageTypes: [Int64]
+    ) {
+        let methodLocal = argumentCount
+        // Like the runtime nominal type check, reject non-heap carriers before
+        // reading headers. Also require both object slots used by itable lookup.
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64LtU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i32Or)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(missingResult)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(0)
+        code.i64Const(stableNominalTypeID(interface))
+        code.i64Const(methodSlot)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
+        code.localTee(methodLocal)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        // A legacy raw view can lack itable registration. Only exact known
+        // storage types may call a helper that reads the boxed layout.
+        for typeID in unregisteredStorageTypes {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+            code.i64Const(typeID)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            for arg in 0..<argumentCount { code.localGet(arg) }
+            emitHelperCall(&code, ctx: ctx, storageHelper, argumentCount)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+        code.i64Const(missingResult)
+        code.op(WasmOpcode.return)
+        code.end()
+        for arg in 0..<argumentCount { code.localGet(arg) }
+        code.localGet(methodLocal)
+        code.op(WasmOpcode.i32WrapI64)
+        code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(argumentCount)))
+    }
+
     /// list/set boxes carry `count@24`, map boxes `count@32`; anything else
     /// falls back to the `Collection` itable getter (method slot 4).
     static func emitCollectionSizeBody(
@@ -722,7 +783,7 @@ extension WasmRuntimeHelpers {
         method(0, 6, "__kk_map_size", arity: 1)
         method(0, 7, "__kk_map_values", arity: 1)
         reg("kotlin.collections.MutableMap", slot: 1)
-        method(1, 0, "__kk_mutable_map_put", arity: 3)
+        method(1, 0, "__kk_wasm_mutable_map_put_storage", arity: 3)
         method(1, 1, "__kk_mutable_map_putAll", arity: 2)
         method(1, 2, "__kk_mutable_map_remove", arity: 2)
         method(1, 3, "__kk_mutable_map_clear", arity: 1)
