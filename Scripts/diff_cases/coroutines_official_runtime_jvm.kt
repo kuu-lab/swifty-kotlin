@@ -3,6 +3,9 @@
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
 import kotlin.coroutines.*
+import kotlin.coroutines.resume
+import kotlin.coroutines.resume as completePending
+import kotlin.coroutines.resumeWithException as failPending
 
 private val officialCoroutineResults = mutableListOf<String>()
 
@@ -19,8 +22,8 @@ private fun <T> observeCoroutineOfficial(actual: T) {
 class Gate {
     var pending: Continuation<Text>? = null
     suspend fun await(v: Text = Text("default")): Text = suspendCoroutine { pending = it }
-    fun release(v: Text) { pending!!.resume(v) }
-    fun reject() { pending!!.resumeWithException(IllegalStateException("failed")) }
+    fun release(v: Text) { pending!!.completePending(value = v) }
+    fun reject() { pending!!.failPending(exception = IllegalStateException("failed")) }
 }
 class Sink: Continuation<Text> {
     override val context: CoroutineContext get() = EmptyCoroutineContext
