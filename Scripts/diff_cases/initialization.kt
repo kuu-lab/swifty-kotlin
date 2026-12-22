@@ -678,6 +678,71 @@ class NestedInitUnused {
     }
 }
 
+private open class DefaultFieldWriteBase {
+    open fun setup() {}
+    init { setup() }
+}
+
+private val defaultFieldWritePlaceHolder = Any()
+
+private class DefaultFieldWriteDerived : DefaultFieldWriteBase {
+    constructor() : super()
+
+    override fun setup() {
+        xBool = true
+        xByte = 1.toByte()
+        xChar = 2.toChar()
+        xShort = 3.toShort()
+        xInt = 4
+        xLong = 5L
+        xFloat = 6.0f
+        xDouble = 7.0
+        xRef = defaultFieldWritePlaceHolder
+    }
+
+    var xBool = false
+    var xByte = 0.toByte()
+    var xChar = 0.toChar()
+    var xShort = 0.toShort()
+    var xInt = 0
+    var xLong = 0L
+    var xFloat = 0.0f
+    var xDouble = 0.0
+    var xRef: Any? = null
+    var xNull: Any? = null
+}
+
+private class DefaultFieldWriteNonDefaultDerived : DefaultFieldWriteBase() {
+    override fun setup() { value = 1 }
+    var value = 42
+    var negativeFloat = -0.0f
+    var negativeDouble = -0.0
+}
+
+private fun defaultFieldWriteBox(): String {
+    val d = DefaultFieldWriteDerived()
+    if (d.xBool != true) return "fail Bool"
+    if (d.xByte != 1.toByte()) return "fail Byte"
+    if (d.xChar != 2.toChar()) return "fail Char"
+    if (d.xShort != 3.toShort()) return "fail Short"
+    if (d.xInt != 4) return "fail Int"
+    if (d.xLong != 5L) return "fail Long"
+    if (d.xFloat != 6.0f) return "fail Float"
+    if (d.xDouble != 7.0) return "fail Double"
+    if (d.xRef != defaultFieldWritePlaceHolder) return "fail Ref"
+    if (d.xNull != null) return "fail nullable reference default"
+    return "OK"
+}
+
+private fun caseDefaultFieldInitializersPreserveVirtualWrites() {
+    print(defaultFieldWriteBox())
+    val nonDefault = DefaultFieldWriteNonDefaultDerived()
+    if (nonDefault.value != 42) print("fail non-default initializer")
+    if (nonDefault.negativeFloat.toRawBits() != (-0.0f).toRawBits()) print("fail negative Float zero")
+    if (nonDefault.negativeDouble.toRawBits() != (-0.0).toRawBits()) print("fail negative Double zero")
+}
+
+
 private fun caseNestedObjectLazyInitialization() {
     println(NestedInitConstants.Values.C)
     println("before non-const")
@@ -821,6 +886,9 @@ fun main() {
     println("[initialization_order] ${initializationEvents.joinToString(",")}")
     println("[NestedObjectProperties]")
     caseNestedObjectProperties()
+    print("[default_field_initializers_preserve_virtual_writes] ")
+    caseDefaultFieldInitializersPreserveVirtualWrites()
+    println() // Separate the cases; the original case emits no trailing newline.
     println("[NestedObjectLazyInitialization]")
     caseNestedObjectLazyInitialization()
     println("[ConstructorCompanionInitBeforeArgs]")
