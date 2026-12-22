@@ -64,8 +64,10 @@ extension CallTypeChecker {
             && request.args.count == 1
             && request.sema.types.makeNonNullable(receiverType) == request.sema.types.longType
             && driver.callChecker.isContextualizableIntegerLiteral(request.args[0].expr, ast: request.ast)
+        let longRangeLiteralMember = isLongRangeLiteralContainsCall
+            ? applicableWideRangeContainsMember(request, receiverType: receiverType, kind: .longRange) : nil
         let ulongRangeLiteralMember = isULongRangeLiteralContainsCall
-            ? applicableULongRangeContainsMember(request, receiverType: receiverType) : nil
+            ? applicableWideRangeContainsMember(request, receiverType: receiverType, kind: .ulongRange) : nil
         contextualizeArrayComparatorArgument(
             calleeName: request.calleeName, receiverID: request.receiverID, receiverType: receiverType,
             args: request.args, ctx: request.ctx, locals: &locals
@@ -98,7 +100,7 @@ extension CallTypeChecker {
                     break
                 }
             }
-            if isLongRangeLiteralContainsCall {
+            if longRangeLiteralMember != nil {
                 return driver.inferExpr(
                     arg.expr,
                     ctx: memberArgumentCtx,
@@ -571,8 +573,8 @@ extension CallTypeChecker {
             rangeSourceMemberLookupType: rangeSourceMemberLookupType,
             declaredRangeCandidates: declaredRangeSource?.candidates,
             isSourceBackedProgressionExtremum: progressionExtremumLookupType != nil,
-            isLongRangeLiteralContainsCall: isLongRangeLiteralContainsCall,
-            ulongRangeLiteralMember: ulongRangeLiteralMember,
+            isLongRangeLiteralContainsCall: longRangeLiteralMember != nil,
+            wideRangeLiteralMember: longRangeLiteralMember ?? ulongRangeLiteralMember,
             callableReferenceFunctionType: callableReferenceFunctionType,
             locals: locals,
             typeAliasConstructor: &typeAliasConstructor
@@ -662,7 +664,7 @@ extension CallTypeChecker {
             isClassNameReceiver: isClassNameReceiver,
             isSuperCall: isSuperCall,
             companionReceiverType: companionReceiverType,
-            isLongRangeLiteralContainsCall: isLongRangeLiteralContainsCall,
+            isLongRangeLiteralContainsCall: longRangeLiteralMember != nil,
             isULongRangeLiteralContainsCall: ulongRangeLiteralMember != nil,
             typeAliasConstructor: typeAliasConstructor,
             locals: &locals

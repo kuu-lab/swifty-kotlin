@@ -519,31 +519,43 @@ extension CallTypeChecker {
         ]).first(where: matches)
     }
 
-    func contextualizedULongRangeLiteralMember(
+    func contextualizedWideRangeLiteralMember(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID
     ) -> SymbolID? {
-        guard request.calleeName == request.knownNames.contains,
-              request.args.count == 1,
-              MemberRuntimeDispatch.rangeReceiverKind(
+        guard request.calleeName == request.knownNames.contains, request.args.count == 1,
+              let kind = MemberRuntimeDispatch.rangeReceiverKind(
                   receiverExpr: request.receiverID,
                   receiverType: receiverType,
                   sema: request.sema,
                   interner: request.interner
-              ) == .ulongRange,
-              isContextualizableUnsignedIntegerLiteral(request.args[0].expr, ast: request.ast)
+              )
         else { return nil }
-        return applicableULongRangeContainsMember(request, receiverType: receiverType)
+        let argExpr = request.args[0].expr
+        switch kind {
+        case .longRange where isContextualizableIntegerLiteral(argExpr, ast: request.ast),
+             .ulongRange where isContextualizableUnsignedIntegerLiteral(argExpr, ast: request.ast):
+            return applicableWideRangeContainsMember(request, receiverType: receiverType, kind: kind)
+        default:
+            return nil
+        }
     }
 
-    func applicableULongRangeContainsMember(
+    func applicableWideRangeContainsMember(
         _ request: MemberCallInferenceRequest,
-        receiverType: TypeID
+        receiverType: TypeID,
+        kind: MemberDispatchReceiverKind
     ) -> SymbolID? {
-        guard request.explicitTypeArgs.isEmpty,
-              let member = ulongRangeContainsMemberSymbol(
-                  receiverType: receiverType, sema: request.sema, interner: request.interner
-              ),
+        guard request.explicitTypeArgs.isEmpty else { return nil }
+        let member = switch kind {
+        case .longRange:
+            longRangeContainsMemberSymbol(receiverType: receiverType, sema: request.sema, interner: request.interner)
+        case .ulongRange:
+            ulongRangeContainsMemberSymbol(receiverType: receiverType, sema: request.sema, interner: request.interner)
+        default:
+            nil as SymbolID?
+        }
+        guard let member,
               let signature = request.sema.symbols.functionSignature(for: member),
               parameterMappingForCallArguments(request.args, in: signature, callRange: request.range, ctx: request.ctx) != nil,
               request.ctx.filterByVisibility([member]).0.contains(member)

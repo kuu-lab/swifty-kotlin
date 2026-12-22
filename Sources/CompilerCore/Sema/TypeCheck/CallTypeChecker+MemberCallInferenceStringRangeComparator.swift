@@ -10,7 +10,7 @@ extension CallTypeChecker {
         // operator. Other range calls go through the regular resolver first.
         if request.calleeName == request.knownNames.contains,
            request.sema.bindings.isRangeExpr(request.receiverID),
-           contextualizedULongRangeLiteralMember(request, receiverType: receiverType) == nil,
+           contextualizedWideRangeLiteralMember(request, receiverType: receiverType) == nil,
            !request.args.isEmpty
         {
             if let fallbackType = tryRangeMemberFallback(
