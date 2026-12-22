@@ -383,6 +383,24 @@ struct EponymousExtensionResolutionTests {
     }
 
     @Test
+    func jobSpellingDoesNotSupplyAnUndeclaredCancelMember() throws {
+        let ctx = try semaContext(
+            from: """
+            class Job
+            class Deferred
+
+            fun rejectMissingMembers(job: Job, deferred: Deferred?) {
+                job.cancel()
+                deferred?.cancel()
+            }
+            """,
+            expecting: [.error(count: 2)],
+            includeStdlib: false
+        )
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0024"])
+    }
+
+    @Test
     func sameNamedExtensionDelegatesToDifferentReceiver() throws {
         let source = """
         import kotlin.coroutines.cancellation.CancellationException

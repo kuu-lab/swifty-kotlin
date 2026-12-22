@@ -834,7 +834,7 @@ extension CallTypeChecker {
         let isCoroutineHandleReceiver = ReceiverClassifier(sema: request.sema, interner: request.interner)
             .isCoroutineHandleReceiverType(lookupReceiverType)
         if !isClassNameReceiver, request.args.isEmpty, isCoroutineHandleReceiver {
-            if request.calleeName == knownNames.cancel || request.calleeName == knownNames.join {
+            if request.calleeName == knownNames.join {
                 let resultType = request.sema.types.unitType
                 let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
                 request.sema.bindings.bindExprType(request.id, type: finalType)
