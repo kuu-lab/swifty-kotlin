@@ -2237,6 +2237,16 @@ private fun caseEdgeArrayOfBoxesPrimitives() {
     println(mixed.asSequence().filterIsInstance<Boolean>().toList())
 }
 
+private fun caseArrayUnzipKeepsOrderAndNullableEntries() {
+    val pairs = arrayOf<Pair<Int, String?>>(Pair(3, "a"), Pair(1, null), Pair(3, "b"))
+    val projected: Array<out Pair<Int, String?>> = pairs
+    val separated: Pair<List<Int>, List<String?>> = projected.unzip()
+    pairs[0] = Pair(9, "replacement")
+    println(separated.first)
+    println(separated.second)
+    println(emptyArray<Pair<Int, String?>>().unzip())
+}
+
 private fun caseEdgeArrayMapFilter() {
     val nums = arrayOf(1, 2, 3, 4, 5)
 
@@ -3123,6 +3133,8 @@ fun main() {
     caseEdgeArrayOfBoxesPrimitives()
     println("[edge_array_map_filter]")
     caseEdgeArrayMapFilter()
+    println("[array_unzip_order_and_nullable_entries]")
+    caseArrayUnzipKeepsOrderAndNullableEntries()
     println("[edge_array_for_each]")
     caseEdgeArrayForEach()
     println("[edge_array_fold_reduce]")
