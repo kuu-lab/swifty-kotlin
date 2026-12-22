@@ -49,4 +49,17 @@ public class AtomicLongArray private constructor() {
         builder.append("]")
         return builder.toString()
     }
+
+    public fun compareAndExchangeAt(index: Int, expectedValue: Long, newValue: Long): Long {
+        val length = this.size
+        if (index < 0 || index >= length) {
+            throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
+        }
+        return __kkCompareAndExchangeAt(this, index, expectedValue, newValue)
+    }
 }
+
+@KsSymbolName("__kk_atomic_long_array_compareAndExchange")
+private external fun __kkCompareAndExchangeAt(
+    array: AtomicLongArray, index: Int, expectedValue: Long, newValue: Long
+): Long
