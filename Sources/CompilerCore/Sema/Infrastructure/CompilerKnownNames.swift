@@ -269,6 +269,12 @@ package struct KnownCompilerNames {
     let className: InternedString
     let isInitialized: InternedString
     let propertiesName: InternedString
+    let js: InternedString
+    let javaClass: InternedString
+    let objectInstance: InternedString
+    let sealedSubclasses: InternedString
+    let constructors: InternedString
+    let isInstance: InternedString
     let findAssociatedObjectName: InternedString
     let size: InternedString
     let isEmpty: InternedString
@@ -2139,6 +2145,12 @@ package struct KnownCompilerNames {
             "isClosedForReceive",
             "isClosedForSend",
         ].map { interner.intern($0) })
+        js = interner.intern("js")
+        javaClass = interner.intern("javaClass")
+        objectInstance = interner.intern("objectInstance")
+        sealedSubclasses = interner.intern("sealedSubclasses")
+        constructors = interner.intern("constructors")
+        isInstance = interner.intern("isInstance")
     }
 
 
