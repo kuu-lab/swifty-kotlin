@@ -4,7 +4,6 @@
 # entry is a policy exception and must be reviewed separately; the check does not
 # infer reviewer approval or compare against Git history.
 AnnotationOptInDiagnosticMarkers.lean	3
-CallableReferenceToReflection.lean	4
 ConsolePrintPrimitive.lean	3
 ConstructorThisReceivers.lean	2
 ErasedGenericReturnLambdaClaims.lean	3

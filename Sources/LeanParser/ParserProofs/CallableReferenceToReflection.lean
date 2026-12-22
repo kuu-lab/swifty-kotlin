@@ -57,14 +57,14 @@ def plans
 theorem nested_blocks_return_inner_to_outer_wrapper_order :
     plans true 1 1 [⟨false, true, true, [.block 11, .block 12, .functionReference 13]⟩] =
       [⟨0, 13, [12, 11]⟩] := by
-  native_decide
+  decide +kernel
 
 theorem branch_order_is_preserved :
     plans true 2 2 [
       ⟨false, true, true, [.functionReference 21]⟩,
       ⟨false, true, true, [.block 30, .functionReference 31]⟩
     ] = [⟨0, 21, []⟩, ⟨1, 31, [30]⟩] := by
-  native_decide
+  decide +kernel
 
 theorem only_adaptable_function_references_are_selected :
     plans true 7 7 [
@@ -76,12 +76,12 @@ theorem only_adaptable_function_references_are_selected :
       ⟨false, true, true, [.blockWithoutTrailing 6]⟩,
       ⟨false, true, true, [.other 7]⟩
     ] = [⟨0, 1, []⟩] := by
-  native_decide
+  decide +kernel
 
 theorem non_function_result_and_mismatched_branch_lists_are_rejected :
     plans false 1 1 [⟨false, true, true, [.functionReference 1]⟩] = [] ∧
     plans true 1 2 [⟨false, true, true, [.functionReference 1]⟩] = [] := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.CallableReferenceBranchAdaptation
 end
