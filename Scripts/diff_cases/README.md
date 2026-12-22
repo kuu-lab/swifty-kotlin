@@ -47,6 +47,18 @@ and self-hosted stdlib, with zero exit status, empty stderr and exact stdout
 parity required. Keep fixed case contracts as Kotlin assertions and do not use
 `XFAIL` for this mode. Ordinary JVM suites keep their existing runner path.
 
+Use `// DIFF_JVM_RUNTIME_PARITY: own-class-with-official-reference` only for
+former class tests that require the repository runtime and cannot satisfy
+four-way parity. Use it once in the first eight lines with the JVM and
+native-skip markers and one default-package `main`. The candidate compiles
+with the repository JAR as its only explicit classpath (Java 8, module
+`JVMTest`, source `hello.kt`) and runs with only that JAR and its own
+classes. Stock `kotlinc` compiles and runs with official stdlib and reflect.
+Both launches require `-Xverify:all`, zero status, empty stderr and identical
+stdout. Keep fixed results as Kotlin assertions. This does not test either
+cross-runtime pairing; do not use it to downgrade four-way tests. Extra
+compiler or JVM options, classpath overrides and `XFAIL` are not allowed.
+
 
 For former Swift class tests that compile with no explicit candidate classpath
 and launch with **only** the emitted candidate classes, use

@@ -46,7 +46,11 @@ func loweringBoxingABI(
     default: primitive.rawValue
     }
     var operation = [direction.rawValue, representation]
-    if nonNull && (primitive == .double || (direction == .box && (primitive == .long || primitive == .ulong))) {
+    let hasNonNullOverride = switch direction {
+    case .box: primitive == .double || primitive == .long || primitive == .ulong
+    case .unbox: primitive == .double && staticPrimitive
+    }
+    if nonNull && hasNonNullOverride {
         operation.append("nonnull")
     }
     if staticPrimitive {

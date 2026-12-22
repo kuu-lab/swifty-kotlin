@@ -1,4 +1,4 @@
-import ParserProofs.ObjectSuperConstructor
+import ParserProofs.SuperConstructorSelection
 
 namespace ParserProofs.Runtime.ObjectSuperConstructor
 
