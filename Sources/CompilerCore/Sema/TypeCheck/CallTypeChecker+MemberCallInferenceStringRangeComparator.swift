@@ -6,27 +6,6 @@ extension CallTypeChecker {
         receiverType: TypeID,
         locals: inout LocalBindings
     ) -> TypeID? {
-        // Preserve early literal-width selection for the range membership
-        // operator. Other range calls go through the regular resolver first.
-        if request.calleeName == request.knownNames.contains,
-           request.sema.bindings.isRangeExpr(request.receiverID),
-           contextualizedWideRangeLiteralMember(request, receiverType: receiverType) == nil,
-           !request.args.isEmpty
-        {
-            if let fallbackType = tryRangeMemberFallback(
-                request.id,
-                calleeName: request.calleeName,
-                isClassNameReceiver: false,
-                safeCall: request.safeCall,
-                receiverID: request.receiverID,
-                args: request.args,
-                ctx: request.ctx,
-                locals: &locals
-            ) {
-                return fallbackType
-            }
-        }
-
         let stringHOFReceiverType = request.safeCall
             ? request.sema.types.makeNonNullable(receiverType)
             : receiverType

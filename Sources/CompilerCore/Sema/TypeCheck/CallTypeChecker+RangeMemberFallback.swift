@@ -519,28 +519,6 @@ extension CallTypeChecker {
         ]).first(where: matches)
     }
 
-    func contextualizedWideRangeLiteralMember(
-        _ request: MemberCallInferenceRequest,
-        receiverType: TypeID
-    ) -> SymbolID? {
-        guard request.calleeName == request.knownNames.contains, request.args.count == 1,
-              let kind = MemberRuntimeDispatch.rangeReceiverKind(
-                  receiverExpr: request.receiverID,
-                  receiverType: receiverType,
-                  sema: request.sema,
-                  interner: request.interner
-              )
-        else { return nil }
-        let argExpr = request.args[0].expr
-        switch kind {
-        case .longRange where isContextualizableIntegerLiteral(argExpr, ast: request.ast),
-             .ulongRange where isContextualizableUnsignedIntegerLiteral(argExpr, ast: request.ast):
-            return applicableWideRangeContainsMember(request, receiverType: receiverType, kind: kind)
-        default:
-            return nil
-        }
-    }
-
     func applicableWideRangeContainsMember(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
