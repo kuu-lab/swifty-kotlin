@@ -178,6 +178,8 @@ enum WasmRuntimeHelpers {
         "__kk_ktype_with_nullability",
         "__kk_ktype_component_descriptor",
         "__kk_kparameter_create_typed",
+        "__kk_kparameter_set_type",
+        "__kk_kparameter_get_type",
         "__kk_kparameter_set_array_component",
         "__kk_kproperty_stub_create",
         "__kk_kfunction_create",
@@ -973,10 +975,13 @@ enum WasmRuntimeHelpers {
         case "__kk_kparameter_create_typed":
             extraLocals = 1
             emitSmallBoxBody(
-                &code, ctx: ctx, typeID: L.kparameterTypeID, slots: 10,
+                &code, ctx: ctx, typeID: L.kparameterTypeID, slots: 11,
                 fields: [16: 0, 24: 1, 32: 2, 40: 3, 48: 4, 56: 5, 64: 6],
                 boxLocal: argumentCount
             )
+        case "__kk_kparameter_set_type", "__kk_kparameter_get_type":
+            extraLocals = 0
+            emitKParameterReflectedTypeBody(&code, ctx: ctx, set: name == "__kk_kparameter_set_type")
         case "__kk_kparameter_set_array_component":
             extraLocals = 0
             emitStoreAt(&code, baseLocal: 0, byteOffset: 72, valueLocal: 1)

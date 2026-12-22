@@ -189,10 +189,11 @@ final class WasmModuleContext {
         /// `kotlin.reflect.KTypeParameter` box:
         /// `{identity@16, name@24, variance@32, isReified@40, upperBounds@48}`.
         static let ktypeParameterTypeID: Int64 = -9_024
-        /// `kotlin.reflect.KParameter` box: `{index@16, name@24, type@32,
+        /// `kotlin.reflect.KParameter` box: `{index@16, name@24, legacyType@32,
         /// flags@40, kind@48, typeToken@56, callableOwner@64,
-        /// arrayComponent@72}`.
+        /// arrayComponent@72, reflectedType@80}`.
         static let kparameterTypeID: Int64 = -9_025
+        static let kparameterReflectedTypeOffset: Int64 = 80
         /// `kotlin.reflect.KProperty` stub box: `{name@16, returnType@24}`.
         static let kpropertyStubTypeID: Int64 = -9_026
         /// `kotlin.reflect.KFunction` box: `{name@16, arity@24,
