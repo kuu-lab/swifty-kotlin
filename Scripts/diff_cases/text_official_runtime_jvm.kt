@@ -448,4 +448,59 @@ fun main() {
     caseStringCompanionFormatDoesNotCaptureUserFormatFunctions()
     println("[kotlinStringInternUsesJDKMethod]")
     caseKotlinStringInternUsesJDKMethod()
+
+    println("[m18_concat_templates_and_order]")
+    caseM18ConcatenationTemplatesAndEvaluationOrder()
+    println("[m19_regex_boundaries_and_callbacks]")
+    caseM19RegexBoundariesAndCallbacks()
+}
+
+private class M18ConcatText(val n: Int) {
+    override fun toString(): String { println("str$n"); return "T$n" }
+}
+private fun m18Make(n: Int): M18ConcatText { println("arg$n"); return M18ConcatText(n) }
+private fun m18Effect() { println("effect") }
+@JvmInline value class U(val value: UInt)
+private fun <T> m18Render(value: T): String = "<$value>"
+private fun caseM18ConcatenationTemplatesAndEvaluationOrder() {
+    val name = "界"; val n = 42
+    println("hello $name: ${n + 1}")
+    println("" + m18Make(1) + m18Make(2))
+    println("${m18Make(3)}:${m18Make(4)}")
+    println("unit=${m18Effect()}")
+    val missing: String? = null; println(missing + "x"); println("$missing")
+    println("$n/${1.5}/${true}/${'界'}/${255u.toUByte()}/${ULong.MAX_VALUE}")
+    println(m18Render(U(4294967295u)))
+    println("escape\n\t\"\$name")
+    println("${"nested=$n"}")
+    val chars = charArrayOf('A', 'B'); val ints = intArrayOf(1, 2)
+    println("$chars".startsWith("[C@")); println(("" + ints).startsWith("[I@"))
+    println('A' + "BC")
+    var x = 1; val text = "${x++}/${x++}/$x"; println(text)
+}
+
+private fun m19Limit(): Int { println("limit"); return 2 }
+private fun m19Input(): String { println("input"); return "a,b,c" }
+private fun caseM19RegexBoundariesAndCallbacks() {
+    val empty = Regex(""); println(empty.findAll("😀").map { it.range.first }.toList())
+    val m = Regex(".").find("😀")!!; println(m.range.first); println(m.range.last); println(m.range.start); println(m.range.endInclusive)
+    println(empty.split("aa")); println(empty.replace("aa", "-"))
+    println(Regex("a*").findAll("aa").map { "${it.value}:${it.range.first}:${it.range.last}" }.toList())
+    val r = Regex("(?<letter>[a-z])([0-9])?"); val match = r.find("a")!!
+    println(match.groups.size); println(match.groups[2]); println(match.groupValues[2]); println(match.groups["letter"]!!.value)
+    val (letter, number) = match.destructured; println("$letter/$number"); println(match.destructured.toList())
+    println(Regex("([a-z])").replace("ab", "$1$1"))
+    println(Regex("([a-z])").replace("ab") { "$1" })
+    var n = 0; val seq = Regex("[a-z]").findAll("a b c").filter { n++; it.value != "b" }.map { it.value.uppercase() }
+    println(n); println(seq.toList()); println(n); println(seq.first()); println(n)
+    println(Regex(",").split(limit = m19Limit(), input = m19Input()))
+    println("a,b,c".split(regex = Regex(","), limit = 2)); println("a,b,".splitToSequence(Regex(",")).toList())
+    println("ABC" matches Regex("abc", setOf(RegexOption.IGNORE_CASE)))
+    println(Regex.fromLiteral("a.b").matches("a.b")); println(Regex.escapeReplacement("$1"))
+    println(Regex("a").find("aa")!!.next()!!.value); println(Regex("a").findAll("bbb").firstOrNull())
+    try { Regex("[") } catch (e: IllegalArgumentException) { println("pattern") }
+    try { Regex("a").find("a", -1) } catch (e: IndexOutOfBoundsException) { println("index") }
+    try { Regex(",").split("a", -1) } catch (e: IllegalArgumentException) { println("split") }
+    try { "abc".windowed(0) } catch (e: IllegalArgumentException) { println("window") }
+    try { "abc".windowed(1, step = 0) } catch (e: IllegalArgumentException) { println("step") }
 }
