@@ -2876,6 +2876,52 @@ private fun caseEdgeRandomNextLongRange() {
     }
 }
 
+private class UnsignedPlusTrace(val log: StringBuilder, val fail: String) : Collection<ULong> {
+    private fun event(value: String) {
+        log.append(value).append(";")
+        if (fail == value) throw IllegalStateException(value)
+    }
+    override val size: Int
+        get() { event("size"); return 2 }
+    override fun isEmpty(): Boolean = false
+    override fun contains(element: ULong): Boolean = true
+    override fun containsAll(elements: Collection<ULong>): Boolean = true
+    override fun iterator(): Iterator<ULong> {
+        event("iterator")
+        return object : Iterator<ULong> {
+            private var index = 0
+            override fun hasNext(): Boolean {
+                event("has:$index")
+                return index < 2
+            }
+            override fun next(): ULong {
+                event("next:$index")
+                return if (index++ == 0) ULong.MAX_VALUE else 9223372036854775808uL
+            }
+        }
+    }
+}
+
+private fun caseUnsignedPlusCollection() {
+    println((ubyteArrayOf(1u) + listOf<UByte>(255u)).joinToString())
+    println((ushortArrayOf(2u) + listOf<UShort>(65535u)).joinToString())
+    println((uintArrayOf(3u) + listOf<UInt>(UInt.MAX_VALUE)).joinToString())
+    val source = ulongArrayOf(4uL, 4uL)
+    val empty = source.plus(elements = emptyList())
+    source[0] = 0uL
+    println(empty.joinToString())
+    println((ulongArrayOf() + listOf(ULong.MAX_VALUE)).joinToString())
+    for (failure in arrayOf("", "size", "iterator", "has:0", "next:1")) {
+        val log = StringBuilder()
+        val result = try {
+            (source + UnsignedPlusTrace(log, failure)).joinToString()
+        } catch (e: IllegalStateException) {
+            "caught:" + e.message
+        }
+        println("$result | $log")
+    }
+}
+
 private fun caseEdgeRandomNextIntRange() {
     val r = Random(7)
     val value = r.nextInt(10..15)
@@ -3376,6 +3422,8 @@ fun main() {
     caseMigratedArrayFirstAndLastWithPredicateReturnMatchOrThrow()
     println("[edge_random_next_long_range]")
     caseEdgeRandomNextLongRange()
+    println("[unsigned_array_plus_collection]")
+    caseUnsignedPlusCollection()
     println("[edge_random_next_int_range]")
     caseEdgeRandomNextIntRange()
 

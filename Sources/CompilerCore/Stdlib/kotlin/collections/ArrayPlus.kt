@@ -89,6 +89,62 @@ public operator fun ByteArray.plus(elements: Collection<Byte>): ByteArray {
     return result
 }
 
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public operator fun UByteArray.plus(elements: Collection<UByte>): UByteArray {
+    var index = size
+    val result = copyOf(size + elements.size)
+    val input: Iterable<UByte> = elements
+    val iterator = input.iterator()
+    while (iterator.hasNext()) {
+        result[index] = iterator.next()
+        index++
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public operator fun UShortArray.plus(elements: Collection<UShort>): UShortArray {
+    var index = size
+    val result = copyOf(size + elements.size)
+    val input: Iterable<UShort> = elements
+    val iterator = input.iterator()
+    while (iterator.hasNext()) {
+        result[index] = iterator.next()
+        index++
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public operator fun UIntArray.plus(elements: Collection<UInt>): UIntArray {
+    var index = size
+    val result = copyOf(size + elements.size)
+    val input: Iterable<UInt> = elements
+    val iterator = input.iterator()
+    while (iterator.hasNext()) {
+        result[index] = iterator.next()
+        index++
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public operator fun ULongArray.plus(elements: Collection<ULong>): ULongArray {
+    var index = size
+    val result = copyOf(size + elements.size)
+    val input: Iterable<ULong> = elements
+    val iterator = input.iterator()
+    while (iterator.hasNext()) {
+        result[index] = iterator.next()
+        index++
+    }
+    return result
+}
+
 public operator fun LongArray.plus(element: Long): LongArray {
     val result = this.copyOf(this.size + 1)
     result[this.size] = element
