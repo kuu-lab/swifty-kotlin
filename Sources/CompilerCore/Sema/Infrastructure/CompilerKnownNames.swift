@@ -1786,7 +1786,6 @@ package struct KnownCompilerNames {
             "contentToString",
             "indices",
             "lastIndex",
-            "iterator",
             "withIndex",
             "sort",
             "maxOf",
