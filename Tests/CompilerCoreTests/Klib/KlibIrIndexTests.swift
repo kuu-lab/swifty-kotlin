@@ -2,7 +2,7 @@
 import Testing
 
 @Suite
-struct KlibIrIndexLeanParityTests {
+struct KlibIrIndexTests {
     @Test
     func nestedLookupRespectsTheOwningRowAndEmptyRanges() throws {
         let firstRow = encode([[], [0x42], []], usesVarint: true)
