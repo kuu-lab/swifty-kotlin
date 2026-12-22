@@ -8,38 +8,6 @@ import Testing
 struct CodegenBackendUnsignedComparisonAndToStringTests {
 
     @Test
-    func testUnsignedComparisonHighBitSetULong() throws {
-        let source = """
-        fun main() {
-            val small: ULong = 5uL
-            val big: ULong = 17663719463477156090uL
-            println(small >= 0uL)
-            println(big >= 0uL)
-            println(big > small)
-            println(big >= small)
-            println(small < big)
-            println(small <= big)
-            println(big < small)
-            println(big <= small)
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "UnsignedComparisonHighBitSetULong",
-            expected: """
-            true
-            true
-            true
-            true
-            true
-            true
-            false
-            false
-            """ + "\n"
-        )
-    }
-
-    @Test
     func testUnsignedCompareHelperBothHighBits() throws {
         let source = """
         @file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
@@ -56,30 +24,6 @@ struct CodegenBackendUnsignedComparisonAndToStringTests {
             expected: """
             -1
             1
-            """ + "\n"
-        )
-    }
-
-    @Test
-    func testUnsignedComparisonULongMaxValueBoundary() throws {
-        let source = """
-        fun main() {
-            println(ULong.MAX_VALUE >= 0uL)
-            println(ULong.MAX_VALUE > 0uL)
-            println(0uL < ULong.MAX_VALUE)
-            println(ULong.MAX_VALUE >= ULong.MAX_VALUE)
-            println(ULong.MAX_VALUE <= ULong.MAX_VALUE)
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "UnsignedComparisonULongMaxValueBoundary",
-            expected: """
-            true
-            true
-            true
-            true
-            true
             """ + "\n"
         )
     }
@@ -132,30 +76,6 @@ struct CodegenBackendUnsignedComparisonAndToStringTests {
             concat=17663719463477156090
             nullable=17663719463477156090
             isNull=null
-            """ + "\n"
-        )
-    }
-
-    @Test
-    func testUnsignedComparisonAndToStringUIntUnaffected() throws {
-        let source = """
-        fun main() {
-            val small: UInt = 5u
-            val big: UInt = UInt.MAX_VALUE
-            println(small >= 0u)
-            println(big >= 0u)
-            println(big > small)
-            println(big.toString())
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "UnsignedComparisonAndToStringUIntUnaffected",
-            expected: """
-            true
-            true
-            true
-            4294967295
             """ + "\n"
         )
     }

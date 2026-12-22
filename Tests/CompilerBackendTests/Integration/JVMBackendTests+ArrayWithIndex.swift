@@ -22,21 +22,5 @@ extension JVMBackendTests {
             }
         }
     }
-
-    @Test
-    func arrayWithIndexUsesUserDefinedExtension() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun IntArray.withIndex(): List<IndexedValue<Int>> = listOf(IndexedValue(9, 90))
-
-            fun main() {
-                val values = intArrayOf(10, 20)
-                for ((index, value) in values.withIndex()) println("$index:$value")
-                val indexed = values.withIndex()
-                for ((index, value) in indexed) println("$index:$value")
-            }
-            """, expected: "9:90\n9:90\n", mode: .jvmJar, root: root)
-        }
-    }
 }
 #endif

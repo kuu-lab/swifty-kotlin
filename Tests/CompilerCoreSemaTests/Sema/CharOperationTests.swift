@@ -4,6 +4,42 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
+struct CharIdentifierIgnorableSourceTests {
+    @Test(arguments: [false, true])
+    func resolvesToBundledKotlinWithoutSyntheticOverlap(useArtifact: Bool) throws {
+        if useArtifact {
+            TestStdlibCache.shared.prepare()
+            _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
+        }
+        let ctx = makeContextFromSource(
+            """
+            fun direct(value: Char): Boolean = value.isIdentifierIgnorable()
+            """,
+            emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
+            allowDefaultStdlibLibrary: useArtifact
+        )
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        #expect(ctx.diagnostics.diagnostics.allSatisfy {
+            $0.code != "KSWIFTK-SEMA-0102" || !$0.message.contains("isIdentifierIgnorable")
+        })
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = memberCallExprIDs(named: "isIdentifierIgnorable", in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        let call = try #require(calls.first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        #expect(calls.count == 1)
+        #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+        #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+        #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) != "kk_char_isIdentifierIgnorable")
+        #expect(sema.symbols.functionSignature(for: binding.chosenCallee)?.returnType == sema.types.booleanType)
+    }
+}
+
+@Suite
 struct CharArraySumOfSelectorTypeTests {
     private func context(_ source: String, useStdlibLibrary: Bool) -> CompilationContext {
         if useStdlibLibrary {
@@ -254,13 +290,11 @@ struct CharSequenceRegexReplaceTransformTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let replaceCall = try #require(ast.arena.exprs.indices.first { index in
-            let id = ExprID(rawValue: Int32(index))
-            guard case let .memberCall(_, callee, _, _, _) = ast.arena.expr(id) else {
-                return false
-            }
-            return callee == KnownCompilerNames(interner: ctx.interner).replace
-        }.map { ExprID(rawValue: Int32($0)) })
+        // Bundled sources contain their own replace calls, including other overloads.
+        let replaceCalls = memberCallExprIDs(named: "replace", in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        try #require(replaceCalls.count == 1)
+        let replaceCall = try #require(replaceCalls.first)
         let binding = try #require(sema.bindings.callBinding(for: replaceCall))
         let sourceFile = try #require(sema.symbols.sourceFileID(for: binding.chosenCallee))
         #expect(ctx.sourceManager.path(of: sourceFile) == sourcePath)

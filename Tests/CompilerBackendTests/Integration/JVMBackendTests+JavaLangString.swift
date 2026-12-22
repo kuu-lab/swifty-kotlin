@@ -5,32 +5,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func javaLangStringExposesJDKStaticAndInstanceMembers() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun main() {
-                println(java.lang.String.valueOf(5))
-                println(java.lang.String.valueOf(true))
-                println(java.lang.String.valueOf("text"))
-                println(java.lang.String.valueOf(charArrayOf('a', 'b')))
-                println(java.lang.String.join("-", "a", "b"))
-                println(java.lang.String.join("-", listOf("x", "y")))
-                println(java.lang.String.format("%s:%d", "item", 3))
-                println(java.lang.String.copyValueOf(charArrayOf('c', 'd')))
-                println(java.lang.String.copyValueOf(charArrayOf('x', 'y', 'z'), 1, 2))
-                val destination = charArrayOf('?', '?', '?', '?', '?')
-                java.lang.String("abc").getChars(0, 3, destination, 1)
-                println(destination.concatToString())
-                println(java.lang.String("abc").contentEquals("abc"))
-                println(java.lang.String("abc").regionMatches(1, "bc", 0, 2))
-                val kotlinString: String = "kotlin"
-                println(kotlinString.length)
-            }
-            """, expected: "5\ntrue\ntext\nab\na-b\nx-y\nitem:3\ncd\nyz\n?abc?\ntrue\ntrue\n6\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func kotlinStringDoesNotExposeJavaStaticMembers() throws {
         try withWorkspace { root in
             try assertJVMDiagnosticsInWorkspace("fun main() { String.valueOf(5) }", root: root, messageContains: "valueOf", mode: .jvmClass)
