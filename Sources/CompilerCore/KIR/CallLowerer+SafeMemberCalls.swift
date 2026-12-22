@@ -686,7 +686,6 @@ extension CallLowerer {
             case ("toInt", longType, intType): interner.intern("kk_long_to_int")
             case ("toInt", byteType, intType): nil
             case ("toInt", shortType, intType): nil
-            case ("toInt", intType, intType): nil
             case ("toUInt", intType, uintType): interner.intern("kk_int_to_uint")
             case ("toUInt", longType, uintType): interner.intern("kk_long_to_uint")
             case ("toUInt", ubyteType, uintType): interner.intern("kk_ubyte_to_uint")
@@ -704,7 +703,7 @@ extension CallLowerer {
             case ("toLong", ushortType, longType): interner.intern("kk_ushort_to_long")
             case ("toLong", byteType, longType): nil
             case ("toLong", shortType, longType): nil
-            case ("toLong", longType, longType), ("toLong", ulongType, longType): nil
+            case ("toLong", ulongType, longType): nil
             case ("toULong", intType, ulongType): interner.intern("kk_int_to_ulong")
             case ("toULong", longType, ulongType): interner.intern("kk_long_to_ulong")
             case ("toULong", ubyteType, ulongType): interner.intern("kk_ubyte_to_ulong")
@@ -778,18 +777,7 @@ extension CallLowerer {
                     || (calleeStr == "toInt" && (nonNullReceiverType == byteType || nonNullReceiverType == shortType) && nonNullResultType == intType)
                     || (calleeStr == "toLong" && (nonNullReceiverType == byteType || nonNullReceiverType == shortType) && nonNullResultType == longType)
                     || (calleeStr == "toShort" && nonNullReceiverType == byteType && nonNullResultType == shortType)
-            // Identity conversions have no runtime callee; keep them from
-            // falling through to generic member emission as raw symbols
-            // (`Short?.toShort()`, `UByte?.toUByte()` linked against `_toShort`).
-            let legacySameTypeCopy = nonNullReceiverType == nonNullResultType
-                && (nonNullReceiverType == intType || nonNullReceiverType == longType)
-            if ["toInt", "toUInt", "toLong", "toULong", "toFloat", "toDouble", "toByte", "toShort", "toUByte", "toUShort"].contains(calleeStr),
-               legacySameTypeCopy || isRepresentationPreservingConversion
-            {
-                if nonNullReceiverType == nonNullResultType {
-                    instructions.append(.copy(from: loweredReceiverID, to: result))
-                    return result
-                }
+            if isRepresentationPreservingConversion {
                 // The receiver's box is tagged with the receiver's type, so
                 // copying it would hand out a `ULong` where a `Long?` is
                 // expected (`ULong?.toLong()` printed as an unsigned value).
