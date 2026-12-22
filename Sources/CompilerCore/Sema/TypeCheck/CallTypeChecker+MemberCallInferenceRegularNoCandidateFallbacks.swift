@@ -881,11 +881,6 @@ extension CallTypeChecker {
                 request.sema.bindings.bindExprType(request.id, type: resultType)
                 return resultType
             }
-            if isSequenceLikeType(nonNullReceiverType, sema: request.sema, interner: request.interner) {
-                let resultType = nonNullReceiverType
-                request.sema.bindings.bindExprType(request.id, type: resultType)
-                return resultType
-            }
             let knownNames = KnownCompilerNames(interner: request.interner)
             if let (_, symbol) = resolveClassTypeSymbol(nonNullReceiverType, sema: request.sema),
                knownNames.isMapLikeSymbol(symbol)

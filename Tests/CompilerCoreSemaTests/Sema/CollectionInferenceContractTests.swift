@@ -374,3 +374,14 @@ extension CollectionInferenceContractTests {
 
 }
 #endif
+
+extension CollectionInferenceContractTests {
+    @Test(arguments: ["Sequence<Int>", "Sequence<Int>?"])
+    func sequenceOrEmptyRequiresADeclaration(_ receiver: String) throws {
+        _ = try semaContext(
+            from: "fun probe(s: \(receiver)) = s.orEmpty()",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "orEmpty")],
+            includeStdlib: false
+        )
+    }
+}
