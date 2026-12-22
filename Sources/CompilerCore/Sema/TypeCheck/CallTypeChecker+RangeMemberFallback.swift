@@ -223,6 +223,19 @@ extension CallTypeChecker {
         }
         guard eligibility.resultFallback else { return nil }
 
+        // The bootstrap window operation has only scalar parameters. A
+        // callback belongs to an ordinary Iterable overload, not this ABI.
+        if calleeName == knownNames.windowed {
+            for argument in args {
+                if ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
+                    return nil
+                }
+                let type = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
+                if case .functionType = sema.types.kind(of: type) { return nil }
+                if sema.types.nominalFunctionType(for: type) != nil { return nil }
+            }
+        }
+
         let rangeKind = receiverKind ?? .intRange
         let isCharRange = rangeKind.isCharRangeLike
         let isLongRange = rangeKind.isLongRangeLike

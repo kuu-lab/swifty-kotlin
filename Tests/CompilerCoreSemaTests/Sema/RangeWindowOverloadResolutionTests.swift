@@ -123,5 +123,43 @@ struct RangeWindowOverloadResolutionTests {
         fun partialWindows() = (1..3).windowed(2, 1, true)
         """, expecting: [.error("KSWIFTK-SEMA-0024", count: 6)], includeStdlib: false)
     }
+    @Test
+    func bootstrapWindowedDoesNotTreatCallbacksAsScalarArguments() throws {
+        _ = try semaContext(from: """
+        fun windowSize(window: List<Long>): Int = 2
+        fun literal() = (1L..4L).windowed(2, transform = { _: List<Long> -> 7 })
+        fun reference() = (1L..4L).windowed(2, ::windowSize)
+        fun value(transform: (List<Char>) -> Int) = ('a'..'d').windowed(2, transform)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 3)], includeStdlib: false)
+    }
+
+    @Test
+    func declaredWindowedTransformUsesOrdinaryResolution() throws {
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class LongRange : Iterable<Long>
+            """,
+            """
+            private fun LongRange.windowed(size: Int, transform: (List<Long>) -> String): String = "declared"
+            fun literal(): String = (1L..4L).windowed(2) { "lambda" }
+            fun value(transform: (List<Long>) -> String): String = (1L..4L).windowed(2, transform)
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let windowed = ctx.interner.intern("windowed")
+        var bindings = 0
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            guard case let .memberCall(_, name, _, _, _) = expression, name == windowed else { continue }
+            let id = ExprID(rawValue: Int32(index))
+            let call = try #require(sema.bindings.callBinding(for: id))
+            #expect(sema.symbols.isSourceBackedSymbol(call.chosenCallee))
+            #expect(call.parameterMapping == [0: 0, 1: 1])
+            #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+            bindings += 1
+        }
+        #expect(bindings == 2)
+    }
 
 }
