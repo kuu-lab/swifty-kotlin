@@ -3321,6 +3321,25 @@ private fun caseDeclaredMapContainsKey() {
     println(raw.containsValue("seven"))
 }
 
+private fun lexicalMapGetOrElseControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.getOrElse(marker: Pair<Int, String>): String = marker.second + size
+    return source.getOrElse(7 to "local")
+}
+
+private fun caseDeclaredMapGetOrElse() {
+    val input: Map<Int, String?> = linkedMapOf(7 to "seven", 2 to null)
+    var evaluations = 0
+    fun fallback(): String { evaluations += 1; return "fallback" }
+    println(input.getOrElse(key = 7, defaultValue = ::fallback))
+    println(input.getOrElse(defaultValue = { fallback() }, key = 2))
+    println(input.getOrElse(9) { fallback() })
+    val optional: Map<Int, String?>? = null
+    println(optional?.getOrElse(7) { fallback() })
+    println(evaluations)
+    println(lexicalMapGetOrElseControl(input))
+    println(listOf(2, 7).getOrElse(5) { it + 1 })
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -5637,6 +5656,8 @@ fun main() {
     caseDeclaredMapGetOrDefault()
     println("[declared_map_contains_key]")
     caseDeclaredMapContainsKey()
+    println("[declared_map_get_or_else]")
+    caseDeclaredMapGetOrElse()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")
