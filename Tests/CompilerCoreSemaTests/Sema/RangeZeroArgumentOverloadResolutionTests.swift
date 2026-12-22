@@ -51,4 +51,16 @@ struct RangeZeroArgumentOverloadResolutionTests {
         }
         #expect(seen == 4)
     }
+
+    @Test
+    func bootstrapScalarRangeOperationsRequireADeclarationWhenUnwired() throws {
+        _ = try semaContext(from: """
+        fun intSorted() = (1..3).sorted()
+        fun intFirst() = ((1..3) step 2).firstOrNull()
+        fun uintCount() = (1u..3u).count()
+        fun uintReverse() = (1u..3u).reversed()
+        fun ulongSum() = (1uL..3uL).sum()
+        fun ulongLast() = (1uL..3uL).lastOrNull()
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 6)], includeStdlib: false)
+    }
 }
