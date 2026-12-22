@@ -154,6 +154,36 @@ extension BuildKIRRegressionTests {
 }
 
 extension BuildKIRRegressionTests {
+    @Test func sequenceSingleFamilyUsesSelectedDeclarationsForBoundedReceivers() throws {
+        let source = """
+        fun <S : Sequence<Int?>> probe(values: S, nullable: Sequence<Int?>?): Int? {
+            val item = values.single()
+            val optional = values.singleOrNull()
+            val safe = nullable?.singleOrNull()
+            return item ?: optional ?: safe
+        }
+        """
+        let ctx = try kirContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
+        let sema = try #require(ctx.sema)
+        let sequencePackage = ["kotlin", "sequences"].map(ctx.interner.intern)
+        let chosenNames = body.compactMap { instruction -> String? in
+            guard case let .call(symbolID, callee, _, _, _, _, _, _) = instruction,
+                  let symbolID,
+                  let symbol = sema.symbols.symbol(symbolID),
+                  Array(symbol.fqName.dropLast()) == sequencePackage
+            else { return nil }
+            let name = ctx.interner.resolve(symbol.name)
+            guard name == "single" || name == "singleOrNull" else { return nil }
+            let selectedLink = sema.symbols.externalLinkName(for: symbolID)
+            #expect(callee == symbol.name || selectedLink == ctx.interner.resolve(callee))
+            return name
+        }
+        #expect(chosenNames.sorted() == ["single", "singleOrNull", "singleOrNull"])
+    }
+
     @Test func testIterableSingleFamilyUsesBundledSourceCalls() throws {
         let source = """
         fun probe(values: Iterable<Int?>): Int? {

@@ -207,8 +207,6 @@ extension CallLowerer {
             let seqFirstOrNullCallee = interner.intern("kk_sequence_firstOrNull")
             let seqLastCallee = interner.intern("kk_sequence_last")
             let seqLastOrNullCallee = interner.intern("kk_sequence_lastOrNull")
-            let seqSingleCallee = interner.intern("kk_sequence_single")
-            let seqSingleOrNullCallee = interner.intern("kk_sequence_singleOrNull")
             let seqCountCallee = interner.intern("kk_sequence_count")
             let seqAnyCallee = interner.intern("kk_sequence_any")
             let seqNoneCallee = interner.intern("kk_sequence_none")
@@ -239,10 +237,6 @@ extension CallLowerer {
                 seqLastCallee
             case lastOrNullID:
                 seqLastOrNullCallee
-            case interner.intern("single"):
-                seqSingleCallee
-            case interner.intern("singleOrNull"):
-                seqSingleOrNullCallee
             case countID:
                 seqCountCallee
             case sumID:
