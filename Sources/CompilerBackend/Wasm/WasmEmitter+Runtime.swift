@@ -5,6 +5,7 @@ enum WasmRuntimeHelpers {
     typealias L = WasmModuleContext.WasmLayout
 
     static let wasiRandomSeedBridge = "__kk_random_seed_entropy"
+    static let wasiCloseBridge = "__kk_io_fs_close"
 
     static let wasiClockBridgeArities = [
         "__kk_time_source_monotonic_mark_now": 1,
@@ -448,7 +449,7 @@ enum WasmRuntimeHelpers {
 
     static func isEmittedHelperName(_ name: String) -> Bool {
         functionCalleeNames.contains(name) || wasiClockBridgeArities[name] != nil
-            || name == wasiRandomSeedBridge || instantAccessorOffsets[name] != nil
+            || name == wasiRandomSeedBridge || name == wasiCloseBridge || instantAccessorOffsets[name] != nil
             || throwableHelperKind(for: name) != nil
     }
 
@@ -956,6 +957,38 @@ enum WasmRuntimeHelpers {
         case "$__kk_wasm_reglist_add":
             extraLocals = 1
             emitReglistAddBody(&code, ctx: ctx)
+        case wasiCloseBridge:
+            guard let fdCloseImport = ctx.fdCloseImport, argumentCount == 1 else { return nil }
+            extraLocals = 1
+            code.localGet(0)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LtS)
+            code.openIf()
+            emitLiteralString(&code, ctx: ctx, "Stream Closed")
+            emitThrow(&code, ctx: ctx, ctorName: "$__kk_wasm_io_exception_new_message")
+            code.end()
+            code.localGet(0)
+            code.op(WasmOpcode.i32WrapI64)
+            code.call(fdCloseImport)
+            code.op(WasmOpcode.i64ExtendI32U)
+            code.localTee(1)
+            code.i64Truthy()
+            code.openIf()
+            code.localGet(1)
+            code.i64Const(8) // WASI errno::badf
+            code.op(WasmOpcode.i64Eq)
+            code.openIf(result: .i64)
+            emitLiteralString(&code, ctx: ctx, "Close failed: Bad file descriptor")
+            code.elseBranch()
+            emitLiteralString(&code, ctx: ctx, "Close failed: WASI errno ")
+            code.localGet(1)
+            code.i64Const(1)
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            code.end()
+            emitThrow(&code, ctx: ctx, ctorName: "$__kk_wasm_io_exception_new_message")
+            code.end()
+            code.i64Const(0)
         case wasiRandomSeedBridge:
             guard let randomGetImport = ctx.randomGetImport, argumentCount == 0 else { return nil }
             extraLocals = 1
