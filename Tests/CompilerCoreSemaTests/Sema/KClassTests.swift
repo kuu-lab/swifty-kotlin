@@ -605,6 +605,29 @@ struct KClassSingletonPropertyTests {
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
     }
 
+    @Test func typeOfBootstrapUsesNormalTypeArgumentChecking() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.KType
+        import kotlin.reflect.typeOf
+        import kotlin.reflect.typeOf as reflected
+        inline fun <reified T : CharSequence> bounded(): KType = reflected<T>()
+        fun direct(): KType = typeOf<String?>()
+        fun qualified(): KType = kotlin.reflect.typeOf<String>()
+        fun missing() = typeOf()
+        fun excess() = typeOf<String, Int>()
+        """, expecting: [
+            .anySeverity("KSWIFTK-SEMA-INFER", atLeast: true),
+            .anySeverity("KSWIFTK-SEMA-0002", atLeast: true),
+        ], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.count == 2)
+        let sema = try #require(ctx.sema)
+        let calls = sema.bindings.callBindings.values.filter {
+            sema.wellKnownSymbols.reflectIntrinsic(for: $0.chosenCallee) == .typeOf
+        }
+        #expect(calls.count == 3)
+        #expect(calls.allSatisfy { $0.substitutedTypeArguments.count == 1 })
+    }
+
     @Test func userTypeOfStillShadowsTheStdlibIntrinsic() throws {
         let ctx = try kirContext(from: """
         fun <T> typeOf(): Int = 7
