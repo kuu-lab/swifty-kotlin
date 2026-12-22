@@ -1,3 +1,8 @@
+import kotlin.Int.Companion.MAX_VALUE
+import kotlin.Long.Companion.MIN_VALUE as longMin
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.INFINITE
+import kotlin.time.Duration.Companion.ZERO as zeroDuration
 import kotlin.coroutines.*
 import kotlin.reflect.*
 import kotlin.reflect.KCallable
@@ -1357,7 +1362,34 @@ private fun readEarlierDefault(a: Int, b: Int = a + 1): Int = a + b
 
 private fun caseDefaultValueReferencesEarlierParameter() = readEarlierDefault(10)
 
+private fun caseDirectImportsCallSingletonExtensionGetters() {
+    println(MAX_VALUE)
+    println(longMin)
+    println(INFINITE)
+    println(zeroDuration)
+    println(MAX_VALUE == Int.MAX_VALUE)
+    println(INFINITE == Duration.INFINITE)
+    println(zeroDuration == Duration.ZERO)
+}
+
+private fun String.maximum(): Int = MAX_VALUE
+private class CompanionImportReceiverReader {
+    fun minimum(): Long = longMin
+    fun printZero() { with("receiver") { println(zeroDuration) } }
+}
+private fun caseDirectImportsKeepSingletonReceiverInOtherReceiverScopes() {
+    println("receiver".maximum())
+    println(CompanionImportReceiverReader().minimum())
+    CompanionImportReceiverReader().printZero()
+    val MAX_VALUE = 7
+    println(MAX_VALUE)
+}
+
 fun main() {
+    println("[DirectImportsCallSingletonExtensionGetters]")
+    caseDirectImportsCallSingletonExtensionGetters()
+    println("[DirectImportsKeepSingletonReceiverInOtherReceiverScopes]")
+    caseDirectImportsKeepSingletonReceiverInOtherReceiverScopes()
     println("[function_typed_property_invocation]")
     caseFunctionTypedPropertyInvocation()
     println("[function_typed_property_unit_return]")
