@@ -848,6 +848,29 @@ private fun casePortableArrayFilterIndexed() {
     println(arr.filterIndexed { index, value -> index % 2 == 0 })
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayDropCount() {
+    val source = uintArrayOf(0u, 2u, UInt.MAX_VALUE)
+    val slice: List<UInt> = source.drop(n = 1)
+    val all: List<UInt> = source.drop(0)
+    source[2] = 0u
+    val bytes: List<UByte> = ubyteArrayOf(2u, 255u).drop(1)
+    val shorts: List<UShort> = ushortArrayOf(65535u).drop(0)
+    val longs: List<ULong> = ulongArrayOf(1uL, ULong.MAX_VALUE).drop(1)
+    println(slice.joinToString())
+    println(all.joinToString())
+    println(bytes.joinToString())
+    println(shorts.joinToString())
+    println(longs.joinToString())
+    println(source.drop(Int.MAX_VALUE).size)
+    println(uintArrayOf().drop(0).size)
+    try {
+        source.drop(Int.MIN_VALUE)
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
 private fun casePortableArrayMapNotNull() {
     val arr = arrayOf(1, 2, 3, 4, 5)
     println(arr.mapNotNull { if (it % 2 == 0) it * 10 else null })
@@ -3257,6 +3280,8 @@ fun main() {
     casePortableArrayMapIndexed()
     println("[portable_array_filter_indexed]")
     casePortableArrayFilterIndexed()
+    println("[unsigned_array_drop_count]")
+    unsignedArrayDropCount()
     println("[portable_array_map_not_null]")
     casePortableArrayMapNotNull()
     println("[portable_array_filter_not]")

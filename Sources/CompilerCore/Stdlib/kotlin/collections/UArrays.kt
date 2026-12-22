@@ -272,6 +272,38 @@ public fun UIntArray.asList(): List<UInt> = __kkUIntArrayAsList(this)
 @ExperimentalUnsignedTypes
 public fun ULongArray.asList(): List<ULong> = __kkULongArrayAsList(this)
 
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UByteArray.drop(n: Int): List<UByte> {
+    require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n >= size) return emptyList()
+    return asList().takeLast(size - n)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UShortArray.drop(n: Int): List<UShort> {
+    require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n >= size) return emptyList()
+    return asList().takeLast(size - n)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UIntArray.drop(n: Int): List<UInt> {
+    require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n >= size) return emptyList()
+    return asList().takeLast(size - n)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun ULongArray.drop(n: Int): List<ULong> {
+    require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n >= size) return emptyList()
+    return asList().takeLast(size - n)
+}
+
 @ExperimentalUnsignedTypes
 public fun UByteArray.asIterable(): Iterable<UByte> = this.asList()
 @ExperimentalUnsignedTypes
