@@ -548,9 +548,9 @@ public extension RuntimeABISpec {
         sequenceABI.th("kk_sequence_any", "seqRaw fnPtr closureRaw outThrown"),
         sequenceABI.th("kk_sequence_all", "seqRaw fnPtr closureRaw outThrown"),
         sequenceABI.th("kk_sequence_none", "seqRaw fnPtr closureRaw outThrown"),
-        sequenceABI.nt("kk_sequence_box_iterator", "seqRaw outThrown"),
-        sequenceABI.nt("kk_sequence_iterator_hasNext", "iterRaw outThrown"),
-        sequenceABI.nt("kk_sequence_iterator_next", "iterRaw outThrown"),
+        sequenceABI.th("kk_sequence_box_iterator", "seqRaw outThrown"),
+        sequenceABI.th("kk_sequence_iterator_hasNext", "iterRaw outThrown"),
+        sequenceABI.th("kk_sequence_iterator_next", "iterRaw outThrown"),
     ]
 }
 
