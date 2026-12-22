@@ -168,7 +168,6 @@ struct ABIMismatchRuntimeExportParityTests {
             RuntimeABISpec.listMinWithOrNullSpec,
             RuntimeABISpec.listSortedSpec,
             RuntimeABISpec.listSortedDescendingSpec,
-            RuntimeABISpec.listSortedWithSpec,
             RuntimeABISpec.listSortedPrimitiveSpec,
             RuntimeABISpec.listSortedBySpec,
             RuntimeABISpec.listSortedByDescendingSpec,

@@ -1026,17 +1026,6 @@ struct ABIMismatchTests {
     }
 
     @Test
-    func kkListSortedWithSignature() throws {
-        let spec = try requireSpec(RuntimeABISpec.listSortedWithSpec)
-        #expect(spec.returnType == .intptr)
-        #expect(spec.parameters.count == 4)
-        #expect(spec.parameters[0].type == .intptr)
-        #expect(spec.parameters[1].type == .intptr)
-        #expect(spec.parameters[2].type == .intptr)
-        #expect(spec.parameters[3].type == .nullableIntptrPointer)
-    }
-
-    @Test
     func kkLockWithLockSignature() throws {
         let spec = try requireSpec(RuntimeABISpec.bridgeLockWithLockSpec)
         #expect(spec.returnType == .intptr)

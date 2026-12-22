@@ -211,8 +211,6 @@ public extension RuntimeABISpec {
 
     static let listSortedByDescendingPrimitiveSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_sortedByDescending_primitive", "listRaw fnPtr closureRaw kindRaw:int32 outThrown")
 
-    static let listSortedWithSpec = collectionHOFABI.th("kk_list_sortedWith", "listRaw fnPtr closureRaw outThrown")
-
     static let listMaxBySpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_maxBy", "listRaw fnPtr closureRaw outThrown")
     static let listMaxByOrNullSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_maxByOrNull", "listRaw fnPtr closureRaw outThrown")
     static let listMinByOrNullSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_minByOrNull", "listRaw fnPtr closureRaw outThrown")
@@ -247,7 +245,6 @@ public extension RuntimeABISpec {
         listSortedDescendingSpec,
         listSortedByDescendingSpec,
         listSortedByDescendingPrimitiveSpec,
-        listSortedWithSpec,
         listMaxBySpec,
         listMaxByOrNullSpec,
         listMinByOrNullSpec,
