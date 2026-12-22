@@ -583,11 +583,9 @@ extension CallLowerer {
             args: args,
             selectedCallee: callBinding?.chosenCallee,
             sema: sema,
-            arena: arena,
             interner: interner,
             loweredReceiverID: loweredReceiverID,
             loweredArgIDs: loweredArgIDs,
-            normalizedArgIDs: normalizedArgIDs,
             result: result,
             instructions: &instructions
         ) {
