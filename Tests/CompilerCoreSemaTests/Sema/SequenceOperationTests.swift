@@ -208,6 +208,30 @@ struct SequenceExtensionReceiverInferenceTests {
         """, includeStdlib: true)
     }
 
+    @Test(arguments: ["transform", "{ index, item -> transform(index, item) }"])
+    func sequenceMapIndexedRequiresAnActualDeclaration(_ argument: String) throws {
+        _ = try semaContext(
+            from: """
+            fun probe(values: Sequence<Int>, transform: (Int, Int) -> Int) {
+                values.mapIndexed(\(argument))
+            }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "mapIndexed")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func localSequenceMapIndexedResolvesNormallyWithoutStdlib() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.mapIndexed(transform: (Int, Int) -> Int): Int =
+            transform(0, 1)
+
+        fun probe(values: Sequence<Int>, transform: (Int, Int) -> Int): Int =
+            values.mapIndexed(transform)
+        """, includeStdlib: false)
+    }
+
     @Test
     func explicitOtherReceiverDoesNotConstrainBuilder() throws {
         _ = try semaContext(from: declarations + """

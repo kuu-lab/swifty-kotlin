@@ -366,7 +366,6 @@ struct StdlibSurfaceSpecTests {
             sequence("indexOfFirst", 1),
             sequence("min", 0),
             sequence("onEachIndexed", 1),
-            sequence("mapIndexed", 1),
             sequence("filterNotNull", 0),
             sequence("requireNoNulls", 0),
             sequence("minus", 1),
