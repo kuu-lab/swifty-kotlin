@@ -172,22 +172,6 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> [KIRExprID] {
-        let comparatorOnlyCallees: Set<InternedString> = [
-            interner.intern("kk_list_maxWith"),
-            interner.intern("kk_list_minWith"),
-        ]
-        if comparatorOnlyCallees.contains(loweredCallee),
-           finalArguments.count == 2
-        {
-            let comparatorArgs = makeComparatorObjectArgumentPair(
-                loweredComparatorID: finalArguments[1],
-                sema: sema,
-                arena: arena,
-                instructions: &instructions
-            )
-            return [finalArguments[0]] + comparatorArgs
-        }
-
         let comparatorSelectorCallees: Set<InternedString> = [
             interner.intern("kk_list_maxOfWith"),
             interner.intern("kk_list_maxOfWithOrNull"),
