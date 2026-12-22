@@ -212,6 +212,9 @@ final class DataFlowSemaPhase: CompilerPhase {
                 )
             }
         }
+        // Genuine primitive operators are compiler-owned even when a previously
+        // generated stdlib artifact supplies the rest of the synthetic surface.
+        registerSyntheticBooleanOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: [ctx.interner.intern("kotlin")])
         // Apply imported class/interface layouts after synthetic bootstrap
         // registration and before bundled source headers are collected, so
         // imported vtable/itable slots can resolve against final symbols.

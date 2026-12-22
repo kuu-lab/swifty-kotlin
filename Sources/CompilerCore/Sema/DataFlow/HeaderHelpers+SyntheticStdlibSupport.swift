@@ -180,6 +180,38 @@ extension DataFlowSemaPhase {
         }
     }
 
+    // Kotlin Boolean is represented by a primitive TypeID, not a source-defined class.
+    // Register its real intrinsic operators as ordinary typed nominal candidates.
+    func registerSyntheticBooleanOperators(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        kotlinPkg: [InternedString]
+    ) {
+        let booleanSymbol = ensureClassSymbol(named: "Boolean", in: kotlinPkg, symbols: symbols, interner: interner)
+        let context = SyntheticStubRegistrationContext(
+            ownerFQName: kotlinPkg + [interner.intern("Boolean")],
+            parentSymbol: booleanSymbol
+        )
+        let binaryOperations = [("and", "kk_bitwise_and"), ("or", "kk_bitwise_or"), ("xor", "kk_bitwise_xor")]
+        registerSyntheticFunctionStubs(
+            binaryOperations.map { name, externalLinkName in
+                SyntheticFunctionStubSpec(
+                    name: name,
+                    externalLinkName: externalLinkName,
+                    receiverType: .boolean,
+                    parameters: [SyntheticStubParameterSpec(name: "other", type: .boolean)],
+                    returnType: .boolean,
+                    flags: [.synthetic, .infixFunction]
+                )
+            },
+            context: context,
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
+    }
+
     func setupPrimitiveComparableImplementations(
         symbols: SymbolTable,
         types: TypeSystem,

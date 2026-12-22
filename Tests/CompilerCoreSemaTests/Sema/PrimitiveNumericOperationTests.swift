@@ -39,6 +39,18 @@ struct PrimitiveBitFunctionTypeTests {
     }
 
     @Test
+    func booleanOperatorsResolveNestedGenericOperandsFromTheirMemberSignatures() throws {
+        let context = try semaContext(from: """
+        @Suppress("UNCHECKED_CAST")
+        fun <T> predicate(): T = true as T
+        fun direct(value: Boolean): Boolean = value.and(other = predicate())
+        fun safe(value: Boolean?): Boolean? = value?.or(other = predicate())
+        fun infix(value: Boolean): Boolean = value xor predicate()
+        """, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "Unexpected diagnostics: \(context.diagnostics.diagnostics)")
+    }
+
+    @Test
     func testUnsignedRotationsPreserveReceiverType() throws {
         let source = """
         fun probe(ui: UInt, ul: ULong, count: Int) {
