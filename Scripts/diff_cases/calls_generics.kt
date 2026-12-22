@@ -201,6 +201,51 @@ fun <T1> genericStoredFunction1InvokeFromPair(pair: Pair<(T1) -> Unit, T1>) {
     f(pair.second)
 }
 
+@JvmInline
+value class GenericLambdaNullableAnyValue(val x: Any?)
+fun genericLambdaConsumeNullableAnyValue(x: GenericLambdaNullableAnyValue): String = x.x as String
+fun <T> genericLambdaProduceNullableAnyValue(fn: () -> T) = fn()
+private fun case_migrated_nullable_any_value_class_generic_lambda() { println(genericLambdaConsumeNullableAnyValue(genericLambdaProduceNullableAnyValue { GenericLambdaNullableAnyValue("OK") })) }
+
+fun <T, R> genericLambdaNestedTryFinally(s: R, a: (R) -> T): T {
+    try { return a(s) }
+    finally { try { s.toString() } catch(e: Exception) {} }
+}
+private fun case_migrated_finally_nested_try_generic_lambda() { println(genericLambdaNestedTryFinally("OK") { it }) }
+
+fun <R> genericLambdaIdentity(s: R, a: (R) -> R): R {
+    return a(s)
+}
+fun <T, R> genericLambdaConvert(s: R, a: (R) -> T): T {
+    return a(s)
+}
+private fun case_migrated_generic_identity_lambda_arguments() {
+    println(genericLambdaIdentity("OK") { it })
+    val x = "var-OK"
+    println(genericLambdaIdentity(x) { it })
+    println(genericLambdaIdentity(5) { it })
+    println(genericLambdaConvert("OK2") { it })
+}
+
+fun <T> genericLambdaFunctionValueIdentity(x: T): T = x
+fun <T, R> genericLambdaApplyFunctionValue(s: R, a: (R) -> T) = a(s)
+fun <R> genericLambdaApplyIdentityFunctionValue(s: R, a: (R) -> R) = a(s)
+private fun case_migrated_generic_higher_order_function_values() {
+    println(genericLambdaApplyFunctionValue("OK", { it }))
+    println(genericLambdaApplyFunctionValue("OK", { x -> x + "!" }))
+    println(genericLambdaApplyFunctionValue("OK", ::genericLambdaFunctionValueIdentity))
+    println(genericLambdaApplyIdentityFunctionValue("SAME", { it }))
+    println(genericLambdaApplyIdentityFunctionValue("REF", ::genericLambdaFunctionValueIdentity))
+}
+
+fun <T> T.genericLambdaCompanionExtension(E: (y: T) -> String): Boolean = E(this).isEmpty()
+
+fun genericLambdaUseStringCompanion() = (String).genericLambdaCompanionExtension { v -> "" }
+
+private fun case_migrated_generic_companion_extension_lambda() {
+    println(genericLambdaUseStringCompanion())
+}
+
 private fun caseGenericFunctionValuePairFieldString() {
     val block: (String) -> Unit = { p -> print("val=$p;") }
     val pair = Pair(block, "hello")
@@ -1304,6 +1349,16 @@ fun main() {
     println("[null_as_generic_type_parameter]")
     case_codegen_null_as_generic_type_parameter()
     println("[generic_overload] ${caseGenericOverload()}")
+    println("[migrated_nullable_any_value_class_generic_lambda]")
+    case_migrated_nullable_any_value_class_generic_lambda()
+    println("[migrated_finally_nested_try_generic_lambda]")
+    case_migrated_finally_nested_try_generic_lambda()
+    println("[migrated_generic_identity_lambda_arguments]")
+    case_migrated_generic_identity_lambda_arguments()
+    println("[migrated_generic_higher_order_function_values]")
+    case_migrated_generic_higher_order_function_values()
+    println("[migrated_generic_companion_extension_lambda]")
+    case_migrated_generic_companion_extension_lambda()
     println("[generic_function_value_pair_field_string]")
     caseGenericFunctionValuePairFieldString()
     println("[generic_function_value_pair_field_int]")
