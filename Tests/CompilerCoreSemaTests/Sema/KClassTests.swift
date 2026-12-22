@@ -601,6 +601,14 @@ struct KClassCaptureInferenceTests {
 
 @Suite
 struct KClassSingletonPropertyTests {
+    @Test func legacyPropertiesCannotBeInvokedWithoutAnExtension() throws {
+        let ctx = try semaContext(from: """
+        class Model
+        fun invalid(): Any? = Model::class.properties()
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
+    }
+
     @Test func constructorMetadataPropertyIsNotAFunction() throws {
         let ctx = try semaContext(from: """
         class Box
