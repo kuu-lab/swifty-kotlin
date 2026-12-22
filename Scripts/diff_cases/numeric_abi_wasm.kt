@@ -2,6 +2,7 @@
 
 import kotlin.math.nextDown
 import kotlin.math.nextUp
+import kotlin.math.ulp
 
 private fun printBits(bits: Int) {
     println(Float.fromBits(bits).toRawBits())
@@ -112,7 +113,22 @@ private fun caseDoubleSignalingNaNPayload() {
     }
 }
 
+private fun caseFloatingUlp() {
+    println("[floating_ulp]")
+    for (bits in intArrayOf(0, Int.MIN_VALUE, 1, 0x0080_0000, 0x0B80_0000, 0x0C00_0000,
+        0x3F80_0000, -0x4080_0000, 0x7F7F_FFFF, 0x7F80_0000, -0x0080_0000, 0x7FC0_0000)) {
+        println(Float.fromBits(bits).ulp.toBits())
+    }
+    for (bits in longArrayOf(0L, Long.MIN_VALUE, 1L, 0x0010_0000_0000_0000L,
+        0x0340_0000_0000_0000L, 0x0350_0000_0000_0000L, 0x3FF0_0000_0000_0000L,
+        -0x4010_0000_0000_0000L, 0x7FEF_FFFF_FFFF_FFFFL, 0x7FF0_0000_0000_0000L,
+        -0x0010_0000_0000_0000L, 0x7FF8_0000_0000_0000L)) {
+        println(Double.fromBits(bits).ulp.toBits())
+    }
+}
+
 fun main() {
+    caseFloatingUlp()
     caseFloatAdjacentValues()
     caseFloatSignalingNaNPayload()
     caseDoubleAdjacentValues()
