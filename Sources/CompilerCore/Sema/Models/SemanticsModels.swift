@@ -86,6 +86,9 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     public static let objectLiteralSynthetic = objectLiteralType
     public static let anonymousFunction = SymbolFlags(rawValue: UInt64(1) << 32)
     public static let localDeclSynthetic = SymbolFlags(rawValue: UInt64(1) << 33)
+    /// A language member with a compiler-owned signature, not a compatibility
+    /// stub. It participates in ordinary implicit member lookup.
+    public static let compilerDefinedMember = SymbolFlags(rawValue: UInt64(1) << 34)
 }
 
 extension SymbolFlags {

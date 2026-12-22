@@ -1,6 +1,12 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker {
+    private func isOrdinaryImplicitMember(_ candidate: SymbolID, sema: SemaModule) -> Bool {
+        guard let symbol = sema.symbols.symbol(candidate) else { return false }
+        return !symbol.flags.contains(.synthetic)
+            || symbol.flags.contains(.compilerDefinedMember)
+            || sema.symbols.isSourceBackedSymbol(candidate)
+    }
     func collectCallExprCandidates(
         _ id: ExprID,
         args: [CallArgument],
@@ -165,8 +171,7 @@ extension CallTypeChecker {
                 }
                 let sourceMembers = memberCandidates.filter {
                     !scopeSelection.excludedMembers.contains($0)
-                        && (sema.symbols.isSourceBackedSymbol($0)
-                            || sema.symbols.symbol($0)?.flags.contains(.synthetic) == false)
+                        && isOrdinaryImplicitMember($0, sema: sema)
                 }
                 let visibleMembers = ctx.filterByVisibility(sourceMembers).visible
                 if !visibleMembers.isEmpty {
@@ -261,8 +266,7 @@ extension CallTypeChecker {
                         }
                         membersAtLevel.append(members.filter {
                             !scopeSelection.excludedMembers.contains($0)
-                                && (sema.symbols.isSourceBackedSymbol($0)
-                                    || sema.symbols.symbol($0)?.flags.contains(.synthetic) == false)
+                                && isOrdinaryImplicitMember($0, sema: sema)
                         })
                     }
                     for levelIndex in 0..<nearestScopeLevel {
