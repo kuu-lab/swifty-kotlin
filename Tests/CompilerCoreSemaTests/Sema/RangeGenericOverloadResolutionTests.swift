@@ -72,4 +72,17 @@ struct RangeGenericOverloadResolutionTests {
             #expect(sema.bindings.exprType(for: call) == sema.types.intType)
         }
     }
+
+    @Test
+    func bootstrapRangeMapKeepsTheCallableReferenceElementType() throws {
+        let declaration = "fun toText(n: Int): String = \"n$n\""
+        _ = try semaContext(from: declaration + "\n" + """
+        fun reference(): List<String> = (1..3).map(::toText)
+        fun lambda(): List<String> = (1..3).map { "n$it" }
+        """, includeStdlib: false)
+        _ = try semaContext(from: declaration + "\n" + """
+        fun wrongReferenceResult(): List<Int> = (1..3).map(::toText)
+        """, expecting: [.error("KSWIFTK-SEMA-0469")], includeStdlib: false)
+    }
+
 }
