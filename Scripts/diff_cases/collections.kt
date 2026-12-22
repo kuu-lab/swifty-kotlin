@@ -5055,6 +5055,8 @@ fun main() {
     caseMapAndFlatMapReturnListsInIterationOrderWhileFilterAndTransformReturnMaps()
     println("[lambda_exceptions_propagate_out_of_map_values_and_filter]")
     caseLambdaExceptionsPropagateOutOfMapValuesAndFilter()
+    println("[declared_map_transform_destinations]")
+    caseDeclaredMapTransformDestinations()
     println("[list_binary_search]")
     case_list_binary_search()
     println("[codegen_collection_constructors_copy_source_elements]")
@@ -5623,4 +5625,20 @@ private fun caseLambdaExceptionsPropagateOutOfMapValuesAndFilter() {
     } catch (e: RuntimeException) {
         println("filter-caught: ${e.message}")
     }
+}
+
+private fun caseDeclaredMapTransformDestinations() {
+    val source: Map<out Number, Int> = linkedMapOf(2 to 3, 7 to 11)
+    val keys = linkedMapOf<Any, Number>("old" to 0)
+    val values = linkedMapOf<Number, Any>(0 to "old")
+    val names = source.mapKeysTo(transform = { "key:${it.key}" }, destination = keys)
+    val mapped = source.mapValuesTo(transform = { it.value.toString() }, destination = values)
+    println(names === keys)
+    println(mapped === values)
+    println(names)
+    println(mapped)
+
+    val nullable: Map<Int, String?> = linkedMapOf(2 to "ok", 7 to null)
+    println(nullable.mapKeysTo(transform = { "key:${it.key}" }, destination = mutableMapOf()))
+    println(nullable.mapValuesTo(mutableMapOf()) { it.value?.length })
 }
