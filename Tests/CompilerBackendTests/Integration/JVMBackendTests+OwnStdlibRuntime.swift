@@ -108,6 +108,35 @@ extension JVMBackendTests {
     }
 
     @Test
+    func officialKotlinConsumerUsesOwnedMapEntryBuiltins() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            fun read(entry: Map.Entry<Number, String?>): String = "${entry.key}:${entry.value}"
+
+            fun replace(entry: MutableMap.MutableEntry<Int, String?>): String? = entry.setValue("new")
+
+            fun main() {
+                val mutable: MutableMap<Int, String?> = linkedMapOf(7 to null)
+                val projected: Map<out Number, String?> = mutable
+                java.lang.System.out.println(read(projected.entries.iterator().next()))
+                java.lang.System.out.println(replace(mutable.entries.iterator().next()))
+                java.lang.System.out.println(read(projected.entries.iterator().next()))
+                java.lang.System.out.println(mutable[7])
+            }
+            """#
+            try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            // The java helper enables -Xverify:all.
+            let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "7:null\nnull\n7:new\nnew\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func kuu4543JavaConsumerCompilesStringsKtVarargFacade() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
