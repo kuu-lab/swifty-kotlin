@@ -100,6 +100,12 @@ extension BundledPredeclareRow {
         ),
         .init(packageFQName: ["kotlin", "native", "runtime"], names: ["GCInfo"]),
         .init(packageFQName: ["kotlin", "native", "runtime"], names: ["RootSetStatistics"]),
+        // The Native stdlib supplies File's nominal ABI-facing members.
+        // Claim it before the Java I/O bootstrap registers fallback members.
+        .init(
+            packageFQName: ["java", "io"], kind: .classOnly, names: ["File"],
+            bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "File"]
+        ),
     ]
 }
 
