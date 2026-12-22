@@ -746,6 +746,20 @@ private fun case_kuu_2852_boxed_nan_equals() {
     println(negativeZero == positiveZero)
 }
 
+private fun ULong.narrowUnsignedImplicitly(): UInt = toUInt()
+
+private fun Long.narrowSignedImplicitly(): UInt = toUInt()
+
+private fun narrowNullableUnsigned(value: ULong?): UInt? = value?.toUInt()
+
+private fun caseImplicitAndNullableUnsignedNarrowing() {
+    val highBits = 4_294_967_301uL
+    println("[implicit_and_nullable_unsigned_narrowing] " +
+        "${highBits.narrowUnsignedImplicitly()}|${ULong.MAX_VALUE.narrowUnsignedImplicitly()}|" +
+        "${(-1L).narrowSignedImplicitly()}|${narrowNullableUnsigned(highBits)}|" +
+        "${narrowNullableUnsigned(null)}")
+}
+
 private fun case_kuu_2869_unsigned_small_ranges() {
     for (i in 1u.toUByte() until 5u.toUByte()) print(i)
     println()
@@ -2467,6 +2481,7 @@ fun main() {
     case_kuu_2852_boxed_nan_equals()
     println("[kuu_2869_unsigned_small_ranges]")
     case_kuu_2869_unsigned_small_ranges()
+    caseImplicitAndNullableUnsignedNarrowing()
     println("[kuu_3123_mutable_map_java8_defaults]")
     case_kuu_3123_mutable_map_java8_defaults()
     println("[kuu_3126_list_get_safe_call_chain]")
