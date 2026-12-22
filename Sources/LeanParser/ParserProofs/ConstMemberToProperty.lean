@@ -146,7 +146,9 @@ def canFold (call : CallFacts) : Bool :=
     | .shl | .shr | .ushr => one && !source && intOrLong && argument == .int
     | .minus | .times | .div | .rem => arithmetic
     | .mod | .floorDiv =>
-      if isSignedInteger receiver && isSignedInteger argument && call.sourceBacked then
+      let integral := isSignedInteger receiver && isSignedInteger argument
+      let floatingMod := call.operation == .mod && isFloating receiver && isFloating argument
+      if (integral || floatingMod) && call.sourceBacked then
         one && call.exactArgument && !call.spread && call.function &&
           call.extensionReceiver && kotlinExtension call
       else arithmetic

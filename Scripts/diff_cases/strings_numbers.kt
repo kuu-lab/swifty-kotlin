@@ -2163,6 +2163,25 @@ private fun case_signed_flooring_uses_kotlin_extension_declarations() {
     println((-9223372036854775807L - 1L).mod(other = -1L))
 }
 
+private fun case_floating_mod_uses_kotlin_extension_declarations() {
+    val f = -7.0f
+    val d = -7.0
+    val nullable: Float? = f
+    val absent: Double? = null
+    val ff: Float = f.mod(other = 3.0f)
+    val fd: Double = nullable?.mod(other = 3.0) ?: -1.0
+    val df: Double = d.mod(other = 3.0f)
+    val dd: Double = 7.0.mod(other = -3.0)
+    println("$ff,$fd,$df,$dd")
+    println(absent?.mod(other = 3.0f))
+    println((-0.0f).mod(other = 3.0f).toBits())
+    println((-0.0).mod(other = 3.0).toBits())
+    println((-1.0f).mod(other = Double.POSITIVE_INFINITY))
+    println(1.0.mod(other = Float.NEGATIVE_INFINITY))
+    println(7.0f.mod(other = 0.0f).isNaN())
+    println(Double.POSITIVE_INFINITY.mod(other = 2.0).isNaN())
+}
+
 fun main() {
     println("[edge_compiles_math_edge_cases]")
     caseEdgeCompilesMathEdgeCases()
@@ -2367,6 +2386,7 @@ fun main() {
     case_unsigned_division_and_remainder_use_checked_arithmetic()
     case_unsigned_flooring_uses_kotlin_extension_declarations()
     case_signed_flooring_uses_kotlin_extension_declarations()
+    case_floating_mod_uses_kotlin_extension_declarations()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")

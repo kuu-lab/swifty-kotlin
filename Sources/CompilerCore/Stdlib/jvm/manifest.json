@@ -46,6 +46,13 @@
       "runtimeFacade": "kotlin/text/HexExtensionsKt"
     },
     {
+      "path": "kotlin/FloatingFlooring.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-floating-flooring-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "consumerIdentifiers": ["mod"]
+    },
+    {
       "path": "kotlin/SignedIntegralFlooring.kt",
       "virtualPath": "<kswiftk-jvm>/m20-signed-integral-flooring-inline.kt",
       "excludeFromStdlibBuild": true,
