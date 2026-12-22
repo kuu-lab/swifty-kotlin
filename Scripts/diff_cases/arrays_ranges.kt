@@ -2969,6 +2969,20 @@ private fun caseEdgeRangeRandomOrNullAndEmptyExceptions() {
     }
 }
 
+private fun caseLongArraySequencePreservesWideElements() {
+    val source = longArrayOf(1L, Long.MIN_VALUE)
+    val sequence: Sequence<Long> = source.asSequence()
+    source[0] = 50L
+    val first = sequence.iterator()
+    val second = sequence.iterator()
+    println(first.next())
+    println(second.next())
+    println(first.next())
+    println(second.next())
+    println(sequence.toList().joinToString())
+    println(longArrayOf().asSequence().iterator().hasNext())
+}
+
 private fun caseEdgeLongRangeFirstLastOrNull() {
     println((1L..5L).firstOrNull())
     println((1L..5L).lastOrNull())
@@ -3229,6 +3243,8 @@ fun main() {
     println("[edge_range_random_or_null_and_empty_exceptions]")
     caseEdgeRangeRandomOrNullAndEmptyExceptions()
 
+    println("[long_array_sequence_preserves_wide_elements]")
+    caseLongArraySequencePreservesWideElements()
     println("[edge_long_range_first_last_or_null]")
     caseEdgeLongRangeFirstLastOrNull()
     println("[edge_progression_constructors_pure_kotlin]")

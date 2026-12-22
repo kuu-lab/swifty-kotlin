@@ -80,6 +80,12 @@ public operator fun LongArray.iterator(): LongIterator {
     }
 }
 
+public fun LongArray.asSequence(): Sequence<Long> {
+    if (this.size == 0) return emptySequence<Long>()
+    val source = this
+    return Sequence { source.iterator() }
+}
+
 public operator fun ByteArray.iterator(): ByteIterator {
     val array = this
     return object : ByteIterator() {
