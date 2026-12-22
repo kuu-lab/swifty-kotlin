@@ -1,3 +1,3 @@
 package kotlin.ranges
 
-public operator infix fun CharProgression.step(step: Int): CharProgression = null!!
+public infix fun CharProgression.step(step: Int): CharProgression = null!!
