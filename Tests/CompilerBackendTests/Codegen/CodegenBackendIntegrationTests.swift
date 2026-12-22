@@ -335,37 +335,6 @@ import Testing
     }
 
     @Test
-    func testCodegenEnumNameAndOrdinal() throws {
-        let source = """
-        enum class Color { RED, GREEN, BLUE }
-
-        fun main() {
-            println(Color.RED.name)
-            println(Color.RED.ordinal)
-            println(Color.GREEN.name)
-            println(Color.GREEN.ordinal)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "EnumNameOrdinal", expected: "RED\n0\nGREEN\n1\n")
-    }
-
-    @Test
-    func testEnumBuiltInOrdinalImplementsInterfaceProperty() throws {
-        let source = """
-        interface Ordinaled { val ordinal: Int }
-        enum class A : Ordinaled { X }
-        fun main() { println((A.X as Ordinaled).ordinal) }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "EnumOrdinalInterface",
-            expected: "0\n"
-        )
-    }
-
-    @Test
     func testCodegenEnumValuesAndValueOf() throws {
         let sourceValueOf = """
         enum class Color { RED, GREEN, BLUE }

@@ -204,6 +204,19 @@ enum class MigrationEnumSquare(override val side: Int) : MigrationEnumShape {
 }
 fun migrationEnumShapeTotal(vararg shapes: MigrationEnumShape): Int = shapes.sumOf { it.area(1) }
 
+private enum class DiffEnumPropertyColor { RED, GREEN, BLUE }
+
+private fun case_concrete_enum_name_and_ordinal() {
+    println(DiffEnumPropertyColor.RED.name)
+    println(DiffEnumPropertyColor.RED.ordinal)
+    println(DiffEnumPropertyColor.GREEN.name)
+    println(DiffEnumPropertyColor.GREEN.ordinal)
+}
+
+private interface DiffBuiltinEnumOrdinal { val ordinal: Int }
+private enum class DiffBuiltinEnumOrdinalEntry : DiffBuiltinEnumOrdinal { X }
+private fun case_builtin_enum_ordinal_through_interface() { println((DiffBuiltinEnumOrdinalEntry.X as DiffBuiltinEnumOrdinal).ordinal) }
+
 private fun case_enum_interface_dispatch_collections_vararg() {
     val shapes: List<MigrationEnumShape> = listOf(MigrationEnumSquare.SMALL, MigrationEnumSquare.BIG)
     println(shapes.map { it.area(2) })
@@ -2034,6 +2047,10 @@ fun main() {
     case_enum_companion_class_name()
     println("[enum_companion_and_synthetic_members]")
     case_enum_companion_and_synthetic_members()
+    println("[concrete_enum_name_and_ordinal]")
+    case_concrete_enum_name_and_ordinal()
+    println("[builtin_enum_ordinal_through_interface]")
+    case_builtin_enum_ordinal_through_interface()
     println("[enum_interface_dispatch_collections_vararg]")
     case_enum_interface_dispatch_collections_vararg()
 }
