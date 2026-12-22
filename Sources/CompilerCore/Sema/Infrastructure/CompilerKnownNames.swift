@@ -1507,7 +1507,6 @@ package struct KnownCompilerNames {
             "indexOfLast",
             "count",
             "iterator",
-            "filterIsInstanceTo",
             "filterNotNullTo",
             "foldRight",
             "foldIndexed",
@@ -1635,7 +1634,6 @@ package struct KnownCompilerNames {
             "asSequence",
             "asIterable",
             "requireNoNulls",
-            "filterIsInstanceTo",
             "reduceTo",
             "zip",
             "toList",
@@ -1687,7 +1685,6 @@ package struct KnownCompilerNames {
             "retainAll",
         ].map { interner.intern($0) })
         destinationCollectionReturningMembers = Set([
-            "filterIsInstanceTo",
             "filterNotNullTo",
             "reduceTo",
             "toCollection",
