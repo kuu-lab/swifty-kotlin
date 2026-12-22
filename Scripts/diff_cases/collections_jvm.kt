@@ -715,6 +715,24 @@ private fun caseCollectionCardinality() {
     }
 }
 
+private fun caseCollectionPrimitiveArrays() {
+    val bools: Collection<Boolean> = listOf(true, false, true)
+    val ints: Collection<Int> = linkedSetOf(Int.MIN_VALUE, 4, Int.MAX_VALUE)
+    val bytes: Collection<Byte> = listOf(Byte.MIN_VALUE, -1, Byte.MAX_VALUE)
+    val floats: Collection<Float> = listOf(-0.0f, 0.25f, Float.POSITIVE_INFINITY)
+    val longs: Collection<Long> = listOf(Long.MAX_VALUE, -1L, Long.MIN_VALUE)
+    for (value in bools.toBooleanArray()) println(value)
+    for (value in ints.toIntArray()) println(value)
+    for (value in bytes.toByteArray()) println(value)
+    for (value in floats.toFloatArray()) println(value)
+    for (value in longs.toLongArray()) println(value)
+    println(emptyList<Boolean>().toBooleanArray().size)
+    println(emptyList<Int>().toIntArray().size)
+    println(emptyList<Byte>().toByteArray().size)
+    println(emptyList<Float>().toFloatArray().size)
+    println(emptyList<Long>().toLongArray().size)
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -726,6 +744,8 @@ fun main() {
     caseIterableElementAccess()
     println("[collection_cardinality]")
     caseCollectionCardinality()
+    println("[collection_primitive_arrays]")
+    caseCollectionPrimitiveArrays()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")
