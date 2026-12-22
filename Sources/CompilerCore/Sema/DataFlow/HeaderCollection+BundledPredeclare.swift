@@ -54,6 +54,11 @@ extension BundledPredeclareRow {
             paths: ["__bundled_kotlin/Comparator.kt"], bundledStdlibOnly: true,
             skipFileIfDefined: ["kotlin", "Comparator"]
         ),
+        // Keep existing synthetic free overloads on the real interface.
+        .init(
+            packageFQName: ["kotlinx", "cinterop"], kind: .interfaceOnly,
+            names: ["NativeFreeablePlacement"], bundledStdlibOnly: true
+        ),
         .init(
             packageFQName: ["kotlin"], paths: ["__bundled_kotlin/ArrayIntrinsics.kt"],
             bundledStdlibOnly: true, skipFileIfDefined: ["kotlin", "Array"],
