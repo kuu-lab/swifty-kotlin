@@ -294,6 +294,34 @@ private fun case_sequence_join_to_string() {
 
 // STDLIB-563: Verify that sequence {} builder is lazy.
 // Side effects in the builder should only execute when elements are consumed.
+private fun case_sequence_shared_map_filter() {
+    val trace = mutableListOf<String>()
+    val input = sequenceOf(10, 20, 30)
+    val filtered = input.onEach { trace.add("source:$it") }
+        .map { trace.add("map:$it"); it + 1 }
+        .mapIndexed { index, value -> trace.add("indexed:$index"); value + index }
+        .filter { trace.add("filter:$it"); it < 30 }
+        .onEachIndexed { i, v -> trace.add("sink:$i=$v") }
+    println(trace)
+    println(filtered.take(1).toList())
+    println(trace)
+    trace.clear()
+    println(filtered.toList())
+    println(trace)
+    println(input.filterIndexed { i, _ -> i != 1 }.toList())
+    println(input.filterNot { it == 20 }.toList())
+    println(input.mapNotNull { if (it == 20) null else "n$it" }.toList())
+    println(input.mapIndexedNotNull { i, n -> if (i == 1) null else "${i}:$n" }.toList())
+    println(sequenceOf<String?>(null, "a", null, "b").filterNotNull().toList())
+    var reads = 0
+    val once = sequenceOf(1, 2, 3).onEach { reads++ }.mapNotNull { if (it == 1) null else it }.iterator()
+    println(once.hasNext())
+    println(once.hasNext())
+    println(reads)
+    println(once.next())
+    println(reads)
+}
+
 private fun case_sequence_lazy_eval() {
     // Basic sequence builder: yield values one at a time
     val seq = sequence {
@@ -711,6 +739,8 @@ fun main() {
     case_sequence_concat_join()
     println("[sequence_join_to_string]")
     case_sequence_join_to_string()
+    println("[sequence_shared_map_filter]")
+    case_sequence_shared_map_filter()
     println("[sequence_lazy_eval]")
     case_sequence_lazy_eval()
     println("[sequence_nested_transform_lazy]")

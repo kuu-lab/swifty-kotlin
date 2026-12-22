@@ -428,6 +428,12 @@
       "excludeFromStdlibBuild": false
     },
     {
+      "path": "kotlin/sequences/SequenceMapFilter.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-shared-map-filter.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/BigDecimals.kt",
       "virtualPath": "<kswiftk-jvm>/big-decimals.kt",
       "runtimeFacade": "kotlin/NumbersKt",
