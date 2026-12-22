@@ -7,6 +7,7 @@ import kotlin.random.nextUInt
 import kotlin.random.nextULong
 import kotlin.ranges.UIntRange
 import kotlin.ranges.ULongRange
+import kotlin.time.Instant
 
 private fun case_kuu1142_private_use_surrogate_collision() {
     println(StringBuilder("\uE000")[0].code)
@@ -2621,6 +2622,8 @@ fun main() {
     case_kuu_range_until_min_bound()
     println("[tailrec_rebound_callback]")
     case_tailrec_rebound_callback()
+    println("[opaque_instant_erased_cast_and_bound_equals]")
+    caseOpaqueInstantErasedCastAndBoundEquals()
 }
 
 private fun case_tailrec_rebound_callback() {
@@ -2629,4 +2632,15 @@ private fun case_tailrec_rebound_callback() {
         return rebind(n - 1) { value -> callback(value + 1) }
     }
     println(rebind(2) { it })
+}
+
+@OptIn(kotlin.time.ExperimentalTime::class)
+private fun caseOpaqueInstantErasedCastAndBoundEquals() {
+    val first = Instant.fromEpochMilliseconds(-1)
+    val second = Instant.fromEpochMilliseconds(-1)
+    val instant: Any = first
+    val unrelated: Any = "not an instant"
+    println(instant is Instant)
+    println(unrelated is Instant)
+    println((first::equals)(second))
 }
