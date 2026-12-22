@@ -509,19 +509,6 @@ extension CallLowerer {
             )
         }
         let knownNames = KnownCompilerNames(interner: interner)
-        if let loweredToList = tryLowerCollectionToListCall(
-            sourceCalleeName: sourceCalleeName,
-            args: args,
-            loweredArgIDs: loweredArgIDs,
-            boundType: boundType,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            knownNames: knownNames,
-            instructions: &instructions
-        ) {
-            return loweredToList
-        }
         if let loweredCollectionFactory = tryLowerCollectionFactoryCall(
             args: args,
             loweredArgIDs: loweredArgIDs,
@@ -608,59 +595,6 @@ extension CallLowerer {
               resolved.symbol.kind == .class
         else { return nil }
         return resolved.symbol.id
-    }
-
-    private func tryLowerCollectionToListCall(
-        sourceCalleeName: InternedString,
-        args: [CallArgument],
-        loweredArgIDs: [KIRExprID],
-        boundType: TypeID?,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        knownNames: KnownCompilerNames,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        guard sourceCalleeName == interner.intern("toList"),
-              args.count == 1,
-              sema.bindings.isCollectionExpr(args[0].expr)
-        else {
-            return nil
-        }
-
-        let argumentType = sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
-        let nonNullArgumentType = sema.types.makeNonNullable(argumentType)
-        let runtimeCallee: InternedString? = if let (_, symbol) = resolveClassTypeSymbol(nonNullArgumentType, sema: sema)
-        {
-            switch symbol.name {
-            case knownNames.list, knownNames.mutableList:
-                nil
-            case interner.intern("Range"), interner.intern("IntRange"):
-                interner.intern("__kk_range_toList")
-            case interner.intern("LongRange"):
-                interner.intern("__kk_long_range_toList")
-            case interner.intern("ULongRange"):
-                nil
-            case interner.intern("CharRange"), interner.intern("CharProgression"):
-                interner.intern("__kk_char_range_toList")
-            default:
-                interner.intern("kk_sequence_to_list")
-            }
-        } else {
-            interner.intern("kk_sequence_to_list")
-        }
-        guard let runtimeCallee else {
-            return loweredArgIDs[0]
-        }
-
-        let result = arena.appendTemporary(type: boundType ?? sema.types.anyType)
-        instructions.append(.call(
-            callee: runtimeCallee,
-            arguments: loweredArgIDs,
-            result: result,
-            canThrow: runtimeCallee == interner.intern("kk_sequence_to_list")
-        ))
-        return result
     }
 
     private func lowerTopLevelNumericConversionCall(

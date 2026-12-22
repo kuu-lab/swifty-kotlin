@@ -4992,7 +4992,20 @@ private fun caseCollectionZip() {
     println(values.zip(arrayOf("x", "y")))
 }
 
+private fun toList(values: List<Int>): Int = 91 + values.size
+private fun toList(values: Sequence<Int>): Int = 41 + values.count()
+private fun toList(values: IntRange): Int = 71 + values.first
+private fun caseDeclaredTopLevelToListCalls() {
+    println(toList(listOf(1, 2)))
+    println(toList((1..5).filter { it > 3 }))
+    println(toList(sequenceOf(1, 2, 3)))
+    println(toList(1..4))
+    println((1..4).toList())
+}
+
 fun main() {
+    println("[declared_top_level_to_list_calls]")
+    caseDeclaredTopLevelToListCalls()
     println("[collection_zip]")
     caseCollectionZip()
     println("[zip_custom_iterator_stops_at_shorter_input]")
