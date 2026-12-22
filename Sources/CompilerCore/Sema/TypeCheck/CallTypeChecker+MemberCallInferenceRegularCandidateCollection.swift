@@ -735,11 +735,32 @@ extension CallTypeChecker {
                     }
                     return primitiveProbePackages.contains(parentSymbol.fqName)
                 }
+                // A deprecated HIDDEN member cannot shadow a visible extension.
+                // Keep it when no extension applies so a standalone use still
+                // receives the established hidden-deprecation diagnostic.
+                let allMembersHidden = memberCandidates.allSatisfy {
+                    isHiddenByDeprecationOrVersionAnnotation($0, symbols: request.sema.symbols)
+                }
                 guard !memberCandidates.isEmpty,
                       !isSuperCall,
-                      memberCandidates.allSatisfy(isPrimitiveProbePseudoMember)
+                      allMembersHidden || memberCandidates.allSatisfy(isPrimitiveProbePseudoMember)
                 else {
                     return memberCandidates
+                }
+                func isPotentialExtensionReplacement(_ candidate: SymbolID) -> Bool {
+                    if allMembersHidden {
+                        let sema = request.sema
+                        guard let declaration = sema.symbols.symbol(candidate),
+                              !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
+                              request.ctx.visibilityChecker.isAccessible(
+                                  declaration, fromFile: request.ctx.currentFileID,
+                                  enclosingClass: request.ctx.enclosingClassSymbol
+                              )
+                        else { return false }
+                    }
+                    return extensionCandidateMatchesCallShape(
+                        candidate, request: request, argumentTypes: argTypes, receiverType: memberLookupType
+                    )
                 }
                 let scopedExtensionCandidates = collectExtensionCallCandidates(
                     named: request.calleeName,
@@ -750,18 +771,10 @@ extension CallTypeChecker {
                     locals: locals,
                     sema: request.sema,
                     interner: request.interner,
-                    callShapeMatches: {
-                        self.extensionCandidateMatchesCallShape(
-                            $0, request: request, argumentTypes: argTypes, receiverType: memberLookupType
-                        )
-                    },
+                    callShapeMatches: isPotentialExtensionReplacement,
                     requiresInfix: request.ast.arena.isInfixCall(request.id)
                 )
-                let applicableScopedCandidates = scopedExtensionCandidates.filter {
-                    self.extensionCandidateMatchesCallShape(
-                        $0, request: request, argumentTypes: argTypes, receiverType: memberLookupType
-                    )
-                }
+                let applicableScopedCandidates = scopedExtensionCandidates.filter(isPotentialExtensionReplacement)
                 return applicableScopedCandidates.isEmpty ? memberCandidates : applicableScopedCandidates
             }()
             if !effectiveMemberCandidates.isEmpty {
