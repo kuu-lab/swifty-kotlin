@@ -13,6 +13,7 @@ struct CompiledCallableProvenanceTests {
         _ = producer.sourceManager.addFile(path: sourcePath, contents: Data("""
         package producer
         fun backed(x: Int): Int = x
+        fun cold(x: Int): Int = x
         inline fun inlineBacked(x: Int): Int = x
         fun empty() {}
         val Unit: Unit = empty()
@@ -94,6 +95,15 @@ struct CompiledCallableProvenanceTests {
             try #require(!context.diagnostics.hasError, "Unexpected diagnostics: \(context.errorDiagnostics)")
             let importedSema = try #require(context.sema)
             let symbols = importedSema.symbols
+            let cold = try #require(context.symbol("producer.cold"))
+            if compact {
+                #expect(symbols.functionSignatureIfKnown(for: cold) == nil)
+                #expect(symbols.symbol(cold)?.flags.contains(.importedCompiledKotlinBody) == false)
+            }
+            // Asking for the evidence materializes the callable signature and
+            // its body record without requiring new bits in the compact index.
+            #expect(symbols.importedKotlinCallableBodyOrigin(for: cold) == .compiledSource)
+            #expect(symbols.functionSignatureIfKnown(for: cold) != nil)
             for (fqName, expected) in [
                 ("producer.backed", KotlinCallableBodyOrigin.compiledSource),
                 ("producer.inlineBacked", .compiledSource),

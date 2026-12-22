@@ -387,11 +387,12 @@ extension DataFlowSemaPhase {
         let ownerSignature = record.fqName.lastIndex(of: ".").flatMap {
             nominalTypeParametersSignature(String(record.fqName[..<$0]))
         }
+        // The compact index contains only fixed-width shell fields. Callable
+        // body evidence lives in the record line, read on signature loading.
         return ImportedLibrarySymbolRecord(
             kind: record.kind,
             visibility: record.visibility,
             constructorVisibilityInherited: record.constructorVisibilityInherited,
-            callableBodyOrigin: record.callableBodyOrigin,
             mangledName: record.mangledName,
             fqName: name,
             arity: record.arity,
