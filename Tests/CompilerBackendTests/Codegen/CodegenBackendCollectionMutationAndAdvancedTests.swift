@@ -7,35 +7,6 @@ import Testing
 
 @Suite
 struct CodegenBackendCollectionMutationAndAdvancedTests {
-    @Test
-    func testCodegenSequenceJoinToStringUsesRuntimeDefaultsAndNamedArguments() throws {
-        let source = """
-        fun main() {
-            println(sequenceOf(1, 2, 3).joinToString(", "))
-            println(sequenceOf("a", "b", "c").joinToString("-"))
-            println(listOf<String>().asSequence().joinToString(prefix = "<", postfix = ">"))
-            println(sequenceOf(1, 2, 3).joinToString(separator = ":", prefix = "[", postfix = "]"))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceJoinToStringRuntime", expected: "1, 2, 3\na-b-c\n<>\n[1:2:3]\n")
-    }
-
-    @Test
-    func testCodegenListMapNotNullAndFilterNotNullUseRuntimeHOFs() throws {
-        let source = """
-        fun main() {
-            val values = listOf(1, 0, 2)
-            val numbers = values.mapNotNull { it }
-            println(numbers)
-
-            val nullable = listOf("a", null, "b", null)
-            println(nullable.filterNotNull())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMapNotNullAndFilterNotNullRuntime", expected: "[1, 0, 2]\n[a, b]\n")
-    }
 
     @Test
     func testCodegenListMaxByReturnsSelectedElementAndThrowsOnEmpty() throws {
@@ -53,18 +24,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         """
 
         try assertKotlinOutput(source, moduleName: "ListMaxByRuntime", expected: "1\nempty\n")
-    }
-
-    @Test
-    func testCodegenListFilterNotUsesRuntimeHelper() throws {
-        let source = """
-        fun main() {
-            val values = listOf(1, 2, 3, 4)
-            println(values.filterNot { it % 2 == 0 })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListFilterNotRuntime", expected: "[1, 3]\n")
     }
 
     @Test
@@ -415,22 +374,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
     }
 
     @Test
-    func testCodegenListIndexedHelpersUseRuntimeHOFs() throws {
-        let source = """
-        fun main() {
-            val values = listOf("a", "bb")
-            values.forEachIndexed { index, value ->
-                println(index * 10 + value.length)
-            }
-            println(values.mapIndexed { index, value -> index + value.length })
-            println(listOf(10, 20, 30, 40).filterIndexed { index, value -> index + value > 21 })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListIndexedHelpersRuntime", expected: "1\n12\n[1, 3]\n[30, 40]\n")
-    }
-
-    @Test
     func testCodegenListFilterIsInstanceUsesRuntimeHelper() throws {
         let source = """
         fun main() {
@@ -646,20 +589,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         try assertKotlinOutput(source, moduleName: "ListMaxWithRuntime", expected: "4\nempty\n")
     }
 
-    @Test
-    func testCodegenListToTypeArrayUsesTypedArrayRuntime() throws {
-        let source = """
-        fun main() {
-            val array = listOf(3, 1, 2).toTypedArray()
-            println(array.size)
-            println(array[0])
-            println(array[2])
-            println(array.toList())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListToTypeArrayRuntime", expected: "3\n3\n2\n[3, 1, 2]\n")
-    }
 }
 
 #endif

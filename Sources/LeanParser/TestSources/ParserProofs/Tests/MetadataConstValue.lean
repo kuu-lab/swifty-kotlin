@@ -1,4 +1,4 @@
-import ParserProofs.MetadataConstValue
+import ParserProofs.MetadataConstantEncoding
 
 namespace ParserProofs.Tests.MetadataConstValue
 
