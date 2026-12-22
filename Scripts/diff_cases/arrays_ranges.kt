@@ -858,6 +858,42 @@ private fun casePortableArrayFilterNot() {
     println(arr.filterNot { it % 2 == 0 })
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayReduceRightIndexed() {
+    val visits = mutableListOf<String>()
+    val source = uintArrayOf(UInt.MAX_VALUE, 10u, 2u)
+    val reduced: UInt = source.reduceRightIndexed(operation = { index, value, acc ->
+        visits.add("$index:$value:$acc")
+        if (index == 1) source[0] = UInt.MAX_VALUE - 1u
+        value - acc + index.toUInt()
+    })
+    val byte: UByte = ubyteArrayOf(255u).reduceRightIndexed { _, _, _ -> 0u }
+    val short: UShort = ushortArrayOf(65535u).reduceRightIndexed { _, _, _ -> 0u }
+    val long: ULong = ulongArrayOf(ULong.MAX_VALUE, 1uL).reduceRightIndexed { _, value, _ -> value }
+    println(visits.joinToString())
+    println(reduced)
+    println(byte)
+    println(short)
+    println(long)
+    println(unsignedArrayReduceRightIndexedNonLocal())
+    try {
+        ushortArrayOf().reduceRightIndexed { _, _, _ -> throw IllegalArgumentException("unexpected callback") }
+    } catch (error: UnsupportedOperationException) {
+        println(error.message)
+    }
+    try {
+        uintArrayOf(5u, 3u).reduceRightIndexed { _, _, _ -> throw IllegalArgumentException("callback") }
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayReduceRightIndexedNonLocal(): String {
+    uintArrayOf(2u, 1u).reduceRightIndexed { _, _, _ -> return "non-local" }
+    return "missed"
+}
+
 private fun casePortableArrayFilterNotNull() {
     val arr: Array<Int?> = arrayOf(1, null, 2, null, 3)
     println(arr.filterNotNull())
@@ -3261,6 +3297,8 @@ fun main() {
     casePortableArrayMapNotNull()
     println("[portable_array_filter_not]")
     casePortableArrayFilterNot()
+    println("[unsigned_array_reduce_right_indexed]")
+    unsignedArrayReduceRightIndexed()
     println("[portable_array_filter_not_null]")
     casePortableArrayFilterNotNull()
     println("[primitive_array_flat_map_range_transform]")
