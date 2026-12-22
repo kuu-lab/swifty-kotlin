@@ -1612,7 +1612,6 @@ package struct KnownCompilerNames {
         // forEach — stays on regular overload resolution, which binds the
         // bundled declarations and their exact result types.
         mapMembers = Set([
-            "contains",
             "count",
             "iterator",
             "filter",

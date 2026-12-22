@@ -3178,6 +3178,27 @@ private fun caseMapMapNotNullEmptyMap() {
     println(result)
 }
 
+private fun lexicalMapContainsControl(source: Map<Int, String?>): Boolean {
+    fun Map<Int, String?>.contains(marker: Pair<String, Int>): Boolean = marker.second == size
+    return source.contains("existing" to 2)
+}
+
+private fun caseDeclaredMapContains() {
+    val raw = linkedMapOf<Int, String?>(2 to null, 7 to "seven")
+    val projected: Map<out Number, String?> = raw
+    println(projected.contains(key = 2))
+    println(projected.contains(key = 9))
+    println(7 in projected)
+    println(4 !in projected)
+    val nullable: Map<Number?, String?> = mapOf(null to null, 3 to "three")
+    println(nullable.contains(key = null))
+    println(nullable.contains(key = 3))
+    val missing: Map<out Number, String?>? = null
+    println(missing?.contains(key = 3))
+    println(lexicalMapContainsControl(raw))
+    println(listOf(2, 7).contains(7))
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -5480,6 +5501,8 @@ fun main() {
     caseMapMapNotNullFiltersNulls()
     println("[MapMapNotNullEmptyMap]")
     caseMapMapNotNullEmptyMap()
+    println("[declared_map_contains]")
+    caseDeclaredMapContains()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")
