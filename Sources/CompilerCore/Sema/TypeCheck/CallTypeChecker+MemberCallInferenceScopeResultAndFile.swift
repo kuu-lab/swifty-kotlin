@@ -269,25 +269,6 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
 
-                case request.knownNames.getOrDefault where request.args.count == 1:
-                    let defaultExpectedType: TypeID? = if case .nothing = request.sema.types.kind(of: resultElementType) {
-                        request.expectedType
-                    } else {
-                        resultElementType
-                    }
-                    let defaultType = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: defaultExpectedType)
-                    let returnType = request.sema.types.lub([resultElementType, defaultType])
-                    if let getOrDefaultSymbol = lookupResultMember("getOrDefault", sema: request.sema, interner: request.interner) {
-                        request.sema.bindings.bindCall(request.id, binding: CallBinding(
-                            chosenCallee: getOrDefaultSymbol,
-                            substitutedTypeArguments: [returnType],
-                            parameterMapping: [0: 0]
-                        ))
-                    }
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(returnType) : returnType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-
                 case request.knownNames.mapMember where request.args.count == 1:
                     let contextualResult = request.expectedType.flatMap {
                         extractResultElementType($0, sema: request.sema, interner: request.interner)

@@ -220,6 +220,31 @@ struct ResultNothingGetOrElseInferenceTests {
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
+    @Test func testGetOrDefaultResolvesGenericSourceExtension() throws {
+        let ctx = try semaContext(from: """
+        fun widened(value: Result<Int>): Any =
+            value.getOrDefault(defaultValue = "fallback")
+        fun explicit(value: Result<Int>): Any =
+            value.getOrDefault<Any, Int>("fallback")
+        fun safe(value: Result<Int>?): Int? = value?.getOrDefault(-1)
+        fun <T> Result<T>.implicit(): Any? = getOrDefault("fallback")
+        """, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let name = ["kotlin", "getOrDefault"].map(ctx.interner.intern)
+        let calls = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == name
+        }
+        #expect(calls.count == 4)
+        for call in calls {
+            #expect(call.substitutedTypeArguments.count == 2)
+            #expect(call.parameterMapping == [0: 0])
+            let signature = try #require(sema.symbols.functionSignature(for: call.chosenCallee))
+            #expect(signature.receiverType != nil)
+            #expect(signature.classTypeParameterCount == 0)
+        }
+    }
+
     /// KUU-4180: same `<R, T : R>` shape through an explicit `this`
     /// receiver, which takes the member-call path directly.
     @Test func testExplicitReceiverGetOrElseAllowsSupertypeFallback() throws {

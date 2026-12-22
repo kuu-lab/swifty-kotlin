@@ -9,9 +9,6 @@ class Result<out T> {
 
     inline fun getOrNull(): T? = if (this.isFailure) null else this.getOrThrow()
 
-    inline fun getOrDefault(defaultValue: @UnsafeVariance T): T =
-        if (this.isFailure) defaultValue else this.getOrThrow()
-
     inline fun getOrElse(failureTransform: (Throwable) -> @UnsafeVariance T): T {
         val exception = this.exceptionOrNull()
         return if (exception == null) this.getOrThrow() else failureTransform(exception)
@@ -54,6 +51,9 @@ class Result<out T> {
         fun <T> failure(exception: Throwable): Result<T> = null!!
     }
 }
+
+inline fun <R, T : R> Result<T>.getOrDefault(defaultValue: R): R =
+    if (this.isFailure) defaultValue else this.getOrNull() as T
 
 inline fun <R> runCatching(block: () -> R): Result<R> {
     return try {
