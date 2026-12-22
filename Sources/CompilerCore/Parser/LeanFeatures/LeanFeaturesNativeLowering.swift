@@ -25,16 +25,10 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let nativeJvmNameEntry = featureSymbol(
-        "kswiftk_lean_parser_native_jvm_name", as: WordPlan.self
-    )
-    private static let nativeCFunctionSymbolEntry = featureSymbol(
-        "kswiftk_lean_parser_native_c_function_symbol", as: WordPlan.self
-    )
-
     static func nativeJvmName(arguments: [String]) -> String? {
         let input = arguments.flatMap(utf8Segment)
-        return runNativeSymbolEntry(nativeJvmNameEntry, input: input, capacity: input.count)
+        guard let result = runScan(NativeJvmNameInput(words: input)), result.valid else { return nil }
+        return decodeNativeSymbolBytes(result.bytes, capacity: input.count)
     }
 
     static func nativeCFunctionSymbol(
@@ -53,7 +47,11 @@ extension LeanParser {
         let namespaceCapacity = namespace.reduce(0) { $0 + 3 * ($1.utf8.count + 1) }
         let capacity = 24 + max(declaredName.utf8.count, jvmName.utf8.count)
             + facade.utf8.count + namespaceCapacity
-        return runNativeSymbolEntry(nativeCFunctionSymbolEntry, input: input, capacity: capacity)
+        guard let result = runScan(
+            NativeCFunctionSymbolInput(words: input),
+            capacityBoost: max(0, capacity - input.count)
+        ), result.valid else { return nil }
+        return decodeNativeSymbolBytes(result.bytes, capacity: capacity)
     }
 
     private static func utf8Segment(_ text: String) -> [UInt64] {
@@ -71,16 +69,9 @@ extension LeanParser {
         }
     }
 
-    private static func runNativeSymbolEntry(_ entry: WordPlan?, input: [UInt64], capacity: Int) -> String? {
-        guard let entry else { return nil }
-        var output = [UInt64](repeating: 0, count: capacity)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count <= UInt64(output.count) else { return nil }
-        return String(bytes: output.prefix(Int(count)).map(UInt8.init), encoding: .utf8)
+    private static func decodeNativeSymbolBytes(_ bytes: [UInt64], capacity: Int) -> String? {
+        guard bytes.count <= capacity else { return nil }
+        return String(bytes: bytes.map(UInt8.init), encoding: .utf8)
     }
 }
 
