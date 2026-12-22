@@ -270,6 +270,20 @@ private fun caseIndexedMixedArithmetic() {
     println("[local_initialized_from_variable_snapshots_value]")
     caseLocalInitializedFromVariableSnapshotsValue()
     println("[indexed_unsigned_and_byte] $quotient:${unsigned[0]}:$previousByte:${bytes[0]}")
+    println("[increment_decrement_extension_operator_with_default_argument]")
+    caseIncrementDecrementExtensionOperatorWithDefaultArgument()
+    println("[increment_decrement_local_operator_capturing_default_argument]")
+    caseIncrementDecrementLocalOperatorCapturingDefaultArgument()
+    println("[increment_decrement_writes_back_nullable_smartcast_values]")
+    caseIncrementDecrementWritesBackNullableSmartcastValues()
+    println("[indexed_prefix_and_postfix_evaluate_target_and_virtual_operator_once]")
+    caseIndexedPrefixAndPostfixEvaluateTargetAndVirtualOperatorOnce()
+    println("[postfix_increment_passes_captures_to_local_extension_operator]")
+    casePostfixIncrementPassesCapturesToLocalExtensionOperator()
+    println("[user_defined_iterator_over_instance_field_collection]")
+    caseUserDefinedIteratorOverInstanceFieldCollection()
+    println("[user_defined_iterator_over_instance_field_int_array]")
+    caseUserDefinedIteratorOverInstanceFieldIntArray()
 }
 
 private class IncDecFixtureCounter {
@@ -321,4 +335,171 @@ private fun caseLocalInitializedFromVariableSnapshotsValue() {
     val copied = text
     text += "y"
     println("copied=" + copied + " text=" + text)
+}
+
+private var incDecGlobalDefaultResult = "fail"
+
+private class IncDecGlobalDefaultFixture
+
+private operator fun IncDecGlobalDefaultFixture.inc(s: String = "OK"): IncDecGlobalDefaultFixture { incDecGlobalDefaultResult = s; return this }
+private operator fun IncDecGlobalDefaultFixture.dec(s: String = "KO"): IncDecGlobalDefaultFixture { incDecGlobalDefaultResult = s; return this }
+
+private fun caseIncrementDecrementExtensionOperatorWithDefaultArgument() {
+    var a = IncDecGlobalDefaultFixture()
+    a++
+    ++a
+    println(incDecGlobalDefaultResult)
+    a--
+    --a
+    println(incDecGlobalDefaultResult)
+}
+
+private var incDecLocalDefaultResult = "fail"
+
+private class IncDecLocalDefaultFixture
+
+private fun caseIncrementDecrementLocalOperatorCapturingDefaultArgument() {
+    val tag = "OK"
+    operator fun IncDecLocalDefaultFixture.inc(s: String = tag): IncDecLocalDefaultFixture { incDecLocalDefaultResult = s; return this }
+    var a = IncDecLocalDefaultFixture()
+    a++
+    println(incDecLocalDefaultResult)
+}
+
+private class FloatCounter(initial: Float) {
+    private var raw = initial
+    var value: Float
+        get() = raw
+        set(newValue) { raw = newValue }
+}
+
+private fun caseIncrementDecrementWritesBackNullableSmartcastValues() {
+    var i: Int?
+    i = 10
+    val oldI = i++
+    println("int=$oldI/$i")
+
+    var statementByte: Byte? = 0
+    if (statementByte != null) statementByte--
+    println("statement-byte=$statementByte")
+
+    var byte: Byte? = 0
+    if (byte != null) {
+        val oldByte = byte--
+        println("byte=$oldByte/$byte")
+    }
+
+    var float: Float? = 1.0f
+    if (float != null) {
+        val oldFloat = float++
+        println("float=$oldFloat/$float")
+    }
+
+    var prefix: Byte? = 1
+    if (prefix != null) {
+        val newPrefix = ++prefix
+        println("prefix=$newPrefix/$prefix")
+    }
+
+    val values = mutableListOf(2)
+    values[0]--
+    println("element=${values[0]}")
+
+    val counter = FloatCounter(1.0f)
+    val oldProperty = counter.value++
+    println("property=$oldProperty/${counter.value}")
+}
+
+private open class Counter(val value: Int) {
+    open operator fun inc(): Counter = Counter(-1)
+    open operator fun dec(): Counter = Counter(-1)
+}
+
+private class StepCounter(value: Int) : Counter(value) {
+    override fun inc(): Counter {
+        println("inc")
+        return StepCounter(value + 3)
+    }
+    override fun dec(): Counter {
+        println("dec")
+        return StepCounter(value - 2)
+    }
+}
+
+private fun getArray(values: Array<Counter>): Array<Counter> {
+    println("array")
+    return values
+}
+
+private fun getIndex(): Int {
+    println("index")
+    return 0
+}
+
+private fun caseIndexedPrefixAndPostfixEvaluateTargetAndVirtualOperatorOnce() {
+    val values = arrayOf<Counter>(StepCounter(10))
+    val old = getArray(values)[getIndex()]++
+    println("post=${old.value}/${values[0].value}")
+    val new = --getArray(values)[getIndex()]
+    println("pre=${new.value}/${values[0].value}")
+}
+
+private fun incDecLocalCaptureBox(): String {
+    val sb = StringBuilder()
+    operator fun String.inc(): String {
+        sb.append(this)
+        return this
+    }
+    var s = "A"
+    s++
+    return sb.toString()!!
+}
+
+private fun casePostfixIncrementPassesCapturesToLocalExtensionOperator() { println(incDecLocalCaptureBox()) }
+
+private class Entry(val first: Int, val second: Int)
+
+private class EntryIterator(private val values: MutableList<Entry>) {
+    private var index = 0
+    operator fun hasNext(): Boolean = index < values.size
+    operator fun next(): Entry = values[index++]
+}
+
+private class EntryBag(private val values: MutableList<Entry>) {
+    operator fun iterator(): EntryIterator = EntryIterator(values)
+}
+
+private fun caseUserDefinedIteratorOverInstanceFieldCollection() {
+    val bag = EntryBag(mutableListOf(Entry(1, 2), Entry(3, 4), Entry(5, 6)))
+    val entries = bag.iterator()
+    var sum = 0
+    while (entries.hasNext()) {
+        val e = entries.next()
+        sum += e.first + e.second
+    }
+    println("manual=" + sum)
+
+    var forSum = 0
+    for (e in EntryBag(mutableListOf(Entry(1, 2), Entry(3, 4)))) {
+        forSum += e.first + e.second
+    }
+    println("forin=" + forSum)
+}
+
+private class IntArrayIterator(private val values: IntArray) {
+    private var index = 0
+    operator fun hasNext(): Boolean = index < values.size
+    operator fun next(): Int = values[index++]
+}
+
+private class IntArrayBag(private val values: IntArray) {
+    operator fun iterator(): IntArrayIterator = IntArrayIterator(values)
+}
+
+private fun caseUserDefinedIteratorOverInstanceFieldIntArray() {
+    var sum = 0
+    for (v in IntArrayBag(intArrayOf(1, 2, 3, 4))) {
+        sum += v
+    }
+    println("intarray=" + sum)
 }
