@@ -3,6 +3,7 @@
   "commonSources": [
     "kotlin/Pair/Pair.kt",
     "kotlin/Function.kt",
+    "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
     "kotlin/ExperimentalStdlibApi.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
     "kotlin/IgnorableReturnValue.kt",
@@ -564,6 +565,13 @@
       "virtualPath": "<kswiftk-jvm>/unsigned-array-inline-endpoints.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/signed-array-predicate-endpoints.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
       "commonSource": true
     },
     {
