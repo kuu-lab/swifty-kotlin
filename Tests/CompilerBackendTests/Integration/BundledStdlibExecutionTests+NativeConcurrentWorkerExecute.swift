@@ -15,6 +15,8 @@ extension BundledStdlibExecutionTests {
 
             fun main() {
                 val companion: Worker.Companion = Worker.Companion
+                val threadId: ULong = Worker.current.platformThreadId
+                println(threadId == Worker.current.platformThreadId)
                 println(Worker.Companion.current.id == Worker.current.id)
                 println(Worker.Companion.activeWorkers.size == Worker.activeWorkers.size)
                 val processed: Boolean = Worker.current.processQueue()
@@ -38,7 +40,7 @@ extension BundledStdlibExecutionTests {
                 }
             }
             """,
-            expectedOutput: "true\ntrue\nfalse\nfalse\ninvalid-timeout\nexplicit-companion\ntrue\ntrue\n",
+            expectedOutput: "true\ntrue\ntrue\nfalse\nfalse\ninvalid-timeout\nexplicit-companion\ntrue\ntrue\n",
             allowDefaultStdlibLibrary: useArtifact
         )
     }
