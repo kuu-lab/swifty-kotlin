@@ -2402,6 +2402,7 @@ private fun caseCollectionWindowedNamedArgumentsAndCallableValues() {
     })
     printTransformedWindows(numbers, transform)
     println(numbers.windowed(size = 3) { window -> window.sum() })
+    println(numbers.windowed(size = 3, transform = transform))
 }
 
 fun printTransformedWindows(numbers: Iterable<Int>, transform: (List<Int>) -> Int) {
