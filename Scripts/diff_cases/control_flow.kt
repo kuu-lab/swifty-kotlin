@@ -336,6 +336,45 @@ private fun countNestedInlineContinues(): Int {
     return count
 }
 
+private inline fun inlineReturnFixtureUse(block: () -> Int): Int = block()
+private fun inlineReturnFixtureChoose(flag: Boolean): Int {
+    return inlineReturnFixtureUse chooser@{
+        var localResult = 0
+        if (flag) {
+            localResult = 11
+            return@chooser localResult
+        } else {
+            localResult = 12
+        }
+        if (localResult == 12) return@chooser 13
+        localResult
+    }
+}
+private fun inlineReturnFixtureEscape(flag: Boolean): Int {
+    return inlineReturnFixtureUse {
+        if (flag) return 71
+        72
+    }
+}
+private fun caseInlineLocalAndNonlocalReturn() {
+    println(inlineReturnFixtureChoose(true))
+    println(inlineReturnFixtureChoose(false))
+    println(inlineReturnFixtureEscape(true))
+    println(inlineReturnFixtureEscape(false))
+}
+
+private fun caseTailPositionLabeledReturn() {
+    val r = run { return@run 9 }
+    println(r)
+    println(run { return@run 9 })
+    println(run(foo@{ return@foo 7 }))
+    println(run { return@run "tail" })
+    println(run<Int?> { return@run null })
+    println(run { return@run 2147483648L })
+    println("x".let { return@let 4 })
+    println(with(0) { return@with "w" })
+}
+
 private fun caseNestedInlineLoopLabels() { println(countNestedInlineContinues()) }
 
 class ConcreteIteratorList : List<Int> {
@@ -804,6 +843,10 @@ fun main() {
     caseInlineLambdaContinueCalleeLabels()
     println("[nested_inline_loop_labels]")
     caseNestedInlineLoopLabels()
+    println("[inline_local_and_nonlocal_return]")
+    caseInlineLocalAndNonlocalReturn()
+    println("[tail_position_labeled_return]")
+    caseTailPositionLabeledReturn()
     println("[top_level_extension_for_loop]")
     caseTopLevelExtensionForLoop()
     println("[nonlocal_return_finally] ${caseNonLocalReturnFinally()}")
