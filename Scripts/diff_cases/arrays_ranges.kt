@@ -1827,6 +1827,15 @@ private fun caseEdgeUIntArrayFactoryAndAccess() {
     println(uints.size)
     println(uints[0])
     println(uints[2])
+
+    val arr = UIntArray(3) { (it * 2).toUInt() }
+    arr[1] = 9u
+    val extra = uintArrayOf(4u, 5u)
+    println(arr.size)
+    println(arr[0])
+    println(arr[1])
+    println(arr[2])
+    println(extra[0] + extra[1])
 }
 
 private fun caseEdgeUnsignedArraySizeToListCopyAndAsListView() {
