@@ -831,16 +831,6 @@ extension CallTypeChecker {
             }
         }
 
-        let isCoroutineHandleReceiver = ReceiverClassifier(sema: request.sema, interner: request.interner)
-            .isCoroutineHandleReceiverType(lookupReceiverType)
-        if !isClassNameReceiver, request.args.isEmpty, isCoroutineHandleReceiver {
-            if knownNames.coroutineHandleBoolProperties.contains(request.calleeName) {
-                let resultType = request.sema.types.booleanType
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
         if request.ctx.isBuilderLambdaScope, let activeBuilderKind = request.ctx.builderKind {
             let name = request.calleeStr
             let isBuilderMember: Bool = switch activeBuilderKind {
