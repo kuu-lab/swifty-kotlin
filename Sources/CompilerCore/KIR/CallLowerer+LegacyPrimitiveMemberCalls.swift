@@ -198,60 +198,6 @@ extension CallLowerer {
         return nil
     }
 
-    func lowerLegacyIntLongToStringCall(
-        receiverExpr: ExprID,
-        calleeName: InternedString,
-        args: [CallArgument],
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        loweredReceiverID: KIRExprID,
-        result: KIRExprID,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        if calleeName == interner.intern("toString"),
-           args.isEmpty
-        {
-            let intType = sema.types.make(.primitive(.int, .nonNull))
-            let longType = sema.types.make(.primitive(.long, .nonNull))
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            if nonNullReceiverType == intType || nonNullReceiverType == longType {
-                let stringReceiverID: KIRExprID
-                if nonNullReceiverType == longType {
-                    // kk_any_to_string treats the raw null sentinel as null.
-                    // Long.MIN_VALUE has the same representation, so box a
-                    // Long receiver before generic stringification; the
-                    // non-null variant preserves the value at that boundary.
-                    stringReceiverID = boxValueForAnySlot(
-                        loweredReceiverID,
-                        sourceType: receiverType,
-                        types: sema.types,
-                        symbols: sema.symbols,
-                        interner: interner,
-                        arena: arena,
-                        resultType: sema.types.anyType,
-                        requireNonNull: sema.types.nullability(of: receiverType) == .nonNull,
-                        sema: sema,
-                        into: &instructions
-                    )
-                } else {
-                    stringReceiverID = loweredReceiverID
-                }
-                let tagID = arena.appendExpr(.intLiteral(1), type: intType)
-                instructions.append(.constValue(result: tagID, value: .intLiteral(1)))
-                instructions.append(.call(
-                    callee: interner.intern("kk_any_to_string"),
-                    arguments: [stringReceiverID, tagID],
-                    result: result,
-                    canThrow: false
-                ))
-                return result
-            }
-        }
-        return nil
-    }
-
     func lowerLegacyPrimitiveConversionCall(
         _ exprID: ExprID,
         receiverExpr: ExprID,
