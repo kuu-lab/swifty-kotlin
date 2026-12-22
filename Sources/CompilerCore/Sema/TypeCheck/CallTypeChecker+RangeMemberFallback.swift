@@ -274,16 +274,27 @@ extension CallTypeChecker {
             if let lambdaExpr = ctx.ast.arena.expr(lambdaArgExpr), lambdaExpr.isLambdaOrCallableRef {
                 sema.bindings.markCollectionHOFLambdaExpr(lambdaArgExpr)
             }
-            _ = driver.inferExpr(
+            let inferredTransformType = driver.inferExpr(
                 lambdaArgExpr,
                 ctx: ctx,
                 locals: &locals,
                 expectedType: expectation.expectedType
             )
-            if calleeName == knownNames.mapMember,
-               case let .lambdaLiteral(_, bodyExpr, _, _) = ctx.ast.arena.expr(lambdaArgExpr)
-            {
-                mappedElementType = sema.bindings.exprType(for: bodyExpr)
+            if calleeName == knownNames.mapMember {
+                switch ctx.ast.arena.expr(lambdaArgExpr) {
+                case let .lambdaLiteral(_, bodyExpr, _, _):
+                    mappedElementType = sema.bindings.exprType(for: bodyExpr)
+                case .callableRef:
+                    // Callable references have no lambda body expression.
+                    // Use the already-inferred callable's result type.
+                    if case let .functionType(function) = sema.types.kind(of: inferredTransformType) {
+                        mappedElementType = function.returnType
+                    } else {
+                        mappedElementType = sema.types.nominalFunctionType(for: inferredTransformType)?.returnType
+                    }
+                default:
+                    break
+                }
             }
         }
 
