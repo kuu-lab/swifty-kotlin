@@ -119,6 +119,16 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: openEndResult)
             return openEndResult
         }
+        if calleeName == knownNames.step, !args.isEmpty || ctx.ast.arena.isExplicitCall(id) {
+            // Only signed/Char range boxes have a declarationless member-call
+            // bridge. Other receivers must resolve an actual step declaration.
+            return bindBootstrapRangeStep(
+                id, receiverKind: typedReceiver, argument: args.count == 1 ? args.first : nil,
+                receiverType: receiverType, safeCall: safeCall, knownNames: knownNames,
+                ctx: ctx, locals: &locals
+            )
+        }
+
         guard eligibility.resultFallback else { return nil }
 
         let rangeKind = receiverKind ?? .intRange
@@ -199,7 +209,7 @@ extension CallTypeChecker {
         if isRangeMemberReturningCollection(calleeName, knownNames: knownNames) {
             sema.bindings.markCollectionExpr(id)
         }
-        if calleeName == knownNames.reversed || (calleeName == knownNames.step && args.count == 1) {
+        if calleeName == knownNames.reversed {
             sema.bindings.markRangeExpr(id)
             if sema.bindings.isCharRangeExpr(receiverID) {
                 sema.bindings.markCharRangeExpr(id)
@@ -1131,16 +1141,7 @@ extension CallTypeChecker {
                 returnsProgression: true
             )
         case knownNames.step:
-            return argCount == 0 ? sema.types.intType : rangeMemberRangeType(
-                receiverType: receiverType,
-                elementType: elementType,
-                sema: sema,
-                interner: interner,
-                isLongRange: isLongRange,
-                isUIntRange: isUIntRange,
-                isULongRange: isULongRange,
-                returnsProgression: true
-            )
+            return sema.types.intType
         default:
             return sema.types.anyType
         }
@@ -1313,5 +1314,46 @@ extension CallTypeChecker {
             nullability: .nonNull
         )))
         return (argumentIndex: expectation.0, expectedType: expectedType)
+    }
+
+    private func bindBootstrapRangeStep(
+        _ id: ExprID,
+        receiverKind: MemberDispatchReceiverKind?,
+        argument: CallArgument?,
+        receiverType: TypeID?,
+        safeCall: Bool,
+        knownNames: KnownCompilerNames,
+        ctx: TypeInferenceContext,
+        locals: inout LocalBindings
+    ) -> TypeID? {
+        guard let argument, !argument.isSpread,
+              argument.label == nil || argument.label == knownNames.step,
+              let receiverKind
+        else { return nil }
+
+        let sema = ctx.sema
+        let elementType: TypeID = switch receiverKind {
+        case .intRange, .intProgression: sema.types.intType
+        case .longRange, .longProgression: sema.types.longType
+        case .charRange, .charProgression: sema.types.charType
+        default: sema.types.errorType
+        }
+        guard elementType != sema.types.errorType else { return nil }
+        let parameterType = receiverKind.isLongRangeLike ? sema.types.longType : sema.types.intType
+        let argumentType = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
+        guard sema.types.isSubtype(argumentType, parameterType)
+                || integerLiteralFitsParameter(argument.expr, parameterType: parameterType, ctx: ctx)
+        else { return nil }
+
+        let result = rangeMemberRangeType(
+            receiverType: receiverType, elementType: elementType,
+            sema: sema, interner: ctx.interner, isLongRange: receiverKind.isLongRangeLike,
+            isUIntRange: false, isULongRange: false, returnsProgression: true
+        )
+        sema.bindings.markRangeExpr(id)
+        if receiverKind.isCharRangeLike { sema.bindings.markCharRangeExpr(id) }
+        let type = safeCall ? sema.types.makeNullable(result) : result
+        sema.bindings.bindExprType(id, type: type)
+        return type
     }
 }
