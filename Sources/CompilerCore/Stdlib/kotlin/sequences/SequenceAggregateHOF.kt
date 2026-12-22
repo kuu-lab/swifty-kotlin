@@ -300,53 +300,45 @@ public inline fun <T, R : Comparable<R>> Sequence<T>.maxOfOrNull(selector: (T) -
 }
 
 public fun <T> Sequence<T>.minWith(comparator: Comparator<in T>): T {
-    val elements = this.toList()
-    if (elements.isEmpty()) throw NoSuchElementException("Sequence is empty.")
-    var best = elements[0]
-    var i = 1
-    while (i < elements.size) {
-        val elem = elements[i]
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    var best = iterator.next()
+    while (iterator.hasNext()) {
+        val elem = iterator.next()
         if (comparator.compare(best, elem) > 0) best = elem
-        i += 1
     }
     return best
 }
 
 public fun <T> Sequence<T>.maxWith(comparator: Comparator<in T>): T {
-    val elements = this.toList()
-    if (elements.isEmpty()) throw NoSuchElementException("Sequence is empty.")
-    var best = elements[0]
-    var i = 1
-    while (i < elements.size) {
-        val elem = elements[i]
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    var best = iterator.next()
+    while (iterator.hasNext()) {
+        val elem = iterator.next()
         if (comparator.compare(best, elem) < 0) best = elem
-        i += 1
     }
     return best
 }
 
 public fun <T> Sequence<T>.minWithOrNull(comparator: Comparator<in T>): T? {
-    val elements = this.toList()
-    if (elements.isEmpty()) return null
-    var best = elements[0]
-    var i = 1
-    while (i < elements.size) {
-        val elem = elements[i]
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var best = iterator.next()
+    while (iterator.hasNext()) {
+        val elem = iterator.next()
         if (comparator.compare(best, elem) > 0) best = elem
-        i += 1
     }
     return best
 }
 
 public fun <T> Sequence<T>.maxWithOrNull(comparator: Comparator<in T>): T? {
-    val elements = this.toList()
-    if (elements.isEmpty()) return null
-    var best = elements[0]
-    var i = 1
-    while (i < elements.size) {
-        val elem = elements[i]
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var best = iterator.next()
+    while (iterator.hasNext()) {
+        val elem = iterator.next()
         if (comparator.compare(best, elem) < 0) best = elem
-        i += 1
     }
     return best
 }

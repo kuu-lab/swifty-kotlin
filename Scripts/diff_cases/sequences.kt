@@ -660,6 +660,33 @@ private fun caseEdgeSequenceMaxByOrNullRuntime() {
 private fun caseEdgeSequenceMinWithOrNull() {
     println(sequenceOf(5, 2, 3).minWithOrNull(reverseOrder<Int>()))
     println(emptySequence<Int>().minWithOrNull(reverseOrder<Int>()) == null)
+
+    val trace = mutableListOf<String>()
+    val key = Comparator<Int> { left, right ->
+        trace.add("compare:$left:$right")
+        (left % 10).compareTo(right % 10)
+    }
+    val values = sequenceOf(12, 19, 29, 32).map {
+        trace.add("read:$it")
+        it
+    }
+    println(values.maxWith(comparator = key))
+    println(trace)
+    println(sequenceOf(12, 19, 29, 32).minWith(comparator = key))
+    println(sequenceOf(12, 19, 29, 32).maxWithOrNull(comparator = key))
+    println(sequenceOf(12, 19, 29, 32).minWithOrNull(comparator = key))
+    println(emptySequence<Int>().maxWithOrNull(comparator = key))
+
+    val fail = Comparator<Int> { _, _ -> throw IllegalStateException("comparator first") }
+    try {
+        val throwing = sequenceOf(1, 2, 3).map {
+            if (it == 3) throw IllegalStateException("iterator later")
+            it
+        }
+        println(throwing.minWithOrNull(comparator = fail))
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
 }
 
 private fun caseEdgeSequenceMinWith() {
