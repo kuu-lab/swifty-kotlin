@@ -158,8 +158,8 @@ struct AtomicLongArrayCompareAndExchangeCodegenTests {
                 true
                 false
                 false
-                IndexOutOfBoundsException
-                IndexOutOfBoundsException
+                bounds
+                bounds
                 [4294967297, -4294967297]
                 true
                 4294967297
