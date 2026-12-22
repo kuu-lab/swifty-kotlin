@@ -3958,7 +3958,9 @@ private extension JVMForeignMethod {
     var sourceParameters: [JVMValueType] {
         kotlinSuspendFunction == nil ? parameters : Array(parameters.dropLast())
     }
+}
 
+extension JVMForeignMethod {
     var logicalSuspendMethod: JVMForeignMethod? {
         guard let suspend = kotlinSuspendFunction else { return nil }
         // Coroutine lowering supplies the continuation and restores the physical descriptor.
