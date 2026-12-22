@@ -314,40 +314,6 @@ extension CallTypeChecker {
             return boundType
         }
 
-        let stringMemberName = request.interner.resolve(request.calleeName)
-        if ["minWith", "minWithOrNull"].contains(stringMemberName),
-           isSyntheticStringLikeType(lookupReceiverType, sema: request.sema),
-           request.args.count == 1,
-           let comparatorElementType = resolvedComparatorElementType(
-               of: argTypes[0],
-               sema: request.sema,
-               interner: request.interner
-           ),
-           request.sema.types.nullability(of: argTypes[0]) != .nullable,
-           request.sema.types.isSubtype(request.sema.types.charType, comparatorElementType)
-        {
-            // The source-backed Comparator<in Char> parameter is valid for a
-            // Comparator<Char> argument, but the regular resolver currently
-            // rejects that variance. Bind the uniquely named CharSequence
-            // declaration after the normal candidates have been considered.
-            bindSyntheticStringMemberDirectlyIfAvailable(
-                request.id,
-                calleeName: request.calleeName,
-                argumentCount: request.args.count,
-                receiverType: lookupReceiverType,
-                sema: request.sema,
-                interner: request.interner
-            )
-            if request.sema.bindings.callBindings[request.id] != nil {
-                let resultType = stringMemberName == "minWithOrNull"
-                    ? request.sema.types.make(.primitive(.char, .nullable))
-                    : request.sema.types.make(.primitive(.char, .nonNull))
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
-
         let hasReceiverMember = driver.helpers.collectMemberFunctionCandidates(
             named: request.calleeName, receiverType: memberLookupType, sema: request.sema, interner: request.interner
         ).contains {
