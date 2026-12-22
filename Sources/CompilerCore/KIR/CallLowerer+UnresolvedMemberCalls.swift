@@ -13,6 +13,7 @@ extension CallLowerer {
         case interner.intern("firstOrNull"): interner.intern("kk_sequence_firstOrNull")
         case interner.intern("count"): interner.intern("kk_sequence_count")
         case interner.intern("unzip"): interner.intern("kk_sequence_unzip")
+        case interner.intern("toSortedSet"): interner.intern("kk_sequence_toSortedSet")
         default: nil
         }
     }
@@ -732,8 +733,6 @@ extension CallLowerer {
                 )
             case interner.intern("toMutableSet"):
                 return interner.intern("kk_sequence_toMutableSet")
-            case interner.intern("toSortedSet"):
-                return interner.intern("kk_sequence_toSortedSet")
             case interner.intern("min"):
                 return interner.intern("kk_sequence_min")
             case interner.intern("reduceOrNull"):

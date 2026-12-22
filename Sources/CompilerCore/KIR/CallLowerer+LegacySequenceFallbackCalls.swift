@@ -161,7 +161,6 @@ extension CallLowerer {
             let averageID = interner.intern("average")
             let toMutableListID = interner.intern("toMutableList")
             let toMutableSetID = interner.intern("toMutableSet")
-            let toSortedSetID = interner.intern("toSortedSet")
 
             let seqFirstCallee = interner.intern("kk_sequence_first")
             let seqLastCallee = interner.intern("kk_sequence_last")
@@ -198,8 +197,6 @@ extension CallLowerer {
                 interner.intern(useIterableRuntimeForTerminalFallback
                     ? "__kk_iterable_toMutableSet"
                     : "kk_sequence_toMutableSet")
-            case toSortedSetID:
-                interner.intern("kk_sequence_toSortedSet")
             default:
                 nil
             }
