@@ -89,6 +89,20 @@ private fun caseSequenceBuilderYieldAllLazy() {
     println(edgeSequenceBuilderYieldAllLazyCounter <= 1)
 }
 
+private fun caseSequenceBuilderYieldAndIterableYieldAll() {
+    val seq = sequence {
+        yield(1)
+        yieldAll(listOf(2, 3, 4))
+        yield(5)
+    }
+    println(seq.toList())
+    val chars = sequence {
+        yield('a')
+        this.yield('b')
+    }
+    println(chars.toList())
+}
+
 private fun caseGenerateSequenceChar() {
     println(generateSequence('A') { null }.toList())
     println(generateSequence('A') { if (it == 'A') 'B' else null }.toList())
@@ -2179,6 +2193,8 @@ fun main() {
     caseGenerateSequenceFilterIsInstance()
     println("[SequenceBuilderYieldAllLazy]")
     caseSequenceBuilderYieldAllLazy()
+    println("[sequence_builder_yield_and_iterable_yield_all]")
+    caseSequenceBuilderYieldAndIterableYieldAll()
     println("[sequence_lazy]")
     case_sequence_lazy()
     println("[migrated_sequence_join_to_dispatches_to_user_appendable]")

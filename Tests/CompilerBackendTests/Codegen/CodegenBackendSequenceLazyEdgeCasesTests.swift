@@ -63,32 +63,6 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
     }
 
     @Test
-    func testSequenceBuilderYieldAndYieldAll() throws {
-        let source = """
-        fun main() {
-            val seq = sequence {
-                yield(1)
-                yieldAll(listOf(2, 3, 4))
-                yield(5)
-            }
-            println(seq.toList())
-            val chars = sequence {
-                yield('a')
-                this.yield('b')
-            }
-            println(chars.toList())
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "SequenceBuilderYieldAll",
-            expected: "[1, 2, 3, 4, 5]\n[a, b]\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
     func testSequenceOrEmptyUsesBundledSourceCall() throws {
         let source = """
         fun normalize(input: Sequence<Int>?): Sequence<Int> = input.orEmpty()
