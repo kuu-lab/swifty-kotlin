@@ -388,7 +388,50 @@ def projection (ctx : USize) (id candidate : UInt32) (index : USize) : UInt64 :=
   readField ctx 5 id candidate index
 def kClassChild (ctx : USize) (id : UInt32) : UInt32 := (readField ctx 6 id 0 0).toUInt32
 
-mutual
+private theorem nextIndexDecreases (index count : USize) (inRange : index < count) :
+    count.toNat - (index + 1).toNat < count.toNat - index.toNat := by
+  have hi := USize.lt_iff_toNat_lt.mp inRange
+  have hc := USize.toNat_lt_size count
+  have nextWithin : index.toNat + 1 < USize.size := by omega
+  simp only [USize.toNat_add, USize.toNat_one]
+  change count.toNat - ((index.toNat + 1) % USize.size) < count.toNat - index.toNat
+  rw [Nat.mod_eq_of_lt nextWithin]
+  omega
+
+-- Argument rows have a finite count; only descent into child types is partial.
+@[specialize childMatches] private def functionListMatch
+    (childMatches : USize → Bool → UInt32 → UInt32 → Bool)
+    (ctx : USize) (wildcards : Bool) (lhs rhs group : UInt32)
+    (index count : USize) : Bool :=
+  if inRange : index < count then
+    childMatches ctx wildcards (functionChild ctx lhs group index)
+      (functionChild ctx rhs group index) &&
+      functionListMatch childMatches ctx wildcards lhs rhs group (index + 1) count
+  else true
+termination_by count.toNat - index.toNat
+decreasing_by exact nextIndexDecreases index count inRange
+
+@[inline] private def functionGroupMatch
+    (childMatches : USize → Bool → UInt32 → UInt32 → Bool)
+    (ctx : USize) (wildcards : Bool) (lhs rhs group : UInt32) : Bool :=
+  let count := functionCount ctx lhs group
+  count == functionCount ctx rhs group &&
+    functionListMatch childMatches ctx wildcards lhs rhs group 0 count
+
+@[specialize childMatches] private def nominalArgsMatch
+    (childMatches : USize → Bool → UInt32 → UInt32 → Bool)
+    (ctx : USize) (wildcards : Bool) (lhs rhs : UInt32)
+    (index count : USize) : Bool :=
+  if inRange : index < count then
+    let lhsArg := projection ctx lhs lhs index
+    let rhsArg := projection ctx rhs lhs index
+    projectionsMatch lhsArg rhsArg &&
+      (projectionTag lhsArg == 3 || childMatches ctx wildcards lhsArg.toUInt32 rhsArg.toUInt32) &&
+      nominalArgsMatch childMatches ctx wildcards lhs rhs (index + 1) count
+  else true
+termination_by count.toNat - index.toNat
+decreasing_by exact nextIndexDecreases index count inRange
+
 partial def typesMatch (ctx : USize) (wildcards : Bool) (lhs rhs : UInt32) : Bool :=
   if lhs == rhs then true
   else
@@ -405,39 +448,18 @@ partial def typesMatch (ctx : USize) (wildcards : Bool) (lhs rhs : UInt32) : Boo
         | 7 =>
           -- The upper shape bits encode suspend and receiver presence.
           (left >>> 10) == (right >>> 10) && nullableMatch left right &&
-            functionGroupMatch ctx wildcards lhs rhs 0 &&
+            functionGroupMatch typesMatch ctx wildcards lhs rhs 0 &&
             ((left &&& 2048) == 0 || typesMatch ctx wildcards (functionChild ctx lhs 1) (functionChild ctx rhs 1)) &&
-            functionGroupMatch ctx wildcards lhs rhs 2 &&
+            functionGroupMatch typesMatch ctx wildcards lhs rhs 2 &&
             typesMatch ctx wildcards (functionChild ctx lhs 3) (functionChild ctx rhs 3) &&
-            functionGroupMatch ctx wildcards lhs rhs 4
+            functionGroupMatch typesMatch ctx wildcards lhs rhs 4
         | 8 =>
           sameIdentity ctx lhs rhs && nullableMatch left right &&
             (let count := nominalCount ctx lhs
-             count == nominalCount ctx rhs && nominalArgsMatch ctx wildcards lhs rhs 0 count)
+             count == nominalCount ctx rhs && nominalArgsMatch typesMatch ctx wildcards lhs rhs 0 count)
         | 9 => nullableMatch left right &&
             typesMatch ctx wildcards (kClassChild ctx lhs) (kClassChild ctx rhs)
         | _ => false
-
-partial def functionGroupMatch (ctx : USize) (wildcards : Bool) (lhs rhs group : UInt32) : Bool :=
-  let count := functionCount ctx lhs group
-  count == functionCount ctx rhs group && functionListMatch ctx wildcards lhs rhs group 0 count
-
-partial def functionListMatch (ctx : USize) (wildcards : Bool)
-    (lhs rhs group : UInt32) (index count : USize) : Bool :=
-  index == count ||
-    (typesMatch ctx wildcards (functionChild ctx lhs group index) (functionChild ctx rhs group index) &&
-     functionListMatch ctx wildcards lhs rhs group (index + 1) count)
-
-partial def nominalArgsMatch (ctx : USize) (wildcards : Bool)
-    (lhs rhs : UInt32) (index count : USize) : Bool :=
-  if index == count then true
-  else
-    let lhsArg := projection ctx lhs lhs index
-    let rhsArg := projection ctx rhs lhs index
-    projectionsMatch lhsArg rhsArg &&
-      (projectionTag lhsArg == 3 || typesMatch ctx wildcards lhsArg.toUInt32 rhsArg.toUInt32) &&
-      nominalArgsMatch ctx wildcards lhs rhs (index + 1) count
-end
 
 @[export kswiftk_lean_method_identity_compute]
 def compute (context : USize) (wildcards : Bool) (lhs rhs : UInt32) : Bool :=
