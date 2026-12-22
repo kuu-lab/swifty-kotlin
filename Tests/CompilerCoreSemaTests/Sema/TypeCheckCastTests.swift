@@ -191,7 +191,10 @@ struct CastToAnySmartCastTests {
             requireEnum(value)
         }
         fun unrelated(value: E?, number: Int?) = value == number
-        """, includeStdlib: true)
+        """, expecting: [
+            .error("KSWIFTK-SEMA-0473", count: 2),
+            .error("KSWIFTK-SEMA-0471"),
+        ], includeStdlib: true)
         let errors = ctx.errorDiagnostics
         let codesByLine = Dictionary(grouping: errors) { diagnostic in
             diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line } ?? 0
