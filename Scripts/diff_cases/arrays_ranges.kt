@@ -831,6 +831,42 @@ private fun caseArrayAnyAllNoneCapturingAndEmpty() {
     println(empty.none { it > 0 })
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayReduceRight() {
+    val visits = mutableListOf<String>()
+    val source = uintArrayOf(UInt.MAX_VALUE, 10u, 2u)
+    val reduced: UInt = source.reduceRight(operation = { value, acc ->
+        visits.add("$value:$acc")
+        if (value == 10u) source[0] = UInt.MAX_VALUE - 1u
+        value - acc
+    })
+    val byte: UByte = ubyteArrayOf(255u).reduceRight { _, _ -> 0u }
+    val short: UShort = ushortArrayOf(65535u).reduceRight { _, _ -> 0u }
+    val long: ULong = ulongArrayOf(ULong.MAX_VALUE, 1uL).reduceRight { value, _ -> value }
+    println(visits.joinToString())
+    println(reduced)
+    println(byte)
+    println(short)
+    println(long)
+    println(unsignedArrayReduceRightNonLocal())
+    try {
+        ushortArrayOf().reduceRight { _, _ -> throw IllegalArgumentException("unexpected callback") }
+    } catch (error: UnsupportedOperationException) {
+        println(error.message)
+    }
+    try {
+        uintArrayOf(5u, 3u).reduceRight { _, _ -> throw IllegalArgumentException("callback") }
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayReduceRightNonLocal(): String {
+    uintArrayOf(2u, 1u).reduceRight { _, _ -> return "non-local" }
+    return "missed"
+}
+
 private fun casePortableArrayFlatMap() {
     val arr = arrayOf(1, 2, 3)
     val result = arr.flatMap { x -> listOf(x, x * 10) }
@@ -3259,6 +3295,8 @@ fun main() {
     casePortableArrayFilterIndexed()
     println("[portable_array_map_not_null]")
     casePortableArrayMapNotNull()
+    println("[unsigned_array_reduce_right]")
+    unsignedArrayReduceRight()
     println("[portable_array_filter_not]")
     casePortableArrayFilterNot()
     println("[portable_array_filter_not_null]")

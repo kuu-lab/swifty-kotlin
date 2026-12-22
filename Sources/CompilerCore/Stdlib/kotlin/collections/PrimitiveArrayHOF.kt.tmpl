@@ -198,6 +198,23 @@ public fun {{T}}Array.reduceIndexed(operation: (Int, {{T}}, {{T}}) -> {{T}}): {{
     return acc
 }
 
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.reduceRight(operation: ({{T}}, acc: {{T}}) -> {{T}}): {{T}} {
+    var index = size - 1
+    if (index < 0) throw UnsupportedOperationException("Empty array can't be reduced.")
+    var accumulator = this[index]
+    index--
+    while (index >= 0) {
+        accumulator = operation(this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
+//@ end
 public fun {{T}}Array.reduceOrNull(operation: ({{T}}, {{T}}) -> {{T}}): {{T}}? {
     if (this.size == 0) return null
     var acc = this[0]
