@@ -505,7 +505,10 @@ extension DataFlowSemaPhase {
         writerMembers.fn("close", "__kk_buffered_writer_close_throwing", ret: types.unitType)
 
         let bufferedWriterMembers = fileMemberRows(of: bufferedWriterSymbol, type: bufferedWriterType, symbols: symbols, interner: interner)
-        bufferedWriterMembers.fn("write", "__kk_buffered_writer_write", [("text", types.stringType)], ret: types.unitType)
+        let bufferedWriterFQName = javaIOPkg + [interner.intern("BufferedWriter")]
+        if !bundledIndex.contains(owner: bufferedWriterFQName, name: interner.intern("write"), arity: 1) {
+            bufferedWriterMembers.fn("write", "__kk_buffered_writer_write", [("text", types.stringType)], ret: types.unitType)
+        }
         if !bundledIndex.contains(
             owner: javaIOPkg + [interner.intern("BufferedWriter")],
             name: interner.intern("newLine"),
@@ -514,8 +517,12 @@ extension DataFlowSemaPhase {
             bufferedWriterMembers.fn("newLine", "__kk_buffered_writer_new_line", ret: types.unitType)
         }
 
-        bufferedWriterMembers.fn("flush", "__kk_buffered_writer_flush", ret: types.unitType)
-        bufferedWriterMembers.fn("close", "__kk_buffered_writer_close_throwing", ret: types.unitType)
+        if !bundledIndex.contains(owner: bufferedWriterFQName, name: interner.intern("flush"), arity: 0) {
+            bufferedWriterMembers.fn("flush", "__kk_buffered_writer_flush", ret: types.unitType)
+        }
+        if !bundledIndex.contains(owner: bufferedWriterFQName, name: interner.intern("close"), arity: 0) {
+            bufferedWriterMembers.fn("close", "__kk_buffered_writer_close_throwing", ret: types.unitType)
+        }
         for member in symbols.children(of: bufferedWriterSymbol) {
             guard let info = symbols.symbol(member), info.kind == .function else { continue }
             let name = interner.resolve(info.name)
