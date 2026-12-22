@@ -292,6 +292,22 @@ private fun caseScopedCrossWidthMembership() {
     println("[range_scoped_cross_width_operator] ${positive in rx}/${negative in rx}")
 }
 
+private fun caseScopedWideRangeAndProgressionOperators() {
+    operator fun ULongRange.contains(value: UInt): Boolean = value == 7u
+    operator fun LongRange.contains(value: Short): Boolean = value == 7.toShort()
+    operator fun IntProgression.contains(value: Int): Boolean = value == 7
+    val signed = 1L..4L
+    val unsigned = 1uL..4uL
+    val progression: IntProgression = 1..9 step 2
+    val positive: Short = 7
+    val negative: Short = 2
+    val upositive: UInt = 7u
+    val unegative: UInt = 2u
+    println("[range_scoped_signed_operator] ${positive in signed}/${negative !in signed}/${2 in signed}")
+    println("[range_scoped_unsigned_operator] ${upositive in unsigned}/${unegative !in unsigned}/${2u in unsigned}")
+    println("[progression_scoped_operator] ${7 in progression}/${3 !in progression}")
+}
+
 private fun caseUnsignedComparisonHighBitSetULong() {
     val small: ULong = 5uL
     val big: ULong = 17663719463477156090uL
@@ -3285,6 +3301,7 @@ fun main() {
     println("[u_int_range_membership_and_aggregates]")
     caseUIntRangeMembershipAndAggregates()
     caseScopedCrossWidthMembership()
+    caseScopedWideRangeAndProgressionOperators()
     caseUIntRangeScopedMembership()
     println("[UnsignedComparisonHighBitSetULong]")
     caseUnsignedComparisonHighBitSetULong()

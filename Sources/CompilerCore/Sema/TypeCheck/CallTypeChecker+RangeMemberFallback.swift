@@ -849,31 +849,7 @@ extension CallTypeChecker {
             .contains(signature.parameterTypes[0])
     }
 
-    func sourceRangeHOFSymbol(
-        calleeName: InternedString,
-        rangeKind: MemberDispatchReceiverKind,
-        argCount: Int,
-        argumentTypes: [TypeID]? = nil,
-        argumentLabels: [InternedString?]? = nil,
-        preferredCandidates: Set<SymbolID> = [],
-        ctx: TypeInferenceContext,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> SymbolID? {
-        let candidates = sourceRangeHOFCandidates(
-            calleeName: calleeName, rangeKind: rangeKind, argCount: argCount,
-            argumentTypes: argumentTypes, argumentLabels: argumentLabels,
-            ctx: ctx, sema: sema, interner: interner
-        )
-        if let preferred = candidates.first(where: { preferredCandidates.contains($0) }) {
-            return preferred
-        }
-        return candidates.first {
-            sema.symbols.externalLinkName(for: $0)?.isEmpty == false
-        } ?? candidates.first
-    }
-
-    private func sourceRangeHOFCandidates(
+    func sourceRangeHOFCandidates(
         calleeName: InternedString,
         rangeKind: MemberDispatchReceiverKind,
         argCount: Int,
