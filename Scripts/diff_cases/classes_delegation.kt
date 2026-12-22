@@ -1687,6 +1687,59 @@ class EdgeComparableMaxOfMinOfUserDefinedCompareToVersion(val major: Int, val mi
     override fun toString(): String = "$major.$minor"
 }
 
+private enum class ArtifactReifiedValuesEntry { A, B }
+private enum class ArtifactReifiedValuesOther { X, Y, Z }
+private enum class ArtifactReifiedValuesEmpty
+
+private inline fun <reified T : Enum<T>> artifactReifiedValues(unused: Int = 0): List<T> = enumValues<T>().toList()
+private inline fun <reified T : Enum<T>> artifactReifiedNestedValues(): List<T> = artifactReifiedValues<T>()
+
+private class ArtifactReifiedValueFactory {
+    companion object {
+        inline fun <reified T : Enum<T>> choices(unused: Int = 0): List<T> = enumValues<T>().toList()
+    }
+}
+
+private fun caseArtifactReifiedEnumValues() {
+    println(artifactReifiedValues<ArtifactReifiedValuesEntry>())
+    println(artifactReifiedValues<ArtifactReifiedValuesOther>())
+    println(artifactReifiedNestedValues<ArtifactReifiedValuesEntry>())
+    println(artifactReifiedValues<ArtifactReifiedValuesEmpty>())
+    println(artifactReifiedValues<kotlin.annotation.AnnotationRetention>())
+    println(ArtifactReifiedValueFactory.choices<ArtifactReifiedValuesEntry>())
+    val first = enumValues<ArtifactReifiedValuesEntry>()
+    first[0] = ArtifactReifiedValuesEntry.B
+    println(artifactReifiedValues<ArtifactReifiedValuesEntry>())
+}
+
+private enum class ArtifactReifiedNoinlineEntry { A, B }
+
+private class ArtifactReifiedNoinlineChoice<T>(
+    val variants: List<T>,
+    val toVariant: (String) -> T,
+    val toString: (T) -> String
+)
+
+private inline fun <reified T : Enum<T>> ArtifactReifiedNoinlineChoice(
+    noinline toVariant: ((String) -> T)? = null,
+    noinline toString: (T) -> String = { it.toString().lowercase() }
+): ArtifactReifiedNoinlineChoice<T> {
+    return ArtifactReifiedNoinlineChoice(
+        enumValues<T>().toList(),
+        toVariant ?: {
+            enumValues<T>().find { e -> toString(e).equals(it, ignoreCase = true) }
+                ?: throw IllegalArgumentException("No enum constant $it")
+        },
+        toString
+    )
+}
+
+private fun caseArtifactReifiedEnumValuesNoinline() {
+    val choice = ArtifactReifiedNoinlineChoice<ArtifactReifiedNoinlineEntry>()
+    println(choice.variants)
+    println(choice.toVariant("b"))
+}
+
 private fun caseEdgeComparableMaxOfMinOfUserDefinedCompareTo() {
     val v1 = EdgeComparableMaxOfMinOfUserDefinedCompareToVersion(1, 2)
     val v2 = EdgeComparableMaxOfMinOfUserDefinedCompareToVersion(1, 5)
@@ -1931,6 +1984,10 @@ fun main() {
     caseEdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrder()
     println("[edge_comparable_max_of_min_of_user_defined_compare_to]")
     caseEdgeComparableMaxOfMinOfUserDefinedCompareTo()
+    println("[artifact_reified_enum_values]")
+    caseArtifactReifiedEnumValues()
+    println("[artifact_reified_enum_values_noinline]")
+    caseArtifactReifiedEnumValuesNoinline()
 
     caseGenericOverrideValueClassReturn()
     println("[codegen_enum_widened_to_any_answers_type_checks]")
