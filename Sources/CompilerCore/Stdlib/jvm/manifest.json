@@ -326,6 +326,12 @@
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
+      "path": "kotlin/text/StringsRepeat.kt",
+      "virtualPath": "<kswiftk-jvm>/string-repeat.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/StringEncoding.kt",
       "virtualPath": "<kswiftk-jvm>/string-encoding.kt",
       "excludeFromStdlibBuild": true,

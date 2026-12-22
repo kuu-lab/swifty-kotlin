@@ -146,13 +146,6 @@ public fun CharSequence.slice(indices: Iterable<Int>): CharSequence {
     }
     return result.toString()
 }
-public fun CharSequence.repeat(n: Int): String {
-    if (n < 0) throw IllegalArgumentException("Count 'n' must be non-negative, but was $n.")
-    val result = StringBuilder()
-    var index = 0
-    while (index < n) { result.append(this); index++ }
-    return result.toString()
-}
 public fun String.uppercase(): String = __jvmUppercase(this, __jvmRootLocale())
 public fun String.lowercase(): String = __jvmLowercase(this, __jvmRootLocale())
 public fun String.toUpperCase(): String = __jvmUppercase(this, java.util.Locale.getDefault())
