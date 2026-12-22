@@ -154,9 +154,6 @@ private func extendedStdlibRegistryEntries() -> [SyntheticStubRegistryEntry] {
         SyntheticStubRegistryEntry(name: "NativeInterop") { phase, symbols, types, interner in
             phase.registerSyntheticNativeInteropStubs(symbols: symbols, types: types, interner: interner)
         },
-        SyntheticStubRegistryEntry(name: "CoroutineCancellation") { phase, symbols, types, interner in
-            phase.registerSyntheticCoroutineCancellationStubs()
-        },
         SyntheticStubRegistryEntry(name: "CoroutineIntrinsics") { phase, symbols, types, interner in
             phase.registerSyntheticCoroutineIntrinsicsStubs(symbols: symbols, types: types, interner: interner)
         },
