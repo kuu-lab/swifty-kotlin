@@ -600,6 +600,72 @@ struct KClassCaptureInferenceTests {
 }
 
 @Suite
+struct KClassConstructorBootstrapTests {
+    @Test func bootstrapPropertyUsesOrdinaryGenericMemberLookup() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.KCallable
+        import kotlin.reflect.KFunction
+        fun same(fn: KFunction<String>): KCallable<String> = fn
+        fun widen(fn: KFunction<String>): KCallable<Any> = fn
+        fun readName(fn: KFunction<String>): String = fn.name
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let classFQName = ["kotlin", "reflect", "KClass"].map(interner.intern)
+        let kClass = try #require(sema.symbols.lookupNominal(fqName: classFQName))
+        let kFunction = try #require(sema.symbols.lookupNominal(
+            fqName: ["kotlin", "reflect", "KFunction"].map(interner.intern)
+        ))
+        let kCallable = try #require(sema.symbols.lookupNominal(
+            fqName: ["kotlin", "reflect", "KCallable"].map(interner.intern)
+        ))
+        #expect(sema.types.nominalTypeParameterSymbols(for: kCallable).count == 1)
+        #expect(sema.types.nominalTypeParameterVariances(for: kCallable) == [.out])
+        let name = interner.intern("constructors")
+        let property = try #require(sema.symbols.lookup(fqName: classFQName + [name]))
+        #expect(sema.symbols.symbol(property)?.kind == .property)
+        #expect(sema.symbols.symbol(property)?.flags.contains(.synthetic) == true)
+        #expect(sema.types.nominalTypeParameterVariances(for: kClass) == [.invariant])
+        #expect(sema.types.nominalTypeParameterVariances(for: kFunction) == [.out])
+        let receiver = sema.types.make(.classType(ClassType(
+            classSymbol: kClass, args: [.invariant(sema.types.stringType)]
+        )))
+        let found = try #require(TypeCheckHelpers().lookupMemberProperty(
+            named: name, receiverType: receiver, sema: sema
+        ))
+        #expect(found.symbol == property)
+        guard case let .classType(collection) = sema.types.kind(of: found.type),
+              case let .invariant(element)? = collection.args.first,
+              case let .classType(function) = sema.types.kind(of: element)
+        else { Issue.record("Expected Collection<KFunction<String>>"); return }
+        #expect(function.classSymbol == kFunction)
+        #expect(function.args == [.invariant(sema.types.stringType)])
+        let callable = sema.types.make(.classType(ClassType(
+            classSymbol: kCallable, args: [.invariant(sema.types.stringType)]
+        )))
+        let widerFunction = sema.types.make(.classType(ClassType(
+            classSymbol: kFunction, args: [.invariant(sema.types.anyType)]
+        )))
+        #expect(sema.types.isSubtype(element, callable))
+        #expect(!sema.types.isSubtype(widerFunction, callable))
+        #expect(!sema.types.isSubtype(receiver, callable))
+    }
+
+    @Test func bundledPropertyIsNotDuplicatedByTheBootstrapRegistration() throws {
+        let ctx = try semaContext(from: "fun sample() {}", includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlin", "reflect", "KClass", "constructors"].map(ctx.interner.intern)
+        let properties = sema.symbols.lookupAll(fqName: fqName).filter {
+            sema.symbols.symbol($0)?.kind == .property
+        }
+        let property = try #require(properties.first)
+        #expect(properties.count == 1)
+        #expect(sema.symbols.isSourceBackedSymbol(property))
+    }
+}
+
+@Suite
 struct KClassSingletonPropertyTests {
     @Test func constructorMetadataPropertyIsNotAFunction() throws {
         let ctx = try semaContext(from: """
