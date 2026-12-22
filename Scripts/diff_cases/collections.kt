@@ -3112,6 +3112,27 @@ private fun caseMapGetOrDefaultEmptyMap() {
     println(empty.getOrDefault("key", 42))
 }
 
+private fun lexicalMapAsSequenceControl(mutable: Map<Int, String?>): String {
+    fun Map<Int, String?>.asSequence(tag: String): String = tag + ":" + size
+    return mutable.asSequence("custom")
+}
+
+private fun caseDeclaredMapAsSequence() {
+    val mutable = linkedMapOf<Int, String?>(1 to "one")
+    val map: Map<out Number, String?> = mutable
+    val seq: Sequence<Map.Entry<Number, String?>> = map.asSequence()
+    mutable[2] = null
+    println(seq.map { it.key.toInt() to it.value }.toList())
+    mutable[3] = "three"
+    println(seq.map { it.key.toInt() to it.value }.toList())
+    println(lexicalMapAsSequenceControl(mutable))
+    val empty: Map<Int, String?> = emptyMap()
+    println(empty.asSequence().toList())
+    val absent: Map<out Number, String?>? = null
+    println(absent?.asSequence()?.count())
+    println(listOf(3, 7).asSequence().toList())
+}
+
 private fun caseMapFlatMapTransformsAllEntries() {
     val map = mapOf("a" to 1, "b" to 2)
     val result = map.flatMap { listOf("${it.key}:${it.value}") }
@@ -3125,6 +3146,26 @@ private fun caseMapFlatMapEmptyMap() {
     println(result.size)
 }
 
+private fun lexicalMapAsIterableControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.asIterable(tag: String): String = tag + ":" + size
+    return source.asIterable("custom")
+}
+
+private fun caseDeclaredMapAsIterable() {
+    val map = linkedMapOf<Int, String?>(1 to "one", 2 to null)
+    val projected: Map<out Number, String?> = map
+    val view: Iterable<Map.Entry<Number, String?>> = projected.asIterable()
+    println(view.map { it.key.toInt() to it.value })
+    map[3] = "three"
+    println(view.map { it.key.toInt() })
+    println(lexicalMapAsIterableControl(map))
+    val empty: Map<out Number, String?> = emptyMap<Int, String?>()
+    println(empty.asIterable().toList())
+    val missing: Map<out Number, String?>? = null
+    println(missing?.asIterable()?.toList())
+    println(listOf(3, 7).asIterable().toList())
+}
+
 private fun caseMapMapNotNullFiltersNulls() {
     val map = mapOf("a" to 1, "b" to 2, "c" to 3)
     val result = map.mapNotNull { if (it.value > 1) "${it.key}:${it.value}" else null }
@@ -3135,6 +3176,70 @@ private fun caseMapMapNotNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.mapNotNull { "${it.key}:${it.value}" }
     println(result)
+}
+
+private fun lexicalMapContainsControl(source: Map<Int, String?>): Boolean {
+    fun Map<Int, String?>.contains(marker: Pair<String, Int>): Boolean = marker.second == size
+    return source.contains("existing" to 2)
+}
+
+private fun caseDeclaredMapContains() {
+    val raw = linkedMapOf<Int, String?>(2 to null, 7 to "seven")
+    val projected: Map<out Number, String?> = raw
+    println(projected.contains(key = 2))
+    println(projected.contains(key = 9))
+    println(7 in projected)
+    println(4 !in projected)
+    val nullable: Map<Number?, String?> = mapOf(null to null, 3 to "three")
+    println(nullable.contains(key = null))
+    println(nullable.contains(key = 3))
+    val missing: Map<out Number, String?>? = null
+    println(missing?.contains(key = 3))
+    println(lexicalMapContainsControl(raw))
+    println(listOf(2, 7).contains(7))
+}
+
+private fun lexicalMapMinusControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.minus(marker: Pair<Int, String>): String = marker.second + size
+    return source.minus(7 to "local")
+}
+
+private fun caseDeclaredMapMinus() {
+    val raw = linkedMapOf<Int, String?>(2 to null, 7 to "seven", 11 to "eleven")
+    val projected: Map<out Number, String?> = raw
+    val result: Map<Number, String?> = projected.minus(key = 7)
+    println(result.entries.map { "${it.key}:${it.value}" })
+    println((projected - 2).keys.toList())
+    println(projected.minus(keys = listOf(2, 11)).keys.toList())
+    println(projected.minus(keys = arrayOf<Number>(7, 11)).keys.toList())
+    println(projected.minus(keys = sequenceOf<Number>(2, 7)).keys.toList())
+    println(raw.keys.toList())
+    val absent: Map<out Number, String?>? = null
+    println(absent?.minus(key = 7))
+    println(lexicalMapMinusControl(raw))
+    println(listOf(2, 7, 11).minus(7))
+}
+
+private fun lexicalMapPlusControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.plus(marker: String): String = marker + size
+    return source.plus("local")
+}
+
+private fun caseDeclaredMapPlus() {
+    val raw = linkedMapOf<Int, String?>(2 to null, 7 to "seven")
+    val projected: Map<out Number, String?> = raw
+    val result: Map<Number, String?> = projected.plus(pair = 7 to "updated")
+    println(result.entries.map { "${it.key}:${it.value}" })
+    println((projected + (9 to "nine")).keys.toList())
+    println(projected.plus(map = mapOf<Number, String?>(7 to null, 9 to "nine")).values.toList())
+    println(projected.plus(pairs = listOf(11 to "eleven")).keys.toList())
+    println(projected.plus(pairs = arrayOf<Pair<Number, String?>>(11 to "eleven")).keys.toList())
+    println(projected.plus(pairs = sequenceOf(11 to "eleven")).keys.toList())
+    println(raw.values.toList())
+    val absent: Map<out Number, String?>? = null
+    println(absent?.plus(pair = 7 to null))
+    println(lexicalMapPlusControl(raw))
+    println(listOf(2, 7) + 11)
 }
 
 private fun caseMapMaxByOrNullEmptyMap() {
@@ -5427,14 +5532,24 @@ fun main() {
     caseMapGetOrDefaultKeyAbsent()
     println("[MapGetOrDefaultEmptyMap]")
     caseMapGetOrDefaultEmptyMap()
+    println("[declared_map_as_sequence]")
+    caseDeclaredMapAsSequence()
     println("[MapFlatMapTransformsAllEntries]")
     caseMapFlatMapTransformsAllEntries()
     println("[MapFlatMapEmptyMap]")
     caseMapFlatMapEmptyMap()
+    println("[declared_map_as_iterable]")
+    caseDeclaredMapAsIterable()
     println("[MapMapNotNullFiltersNulls]")
     caseMapMapNotNullFiltersNulls()
     println("[MapMapNotNullEmptyMap]")
     caseMapMapNotNullEmptyMap()
+    println("[declared_map_contains]")
+    caseDeclaredMapContains()
+    println("[declared_map_minus]")
+    caseDeclaredMapMinus()
+    println("[declared_map_plus]")
+    caseDeclaredMapPlus()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")

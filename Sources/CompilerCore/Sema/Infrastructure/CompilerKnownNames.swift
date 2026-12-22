@@ -1600,7 +1600,6 @@ package struct KnownCompilerNames {
             "containsValue",
             "getValue",
             "getOrDefault",
-            "plus",
         ].map { interner.intern($0) })
         // KUU-1362: names that may be admitted on a `Map`/`MutableMap` receiver
         // by the legacy collection-member fallback. This is `collectionMembers`
@@ -1612,17 +1611,12 @@ package struct KnownCompilerNames {
         // forEach — stays on regular overload resolution, which binds the
         // bundled declarations and their exact result types.
         mapMembers = Set([
-            "contains",
             "count",
             "iterator",
             "filter",
             "firstNotNullOf",
             "firstNotNullOfOrNull",
-            "asSequence",
-            "asIterable",
             "toList",
-            "plus",
-            "minus",
             "getOrElse",
             "containsKey",
             "containsValue",
@@ -1864,7 +1858,6 @@ package struct KnownCompilerNames {
             "flatMap",
             "count",
             "contains",
-            "asSequence",
             "onEach",
             "onEachIndexed",
             "maxBy",
