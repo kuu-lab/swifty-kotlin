@@ -1417,7 +1417,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         mapOnlyMembers = Set([
             "containsKey",
-            "containsValue",
             "getValue",
             "getOrDefault",
             "plus",
