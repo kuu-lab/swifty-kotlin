@@ -10,8 +10,13 @@ extension DataFlowSemaPhase {
 
         if let kotlinPackageSymbol = symbols.lookup(fqName: kotlinPkg) {
             let coercions = coercionRows(packageFQName: kotlinPkg, packageSymbol: kotlinPackageSymbol, symbols: symbols, interner: interner, types: types)
-            coercions.fn("toByte", "kk_int_to_byte", on: types.intType, ret: types.byteType)
-            coercions.fn("toShort", "kk_int_to_short", on: types.intType, ret: types.shortType)
+            let intOwner = kotlinPkg + [interner.intern("Int")]
+            if !nativeSourceIndex.contains(owner: intOwner, name: interner.intern("toByte"), arity: 0) {
+                coercions.fn("toByte", "kk_int_to_byte", on: types.intType, ret: types.byteType)
+            }
+            if !nativeSourceIndex.contains(owner: intOwner, name: interner.intern("toShort"), arity: 0) {
+                coercions.fn("toShort", "kk_int_to_short", on: types.intType, ret: types.shortType)
+            }
             coercions.fn("toInt", "kk_primitive_identity", on: types.intType, ret: types.intType)
             coercions.fn("toLong", "kk_int_to_long", on: types.intType, ret: types.longType)
             coercions.fn("toFloat", "kk_int_to_float", on: types.intType, ret: types.floatType)
@@ -20,8 +25,13 @@ extension DataFlowSemaPhase {
             coercions.fn("toUShort", "kk_int_to_ushort", on: types.intType, ret: types.ushortType)
             coercions.fn("toUInt", "kk_int_to_uint", on: types.intType, ret: types.uintType)
             coercions.fn("toULong", "kk_int_to_ulong", on: types.intType, ret: types.ulongType)
-            coercions.fn("toByte", "kk_long_to_byte", on: types.longType, ret: types.byteType)
-            coercions.fn("toShort", "kk_long_to_short", on: types.longType, ret: types.shortType)
+            let longOwner = kotlinPkg + [interner.intern("Long")]
+            if !nativeSourceIndex.contains(owner: longOwner, name: interner.intern("toByte"), arity: 0) {
+                coercions.fn("toByte", "kk_long_to_byte", on: types.longType, ret: types.byteType)
+            }
+            if !nativeSourceIndex.contains(owner: longOwner, name: interner.intern("toShort"), arity: 0) {
+                coercions.fn("toShort", "kk_long_to_short", on: types.longType, ret: types.shortType)
+            }
             coercions.fn("toInt", "kk_long_to_int", on: types.longType, ret: types.intType)
             coercions.fn("toFloat", "kk_long_to_float", on: types.longType, ret: types.floatType)
             coercions.fn("toDouble", "kk_long_to_double", on: types.longType, ret: types.doubleType)
