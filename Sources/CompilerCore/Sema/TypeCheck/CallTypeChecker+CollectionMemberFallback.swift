@@ -503,16 +503,6 @@ extension CallTypeChecker {
             )))
         }
 
-        if memberName == knownNames.toByteArray,
-           let byteArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinByteArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: byteArraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-
         if memberName == knownNames.toMutableList,
            let mutableListSymbol = sema.symbols.lookupByShortName(knownNames.mutableList).first
         {
