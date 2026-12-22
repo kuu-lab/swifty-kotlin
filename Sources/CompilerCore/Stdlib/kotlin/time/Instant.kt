@@ -3,12 +3,11 @@ package kotlin.time
 import kotlin.internal.KsSymbolName
 
 // Migration source: Sources/Runtime/RuntimeInstant.swift
-//   kk_instant_epoch_seconds, kk_instant_nano_of_second,
 //   kk_instant_is_distant_past, kk_instant_is_distant_future,
 //   kk_instant_plus_duration, kk_instant_minus_duration, kk_instant_compare,
 //   kk_instant_until
 //
-// The __kk_instant_* bridge stubs are registered in
+// The remaining synthetic bridge stubs are registered in
 // HeaderHelpers+SyntheticInstantStubs.swift.
 
 // KSP-1472: the runtime stores Instant values in an opaque native box. The
@@ -25,6 +24,12 @@ public class Instant private constructor() {
 
     public companion object {}
 }
+
+@KsSymbolName("kk_instant_epoch_seconds")
+private external fun Instant.__kk_instant_epoch_seconds(): Long
+
+@KsSymbolName("kk_instant_nano_of_second")
+private external fun Instant.__kk_instant_nano_of_second(): Int
 
 public val Instant.epochSeconds: Long
     get() = this.__kk_instant_epoch_seconds()

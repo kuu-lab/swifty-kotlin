@@ -1,4 +1,4 @@
-import ParserProofs.ProtoFixed64
+import ParserProofs.Proto
 
 namespace ParserProofs.Runtime.ProtoFixed64
 
