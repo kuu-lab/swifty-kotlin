@@ -64,6 +64,67 @@ private fun caseFindAnyOfAndFindLastAnyOfMatchKotlinRuntime() {
     checkTextOfficial("abc".findLastAnyOf(listOf("a"), startIndex = 2, ignoreCase = false), "(0, a)")
 }
 
+private fun caseJavaLangStringExposesJDKStaticAndInstanceMembers() {
+    checkTextOfficial(java.lang.String.valueOf(5), "5")
+    checkTextOfficial(java.lang.String.valueOf(true), "true")
+    checkTextOfficial(java.lang.String.valueOf("text"), "text")
+    checkTextOfficial(java.lang.String.valueOf(charArrayOf('a', 'b')), "ab")
+    checkTextOfficial(java.lang.String.join("-", "a", "b"), "a-b")
+    checkTextOfficial(java.lang.String.join("-", listOf("x", "y")), "x-y")
+    checkTextOfficial(java.lang.String.format("%s:%d", "item", 3), "item:3")
+    checkTextOfficial(java.lang.String.copyValueOf(charArrayOf('c', 'd')), "cd")
+    checkTextOfficial(java.lang.String.copyValueOf(charArrayOf('x', 'y', 'z'), 1, 2), "yz")
+    val destination = charArrayOf('?', '?', '?', '?', '?')
+    java.lang.String("abc").getChars(0, 3, destination, 1)
+    checkTextOfficial(destination.concatToString(), "?abc?")
+    checkTextOfficial(java.lang.String("abc").contentEquals("abc"), "true")
+    checkTextOfficial(java.lang.String("abc").regionMatches(1, "bc", 0, 2), "true")
+    val kotlinString: String = "kotlin"
+    checkTextOfficial(kotlinString.length, "6")
+}
+
+private fun caseKuu2911StringSliceAndCodePointAt() {
+    checkTextOfficial("kotlin".slice(0..2), "kot")
+    checkTextOfficial("kotlin".slice(listOf(0, 2)), "kt")
+    checkTextOfficial("a".codePointAt(0), "97")
+}
+
+private fun caseStringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments() {
+    val values = arrayOf<Any?>("first", "second")
+    fun mutateAndReturn(): String {
+        values[0] = "mutated"
+        values[1] = "changed"
+        return "tail"
+    }
+    checkTextOfficial(String.format("%s|%s|%s", *values, mutateAndReturn()), "first|second|tail")
+    checkTextOfficial(values.contentToString(), "[mutated, changed]")
+}
+
+class Box {
+    companion object {
+        fun format(format: String, vararg args: Any?): String =
+            "companion-user:" + format + ":" + args.size
+    }
+}
+
+fun format(format: String, vararg args: Any?): String =
+    "top-level-user:" + format + ":" + args.size
+
+private fun caseStringCompanionFormatDoesNotCaptureUserFormatFunctions() {
+    checkTextOfficial(Box.format("%s", "ignored"), "companion-user:%s:1")
+    checkTextOfficial(format("%d", "ignored"), "top-level-user:%d:1")
+    checkTextOfficial(String.format("%s", "stdlib"), "stdlib")
+}
+
+private fun caseKotlinStringInternUsesJDKMethod() {
+    val builder = StringBuilder()
+    builder.append("he")
+    builder.append("llo")
+    val a = builder.toString()
+    checkTextOfficial(a.intern() === "hello", "true")
+    checkTextOfficial("already".intern() === "already", "true")
+}
+
 fun main() {
     println("[charSequenceContentEqualsResolvesWithNullableReceiverAndIgnoreCase]")
     caseCharSequenceContentEqualsResolvesWithNullableReceiverAndIgnoreCase()
@@ -73,4 +134,14 @@ fun main() {
     caseLastIndexOfAnyResolvesOnExplicitCharSequenceReceiver()
     println("[findAnyOfAndFindLastAnyOfMatchKotlinRuntime]")
     caseFindAnyOfAndFindLastAnyOfMatchKotlinRuntime()
+    println("[javaLangStringExposesJDKStaticAndInstanceMembers]")
+    caseJavaLangStringExposesJDKStaticAndInstanceMembers()
+    println("[kuu2911StringSliceAndCodePointAt]")
+    caseKuu2911StringSliceAndCodePointAt()
+    println("[stringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments]")
+    caseStringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments()
+    println("[stringCompanionFormatDoesNotCaptureUserFormatFunctions]")
+    caseStringCompanionFormatDoesNotCaptureUserFormatFunctions()
+    println("[kotlinStringInternUsesJDKMethod]")
+    caseKotlinStringInternUsesJDKMethod()
 }
