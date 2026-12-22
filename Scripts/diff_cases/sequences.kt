@@ -552,6 +552,31 @@ private fun caseEdgeSequenceRunningReduceIndexed() {
     println(empty)
 }
 
+private fun caseSequenceRunningReduceLaziness() {
+    var read = 0
+    var calls = 0
+    val source = sequenceOf(1, 2, 3).map { read++; it }
+    val reduced: Sequence<Number> = source.runningReduce(operation = { acc: Number, item: Int ->
+        calls++
+        acc.toDouble() + item
+    })
+    val first = reduced.iterator()
+    println("$read:$calls")
+    println(first.hasNext())
+    println(first.hasNext())
+    println("$read:$calls")
+    println(first.next())
+    println(first.next())
+    println("$read:$calls")
+    println(reduced.iterator().next())
+    println("$read:$calls")
+
+    val nullable: Sequence<Int?> = sequenceOf<Int?>(null, 2, 3).runningReduceIndexed(
+        operation = { index, acc, item -> (acc ?: 0) + (item ?: 0) + index }
+    )
+    println(nullable.toList())
+}
+
 private fun caseEdgeSequenceToCollectionEdgeCases() {
     val seq = sequenceOf(1, 2, 2, 3)
 
@@ -1994,6 +2019,7 @@ fun main() {
     caseEdgeSourceSeqTerminalHof()
     println("[edge_sequence_running_reduce_indexed]")
     caseEdgeSequenceRunningReduceIndexed()
+    caseSequenceRunningReduceLaziness()
     println("[edge_sequence_to_collection_edge_cases]")
     caseEdgeSequenceToCollectionEdgeCases()
     println("[edge_sequence_flat_map_indexed_edge_cases]")
