@@ -179,6 +179,17 @@ private fun caseSteppedRangeAndProgressionExpressions() {
     observeCollectionOfficial(officialCollectionAppendResults, typedCharProgressionStep('b'..'h').toList())
 }
 
+private fun reversedLongProgression(value: LongProgression): LongProgression = value.reversed()
+private fun reversedCharProgression(value: CharProgression): CharProgression = value.reversed()
+
+private fun caseReversedWideProgressions() {
+    println(reversedLongProgression(1L..7L step 2L).toList())
+    println(reversedLongProgression(Long.MAX_VALUE - 2L..Long.MAX_VALUE).toList())
+    println(reversedLongProgression(3L..2L).toList())
+    println(reversedCharProgression('a'..'h' step 3).toList())
+    println(reversedCharProgression('b'..'a').toList())
+}
+
 private fun caseMaterializedLongAndCharRangeExpressions() {
     observeCollectionOfficial(officialCollectionAppendResults, ('a'..'e').toList())
     observeCollectionOfficial(officialCollectionAppendResults, (1L..5L).toList())
@@ -277,6 +288,8 @@ fun main() {
     check(officialCollectionAppendResults == listOf(
         "[1, 3, 5, 7, 9]", "[1, 4, 7, 10]", "[10, 7, 4, 1]", "[1, 3, 5]", "[1, 5, 9]", "[a, c, e]", "[10, 7, 4]", "[b, d, f, h]"
     ))
+    println("[reversedWideProgressions]")
+    caseReversedWideProgressions()
     println("[materializedLongAndCharRangeExpressions]")
     officialCollectionAppendResults.clear()
     caseMaterializedLongAndCharRangeExpressions()
