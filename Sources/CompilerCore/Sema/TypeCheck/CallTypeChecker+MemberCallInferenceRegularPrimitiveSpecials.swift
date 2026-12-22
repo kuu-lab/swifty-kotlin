@@ -52,21 +52,6 @@ extension CallTypeChecker {
         {
             return nil
         }
-        if request.calleeName == request.knownNames.inv,
-           request.args.isEmpty
-        {
-            let uintType = request.sema.types.make(.primitive(.uint, .nonNull))
-            let ulongType = request.sema.types.make(.primitive(.ulong, .nonNull))
-            let ubyteType = request.sema.types.make(.primitive(.ubyte, .nonNull))
-            let ushortType = request.sema.types.make(.primitive(.ushort, .nonNull))
-            if lookupReceiverType == uintType || lookupReceiverType == ulongType || lookupReceiverType == ubyteType || lookupReceiverType == ushortType {
-                let resultType = lookupReceiverType
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
-
         if request.args.count == 1 {
             let intType = request.sema.types.make(.primitive(.int, .nonNull))
             let longType = request.sema.types.make(.primitive(.long, .nonNull))
