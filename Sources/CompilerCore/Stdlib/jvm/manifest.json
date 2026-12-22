@@ -348,7 +348,7 @@
       "runtimeFacade": "java/nio/file/Paths"
     },
     {
-      "path": "declarations/PathPredicates.kt",
+      "path": "kotlin/io/path/PathPredicates.kt",
       "virtualPath": "<kswiftk-jvm>/path-predicates.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "java/nio/file/Files"

@@ -390,21 +390,11 @@ extension JVMFunctionBuilder {
                 return JVMIntrinsicResult(value: try jdkCall("java/lang/Object", member, [.reference("java/lang/Object", nullable: true)], .boolean, receiver: requireValue(receiverID), arguments: [requireValue(args[0].expr)]))
             }
         }
-        if let sourceType = try? program.expressionType(receiverID), sourceType.referenceName == "java/nio/file/Path", args.isEmpty {
+        if member == "absolute", args.isEmpty,
+           (try? program.expressionType(receiverID))?.referenceName == "java/nio/file/Path" {
             let pathType: JVMValueType = .reference("java/nio/file/Path", nullable: false)
             let path = try convert(requireValue(receiverID), to: pathType)
-            switch member {
-            case "absolute":
-                return JVMIntrinsicResult(value: try jdkCall("java/nio/file/Path", "toAbsolutePath", [], pathType, receiver: path, interface: true, resolved: program.expressionType(id)))
-            case "notExists", "isRegularFile":
-                let linkOption: JVMValueType = .reference("java/nio/file/LinkOption", nullable: false)
-                let optionsType = JVMValueType.reference("[Ljava/nio/file/LinkOption;", nullable: false)
-                let options = try value(optionsType)
-                instructions.append(.newArray(linkOption, count: try constant(.int(0), .int), result: options))
-                return JVMIntrinsicResult(value: try jdkCall("java/nio/file/Files", member, [pathType, optionsType], .boolean, arguments: [path, options], resolved: program.expressionType(id)))
-            default:
-                break
-            }
+            return JVMIntrinsicResult(value: try jdkCall("java/nio/file/Path", "toAbsolutePath", [], pathType, receiver: path, interface: true, resolved: program.expressionType(id)))
         }
         let textName = program.sema.bindings.callBinding(for: id).flatMap { textStubName($0.chosenCallee) } ?? member
         if let text = try stringMember(receiverID, name: textName, args: args, id: id) { return text }
