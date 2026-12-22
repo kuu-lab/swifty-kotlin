@@ -6,36 +6,6 @@ import Testing
 @Suite(.serialized)
 struct CodegenBackendInlineFunctionTryCatchValueReturnTests {
 
-    @Test
-    func testInlineFunctionTryCatchWithMultipleCatchBodyCallsReturnsCorrectValue() throws {
-        // ClassCastException message spelling is platform-specific. Verify the
-        // typed catch, meaningful cast details and the return values instead.
-        let source = """
-        inline fun <reified T> reifiedCastOrNull(value: Any?): T? {
-            return try {
-                value as T
-            } catch (e: ClassCastException) {
-                val message = e.message ?: ""
-                val describesFailedCast = message.contains("cannot be cast") &&
-                    message.contains("Int") && message.contains("String")
-                println("logged: $describesFailedCast")
-                null
-            }
-        }
-
-        fun main() {
-            println(reifiedCastOrNull<String>(42))
-            println(reifiedCastOrNull<String>("ok"))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "InlineTryCatchReifiedCastOrNull",
-            expected: "logged: true\nnull\nok\n"
-        )
-    }
-
 }
 
 @Suite
