@@ -462,7 +462,9 @@ extension DataFlowSemaPhase {
         )))
         bufferedReaderMembers.fn("useLines", "__kk_buffered_reader_useLines", [("block", sequenceOfStringToAnyTypeBR)], ret: types.anyType)
 
-        bufferedReaderMembers.fn("forEachLine", "__kk_buffered_reader_forEachLine", [("action", stringToUnitType)], ret: types.unitType)
+        if !bundledIndex.contains(owner: bufferedReaderFQName, name: interner.intern("forEachLine"), arity: 1) {
+            bufferedReaderMembers.fn("forEachLine", "__kk_buffered_reader_forEachLine", [("action", stringToUnitType)], ret: types.unitType)
+        }
 
         let writerSymbol = ensureClassSymbol(
             named: "Writer",
