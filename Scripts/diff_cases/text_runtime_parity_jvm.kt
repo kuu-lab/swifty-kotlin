@@ -365,6 +365,96 @@ private fun caseOwnedM18TemplatesPreserveSuspensionAndReifiedCaptures() {
     println(renderer<UInt>()(4294967295u))
 }
 
+fun m19BuilderEarly(): Int { "abc".map { if (it == 'b') return 42; it }; return 0 }
+private fun caseOwnedM19BuilderAndInlineText() {
+    val b = StringBuilder("ab"); b.append(charArrayOf('界', 'Z')).append(42).append(true)
+    println(b); println(b.length); b[0] = 'A'; println(b[0])
+    b.deleteRange(2, 99); b.insert(1, "!"); println(b.reverse()); b.clear(); b.appendLine("x"); println(b.length)
+    println(buildString { append("hello"); append('界'); append(42) })
+    println("abc".map { it.code }); println("abc".mapIndexed { i, c -> i + c.code })
+    println("abc".filter { it != 'b' }); println("abc".filterNot { it == 'b' })
+    println("abc".fold(0) { n, c -> n + c.code }); println("abc".foldRight("") { c, n -> n + c })
+    println("abc".any { it == 'b' }); println("abc".count { it != 'b' })
+    println("abc".takeWhile { it != 'c' }); println("abc".dropWhile { it != 'b' })
+    println("abcd".windowed(2)); println("abcde".chunked(2)); println("abc".zipWithNext { a, b -> "" + a + b })
+    println(m19BuilderEarly())
+}
+
+private fun caseOwnedM19RegexAndSequences() {
+    val r = Regex("(?<word>[a-z]+)([0-9]+)?", RegexOption.IGNORE_CASE)
+    println(r.pattern); println(r.matches("ABC12")); println(r.containsMatchIn("!ab!"))
+    val m = r.find("!Ab12!")!!; println(m.value); println(m.range.first); println(m.range.last)
+    println(m.groups["word"]!!.value); println(m.groupValues); println(m.groups[2]!!.value)
+    println(r.findAll("a1 b2").map { it.value }.toList())
+    println(Regex("[0-9]+").replace("a12b3") { "[${it.value}]" })
+    println("a12b3".replace(Regex("[0-9]+"), "!"))
+    println(",a,,".split(",".toRegex())); println(Regex.escape("a.b"))
+    println(Regex("a").matchAt("ba", 0)); println(Regex("a").matchAt("ba", 1)!!.value)
+    for (m in Regex("").findAll("aa")) println(m.range.first)
+    println(Regex("a").find("bb")); println("ABC".matches(Regex("abc", RegexOption.IGNORE_CASE)))
+}
+
+fun grow(b: StringBuilder, c: Char) { if (c == 'a') b.append('c') }
+private fun caseOwnedM19MutableSequencesAndHigherOrderVariants() {
+    var reduction = StringBuilder("ab")
+    println(reduction.reduce { a, c -> if (c == 'b') reduction.append('c'); c })
+    reduction = StringBuilder("ab"); println(reduction.reduceIndexedOrNull { i, a, c -> if (c == 'b') reduction.append('c'); c })
+    var b = StringBuilder("ab"); println(b.map { grow(b, it); it })
+    b = StringBuilder("ab"); println(b.filter { grow(b, it); true })
+    b = StringBuilder("ab"); println(b.filterNot { grow(b, it); false })
+    b = StringBuilder("ab"); println(b.filterIndexed { i, c -> grow(b, c); i >= 0 })
+    b = StringBuilder("ab"); println(b.fold("") { n, c -> grow(b, c); n + c })
+    b = StringBuilder("ab"); println(b.windowed(1) { if (it[0] == 'a') b.append('c'); it.toString() })
+    b = StringBuilder("ab"); val same = b.onEach { grow(b, it) }; println(same === b); println(same)
+    val cs: CharSequence = StringBuilder("abcd")
+    println(cs.filter { it != 'b' }); println(cs.filter { true }.javaClass.name)
+    println(cs.takeLastWhile { it != 'b' }); println(cs.dropLastWhile { it != 'b' })
+    println(cs.indexOfFirst { it == 'b' }); println(cs.indexOfLast { it == 'b' })
+    println(cs.first { it == 'b' }); println(cs.lastOrNull { it == 'z' }); println(cs.findLast { it < 'c' })
+    println(cs.single { it == 'c' }); println(cs.singleOrNull { it < 'c' })
+    println("abc".mapNotNull { if (it == 'b') null else it.code })
+    println("abc".mapIndexedNotNull { i, c -> if (i == 1) null else c.code + i })
+    println("ab".flatMap { listOf(it, it) }); println("ab".flatMapIndexed { i, c -> listOf(i + c.code) })
+    println("abc".foldIndexed(0) { i, n, c -> n + i + c.code })
+    println("abc".foldRightIndexed("") { i, c, n -> n + i + c })
+    println("abc".reduce { a, b -> if (a > b) a else b }); println("abc".reduceRight { a, b -> a })
+    println("".reduceOrNull { a, b -> a }); println("abc".reduceIndexed { i, a, b -> if (i == 2) b else a })
+    println("abc".reduceRightIndexed { i, a, b -> if (i == 0) a else b })
+    println("abca".toSet()); println("A😀".map { it.code }); println("ab".toList())
+    println("abc".all { it < 'd' }); println("abc".none { it == 'z' }); println("".none()); println("ab".count())
+    println("abcde".windowed(size = 3, partialWindows = true, step = 2) { it.length })
+    println("abcde".chunked(2) { it.length })
+    try { "".reduce { a, b -> a } } catch (e: UnsupportedOperationException) { println("empty") }
+    try { "".first { true } } catch (e: NoSuchElementException) { println("missing") }
+    try { "ab".single { true } } catch (e: IllegalArgumentException) { println("many") }
+}
+
+fun m19BuilderEffect() { println("effect") }
+fun input(n: Int): Int { println("arg$n"); return n }
+private fun caseOwnedM19BuilderRangesDefaultsAndExceptions() {
+    val special = StringBuilder("abc")
+    println(special.get(index = 0)); special.set(index = 0, value = 'A')
+    println(special.subSequence(startIndex = 0, endIndex = 2)); println(special.substring(startIndex = 1))
+    println(special.indexOf(string = "B", startIndex = 0, ignoreCase = true)); println(special.lastIndexOf('c'))
+    println(special.isNotEmpty()); println(special.last()); println(special.lastIndex)
+    val chars = charArrayOf('A', 'B', 'C', 'D'); val nullable: CharArray? = chars
+    val b = StringBuilder(2); b.append(nullable); println(b)
+    val any: Any? = chars; b.clear().append(any); println(b.toString().startsWith("[C@"))
+    b.clear().appendRange(chars, 1, 3).appendRange("wxyz", 1, 3); println(b)
+    b.insertRange(1, chars, 1, 3).insertRange(0, "wxyz", 2, 4); println(b)
+    b.setRange(0, 2, "!"); println(b.substring(0, 3)); println(b.indexOf("C")); println(b.lastIndexOf("y"))
+    b.clear().append(m19BuilderEffect()); println(b)
+    b.clear().appendLine('A').appendLine(42).appendLine(); println(b.toString().replace("\n", "/"))
+    b.clear().appendCodePoint(0x1f600); println(b); println(b.length)
+    b.clear().append("x"); b.setLength(3); println(b[1].code); b.setLength(1); println(b)
+    try { val a: CharArray? = null; b.append(a) } catch (e: NullPointerException) { println("nullarray") }
+    try { b[9] = 'a' } catch (e: IndexOutOfBoundsException) { println("set") }
+    try { b.deleteAt(9) } catch (e: IndexOutOfBoundsException) { println("delete") }
+    try { b.appendRange(chars, 3, 2) } catch (e: IndexOutOfBoundsException) { println("range") }
+    println(buildString(capacity = input(1), builderAction = { append('a'); append(length) }))
+    try { buildString(-1) { append('x') } } catch (e: NegativeArraySizeException) { println("capacity") }
+}
+
 private fun caseCharConversionAndCategories() {
     checkTextRuntime('a'.toByte(), "97")
     checkTextRuntime('\u00FF'.toByte(), "-1")
@@ -440,4 +530,12 @@ fun main() {
     caseOwnedM18StringMutationTemplatesCaptureAndEscapes()
     println("[owned_m18_templates_preserve_suspension_and_reified_captures]")
     caseOwnedM18TemplatesPreserveSuspensionAndReifiedCaptures()
+    println("[owned_m19_builder_and_inline_text]")
+    caseOwnedM19BuilderAndInlineText()
+    println("[owned_m19_regex_and_sequences]")
+    caseOwnedM19RegexAndSequences()
+    println("[owned_m19_mutable_sequences_and_higher_order_variants]")
+    caseOwnedM19MutableSequencesAndHigherOrderVariants()
+    println("[owned_m19_builder_ranges_defaults_and_exceptions]")
+    caseOwnedM19BuilderRangesDefaultsAndExceptions()
 }
