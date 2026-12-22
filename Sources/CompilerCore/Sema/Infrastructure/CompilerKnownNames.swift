@@ -2073,7 +2073,6 @@ package struct KnownCompilerNames {
             "fill",
             "size",
             "get",
-            "contains",
             "isEmpty",
             "concatToString",
         ].map { interner.intern($0) })

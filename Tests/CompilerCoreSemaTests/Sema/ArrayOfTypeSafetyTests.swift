@@ -610,4 +610,72 @@ struct ArrayOfTypeSafetyTests {
         return nil
     }
 }
+@Suite
+struct ArrayDeclaredMembershipTests {
+    @Test
+    func standardAndUserDeclaredArrayMembershipBindNormally() throws {
+        let context = try semaContext(from: """
+            operator fun FloatArray.contains(value: Float): Boolean = value == 42f
+            fun generic(values: Array<String>): Boolean = values.contains("ok")
+            fun primitive(values: IntArray): Boolean = values.contains(1)
+            fun operatorCall(values: IntArray): Boolean = 1 in values
+            fun custom(values: FloatArray): Boolean = values.contains(42f)
+            """, includeStdlib: true)
+        let sema = try #require(context.sema)
+        let ast = try #require(context.ast)
+        let interner = context.interner
+        let contains = interner.intern("contains")
+        var directOwners: [String] = []
+        var operatorCount = 0
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id),
+                  context.sourceManager.origin(of: range.start.file) == .user else { continue }
+            switch expr {
+            case let .memberCall(_, name, _, _, _) where name == contains:
+                let callee = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+                let declaration = try #require(sema.symbols.symbol(callee))
+                let receiver = try #require(sema.symbols.functionSignature(for: callee)?.receiverType)
+                guard case let .classType(type) = sema.types.kind(of: receiver),
+                      let nominal = sema.symbols.symbol(type.classSymbol) else {
+                    Issue.record("Expected a real array receiver")
+                    continue
+                }
+                #expect(sema.symbols.isSourceBackedSymbol(callee))
+                let owner = interner.resolve(nominal.name)
+                directOwners.append(owner)
+                let kotlinContains = ["kotlin", "collections", "contains"].map(interner.intern)
+                #expect((declaration.fqName == kotlinContains) == (owner != "FloatArray"))
+            case .inExpr:
+                let callee = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+                #expect(sema.symbols.isSourceBackedSymbol(callee))
+                #expect(sema.symbols.symbol(callee)?.fqName == ["kotlin", "collections", "contains"].map(interner.intern))
+                operatorCount += 1
+            default:
+                continue
+            }
+        }
+        #expect(directOwners.sorted() == ["Array", "FloatArray", "IntArray"])
+        #expect(operatorCount == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func unavailableMembershipReportsASourceDiagnostic(includeStdlib: Bool) throws {
+        let source = includeStdlib ? """
+            fun floats(values: FloatArray): Boolean = values.contains(1.0f)
+            fun doubles(values: DoubleArray): Boolean = values.contains(1.0)
+            """ : """
+            fun ints(values: IntArray): Boolean = values.contains(1)
+            """
+        let context = makeContextFromSource(source, includeStdlib: includeStdlib)
+        try runSema(context)
+        let lines = Set(context.errorDiagnostics.compactMap { diagnostic -> Int? in
+            guard let location = diagnostic.primaryRange?.start,
+                  context.sourceManager.origin(of: location.file) == .user else { return nil }
+            return context.sourceManager.lineColumn(of: location).line
+        })
+        #expect(lines == (includeStdlib ? [1, 2] : [1]))
+    }
+}
+
 #endif
