@@ -172,6 +172,10 @@ extension CallTypeChecker {
                             || importDecl.path == symbol.fqName
                     }
                 }()
+                if symbol.flags.contains(.requiresLexicalExtensionScope),
+                   !scopedCandidates.contains(candidate) {
+                    return false
+                }
                 let isSourceBackedExtension = sema.symbols.isSourceBackedSymbol(candidate)
                 // kotlin.reflect.full is not a Kotlin default import: its
                 // extensions are visible only through an explicit import or
@@ -325,6 +329,7 @@ extension CallTypeChecker {
                 interner: interner
             ).filter {
                 notShadowedBySource($0)
+                    && sema.symbols.symbol($0)?.flags.contains(.requiresLexicalExtensionScope) != true
                     && (!requiresInfix || sema.symbols.symbol($0)?.flags.contains(.infixFunction) == true)
             }
         }
