@@ -818,24 +818,11 @@ extension CallTypeChecker {
             isULongRange: rangeKind.isULongRangeLike
         )
 
-        // Use the same declared parameter slots for expected types and call
-        // binding, including reordered named arguments and omitted defaults.
-        var parameterMapping: [Int: Int] = [:]
-        var nextPositionalParameter = 0
-        for (index, arg) in args.enumerated() {
-            if let label = arg.label,
-               let namedIndex = signature.valueParameterSymbols.firstIndex(where: {
-                   sema.symbols.symbol($0)?.name == label
-               })
-            {
-                parameterMapping[index] = namedIndex
-                // Resume positional arguments after the named parameter.
-                nextPositionalParameter = namedIndex + 1
-            } else {
-                parameterMapping[index] = nextPositionalParameter
-                nextPositionalParameter += 1
-            }
-        }
+        guard let callRange = ctx.ast.arena.exprRange(id),
+              let parameterMapping = parameterMappingForCallArguments(
+                  args, in: signature, callRange: callRange, ctx: ctx
+              )
+        else { return nil }
 
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
         var rConcrete: TypeID?
