@@ -464,7 +464,7 @@ extension CallLowerer {
             let nonNullReceiver = sema.types.makeNonNullable(receiver)
             if sema.types.isSigned(nonNullReceiver)
                 || nonNullReceiver == sema.types.floatType || nonNullReceiver == sema.types.doubleType
-                || (op == .add && sema.types.isUnsigned(nonNullReceiver))
+                || ((op == .add || op == .subtract || op == .multiply) && sema.types.isUnsigned(nonNullReceiver))
             {
                 // Declared arithmetic operators own their ABI; keep the raw route
                 // only for numeric operators that still need the fallback.

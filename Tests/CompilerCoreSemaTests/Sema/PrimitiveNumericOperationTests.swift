@@ -74,27 +74,29 @@ struct PrimitiveBitFunctionTypeTests {
         ("UInt", "UShort", "UInt"), ("ULong", "UByte", "ULong"),
         ("UByte", "Nothing", "UInt"), ("ULong", "Nothing", "ULong"),
     ])
-    func unsignedAdditionSelectsTypedPrimitiveMember(receiver: String, operand: String, result: String) throws {
-        let context = try semaContext(from: """
-        fun \(receiver).probe(rhs: \(operand)): \(result) = plus(other = rhs)
-        """, includeStdlib: false)
-        let ast = try #require(context.ast)
-        let sema = try #require(context.sema)
-        let call = try #require(nameRefCallExprID(named: "plus", in: ast, interner: context.interner))
-        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
-        let symbol = try #require(sema.symbols.symbol(callee))
-        let signature = try #require(sema.symbols.functionSignature(for: callee))
-        let types = [
-            "UByte": sema.types.ubyteType, "UShort": sema.types.ushortType,
-            "UInt": sema.types.uintType, "ULong": sema.types.ulongType,
-        ]
-        let expectedParameter = try #require(types[operand == "Nothing" ? "UInt" : operand])
-        let expectedResult = try #require(types[result])
-        #expect(symbol.fqName.map(context.interner.resolve) == ["kotlin", receiver, "plus"])
-        #expect(symbol.flags.contains(.operatorFunction))
-        #expect(!signature.canThrow)
-        #expect(signature.parameterTypes == [expectedParameter])
-        #expect(signature.returnType == expectedResult)
+    func unsignedWrappingOperatorsSelectTypedPrimitiveMembers(receiver: String, operand: String, result: String) throws {
+        for operation in ["plus", "minus", "times"] {
+            let context = try semaContext(from: """
+            fun \(receiver).probe(rhs: \(operand)): \(result) = \(operation)(other = rhs)
+            """, includeStdlib: false)
+            let ast = try #require(context.ast)
+            let sema = try #require(context.sema)
+            let call = try #require(nameRefCallExprID(named: operation, in: ast, interner: context.interner))
+            let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(callee))
+            let signature = try #require(sema.symbols.functionSignature(for: callee))
+            let types = [
+                "UByte": sema.types.ubyteType, "UShort": sema.types.ushortType,
+                "UInt": sema.types.uintType, "ULong": sema.types.ulongType,
+            ]
+            let expectedParameter = try #require(types[operand == "Nothing" ? "UInt" : operand])
+            let expectedResult = try #require(types[result])
+            #expect(symbol.fqName.map(context.interner.resolve) == ["kotlin", receiver, operation])
+            #expect(symbol.flags.contains(.operatorFunction))
+            #expect(!signature.canThrow)
+            #expect(signature.parameterTypes == [expectedParameter])
+            #expect(signature.returnType == expectedResult)
+        }
     }
 
     @Test
