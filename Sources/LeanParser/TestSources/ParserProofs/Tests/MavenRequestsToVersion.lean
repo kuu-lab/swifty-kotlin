@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.MavenRuntime
 import ParserProofs.Maven
 
 set_option warningAsError true
@@ -93,3 +94,13 @@ theorem compareVersion_eq (left right : List Part) :
 
 end ParserProofs.MavenVersion
 end
+
+namespace ParserProofs.Tests.MavenCoordinate
+
+open ParserProofs.Runtime.MavenCoordinate
+
+example : run ⟨⟨#[0, 0, 58, 0, 58, 0]⟩⟩ = ⟨true, 2, 4⟩ := by decide +kernel
+example : run ⟨⟨#[0, 58, 58, 0]⟩⟩ = ⟨false, 0, 0⟩ := by decide +kernel
+example : run ⟨⟨#[0, 58, 0, 58, 0, 58, 0]⟩⟩ = ⟨false, 0, 0⟩ := by decide +kernel
+
+end ParserProofs.Tests.MavenCoordinate
