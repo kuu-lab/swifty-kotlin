@@ -273,6 +273,17 @@ private fun caseUIntRangeMembershipAndAggregates() {
     println(maxR.toList())
 }
 
+private fun UIntRange.contains(scopedMarker: UInt): Boolean = scopedMarker == 7u
+
+private fun caseUIntRangeScopedMembership() {
+    val range: UIntRange = 1u..4u
+    val marker: UInt = 7u
+    val missing: UIntRange? = null
+    println("[uint_range_scoped_membership] ${range.contains(scopedMarker = marker)}/" +
+        "${(1u..4u).contains(scopedMarker = 7u)}/${range.contains(value = 7u)}/" +
+        "${missing?.contains(scopedMarker = marker)}")
+}
+
 private fun caseUnsignedComparisonHighBitSetULong() {
     val small: ULong = 5uL
     val big: ULong = 17663719463477156090uL
@@ -3265,6 +3276,7 @@ fun main() {
     caseIntRangeStepReturnsProgression()
     println("[u_int_range_membership_and_aggregates]")
     caseUIntRangeMembershipAndAggregates()
+    caseUIntRangeScopedMembership()
     println("[UnsignedComparisonHighBitSetULong]")
     caseUnsignedComparisonHighBitSetULong()
     println("[UnsignedComparisonULongMaxValueBoundary]")
