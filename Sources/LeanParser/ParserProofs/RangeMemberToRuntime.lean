@@ -101,7 +101,7 @@ private def unsignedProgressionSourceMembers : List String :=
     "contains", "isEmpty", "count", "sum", "reversed", "toList" ]
 
 private def intSourceMembers : List String :=
-  [ "map", "mapIndexed", "mapNotNull", "filter", "filterIndexed",
+  [ "mapIndexed", "mapNotNull", "filter", "filterIndexed",
     "filterNot", "reduce", "reduceIndexed", "fold", "foldIndexed", "find", "findLast",
     "first_predicate", "firstOrNull", "firstOrNull_predicate", "last_predicate", "lastOrNull",
     "lastOrNull_predicate", "any", "all", "none", "chunked", "windowed", "take", "drop",
@@ -207,12 +207,11 @@ private def allowsResultFallback (receiver : Receiver) (member : String) (arity 
   | "random" | "randomOrNull" | "step" => arity ≤ 1
   | "mapIndexed" | "mapNotNull" | "filter" | "filterIndexed" | "filterNot"
   | "find" | "findLast" | "any" | "all" | "none"
-  | "reduce" | "reduceIndexed" | "take" | "drop" | "chunked" | "forEach" =>
+  | "reduce" | "reduceIndexed" | "take" | "drop" | "chunked" | "forEach" | "map" =>
     -- The direct bootstrap call must have an ABI route. A suppressed
     -- source-owned link is not enough to synthesize a result type.
     arity == 1 && hasRuntimeRoute receiver member arity
   | "foldIndexed" => arity == 2 && hasRuntimeRoute receiver member arity
-  | "map" => arity == 1
   | "fold" => arity == 2
   | "windowed" => isWindowedArity arity && hasRuntimeRoute receiver member arity
   | _ => false

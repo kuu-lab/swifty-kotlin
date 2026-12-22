@@ -221,4 +221,28 @@ struct RangeGenericOverloadResolutionTests {
         ], includeStdlib: false)
     }
 
+    @Test
+    func bootstrapRangeMapRequiresADeclarationWhenUnwired() throws {
+        _ = try semaContext(from: """
+        fun signed(): List<Int> = (1..3).map { it }
+        fun long(): List<Long> = (1L..3L step 2L).map { it }
+        fun chars(): List<Char> = ('a'..'c').map { it }
+        fun unsigned() = (1u..3u).map { it }
+        fun unsignedStepped() = (1u..3u step 2).map { it }
+        fun ulong() = (1uL..3uL).map { it }
+        fun ulongStepped() = (1uL..3uL step 2L).map { it }
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 4)], includeStdlib: false)
+
+        _ = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class UIntRange
+            fun <R> UIntRange.map(transform: (UInt) -> R): R = transform(1u)
+            """,
+            """
+            fun source(range: UIntRange): String = range.map { value: UInt -> "ordinary" }
+            """,
+        ], includeStdlib: false)
+    }
+
 }
