@@ -343,67 +343,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
     }
 
     @Test
-    func testCodegenMapFilterValuesReturnsFilteredEntries() throws {
-        let source = """
-        fun main() {
-            val values = mapOf("a" to 1, "b" to 2, "c" to 3)
-            println(values.filterValues { it % 2 == 0 })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MapFilterValuesRuntime", expected: "{b=2}\n")
-    }
-
-    @Test
-    func testCodegenMapHigherOrderHelpersUseRuntimeHelpers() throws {
-        let source = """
-        fun main() {
-            val values = mapOf("a" to 1, "b" to 2)
-            values.forEach {
-                println("${it.key}=${it.value}")
-            }
-            println(values.map { it.key + ":" + (it.value * 10) })
-            println(values.filter { it.value % 2 == 0 })
-            println(values.mapValues { it.value * 10 })
-            println(values.mapKeys { it.key + "!" })
-            println(values.filterKeys { it == "b" })
-            println(values.toList())
-            println(values.map { it.toPair().first + ":" + (it.toPair().second + 1) })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MapHigherOrderRuntime", expected: "a=1\nb=2\n[a:10, b:20]\n{b=2}\n{a=10, b=20}\n{a!=1, b!=2}\n{b=2}\n[(a, 1), (b, 2)]\n[a:2, b:3]\n")
-    }
-
-    @Test
-    func testCodegenMapPropertyAccessesUseRuntimeHelpers() throws {
-        let source = """
-        fun main() {
-            val values = mapOf("a" to 1, "b" to 2)
-            println(values.keys)
-            println(values.values)
-            println(values.entries)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MapPropertyRuntime", expected: "[a, b]\n[1, 2]\n[a=1, b=2]\n")
-    }
-
-    @Test
-    func testCodegenMutableMapCastsToMap() throws {
-        let source = """
-        fun main() {
-            val m = mutableMapOf<Int, String>()
-            m[1] = "one"
-            val n: Map<Int, String> = m as Map<Int, String>
-            println(n[1])
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MutableMapCastToMapRuntime", expected: "one\n")
-    }
-
-    @Test
     func testCodegenListGroupByUsesRuntimeMapBuilder() throws {
         let source = """
         fun main() {

@@ -3231,6 +3231,39 @@ private fun case_stdlib_kotlin_collections_MutableMap_MutableEntry_MutableEntry_
     println(map["key"])
 }
 
+private fun case_map_filter_values_preserves_entry_order() {
+    val values = mapOf("a" to 1, "b" to 2, "c" to 3)
+    println(values.filterValues { it % 2 == 0 })
+}
+
+private fun case_map_hofs_and_entry_to_pair() {
+    val values = mapOf("a" to 1, "b" to 2)
+    values.forEach {
+        println("${it.key}=${it.value}")
+    }
+    println(values.map { it.key + ":" + (it.value * 10) })
+    println(values.filter { it.value % 2 == 0 })
+    println(values.mapValues { it.value * 10 })
+    println(values.mapKeys { it.key + "!" })
+    println(values.filterKeys { it == "b" })
+    println(values.toList())
+    println(values.map { it.toPair().first + ":" + (it.toPair().second + 1) })
+}
+
+private fun case_map_keys_values_entries_order() {
+    val values = mapOf("a" to 1, "b" to 2)
+    println(values.keys)
+    println(values.values)
+    println(values.entries)
+}
+
+private fun case_mutable_to_readonly_map_cast() {
+    val m = mutableMapOf<Int, String>()
+    m[1] = "one"
+    val n: Map<Int, String> = m as Map<Int, String>
+    println(n[1])
+}
+
 private fun case_stdlib_kotlin_collections_MutableMap_n() {
     val map: MutableMap<String, Int?> = mutableMapOf("a" to 1, "nullable" to null)
 
@@ -5067,6 +5100,14 @@ fun main() {
     caseCodegenMutableMapEntriesPredicateOperationsMutateMap()
     println("[stdlib_kotlin_collections_MutableMap_MutableEntry_MutableEntry_n]")
     case_stdlib_kotlin_collections_MutableMap_MutableEntry_MutableEntry_n()
+    println("[map_filter_values_preserves_entry_order]")
+    case_map_filter_values_preserves_entry_order()
+    println("[map_hofs_and_entry_to_pair]")
+    case_map_hofs_and_entry_to_pair()
+    println("[map_keys_values_entries_order]")
+    case_map_keys_values_entries_order()
+    println("[mutable_to_readonly_map_cast]")
+    case_mutable_to_readonly_map_cast()
     println("[stdlib_kotlin_collections_MutableMap_n]")
     case_stdlib_kotlin_collections_MutableMap_n()
     println("[stdlib_kotlin_collections_Set_n]")
