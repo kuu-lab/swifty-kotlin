@@ -808,19 +808,6 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: resultType)
             return resultType
 
-        case knownNames.conflate:
-            guard args.isEmpty else {
-                return nil
-            }
-            sema.bindings.markFlowExpr(id)
-            sema.bindings.bindFlowElementType(receiverElementType, forExpr: id)
-            let flowType = driver.helpers.makeFlowType(
-                elementType: receiverElementType, sema: sema, interner: ctx.interner
-            ) ?? sema.types.anyType
-            let resultType = safeCall ? sema.types.makeNullable(flowType) : flowType
-            sema.bindings.bindExprType(id, type: resultType)
-            return resultType
-
         case knownNames.retry:
             guard args.count == 1 else {
                 return nil
