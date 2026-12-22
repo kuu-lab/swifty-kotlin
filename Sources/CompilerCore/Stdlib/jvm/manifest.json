@@ -715,7 +715,7 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
-      "path": "declarations/CollectionLastPredicate.kt",
+      "path": "kotlin/collections/CollectionLastPredicate.kt",
       "virtualPath": "<kswiftk-jvm>/collection-last-predicate.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
