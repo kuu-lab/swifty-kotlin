@@ -17,6 +17,8 @@ extension BundledStdlibExecutionTests {
                 val companion: Worker.Companion = Worker.Companion
                 println(Worker.Companion.current.id == Worker.current.id)
                 println(Worker.Companion.activeWorkers.size == Worker.activeWorkers.size)
+                val processed: Boolean = Worker.current.processQueue()
+                println(processed)
                 val worker = Worker.Companion.start(name = "explicit-companion")
                 try {
                     val pointer = worker.asCPointer()
@@ -29,7 +31,7 @@ extension BundledStdlibExecutionTests {
                 }
             }
             """,
-            expectedOutput: "true\ntrue\nexplicit-companion\ntrue\ntrue\n",
+            expectedOutput: "true\ntrue\nfalse\nexplicit-companion\ntrue\ntrue\n",
             allowDefaultStdlibLibrary: useArtifact
         )
     }
