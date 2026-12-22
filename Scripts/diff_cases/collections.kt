@@ -1332,6 +1332,64 @@ private fun caseCodegenCollectionRunningReduceIndexedUsesListRuntimeForParameter
     println(listOf<Int>().runningReduceIndexed { index, acc, value -> acc + index + value })
 }
 
+class RunningReduceCountingIterator(private val limit: Int) : Iterator<Int> {
+    private var current = 0
+
+    override fun hasNext(): Boolean = current < limit
+
+    override fun next(): Int {
+        if (current >= limit) throw IllegalStateException("over-consumed")
+        val value = current
+        current += 1
+        return value
+    }
+}
+
+class RunningReduceCountingIterable(private val limit: Int) : Iterable<Int> {
+    override fun iterator(): Iterator<Int> = RunningReduceCountingIterator(limit)
+}
+
+fun runningReduceFailOnTwo(value: Int): Int {
+    if (value == 2) throw IllegalStateException("stop")
+    return value
+}
+
+private fun caseIterableRunningReduceGenericOverloads() {
+    val widened: Iterable<Int> = listOf(1, 2, 3)
+    println(widened.runningReduce { acc, value -> acc + value })
+    println(widened.runningReduceIndexed { index, acc, value -> acc + index + value })
+    println(emptyList<Int>().runningReduce { acc, value -> acc + value })
+    val singleton: Iterable<Int> = listOf(42)
+    println(singleton.runningReduce { acc, value -> acc + value })
+
+    val nullable: Iterable<String?> = listOf("a", null, "b")
+    println(nullable.runningReduce { acc, value -> (acc ?: "") + (value ?: "") })
+
+    val widenedAccumulator: Iterable<String> = listOf("a", "b")
+    println(widenedAccumulator.runningReduce { acc: Any?, value -> acc.toString() + value })
+
+    var calls = 0
+    println(widened.runningReduce { acc, value ->
+        calls += 1
+        acc + value
+    })
+    println("calls=$calls")
+
+    try {
+        val oneShot: Iterable<Int> = RunningReduceCountingIterable(5)
+        val stopped: List<Int> = oneShot.runningReduceIndexed { index, acc, value ->
+            println("operation:$index:$value")
+            acc + runningReduceFailOnTwo(value)
+        }
+        println(stopped)
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+
+    println(listOf(1, 2, 3).runningReduce { acc, value -> acc + value })
+    println(listOf(1, 2, 3).asSequence().runningReduce { acc, value -> acc + value }.toList())
+}
+
 private fun printScans(values: List<Int>) {
     println(values.scan(10) { acc, value -> acc + value })
 }
@@ -5298,6 +5356,8 @@ fun main() {
     caseCodegenCollectionRunningReduceUsesListRuntimeForParameterReceiver()
     println("[codegen_collection_running_reduce_indexed_uses_list_runtime_for_parameter_receiver]")
     caseCodegenCollectionRunningReduceIndexedUsesListRuntimeForParameterReceiver()
+    println("[iterable_running_reduce_generic_overloads]")
+    caseIterableRunningReduceGenericOverloads()
     println("[codegen_collection_scan_uses_list_runtime_for_parameter_receiver]")
     caseCodegenCollectionScanUsesListRuntimeForParameterReceiver()
     println("[codegen_collection_scan_indexed_uses_list_runtime]")
