@@ -677,8 +677,6 @@ extension CallLowerer {
             case ("toInt", ulongType, intType): interner.intern("kk_ulong_to_int")
             case ("toInt", ubyteType, intType): interner.intern("kk_ubyte_to_int")
             case ("toInt", ushortType, intType): interner.intern("kk_ushort_to_int")
-            case ("toInt", doubleType, intType): interner.intern("__kk_double_to_int")
-            case ("toInt", floatType, intType): interner.intern("__kk_float_to_int")
             case ("toInt", longType, intType): interner.intern("kk_long_to_int")
             case ("toInt", byteType, intType): nil
             case ("toInt", shortType, intType): nil
@@ -699,8 +697,6 @@ extension CallLowerer {
             case ("toLong", uintType, longType): interner.intern("kk_uint_to_long")
             case ("toLong", ubyteType, longType): interner.intern("kk_ubyte_to_long")
             case ("toLong", ushortType, longType): interner.intern("kk_ushort_to_long")
-            case ("toLong", doubleType, longType): interner.intern("__kk_double_to_long")
-            case ("toLong", floatType, longType): interner.intern("__kk_float_to_long")
             case ("toLong", byteType, longType): nil
             case ("toLong", shortType, longType): nil
             case ("toLong", longType, longType), ("toLong", ulongType, longType): nil

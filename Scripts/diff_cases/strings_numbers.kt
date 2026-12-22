@@ -2163,6 +2163,28 @@ private fun case_signed_flooring_uses_kotlin_extension_declarations() {
     println((-9223372036854775807L - 1L).mod(other = -1L))
 }
 
+private fun Float.truncatedThroughImplicitReceiver(): Long = toLong()
+private fun Double.truncatedThroughImplicitReceiver(): Int = toInt()
+
+private fun case_floating_integral_members_truncate_and_saturate() {
+    val floatValue: Float = -3.75f
+    val doubleValue: Double = 6.75
+    val safeFloat: Float? = Float.POSITIVE_INFINITY
+    val safeDouble: Double? = Double.NEGATIVE_INFINITY
+    val absentFloat: Float? = null
+    val absentDouble: Double? = null
+    println(floatValue.toInt())
+    println(doubleValue.toLong())
+    println(floatValue.truncatedThroughImplicitReceiver())
+    println(doubleValue.truncatedThroughImplicitReceiver())
+    println(safeFloat?.toInt())
+    println(safeDouble?.toLong())
+    println(Float.NaN.toLong())
+    println(Double.NaN.toInt())
+    println(absentFloat?.toLong())
+    println(absentDouble?.toInt())
+}
+
 private fun case_floating_mod_uses_kotlin_extension_declarations() {
     val f = -7.0f
     val d = -7.0
@@ -2426,6 +2448,8 @@ fun main() {
     case_unsigned_flooring_uses_kotlin_extension_declarations()
     case_signed_flooring_uses_kotlin_extension_declarations()
     case_floating_mod_uses_kotlin_extension_declarations()
+    println("[floating_integral_members_truncate_and_saturate]")
+    case_floating_integral_members_truncate_and_saturate()
     println("[char_plus_string_uses_declared_operator]")
     case_char_plus_string_uses_declared_operator()
     println("[declared_primitive_arithmetic_uses_promoted_operands]")
