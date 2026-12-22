@@ -54,11 +54,6 @@ public fun Collection<*>.indices(): IntRange = 0..this.size - 1
 public fun <T> List<T>.indices(): IntRange = 0..this.size - 1
 public fun <T> List<T>.lastIndex(): Int = this.size - 1
 
-public fun <T> List<T>.slice(indices: IntRange): List<T> {
-    if (indices.isEmpty()) return emptyList()
-    return subList(indices.first, indices.last + 1).toList()
-}
-
 public operator fun <T> List<T>.component1(): T = this[0]
 public operator fun <T> List<T>.component2(): T = this[1]
 public operator fun <T> List<T>.component3(): T = this[2]
@@ -96,20 +91,6 @@ public fun <T> Iterable<T>.take(n: Int): List<T> {
     if (result.size == 1) return listOf(result[0])
     return result
 }
-public fun <T> List<T>.takeLast(n: Int): List<T> {
-    if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
-    if (n == 0) return emptyList<T>()
-    val values = this.toList()
-    val start = if (n >= values.size) 0 else values.size - n
-    if (start == 0) return values
-    val result = mutableListOf<T>()
-    var index = start
-    while (index < values.size) {
-        result.add(values[index])
-        index++
-    }
-    return result
-}
 public fun <T> Iterable<T>.drop(n: Int): List<T> {
     if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
     val result = mutableListOf<T>()
@@ -121,14 +102,7 @@ public fun <T> Iterable<T>.drop(n: Int): List<T> {
     if (result.size == 1) return listOf(result[0])
     return result
 }
-public fun <T> List<T>.dropLast(n: Int): List<T> {
-    if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
-    if (n == 0) return this.toList()
-    return take((size - n).coerceAtLeast(0))
-}
 public fun <T> Iterable<T>.withIndex(): Iterable<IndexedValue<T>> = IndexingIterable(this)
-
-public fun <T> List<T>.getOrNull(index: Int): T? = if (index >= 0 && index < size) this[index] else null
 
 fun <T> collectionSizeOrDefault(value: Iterable<T>, defaultValue: Int): Int = if (value is Collection<*>) value.size else defaultValue
 fun <T> collectionSizeOrNull(value: Iterable<T>): Int? = if (value is Collection<*>) value.size else null
