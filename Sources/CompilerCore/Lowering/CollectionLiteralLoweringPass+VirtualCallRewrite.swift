@@ -169,13 +169,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             state: &state, loweredBody: &loweredBody
         ) { return true }
 
-        if rewriteIndexedListHOF(
-            callee: callee, receiver: receiver, arguments: arguments,
-            result: result, origCanThrow: origCanThrow,
-            origThrownResult: origThrownResult, module: module, lookup: lookup,
-            state: &state, loweredBody: &loweredBody
-        ) { return true }
-
         return false
     }
 
@@ -343,49 +336,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             }
         }
         return true
-    }
-
-    private func rewriteIndexedListHOF(
-        callee: InternedString,
-        receiver: KIRExprID,
-        arguments: [KIRExprID],
-        result: KIRExprID?,
-        origCanThrow: Bool,
-        origThrownResult: KIRExprID?,
-        module: KIRModule,
-        lookup: CollectionLiteralLookupTables,
-        state: inout CollectionRewriteState,
-        loweredBody: inout KIRLoweringEmitContext
-    ) -> Bool {
-        guard state.listExprIDs.contains(receiver.rawValue) else { return false }
-
-        if callee == lookup.mapIndexedName
-            || callee == lookup.mapIndexedNotNullName || callee == lookup.onEachIndexedName
-            || callee == lookup.flatMapIndexedName,
-            arguments.count == 1,
-            let kkName = lookup.collectionHOFRuntimeName(ownerKind: .list, callee: callee, arity: 1) {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            let hofResult = emitHOFCall(
-                kkName: kkName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result,
-                origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult,
-                module: module,
-                loweredBody: &loweredBody
-            )
-            if callee == lookup.mapIndexedName || callee == lookup.mapIndexedNotNullName
-                || callee == lookup.onEachIndexedName || callee == lookup.flatMapIndexedName,
-                let result {
-                state.listExprIDs.insert(result.rawValue)
-                state.listExprIDs.insert(hofResult.rawValue)
-            }
-            return true
-        }
-
-        return false
     }
 
     private func classifyReceiverByStaticType(
