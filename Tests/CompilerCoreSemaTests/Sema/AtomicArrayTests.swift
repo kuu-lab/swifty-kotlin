@@ -724,6 +724,49 @@ struct AtomicScalarApiSurfaceTests {
     }
 
     @Test
+    func canonicalLongArrayExchangeAtUsesMemberAndKeepsExplicitAlias() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.atomics.AtomicLongArray
+            import kotlin.concurrent.atomics.exchangeAt as legacyExchangeAt
+
+            fun exchange(array: AtomicLongArray): Long = array.exchangeAt(newValue = 4294967297L, index = 0)
+            fun legacyExchange(array: AtomicLongArray): Long = array.legacyExchangeAt(newValue = 4294967297L, index = 0)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let package = ["kotlin", "concurrent", "atomics"].map(ctx.interner.intern)
+        let ownerName = package + [ctx.interner.intern("AtomicLongArray")]
+        let owner = try #require(sema.symbols.lookupNominal(fqName: ownerName))
+
+        func chosenCallee(_ name: String) throws -> SymbolID {
+            let call = ast.arena.exprs.indices.lazy.compactMap { index -> ExprID? in
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(id),
+                      callee == ctx.interner.intern(name),
+                      ctx.sourceManager.origin(of: range.start.file) == .user
+                else { return nil }
+                return id
+            }.first
+            return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
+        }
+
+        let member = try chosenCallee("exchangeAt")
+        #expect(sema.symbols.parentSymbol(for: member) == owner)
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        let sameOwnerFunctions = sema.symbols.lookupAll(fqName: ownerName + [ctx.interner.intern("exchangeAt")])
+            .filter { sema.symbols.symbol($0)?.kind == .function }
+        #expect(sameOwnerFunctions == [member], "The source member must replace the synthetic overload")
+        #expect(!sema.symbols.isSyntheticStubSymbol(member))
+        #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.longType)
+        let alias = try chosenCallee("legacyExchangeAt")
+        #expect(alias != member)
+        #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern("exchangeAt")])
+        #expect(sema.symbols.functionSignature(for: alias)?.returnType == sema.types.longType)
+    }
+
+    @Test
     func canonicalAtomicsApiSurfaceResolves() throws {
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)

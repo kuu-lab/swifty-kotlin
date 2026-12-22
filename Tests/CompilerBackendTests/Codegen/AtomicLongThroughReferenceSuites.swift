@@ -122,6 +122,52 @@ struct AtomicLongArraySourceMigrationCodegenTests {
             allowDefaultStdlibLibrary: false
         )
     }
+
+    @Test(arguments: [false, true])
+    func nominalExchangeAtPreservesLongValuesBoundsAndAlias(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import kotlin.concurrent.atomics.AtomicLongArray
+        import kotlin.concurrent.atomics.exchangeAt as legacyExchangeAt
+
+        fun main() {
+            val array = AtomicLongArray(longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE))
+            println(array.exchangeAt(newValue = 4294967297L, index = 0))
+            println(array.legacyExchangeAt(newValue = -4294967297L, index = 1))
+
+            for (index in intArrayOf(-1, array.size)) {
+                try {
+                    println(array.exchangeAt(index, 99L))
+                } catch (e: IndexOutOfBoundsException) {
+                    println(e.message)
+                }
+                try {
+                    println(array.legacyExchangeAt(index, 99L))
+                } catch (e: IndexOutOfBoundsException) {
+                    println(e.message)
+                }
+            }
+            println(array)
+        }
+        """
+        try compileAndRunKotlin(
+            source,
+            expectedOutput: """
+                -9223372036854775808
+                9223372036854775807
+                Index -1 out of bounds for length 2
+                Index -1 out of bounds for length 2
+                Index 2 out of bounds for length 2
+                Index 2 out of bounds for length 2
+                [4294967297, -4294967297]
+
+                """,
+            moduleName: "AtomicLongArrayNominalExchangeAt",
+            allowDefaultStdlibLibrary: useArtifact,
+            expectedStderr: ""
+        )
+    }
 }
 
 @Suite
