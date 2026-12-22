@@ -120,7 +120,7 @@ extension CallTypeChecker {
                 // collection-expression marker so List-only extensions do not
                 // receive an Array runtime representation. Keep the safe
                 // conversion members available from their static Array type.
-                || (isArrayReceiver && (memberName == "asSequence" || memberName == "asIterable" || memberName == "joinToString"))
+                || (isArrayReceiver && (memberName == "asSequence" || memberName == "joinToString"))
                 || admitIterableReceiver
                 || isIterableWindowedTransformCall
                 || isIterableChunkedTransformCall

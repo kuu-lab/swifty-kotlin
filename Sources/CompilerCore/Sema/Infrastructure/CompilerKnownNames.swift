@@ -1533,7 +1533,6 @@ package struct KnownCompilerNames {
             "maxOrNull",
             "minOrNull",
             "asSequence",
-            "asIterable",
             "toList",
             "toCollection",
             "toTypedArray",
