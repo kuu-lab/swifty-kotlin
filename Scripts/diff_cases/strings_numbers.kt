@@ -114,6 +114,29 @@ fun caseIntegerOverflowAndFormatting(): String {
     return values.joinToString("|") { "%+d".format(it) }
 }
 
+private fun case_unsigned_scalar_narrowing_conversions() {
+    println(UInt.MAX_VALUE.toByte())
+    println(UInt.MAX_VALUE.toShort())
+    println(ULong.MAX_VALUE.toByte())
+    println(ULong.MAX_VALUE.toShort())
+    println(UByte.MAX_VALUE.toByte())
+    println(UByte.MAX_VALUE.toShort())
+    println(UShort.MAX_VALUE.toByte())
+    println(UShort.MAX_VALUE.toShort())
+}
+
+private fun case_signed_unsigned_scalar_reinterpretation() {
+    val n: Long = -1L
+    println(n.toUInt())
+    println(n.toUInt() == 4294967295u)
+    println((-1).toUInt())
+    println((-1).toLong().toUInt())
+    println((n and 0xffffffffL).toInt().toUInt())
+    println(4294967295u.toInt())
+    println(2147483648u.toInt())
+    println(4294967296uL.toInt())
+}
+
 fun caseUnsignedNarrowingRegression(): String {
     val maximum = ULong.MAX_VALUE.toUInt()
     val wrapped = 4_294_967_301uL.toUInt()
@@ -1942,6 +1965,10 @@ fun main() {
     case_codegen_unsigned_tostring_radix()
     println("[utf8_string_round_trip] ${caseUtf8StringRoundTrip()}")
     println("[integer_overflow_format] ${caseIntegerOverflowAndFormatting()}")
+    println("[unsigned_scalar_narrowing_conversions]")
+    case_unsigned_scalar_narrowing_conversions()
+    println("[signed_unsigned_scalar_reinterpretation]")
+    case_signed_unsigned_scalar_reinterpretation()
     println("[unsigned_narrowing_regression] ${caseUnsignedNarrowingRegression()}")
     println("[boxed_numeric_sentinels] ${caseBoxedNumericSentinels()}")
 
