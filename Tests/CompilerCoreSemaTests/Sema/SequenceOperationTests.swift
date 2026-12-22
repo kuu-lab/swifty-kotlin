@@ -3,6 +3,50 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
+struct SequenceQuantifierSourceTests {
+    @Test func aliasesBindAllFiveSequenceOverloads() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.sequences.any as seqAny
+        import kotlin.sequences.all as seqAll
+        import kotlin.sequences.none as seqNone
+        import kotlin.sequences.constrainOnce as seqConstrainOnce
+
+        fun <T> check(values: Sequence<T>, predicate: (T) -> Boolean) {
+            val nonempty: Boolean = values.seqAny()
+            val present: Boolean = values.seqAny(predicate = predicate)
+            val allMatch: Boolean = values.seqAll(predicate = predicate)
+            val empty: Boolean = values.seqNone()
+            val noMatches: Boolean = values.seqNone(predicate = predicate)
+            val constrained: Sequence<T> = values.seqConstrainOnce()
+        }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let userFile = try #require(ctx.sourceManager.fileIDs().first { ctx.sourceManager.origin(of: $0) == .user })
+        var arities: [String: Set<Int>] = [:]
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+                  range.start.file == userFile,
+                  ["seqAny", "seqAll", "seqNone", "seqConstrainOnce"].contains(ctx.interner.resolve(name))
+            else { continue }
+            let callee = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(callee))
+            let signature = try #require(sema.symbols.functionSignature(for: callee))
+            #expect(symbol.visibility == .public)
+            #expect(Array(symbol.fqName.dropLast()).map(ctx.interner.resolve) == ["kotlin", "sequences"])
+            #expect(sema.symbols.isSourceBackedSymbol(callee))
+            let expectedLink = ctx.interner.resolve(name) == "seqConstrainOnce" ? "kk_sequence_constrainOnce" : nil
+            #expect(sema.symbols.externalLinkName(for: callee) == expectedLink)
+            arities[ctx.interner.resolve(symbol.name), default: []].insert(signature.parameterTypes.count)
+        }
+        #expect(arities == ["any": [0, 1], "all": [1], "none": [0, 1], "constrainOnce": [0]])
+    }
+}
+
+@Suite
 struct SequenceAssociationSourceMigrationTests {
     @Test
     func canonicalAliasesBindAllEightSourceOverloads() throws {

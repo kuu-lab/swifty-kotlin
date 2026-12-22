@@ -698,36 +698,6 @@ public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: 
 
 public operator fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.contains(element: T): Boolean = indexOf(element) >= 0
 
-// These checks use the iterator directly: materializing the sequence reads
-// past the first decisive element, including for the zero-argument checks.
-public fun <T> Sequence<T>.any(): Boolean = this.iterator().hasNext()
-
-public fun <T> Sequence<T>.any(predicate: (T) -> Boolean): Boolean {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        if (predicate(iterator.next())) return true
-    }
-    return false
-}
-
-public fun <T> Sequence<T>.all(predicate: (T) -> Boolean): Boolean {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        if (!predicate(iterator.next())) return false
-    }
-    return true
-}
-
-public fun <T> Sequence<T>.none(): Boolean = !this.iterator().hasNext()
-
-public fun <T> Sequence<T>.none(predicate: (T) -> Boolean): Boolean {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        if (predicate(iterator.next())) return false
-    }
-    return true
-}
-
 public fun <T> Sequence<T>.count(): Int {
     var count = 0
     val maxCount = Int.MAX_VALUE
