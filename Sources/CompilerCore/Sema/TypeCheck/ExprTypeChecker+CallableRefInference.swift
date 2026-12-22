@@ -840,21 +840,54 @@ extension ExprTypeChecker {
                 }
                 return true
             }
-            func applicableExtensionReferenceCandidates() -> [SymbolID] {
+            func lookupExtensionReferenceCandidates(matching predicate: (SymbolID) -> Bool) -> [SymbolID] {
                 let localExtensionCandidates = ctx.scope.lookup(member, matching: { symbolID in
                     ctx.cachedSymbol(symbolID)?.flags.contains(.localFunction) == true
-                        && isApplicableExtensionReferenceCandidate(symbolID)
+                        && predicate(symbolID)
                 })
                 if !localExtensionCandidates.isEmpty {
                     return localExtensionCandidates
                 }
                 if let local = locals[member],
                    ctx.cachedSymbol(local.symbol)?.flags.contains(.localFunction) == true,
-                   isApplicableExtensionReferenceCandidate(local.symbol)
+                   predicate(local.symbol)
                 {
                     return [local.symbol]
                 }
-                return ctx.scope.lookup(member, matching: isApplicableExtensionReferenceCandidate)
+                return ctx.scope.lookup(member, matching: predicate)
+            }
+            func applicableExtensionReferenceCandidates() -> [SymbolID] {
+                let nearest = lookupExtensionReferenceCandidates(matching: isApplicableExtensionReferenceCandidate)
+                // An overload tier is applicable only if one of its candidates
+                // also fits the expected callable reference type.
+                guard let expectedFunctionType, !nearest.isEmpty,
+                      ctx.callableReferenceInferenceParameters.isEmpty
+                else { return nearest }
+                func hasUninferredReturn(_ symbol: SymbolID) -> Bool {
+                    driver.inferredReturnFunctions[symbol] != nil
+                        && !driver.checkedInferredReturnFunctions.contains(symbol)
+                }
+                guard !nearest.contains(where: hasUninferredReturn) else { return nearest }
+                func matchesExpectedType(_ symbol: SymbolID) -> Bool {
+                    guard isApplicableExtensionReferenceCandidate(symbol),
+                          !hasUninferredReturn(symbol),
+                          let signature = sema.symbols.functionSignature(for: symbol)
+                    else { return false }
+                    return driver.helpers.contextualCallableReferenceBinding(
+                        for: signature,
+                        targetSymbol: symbol,
+                        bindReceiver: unboundClassType == nil,
+                        boundReceiver: unboundClassType == nil ? (symbol, nonNullReceiver) : nil,
+                        unboundReceiverType: unboundClassType,
+                        expectedFunctionType: expectedFunctionType,
+                        interner: interner,
+                        availableContextReceiverTypes: availableContextReceiverTypes,
+                        sema: sema
+                    ) != nil
+                }
+                guard !nearest.contains(where: matchesExpectedType) else { return nearest }
+                let contextual = lookupExtensionReferenceCandidates(matching: matchesExpectedType)
+                return contextual.isEmpty ? nearest : contextual
             }
             if !memberCandidates.isEmpty {
                 candidates = memberCandidates

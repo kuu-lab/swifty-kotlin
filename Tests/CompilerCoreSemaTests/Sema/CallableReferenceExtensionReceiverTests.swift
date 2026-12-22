@@ -22,6 +22,59 @@ struct CallableReferenceExtensionReceiverTests {
         )
     }
 
+    @Test func testQualifiedReferenceSkipsScopeWithoutAContextuallyApplicableExtension() throws {
+        let ctx = try semaContext(from: [
+            """
+            package library
+            class Receiver
+            fun Receiver.pick(): String = "outer-zero"
+            fun Receiver.pick(value: String): String = value
+            fun Receiver.same(): String = "outer-return"
+            """,
+            """
+            package app
+            import library.*
+
+            fun Receiver.pick(local: Int): String = "local"
+            fun Receiver.same(): Int = 3
+
+            fun test(receiver: Receiver) {
+                val bound: () -> String = receiver::pick
+                val unbound: (Receiver, String) -> String = Receiver::pick
+                val outerReturn: () -> String = receiver::same
+                val local: (Int) -> String = receiver::pick
+                val inferred = receiver::pick
+                val zero: String = bound()
+                val one: String = unbound(receiver, "outer")
+                val outer: String = outerReturn()
+                val nearest: String = local(1)
+                val uncontextual: String = inferred(2)
+            }
+            """,
+        ], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+    }
+
+    @Test func testQualifiedReferenceWithNoApplicableExtensionScopeStillDiagnoses() throws {
+        let ctx = try semaContext(from: [
+            """
+            package library
+            class Receiver
+            fun Receiver.pick(): String = "outer"
+            """,
+            """
+            package app
+            import library.*
+
+            fun Receiver.pick(local: Int): String = "near"
+            fun test(receiver: Receiver) {
+                val wrong: (Boolean) -> String = receiver::pick
+            }
+            """,
+        ], expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-TYPE-0001" })
+    }
+
     @Test func testUncontextualQualifiedReferencePrefersTheMoreSpecificExtensionReceiver() throws {
         let ctx = try semaContext(from: """
             open class Parent
