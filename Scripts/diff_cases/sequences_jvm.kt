@@ -308,6 +308,21 @@ private fun case_sequence_lazy_eval() {
 // 外側のラムダ本体が inline 展開された後に初めて現れるため、inline lowering を
 // 1 回しか回さないと `undefined reference to 'map'` でリンクに失敗していた。
 // 併せて遅延評価（消費した分しか transform が走らない）も固定する。
+private fun case_sequence_filter_not_null() {
+    val reads = mutableListOf<String?>()
+    val filtered = sequenceOf<String?>(null, "a", null, "b").onEach { reads.add(it) }.filterNotNull()
+    println(reads)
+    val iter = filtered.iterator()
+    println(iter.hasNext())
+    println(iter.hasNext())
+    println(reads)
+    println(iter.next())
+    println(reads)
+    println(iter.next())
+    println(iter.hasNext())
+    println(emptySequence<String?>().filterNotNull().toList())
+}
+
 private fun case_sequence_nested_transform_lazy() {
     val base = sequenceOf(1, 2)
     println(base.map { x -> sequenceOf(x).map { y -> y + 1 }.toList() }.toList())
@@ -586,6 +601,8 @@ fun main() {
     case_sequence_join_to_string()
     println("[sequence_lazy_eval]")
     case_sequence_lazy_eval()
+    println("[sequence_filter_not_null]")
+    case_sequence_filter_not_null()
     println("[sequence_nested_transform_lazy]")
     case_sequence_nested_transform_lazy()
     println("[sequence_of_generate]")

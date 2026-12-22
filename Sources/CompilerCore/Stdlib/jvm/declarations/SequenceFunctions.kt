@@ -20,7 +20,6 @@ fun <T, R: Any> Sequence<T>.mapIndexedNotNull(transform: (Int, T) -> R?): Sequen
 fun <T> Sequence<T>.filter(predicate: (T) -> Boolean): Sequence<T> = null!!
 fun <T> Sequence<T>.filterNot(predicate: (T) -> Boolean): Sequence<T> = null!!
 fun <T> Sequence<T>.filterIndexed(predicate: (Int, T) -> Boolean): Sequence<T> = null!!
-fun <T: Any> Sequence<T?>.filterNotNull(): Sequence<T> = null!!
 fun <T: Any> Sequence<T?>.requireNoNulls(): Sequence<T> = null!!
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
