@@ -36,7 +36,7 @@ struct CompanionObjectNameBoundaryTests {
         ("\nimport", "import"), ("\nconstructor", "constructor"),
     ])
     func companionAndNestedObjectRetainTheirASTNames(header: String, name: String) throws {
-        let ctx = makeContextFromSource("class Host {\n    companion object\(header)\n    object Token\n}", includeStdlib: true)
+        let ctx = makeContextFromSource("class Host {\n    companion object\(header)\n    object Token\n}", includeStdlib: false)
         try runFrontend(ctx)
         let ast = try #require(ctx.ast)
         let host = try #require(firstClassDecl(named: "Host", in: ast, interner: ctx.interner))
