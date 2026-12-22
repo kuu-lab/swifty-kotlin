@@ -1100,6 +1100,28 @@ fun case_predicate_cardinality() {
     println(escapePredicateCardinality(values, true))
 }
 
+private fun escapePredicateSlice(values: List<Int>, which: Int): String {
+    when (which) {
+        0 -> values.takeWhile { if (it == 1) return "take"; true }
+        1 -> values.dropWhile { if (it == 1) return "drop"; true }
+        else -> values.dropLastWhile { if (it == 1) return "dropLast"; true }
+    }
+    return "unexpected"
+}
+
+fun case_predicate_slices() {
+    val values = listOf(2, 1, 2, 4)
+    val source: Iterable<Int> = values
+    println(source.takeWhile(predicate = { print("$it "); it % 2 == 0 }))
+    println(source.dropWhile { print("$it "); it % 2 == 0 })
+    println(values.dropLastWhile { print("$it "); it % 2 == 0 })
+    println(values.dropLastWhile { true })
+    println(values.dropLastWhile { false })
+    val empty: List<Int> = listOf()
+    println(empty.dropLastWhile { println("unexpected"); false })
+    for (which in 0..2) println(escapePredicateSlice(values, which))
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1214,4 +1236,6 @@ fun main() {
     case_iterable_selector_contract()
     println("[predicate_cardinality]")
     case_predicate_cardinality()
+    println("[predicate_slices]")
+    case_predicate_slices()
 }
