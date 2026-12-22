@@ -3959,6 +3959,8 @@ fun main() {
     case_string_views_sequences()
     println("[string_withindex]")
     case_string_withindex()
+    println("[char_sequence_get_and_index_across_receivers]")
+    caseCharSequenceGetAndIndexAcrossReceivers()
     println("[string_zipwithnext_transform]")
     case_string_zipwithnext_transform()
     println("[compiles_char_compare_to]")
@@ -4121,6 +4123,15 @@ fun appendVia(a: Appendable) {
     a.append("x")
     a.append('y')
     a.append("abcdef", 1, 3)
+}
+
+private fun caseCharSequenceGetAndIndexAcrossReceivers() {
+    val stringValue: CharSequence = "abc"
+    val builderValue: CharSequence = StringBuilder("xyz")
+    println(stringValue.get(1))
+    println(stringValue[2])
+    println(builderValue.get(1))
+    println(builderValue[2])
 }
 
 private fun caseStringBuilderRuntimeInterfaces() {
