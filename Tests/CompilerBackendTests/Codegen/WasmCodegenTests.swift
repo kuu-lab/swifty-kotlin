@@ -1,5 +1,6 @@
 @testable import CompilerBackend
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
@@ -444,6 +445,53 @@ struct WasmCodegenTests {
         let run = try #require(runUnderNode(try emit(module, entry: mainSymbol)))
         #expect(run.status == 0)
         #expect(run.stdout == "hello\n")
+    }
+
+    @Test
+    func handlesNullableEnumItableRegistrationFromKotlinSource() throws {
+        let source = """
+        enum class Entry { ZERO, ONE }
+        fun none(): Entry? = null
+        fun typed(): Entry = Entry.ONE
+
+        fun main(): Int {
+            var observed = 0
+            if (none() === null) observed += 1
+            if (typed().ordinal == 1) observed += 2
+            return observed
+        }
+        """
+        try withTemporaryFile(contents: source) { input in
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent("wasm-enum-singletons-\(UUID().uuidString)").path
+            let wasmPath = output + ".wasm"
+            defer { try? FileManager.default.removeItem(atPath: wasmPath) }
+            let options = CompilerOptions(
+                moduleName: "WasmEnumSingletons", inputs: [input], outputPath: output,
+                emit: .executable, target: .wasmWASI, includeStdlib: false,
+                allowDefaultStdlibLibrary: false
+            )
+            let context = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            try runToLowering(context)
+            try CodegenPhase().run(context)
+            try #require(!context.diagnostics.hasError)
+            let wasm = try Data(contentsOf: URL(fileURLWithPath: wasmPath))
+            let script = """
+            import { WASI } from "node:wasi";
+            import fs from "node:fs";
+            const wasi = new WASI({ version: "preview1", args: [], env: {}, returnOnExit: true });
+            const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+              { wasi_snapshot_preview1: wasi.wasiImport });
+            console.log(instance.exports.main().toString());
+            """
+            if let run = try runUnderNode(Array(wasm), script: script) {
+                #expect(run.status == 0, Comment(rawValue: run.stderr))
+                #expect(run.stdout == "3\n")
+            }
+        }
     }
 
     @Test
