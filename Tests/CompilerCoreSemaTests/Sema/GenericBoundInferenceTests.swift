@@ -165,8 +165,8 @@ struct MultipleBoundCovariantMemberResolutionTests {
     }
 }
 
-@Suite("Sema.MangledTypeParameterIDsLeanMigration")
-struct MangledTypeParameterIDsLeanMigrationTests {
+@Suite("Sema.MangledTypeParameterIdentity")
+struct MangledTypeParameterIdentityTests {
     @Test
     func canonicalizationPreservesRequiredSpellings() {
         let examples = [

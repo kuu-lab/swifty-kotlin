@@ -2,7 +2,7 @@
 import Testing
 
 @Suite
-struct JVMMetadataWireLeanParityTests {
+struct JVMMetadataWireTests {
     @Test(arguments: [
         [0x80],
         Array(repeating: 0x80, count: 9) + [0x02],
