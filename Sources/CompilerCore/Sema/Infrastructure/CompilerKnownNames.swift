@@ -560,7 +560,6 @@ package struct KnownCompilerNames {
     let catchName: InternedString
     let retryWhen: InternedString
     let mapMember: InternedString
-    let retry: InternedString
     let cancel: InternedString
     let join: InternedString
     let awaitName: InternedString
@@ -1240,7 +1239,6 @@ package struct KnownCompilerNames {
         catchName = interner.intern("catch")
         retryWhen = interner.intern("retryWhen")
         mapMember = interner.intern("map")
-        retry = interner.intern("retry")
         cancel = interner.intern("cancel")
         join = interner.intern("join")
         awaitName = interner.intern("await")
@@ -2138,7 +2136,6 @@ package struct KnownCompilerNames {
             "flatMapMerge",
             "flatMapLatest",
             "catch",
-            "retry",
             "retryWhen",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
@@ -2148,7 +2145,6 @@ package struct KnownCompilerNames {
             "collect",
             "single",
             "catch",
-            "retry",
             "retryWhen",
         ].map { interner.intern($0) })
         use = interner.intern("use")

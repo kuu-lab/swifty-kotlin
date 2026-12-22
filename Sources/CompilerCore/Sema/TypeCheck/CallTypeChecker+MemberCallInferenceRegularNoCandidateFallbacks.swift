@@ -798,7 +798,7 @@ extension CallTypeChecker {
 
                 if acceptsArity {
                     if request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.take ||
-                        request.calleeName == knownNames.catchName || request.calleeName == knownNames.retry || request.calleeName == knownNames.retryWhen
+                        request.calleeName == knownNames.catchName || request.calleeName == knownNames.retryWhen
                     {
                         request.sema.bindings.markFlowExpr(request.id)
                         let resultElementType: TypeID
