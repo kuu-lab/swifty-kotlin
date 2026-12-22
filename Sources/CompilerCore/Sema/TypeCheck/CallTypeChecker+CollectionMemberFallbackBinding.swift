@@ -1,37 +1,6 @@
 // swiftlint:disable file_length
 
 extension CallTypeChecker {
-    /// An actual scoped seed + callback signature, rather than the receiver
-    /// and short name alone, owns applicability and argument inference.
-    func hasScopedSeededAggregate(
-        named name: InternedString,
-        receiverType: TypeID,
-        ctx: TypeInferenceContext
-    ) -> Bool {
-        let names = KnownCompilerNames(interner: ctx.interner)
-        guard name == names.scan || name == names.runningFold else { return false }
-        let sema = ctx.sema
-        let types = sema.types
-        let lookupReceiver = types.makeNonNullable(receiverType)
-        return ctx.filterByVisibility(ctx.scope.lookupMergingChain(name)).visible.contains { candidate in
-            guard sema.symbols.isSourceBackedSymbol(candidate),
-                  !sema.symbols.isSyntheticStubSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  let receiver = signature.receiverType,
-                  signature.parameterTypes.count == 2,
-                  case let .typeParam(seed) = types.kind(of: signature.parameterTypes[0]),
-                  signature.typeParameterSymbols.contains(seed.symbol),
-                  case let .functionType(operation) = types.kind(of: signature.parameterTypes[1]),
-                  operation.params.count == 2,
-                  operation.params[0] == signature.parameterTypes[0],
-                  operation.returnType == signature.parameterTypes[0]
-            else { return false }
-            return extensionSyntheticFallbackReceiverMatches(
-                callSiteReceiver: lookupReceiver, declaredReceiver: receiver, sema: sema
-            )
-        }
-    }
-
     func tryCollectionMemberFallback(
         _ id: ExprID,
         calleeName: InternedString,
@@ -70,9 +39,6 @@ extension CallTypeChecker {
         }
         let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
-        if hasScopedSeededAggregate(named: calleeName, receiverType: receiverType, ctx: ctx) {
-            return nil
-        }
         // List.reduce must keep normal overload applicability and the distinct
         // S/T callback types; this fallback only models an erased accumulator.
         if calleeName == knownNames.reduce,

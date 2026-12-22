@@ -36,9 +36,6 @@ extension CallTypeChecker {
         ).isEmpty {
             return nil
         }
-        if hasScopedSeededAggregate(named: request.calleeName, receiverType: receiverType, ctx: request.ctx) {
-            return nil
-        }
         let flowClassSymbol = request.sema.symbols.lookup(fqName: [
             request.interner.intern("kotlinx"), request.interner.intern("coroutines"),
             request.interner.intern("flow"), request.interner.intern("Flow"),
