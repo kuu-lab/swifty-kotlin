@@ -26,6 +26,23 @@ private fun optionalChar(value: Char?): Char? = value
 private fun optionalBox(value: NullableScalarBox?): NullableScalarBox? = value
 private fun optionalString(value: String?): String? = value
 
+private fun caseNullableScalarLiteralEquality() {
+    println("[nullable_scalar_literal_equality]")
+    println((optionalBoolean(false) == null).toString())
+    println((null == optionalBoolean(null)).toString())
+    println((null != optionalBoolean(false)).toString())
+    println((optionalInt(0) == null).toString())
+    println((optionalInt(null) != null).toString())
+    println((null == optionalUInt(0u)).toString())
+    println((optionalUInt(null) == null).toString())
+    println((optionalChar('\u0000') != null).toString())
+    println((null != optionalChar(null)).toString())
+    println((optionalBox(NullableScalarBox(0)) != null).toString())
+    println((optionalBox(null) == null).toString())
+    println((optionalString("text") != null).toString())
+    println((optionalString(null) == null).toString())
+}
+
 private fun caseNullableScalarZeroABI() {
     println("[nullable_scalar_zero_abi]")
     val values = arrayOf<Int?>(0, null, 1)
@@ -65,6 +82,7 @@ private fun caseIntShiftABI() {
     printShifts(Int.MIN_VALUE, 1)
     printShifts(Int.MIN_VALUE, 31)
     caseNullableScalarZeroABI()
+    caseNullableScalarLiteralEquality()
 }
 
 private fun printShifts(value: Long, count: Int) {
