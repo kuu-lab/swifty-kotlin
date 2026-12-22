@@ -547,6 +547,63 @@ struct BundledDeclarationIndexTests {
         #expect(warnings.count == (shape == "bundled-wrapper" ? 0 : 1))
     }
 
+    @Test(arguments: ["bundled", "imported", "user", "same-parameter", "mixed-collision", "nominal-collision"])
+    func compilerPrimitiveMemberAllowsDistinctOverloadInBundledSubpackage(shape: String) {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let sources = SourceManager()
+        let file = sources.addFile(path: "Char.kt", contents: Data(), origin: shape == "user" ? .user : .bundledStdlib)
+        let location = SourceLocation(file: file, offset: 0)
+        let site = SourceRange(start: location, end: location)
+        let kotlin = interner.intern("kotlin")
+        let text = interner.intern("text")
+        let char = interner.intern("Char")
+        let plus = interner.intern("plus")
+        let ownerName = [kotlin, char]
+        _ = symbols.define(kind: .package, name: text, fqName: [kotlin, text], declSite: nil, visibility: .public)
+        let owner = symbols.define(kind: .class, name: char, fqName: ownerName, declSite: nil, visibility: .public)
+        let member = symbols.define(
+            kind: .function, name: plus, fqName: ownerName + [plus], declSite: nil,
+            visibility: .public, flags: [.synthetic, .compilerDefinedMember]
+        )
+        symbols.setParentSymbol(owner, for: member)
+        let signature = FunctionSignature(receiverType: types.charType, parameterTypes: [types.intType], returnType: types.charType)
+        symbols.setFunctionSignature(signature, for: member)
+
+        let declared = symbols.define(
+            kind: .function, name: plus, fqName: [kotlin, text, plus],
+            declSite: shape == "imported" ? nil : site, visibility: .public
+        )
+        if shape == "imported" {
+            symbols.markImportedStdlibSymbol(declared)
+        }
+        symbols.setFunctionSignature(FunctionSignature(
+            receiverType: types.charType,
+            parameterTypes: [shape == "same-parameter" ? types.intType : types.stringType],
+            returnType: types.stringType
+        ), for: declared)
+        if shape == "mixed-collision" {
+            let duplicate = symbols.define(
+                kind: .function, name: plus, fqName: [kotlin, text, plus], declSite: site, visibility: .public
+            )
+            symbols.setFunctionSignature(FunctionSignature(
+                receiverType: types.charType, parameterTypes: [types.intType], returnType: types.stringType
+            ), for: duplicate)
+        }
+        if shape == "nominal-collision" {
+            let duplicate = symbols.define(kind: .function, name: plus, fqName: ownerName + [plus], declSite: site, visibility: .public)
+            symbols.setParentSymbol(owner, for: duplicate)
+            symbols.setFunctionSignature(signature, for: duplicate)
+        }
+
+        let diagnostics = DiagnosticEngine()
+        BundledDeclarationIndex(keys: [BundledMemberKey(ownerFQName: ownerName, name: plus, arity: 1)])
+            .warnSyntheticOverlaps(symbols: symbols, types: types, diagnostics: diagnostics, interner: interner, sourceManager: sources)
+        let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0102" }
+        #expect(warnings.count == (["bundled", "imported"].contains(shape) ? 0 : 1))
+    }
+
     @Test
     func syntheticPairCopyWithoutBundledExtensionStillWarns() {
         let interner = StringInterner()

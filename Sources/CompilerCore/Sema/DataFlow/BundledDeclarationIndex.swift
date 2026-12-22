@@ -309,7 +309,7 @@ package struct BundledDeclarationIndex: Sendable {
         // Never hide a true collision under the primitive's own member FQN.
         guard !symbols.lookupAll(fqName: symbol.fqName).contains(where: isBundledFunction) else { return false }
         let extensionFQName = Array(owner.fqName.dropLast()) + [key.name]
-        return symbols.lookupAll(fqName: extensionFQName).contains { candidateID in
+        if symbols.lookupAll(fqName: extensionFQName).contains(where: { candidateID in
             guard isBundledFunction(candidateID),
                   let candidate = symbols.functionSignature(for: candidateID),
                   candidate.receiverType == receiver,
@@ -322,7 +322,34 @@ package struct BundledDeclarationIndex: Sendable {
                 && candidate.returnType == member.returnType
                 && candidate.valueParameterIsVararg == member.valueParameterIsVararg
                 && candidate.valueParameterHasDefaultValues == member.valueParameterHasDefaultValues
+        }) {
+            return true
         }
+
+        // A declared package extension with different parameter types also
+        // occupies this coarse arity key without replacing the nominal
+        // primitive member (for example, Char.plus(String) versus plus(Int)).
+        var hasDistinctOverload = false
+        for candidateID in symbols.lookupByShortName(key.name) {
+            guard isBundledFunction(candidateID),
+                  let extensionSymbol = symbols.symbol(candidateID),
+                  extensionSymbol.fqName.first == owner.fqName.first,
+                  let packageID = symbols.lookup(fqName: Array(extensionSymbol.fqName.dropLast())),
+                  symbols.symbol(packageID)?.kind == .package,
+                  let candidate = symbols.functionSignature(for: candidateID),
+                  candidate.receiverType == receiver,
+                  candidate.parameterTypes.count == member.parameterTypes.count
+            else { continue }
+            // Finding a distinct overload does not excuse a second declaration
+            // that occupies the same parameter shape as the primitive member.
+            guard candidate.parameterTypes != member.parameterTypes else { return false }
+            if candidate.typeParameterSymbols.isEmpty, !candidate.isSuspend,
+               candidate.contextReceiverTypes.isEmpty, candidate.contextParameterTypes.isEmpty
+            {
+                hasDistinctOverload = true
+            }
+        }
+        return hasDistinctOverload
     }
 
     private static func isSyntheticAnnotationClassObjectMethod(

@@ -46,6 +46,13 @@
       "runtimeFacade": "kotlin/text/HexExtensionsKt"
     },
     {
+      "path": "kotlin/text/CharStringPlus.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-char-string-plus-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "consumerIdentifiers": ["plus"]
+    },
+    {
       "path": "kotlin/FloatingFlooring.kt",
       "virtualPath": "<kswiftk-jvm>/m20-floating-flooring-inline.kt",
       "excludeFromStdlibBuild": true,
