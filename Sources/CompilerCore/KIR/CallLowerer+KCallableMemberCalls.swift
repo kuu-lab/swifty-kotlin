@@ -189,18 +189,6 @@ extension CallLowerer {
         return result
     }
 
-    private func isKParameterReceiverType(
-        _ receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> Bool {
-        let nonNullType = sema.types.makeNonNullable(receiverType)
-        guard let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema) else {
-            return false
-        }
-        return interner.resolve(symbol.name) == "KParameter"
-    }
-
     private static let kParameterMemberMap: [String: String] = [
         "index": "__kk_kparameter_get_index",
         "name": "__kk_kparameter_get_name",
@@ -225,7 +213,17 @@ extension CallLowerer {
         guard let runtimeFunc = Self.kParameterMemberMap[calleeStr] else { return nil }
 
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-        guard isKParameterReceiverType(receiverType, sema: sema, interner: interner) else { return nil }
+        // Ordinary properties on a user class named KParameter are not
+        // reflective parameter metadata. Require the selected declaration
+        // to belong to the Kotlin reflection interface.
+        let parameterOwner = ["kotlin", "reflect", "KParameter"].map(interner.intern)
+        guard let (_, receiverSymbol) = resolveClassTypeSymbol(
+                  sema.types.makeNonNullable(receiverType), sema: sema
+              ),
+              receiverSymbol.fqName == parameterOwner,
+              let propertySymbol = sema.bindings.identifierSymbol(for: exprID),
+              sema.symbols.symbol(propertySymbol)?.fqName == parameterOwner + [calleeName]
+        else { return nil }
 
         let receiverID = driver.exprLowerer.lowerExpr(
             receiverExpr, ast: ast, sema: sema, arena: arena, interner: interner,
