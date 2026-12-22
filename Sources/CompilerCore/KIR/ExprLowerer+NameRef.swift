@@ -334,6 +334,15 @@ extension ExprLowerer {
             let receiverMayBeCollection = resolveClassTypeSymbol(nonNullReceiverType, sema: sema)
                 .map { KnownCompilerNames(interner: interner).isCollectionLikeSymbol($0.symbol) }
                 ?? true
+            if let bridge = driver.callLowerer.checkedCollectionSizeGetter(
+                sema.bindings.identifierSymbols[exprID]
+                    ?? sema.bindings.callBindings[exprID]?.chosenCallee,
+                receiverType: nonNullReceiverType,
+                sema: sema, interner: interner
+            ) {
+                emitThrowingCall(callee: bridge, arg: receiverExprID, result: result, into: &instructions)
+                return result
+            }
             if let propertySymbol = sema.bindings.identifierSymbols[exprID],
                let (accessorSymbol, dispatch) = driver.callLowerer.tryResolvePropertyAccessorVirtualDispatch(
                    propertySymbol: propertySymbol,

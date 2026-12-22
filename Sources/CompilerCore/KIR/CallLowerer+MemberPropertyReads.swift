@@ -1769,6 +1769,16 @@ extension CallLowerer {
             ))
             return result
         }
+        if args.isEmpty,
+           let bridge = checkedCollectionSizeGetter(
+               endpointProperty, receiverType: sema.bindings.exprTypes[receiverExpr],
+               sema: sema, interner: interner
+           )
+        {
+            let result = arena.appendTemporary(type: sema.types.intType)
+            emitThrowingCall(callee: bridge, arg: loweredReceiverID, result: result, into: &instructions)
+            return result
+        }
         guard args.isEmpty,
               let propertySymbol = property,
               !isExplicitRangeExtremumBoundAsProperty(
@@ -1869,6 +1879,31 @@ extension CallLowerer {
         let tokenExpr = arena.appendExpr(.intLiteral(token), type: intType)
         instructions.append(.constValue(result: tokenExpr, value: .intLiteral(token)))
         return tokenExpr
+    }
+
+    /// Only the selected Collection declaration can use this bridge. Keep
+    /// concrete List/Set/Array routes and user-declared accessors unchanged.
+    func checkedCollectionSizeGetter(
+        _ property: SymbolID?,
+        receiverType: TypeID?,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> InternedString? {
+        let names = KnownCompilerNames(interner: interner)
+        guard let property,
+              let symbol = sema.symbols.symbol(sema.symbols.accessorOwnerProperty(for: property) ?? property),
+              symbol.kind == .property, symbol.name == names.size,
+              let owner = sema.symbols.parentSymbol(for: symbol.id),
+              sema.symbols.symbol(owner)?.fqName == names.kotlinCollectionsCollectionFQName,
+              let receiverType,
+              unresolvedCollectionMemberCallee(
+                  memberName: names.size, receiverType: sema.types.makeNonNullable(receiverType),
+                  sema: sema, interner: interner
+              ) == interner.intern("__kk_collection_size")
+        else {
+            return nil
+        }
+        return interner.intern("__kk_collection_size_checked")
     }
 
     func shouldDeferCollectionSizePropertyRead(

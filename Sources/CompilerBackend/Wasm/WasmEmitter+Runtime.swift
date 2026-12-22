@@ -302,7 +302,7 @@ enum WasmRuntimeHelpers {
         "kk_function_value_tag_arity",
         "__kk_function_set_description", "__kk_function_copy_description",
         "__kk_function_set_enclosing_class",
-        "kk_iterable_iterator", "__kk_collection_size",
+        "kk_iterable_iterator", "__kk_collection_size", "__kk_collection_size_checked",
         "kk_string_from_flat", "kk_string_to_flat",
         "kk_op_notnull", "kk_op_notnull_msg", "kk_op_elvis",
         // Floating-point boxes and sentinel-colliding Long/ULong boxes carry
@@ -1542,7 +1542,7 @@ enum WasmRuntimeHelpers {
         case "kk_iterable_iterator":
             extraLocals = 1
             emitIterableIteratorBody(&code, ctx: ctx)
-        case "__kk_collection_size":
+        case "__kk_collection_size", "__kk_collection_size_checked":
             extraLocals = 2
             emitCollectionSizeBody(&code, ctx: ctx)
         case "kk_string_from_flat", "kk_string_to_flat":

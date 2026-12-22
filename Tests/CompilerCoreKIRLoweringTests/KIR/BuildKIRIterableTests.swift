@@ -5,6 +5,52 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test
+    func declaredCollectionSizeReadsCarryCheckedRuntimeEffect() throws {
+        let source = """
+        fun explicitSize(values: Collection<Int>): Int = values.size
+        fun safeSize(values: Collection<Int>?): Int? = values?.size
+        fun Collection<Int>.implicitSize(): Int = size
+        fun caughtSize(values: Collection<Int>): Int =
+            try { values.size } catch (e: IllegalStateException) { -1 }
+
+        class SizeShadow(val size: Int)
+        fun lexicalSize(values: SizeShadow): Int = values.size
+        fun concreteListSize(values: List<Int>): Int = values.size
+        """
+        let ctx = try loweringContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Expected Collection.size KIR: \(ctx.diagnostics.diagnostics.map(\.message))")
+        let module = try #require(ctx.kir)
+        let checked = ctx.interner.intern("__kk_collection_size_checked")
+        let legacy = ctx.interner.intern("__kk_collection_size")
+
+        for name in ["explicitSize", "safeSize", "implicitSize", "caughtSize"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let calls = body.compactMap { instruction -> (Int, Bool, KIRExprID?)? in
+                guard case let .call(_, callee, arguments, _, canThrow, thrownResult, _, _) = instruction,
+                      callee == checked
+                else { return nil }
+                return (arguments.count, canThrow, thrownResult)
+            }
+            let call = try #require(calls.first, "\(name) should call the checked Collection.size bridge")
+            #expect(calls.count == 1)
+            #expect(call.0 == 1)
+            #expect(call.1)
+            if name == "caughtSize" {
+                #expect(call.2 != nil, "The catch block must receive the original exception handle")
+            }
+            #expect(!body.contains { instruction in
+                guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+                return callee == legacy
+            })
+        }
+
+        for name in ["lexicalSize", "concreteListSize"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            #expect(!extractCallees(from: body, interner: ctx.interner).contains("__kk_collection_size_checked"))
+        }
+    }
+
+    @Test
     func iterableCollectionSizeHelpersRemainBundledKotlinCalls() throws {
         let source = """
         @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")

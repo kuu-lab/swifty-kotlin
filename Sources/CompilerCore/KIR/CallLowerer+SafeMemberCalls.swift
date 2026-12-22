@@ -1135,6 +1135,22 @@ extension CallLowerer {
         }
 
         if args.isEmpty,
+           let bridge = checkedCollectionSizeGetter(
+               sema.bindings.identifierSymbol(for: exprID)
+                   ?? sema.bindings.callBindings[exprID]?.chosenCallee,
+               receiverType: sema.bindings.exprTypes[receiverExpr],
+               sema: sema, interner: interner
+           )
+        {
+            emitThrowingCall(callee: bridge, arg: loweredReceiverID, result: memberResult, into: &instructions.instructions)
+            if memberResult != result {
+                instructions.append(.copy(from: memberResult, to: result))
+            }
+            instructions.append(.label(endLabel))
+            return result
+        }
+
+        if args.isEmpty,
            let propSym = sema.bindings.identifierSymbol(for: exprID),
            let extLink = sema.symbols.externalLinkName(for: propSym),
            !extLink.isEmpty,
