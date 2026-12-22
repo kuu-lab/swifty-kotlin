@@ -2065,6 +2065,21 @@ private fun case_unsigned_addition_promotes_and_wraps_at_the_result_width() {
     println(absent?.plus(other = 2u.toUByte()))
 }
 
+private fun ULong.implicitUnsignedMultiplication(other: UInt): ULong = times(other = other)
+
+private fun case_unsigned_subtraction_and_multiplication_wrap_at_the_result_width() {
+    val low: UInt = 4294967295u
+    val high: ULong = 18446744073709551615uL
+    val safe: UInt? = 0u
+    val absent: ULong? = null
+    println(0u.minus(other = 2u.toUShort()))
+    println(low.times(other = 2u.toUByte()))
+    println(high.minus(other = 2u))
+    println(high.implicitUnsignedMultiplication(2u))
+    println(safe?.minus(other = 2u.toUByte()))
+    println(absent?.times(other = 2u.toUByte()))
+}
+
 fun main() {
     println("[edge_compiles_math_edge_cases]")
     caseEdgeCompilesMathEdgeCases()
@@ -2265,6 +2280,7 @@ fun main() {
     println("[implicit_numeric_remainder_promotes_and_preserves_exceptions]")
     case_implicit_numeric_remainder_promotes_and_preserves_exceptions()
     case_unsigned_addition_promotes_and_wraps_at_the_result_width()
+    case_unsigned_subtraction_and_multiplication_wrap_at_the_result_width()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")
