@@ -52,6 +52,25 @@ private fun caseGroupingAggregateToConcreteMaps() {
     println(hashedResult)
 }
 
+private fun casePrecompiledMapSequenceJoin() {
+    val values = linkedMapOf("first" to 1, "second" to 2)
+    val entries = values.asSequence()
+    values.put("third", 3)
+    println(entries.joinToString { it.key + "=" + it.value })
+    values.remove("second")
+    println(entries.map { it.key }.toList())
+    println(emptyMap<String, Int>().asSequence().count())
+}
+
+private fun casePrecompiledJoinToBuffer() {
+    val buffer = StringBuilder("before ")
+    val joined = listOf(1, 2, 3).joinTo(buffer, prefix = "[", postfix = "]", limit = 1) { "n" + it }
+    println(joined === buffer)
+    println(joined)
+    println(listOf(null, 'x').joinTo(StringBuilder()))
+    println(emptyList<Int>().joinTo(StringBuilder(), prefix = "<", postfix = ">"))
+}
+
 private fun caseIterableNumericAverage() {
     val ascending: IntRange = 1..5
     val descending: IntProgression = 5 downTo 1
@@ -326,6 +345,10 @@ private fun caseArrayWithIndex() {
 }
 
 fun main() {
+    println("[PrecompiledMapSequenceJoin]")
+    casePrecompiledMapSequenceJoin()
+    println("[PrecompiledJoinToBuffer]")
+    casePrecompiledJoinToBuffer()
     println("[grouping_aggregate_to_concrete_maps]")
     caseGroupingAggregateToConcreteMaps()
     println("[iterable_numeric_average]")
