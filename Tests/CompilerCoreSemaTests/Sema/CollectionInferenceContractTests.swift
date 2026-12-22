@@ -419,3 +419,14 @@ extension CollectionInferenceContractTests {
         )
     }
 }
+
+extension CollectionInferenceContractTests {
+    @Test(arguments: ["Sequence", "Collection", "List"])
+    func associateRequiresADeclaration(_ receiver: String) throws {
+        _ = try semaContext(
+            from: "fun probe(s: \(receiver)<Int>) = s.associate { it }",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associate")],
+            includeStdlib: false
+        )
+    }
+}

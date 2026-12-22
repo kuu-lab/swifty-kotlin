@@ -1691,7 +1691,6 @@ package struct KnownCompilerNames {
             "runningReduceIndexed",
             "sortedBy",
             "count",
-            "associate",
             "associateTo",
             "associateByTo",
             "associateWithTo",
