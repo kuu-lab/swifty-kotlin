@@ -673,62 +673,6 @@ extension CallTypeChecker {
             sema: sema,
             interner: interner
         ) ?? receiverType
-        if rangeKind == .longRange,
-           calleeName == knownNames.contains,
-           argumentTypesForSourceLookup?.count == 1,
-           argumentTypesForSourceLookup?[0] == sema.types.longType,
-           let member = longRangeContainsMemberSymbol(
-               receiverType: sourceLookupReceiverType,
-               sema: sema,
-               interner: interner
-           ),
-           let signature = sema.symbols.functionSignature(for: member)
-        {
-            for (index, argument) in args.enumerated() {
-                let expectedType = index < signature.parameterTypes.count
-                    ? signature.parameterTypes[index]
-                    : nil
-                _ = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals, expectedType: expectedType)
-            }
-            let resolved = ResolvedCall(
-                chosenCallee: member,
-                substitutedTypeArguments: [:],
-                parameterMapping: [0: 0],
-                diagnostic: nil
-            )
-            let returnType = bindCallAndResolveReturnType(id, chosen: member, resolved: resolved, sema: sema)
-            let finalType = safeCall ? sema.types.makeNullable(returnType) : returnType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        }
-        if rangeKind == .ulongRange,
-           calleeName == knownNames.contains,
-           argumentTypesForSourceLookup?.count == 1,
-           argumentTypesForSourceLookup?[0] == sema.types.ulongType,
-           let member = ulongRangeContainsMemberSymbol(
-               receiverType: sourceLookupReceiverType,
-               sema: sema,
-               interner: interner
-           ),
-           let signature = sema.symbols.functionSignature(for: member)
-        {
-            for (index, argument) in args.enumerated() {
-                let expectedType = index < signature.parameterTypes.count
-                    ? signature.parameterTypes[index]
-                    : nil
-                _ = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals, expectedType: expectedType)
-            }
-            let resolved = ResolvedCall(
-                chosenCallee: member,
-                substitutedTypeArguments: [:],
-                parameterMapping: [0: 0],
-                diagnostic: nil
-            )
-            let returnType = bindCallAndResolveReturnType(id, chosen: member, resolved: resolved, sema: sema)
-            let finalType = safeCall ? sema.types.makeNullable(returnType) : returnType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        }
         let isLongRangeLiteralArgument = rangeKind == .longRange
             && args.count == 1
             && args.first.map { argument in
