@@ -260,6 +260,17 @@ extension CallLowerer {
         let calleeStr = interner.resolve(calleeName)
         guard calleeStr == "call" || calleeStr == "callBy" else { return nil }
 
+        if calleeStr == "callBy" {
+            // A function value can also have an ordinary extension named
+            // callBy. Lower only the selected reflective declaration here.
+            let binding = sema.bindings.callBinding(for: exprID)?.chosenCallee
+                ?? sema.bindings.identifierSymbols[exprID]
+            guard let binding,
+                  sema.symbols.symbol(binding)?.fqName
+                    == ["kotlin", "reflect", "KCallable"].map(interner.intern) + [calleeName]
+            else { return nil }
+        }
+
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         guard case .functionType = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) else { return nil }
 
