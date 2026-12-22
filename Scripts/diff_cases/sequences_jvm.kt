@@ -428,6 +428,51 @@ private fun case_sequence_sumby() {
     println(emptySequence<Int>().sumBy { 5 })
 }
 
+private fun escapeSequenceAggregate(input: Sequence<Int>, kind: Int): String {
+    when (kind) {
+        0 -> input.any { return "any" }
+        1 -> input.all { return "all" }
+        2 -> input.none { return "none" }
+        3 -> input.first { return "first" }
+        4 -> input.fold(1) { _, _ -> return "fold" }
+        5 -> input.forEach { return "forEach" }
+        else -> input.indexOfLast { return "indexOfLast" }
+    }
+    return "unexpected"
+}
+
+private fun case_sequence_inline_aggregates() {
+    val events = mutableListOf<Int>()
+    val numbers = sequenceOf(1, 2, 3, 4).onEach { events.add(it) }
+    println(numbers.any { it == 2 })
+    println(events.toList())
+    events.clear()
+    println(numbers.all { it < 3 })
+    println(events.toList())
+    events.clear()
+    println(numbers.none { it == 2 })
+    println(events.toList())
+    println(numbers.count { it % 2 == 0 })
+    println(numbers.first { it > 2 })
+    println(numbers.firstOrNull { it > 4 })
+    println(numbers.lastOrNull { it % 2 == 1 })
+    println(numbers.indexOfFirst { it > 2 })
+    println(numbers.indexOfLast { it % 2 == 0 })
+    println(numbers.partition { it % 2 == 0 })
+    println(numbers.groupBy { it % 2 })
+    println(numbers.groupBy({ it % 2 }, { "n$it" }))
+    println(numbers.associate { Pair(it % 2, "n$it") })
+    println(numbers.associateBy { it % 2 })
+    println(numbers.associateBy({ it % 2 }, { "n$it" }))
+    println(numbers.associateWith { "n$it" })
+    println(numbers.fold("") { left, right -> "$left$right" })
+    println(numbers.sumBy { it + 1 })
+    println(numbers.sumByDouble { it.toDouble() })
+    try { emptySequence<Int>().first { true }; println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-first") }
+    for (kind in 0..6) println(escapeSequenceAggregate(numbers, kind))
+}
+
 private fun case_sequence_take() {
     println(sequenceOf(1, 2, 3, 4).take(2).toList())
     println(sequenceOf(1, 2).take(5).toList())
@@ -684,6 +729,8 @@ fun main() {
     case_sequence_sum()
     println("[sequence_sumby]")
     case_sequence_sumby()
+    println("[sequence_inline_aggregates]")
+    case_sequence_inline_aggregates()
     println("[sequence_take]")
     case_sequence_take()
     println("[sequence_take_drop_negative]")

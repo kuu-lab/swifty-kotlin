@@ -502,6 +502,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/sequences/SequenceInlineAggregates.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-shared-aggregates-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/InferenceAnnotations.kt",
       "virtualPath": "<kswiftk-jvm>/m20-inference-annotations.kt",
       "excludeFromStdlibBuild": true
