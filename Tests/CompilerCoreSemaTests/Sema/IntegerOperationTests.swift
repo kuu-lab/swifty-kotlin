@@ -94,6 +94,12 @@ struct NumericModMemberCallTests {
                 for (exprID, expectedType) in zip(modCalls, expectedTypes) {
                     #expect(sema.bindings.exprTypes[exprID] == expectedType)
                 }
+                for exprID in modCalls.dropFirst(3).prefix(3) {
+                    let callee = try #require(sema.bindings.callBinding(for: exprID)?.chosenCallee)
+                    let symbol = try #require(sema.symbols.symbol(callee))
+                    #expect(symbol.fqName.map(interner.resolve) == ["kotlin", "mod"])
+                    #expect(sema.symbols.isSourceBackedSymbol(callee))
+                }
 
             }
 
@@ -172,6 +178,23 @@ struct IntegerFloorDivMemberCallTests {
                 let sample0Diagnostics = diagnosticsForPath(sample0Path, in: ctx)
 
                 #expect(sample0Diagnostics.isEmpty, "Expected floorDiv overload matrix to type-check cleanly")
+                let unsignedTypes = [sema.types.ubyteType, sema.types.ushortType, sema.types.uintType, sema.types.ulongType]
+                let unsignedCalls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+                    let id = ExprID(rawValue: Int32(index))
+                    guard case let .memberCall(receiver, name, _, _, range) = ast.arena.expr(id),
+                          ctx.sourceManager.path(of: range.start.file) == sample0Path,
+                          name == floorDivName, let type = sema.bindings.exprType(for: receiver),
+                          unsignedTypes.contains(type)
+                    else { return nil }
+                    return id
+                }
+                #expect(unsignedCalls.count == 4)
+                for id in unsignedCalls {
+                    let callee = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+                    let symbol = try #require(sema.symbols.symbol(callee))
+                    #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "floorDiv"])
+                    #expect(sema.symbols.isSourceBackedSymbol(callee))
+                }
 
             }
 

@@ -456,7 +456,8 @@ extension CallLowerer {
             }
         }
         if name == "floorDiv" || name == "mod" {
-            return symbol.fqName.first != interner.intern("kotlin")
+            return (sema.symbols.isSourceBackedSymbol(chosenCallee) && !sema.symbols.isSyntheticStubSymbol(chosenCallee))
+                || symbol.fqName.first != interner.intern("kotlin")
         }
         return false
     }

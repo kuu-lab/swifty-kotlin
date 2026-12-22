@@ -39,6 +39,21 @@ extension CallTypeChecker {
         }
     }
 
+    /// Older archives and bare bootstrap tests have no Kotlin flooring
+    /// declarations. Once a public default-imported extension is present,
+    /// ordinary applicability and scope selection must own the entire call.
+    private func hasDeclaredKotlinFlooringExtension(
+        _ request: MemberCallInferenceRequest, receiverType: TypeID
+    ) -> Bool {
+        request.sema.symbols.lookupAll(fqName: [request.knownNames.kotlin, request.calleeName]).contains { candidate in
+            guard let symbol = request.sema.symbols.symbol(candidate), symbol.visibility == .public,
+                  request.sema.symbols.isSourceBackedSymbol(candidate),
+                  !request.sema.symbols.isSyntheticStubSymbol(candidate)
+            else { return false }
+            return request.sema.symbols.functionSignature(for: candidate)?.receiverType == receiverType
+        }
+    }
+
     func tryInferRegularMemberCallPrimitiveSpecials(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
@@ -140,6 +155,9 @@ extension CallTypeChecker {
                     return finalType
                 }
             case request.knownNames.floorDiv:
+                if hasDeclaredKotlinFlooringExtension(request, receiverType: receiverForCheck) {
+                    return nil
+                }
                 if hasUserFloorDivExtension(
                     request, lookupReceiverType: lookupReceiverType, argTypes: argTypes, locals: locals
                 ) {
@@ -175,6 +193,9 @@ extension CallTypeChecker {
                     return finalType
                 }
             case request.knownNames.mod:
+                if hasDeclaredKotlinFlooringExtension(request, receiverType: receiverForCheck) {
+                    return nil
+                }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         intType
