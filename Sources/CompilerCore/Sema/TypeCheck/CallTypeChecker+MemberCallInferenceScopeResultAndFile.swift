@@ -4,22 +4,25 @@ extension CallTypeChecker {
     /// The synthetic declaration owns the intrinsic only when it is the
     /// visible extension in the ordinary lexical tier. An absent import or a
     /// user-declared overload must not acquire the intrinsic from spelling.
-    private func hasVisibleUseContentsIntrinsic(
+    private func visibleCInteropScopeIntrinsic(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
         locals: LocalBindings
-    ) -> Bool {
+    ) -> (kind: ScopeFunctionKind, symbol: SymbolID)? {
         let name = request.calleeName
-        let builtinName = request.knownNames.useContents
-        let aliasImport = name == builtinName ? nil : request.ctx.currentASTFile?.imports.first {
-            $0.alias == name && $0.path.last == builtinName
+        let names = request.knownNames
+        let directName = name == names.useContents || name == names.usePinned
+        let aliasImport = directName ? nil : request.ctx.currentASTFile?.imports.first {
+            $0.alias == name && ($0.path.last == names.useContents || $0.path.last == names.usePinned)
         }
-        guard name == builtinName || aliasImport != nil else { return false }
+        guard let builtinName = directName ? name : aliasImport?.path.last else { return nil }
         let fqName = ["kotlinx", "cinterop"].map(request.interner.intern) + [builtinName]
-        if let aliasImport, aliasImport.path != fqName { return false }
-        guard extractCValueCStructContentType(
-            receiverType, sema: request.sema, interner: request.interner
-        ) != nil else { return false }
+        if let aliasImport, aliasImport.path != fqName { return nil }
+        let kind: ScopeFunctionKind = builtinName == names.useContents ? .scopeUseContents : .scopeUsePinned
+        if kind == .scopeUseContents,
+           extractCValueCStructContentType(receiverType, sema: request.sema, interner: request.interner) == nil {
+            return nil
+        }
 
         func matchesShape(_ candidate: SymbolID) -> Bool {
             guard let signature = request.sema.symbols.functionSignature(for: candidate) else {
@@ -39,9 +42,10 @@ extension CallTypeChecker {
         )
         let (visible, _) = request.ctx.filterByVisibility(extensions.filter(matchesShape))
         guard visible.count == 1, let candidate = visible.first, scoped.contains(candidate),
-              request.sema.symbols.isSyntheticStubSymbol(candidate)
-        else { return false }
-        return request.sema.symbols.symbol(candidate)?.fqName == fqName
+              request.sema.symbols.isSyntheticStubSymbol(candidate),
+              request.sema.symbols.symbol(candidate)?.fqName == fqName
+        else { return nil }
+        return (kind, candidate)
     }
 
     func tryInferMemberCallScopeResultAndFileSpecials(
@@ -55,12 +59,12 @@ extension CallTypeChecker {
         // Skip interception when the receiver type defines a real member
         // with the same name (user-defined members take precedence).
         if request.args.count == 1 {
-            let scopeKind: ScopeFunctionKind? = switch request.calleeName {
-            case request.knownNames.use where isCloseableReceiver(receiverType, sema: request.sema): .scopeUse
-            case request.knownNames.usePinned: .scopeUsePinned
-            case _ where hasVisibleUseContentsIntrinsic(request, receiverType: receiverType, locals: locals):
-                .scopeUseContents
-            default: nil
+            let cinteropIntrinsic = visibleCInteropScopeIntrinsic(request, receiverType: receiverType, locals: locals)
+            let scopeKind: ScopeFunctionKind? = if request.calleeName == request.knownNames.use,
+                                                  isCloseableReceiver(receiverType, sema: request.sema) {
+                .scopeUse
+            } else {
+                cinteropIntrinsic?.kind
             }
             let hasUserDefinedMember = if scopeKind != nil {
                 !driver.helpers.collectMemberFunctionCandidates(
@@ -149,9 +153,7 @@ extension CallTypeChecker {
                         request.interner.intern("kotlinx"), request.interner.intern("cinterop"), request.interner.intern("Pinned"),
                     ]
                     guard let pinnedClassSymbol = request.sema.symbols.lookup(fqName: pinnedFQName),
-                          let usePinnedSymbol = request.sema.symbols.lookup(fqName: [
-                              request.interner.intern("kotlinx"), request.interner.intern("cinterop"), request.calleeName,
-                          ])
+                          let usePinnedSymbol = cinteropIntrinsic?.symbol
                     else {
                         break
                     }
