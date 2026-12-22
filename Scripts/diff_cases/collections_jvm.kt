@@ -173,6 +173,25 @@ private fun case_list_destructuring() {
     println(a)
     println(b)
     println(c)
+
+    val nullable = listOf("one", "two", "three", null, "five")
+    val (_, _, _, fourth, fifth) = nullable
+    println(fourth)
+    println(fifth)
+    println(nullable.component2())
+
+    class Local {
+        operator fun component1(): String = "custom"
+    }
+    val (custom) = Local()
+    println(custom)
+
+    try {
+        val (_, missing) = listOf(1)
+        println(missing)
+    } catch (_: IndexOutOfBoundsException) {
+        println("missing component")
+    }
 }
 
 private fun case_list_drop_last_while() {

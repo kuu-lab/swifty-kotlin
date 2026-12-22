@@ -859,6 +859,12 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/ListComponents.kt",
+      "virtualPath": "<kswiftk-jvm>/list-components.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "declarations/Grouping.kt",
       "virtualPath": "<kswiftk-jvm>/grouping.kt",
       "excludeFromStdlibBuild": true,
