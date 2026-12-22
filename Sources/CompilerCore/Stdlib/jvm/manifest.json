@@ -94,6 +94,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/AutoCloseable.kt",
+      "virtualPath": "<kswiftk-jvm>/auto-closeable.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/AutoCloseableKt"
+    },
+    {
       "path": "declarations/CloseableUse.kt",
       "virtualPath": "<kswiftk-jvm>/closeable-use.kt",
       "excludeFromStdlibBuild": true,

@@ -64,7 +64,23 @@ private fun caseStringToByteArrayWithCharset() {
     observeStringToByteArrayWithCharset("é".toByteArray(Charsets.ISO_8859_1).contentToString())
 }
 
+private class QualifiedAutoCloseable : kotlin.AutoCloseable {
+    override fun close() { println("qualified") }
+}
+private fun closeAsKotlinAlias(resource: AutoCloseable) { resource.close() }
+private fun closeAsQualifiedAlias(resource: kotlin.AutoCloseable) { resource.close() }
+private fun fromJDKAutoCloseable(resource: java.lang.AutoCloseable): kotlin.AutoCloseable = resource
+private fun closeNullableAutoCloseable(resource: kotlin.AutoCloseable?) { resource?.close() }
+private fun caseKotlinAutoCloseableAlias() {
+    closeAsKotlinAlias(QualifiedAutoCloseable())
+    closeAsQualifiedAlias(fromJDKAutoCloseable(QualifiedAutoCloseable()))
+    closeNullableAutoCloseable(null)
+    closeNullableAutoCloseable(AutoCloseable { println("factory") })
+}
+
 fun main() {
+    println("[kotlin_auto_closeable_alias]")
+    caseKotlinAutoCloseableAlias()
     println("[big_decimal_alias_and_reference]")
     caseBigDecimalAliasAndReference()
     println("[type_cast_exception]")

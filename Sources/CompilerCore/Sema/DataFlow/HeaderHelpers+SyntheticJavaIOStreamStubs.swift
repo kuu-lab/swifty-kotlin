@@ -69,17 +69,21 @@ extension DataFlowSemaPhase {
     func registerSyntheticJavaIOStreamStubs(
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner
+        interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex
     ) {
         let javaIOPkg = ensureJavaIOPackage(symbols: symbols, interner: interner)
         let javaIOCloseableSymbol = ensureJavaIOCloseableCompatibilityAnchor(
             symbols: symbols,
             interner: interner
         )
-        _ = ensureJavaLangAutoCloseableCompatibilityAnchor(
-            symbols: symbols,
-            interner: interner
-        )
+        let autoCloseable = ["java", "lang", "AutoCloseable"].map(interner.intern)
+        if !bundledIndex.containsNominal(fqName: autoCloseable) {
+            _ = ensureJavaLangAutoCloseableCompatibilityAnchor(
+                symbols: symbols,
+                interner: interner
+            )
+        }
         let javaIOPkgSymbol = symbols.lookup(fqName: javaIOPkg)
 
         let fileSymbol = ensureClassSymbol(
