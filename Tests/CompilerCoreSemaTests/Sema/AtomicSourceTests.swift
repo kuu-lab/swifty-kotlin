@@ -14,6 +14,8 @@ struct AtomicBooleanSourceMigrationTests {
         import kotlin.concurrent.atomics.load as legacyLoad
         import kotlin.concurrent.atomics.exchange as legacyExchange
         import kotlin.concurrent.atomics.compareAndExchange as legacyCompareAndExchange
+        import kotlin.concurrent.atomics.compareAndSet as legacyCompareAndSet
+        import kotlin.concurrent.atomics.store as legacyStore
 
         fun read(flag: AtomicBoolean): Boolean = flag.load()
         fun legacyRead(flag: AtomicBoolean): Boolean = flag.legacyLoad()
@@ -21,6 +23,10 @@ struct AtomicBooleanSourceMigrationTests {
         fun legacySwap(flag: AtomicBoolean): Boolean = flag.legacyExchange(newValue = false)
         fun cas(flag: AtomicBoolean): Boolean = flag.compareAndExchange(newValue = true, expectedValue = false)
         fun legacyCas(flag: AtomicBoolean): Boolean = flag.legacyCompareAndExchange(false, true)
+        fun set(flag: AtomicBoolean): Boolean = flag.compareAndSet(newValue = true, expectedValue = false)
+        fun legacySet(flag: AtomicBoolean): Boolean = flag.legacyCompareAndSet(false, true)
+        fun save(flag: AtomicBoolean) { flag.store(newValue = true) }
+        fun legacySave(flag: AtomicBoolean) { flag.legacyStore(value = true) }
         """, includeStdlib: true)
 
         #expect(ctx.errorDiagnostics.isEmpty)
@@ -48,6 +54,7 @@ struct AtomicBooleanSourceMigrationTests {
             ("load", "legacyLoad"),
             ("exchange", "legacyExchange"),
             ("compareAndExchange", "legacyCompareAndExchange"),
+            ("compareAndSet", "legacyCompareAndSet"),
         ] {
             let member = try chosenCallee(memberName)
             #expect(sema.symbols.parentSymbol(for: member) == atomicBoolean)
@@ -58,6 +65,15 @@ struct AtomicBooleanSourceMigrationTests {
             #expect(alias != member)
             #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern(memberName)])
         }
+
+        let store = try chosenCallee("store")
+        #expect(sema.symbols.parentSymbol(for: store) == atomicBoolean)
+        #expect(sema.symbols.isSourceBackedSymbol(store))
+        #expect(sema.symbols.functionSignature(for: store)?.returnType == sema.types.unitType)
+
+        let legacyStore = try chosenCallee("legacyStore")
+        #expect(legacyStore != store)
+        #expect(sema.symbols.symbol(legacyStore)?.fqName == package + [ctx.interner.intern("store")])
     }
 }
 
