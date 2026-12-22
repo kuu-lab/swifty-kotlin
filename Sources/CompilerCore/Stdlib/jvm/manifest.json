@@ -16,6 +16,7 @@
     "kotlin/time/DurationUnit.kt",
     "kotlin/time/InstantFormatting.kt",
     "kotlin/time/InstantParsing.kt",
+    "kotlin/collections/MapEntryExtrema/Maps.kt",
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt",
     "kotlin/collections/MapPutAll/Maps.kt"
@@ -957,6 +958,13 @@
       "path": "declarations/MapHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/map-higher-order-functions.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/collections/MapEntryExtrema/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-entry-extrema.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
     },
     {
       "path": "declarations/MapFilter.kt",
