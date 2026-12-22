@@ -117,3 +117,7 @@ inputs into executable suites.
 - `sequence_aliased_calls.kt` tests import alias resolution; aliasing
   `first` and `firstOrNull` would hide their ordinary implicit imports in a
   shared source file.
+
+- `mutable_set_bulk_add_priority.kt` tests file-scoped user overload precedence;
+  adding its competing `MutableSet<Int>.addAll` extensions to `collections.kt`
+  would change the candidate scope for other ordinary bulk-operation cases.
