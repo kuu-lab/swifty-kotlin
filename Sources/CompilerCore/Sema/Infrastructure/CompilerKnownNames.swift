@@ -393,7 +393,6 @@ package struct KnownCompilerNames {
     let takeWhile: InternedString
     let takeLastWhile: InternedString
     let dropWhile: InternedString
-    let dropLastWhile: InternedString
     let onEach: InternedString
     let drop: InternedString
     let eachCount: InternedString
@@ -1823,7 +1822,6 @@ package struct KnownCompilerNames {
             "sortedWith",
             "sortedArrayWith",
             "takeLastWhile",
-            "dropLastWhile",
             "distinctBy",
             "zip",
             "zipWithNext",
@@ -1889,7 +1887,6 @@ package struct KnownCompilerNames {
             "sortWith",
         ].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
-            "dropLastWhile",
             "intersect",
             "union",
             "subtract",
@@ -2434,7 +2431,6 @@ package struct KnownCompilerNames {
         takeWhile = interner.intern("takeWhile")
         takeLastWhile = interner.intern("takeLastWhile")
         dropWhile = interner.intern("dropWhile")
-        dropLastWhile = interner.intern("dropLastWhile")
         onEach = interner.intern("onEach")
         coroutineHandleBoolProperties = Set([
             "isActive",
