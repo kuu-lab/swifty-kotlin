@@ -40,14 +40,15 @@ struct SignedFloatingConversionSourceTests {
             #expect(calls.count == 5)
 
             let cases = [
-                ("Int", "toFloat", sema.types.intType, sema.types.floatType, "kk_int_to_float"),
-                ("Long", "toFloat", sema.types.longType, sema.types.floatType, "kk_long_to_float"),
-                ("Long", "toDouble", sema.types.longType, sema.types.doubleType, "kk_long_to_double"),
-                ("Float", "toFloat", sema.types.floatType, sema.types.floatType, "kk_primitive_identity"),
-                ("Double", "toDouble", sema.types.doubleType, sema.types.doubleType, "kk_primitive_identity"),
+                ("Int", "toFloat", sema.types.intType, sema.types.floatType),
+                ("Long", "toFloat", sema.types.longType, sema.types.floatType),
+                ("Long", "toDouble", sema.types.longType, sema.types.doubleType),
+                ("Float", "toFloat", sema.types.floatType, sema.types.floatType),
+                ("Double", "toDouble", sema.types.doubleType, sema.types.doubleType),
             ]
-            for (owner, name, receiver, result, linkName) in cases {
-                let fqName = ["kotlin", name].map(context.interner.intern)
+            for (owner, name, receiver, result) in cases {
+                let identity = receiver == result
+                let fqName = (identity ? ["kotlin", owner, name] : ["kotlin", name]).map(context.interner.intern)
                 let overloads = sema.symbols.lookupAll(fqName: fqName).filter { symbol in
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { return false }
                     return signature.receiverType == receiver && signature.parameterTypes.isEmpty
@@ -59,9 +60,10 @@ struct SignedFloatingConversionSourceTests {
                 let targets = calls.values.filter { $0.chosenCallee == id }
                 #expect(targets.count == 1, "\(owner).\(name)")
                 #expect(signature.returnType == result)
-                let sourceExpected = bundled && receiver != result
+                #expect(!signature.canThrow)
+                #expect(symbol.flags.contains(.compilerDefinedMember) == identity)
+                let sourceExpected = bundled && !identity
                 #expect(symbol.flags.contains(.synthetic) != sourceExpected)
-                #expect(sema.symbols.externalLinkName(for: id) == linkName)
                 let sourcePath = symbol.declSite.map { context.sourceManager.path(of: $0.start.file) }
                 #expect(sourcePath == (sourceExpected ? bridgePath : nil))
             }
