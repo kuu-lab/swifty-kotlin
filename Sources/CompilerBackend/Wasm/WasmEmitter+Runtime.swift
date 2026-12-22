@@ -215,7 +215,7 @@ enum WasmRuntimeHelpers {
         "kk_runtime_register_data_class",
         "kk_runtime_register_data_class_fields",
         "kk_array_set_typed",
-        "kk_bitwise_and", "kk_bitwise_or",
+        "kk_bitwise_and", "kk_bitwise_or", "kk_bitwise_xor",
         "kk_any_hashCode",
         "__kk_string_builder_new_from_string_flat",
         "__kk_string_builder_append_obj",
@@ -1105,11 +1105,16 @@ enum WasmRuntimeHelpers {
         case "kk_runtime_register_data_class_fields":
             extraLocals = 2
             emitDataClassRegisterBody(&code, ctx: ctx, argumentCount: argumentCount, withMask: true)
-        case "kk_bitwise_and", "kk_bitwise_or":
+        case "kk_bitwise_and", "kk_bitwise_or", "kk_bitwise_xor":
             extraLocals = 0
             code.localGet(0)
             code.localGet(1)
-            code.op(name == "kk_bitwise_and" ? WasmOpcode.i64And : WasmOpcode.i64Or)
+            let opcode = switch name {
+            case "kk_bitwise_and": WasmOpcode.i64And
+            case "kk_bitwise_or": WasmOpcode.i64Or
+            default: WasmOpcode.i64Xor
+            }
+            code.op(opcode)
         case "kk_any_hashCode":
             extraLocals = 0
             code.localGet(0)

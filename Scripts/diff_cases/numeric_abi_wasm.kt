@@ -67,6 +67,29 @@ private fun caseFloatAdjacentValues() {
     }
 }
 
+private fun xorInt(left: Int, right: Int): Int = left xor right
+private fun xorLong(left: Long, right: Long): Long = left xor right
+private fun xorUInt(left: UInt, right: UInt): Long = (left xor right).toLong()
+private fun xorULongHigh(left: ULong, right: ULong): Boolean =
+    (left xor right) > 9223372036854775807UL
+private fun xorBoolean(left: Boolean, right: Boolean): Boolean = left xor right
+
+private fun caseBitwiseXorABI() {
+    println("[bitwise_xor_abi]")
+    println(xorInt(-1, 1))
+    println(xorInt(-2147483647 - 1, 1))
+    println(xorLong(4294967296L, 1L))
+    println(xorLong(-9223372036854775807L - 1L, 1L))
+    println(xorUInt(2147483648u, 1u))
+    println(xorUInt(4294967295u, 4294967295u))
+    println(xorULongHigh(9223372036854775808UL, 1UL))
+    println(xorULongHigh(9223372036854775808UL, 9223372036854775808UL))
+    println(xorBoolean(false, false))
+    println(xorBoolean(false, true))
+    println(xorBoolean(true, false))
+    println(xorBoolean(true, true))
+}
+
 private fun caseFloatSignalingNaNPayload() {
     println("[float_signaling_nan_payload]")
     // The JVM and Native may quiet a signaling NaN at different points.
@@ -114,6 +137,7 @@ private fun caseDoubleSignalingNaNPayload() {
 
 fun main() {
     caseFloatAdjacentValues()
+    caseBitwiseXorABI()
     caseFloatSignalingNaNPayload()
     caseDoubleAdjacentValues()
     caseDoubleSignalingNaNPayload()
