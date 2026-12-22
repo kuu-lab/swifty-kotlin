@@ -189,17 +189,22 @@ extension DataFlowSemaPhase {
         kotlinPkg: [InternedString]
     ) {
         let booleanSymbol = ensureClassSymbol(named: "Boolean", in: kotlinPkg, symbols: symbols, interner: interner)
-        let binaryOperations = [("and", "kk_bitwise_and"), ("or", "kk_bitwise_or"), ("xor", "kk_bitwise_xor")]
-        for (name, externalLinkName) in binaryOperations {
+        let operations: [(String, String, SymbolFlags, Bool)] = [
+            ("not", "kk_op_not", .operatorFunction, false),
+            ("and", "kk_bitwise_and", .infixFunction, true),
+            ("or", "kk_bitwise_or", .infixFunction, true),
+            ("xor", "kk_bitwise_xor", .infixFunction, true),
+        ]
+        for (name, externalLinkName, fixity, takesOperand) in operations {
             registerSyntheticFunctionStub(
                 named: name,
                 ownerFQName: kotlinPkg + [interner.intern("Boolean")],
                 parentSymbol: booleanSymbol,
                 receiverType: types.booleanType,
-                parameters: [(name: "other", type: types.booleanType, hasDefault: false, isVararg: false)],
+                parameters: takesOperand ? [(name: "other", type: types.booleanType, hasDefault: false, isVararg: false)] : [],
                 returnType: types.booleanType,
                 externalLinkName: externalLinkName,
-                flags: [.synthetic, .infixFunction, .compilerDefinedMember],
+                flags: [.synthetic, fixity, .compilerDefinedMember],
                 matchReturnType: true,
                 requireSyntheticOrNoDeclSiteForExisting: true,
                 existingFlagsToInsert: [.compilerDefinedMember],
