@@ -242,6 +242,16 @@ package struct BundledDeclarationIndex: Sendable {
                 continue
             }
             guard contains(key) else { continue }
+            if Self.isCompilerDefinedPrimitiveMemberWithBundledExtension(
+                symbol,
+                key: key,
+                symbols: symbols,
+                types: types,
+                interner: interner,
+                sourceManager: sourceManager
+            ) {
+                continue
+            }
             if Self.isSyntheticMutableListCollectionOverload(
                 symbol.id,
                 key: key,
@@ -260,6 +270,58 @@ package struct BundledDeclarationIndex: Sendable {
                 "Synthetic stub '\(memberDisplay)' on '\(ownerDisplay)' (arity \(key.arity)) duplicates bundled stdlib declaration; KSP-002 skip guard missed.",
                 range: nil
             )
+        }
+    }
+
+    /// A primitive's actual compiler-defined member and a bundled package
+    /// extension are distinct declarations. The member index intentionally
+    /// folds both to the receiver owner, so check their real owners here.
+    private static func isCompilerDefinedPrimitiveMemberWithBundledExtension(
+        _ symbol: SemanticSymbol,
+        key: BundledMemberKey,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        sourceManager: SourceManager?
+    ) -> Bool {
+        guard symbol.kind == .function, symbol.flags.contains(.compilerDefinedMember),
+              let ownerID = symbols.parentSymbol(for: symbol.id),
+              let owner = symbols.symbol(ownerID), owner.kind == .class,
+              let member = symbols.functionSignature(for: symbol.id),
+              let receiver = member.receiverType,
+              case let .primitive(primitive, .nonNull) = types.kind(of: receiver),
+              owner.fqName == [interner.intern("kotlin"), interner.intern(primitive.kotlinName)],
+              key.ownerFQName == owner.fqName,
+              member.typeParameterSymbols.isEmpty,
+              !member.isSuspend,
+              member.contextReceiverTypes.isEmpty,
+              member.contextParameterTypes.isEmpty
+        else { return false }
+
+        func isBundledFunction(_ id: SymbolID) -> Bool {
+            guard id != symbol.id, let candidate = symbols.symbol(id), candidate.kind == .function,
+                  !symbols.isSyntheticStubSymbol(id)
+            else { return false }
+            return symbols.isImportedStdlibSymbol(id)
+                || (candidate.declSite.map { sourceManager?.origin(of: $0.start.file)?.isBundledStdlib == true } ?? false)
+        }
+
+        // Never hide a true collision under the primitive's own member FQN.
+        guard !symbols.lookupAll(fqName: symbol.fqName).contains(where: isBundledFunction) else { return false }
+        let extensionFQName = Array(owner.fqName.dropLast()) + [key.name]
+        return symbols.lookupAll(fqName: extensionFQName).contains { candidateID in
+            guard isBundledFunction(candidateID),
+                  let candidate = symbols.functionSignature(for: candidateID),
+                  candidate.receiverType == receiver,
+                  candidate.typeParameterSymbols.isEmpty,
+                  !candidate.isSuspend,
+                  candidate.contextReceiverTypes.isEmpty,
+                  candidate.contextParameterTypes.isEmpty
+            else { return false }
+            return candidate.parameterTypes == member.parameterTypes
+                && candidate.returnType == member.returnType
+                && candidate.valueParameterIsVararg == member.valueParameterIsVararg
+                && candidate.valueParameterHasDefaultValues == member.valueParameterHasDefaultValues
         }
     }
 
