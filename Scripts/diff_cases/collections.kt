@@ -5018,11 +5018,27 @@ private fun caseExplicitCollectionArguments() {
     println(listOf(1, 2).asSequence().map { it + 1 }.toList())
 }
 
+private fun iterator(values: List<Int>): String = "user:" + values.size
+private fun listIterator(values: List<Int>): Int = 700 + values.size
+private fun hasPrevious(values: ListIterator<Int>): String = "user:" + values.nextIndex()
+private fun iterator(values: UIntRange): UInt = values.last
+private fun caseExplicitIteratorArguments() {
+    println(iterator(listOf(1, 2)))
+    println(listIterator(listOf(1, 2, 3)))
+    println(hasPrevious(listOf(1, 2).listIterator()))
+    println(iterator(2u..5u))
+    val values = listOf(4, 5).listIterator(1)
+    println(values.previous())
+    println(values.next())
+}
+
 fun main() {
     println("[declared_top_level_to_list_calls]")
     caseDeclaredTopLevelToListCalls()
     println("[explicit_collection_arguments]")
     caseExplicitCollectionArguments()
+    println("[explicit_iterator_arguments]")
+    caseExplicitIteratorArguments()
     println("[collection_zip]")
     caseCollectionZip()
     println("[zip_custom_iterator_stops_at_shorter_input]")
