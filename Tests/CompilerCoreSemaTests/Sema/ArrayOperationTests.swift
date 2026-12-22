@@ -416,3 +416,35 @@ struct ArrayWithIndexTests {
         }
     }
 }
+
+#if canImport(Testing)
+@Suite
+struct PrimitiveArrayForEachResolutionTests {
+    @Test(arguments: [false, true])
+    func choosesDeclaredForEachInOrdinaryScope(useLocal: Bool) throws {
+        let declaration = "inline fun IntArray.forEach(action: (Int) -> Unit) { action(this[0]) }"
+        let local = useLocal ? declaration : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declaration)
+            """,
+            """
+            package witness
+            \(local)
+            fun direct(values: IntArray) { values.forEach(action = { _: Int -> }) }
+            fun safe(values: IntArray?) { values?.forEach { _: Int -> } }
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let name = ctx.interner.intern("forEach")
+        let selected = sema.bindings.callBindings.values.compactMap {
+            sema.symbols.symbol($0.chosenCallee)
+        }.filter { $0.name == name }
+        #expect(selected.count == 2)
+        let expected = (useLocal ? ["witness", "forEach"] : ["kotlin", "collections", "forEach"])
+            .map(ctx.interner.intern)
+        #expect(selected.allSatisfy { $0.fqName == expected })
+    }
+}
+#endif
