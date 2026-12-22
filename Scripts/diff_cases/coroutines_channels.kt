@@ -34,6 +34,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.Runnable
 import java.util.concurrent.Executor
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.createCoroutineUnintercepted
+import kotlin.coroutines.intrinsics.intercepted
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.asExecutor
@@ -459,7 +464,88 @@ private fun caseCoroutineExecutorAdapters() {
     })
 }
 
+private class GeneratedInterceptionRecorder(private val wrap: Boolean) : ContinuationInterceptor {
+    override val key: CoroutineContext.Key<*> = ContinuationInterceptor.Key
+    var calls = 0
+    var releases = 0
+    var resumes = 0
+    var last: Continuation<*>? = null
+    override fun <T> interceptContinuation(continuation: Continuation<T>): Continuation<T> {
+        calls++
+        if (!wrap) return continuation
+        val wrapper = object : Continuation<T> {
+            override val context: CoroutineContext = continuation.context
+            override fun resumeWith(result: Result<T>) {
+                resumes++
+                continuation.resumeWith(result)
+            }
+        }
+        last = wrapper
+        return wrapper
+    }
+    override fun releaseInterceptedContinuation(continuation: Continuation<*>) {
+        println("release-identity=${continuation === last}")
+        releases++
+    }
+}
+
+private suspend fun generatedInterceptionAnswer(): Int = 42
+private suspend fun generatedInterceptionFail(): Int = throw IllegalStateException("body failure")
+private var generatedInterceptionPending: Continuation<Int>? = null
+private suspend fun generatedInterceptionDelayed(): Int = suspendCoroutineUninterceptedOrReturn { continuation ->
+    generatedInterceptionPending = continuation
+    COROUTINE_SUSPENDED
+}
+
+private fun probeGeneratedInterception(block: suspend () -> Int, wrap: Boolean, failStart: Boolean) {
+    val interceptor = GeneratedInterceptionRecorder(wrap)
+    val completion = Continuation<Int>(interceptor) { result ->
+        println("completed-releases=${interceptor.releases}")
+        val failure = result.exceptionOrNull()
+        if (failure == null) println(result.getOrThrow()) else println(failure.message)
+    }
+    val coroutine = block.createCoroutineUnintercepted(completion)
+    println(coroutine.context === interceptor)
+    val first = coroutine.intercepted()
+    println(first === coroutine.intercepted())
+    println(first === coroutine)
+    println(first.intercepted() === first)
+    println("calls=${interceptor.calls}")
+    if (failStart) first.resumeWithException(IllegalStateException("start failure")) else first.resume(Unit)
+    println("resumes=${interceptor.resumes},releases=${interceptor.releases}")
+}
+
+private fun caseGeneratedCoroutineInterception() {
+    // The original identity-returning reproducer must intercept exactly once.
+    probeGeneratedInterception(::generatedInterceptionAnswer, false, false)
+    probeGeneratedInterception(::generatedInterceptionAnswer, true, false)
+    probeGeneratedInterception(::generatedInterceptionFail, true, false)
+    probeGeneratedInterception(::generatedInterceptionAnswer, true, true)
+
+    val interceptor = GeneratedInterceptionRecorder(true)
+    var completed = false
+    val completion = Continuation<Int>(interceptor) { result ->
+        println("delayed=${result.getOrThrow()},releases=${interceptor.releases}")
+        completed = true
+    }
+    val coroutine = (::generatedInterceptionDelayed).createCoroutineUnintercepted(completion)
+    val first = coroutine.intercepted()
+    first.resume(Unit)
+    println("suspended-releases=${interceptor.releases}")
+    println(first === coroutine.intercepted())
+    generatedInterceptionPending!!.resume(73)
+    runBlocking {
+        while (!completed) delay(1)
+    }
+
+    val ordinary = Continuation<Int>(interceptor) {}
+    println(ordinary.intercepted() === ordinary)
+    println("ordinary-calls=${interceptor.calls}")
+}
+
 fun main() {
+    println("[generated_coroutine_interception]")
+    caseGeneratedCoroutineInterception()
     println("[nested_dispatcher_results]")
     caseNestedDispatcherResults()
     println("[coroutine_executor_adapters]")
