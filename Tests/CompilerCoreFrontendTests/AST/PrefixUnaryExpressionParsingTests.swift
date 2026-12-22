@@ -4,9 +4,7 @@ import Foundation
 import Testing
 
 @Suite
-struct PrefixUnaryDispatchLeanTests {
-    private func bit(_ bit: UInt64) -> UInt64 { UInt64(1) << bit }
-
+struct PrefixUnaryExpressionParsingTests {
     @Test
     func prefixUnaryExpressionsParseWithoutErrors() throws {
         let (_, context) = try buildASTModule(from: """

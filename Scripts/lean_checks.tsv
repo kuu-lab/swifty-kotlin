@@ -118,7 +118,7 @@ sema	^CompilerCoreFrontendTests\.LocalFunctionHeaderTailLeanTests/
 sema	^CompilerCoreFrontendTests\.LocalNominalHeaderLeanTests/
 sema	^CompilerCoreFrontendTests\.NewlineOperatorTests/newlineBeforeDoWhileConditionContinuesExpression
 sema	^CompilerCoreFrontendTests\.PendingInfixOperatorLeanTests/
-sema	^CompilerCoreFrontendTests\.PostfixDispatchLeanTests/
+sema	^CompilerCoreFrontendTests\.PostfixExpressionParsingTests/
 sema	^CompilerCoreFrontendTests\.PrimaryConstructorHeaderLeanTests/
 sema	^CompilerCoreFrontendTests\.RawStringLineEndingNormalizationTests/
 sema	^CompilerCoreFrontendTests\.SecondaryConstructorDelegationLeanTests/
