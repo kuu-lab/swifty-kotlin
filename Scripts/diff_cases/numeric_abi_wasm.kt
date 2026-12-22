@@ -38,7 +38,16 @@ private fun printShifts(value: Long, count: Int) {
     println(value ushr count)
 }
 
+private fun caseLongProgressionStepABI() {
+    println((4L..12L).step)
+    println(((4L..12L) step 3L).step)
+    println(((12L downTo 4L) step 3L).step)
+    println(((0L..9000000000L) step 3000000000L).step)
+    println(((9000000000L downTo 0L) step 3000000000L).step)
+}
+
 private fun caseLongShiftABI() {
+    caseLongProgressionStepABI()
     println("[long_shift_abi]")
     printShifts(-5L, 0)
     printShifts(-5L, 64)

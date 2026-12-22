@@ -266,6 +266,7 @@ enum WasmRuntimeHelpers {
         "__kk_range_first",
         "__kk_range_last",
         "__kk_range_step",
+        "__kk_long_range_step",
         "__kk_uint_range_step",
         "__kk_ulong_range_step",
         "__kk_range_for_in_iterator",
@@ -1425,7 +1426,7 @@ enum WasmRuntimeHelpers {
         case "__kk_range_last":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
-        case "__kk_range_step", "__kk_uint_range_step", "__kk_ulong_range_step":
+        case "__kk_range_step", "__kk_long_range_step", "__kk_uint_range_step", "__kk_ulong_range_step":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         case "__kk_range_for_in_iterator", "__kk_uint_range_iterator", "__kk_ulong_range_iterator":
