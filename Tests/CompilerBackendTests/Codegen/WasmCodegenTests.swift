@@ -349,6 +349,52 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func checksBoxedEnumNominalTypesUnderNodeWASI() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let mainSymbol = SymbolID(rawValue: 1)
+        var body: [KIRInstruction] = []
+        func value(_ kind: KIRExprKind) -> KIRExprID {
+            let id = arena.appendExpr(kind)
+            body.append(.constValue(result: id, value: kind))
+            return id
+        }
+        func call(_ name: String, _ arguments: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: arguments,
+                              result: result, canThrow: false))
+            return result
+        }
+
+        let ordinal = value(.intLiteral(1))
+        let entryName = value(.stringLiteral(interner.intern("ONE")))
+        let declaredClass = value(.intLiteral(100))
+        let ancestor = value(.intLiteral(200))
+        _ = call("kk_type_register_super", [declaredClass, ancestor])
+        let boxed = call("kk_enum_box_ordinal", [ordinal, entryName, declaredClass])
+        let null = value(.null)
+        let cases: [(KIRExprID, Int64)] = [
+            (boxed, 100 << 9 | 6),
+            (boxed, 200 << 9 | 6),
+            (boxed, 300 << 9 | 6),
+            (ordinal, 100 << 9 | 6),
+            (null, 100 << 9 | 6),
+            (null, 100 << 9 | 0x100 | 6),
+        ]
+        for (input, token) in cases {
+            let answer = call("kk_op_is", [input, value(.intLiteral(token))])
+            let rendered = call("kk_any_to_string", [answer])
+            body.append(println(interner.intern("__kk_println_raw"), rendered))
+        }
+        body.append(.returnUnit)
+        let declID = arena.appendDecl(.function(makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
+        let result = try #require(runUnderNode(try emit(module, entry: mainSymbol)))
+        #expect(result.status == 0)
+        #expect(result.stdout == "1\n1\n0\n0\n0\n1\n")
+    }
+
+    @Test
     func runsVirtualDispatchUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
