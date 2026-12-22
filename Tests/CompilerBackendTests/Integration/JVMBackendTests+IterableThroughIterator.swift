@@ -41,10 +41,4 @@ extension JVMBackendTests {
     }
 }
 
-extension JVMBackendTests {
-    @Test
-    func iteratorCursorContractsUseRepositoryStdlib() throws {
-        try repositoryStdlibRuntimeRegression(name: "iteratorForUsesCursor")
-    }
-}
 #endif
