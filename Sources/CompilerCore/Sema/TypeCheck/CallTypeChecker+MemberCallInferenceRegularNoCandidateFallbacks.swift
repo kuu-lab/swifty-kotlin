@@ -636,27 +636,6 @@ extension CallTypeChecker {
         }
 
         let knownNames = request.knownNames
-        if request.args.count == 2, request.calleeName == knownNames.replace {
-            let receiverTypeForCheck = stringHOFReceiverType
-            let oldType = argTypes[0]
-            let newType = argTypes[1]
-            // This is a compatibility fallback for older stdlib artifacts that
-            // may not expose the bundled replace declarations. Keep it limited
-            // to the two real overload shapes. In particular, an erroneous
-            // argument type is considered a subtype of every type by the type
-            // system; accepting it here can synthesize a call to the nonexistent
-            // replace(Char, String) ABI instead of preserving the overload error.
-            let hasSupportedArgumentShape =
-                (oldType == request.sema.types.stringType && newType == request.sema.types.stringType)
-                    || (oldType == request.sema.types.charType && newType == request.sema.types.charType)
-            if request.sema.types.isSubtype(receiverTypeForCheck, request.sema.types.stringType),
-               hasSupportedArgumentShape
-            {
-                let finalType = request.safeCall ? request.sema.types.makeNullable(request.sema.types.stringType) : request.sema.types.stringType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
         if request.calleeName == knownNames.format, !hasLeadingLocaleArgument {
             let receiverTypeForCheck = request.safeCall
                 ? request.sema.types.makeNonNullable(lookupReceiverType)

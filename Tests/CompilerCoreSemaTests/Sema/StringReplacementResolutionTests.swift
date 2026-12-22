@@ -56,13 +56,22 @@ struct StringReplacementResolutionTests {
     func replacementWithoutMatchingDeclarationIsDiagnosed(bundled: Bool) throws {
         let cases = bundled
             ? ["replace('a', \"x\")", "replaceFirst('a', \"x\")", "replace(1, 2)"]
-            : ["replaceFirst(\"a\", \"x\")"]
+            : ["replaceFirst(\"a\", \"x\")", "replace(\"a\", \"x\")", "replace('a', 'x')"]
         for call in cases {
             let context = try analyze("fun invalid(value: String): String = value.\(call)", bundled: bundled)
             let diagnostics = context.diagnostics.diagnostics
             let expected = bundled ? "KSWIFTK-SEMA-0473" : "KSWIFTK-SEMA-0024"
             #expect(diagnostics.map(\.code) == [expected], "\(call): \(diagnostics)")
         }
+    }
+
+    @Test
+    func safeReplacementWithoutDeclarationIsDiagnosed() throws {
+        let context = try analyze(
+            "fun replace(value: String?): String? = value?.replace('a', 'x')",
+            bundled: false
+        )
+        #expect(context.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
     }
 
     private func analyze(_ source: String, bundled: Bool) throws -> CompilationContext {
