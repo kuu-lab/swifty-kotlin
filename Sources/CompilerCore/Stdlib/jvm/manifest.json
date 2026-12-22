@@ -450,6 +450,11 @@
       "appendForConsumers": "declarations/CollectionFactories.kt"
     },
     {
+      "path": "declarations/ReversedViews.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-reversed-views.kt",
+      "excludeFromStdlibBuild": true
+    },
+    {
       "path": "declarations/IndexedValue.kt",
       "virtualPath": "<kswiftk-jvm>/indexed-value.kt",
       "excludeFromStdlibBuild": true
