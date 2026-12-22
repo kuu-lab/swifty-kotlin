@@ -31,10 +31,30 @@ extension DataFlowSemaPhase {
                 coercions.fn("toFloat", "kk_int_to_float", on: types.intType, ret: types.floatType)
             }
 
-            coercions.fn("toUByte", "kk_int_to_ubyte", on: types.intType, ret: types.ubyteType)
-            coercions.fn("toUShort", "kk_int_to_ushort", on: types.intType, ret: types.ushortType)
-            coercions.fn("toUInt", "kk_int_to_uint", on: types.intType, ret: types.uintType)
-            coercions.fn("toULong", "kk_int_to_ulong", on: types.intType, ret: types.ulongType)
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Int")],
+                name: interner.intern("toUByte"), arity: 0
+            ) {
+                coercions.fn("toUByte", "kk_int_to_ubyte", on: types.intType, ret: types.ubyteType)
+            }
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Int")],
+                name: interner.intern("toUShort"), arity: 0
+            ) {
+                coercions.fn("toUShort", "kk_int_to_ushort", on: types.intType, ret: types.ushortType)
+            }
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Int")],
+                name: interner.intern("toUInt"), arity: 0
+            ) {
+                coercions.fn("toUInt", "kk_int_to_uint", on: types.intType, ret: types.uintType)
+            }
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Int")],
+                name: interner.intern("toULong"), arity: 0
+            ) {
+                coercions.fn("toULong", "kk_int_to_ulong", on: types.intType, ret: types.ulongType)
+            }
             let longOwner = kotlinPkg + [interner.intern("Long")]
             if !nativeSourceIndex.contains(owner: longOwner, name: interner.intern("toByte"), arity: 0) {
                 coercions.fn("toByte", "kk_long_to_byte", on: types.longType, ret: types.byteType)
