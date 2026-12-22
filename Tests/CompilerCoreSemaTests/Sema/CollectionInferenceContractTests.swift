@@ -374,3 +374,41 @@ extension CollectionInferenceContractTests {
 
 }
 #endif
+
+extension CollectionInferenceContractTests {
+    @Test
+    func sequenceIfEmptyDoesNotInventADeclaration() throws {
+        _ = try semaContext(
+            from: """
+            fun probe(value: Sequence<Int>, fallback: () -> Sequence<Int>) =
+                value.ifEmpty(fallback)
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "ifEmpty")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func sequenceIfEmptyAliasKeepsTheUserExtensionAndItsDefaultArgument() throws {
+        let ctx = try semaContext(from: [
+            """
+            package user
+            fun <T> Sequence<T>.ifEmpty(fallback: () -> Sequence<T> = { this }): Sequence<T> = fallback()
+            """,
+            """
+            package use
+            import user.ifEmpty as choose
+            fun probe(value: Sequence<Int>): Sequence<Int> = value.choose()
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let call = try #require(memberCallExprIDs(
+            named: "choose", in: ast, path: ctx.options.inputs[1], ctx: ctx, interner: ctx.interner
+        ).first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(callee.fqName == ctx.interner.internQualifiedName("user.ifEmpty"))
+        #expect(binding.parameterMapping.isEmpty)
+    }
+}
