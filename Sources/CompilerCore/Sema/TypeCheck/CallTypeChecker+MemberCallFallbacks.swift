@@ -402,8 +402,6 @@ extension CallTypeChecker {
             sema.types.stringType
         case ("replaceFirst", 2):
             sema.types.stringType
-        case ("chunked", 1):
-            listStringType
         case ("windowed", 1):
             listStringType
         case ("windowed", 2):
@@ -499,9 +497,6 @@ extension CallTypeChecker {
                 sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
-        }
-        if memberName == "chunked", args.indices.contains(0) {
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
         }
         if memberName == "windowed" {
             if args.indices.contains(0) {
