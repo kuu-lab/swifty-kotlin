@@ -700,6 +700,13 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/text/TextPredicateSearch.kt",
+      "virtualPath": "<kswiftk-jvm>/text-predicate-search.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/TextSearchFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m19-search.kt",
       "excludeFromStdlibBuild": true

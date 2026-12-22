@@ -54,6 +54,19 @@ private fun caseTextCallableReferencesWithoutReflect() {
     ))
 }
 
+private fun caseCharSequencePredicateSearchWithoutReflect() {
+    val text: CharSequence = StringBuilder("abcb")
+    val first: (CharSequence, (Char) -> Boolean) -> Char = CharSequence::first
+    val last: ((Char) -> Boolean) -> Char? = text::lastOrNull
+    val single: (CharSequence, (Char) -> Boolean) -> Char? = CharSequence::singleOrNull
+    println(first(text) { it == 'b' })
+    println(last { it == 'x' })
+    println(single(text) { it == 'b' })
+    println(text.indexOfFirst { it == 'b' })
+    println(text.indexOfLast { it == 'b' })
+    try { text.single { it == 'b' } } catch (e: IllegalArgumentException) { println(e.message) }
+}
+
 private var capturedReceiverEvaluations = 0
 private fun privateExtensionReceiver(): String {
     capturedReceiverEvaluations++
@@ -92,6 +105,8 @@ private fun caseCharSequenceFoldsAndReductionsWithoutReflect() {
 fun main() {
     println("[text_callable_references_without_reflect]")
     caseTextCallableReferencesWithoutReflect()
+    println("[char_sequence_predicate_search_without_reflect]")
+    caseCharSequencePredicateSearchWithoutReflect()
     println("[private_extension_references_without_reflect]")
     casePrivateExtensionReferencesWithoutReflect()
     println("[char_sequence_folds_and_reductions_without_reflect]")
