@@ -201,16 +201,6 @@ public extension RuntimeABISpec {
 
     static let listZipTransformSpec = collectionHOFABI.th("kk_list_zip_transform", "listRaw otherRaw fnPtr closureRaw outThrown")
 
-    static let listSortedSpec: RuntimeABIFunctionSpec = collectionHOFABI.nt("kk_list_sorted", "listRaw")
-    static let listSortedPrimitiveSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_sorted_primitive", "listRaw kindRaw:int32")
-    static let listSortedByPrimitiveSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_sortedBy_primitive", "listRaw fnPtr closureRaw kindRaw:int32 outThrown")
-    static let listSortedDescendingSpec: RuntimeABIFunctionSpec = collectionHOFABI.nt("kk_list_sortedDescending", "listRaw")
-
-
-    static let listSortedByDescendingSpec = collectionHOFABI.th("kk_list_sortedByDescending", "listRaw fnPtr closureRaw outThrown")
-
-    static let listSortedByDescendingPrimitiveSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_sortedByDescending_primitive", "listRaw fnPtr closureRaw kindRaw:int32 outThrown")
-
     static let listSortedWithSpec = collectionHOFABI.th("kk_list_sortedWith", "listRaw fnPtr closureRaw outThrown")
 
     static let listMaxBySpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_maxBy", "listRaw fnPtr closureRaw outThrown")
@@ -229,7 +219,6 @@ public extension RuntimeABISpec {
         collectionHOFABI.th("__kk_iterable_any", "iterableRaw fnPtr closureRaw outThrown"),
         collectionHOFABI.th("__kk_iterable_last", "iterableRaw outThrown"),
         listSortedBySpec,
-        listSortedByPrimitiveSpec,
         listZipTransformSpec,
         collectionHOFABI.th("__kk_list_chunked", "listRaw size outThrown"),
         collectionHOFABI.th("__kk_list_chunked_transform", "listRaw size fnPtr closureRaw outThrown"),
@@ -241,12 +230,7 @@ public extension RuntimeABISpec {
         collectionHOFABI.th("__kk_list_zipWithNextTransform", "listRaw fnPtr closureRaw outThrown"),
         collectionHOFABI.nt("__kk_list_as_reversed", "listRaw"),
         collectionHOFABI.nt("__kk_mutable_list_as_reversed", "listRaw"),
-        listSortedSpec,
-        listSortedPrimitiveSpec,
         collectionHOFABI.th("kk_list_random", "listRaw outThrown"), collectionHOFABI.nt("kk_list_randomOrNull", "listRaw"),
-        listSortedDescendingSpec,
-        listSortedByDescendingSpec,
-        listSortedByDescendingPrimitiveSpec,
         listSortedWithSpec,
         listMaxBySpec,
         listMaxByOrNullSpec,
