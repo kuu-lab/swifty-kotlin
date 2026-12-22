@@ -1618,7 +1618,6 @@ package struct KnownCompilerNames {
             "firstNotNullOf",
             "firstNotNullOfOrNull",
             "getOrElse",
-            "containsKey",
             "containsValue",
             "getOrPut",
             "putAll",
