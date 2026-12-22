@@ -249,14 +249,6 @@ extension CallTypeChecker {
         {
             return nil
         }
-        if calleeStr == "subList",
-           let listOwner = request.sema.symbols.lookupNominal(fqName: request.knownNames.kotlinCollectionsListFQName),
-           driver.helpers.allNominalSymbols(of: receiverType, types: request.sema.types, symbols: request.sema.symbols).contains(where: {
-               request.sema.types.isNominalSubtypeSymbol($0, of: listOwner)
-           })
-        {
-            return nil
-        }
         if request.knownNames.iterableMaxFamilyNames.contains(request.calleeName),
            (isCollectionReceiver || isIterableReceiver),
            !isSequenceReceiver,

@@ -410,8 +410,7 @@ extension CallTypeChecker {
             isSequenceReceiver: isSequenceReceiver,
             // Real Kotlin declares a covariant `iterator(): MutableIterator<E>`
             // override on MutableIterable/MutableCollection (inherited by
-            // MutableList/MutableSet) and `subList(...): MutableList<E>` on
-            // MutableList. This fallback binds ahead of the normal overload
+            // MutableList/MutableSet). This fallback binds ahead of the normal overload
             // resolver for these well-known members (see the `!hasSourceBackedCandidate`
             // short-circuit in CallTypeChecker+MemberCallInferenceRegularResolution.swift),
             // so it must report the mutable-aware type itself.
