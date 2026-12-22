@@ -281,6 +281,22 @@ private fun case_list_associate_by_integer_overloads() {
     println(values.associateBy({ it % 2 }, { it * 10 }))
 }
 
+private fun case_list_group_by_length_and_value_transform() {
+    val values = listOf("a", "bb", "cc", "ddd")
+    println(values.groupBy { it.length })
+    println(values.groupBy({ it.length }, { it.uppercase() }))
+}
+
+private fun case_list_partition_and_with_index_traversal() {
+    val values = listOf(1, 2, 3, 4)
+    println(values.partition { it % 2 == 0 })
+    val indexed = values.withIndex()
+    for (iv in indexed) {
+        println(iv.index)
+        println(iv.value)
+    }
+}
+
 private fun case_list_associate_group_hofs() {
     val values = listOf("a", "bb", "ccc", "dd")
 
@@ -4750,6 +4766,10 @@ fun main() {
     case_list_associate_with_integer_values()
     println("[list_associate_by_integer_overloads]")
     case_list_associate_by_integer_overloads()
+    println("[list_group_by_length_and_value_transform]")
+    case_list_group_by_length_and_value_transform()
+    println("[list_partition_and_with_index_traversal]")
+    case_list_partition_and_with_index_traversal()
     println("[list_associate_group_hofs]")
     case_list_associate_group_hofs()
     println("[map_keys_collapses_duplicate_transformed_keys_keeping_the_last_write]")
