@@ -511,7 +511,6 @@ package struct KnownCompilerNames {
     let concatToString: InternedString
     let copyOf: InternedString
     let copyOfRange: InternedString
-    let copyInto: InternedString
     let fill: InternedString
     let call: InternedString
     let name: InternedString
@@ -1176,7 +1175,6 @@ package struct KnownCompilerNames {
         concatToString = interner.intern("concatToString")
         copyOf = interner.intern("copyOf")
         copyOfRange = interner.intern("copyOfRange")
-        copyInto = interner.intern("copyInto")
         fill = interner.intern("fill")
         call = interner.intern("call")
         name = interner.intern("name")
@@ -2069,7 +2067,6 @@ package struct KnownCompilerNames {
             "toMutableList",
             "copyOf",
             "copyOfRange",
-            "copyInto",
             "fill",
             "size",
             "get",
