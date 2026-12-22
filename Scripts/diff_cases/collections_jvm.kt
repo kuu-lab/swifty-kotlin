@@ -1213,6 +1213,25 @@ fun case_mutable_list_mutations() {
     single.sort(); single.sortDescending(); println(single)
 }
 
+private class MapTestIterable<T>(private val values: List<T>) : Iterable<T> {
+    var opens = 0
+    override fun iterator(): Iterator<T> { opens++; return values.iterator() }
+}
+fun case_iterable_map_materialization() {
+    val input: Iterable<Pair<String?, Int?>> = listOf(Pair("a", 1), Pair(null, 2), Pair("a", null))
+    println(input.toMap())
+    val same = MapTestIterable(listOf(Pair("a", 1), Pair("a", 2)))
+    println(same.toMap()); println(same.opens)
+    val empty: Iterable<Pair<String, Int>> = listOf()
+    println(empty.toMap())
+    val source = MapTestIterable(listOf("one", "two", "three"))
+    var selectorCalls = 0
+    val grouped = source.groupingBy(keySelector = { selectorCalls++; it.length })
+    println(source.opens); println(selectorCalls)
+    println(grouped.eachCount()); println(source.opens); println(selectorCalls)
+    println(grouped.eachCount()); println(source.opens); println(selectorCalls)
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1339,4 +1358,6 @@ fun main() {
     case_list_indexed_slices()
     println("[mutable_list_mutations]")
     case_mutable_list_mutations()
+    println("[iterable_map_materialization]")
+    case_iterable_map_materialization()
 }
