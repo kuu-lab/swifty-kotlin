@@ -835,6 +835,12 @@
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
+      "path": "kotlin/collections/MapPlusPairs/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-plus-pairs.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt"
+    },
+    {
       "path": "declarations/MapsOperators.kt",
       "virtualPath": "<kswiftk-jvm>/map-operators.kt",
       "excludeFromStdlibBuild": true,
