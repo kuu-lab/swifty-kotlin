@@ -6,6 +6,7 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         bundledIndex: BundledDeclarationIndex = .empty,
+        importedStdlibTopLevelFunctionExtension: ((BundledMemberKey) -> Bool)? = nil,
         skipStats: SyntheticStubSkipStatsCollector? = nil
     ) {
         let kotlinPkg: [InternedString] = [interner.intern("kotlin")]
@@ -49,6 +50,7 @@ extension DataFlowSemaPhase {
             kotlinCollectionsPkg: kotlinCollectionsPkg,
             iterableInterfaceSymbol: iterableInterfaceSymbol,
             bundledIndex: bundledIndex,
+            importedStdlibTopLevelFunctionExtension: importedStdlibTopLevelFunctionExtension,
             skipStats: skipStats
         )
 

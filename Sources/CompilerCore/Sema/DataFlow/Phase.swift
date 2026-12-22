@@ -207,6 +207,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                     types: types,
                     interner: ctx.interner,
                     bundledIndex: bundledIndex,
+                    importedStdlibTopLevelFunctionExtension: importDeferredWork.containsStdlibTopLevelFunctionExtension,
                     projectsCoroutineContextIsActive: ctx.jvmImports?.projectsCoroutineContextIsActive == true,
                     isJVMTarget: ctx.options.emit.isJVM
                 )
