@@ -3032,6 +3032,35 @@ private fun caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifac
     println((1..5).reduceIndexed { index, acc, value -> acc + index * value })
 }
 
+private class UnsignedExtremumKey(val rank: Int) : Comparable<UnsignedExtremumKey> {
+    override fun compareTo(other: UnsignedExtremumKey): Int = rank.compareTo(other.rank)
+}
+
+private fun caseUnsignedArrayByOrNull() {
+    println(ubyteArrayOf(1u, 250u, 2u).maxByOrNull { it.toInt() % 3 })
+    println(ushortArrayOf(1u, 65000u, 2u).minByOrNull { it.toInt() % 3 })
+    println(uintArrayOf(UInt.MAX_VALUE, 1u, 2u).maxByOrNull { "same" })
+    println(ulongArrayOf(ULong.MAX_VALUE, 1u, 9223372036854775808uL).minByOrNull { UnsignedExtremumKey(0) })
+    println(ubyteArrayOf(250u, 1u).minByOrNull { it.toInt() })
+    println(ushortArrayOf(1u, 65535u).maxByOrNull { it.toInt() })
+    println(uintArrayOf(1u, UInt.MAX_VALUE).minByOrNull { if (it == UInt.MAX_VALUE) "a" else "z" })
+    println(ulongArrayOf(1u, ULong.MAX_VALUE).maxByOrNull { UnsignedExtremumKey(if (it == ULong.MAX_VALUE) 2 else 1) })
+
+    var calls = 0
+    println(ulongArrayOf().maxByOrNull { calls++; 1 })
+    println(ulongArrayOf(ULong.MAX_VALUE).minByOrNull { calls++; 1 })
+    println(calls)
+    val source = ulongArrayOf(3u, 4u, 5u)
+    val events = StringBuilder()
+    val winner = source.maxByOrNull {
+        events.append(it.toString()).append(",")
+        if (it == 3uL) source[2] = ULong.MAX_VALUE
+        UnsignedExtremumKey(if (it == ULong.MAX_VALUE) 1 else 0)
+    }
+    println(winner)
+    println(events.toString())
+}
+
 fun main() {
     println("[artifact_range_hof_reduce]")
     caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact()
@@ -3381,5 +3410,7 @@ fun main() {
 
     caseSeededAndEmptyRanges()
     caseVirtualDispatch()
+    println("[unsigned_array_by_or_null]")
+    caseUnsignedArrayByOrNull()
     caseDefaultRangeMaxima()
 }

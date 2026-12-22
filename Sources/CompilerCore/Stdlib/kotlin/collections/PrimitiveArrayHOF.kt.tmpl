@@ -10,6 +10,48 @@ package kotlin.collections
 //@ body
 //@ note The unsigned arrays carry extra accessors ahead of the shared HOFs.
 //@ only UByte UShort UInt ULong
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R : Comparable<R>> {{T}}Array.maxByOrNull(selector: ({{T}}) -> R): {{T}}? {
+    if (size == 0) return null
+    var bestElement = this[0]
+    if (size == 1) return bestElement
+    var bestKey = selector(bestElement)
+    var i = 1
+    while (i < size) {
+        val element = this[i]
+        val key = selector(element)
+        if (bestKey < key) {
+            bestElement = element
+            bestKey = key
+        }
+        i++
+    }
+    return bestElement
+}
+
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R : Comparable<R>> {{T}}Array.minByOrNull(selector: ({{T}}) -> R): {{T}}? {
+    if (size == 0) return null
+    var bestElement = this[0]
+    if (size == 1) return bestElement
+    var bestKey = selector(bestElement)
+    var i = 1
+    while (i < size) {
+        val element = this[i]
+        val key = selector(element)
+        if (bestKey > key) {
+            bestElement = element
+            bestKey = key
+        }
+        i++
+    }
+    return bestElement
+}
+
 public fun {{T}}Array.elementAt(index: Int): {{T}} = this[index]
 
 public fun {{T}}Array.getOrNull(index: Int): {{T}}? =
