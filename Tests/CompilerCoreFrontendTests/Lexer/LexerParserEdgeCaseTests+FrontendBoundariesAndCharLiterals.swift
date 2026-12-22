@@ -97,7 +97,7 @@ extension LexerParserEdgeCaseTests {
         """
 
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runToKIR(ctx)
             #expect(!(ctx.diagnostics.hasError))
         }
@@ -332,7 +332,7 @@ extension LexerParserEdgeCaseTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runSema(ctx)
 
             let ast = try #require(ctx.ast)
@@ -571,7 +571,7 @@ extension LexerParserEdgeCaseTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runSema(ctx)
 
             #expect(!(ctx.diagnostics.hasError), "Char compound assignment should not produce errors, got: \(ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" })")
@@ -590,7 +590,7 @@ extension LexerParserEdgeCaseTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runSema(ctx)
 
             let ast = try #require(ctx.ast)
