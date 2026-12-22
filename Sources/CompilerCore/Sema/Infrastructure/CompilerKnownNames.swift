@@ -2013,7 +2013,6 @@ package struct KnownCompilerNames {
             "toList",
             "toMutableList",
             "copyOf",
-            "copyOfRange",
             "copyInto",
             "fill",
             "size",

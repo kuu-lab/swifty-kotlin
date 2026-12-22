@@ -278,10 +278,6 @@ extension CallTypeChecker {
         let receiverElementType = arrayFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
         if calleeName == knownNames.copyOf, args.indices.contains(0) {
             inferArrayMemberIntArgument(args[0].expr, ctx: ctx, locals: &locals)
-        } else if calleeName == knownNames.copyOfRange {
-            for argument in args {
-                inferArrayMemberIntArgument(argument.expr, ctx: ctx, locals: &locals)
-            }
         }
         // The accumulator of `fold`/`foldIndexed` takes the type of the initial
         // value: typing it as `Any` makes a primitive accumulator arrive at the
@@ -348,7 +344,6 @@ extension CallTypeChecker {
         case knownNames.toList: 1
         case knownNames.toMutableList: 2
         case knownNames.copyOf: 3
-        case knownNames.copyOfRange: 4
         case knownNames.copyInto: 5
         case knownNames.fill: 6
         case knownNames.size: 7
