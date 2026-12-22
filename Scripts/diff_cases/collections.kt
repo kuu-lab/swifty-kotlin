@@ -858,6 +858,10 @@ private fun case_list_fold_right() {
 
     val sum = list.foldRight(0) { item, acc -> item + acc }
     println(sum)  // 10
+    val widenedFoldRight: Number = list.foldRight<Int, Number>(initial = 0L, operation = { item, acc ->
+        if (item == 1) item else acc
+    })
+    println(widenedFoldRight)
 
     // foldRightIndexed
     val indexed = list.foldRightIndexed("") { idx, item, acc -> "[$idx:$item]$acc" }
