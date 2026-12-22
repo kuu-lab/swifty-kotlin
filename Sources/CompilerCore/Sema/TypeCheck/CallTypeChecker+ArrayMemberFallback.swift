@@ -382,7 +382,6 @@ extension CallTypeChecker {
         case knownNames.copyOfRange: 4
         case knownNames.copyInto: 5
         case knownNames.fill: 6
-        case knownNames.size: 7
         case knownNames.get: 8
         case knownNames.contains: 9
         case knownNames.isEmpty: 10

@@ -283,6 +283,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                 files: filesToCollect, bundledIndex: bundledIndex
             )
         }
+        registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
         registerMissingCInteropPointerGetFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
@@ -363,6 +364,37 @@ final class DataFlowSemaPhase: CompilerPhase {
             runBodyAnalysis(ast: ast, symbols: symbols, types: types, bindings: bindings, ctx: ctx)
         }
         ctx.storeSema(sema)
+    }
+
+    private func registerBuiltinArraySizeProperties(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        let names = KnownCompilerNames(interner: interner)
+        let arrays = [
+            names.kotlinArrayFQName,
+            names.kotlinBooleanArrayFQName, names.kotlinByteArrayFQName, names.kotlinCharArrayFQName,
+            names.kotlinDoubleArrayFQName, names.kotlinFloatArrayFQName, names.kotlinIntArrayFQName,
+            names.kotlinLongArrayFQName, names.kotlinShortArrayFQName, names.kotlinUByteArrayFQName,
+            names.kotlinUShortArrayFQName, names.kotlinUIntArrayFQName, names.kotlinULongArrayFQName,
+        ]
+        for fqName in arrays {
+            guard let owner = symbols.lookupNominal(fqName: fqName) else { continue }
+            let propertyFQName = fqName + [names.size]
+            guard !symbols.lookupAll(fqName: propertyFQName).contains(where: { symbol in
+                symbols.parentSymbol(for: symbol) == owner && symbols.symbol(symbol)?.kind == .property
+            }) else { continue }
+
+            // Array length is a built-in read-only property, even without a
+            // stdlib artifact. A same-named extension function is not its getter.
+            let property = symbols.define(
+                kind: .property, name: names.size, fqName: propertyFQName,
+                declSite: nil, visibility: .public, flags: [.synthetic]
+            )
+            guard symbols.symbol(property)?.kind == .property else { continue }
+            symbols.setParentSymbol(owner, for: property)
+            symbols.setExternalLinkName("__kk_array_size", for: property)
+            symbols.setPropertyType(types.intType, for: property)
+        }
     }
 
     private func registerJvmSerializableSupertypes(

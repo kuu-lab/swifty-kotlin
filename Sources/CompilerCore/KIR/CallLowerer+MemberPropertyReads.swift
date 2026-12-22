@@ -1751,12 +1751,32 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        let property = sema.bindings.identifierSymbol(for: exprID)
+        tryLowerExternalMemberPropertyRead(
+            exprID, loweredReceiverID: loweredReceiverID, receiverExpr: receiverExpr,
+            calleeName: calleeName, args: args, ast: ast, sema: sema, arena: arena,
+            interner: interner, instructions: &instructions, invocationProperty: nil
+        )
+    }
+
+    func tryLowerExternalMemberPropertyRead(
+        _ exprID: ExprID,
+        loweredReceiverID: KIRExprID,
+        receiverExpr: ExprID,
+        calleeName: InternedString,
+        args: [CallArgument],
+        ast: ASTModule,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction],
+        invocationProperty: (symbol: SymbolID, type: TypeID)?
+    ) -> KIRExprID? {
+        let property = invocationProperty?.symbol ?? sema.bindings.identifierSymbol(for: exprID)
         let chosen = sema.bindings.callBindings[exprID]?.chosenCallee
         let endpointProperty = property ?? chosen.flatMap { callee in
             sema.symbols.accessorOwnerProperty(for: callee) ?? (callee == .invalid ? nil : callee)
         }
-        if args.isEmpty,
+        if invocationProperty == nil, args.isEmpty,
            endpointProperty.map({ sema.symbols.symbol($0)?.kind == .property }) ?? true,
            let bridge = rangePropertyBridge(
                calleeName, exprID: exprID, receiverExpr: receiverExpr, property: endpointProperty,
@@ -1769,7 +1789,7 @@ extension CallLowerer {
             ))
             return result
         }
-        guard args.isEmpty,
+        guard invocationProperty != nil || args.isEmpty,
               let propertySymbol = property,
               !isExplicitRangeExtremumBoundAsProperty(
                   exprID, property: propertySymbol, ast: ast, sema: sema, interner: interner
@@ -1799,7 +1819,7 @@ extension CallLowerer {
             return nil
         }
 
-        let resultType = sema.bindings.exprTypes[exprID]
+        let resultType = invocationProperty?.type ?? sema.bindings.exprTypes[exprID]
             ?? sema.symbols.propertyType(for: propertySymbol)
             ?? sema.types.anyType
         let result = arena.appendTemporary(type: resultType)
