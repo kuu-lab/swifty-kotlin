@@ -181,6 +181,56 @@ struct AtomicLongArrayCompareAndExchangeCodegenTests {
 
 @Suite
 struct AtomicIntArraySourceMigrationCodegenTests {
+    @Test(arguments: [false, true])
+    func nominalAdditionsKeepWraparoundBoundsAndAliases(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import java.util.concurrent.atomic.AtomicIntegerArray as JavaAtomicIntegerArray
+        import java.util.concurrent.atomic.addAndFetchAt as javaAdd
+        import kotlin.concurrent.atomics.AtomicIntArray
+        import kotlin.concurrent.atomics.addAndFetchAt as explicitAdd
+        import kotlin.concurrent.atomics.fetchAndAddAt as explicitFetch
+
+        fun main() {
+            val array = AtomicIntArray(intArrayOf(Int.MAX_VALUE, 0))
+            println(array.fetchAndAddAt(delta = 1, index = 0))
+            println(array.addAndFetchAt(delta = -1, index = 0))
+            println(array.explicitFetch(1, -7))
+            println(array.explicitAdd(1, 5))
+            try {
+                println(array.fetchAndAddAt(-1, 1))
+            } catch (e: IndexOutOfBoundsException) {
+                println("fetch lower bound")
+            }
+            try {
+                println(array.addAndFetchAt(array.size, 1))
+            } catch (e: IndexOutOfBoundsException) {
+                println("add upper bound")
+            }
+            println(array)
+            println(JavaAtomicIntegerArray(1).javaAdd(0, -9))
+        }
+        """
+        try compileAndRunKotlin(
+            source,
+            expectedOutput: """
+                2147483647
+                2147483647
+                0
+                -2
+                fetch lower bound
+                add upper bound
+                [2147483647, -2]
+                -9
+
+                """,
+            moduleName: "AtomicIntArrayNominalAdditions",
+            allowDefaultStdlibLibrary: useArtifact,
+            expectedStderr: ""
+        )
+    }
+
     @Test
     func nominalStoreAtPreservesBoundsAndExplicitAlias() throws {
         let source = """

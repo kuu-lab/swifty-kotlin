@@ -110,6 +110,68 @@ struct AtomicIntArraySourceMigrationTests {
     }
 
     @Test
+    func canonicalIntArrayAdditionsUseMembersAndKeepCompatibilityAliases() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class, kotlin.ExperimentalStdlibApi::class)
+            import java.util.concurrent.atomic.AtomicIntegerArray as JavaAtomicIntegerArray
+            import java.util.concurrent.atomic.addAndFetchAt as javaAdd
+            import kotlin.concurrent.AtomicIntArray as CompatAtomicIntArray
+            import kotlin.concurrent.addAndFetchAt as compatAdd
+            import kotlin.concurrent.atomics.AtomicIntArray
+            import kotlin.concurrent.atomics.addAndFetchAt as explicitAdd
+            import kotlin.concurrent.atomics.fetchAndAddAt as explicitFetch
+
+            fun memberFetch(a: AtomicIntArray): Int = a.fetchAndAddAt(delta = 3, index = 0)
+            fun memberAdd(a: AtomicIntArray): Int = a.addAndFetchAt(delta = -4, index = 0)
+            fun imported(a: AtomicIntArray): Int = a.explicitFetch(0, 3) + a.explicitAdd(0, -4)
+            fun compat(a: CompatAtomicIntArray): Int = a.compatAdd(0, 3)
+            fun java(a: JavaAtomicIntegerArray): Int = a.javaAdd(0, -4)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        try #require(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let symbols = sema.symbols
+
+        func chosen(_ name: String) throws -> SymbolID {
+            let names = ctx.interner.intern(name)
+            let matches = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(id),
+                      callee == names, ctx.sourceManager.origin(of: range.start.file) == .user
+                else { return nil }
+                return id
+            }
+            try #require(matches.count == 1)
+            return try #require(sema.bindings.callBinding(for: matches[0])?.chosenCallee)
+        }
+
+        let owner = ["kotlin", "concurrent", "atomics", "AtomicIntArray"].map(ctx.interner.intern)
+        for name in ["fetchAndAddAt", "addAndFetchAt"] {
+            let id = try chosen(name)
+            let members = symbols.lookupAll(fqName: owner + [ctx.interner.intern(name)])
+                .filter { symbols.symbol($0)?.kind == .function }
+            let sourceBacked = symbols.isSourceBackedSymbol(id)
+            let synthetic = symbols.isSyntheticStubSymbol(id)
+            #expect(members == [id], "\(name)")
+            #expect(sourceBacked, "\(name)")
+            #expect(!synthetic, "\(name)")
+            #expect(symbols.functionSignature(for: id)?.returnType == sema.types.intType)
+        }
+
+        let paths = [
+            ("explicitFetch", ["kotlin", "concurrent", "atomics", "fetchAndAddAt"]),
+            ("explicitAdd", ["kotlin", "concurrent", "atomics", "addAndFetchAt"]),
+            ("compatAdd", ["kotlin", "concurrent", "addAndFetchAt"]),
+            ("javaAdd", ["java", "util", "concurrent", "atomic", "addAndFetchAt"]),
+        ]
+        for (spelling, expected) in paths {
+            let id = try chosen(spelling)
+            let actual = symbols.symbol(id)?.fqName.map(ctx.interner.resolve)
+            #expect(actual == expected)
+        }
+    }
+
+    @Test
     func testConstructorsAreSourceBackedAndUseTheExpectedVisibility() throws {
         let ctx = try semaContext(from: """
         @file:OptIn(kotlin.ExperimentalStdlibApi::class)
