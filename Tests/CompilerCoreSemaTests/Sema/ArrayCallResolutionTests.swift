@@ -223,6 +223,36 @@ private enum TestFailure: Error {
 }
 @Suite
 struct ArrayDeclaredCandidateTests {
+    @Test(arguments: [false, true])
+    func primitiveSearchUsesOrdinaryExtensionScope(useLocal: Bool) throws {
+        let local = useLocal ? """
+        private fun IntArray.find(predicate: (Int) -> Boolean): Int? = null
+        private fun IntArray.findLast(predicate: (Int) -> Boolean): Int? = null
+        """ : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            fun IntArray.find(predicate: (Int) -> Boolean): Int? = null
+            fun IntArray.findLast(predicate: (Int) -> Boolean): Int? = null
+            """,
+            """
+            package witness
+            \(local)
+            fun forward(value: IntArray): Int? = value.find { it > 0 }
+            fun backward(value: IntArray?): Int? = value?.findLast(predicate = { it > 0 })
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        for searchName in ["find", "findLast"] {
+            let name = ctx.interner.intern(searchName)
+            let selected = sema.bindings.callBindings.values.compactMap {
+                sema.symbols.symbol($0.chosenCallee)
+            }.filter { $0.name == name }
+            #expect(selected.map(\.fqName) == [(prefix + [searchName]).map(ctx.interner.intern)])
+        }
+    }
+
     @Test
     func resolvesSharedAndPrimitiveOnlyOperationsToExactArrayOverloads() throws {
         let context = try semaContext(from: """
