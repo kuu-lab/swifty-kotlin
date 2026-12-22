@@ -99,6 +99,7 @@ enum WasmRuntimeHelpers {
         "__kk_uLongArray_asList",
         "__kk_wasm_prim_array_to_mutable_list",
         "__kk_wasm_prim_array_copy",
+        "__kk_chararray_copy_range",
         "kk_list_iterator",
         "kk_list_iterator_hasNext",
         "kk_list_iterator_next",
@@ -735,6 +736,63 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_prim_array_copy":
             extraLocals = 4
             emitPrimArrayCopyBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_chararray_copy_range":
+            extraLocals = 0
+            // StringBuilder validates these spans before calling this
+            // non-throwing CharArray ABI. Treat null/empty/invalid spans as
+            // no-ops without computing a Wasm address outside the array.
+            code.localGet(4)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LeS)
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+            for (array, offset) in [(0, 1), (2, 3)] {
+                code.localGet(array)
+                code.op(WasmOpcode.i64Eqz)
+                code.localGet(array)
+                code.i64Const(L.nullSentinel)
+                code.op(WasmOpcode.i64Eq)
+                code.op(WasmOpcode.i32Or)
+                code.localGet(offset)
+                code.i64Const(0)
+                code.op(WasmOpcode.i64LtS)
+                code.op(WasmOpcode.i32Or)
+                code.openIf()
+                code.i64Const(0)
+                code.op(WasmOpcode.return)
+                code.end()
+                emitLoadAt(&code, baseLocal: array, byteOffset: L.metaOffset)
+                code.localGet(offset)
+                code.op(WasmOpcode.i64Sub)
+                code.localGet(4)
+                code.op(WasmOpcode.i64LtS)
+                code.openIf()
+                code.i64Const(0)
+                code.op(WasmOpcode.return)
+                code.end()
+            }
+
+            // Each CharArray element occupies one i64 word. memory.copy is
+            // overlap-safe for in-place insertion and deletion in the buffer.
+            for (array, offset) in [(2, 3), (0, 1)] {
+                code.localGet(array)
+                code.localGet(offset)
+                code.i64Const(8)
+                code.op(WasmOpcode.i64Mul)
+                code.op(WasmOpcode.i64Add)
+                code.op(WasmOpcode.i32WrapI64)
+            }
+            code.localGet(4)
+            code.i64Const(8)
+            code.op(WasmOpcode.i64Mul)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.truncSatPrefix)
+            code.u(WasmOpcode.memoryCopySubopcode)
+            code.u(0)
+            code.u(0)
+            code.i64Const(0)
         case "kk_list_iterator":
             // Iterator box: slot2 = list, slot3 = index, slot4 = expected
             // modCount (concurrent-modification sentinel). Five slots —
