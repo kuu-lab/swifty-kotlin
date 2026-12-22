@@ -532,6 +532,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/collections/IterableComparatorSort.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-iterable-comparator-sort.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "declarations/CollectionFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collections-runtime.kt",
       "excludeFromStdlibBuild": false

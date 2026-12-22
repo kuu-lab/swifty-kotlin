@@ -514,11 +514,6 @@ public inline fun <T> List<T>.singleOrNull(predicate: (T) -> Boolean): T? {
 
 fun <T> collectionSizeOrDefault(value: Iterable<T>, defaultValue: Int): Int = if (value is Collection<*>) value.size else defaultValue
 fun <T> collectionSizeOrNull(value: Iterable<T>): Int? = if (value is Collection<*>) value.size else null
-fun <T> Iterable<T>.sortedWith(comparator: Comparator<in T>): List<T> {
-    val result = this.toMutableList()
-    __jvmSortListWithComparator(result, comparator)
-    return result
-}
 fun <T> MutableCollection<in T>.addAll(elements: Iterable<T>): Boolean {
     if (elements is Collection<*>) return __jvmAddAllCollection(this, elements as Collection<T>)
     var changed = false

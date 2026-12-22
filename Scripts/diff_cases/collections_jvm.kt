@@ -548,6 +548,16 @@ private fun case_list_zip() {
     }
 }
 
+private fun case_iterable_sorted_with_comparator() {
+    val values = mutableListOf("bb0", "a0", "bb1", "c0")
+    val input: Iterable<String> = values
+    val order: Comparator<Any> = Comparator { left, right ->
+        left.toString()[0].compareTo(right.toString()[0])
+    }
+    println(input.sortedWith(comparator = order).joinToString(","))
+    println(values.joinToString(","))
+}
+
 private fun case_list_sort_by_nullable_stable_keys() {
     val keys = mutableListOf("bad", "22", "2", "1", "xx", "02")
     val selector: (String) -> Int? = { it.toIntOrNull() }
@@ -608,6 +618,8 @@ fun main() {
     case_list_partition()
     println("[list_plus_minus]")
     case_list_plus_minus()
+    println("[iterable_sorted_with_comparator]")
+    case_iterable_sorted_with_comparator()
     println("[list_sort_by_nullable_stable_keys]")
     case_list_sort_by_nullable_stable_keys()
     println("[list_sublist]")
