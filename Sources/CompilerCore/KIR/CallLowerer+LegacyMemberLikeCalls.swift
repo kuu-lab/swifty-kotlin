@@ -700,20 +700,6 @@ extension CallLowerer {
             ) {
                 return lowered
             }
-            if let lowered = lowerLegacyRegexMemberCall(
-                receiverExpr: receiverExpr,
-                calleeName: calleeName,
-                args: args,
-                sema: sema,
-                interner: interner,
-                chosenBase64Callee: chosenBase64Callee,
-                loweredReceiverID: loweredReceiverID,
-                normalizedArgIDs: normalizedArgIDs,
-                result: result,
-                instructions: &instructions
-            ) {
-                return lowered
-            }
             if let lowered = lowerLegacyListWindowChunkCall(
                 receiverExpr: receiverExpr,
                 calleeNameStr: calleeNameStr,

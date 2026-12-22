@@ -166,59 +166,6 @@ extension CallLowerer {
         return nil
     }
 
-    func lowerLegacyRegexMemberCall(
-        receiverExpr: ExprID,
-        calleeName: InternedString,
-        args: [CallArgument],
-        sema: SemaModule,
-        interner: StringInterner,
-        chosenBase64Callee: SymbolID?,
-        loweredReceiverID: KIRExprID,
-        normalizedArgIDs: [KIRExprID],
-        result: KIRExprID,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        guard args.count == 1 else { return nil }
-        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        let isSourceBackedRegexCall = chosenBase64Callee.map {
-            sema.symbols.isSourceBackedSymbol($0)
-        } ?? false
-        if isRegexLikeType(nonNullReceiverType, sema: sema, interner: interner),
-           !isSourceBackedRegexCall
-        {
-            let usesStringFlatABI: Bool = {
-                guard let argumentType = sema.bindings.exprTypes[args[0].expr] else {
-                    return false
-                }
-                return sema.types.isSubtype(
-                    sema.types.makeNonNullable(argumentType),
-                    sema.types.stringType
-                )
-            }()
-            let findName = interner.intern("find")
-            let findAllName = interner.intern("findAll")
-            let runtimeCallee: String? = switch calleeName {
-            case findName:
-                usesStringFlatABI ? "__kk_regex_find_flat" : nil
-            case findAllName:
-                usesStringFlatABI ? "__kk_regex_findAll_flat" : nil
-            default:
-                nil
-            }
-            if let runtimeCallee {
-                instructions.append(.call(
-                    callee: interner.intern(runtimeCallee),
-                    arguments: [loweredReceiverID] + normalizedArgIDs,
-                    result: result,
-                    canThrow: false
-                ))
-                return result
-            }
-        }
-        return nil
-    }
-
     func lowerLegacyStringFormatCall(
         _ exprID: ExprID,
         receiverExpr: ExprID,
