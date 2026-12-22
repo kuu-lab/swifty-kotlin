@@ -369,6 +369,47 @@ private fun caseFloatingPointRangeMembershipAndStringification() {
     println(floatOpen)
 }
 
+private fun inheritedWideIterator(): Iterator<Long> = object : LateSourceWideIterator() {
+    var available = true
+    override fun hasNext(): Boolean = available
+    override fun read(): Long { available = false; return Long.MIN_VALUE }
+}
+private fun importedWideIterator(a: LongArray): Iterator<Long> = object : LongIterator() {
+    private var index = 0
+    override fun hasNext(): Boolean = index < a.size
+    override fun nextLong(): Long = a[index++]
+}
+private fun inheritedNullableIterator(): Iterator<Long?> = object : LateSourceNullableIterator() {
+    private var index = 0
+    override fun hasNext(): Boolean = index < 3
+    override fun read(): Long? = when (index++) { 0 -> null; 1 -> Long.MIN_VALUE; else -> 35L }
+}
+private fun inheritedIntIterator(): Iterator<Int> = object : LateSourceIntIterator() {
+    var available = true
+    override fun hasNext(): Boolean = available
+    override fun read(): Int { available = false; return 17 }
+}
+private abstract class LateSourceWideIterator : Iterator<Long> {
+    final override fun next(): Long = read()
+    abstract fun read(): Long
+}
+private abstract class LateSourceNullableIterator : Iterator<Long?> {
+    final override fun next(): Long? = read()
+    abstract fun read(): Long?
+}
+private abstract class LateSourceIntIterator : Iterator<Int> {
+    final override fun next(): Int = read()
+    abstract fun read(): Int
+}
+private fun caseInheritedIteratorErasure() {
+    val raw = longArrayOf(Long.MIN_VALUE, 42L)
+    println(Sequence { inheritedWideIterator() }.toList().joinToString())
+    println(Sequence { importedWideIterator(raw) }.toList().joinToString())
+    println(Sequence { inheritedNullableIterator() }.toList().joinToString())
+    println(Sequence { inheritedIntIterator() }.toList().joinToString())
+    println(inheritedWideIterator().next())
+}
+
 private fun caseForInRangePrintSequence() {
     for (i in 1..4) {
         print(i)
@@ -3357,6 +3398,8 @@ fun main() {
     caseUnsignedRangeMembershipOperator()
     println("[floating_point_range_membership_and_stringification]")
     caseFloatingPointRangeMembershipAndStringification()
+    println("[inherited_iterator_erasure]")
+    caseInheritedIteratorErasure()
     println("[for_in_range_print_sequence]")
     caseForInRangePrintSequence()
     println("[range_long_min_erased_iteration]")
