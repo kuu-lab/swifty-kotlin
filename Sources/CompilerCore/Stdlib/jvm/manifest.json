@@ -883,8 +883,14 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
-      "path": "declarations/CollectionFirstPredicate.kt",
+      "path": "kotlin/collections/CollectionFirstPredicate.kt",
       "virtualPath": "<kswiftk-jvm>/collection-first-predicate.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "declarations/CollectionFindPredicate.kt",
+      "virtualPath": "<kswiftk-jvm>/collection-find-predicate.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },

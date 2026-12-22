@@ -1232,6 +1232,22 @@ fun case_iterable_map_materialization() {
     println(grouped.eachCount()); println(source.opens); println(selectorCalls)
 }
 
+private fun escapeFirstPredicate(items: Iterable<Int>): String {
+    items.first { if (it == 2) return "escaped"; false }
+    return "unexpected"
+}
+fun case_first_predicate_shared() {
+    val values: Iterable<Int> = listOf(1, 2, 3, 4)
+    println(values.first(predicate = { print("$it "); it % 2 == 0 }))
+    try { values.first { false }; println("unexpected") }
+    catch (e: NoSuchElementException) { println(e.message) }
+    val nullable: Iterable<String?> = listOf("a", null, "b")
+    println(nullable.first { it == null })
+    println(escapeFirstPredicate(values))
+    println(values.find { it > 2 })
+    println(values.find { it > 4 })
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1360,4 +1376,6 @@ fun main() {
     case_mutable_list_mutations()
     println("[iterable_map_materialization]")
     case_iterable_map_materialization()
+    println("[first_predicate_shared]")
+    case_first_predicate_shared()
 }
