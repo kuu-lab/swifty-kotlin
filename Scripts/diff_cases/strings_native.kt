@@ -3158,6 +3158,31 @@ private fun caseEdgeBase64PaddingAndAlphabets() {
     println(mimeNoPad.encode(foob))
 }
 
+private fun caseBuildStringPositionalAndNamedCapacity() {
+    val positional = buildString(16) {
+        append("hello")
+        append(" world")
+    }
+    val named = buildString(capacity = 4) {
+        append("cap")
+    }
+    println(positional)
+    println(named)
+    try {
+        println(buildString(-1) { append("bad") })
+    } catch (e: Throwable) {
+        println("caught")
+    }
+}
+
+private fun caseDeprecatedStringAndCharMembers() {
+    println("ABC".decapitalize())
+    println("abc".decapitalize())
+    println("".decapitalize())
+    println('a'.inc())
+    println('z'.dec())
+}
+
 private fun caseEdgeStringBuilderCapacityReservation() {
     println(StringBuilder(100).capacity())
     val sb = StringBuilder()
@@ -3780,6 +3805,10 @@ fun main() {
     caseEdgeBase64PaddingAndAlphabets()
     println("[edge_string_builder_capacity_reservation]")
     caseEdgeStringBuilderCapacityReservation()
+    println("[BuildStringPositionalAndNamedCapacity]")
+    caseBuildStringPositionalAndNamedCapacity()
+    println("[DeprecatedStringAndCharMembers]")
+    caseDeprecatedStringAndCharMembers()
     println("[edge_string_signed_int_radix]")
     caseEdgeStringSignedIntRadix()
     println("[edge_regex_split_with_limit_zero_width_and_negative_limit]")
