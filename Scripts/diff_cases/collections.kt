@@ -3340,6 +3340,26 @@ private fun caseDeclaredMapGetOrElse() {
     println(listOf(2, 7).getOrElse(5) { it + 1 })
 }
 
+private fun lexicalMutableMapGetOrPutControl(source: MutableMap<Int, String?>): String {
+    fun MutableMap<Int, String?>.getOrPut(marker: Pair<Int, String>): String = marker.second + size
+    return source.getOrPut(7 to "local")
+}
+
+private fun caseDeclaredMapGetOrPut() {
+    val input = linkedMapOf<Int, String?>(7 to "seven", 2 to null)
+    var evaluations = 0
+    fun fallback(): String { evaluations += 1; return "fallback" }
+    println(input.getOrPut(key = 7, defaultValue = ::fallback))
+    println(input.getOrPut(defaultValue = { fallback() }, key = 2))
+    println(input.getOrPut(9) { fallback() })
+    println(input.getOrPut(9) { "unused" })
+    val optional: MutableMap<Int, String?>? = null
+    println(optional?.getOrPut(7) { fallback() })
+    println(evaluations)
+    println(input.values.toList())
+    println(lexicalMutableMapGetOrPutControl(input))
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -5658,6 +5678,8 @@ fun main() {
     caseDeclaredMapContainsKey()
     println("[declared_map_get_or_else]")
     caseDeclaredMapGetOrElse()
+    println("[declared_map_get_or_put]")
+    caseDeclaredMapGetOrPut()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")
