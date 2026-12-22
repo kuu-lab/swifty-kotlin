@@ -2,6 +2,9 @@
 // DIFF_SKIP_NATIVE: Preserve the JVM official-runtime producer contract of runM11.
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
+import kotlin.reflect.KFunction
+import kotlin.reflect.KParameter
+
 private val officialGenericsResults = mutableListOf<String>()
 
 private fun <T> observeGenericsOfficial(actual: T) {
@@ -291,6 +294,47 @@ private fun caseLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns() {
     observeExtraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns(listOf(1, 2, 3).map(fun(x: Int): Int { return x * x }))
 }
 
+class ImplicitReceiverFixture(val rank: Int)
+class ImplicitOwnerFixture(val base: Int) {
+    fun ImplicitReceiverFixture.mark(): Int = rank * 10 + base
+    fun ImplicitReceiverFixture.nested(): Int = with(ImplicitReceiverFixture(3)) { mark() }
+    fun ImplicitReceiverFixture.direct(): Int = mark()
+    fun run(other: ImplicitReceiverFixture) {
+        observeGenericsOfficial(other.nested())
+        observeGenericsOfficial(other.direct())
+    }
+}
+private fun caseImplicitMemberExtensionPrefersBoundReceiver() { ImplicitOwnerFixture(1).run(ImplicitReceiverFixture(2)) }
+
+fun (() -> Int).callBy(label: String): String = "custom:" + label
+fun KFunction<String>.callBy(label: Int): String = "reflect:" + label
+fun (() -> Int).withLabel(label: String): String = "control:" + label
+fun (() -> String).callBy(args: Map<String, Any?>): String = "map:" + args.size
+fun <T : String> label(): T = "generic" as T
+fun value(): Int = 42
+fun text(): String = "member"
+private fun caseCallableReferenceCallByAllowsInapplicableMemberExtensions() {
+    val ref = ::value
+    val control: String = ref.withLabel("x")
+    val custom: String = ref.callBy("x")
+    val generic: String = ref.callBy(label())
+    val member: Int = ref.callBy(emptyMap())
+    val explicit: Int = ref.callBy(emptyMap<KParameter, Any?>())
+    val erased: Any? = (ref as KFunction<*>).callBy(emptyMap())
+    observeGenericsOfficial(control); observeGenericsOfficial(custom); observeGenericsOfficial(generic)
+    observeGenericsOfficial(member); observeGenericsOfficial(explicit); observeGenericsOfficial(erased)
+    val strings = ::text
+    val fromMap: String = strings.callBy(emptyMap<String, Any?>())
+    val populated: String = strings.callBy(mapOf("label" to 1))
+    val memberBeforeExtension: String = strings.callBy(emptyMap())
+    observeGenericsOfficial(fromMap); observeGenericsOfficial(populated); observeGenericsOfficial(memberBeforeExtension)
+    observeGenericsOfficial(ref.callBy(label = "named"))
+    observeGenericsOfficial(ref.callBy(args = emptyMap()))
+    observeGenericsOfficial(strings.callBy(7))
+    val maybe = if (value() == 42) ::value else null
+    observeGenericsOfficial(maybe?.callBy("safe"))
+}
+
 fun main() {
     println("[localFunctionCapturesKeepReceiversAndSharedCell]")
     officialGenericsResults.clear()
@@ -352,4 +396,12 @@ fun main() {
     extraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturnsRows.clear()
     caseLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturns()
     check(extraLocalFunctionsPreserveEnvironmentsRecursionAndNormalReturnsRows == listOf("1", "2", "3", "4", "5", "6", "6", "0", "15", "OK", "99", "1", "11", "12", "12", "1", "2", "120", "8", "7", "8", "22", "30", "13", "same", "5", "9", "10", "int", "string", "5", "[1, 4, 9]"))
+    println("[implicitMemberExtensionPrefersTheBoundReceiverOverTheFunctionReceiver]")
+    officialGenericsResults.clear()
+    caseImplicitMemberExtensionPrefersBoundReceiver()
+    check(officialGenericsResults == listOf("31", "21"))
+    println("[callableReferenceCallByAllowsInapplicableMemberExtensions]")
+    officialGenericsResults.clear()
+    caseCallableReferenceCallByAllowsInapplicableMemberExtensions()
+    check(officialGenericsResults == listOf("control:x", "custom:x", "custom:generic", "42", "42", "42", "map:0", "map:1", "member", "custom:named", "42", "reflect:7", "custom:safe"))
 }
