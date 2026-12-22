@@ -137,8 +137,13 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(semaphoreType, for: semaphoreSymbol)
 
         let semaphoreMembers = coroutineMemberRows(of: semaphoreSymbol, type: semaphoreType, symbols: symbols, interner: interner)
-        semaphoreMembers.fn("acquire", "kk_semaphore_acquire", ret: types.unitType, isSuspend: true)
-        semaphoreMembers.fn("release", "kk_semaphore_release", ret: types.unitType)
+        let semaphoreFQName = syncPkg + [interner.intern("Semaphore")]
+        if !context.bundledIndex.contains(ownerFQName: semaphoreFQName, name: interner.intern("acquire"), arity: 0) {
+            semaphoreMembers.fn("acquire", "kk_semaphore_acquire", ret: types.unitType, isSuspend: true)
+        }
+        if !context.bundledIndex.contains(ownerFQName: semaphoreFQName, name: interner.intern("release"), arity: 0) {
+            semaphoreMembers.fn("release", "kk_semaphore_release", ret: types.unitType)
+        }
 
     }
 }
