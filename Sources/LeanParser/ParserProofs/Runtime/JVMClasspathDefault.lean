@@ -22,14 +22,21 @@ structure ScanResult where
 
 -- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
-  if input.isSuspend || input.hasContext || !input.hasDefault ||
-      input.physicalCount.toNat != input.valueCount.toNat + input.leadingCount.toNat then
+  let continuationCount := if input.isSuspend then 1 else 0
+  if (input.isSuspend && !input.isStatic) || input.hasContext || !input.hasDefault ||
+      input.physicalCount.toNat != input.valueCount.toNat + input.leadingCount.toNat + continuationCount then
     return ⟨0, #[]⟩
   let owner := input.nameSize.toNat
   let params := owner + input.ownerSize.toNat
   let result := params + input.parameterSize.toNat
   if result >= input.bytes.size || input.physicalCount > input.parameterSize then
     return ⟨0, #[]⟩
+  if input.isSuspend then
+    let continuation := "Lkotlin/coroutines/Continuation;".toUTF8
+    if input.parameterSize.toNat < continuation.size ||
+        input.bytes.extract (result - continuation.size) result != continuation ||
+        input.bytes.extract result input.bytes.size != "Ljava/lang/Object;".toUTF8 then
+      return ⟨0, #[]⟩
   let name := input.bytes.extract 0 owner ++ "$default".toUTF8
   let dispatch := if input.isStatic then ByteArray.empty else
     "L".toUTF8 ++ input.bytes.extract owner params ++ ";".toUTF8
