@@ -2821,6 +2821,19 @@ private class RecordingRandom : Random() {
     override fun nextLong(from: Long, until: Long): Long = from
 }
 
+private fun caseSeededRangeRandomAndRandomOrNull() {
+    println((1..100).random(Random(42)))
+    println((1..100).randomOrNull(Random(42)))
+    println((1L..100L).random(Random(42)))
+    println((1L..100L).randomOrNull(Random(42)))
+    println(('a'..'z').random(Random(42)))
+    println(('a'..'z').randomOrNull(Random(42)))
+    println((1u..100u).random(Random(42)))
+    println((1u..100u).randomOrNull(Random(42)))
+    println((1uL..100uL).random(Random(42)))
+    println((1uL..100uL).randomOrNull(Random(42)))
+}
+
 private fun caseSeededAndEmptyRanges() {
     println("[seeded_and_empty_ranges]")
     val a = Random(42)
@@ -3380,6 +3393,8 @@ fun main() {
     caseEdgeRandomNextIntRange()
 
     caseSeededAndEmptyRanges()
+    println("[seeded_range_random_and_random_or_null]")
+    caseSeededRangeRandomAndRandomOrNull()
     caseVirtualDispatch()
     caseDefaultRangeMaxima()
 }

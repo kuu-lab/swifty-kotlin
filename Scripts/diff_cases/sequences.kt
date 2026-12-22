@@ -889,6 +889,23 @@ private fun caseEdgeSequenceOrEmptyEdgeCases() {
     println(present.orEmpty().toList())
 }
 
+private fun caseSeededRandomSharedShuffleAndRangeState() {
+    val r1 = Random(7)
+    val r2 = Random(7)
+
+    val list1 = listOf(1, 2, 3, 4, 5).shuffled(r1)
+    val list2 = listOf(1, 2, 3, 4, 5).shuffled(r2)
+    println(list1 == list2)
+
+    val seq1 = sequenceOf(1, 2, 3, 4, 5).shuffled(r1).toList()
+    val seq2 = sequenceOf(1, 2, 3, 4, 5).shuffled(r2).toList()
+    println(seq1 == seq2)
+
+    val range1 = (1..100).random(r1)
+    val range2 = (1..100).random(r2)
+    println(range1 == range2)
+}
+
 private fun caseEdgeSequenceShuffledEdgeCases() {
     println(sequenceOf(3, 1, 2).shuffled().toList().sorted())
     println(sequenceOf(6, 4, 5).shuffled(Random(42)).toList().sorted())
@@ -2095,6 +2112,8 @@ fun main() {
     caseEdgeSequenceOrEmptyEdgeCases()
     println("[edge_sequence_shuffled_edge_cases]")
     caseEdgeSequenceShuffledEdgeCases()
+    println("[seeded_random_shared_shuffle_and_range_state]")
+    caseSeededRandomSharedShuffleAndRangeState()
     println("[edge_sequence_require_no_nulls_edge_cases]")
     caseEdgeSequenceRequireNoNullsEdgeCases()
     println("[edge_sequence_reversed_edge_cases]")
