@@ -386,7 +386,9 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
         symbols.setPropertyType(cEnumType, for: cEnumSymbol)
-        appendMetadataAnnotations(deprecatedCEnumAnnotations(), to: cEnumSymbol, symbols: symbols)
+        if !symbols.isSourceBackedSymbol(cEnumSymbol) {
+            appendMetadataAnnotations(deprecatedCEnumAnnotations(), to: cEnumSymbol, symbols: symbols)
+        }
 
 
         let cEnumVarType = types.make(.classType(ClassType(

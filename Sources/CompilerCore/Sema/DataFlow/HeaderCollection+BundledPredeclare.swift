@@ -98,6 +98,10 @@ extension BundledPredeclareRow {
             packageFQName: ["kotlin", "coroutines", "cancellation"], kind: .classOnly,
             names: ["CancellationException"]
         ),
+        .init(
+            packageFQName: ["kotlinx", "cinterop"], kind: .interfaceOnly,
+            names: ["CEnum"], bundledStdlibOnly: true
+        ),
         .init(packageFQName: ["kotlin", "native", "runtime"], names: ["GCInfo"]),
         .init(packageFQName: ["kotlin", "native", "runtime"], names: ["RootSetStatistics"]),
     ]
