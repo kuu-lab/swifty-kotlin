@@ -1132,6 +1132,20 @@ class Offset(private val offset: Int) {
 }
 private fun caseMemberExtensionsPreferTheirOwnReceiverForUnqualifiedMembers() { Offset(10).run(Offset(4)); ReceiverPreferenceOwner(10).run(ReceiverPreferenceOwner(4)) }
 
+operator fun Int.invoke(delta: Int = 20): Int { observeCaseFragment("I"); return this + delta }
+fun readCharForPropertyInvoke(): Char { observeCaseFragment("R"); return 'a' }
+fun readCharInvocationArgument(): Int { observeCaseFragment("A"); return 3 }
+class Callbacks { val callback: () -> Int = { 7 } }
+private fun caseCharCodePropertyValuesInvokeAfterOneReceiverRead() {
+    observeCaseLine('a'.code())
+    observeCaseLine(readCharForPropertyInvoke().code(readCharInvocationArgument()))
+    val present: Char? = 'b'
+    val absent: Char? = null
+    observeCaseLine(present?.code()); observeCaseLine(absent?.code(readCharInvocationArgument()))
+    observeCaseLine(('a'.code)())
+    observeCaseLine(Callbacks().callback())
+}
+
 class StandaloneGenericBox<T>(var value: T) { fun get(): T = value }
 fun <T> standaloneGenericIdentity(value: T): T = value
 fun <T: Any> bounded(value: T): T = value
@@ -2014,4 +2028,8 @@ fun main() {
     standaloneOutput = ""
     caseMemberExtensionsPreferTheirOwnReceiverForUnqualifiedMembers()
     if (!standaloneOutput.equals("14\n14\n14\n14\n14\n14\n14\n8\n")) throw IllegalStateException("Unexpected member_extensions_prefer_their_own_receiver_for_unqualified_members output")
+    println("[char_code_property_values_invoke_after_one_receiver_read]")
+    standaloneOutput = ""
+    caseCharCodePropertyValuesInvokeAfterOneReceiverRead()
+    if (!standaloneOutput.equals("I117\nRAI100\nI118\nnull\nI117\n7\n")) throw IllegalStateException("Unexpected char_code_property_values_invoke_after_one_receiver_read output")
 }
