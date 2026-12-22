@@ -252,7 +252,22 @@ private fun caseKClassSupertypesAndCallableFlags() {
     observed.forEach { println(it) }
 }
 
+private fun caseKClassExplicitEquality() {
+    val a: KClass<String> = String::class
+    val b: KClass<*> = String::class
+    val erased: Any = a
+    println(String::class.equals(String::class))
+    println(a.equals(b))
+    println(a == b)
+    println(erased.equals(b))
+    println(a.equals(Int::class))
+    println(a.equals(null))
+    println(a.equals("String"))
+}
+
 fun main() {
+    println("[kclass_explicit_equality]")
+    caseKClassExplicitEquality()
     caseCallByToTypedArray()
     caseKClassSupertypesAndCallableFlags()
     val extension = String::decorate
