@@ -4,6 +4,59 @@ import Foundation
 import Testing
 
 struct JVMStdlibCatalogTests {
+    @Test(arguments: [EmitMode.jvmJar, .kirDump])
+    func inputStreamReadBytesUsesItsBackendDeclaration(emit: EmitMode) throws {
+        let path = "ReadBytesProbe.kt"
+        let source = """
+        import java.io.BufferedInputStream
+        import java.io.InputStream
+        fun readPlain(stream: InputStream): ByteArray = stream.readBytes()
+        fun readBuffered(stream: BufferedInputStream): ByteArray = stream.readBytes()
+        """
+        let sources = SourceManager()
+        let sourceFile = sources.addFile(path: path, contents: Data(source.utf8), origin: .user)
+        let options = CompilerOptions(
+            moduleName: "ReadBytesProbe", inputs: [path], outputPath: "probe",
+            emit: emit, target: .hostDefault(), includeStdlib: false
+        )
+        let ctx = CompilationContext(
+            options: options, sourceManager: sources,
+            diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        if emit.isJVM {
+            try JVMPreparationPhase().run(ctx)
+        }
+        try LexPhase().run(ctx)
+        try ParsePhase().run(ctx)
+        try BuildASTPhase().run(ctx)
+        try SemaPhase().run(ctx)
+
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.message)
+        try #require(errors.isEmpty, "\(errors)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let file = try #require(ast.files.first { $0.fileID == sourceFile })
+        try #require(file.topLevelDecls.count == 2)
+        for declaration in file.topLevelDecls {
+            guard case let .funDecl(function)? = ast.arena.decl(declaration),
+                  case let .expr(body, _) = function.body
+            else {
+                Issue.record("Expected a readBytes expression body")
+                continue
+            }
+            let callee = try #require(sema.bindings.callBinding(for: body)?.chosenCallee)
+            if emit.isJVM {
+                let symbol = try #require(sema.symbols.symbol(callee))
+                let site = try #require(symbol.declSite)
+                #expect(sources.path(of: site.start.file) == "<kswiftk-jvm>/byte-streams.kt")
+                #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "io", "readBytes"])
+                #expect(sema.symbols.externalLinkName(for: callee) == nil)
+            } else {
+                #expect(sema.symbols.externalLinkName(for: callee) == "__kk_input_stream_readAllBytes")
+            }
+        }
+    }
+
     @Test
     func declarationsArePackagedSeparatelyFromCompiledBodies() throws {
         let manifest = try JVMStdlibCatalog.manifest()

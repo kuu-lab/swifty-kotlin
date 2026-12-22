@@ -69,7 +69,8 @@ extension DataFlowSemaPhase {
     func registerSyntheticJavaIOStreamStubs(
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner
+        interner: StringInterner,
+        isJVMTarget: Bool
     ) {
         let javaIOPkg = ensureJavaIOPackage(symbols: symbols, interner: interner)
         let javaIOCloseableSymbol = ensureJavaIOCloseableCompatibilityAnchor(
@@ -691,7 +692,9 @@ extension DataFlowSemaPhase {
                 symbols: symbols, interner: interner)
         }
 
-        inputStreamMembers.fn("readBytes", "__kk_input_stream_readAllBytes", ret: byteArrayReturnType)
+        if !isJVMTarget {
+            inputStreamMembers.fn("readBytes", "__kk_input_stream_readAllBytes", ret: byteArrayReturnType)
+        }
         inputStreamMembers.fn("mark", "__kk_input_stream_mark", [("readLimit", intType)], ret: types.unitType)
 
         inputStreamMembers.fn("reset", "__kk_input_stream_reset", ret: types.unitType)
@@ -744,7 +747,9 @@ extension DataFlowSemaPhase {
         types.setNominalDirectSupertypes([inputStreamSymbol], for: bufferedInputStreamSymbol)
 
         let bufferedInputStreamMembers = fileMemberRows(of: bufferedInputStreamSymbol, type: bufferedInputStreamType, symbols: symbols, interner: interner)
-        bufferedInputStreamMembers.fn("readBytes", "__kk_input_stream_readAllBytes", ret: byteArrayReturnType)
+        if !isJVMTarget {
+            bufferedInputStreamMembers.fn("readBytes", "__kk_input_stream_readAllBytes", ret: byteArrayReturnType)
+        }
 
         inputStreamMembers.fn("buffered", "__kk_input_stream_buffered_default", ret: bufferedInputStreamType)
 
