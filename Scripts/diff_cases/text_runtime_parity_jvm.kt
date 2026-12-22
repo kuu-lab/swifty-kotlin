@@ -176,17 +176,9 @@ private fun caseExplicitCharStringPlusConcatenatesAndPreservesScalarControls() {
 
 private fun caseInlineCharFunctions() {
     checkTextRuntime('5'.isDigit(), "true")
-    checkTextRuntime('\uD800'.isHighSurrogate(), "true")
-    checkTextRuntime('\uDC00'.isLowSurrogate(), "true")
-    checkTextRuntime('\uD800'.isLowSurrogate(), "false")
     checkTextRuntime('a'.isLowerCase(), "true")
     checkTextRuntime('A'.isUpperCase(), "true")
     checkTextRuntime('a'.uppercaseChar(), "A")
-    checkTextRuntime('A'.lowercaseChar(), "a")
-    checkTextRuntime('a'.uppercase(), "A")
-    checkTextRuntime('A'.lowercase(), "a")
-    checkTextRuntime('ß'.uppercase(), "SS")
-    checkTextRuntime('İ'.lowercase(), "i̇")
     checkTextRuntime('a'.titlecase(), "A")
     checkTextRuntime(' '.isWhitespace(), "true")
     checkTextRuntime('a'.toFloat(), "97.0")

@@ -303,6 +303,17 @@ private fun caseJavaLangStringExposesJDKStaticAndInstanceMembers() {
     checkTextOfficial(kotlinString.length, "6")
 }
 
+private fun caseJvmCharSurrogatesAndCaseMapping() {
+    println('\uD800'.isHighSurrogate())
+    println('\uDC00'.isLowSurrogate())
+    println('\uD800'.isLowSurrogate())
+    println('A'.lowercaseChar())
+    println('a'.uppercase())
+    println('A'.lowercase())
+    println('ß'.uppercase())
+    println('İ'.lowercase())
+}
+
 private fun caseKuu2911StringSliceAndCodePointAt() {
     checkTextOfficial("kotlin".slice(0..2), "kot")
     checkTextOfficial("kotlin".slice(listOf(0, 2)), "kt")
@@ -429,6 +440,8 @@ fun main() {
     caseCheckNotNullVariants()
     println("[kuu2911StringSliceAndCodePointAt]")
     caseKuu2911StringSliceAndCodePointAt()
+    println("[jvm_char_surrogates_and_case_mapping]")
+    caseJvmCharSurrogatesAndCaseMapping()
     println("[stringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments]")
     caseStringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments()
     println("[stringCompanionFormatDoesNotCaptureUserFormatFunctions]")
