@@ -261,4 +261,39 @@ struct ArrayDeclaredCandidateTests {
     }
 }
 
+extension ArrayDeclaredCandidateTests {
+    @Test(arguments: [false, true])
+    func primitiveQuantifiersUseOrdinaryExtensionScope(useLocal: Bool) throws {
+        let declarations = """
+        fun IntArray.any(): Boolean = true
+        fun IntArray.all(predicate: (Int) -> Boolean): Boolean = true
+        fun IntArray.none(predicate: (Int) -> Boolean): Boolean = false
+        fun IntArray.count(predicate: (Int) -> Boolean): Int = 0
+        """
+        let local = useLocal ? declarations : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declarations)
+            """,
+            """
+            package witness
+            \(local)
+            fun nonempty(values: IntArray?): Boolean? = values?.any()
+            fun every(values: IntArray): Boolean = values.all { it > 0 }
+            fun empty(values: IntArray): Boolean = values.none(predicate = { it < 0 })
+            fun tally(values: IntArray): Int = values.count { it > 0 }
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        for member in ["any", "all", "none", "count"] {
+            let name = ctx.interner.intern(member)
+            let selected = sema.bindings.callBindings.values.compactMap {
+                sema.symbols.symbol($0.chosenCallee)
+            }.filter { $0.name == name }
+            #expect(selected.map(\.fqName) == [(prefix + [member]).map(ctx.interner.intern)])
+        }
+    }
+}
 #endif
