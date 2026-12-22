@@ -1,4 +1,14 @@
 package kotlin.text
+inline fun <K, V, M : MutableMap<in K, in V>> CharSequence.associateTo(
+    destination: M,
+    transform: (Char) -> Pair<K, V>
+): M {
+    for (item in this) {
+        val pair = transform(item)
+        destination[pair.first] = pair.second
+    }
+    return destination
+}
 inline fun <R> CharSequence.map(transform: (Char) -> R): List<R> { val result = mutableListOf<R>(); for (c in this) result.add(transform(c)); return result }
 inline fun <R> CharSequence.mapIndexed(transform: (Int, Char) -> R): List<R> { val result = mutableListOf<R>(); var i = 0; for (c in this) { result.add(transform(i, c)); i++ }; return result }
 inline fun <R: Any> CharSequence.mapNotNull(transform: (Char) -> R?): List<R> { val result = mutableListOf<R>(); for (c in this) { val item = transform(c); if (item != null) result.add(item) }; return result }

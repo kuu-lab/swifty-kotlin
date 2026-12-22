@@ -30,7 +30,27 @@ private fun caseBundledStdlibCollectionAggregates() {
     check(aggregateRows == listOf("3", "1", "2", "3", "1", "2", "null", "null", "pear", "apple", "3.5", "1.25", "3.5", "1.25"))
 }
 
+private fun case_associate_to_destinations() {
+    val words = listOf("aa", "b", "ac")
+    val destination = linkedMapOf("x" to 17)
+    val transform: (String) -> Pair<Char, Int> = { it.first() to it.length }
+    val actual = words.associateTo(destination = mutableMapOf<Char, Number>(), transform = transform)
+    println(actual)
+    val fromExpectedType: MutableMap<String, Int> = words.associateTo(mutableMapOf()) { it to it.length }
+    println(fromExpectedType)
+    val returned = words.associateTo(destination = destination) { it.take(1) to it.length }
+    println(returned === destination)
+    println(returned)
+    println(words.asSequence().associateTo(mutableMapOf<Char, Int>(), transform))
+    println(arrayOf("z", "yy").associateTo(mutableMapOf<Char, Int>(), transform))
+    println("aba".associateTo(mutableMapOf<Char, Boolean>()) { it to (it == 'b') })
+    val absent: List<String>? = null
+    println(absent?.associateTo(mutableMapOf<Char, Int>(), transform))
+}
+
 fun main() {
     println("[bundled_stdlib_collection_aggregates]")
     caseBundledStdlibCollectionAggregates()
+    println("[associate_to_destinations]")
+    case_associate_to_destinations()
 }
