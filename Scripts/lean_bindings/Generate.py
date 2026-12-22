@@ -914,6 +914,12 @@ def swift_fixed_variable_operation(name, inputs, outputs, key):
     return swift
 
 
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ReifiedTypeTokenCaptureFFI.run"] = (
+    "kswiftk_lean_parser_reified_type_token_capture",
+    "kswiftk_lean_reified_type_token_capture_compute",
+)
+
+
 def swift_operation(name, inputs, outputs, key):
     if inputs and isinstance(inputs[0][1], str) and inputs[0][1] in SCAN_INPUT_TYPES:
         return swift_scan_operation(name, inputs, outputs, key)
