@@ -10,7 +10,6 @@ ConstructorThisReceivers.lean	2
 ErasedGenericReturnLambdaClaims.lean	3
 InlineAnalysis.lean	2
 JVMAnnotationsReified.lean	4
-JVMMetadata.lean	1
 JVMMetadataContract.lean	2
 JVMValueGenericSignature.lean	3
 KotlinStringEscapeDecoding.lean	3
