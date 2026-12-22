@@ -201,6 +201,29 @@ extension CallTypeChecker {
         return (effectiveReceiverType, nil)
     }
 
+    func nonNullReceiverBoundsForCall(_ receiverType: TypeID, sema: SemaModule) -> TypeID {
+        let upperBounds: [TypeID] = switch sema.types.kind(of: receiverType) {
+        case let .typeParam(parameter):
+            parameter.capture.map { [$0.upper] }
+                ?? sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
+        case let .intersection(parts):
+            parts.flatMap { part -> [TypeID] in
+                guard case let .typeParam(parameter) = sema.types.kind(of: part) else {
+                    return []
+                }
+                return parameter.capture.map { [$0.upper] }
+                    ?? sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
+            }
+        default:
+            []
+        }
+        guard !upperBounds.isEmpty else { return receiverType }
+        let nonNullBounds = upperBounds.map(sema.types.makeNonNullable)
+        return nonNullBounds.count == 1
+            ? nonNullBounds[0]
+            : sema.types.make(.intersection(nonNullBounds))
+    }
+
     func prepareAndResolveRegularMemberCall(
         _ request: MemberCallInferenceRequest,
         candidates: [SymbolID],
@@ -226,30 +249,9 @@ extension CallTypeChecker {
         } else {
             false
         }
-        let receiverTypeForResolution: TypeID = {
-            guard request.safeCall || hasNonNullFlowFact else { return effectiveReceiverType }
-
-            let upperBounds: [TypeID] = switch request.sema.types.kind(of: effectiveReceiverType) {
-            case let .typeParam(parameter):
-                parameter.capture.map { [$0.upper] }
-                    ?? request.sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
-            case let .intersection(parts):
-                parts.flatMap { part -> [TypeID] in
-                    guard case let .typeParam(parameter) = request.sema.types.kind(of: part) else {
-                        return []
-                    }
-                    return parameter.capture.map { [$0.upper] }
-                        ?? request.sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
-                }
-            default:
-                []
-            }
-            guard !upperBounds.isEmpty else { return effectiveReceiverType }
-            let nonNullBounds = upperBounds.map(request.sema.types.makeNonNullable)
-            return nonNullBounds.count == 1
-                ? nonNullBounds[0]
-                : request.sema.types.make(.intersection(nonNullBounds))
-        }()
+        let receiverTypeForResolution = request.safeCall || hasNonNullFlowFact
+            ? nonNullReceiverBoundsForCall(effectiveReceiverType, sema: request.sema)
+            : effectiveReceiverType
 
         var cachedNonLambdaArgTypes: [Int: TypeID] = [:]
         for (index, argument) in request.args.enumerated() {

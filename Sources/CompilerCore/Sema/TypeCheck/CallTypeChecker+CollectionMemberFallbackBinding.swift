@@ -1016,20 +1016,35 @@ extension CallTypeChecker {
                 && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
                 && isScopeExtensionCandidate(candidate, ctx: ctx)
         }
+        // The catalog can classify a bounded receiver from its upper bound,
+        // but it cannot apply the chosen declaration's generic constraints.
+        // Leave applicable receiver-only calls on such receivers to the resolver.
+        let prefersDeclaredReceiverOnlyCall = if case .typeParam = sema.types.kind(of: receiverType) {
+            args.isEmpty
+        } else {
+            false
+        }
         func isOrdinaryDeclaration(_ candidate: SymbolID) -> Bool {
             guard let symbol = ctx.cachedSymbol(candidate) else { return false }
-            if let source = symbol.declSite, driver.sourceManager?.origin(of: source.start.file) == .user {
-                return true
+            if let source = symbol.declSite {
+                let origin = driver.sourceManager?.origin(of: source.start.file)
+                if origin == .user || (prefersDeclaredReceiverOnlyCall && origin?.isBundledStdlib == true) {
+                    return true
+                }
             }
             return symbol.flags.contains(.importedLibrary)
-                && !sema.symbols.isImportedStdlibSymbol(candidate)
+                && (!sema.symbols.isImportedStdlibSymbol(candidate) || prefersDeclaredReceiverOnlyCall)
                 && sema.symbols.externalLinkName(for: candidate)?.isEmpty == false
         }
         guard candidates.contains(where: isOrdinaryDeclaration) else { return false }
         let call = CallExpr(range: range, calleeName: name, args: inputs, explicitTypeArgs: [])
+        let probeReceiverBounds = safeCall && prefersDeclaredReceiverOnlyCall
+            ? nonNullReceiverBoundsForCall(receiverType, sema: sema)
+            : receiverType
+        let probeReceiverType = safeCall ? sema.types.makeNonNullable(probeReceiverBounds) : probeReceiverBounds
         let viable = Set(ctx.resolver.probeCall(
             candidates: candidates, call: call, expectedType: nil,
-            implicitReceiverType: safeCall ? sema.types.makeNonNullable(receiverType) : receiverType, ctx: sema
+            implicitReceiverType: probeReceiverType, ctx: sema
         ).viableCandidates.map(\.symbol))
         let nearest = ctx.valueScopeLookup(name, matching: viable.contains).matches
         return !nearest.isEmpty && nearest.allSatisfy(isOrdinaryDeclaration)
