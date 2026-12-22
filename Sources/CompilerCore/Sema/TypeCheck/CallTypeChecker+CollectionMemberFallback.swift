@@ -1130,7 +1130,7 @@ extension CallTypeChecker {
         if oneParamMembers.contains(memberName), argCount == 1 {
             let lambdaReturnType = boolOneParamMembers.contains(memberName)
                 ? sema.types.make(.primitive(.boolean, .nonNull))
-                : memberName == knownNames.sumOf || memberName == knownNames.sumBy
+                : memberName == knownNames.sumOf
                 ? sema.types.intType
                 : memberName == knownNames.firstNotNullOf || memberName == knownNames.firstNotNullOfOrNull
                 ? sema.types.nullableAnyType

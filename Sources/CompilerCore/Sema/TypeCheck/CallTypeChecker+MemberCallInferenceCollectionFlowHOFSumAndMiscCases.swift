@@ -124,20 +124,17 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
             }
 
-        case knownNames.sumOf, knownNames.sumBy:
+        case knownNames.sumOf:
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
             }
-            if calleeName == knownNames.sumOf,
-               let iterableSumOfType = bindBundledIterableSumOfSource(locals: &locals)
-            {
+            if let iterableSumOfType = bindBundledIterableSumOfSource(locals: &locals) {
                 resultType = iterableSumOfType
                 break
             }
-            let isListSumOf = calleeName == knownNames.sumOf
-                && (receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver)
-            let isSequenceSumOf = calleeName == knownNames.sumOf && isSequenceReceiver
+            let isListSumOf = receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver
+            let isSequenceSumOf = isSequenceReceiver
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [collectionElementType],
                 returnType: (isListSumOf || isSequenceSumOf) ? sema.types.anyType : sema.types.intType
@@ -162,39 +159,34 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 || selectorType == sema.types.uintType
                 || selectorType == sema.types.ulongType
             if isSequenceReceiver {
-                if calleeName == knownNames.sumOf {
-                    guard let sequenceSumOfType = bindSequenceSumOfSourceForSelectorType(
-                        selectorReturnType: selectorType
-                    ) else {
-                        ctx.sema.diagnostics.error(
-                            "KSWIFTK-SEMA-0024",
-                            "No viable overload found for call.",
-                            range: ast.arena.exprRange(id)
-                        )
-                        let failedType = safeCall
-                            ? sema.types.makeNullable(sema.types.errorType)
-                            : sema.types.errorType
-                        sema.bindings.bindExprType(id, type: failedType)
-                        return failedType
-                    }
-                    resultType = sequenceSumOfType
-                    if case .lambdaLiteral = ast.arena.expr(args[0].expr) {
-                        sema.bindings.bindExprType(
-                            args[0].expr,
-                            type: sema.types.make(.functionType(FunctionType(
-                                params: [collectionElementType],
-                                returnType: selectorType,
-                                isSuspend: false,
-                                nullability: .nonNull
-                            )))
-                        )
-                    }
-                    if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                    }
-                } else {
-                    resultType = sema.types.intType
-                    sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
+                guard let sequenceSumOfType = bindSequenceSumOfSourceForSelectorType(
+                    selectorReturnType: selectorType
+                ) else {
+                    ctx.sema.diagnostics.error(
+                        "KSWIFTK-SEMA-0024",
+                        "No viable overload found for call.",
+                        range: ast.arena.exprRange(id)
+                    )
+                    let failedType = safeCall
+                        ? sema.types.makeNullable(sema.types.errorType)
+                        : sema.types.errorType
+                    sema.bindings.bindExprType(id, type: failedType)
+                    return failedType
+                }
+                resultType = sequenceSumOfType
+                if case .lambdaLiteral = ast.arena.expr(args[0].expr) {
+                    sema.bindings.bindExprType(
+                        args[0].expr,
+                        type: sema.types.make(.functionType(FunctionType(
+                            params: [collectionElementType],
+                            returnType: selectorType,
+                            isSuspend: false,
+                            nullability: .nonNull
+                        )))
+                    )
+                }
+                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
+                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                 }
             } else {
                 // KUU-1358: upstream exposes only the
@@ -240,19 +232,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         )))
                     )
                 }
-                var didBindSource = calleeName == knownNames.sumOf
-                    ? bindBundledListSourceFunction(
-                        typeArguments: [collectionElementType],
-                        matchingParameterType: isListSumOf && selectorHasIterableSumOfOverload
-                            ? sema.types.make(.functionType(FunctionType(
-                                params: [collectionElementType],
-                                returnType: selectorType
-                            )))
-                            : nil
-                    )
-                    : bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
+                var didBindSource = bindBundledListSourceFunction(
+                    typeArguments: [collectionElementType],
+                    matchingParameterType: isListSumOf && selectorHasIterableSumOfOverload
+                        ? sema.types.make(.functionType(FunctionType(
+                            params: [collectionElementType],
+                            returnType: selectorType
+                        )))
+                        : nil
+                )
                 if !didBindSource,
-                   calleeName == knownNames.sumOf,
                    isListSumOf,
                    !supportedListSumOfType,
                    selectorHasIterableSumOfOverload,
