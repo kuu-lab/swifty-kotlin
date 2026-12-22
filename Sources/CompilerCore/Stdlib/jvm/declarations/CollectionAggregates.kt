@@ -13,10 +13,6 @@ public inline fun <T> Iterable<T>.count(predicate: (T) -> Boolean): Int {
     return count
 }
 
-public fun <T, R : Comparable<R>> Iterable<T>.maxByOrNull(selector: (T) -> R): T? = null!!
-public fun <T, R : Comparable<R>> Iterable<T>.minByOrNull(selector: (T) -> R): T? = null!!
-public fun <T, R : Comparable<R>> Iterable<T>.maxBy(selector: (T) -> R): T = null!!
-public fun <T, R : Comparable<R>> Iterable<T>.minBy(selector: (T) -> R): T = null!!
 public fun <T, R> Iterable<T>.maxOfWith(comparator: Comparator<in R>, selector: (T) -> R): R = null!!
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType

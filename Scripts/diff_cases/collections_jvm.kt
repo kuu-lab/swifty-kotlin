@@ -1026,6 +1026,59 @@ fun case_iterable_throwing_extrema() {
     try { empty.max(); println("unexpected") } catch (_: NoSuchElementException) { println("empty-max") }
 }
 
+fun case_iterable_selector_extrema() {
+    val source: Iterable<String> = listOf("one", "by", "red", "a")
+    println(source.maxBy(selector = { it.length }))
+    println(source.minBy { it.length })
+    println(source.maxByOrNull { item -> print(item + " "); item.length })
+    println(source.minByOrNull { item -> print(item + " "); item.length })
+    val one: Iterable<String> = listOf("only")
+    println(one.maxBy { println("unexpected"); it.length })
+    println(one.minByOrNull { println("unexpected"); it.length })
+    val empty: Iterable<String> = listOf()
+    println(empty.maxByOrNull { it.length })
+    println(empty.minByOrNull { it.length })
+    try { empty.maxBy { it.length }; println("unexpected") } catch (_: NoSuchElementException) { println("empty-max") }
+    try { empty.minBy { it.length }; println("unexpected") } catch (_: NoSuchElementException) { println("empty-min") }
+}
+
+private class SelectorOneShotIterable(private val values: List<String>) : Iterable<String> {
+    var opens = 0
+    override fun iterator(): Iterator<String> {
+        opens++
+        val available: List<String> = if (opens == 1) values else listOf()
+        return available.iterator()
+    }
+}
+
+private fun escapeSelectorExtrema(values: Iterable<String>, which: Int): String {
+    when (which) {
+        0 -> values.maxBy { if (it == "a") return "max"; it.length }
+        1 -> values.minBy { if (it == "a") return "min"; it.length }
+        2 -> values.maxByOrNull { if (it == "a") return "maxOrNull"; it.length }
+        else -> values.minByOrNull { if (it == "a") return "minOrNull"; it.length }
+    }
+    return "unexpected"
+}
+
+fun case_iterable_selector_contract() {
+    val values = listOf("more", "a", "end")
+    val maximum = SelectorOneShotIterable(values)
+    val minimum = SelectorOneShotIterable(values)
+    println(maximum.maxBy { it.length }); println(maximum.opens)
+    println(minimum.minBy { it.length }); println(minimum.opens)
+
+    val nullableMaximum = SelectorOneShotIterable(values)
+    val nullableMinimum = SelectorOneShotIterable(values)
+    println(nullableMaximum.maxByOrNull { it.length }); println(nullableMaximum.opens)
+    println(nullableMinimum.minByOrNull { it.length }); println(nullableMinimum.opens)
+
+    for (which in 0..3) println(escapeSelectorExtrema(values, which))
+    val withNull: Iterable<String?> = listOf("long", null)
+    println(withNull.maxBy { if (it == null) 10 else it.length })
+    println(withNull.minBy { if (it == null) -1 else it.length })
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1134,4 +1187,8 @@ fun main() {
     case_iterable_scalar_extrema()
     println("[iterable_throwing_extrema]")
     case_iterable_throwing_extrema()
+    println("[iterable_selector_extrema]")
+    case_iterable_selector_extrema()
+    println("[iterable_selector_contract]")
+    case_iterable_selector_contract()
 }
