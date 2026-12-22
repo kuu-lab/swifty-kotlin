@@ -555,6 +555,20 @@ private fun caseAutoCloseableCloseFinallyExceptions() {
     }
 }
 
+private class LocalUseResource : AutoCloseable {
+    var closed = false
+    override fun close() { closed = true }
+}
+
+private fun LocalUseResource.use(action: (LocalUseResource) -> String): String =
+    "local:" + action(this)
+
+private fun caseLocalUseExtension() {
+    val resource = LocalUseResource()
+    println(resource.use(action = { if (it.closed) "closed" else "open" }))
+    println(if (resource.closed) "automatically closed" else "left open")
+}
+
 private class NamedThrowable(message: String?) : Throwable(message)
 private class NoArgThrowable : Throwable()
 private class MessageCauseThrowable(message: String?, cause: Throwable?) : Throwable(message, cause)
@@ -640,6 +654,8 @@ fun main() {
     println("[buffered_reader_auto_closeable_use] ${caseBufferedReaderAutoCloseableUse()}")
     println("[auto_closeable_close_finally_exceptions]")
     caseAutoCloseableCloseFinallyExceptions()
+    println("[local_use_extension]")
+    caseLocalUseExtension()
 }
 
 private inline fun <reified T> castOrNullLogged(value: Any?): T? {

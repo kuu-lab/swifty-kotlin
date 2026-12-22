@@ -6,14 +6,13 @@ extension CallTypeChecker {
         receiverType: TypeID,
         locals: inout LocalBindings
     ) -> TypeID? {
-        // use, usePinned and useContents must intercept BEFORE eager arg
+        // usePinned and useContents must intercept BEFORE eager arg
         // inference so the lambda argument is inferred with the correct
         // expected type (it vs. receiver this).
         // Skip interception when the receiver type defines a real member
         // with the same name (user-defined members take precedence).
         if request.args.count == 1 {
             let scopeKind: ScopeFunctionKind? = switch request.calleeName {
-            case request.knownNames.use where isCloseableReceiver(receiverType, sema: request.sema): .scopeUse
             case request.knownNames.usePinned: .scopeUsePinned
             case request.knownNames.useContents where extractCValueCStructContentType(receiverType, sema: request.sema, interner: request.interner) != nil:
                 .scopeUseContents
@@ -35,72 +34,6 @@ extension CallTypeChecker {
                     : receiverType
 
                 switch scopeKind {
-                case .scopeUse:
-                    let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: [nonNullReceiverType],
-                        returnType: request.expectedType ?? request.sema.types.nullableAnyType
-                    )))
-                    let lambdaType = driver.inferExpr(
-                        request.args[0].expr, ctx: request.ctx, locals: &locals,
-                        expectedType: lambdaExpectedType
-                    )
-                    let returnType: TypeID = if case let .functionType(fnType) = request.sema.types.kind(of: lambdaType) {
-                        fnType.returnType
-                    } else {
-                        request.sema.bindings.exprTypes[request.args[0].expr].flatMap { typeID in
-                            if case let .functionType(fnType) = request.sema.types.kind(of: typeID) {
-                                return fnType.returnType
-                            }
-                            return nil
-                        } ?? request.sema.types.nullableAnyType
-                    }
-                    // Refine the call result type using the lambda body's concrete type,
-                    // but ONLY when no expected type was provided (i.e. expected was
-                    // nullableAnyType, the placeholder for "unconstrained").
-                    // This lets downstream sema resolve member accesses on the result:
-                    //   val lines = bufferedReader().use { reader -> reader.readLines() }
-                    //   lines.size  ← resolves because lines is List<String>, not Any
-                    // We skip Nothing-typed bodies (always-throw lambdas) to avoid
-                    // disrupting the KIR try-finally exception propagation for use{}.
-                    let refinedReturnType: TypeID = {
-                        guard returnType == request.sema.types.nullableAnyType else { return returnType }
-                        guard let lambdaExpr = request.ast.arena.expr(request.args[0].expr),
-                              case let .lambdaLiteral(_, bodyExprID, _, _) = lambdaExpr,
-                              let bodyType = request.sema.bindings.exprTypes[bodyExprID],
-                              bodyType != request.sema.types.anyType
-                        else { return returnType }
-                        if case .nothing = request.sema.types.kind(of: bodyType) { return returnType }
-                        return bodyType
-                    }()
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(refinedReturnType) : refinedReturnType
-                    // KUU-3915: bind the stdlib `use` overload this call
-                    // resolves to. Lowering still expands `.use {}` as an
-                    // intrinsic try/finally scope and never consults the
-                    // binding, but post-validation needs the chosen (inline)
-                    // callee to treat the block as an inline-parameter
-                    // lambda — suspend calls and non-local returns inside
-                    // `use {}` keep the caller's context.
-                    if let useSymbol = resolveUseScopeCallee(
-                        receiverType: nonNullReceiverType,
-                        sema: request.sema,
-                        interner: request.interner
-                    ) {
-                        request.sema.bindings.bindCall(request.id, binding: CallBinding(
-                            chosenCallee: useSymbol,
-                            substitutedTypeArguments: [nonNullReceiverType, returnType],
-                            parameterMapping: [0: 0]
-                        ))
-                    }
-                    request.sema.bindings.markScopeFunctionExpr(request.id, kind: scopeKind)
-                    // markCollectionHOFLambdaExpr is required here to force the lambda through
-                    // the capturing-lambda lowering path (needsClosureParam=true), which ensures
-                    // exception propagation works correctly for use{} lambdas that may throw.
-                    // Without this, a non-capturing lambda (e.g. `{ error("boom") }`) goes through
-                    // lowerNonCapturingLambda (isInline:true) which breaks try/catch around use{}.
-                    request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-
                 case .scopeUsePinned:
                     let pinnedFQName: [InternedString] = [
                         request.interner.intern("kotlinx"), request.interner.intern("cinterop"), request.interner.intern("Pinned"),
@@ -179,7 +112,7 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
 
-                case .scopeContext, .scopeMemScoped:
+                case .scopeContext, .scopeMemScoped, .scopeUse:
                     break
                 }
             }
