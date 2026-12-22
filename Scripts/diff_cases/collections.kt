@@ -705,6 +705,13 @@ private fun caseCompareValuesByVarargMultiCaptureSelector() {
     ))
 }
 
+private data class StoredSelectorComparatorRow(val first: Int, val second: Int)
+private fun caseCompareByStoredPrimitiveSelectors() {
+    val stored: (StoredSelectorComparatorRow) -> Int = { it.second }
+    val comparator = compareBy<StoredSelectorComparatorRow>(stored, stored, stored, stored)
+    println(comparator.compare(StoredSelectorComparatorRow(1, 1), StoredSelectorComparatorRow(1, 2)))
+}
+
 private fun caseCompareValuesByComparatorMultiCaptureSelector() {
     val mul: Int = 10
     val off: Int = 1
@@ -5140,6 +5147,8 @@ fun main() {
     caseCompareValuesByVarargMultiCaptureSelector()
     println("[CompareValuesByComparatorMultiCaptureSelector]")
     caseCompareValuesByComparatorMultiCaptureSelector()
+    println("[compare_by_stored_primitive_selectors]")
+    caseCompareByStoredPrimitiveSelectors()
     println("[list_comparator_consumers]")
     case_list_comparator_consumers()
     println("[iterator_next_past_end]")
