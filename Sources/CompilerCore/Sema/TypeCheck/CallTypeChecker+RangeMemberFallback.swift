@@ -56,7 +56,9 @@ extension CallTypeChecker {
             return nil
         }
 
-        if calleeName == knownNames.take, eligibility.sourceLookup, let rangeKind = typedReceiver {
+        if calleeName == knownNames.take || calleeName == knownNames.drop,
+           eligibility.sourceLookup, let rangeKind = typedReceiver
+        {
             let candidates = sourceRangeHOFCandidates(
                 calleeName: calleeName, rangeKind: rangeKind, argCount: args.count,
                 ctx: ctx, sema: sema, interner: interner
@@ -64,8 +66,8 @@ extension CallTypeChecker {
             if !candidates.isEmpty {
                 // Don't fall back to a fabricated collection result when a declared
                 // overload requires ordinary applicability or ambiguity diagnostics.
-                return bindDeclaredRangeTake(
-                    id, receiverID: receiverID, receiverType: receiverType, args: args,
+                return bindDeclaredRangeCountCall(
+                    id, calleeName: calleeName, receiverID: receiverID, receiverType: receiverType, args: args,
                     safeCall: safeCall, candidates: candidates, ctx: ctx, locals: &locals
                 )
             }
@@ -245,8 +247,9 @@ extension CallTypeChecker {
         return finalType
     }
 
-    private func bindDeclaredRangeTake(
+    private func bindDeclaredRangeCountCall(
         _ id: ExprID,
+        calleeName: InternedString,
         receiverID: ExprID,
         receiverType: TypeID?,
         args: [CallArgument],
@@ -266,9 +269,8 @@ extension CallTypeChecker {
               ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef != true
         else { return nil }
 
-        let name = KnownCompilerNames(interner: ctx.interner).take
         let candidateSet = Set(candidates)
-        let nearest = ctx.scope.lookup(name, matching: candidateSet.contains)
+        let nearest = ctx.scope.lookup(calleeName, matching: candidateSet.contains)
         // If this is only a subset, normal member/extension collection owns
         // scope-tier applicability and declared-member precedence.
         guard nearest.isEmpty || Set(nearest) == candidateSet else { return nil }
@@ -277,7 +279,7 @@ extension CallTypeChecker {
         let literal = integerArgumentValues(argument.expr, ctx: ctx)
         let resolved = ctx.resolver.resolveCall(
             candidates: candidates,
-            call: CallExpr(range: range, calleeName: name, args: [
+            call: CallExpr(range: range, calleeName: calleeName, args: [
                 CallArg.source(
                     argument, type: argumentType, callRange: range, ast: ctx.ast,
                     signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned
