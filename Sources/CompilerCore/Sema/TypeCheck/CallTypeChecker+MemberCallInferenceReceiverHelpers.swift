@@ -775,7 +775,7 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case knownNames.mapMember, knownNames.filter, knownNames.collect:
+        case knownNames.mapMember, knownNames.collect:
             guard args.count == 1 else { return nil }
             let expectsLambdaTypeConstraint = switch ast.arena.expr(args[0].expr) {
             case .callableRef:
@@ -784,8 +784,6 @@ extension CallTypeChecker {
                 true
             }
             let lambdaReturnType: TypeID = switch calleeName {
-            case knownNames.filter:
-                sema.types.booleanType
             case knownNames.collect:
                 sema.types.unitType
             default:
@@ -794,7 +792,7 @@ extension CallTypeChecker {
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [receiverElementType],
                 returnType: lambdaReturnType,
-                isSuspend: [knownNames.collect, knownNames.mapMember, knownNames.filter].contains(calleeName),
+                isSuspend: [knownNames.collect, knownNames.mapMember].contains(calleeName),
                 nullability: .nonNull
             )))
             if expectsLambdaTypeConstraint {

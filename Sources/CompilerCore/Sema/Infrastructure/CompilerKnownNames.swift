@@ -1745,7 +1745,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         flowHOFNames = Set([
             "map",
-            "filter",
             "collect",
         ].map { interner.intern($0) })
         mapCollectionHOFNames = Set([
@@ -2127,7 +2126,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
             "map",
-            "filter",
             "take",
             "collect",
             "single",
