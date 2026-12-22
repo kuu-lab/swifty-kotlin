@@ -727,8 +727,6 @@ extension CallLowerer {
                     useIterableFallback: useIterableRuntimeForCollectionFallback,
                     interner: interner
                 )
-            case interner.intern("toMutableSet"):
-                return interner.intern("kk_sequence_toMutableSet")
             case interner.intern("toSortedSet"):
                 return interner.intern("kk_sequence_toSortedSet")
             case interner.intern("toHashSet"):
