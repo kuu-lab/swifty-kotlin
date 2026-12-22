@@ -263,6 +263,8 @@ extension DataFlowSemaPhase {
             ("Byte", types.byteType, narrowSigned + [("toByte", types.byteType, "kk_primitive_identity")]),
             ("Short", types.shortType, narrowSigned + [("toShort", types.shortType, "kk_primitive_identity")]),
             ("Char", types.charType, [("toChar", types.charType, "kk_primitive_identity")]),
+            ("Int", types.intType, [("toInt", types.intType, "kk_primitive_identity")]),
+            ("Long", types.longType, [("toLong", types.longType, "kk_primitive_identity")]),
             ("Float", types.floatType, [
                 ("toInt", types.intType, "__kk_float_to_int"),
                 ("toLong", types.longType, "__kk_float_to_long"),

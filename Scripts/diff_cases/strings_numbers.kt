@@ -73,6 +73,31 @@ private fun case_unsigned_identity_preserves_value_and_nullable_tag() {
     println(unsignedCompatibility(null))
 }
 
+private fun Int.keepSignedInt(): Int = toInt()
+private fun Long.keepSignedLong(): Long = toLong()
+private fun Int?.keepNullableInt(): Int? = this?.toInt()
+private fun Long?.keepNullableLong(): Long? = this?.toLong()
+private fun Long.keepRedundantLong(): Long? = this?.toLong()
+private fun signedWideIdentityFromAny(value: Any): Any? = when (value) {
+    is Int -> value.toInt()
+    is Long -> value.toLong()
+    else -> null
+}
+private fun stillWiden(x: Int?): Long? = x?.toLong()
+private fun stillNarrow(x: Long?): Int? = x?.toInt()
+private fun case_signed_wide_identity_preserves_value_and_nullable_tag() {
+    val iMin = Int.MIN_VALUE
+    val iMax = Int.MAX_VALUE
+    val lMin = Long.MIN_VALUE
+    val lMax = Long.MAX_VALUE
+    println("${iMin.toInt()}:${iMax.toInt()}:${lMin.toLong()}:${lMax.toLong()}")
+    println("${iMin.keepSignedInt()}:${iMax.keepSignedInt()}:${lMin.keepSignedLong()}:${lMax.keepSignedLong()}")
+    println("${iMin.keepNullableInt()}:${lMin.keepNullableLong()}:${lMin.keepRedundantLong()}")
+    println("${(null as Int?).keepNullableInt()}:${(null as Long?).keepNullableLong()}")
+    println("${signedWideIdentityFromAny(iMin)}:${signedWideIdentityFromAny(lMin)}")
+    println("${stillWiden(iMin)}:${stillNarrow(lMax)}:${stillWiden(null)}:${stillNarrow(null)}")
+}
+
 private fun case_boxed_long_to_u_long_preserves_unsigned_equality() {
     val zero: Any = 0L
     val two: Any = 2L
@@ -2665,6 +2690,8 @@ fun main() {
     case_narrow_signed_identity_preserves_value_and_null()
     println("[unsigned_identity_preserves_value_and_nullable_tag]")
     case_unsigned_identity_preserves_value_and_nullable_tag()
+    println("[signed_wide_identity_preserves_value_and_nullable_tag]")
+    case_signed_wide_identity_preserves_value_and_nullable_tag()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")
     case_boxed_long_to_u_long_preserves_unsigned_equality()
     println("[number_typed_primitive_dispatches_all_conversions]")
