@@ -123,6 +123,12 @@ private fun caseReplaceFirstCharNamesAndText() {
     checkTextRuntime(withText("abc") { Odd() }, "Tbc")
     checkTextRuntime((withChar as KFunction<*>).name, "replaceFirstChar")
     checkTextRuntime((withText as KFunction<*>).name, "replaceFirstChar")
+    var callbacks = 0
+    val bound: ((Char) -> CharSequence) -> String = "abc"::replaceFirstChar
+    checkTextRuntime(bound { callbacks++; "[$it]" }, "[a]bc")
+    checkTextRuntime("".replaceFirstChar { callbacks++; Odd() }, "")
+    checkTextRuntime(callbacks, "1")
+    checkTextRuntime("😀z".replaceFirstChar { 'X' }[1].code, "56832")
 }
 
 private val outputOwnStdlibCharCompanionSurrogateConstants = StringBuilder()

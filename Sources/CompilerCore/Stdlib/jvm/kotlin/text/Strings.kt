@@ -23,9 +23,6 @@ import kotlin.jvm.internal.__jvmEqualsIgnoreCase
 import kotlin.jvm.internal.__jvmUtf8String
 import kotlin.jvm.internal.__jvmUtf8Bytes
 import kotlin.jvm.internal.__jvmMalformedInputException
-import kotlin.OverloadResolutionByLambdaReturnType
-import kotlin.experimental.ExperimentalTypeInference
-import kotlin.jvm.JvmName
 import kotlin.sequences.Sequence
 
 public fun String.format(vararg args: Any?): String = __jvmStringFormat(this, args)
@@ -172,29 +169,6 @@ public fun String.uppercase(): String = __jvmUppercase(this, __jvmRootLocale())
 public fun String.lowercase(): String = __jvmLowercase(this, __jvmRootLocale())
 public fun String.toUpperCase(): String = __jvmUppercase(this, java.util.Locale.getDefault())
 public fun String.toLowerCase(): String = __jvmLowercase(this, java.util.Locale.getDefault())
-
-@SinceKotlin("1.5")
-@OptIn(ExperimentalTypeInference::class)
-@OverloadResolutionByLambdaReturnType
-@JvmName("replaceFirstCharWithChar")
-public fun String.replaceFirstChar(transform: (Char) -> Char): String {
-    if (this.length == 0) return this
-    val result = StringBuilder()
-    result.append(transform(this[0]))
-    var index = 1
-    while (index < this.length) {
-        result.append(this[index])
-        index++
-    }
-    return result.toString()
-}
-
-@SinceKotlin("1.5")
-@OptIn(ExperimentalTypeInference::class)
-@OverloadResolutionByLambdaReturnType
-@JvmName("replaceFirstCharWithCharSequence")
-public fun String.replaceFirstChar(transform: (Char) -> CharSequence): String =
-    if (isNotEmpty()) transform(this[0]).toString() + substring(1) else this
 
 public fun String.reversed(): String {
     val builder = StringBuilder(this)
