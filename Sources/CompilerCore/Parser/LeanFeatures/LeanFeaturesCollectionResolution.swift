@@ -190,30 +190,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let sequenceFlatMapPlanScalarBinding: SequenceFlatMapPlanScalar? = {
-        SequenceFlatMapPlanScalar(resolve: resolveFeatureSymbol)
-    }()
-
-    static func sequenceFlatMapPlan(
-        operation: UInt8,
-        callbackForm: UInt8,
-        receiverIsSequence: Bool,
-        receiverIsArray: Bool,
-        isSequenceStdlibFunction: Bool
-    ) -> SequenceFlatMapPlanResult? {
-        sequenceFlatMapPlanScalarBinding?.call(
-            SequenceFlatMapPlanInput(
-                operation: operation,
-                callbackForm: callbackForm,
-                receiverIsSequence: receiverIsSequence,
-                receiverIsArray: receiverIsArray,
-                isSequenceStdlibFunction: isSequenceStdlibFunction
-            )
-        )
-    }
-}
-
-extension LeanParser {
     private static let sequencePlusMinusRewriteScalarBinding: SequencePlusMinusPlanScalar? = {
         SequencePlusMinusPlanScalar(resolve: resolveFeatureSymbol)
     }()
