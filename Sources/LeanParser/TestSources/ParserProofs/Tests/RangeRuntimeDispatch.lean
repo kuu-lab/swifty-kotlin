@@ -101,4 +101,11 @@ theorem scalarFallbackUsesExistingRuntimeRoutes :
     (eligibility .intRange "toList" 0).resultFallback = true ∧
     (eligibility .intProgression "firstOrNull" 0).sourceLookup = true := by decide
 
+open ParserProofs.RangeMemberFallback in
+theorem rangeToListPreservesDirectBootstrapAndSourceEligibility :
+    linkName .intRange "toList" 0 = some "__kk_range_toList" ∧
+    (eligibility .intProgression "toList" 0).resultFallback = true ∧
+    (eligibility .ulongRange "toList" 0).resultFallback = false ∧
+    (eligibility .uintProgression "toList" 0).sourceLookup = true := by decide
+
 end ParserProofs.Tests.RangeRuntimeDispatch
