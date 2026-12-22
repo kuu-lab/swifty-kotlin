@@ -3,6 +3,7 @@
 // DIFF_JVM_RUNTIME_PARITY: official-class-with-embedded-reference
 // Uses the runM10 embedded-reference classpath, unlike the cross-backend suite.
 
+import kotlin.properties.Delegates
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
@@ -71,9 +72,94 @@ fun caseGenericClassDelegationAndPropertyOperators() {
     for (line in observed) println(line)
 }
 
+private val provideDelegateTrace = mutableListOf<String>()
+
+class Value(private var stored: Int) {
+    operator fun getValue(owner: Any?, property: KProperty<*>): Int {
+        provideDelegateTrace.add(property.name)
+        return stored
+    }
+
+    operator fun setValue(owner: Any?, property: KProperty<*>, value: Int) {
+        provideDelegateTrace.add(property.name)
+        stored = value
+    }
+}
+class Provider {
+    operator fun provideDelegate(owner: Any?, property: KProperty<*>): Value {
+        provideDelegateTrace.add(property.name)
+        return Value(10)
+    }
+}
+var top: Int by Value(1)
+class Box { var number: Int by Provider() }
+
+private val namedFactoriesTrace = mutableListOf<String>()
+
+interface Extensions { fun Int.doubled(): Int }
+class Implementation: Extensions { override fun Int.doubled(): Int = this * 2 }
+class MemberExtensionForward(delegate: Extensions): Extensions by delegate {
+    fun run(): Int = 21.doubled()
+}
+class Delegate(val value: Int)
+class Owner {
+    operator fun Delegate.getValue(thisRef: Owner, p: KProperty<*>): Int = value
+    val number: Int by Delegate(42)
+}
+var computed: Int = 1
+    get() = field + 1
+    private set(value) { field += value }
+
+fun caseDelegatedPropertiesAndProvideDelegate() {
+    provideDelegateTrace.add(top.toString())
+    top = 2
+    provideDelegateTrace.add(top.toString())
+    val box = Box()
+    provideDelegateTrace.add(box.number.toString())
+    box.number += 5
+    provideDelegateTrace.add(box.number.toString())
+    var local: Int by Value(3)
+    val change = {
+        local += 4
+        local
+    }
+    provideDelegateTrace.add(change().toString())
+    provideDelegateTrace.add(change().toString())
+    check(provideDelegateTrace == listOf(
+        "top", "1", "top", "top", "2",
+        "number", "number", "10", "number", "number", "number", "15",
+        "local", "local", "local", "7", "local", "local", "local", "11",
+    ))
+    for (line in provideDelegateTrace) println(line)
+}
+
+fun caseMemberExtensionDelegationAndNamedFactories() {
+    namedFactoriesTrace.add(MemberExtensionForward(Implementation()).run().toString())
+    namedFactoriesTrace.add(Owner().number.toString())
+    var observed: Int by Delegates.observable(
+        onChange = { p, old, new -> namedFactoriesTrace.add(new.toString()) },
+        initialValue = 1,
+    )
+    observed = 2
+    namedFactoriesTrace.add(observed.toString())
+    var limited: Int by Delegates.vetoable(onChange = { p, old, new -> new > old }, initialValue = 10)
+    limited = 5
+    namedFactoriesTrace.add(limited.toString())
+    computed = 3
+    namedFactoriesTrace.add(computed.toString())
+    check(namedFactoriesTrace == listOf(
+        "42", "42", "2", "2", "10", "5",
+    ))
+    for (line in namedFactoriesTrace) println(line)
+}
+
 fun main() {
     println("[class_delegation_and_overrides]")
     caseClassDelegationAndOverrides()
     println("[generic_class_delegation_and_property_operators]")
     caseGenericClassDelegationAndPropertyOperators()
+    println("[delegated_properties_and_provide_delegate]")
+    caseDelegatedPropertiesAndProvideDelegate()
+    println("[member_extension_delegation_and_named_factories]")
+    caseMemberExtensionDelegationAndNamedFactories()
 }
