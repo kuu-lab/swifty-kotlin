@@ -6,8 +6,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         case knownNames.mapMember, knownNames.filterKeys, knownNames.filterValues, knownNames.mapNotNull,
              knownNames.firstNotNullOf, knownNames.firstNotNullOfOrNull, knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count, knownNames.associateBy, knownNames.associateWith,
-             knownNames.associate, knownNames.mapValues, knownNames.mapKeys, knownNames.takeWhile,
-             knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile, knownNames.onEach,
+             knownNames.associate, knownNames.mapValues, knownNames.mapKeys,
+             knownNames.takeLastWhile, knownNames.dropLastWhile, knownNames.onEach,
              knownNames.distinct, knownNames.withIndex, knownNames.requireNoNulls, knownNames.asSequence,
              knownNames.sum, knownNames.average, knownNames.reversed, knownNames.asReversed:
             if args.isEmpty {
@@ -207,7 +207,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             } else {
                 let lambdaReturnType: TypeID = switch calleeName {
-                case knownNames.filter, knownNames.filterKeys, knownNames.filterValues, knownNames.takeWhile, knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile: sema.types.booleanType
+                case knownNames.filter, knownNames.filterKeys, knownNames.filterValues, knownNames.takeLastWhile, knownNames.dropLastWhile: sema.types.booleanType
                 case knownNames.forEach, knownNames.onEach: sema.types.unitType
                 case knownNames.count: sema.types.booleanType
                 case knownNames.mapMember, knownNames.mapKeys, knownNames.mapValues, knownNames.associateBy, knownNames.associateWith,
@@ -342,7 +342,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                             sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                         }
                     }
-                case knownNames.takeWhile, knownNames.dropWhile, knownNames.dropLastWhile, knownNames.onEach:
+                case knownNames.dropLastWhile, knownNames.onEach:
                     if isSequenceReceiver {
                         resultType = makeSyntheticSequenceType(
                             symbols: sema.symbols,

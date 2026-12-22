@@ -34,7 +34,6 @@ extension CallTypeChecker {
         let isIterableFilterFamilyHOF: Bool
         let isCollectionHOF: Bool
         let isSourceBackedGenericOnEach: Bool
-        let isIterableDropFamily: Bool
 
         var collectionElementType: TypeID
         var collectionMapTypes: (key: TypeID, value: TypeID)
@@ -68,8 +67,7 @@ extension CallTypeChecker {
             calleeStr: String,
             isIterableFilterFamilyHOF: Bool,
             isCollectionHOF: Bool,
-            isSourceBackedGenericOnEach: Bool,
-            isIterableDropFamily: Bool
+            isSourceBackedGenericOnEach: Bool
         ) {
             self.checker = checker
             self.driver = driver
@@ -105,7 +103,6 @@ extension CallTypeChecker {
             self.isIterableFilterFamilyHOF = isIterableFilterFamilyHOF
             self.isCollectionHOF = isCollectionHOF
             self.isSourceBackedGenericOnEach = isSourceBackedGenericOnEach
-            self.isIterableDropFamily = isIterableDropFamily
             collectionElementType = sema.types.errorType
             collectionMapTypes = (key: sema.types.errorType, value: sema.types.errorType)
             listResultType = sema.types.errorType

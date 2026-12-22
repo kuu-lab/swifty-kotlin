@@ -1,57 +1,6 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
-    func inferIterableDropFamilySpecial(locals: inout LocalBindings) -> TypeID? {
-        if isIterableDropFamily {
-            let collectionElementType = resolvedCollectionElementType(
-                receiverID: receiverID,
-                receiverType: receiverType,
-                sema: sema,
-                interner: interner,
-                ctx: ctx)
-            guard args.count == 1 else {
-                didReturnNil = true
-                return nil
-            }
-
-            let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner)
-            let resultType = if let listSymbol {
-                sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(collectionElementType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                sema.types.anyType
-            }
-            let predicateType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: sema.types.booleanType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: predicateType)
-            let didBindSource = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                || bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-            if didBindSource,
-               let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef
-            {
-                sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-            }
-            guard didBindSource else {
-                didReturnNil = true
-                return nil
-            }
-            sema.bindings.markCollectionExpr(id)
-
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        }
-        return nil
-    }
-
     func inferIterableElementFamilySpecial(locals: inout LocalBindings) -> TypeID? {
         let plan = requireLeanResult(LeanParser.iterableElementPlan(
             calleeName: calleeStr,
