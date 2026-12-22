@@ -575,6 +575,49 @@ private fun caseCovariantArrayViewStores() {
     tryStore("nested-bad") { (nested as Array<Any?>)[0] = "not-an-array" }
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayGroupBy() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 0u, 2u, UInt.MAX_VALUE)
+    val effects = mutableListOf<String>()
+    val grouped: Map<String?, List<String?>> = source.groupBy(keySelector = {
+        effects.add("k$it")
+        if (it == UInt.MAX_VALUE) source[1] = 1u
+        if (it == UInt.MAX_VALUE) "high" else null
+    }, valueTransform = {
+        effects.add("v$it")
+        if (it == 2u) null else "$it"
+    })
+    println(effects.joinToString())
+    println(grouped.keys.joinToString())
+    println(grouped["high"]?.joinToString())
+    println(grouped[null]?.joinToString())
+    val normal: Map<Boolean, List<UInt>> = source.groupBy { it == UInt.MAX_VALUE }
+    source[0] = 0u
+    println(normal[true]?.joinToString())
+    val bytes = ubyteArrayOf(255u)
+    println(bytes.groupBy { 0 }[0]?.joinToString())
+    println(bytes.groupBy({ 0 }, { "$it" })[0]?.joinToString())
+    val shorts = ushortArrayOf(65535u)
+    println(shorts.groupBy { 0 }[0]?.joinToString())
+    println(shorts.groupBy({ 0 }, { "$it" })[0]?.joinToString())
+    val longs = ulongArrayOf(ULong.MAX_VALUE)
+    println(longs.groupBy { 0 }[0]?.joinToString())
+    println(longs.groupBy({ 0 }, { "$it" })[0]?.joinToString())
+    println(ulongArrayOf().groupBy { 0 }.size)
+    println(unsignedArrayGroupByNonLocal())
+    try {
+        uintArrayOf(1u).groupBy({ "key" }, { throw IllegalArgumentException("transform") })
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayGroupByNonLocal(): String {
+    uintArrayOf(1u).groupBy { return "non-local" }
+    return "missed"
+}
+
 private fun caseIntArrayJoinToString() {
     println(arrayOf(7, 8, 9).joinToString("-"))
 }
@@ -3231,6 +3274,8 @@ fun main() {
     caseArrayRandomOverloads()
     println("[primitive_array_user_extensions]")
     casePrimitiveArrayUserExtensions()
+    println("[unsigned_array_group_by]")
+    unsignedArrayGroupBy()
     println("[covariant_array_view_stores]")
     caseCovariantArrayViewStores()
     println("[int_array_join_to_string]")

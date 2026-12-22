@@ -360,6 +360,32 @@ public fun {{T}}Array.firstOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
     return null
 }
 
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <K> {{T}}Array.groupBy(keySelector: ({{T}}) -> K): Map<K, List<{{T}}>> =
+    groupBy(keySelector, { it })
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <K, V> {{T}}Array.groupBy(
+    keySelector: ({{T}}) -> K, valueTransform: ({{T}}) -> V
+): Map<K, List<V>> {
+    val result = linkedMapOf<K, MutableList<V>>()
+    var index = 0
+    while (index < size) {
+        val element = this[index]
+        val key = keySelector(element)
+        val bucket = result[key] ?: mutableListOf<V>().also { result.put(key, it) }
+        bucket.add(valueTransform(element))
+        index++
+    }
+    return result
+}
+
+//@ end
 public fun {{T}}Array.last(): {{T}} {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")
     return this[this.size - 1]
