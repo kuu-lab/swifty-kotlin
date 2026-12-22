@@ -147,45 +147,8 @@ extension CallTypeChecker {
                 nullability: .nonNull
             )))
             if nonNullReceiverType == regexType {
-                let listMatchResultType: TypeID
-                if let listSymbol = sema.symbols.lookupNominal(fqName: [
-                    interner.intern("kotlin"),
-                    interner.intern("collections"),
-                    interner.intern("List"),
-                ]), let matchResultSymbol {
-                    let matchResultType = sema.types.make(.classType(ClassType(
-                        classSymbol: matchResultSymbol,
-                        args: [],
-                        nullability: .nonNull
-                    )))
-                    listMatchResultType = sema.types.make(.classType(ClassType(
-                        classSymbol: listSymbol,
-                        args: [.out(matchResultType)],
-                        nullability: .nonNull
-                    )))
-                } else {
-                    listMatchResultType = sema.types.anyType
-                }
-                let resultType: TypeID? = switch (memberName, args.count) {
-                case ("find", 1):
-                    matchResultSymbol.map {
-                        sema.types.makeNullable(sema.types.make(.classType(ClassType(
-                            classSymbol: $0,
-                            args: [],
-                            nullability: .nonNull
-                        ))))
-                    } ?? sema.types.anyType
-                case ("findAll", 1):
-                    listMatchResultType
-                case ("pattern", 0):
-                    sema.types.stringType
-                default:
-                    nil
-                }
-                if let resultType {
-                    if args.indices.contains(0) {
-                        _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.stringType)
-                    }
+                if memberName == "pattern", args.isEmpty {
+                    let resultType = sema.types.stringType
                     let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
                     sema.bindings.bindExprType(id, type: finalType)
                     return finalType
