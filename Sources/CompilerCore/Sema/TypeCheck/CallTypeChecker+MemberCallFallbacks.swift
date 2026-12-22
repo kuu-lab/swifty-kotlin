@@ -311,8 +311,6 @@ extension CallTypeChecker {
             regexType ?? sema.types.anyType
         case ("indexOf", 1), ("indexOf", 2), ("lastIndexOf", 1), ("lastIndexOf", 2):
             sema.types.intType
-        case ("indexOfFirst", 1), ("indexOfLast", 1):
-            sema.types.intType
         case ("lines", 0):
             listStringType
         case ("lineSequence", 0):
@@ -469,8 +467,7 @@ extension CallTypeChecker {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
             }
         }
-        if memberName == "indexOfFirst" || memberName == "indexOfLast"
-            || memberName == "trim" || memberName == "trimStart" || memberName == "trimEnd"
+        if memberName == "trim" || memberName == "trimStart" || memberName == "trimEnd"
         {
             let expectedType = sema.types.make(.functionType(FunctionType(
                 params: [charType],

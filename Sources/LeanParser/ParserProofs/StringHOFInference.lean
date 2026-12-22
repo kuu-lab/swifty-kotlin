@@ -63,7 +63,6 @@ def plan (name : String) (argumentCount : Nat) (isString isStringLike : Bool)
     some (transformPlan .zipWithNext .charPair .list typeArgumentCount hasExplicitType)
   else if isString then
     match name with
-    | "indexOfFirst" | "indexOfLast" => some ⟨.overload, .char, .boolean, .int, .none, false, false, false⟩
     | "takeWhile" | "dropWhile" | "trim" | "trimStart" | "trimEnd" =>
       some ⟨.overload, .char, .boolean, .string, .none, false, false, false⟩
     | "map" => some (mapPlan .char false typeArgumentCount hasExplicitType hasExpectedType)
