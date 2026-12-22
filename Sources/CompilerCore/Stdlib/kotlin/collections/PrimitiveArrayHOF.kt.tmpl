@@ -369,10 +369,6 @@ public inline fun {{T}}Array.singleOrNull(predicate: ({{T}}) -> Boolean): {{T}}?
     return if (matchIndex >= 0) this[matchIndex] else null
 }
 
-public fun {{T}}Array.any(): Boolean = this.size != 0
-
-public fun {{T}}Array.none(): Boolean = this.size == 0
-
 public fun {{T}}Array.count(): Int = this.size
 
 public fun {{T}}Array.count(predicate: ({{T}}) -> Boolean): Int {
