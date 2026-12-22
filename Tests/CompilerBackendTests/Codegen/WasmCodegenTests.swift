@@ -276,6 +276,70 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func wasiRandomSeedUsesAllHostBytesAndStopsOnHostError() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let result = arena.appendExpr(.unit)
+        let bridge = "__kk_random_seed_entropy"
+        let body: [KIRInstruction] = [
+            .call(callee: interner.intern(bridge), arguments: [], result: result, canThrow: false),
+            .returnValue(result),
+        ]
+        let reading = arena.appendDecl(
+            .function(makeFunction(symbol: SymbolID(rawValue: 1), name: "readSeed", params: [], body: body))
+        )
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [reading])], arena: arena)
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
+            target: .wasmWASI, diagnostics: nil
+        )
+        #expect(wasm.stubbedCallees.isEmpty)
+        let runner = """
+        import { WASI } from "node:wasi";
+        import fs from "node:fs";
+        const binary = fs.readFileSync(process.argv[2]);
+        const wasi = new WASI({ version: "preview1", args: [], env: {} });
+        let memory, pointer, expected;
+        let calls = 0;
+        const imports = { ...wasi.wasiImport, random_get(address, length) {
+          if (length !== 8) throw new Error("incorrect seed width");
+          pointer = address;
+          calls++;
+          const errno = wasi.wasiImport.random_get(address, length);
+          if (errno === 0) expected = new DataView(memory.buffer).getBigInt64(address, true);
+          return errno;
+        }};
+        const { instance } = await WebAssembly.instantiate(binary, { wasi_snapshot_preview1: imports });
+        memory = instance.exports.memory;
+        wasi.initialize(instance);
+        for (let i = 0; i < 2; i++) {
+          console.log(instance.exports.readSeed() === expected);
+          console.log(new DataView(memory.buffer).getBigInt64(pointer, true) === 0n);
+        }
+        console.log(calls === 2);
+        const { instance: unavailable } = await WebAssembly.instantiate(binary, {
+          wasi_snapshot_preview1: { ...wasi.wasiImport, random_get() { return 1; } },
+        });
+        try { unavailable.exports.readSeed(); console.log("missed failure"); }
+        catch (error) { console.log(error instanceof WebAssembly.RuntimeError); }
+        """
+        let run = try runUnderNode(wasm.bytes, script: runner)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "true\ntrue\ntrue\ntrue\ntrue\ntrue\n")
+
+        let js = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
+            target: .wasmJS, diagnostics: nil
+        )
+        #expect(Set(js.stubbedCallees) == [bridge])
+        #expect(!String(decoding: js.bytes, as: UTF8.self).contains("random_get"))
+        let (helloModule, helloEntry) = makeHelloModule()
+        let hello = try emit(helloModule, entry: helloEntry)
+        #expect(!String(decoding: hello, as: UTF8.self).contains("random_get"))
+    }
+
+    @Test
     func runsSourceUppercaseHelperUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
