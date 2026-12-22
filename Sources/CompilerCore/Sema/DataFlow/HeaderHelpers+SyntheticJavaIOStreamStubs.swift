@@ -940,7 +940,7 @@ extension DataFlowSemaPhase {
             )
         }
 
-        registerFilePackageExtensionFunction(
+        registerKotlinIOExtensionFunction(
             named: "buffered",
             packageFQName: kotlinIOPkg,
             receiverType: writerType,
@@ -950,7 +950,7 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        registerFilePackageExtensionFunction(
+        registerKotlinIOExtensionFunction(
             named: "buffered",
             packageFQName: kotlinIOPkg,
             receiverType: writerType,
@@ -1431,89 +1431,5 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(returnType, for: propertySymbol)
     }
 
-    private func registerFilePackageExtensionFunction(
-        named name: String,
-        packageFQName: [InternedString],
-        receiverType: TypeID,
-        parameters: [(name: String, type: TypeID)],
-        returnType: TypeID,
-        externalLinkName: String,
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) {
-        let functionName = interner.intern(name)
-        let functionFQName = packageFQName + [functionName]
-        let parameterTypes = parameters.map(\.type)
-        if symbols.deferWorkUntilImportedMemberMaterializes(at: functionFQName, work: { [self] in
-            registerFilePackageExtensionFunction(
-                named: name,
-                packageFQName: packageFQName,
-                receiverType: receiverType,
-                parameters: parameters,
-                returnType: returnType,
-                externalLinkName: externalLinkName,
-                symbols: symbols,
-                interner: interner
-            )
-        }) {
-            return
-        }
-        if let existing = symbols.lookupAll(fqName: functionFQName).first(where: { symbolID in
-            guard let signature = symbols.functionSignature(for: symbolID) else { return false }
-            return signature.receiverType == receiverType
-                && signature.parameterTypes == parameterTypes
-        }) {
-            symbols.setExternalLinkName(externalLinkName, for: existing)
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    receiverType: receiverType,
-                    parameterTypes: parameterTypes,
-                    returnType: returnType
-                ),
-                for: existing
-            )
-            return
-        }
-
-        let functionSymbol = symbols.define(
-            kind: .function,
-            name: functionName,
-            fqName: functionFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
-        )
-        if let packageSymbol = symbols.lookup(fqName: packageFQName) {
-            symbols.setParentSymbol(packageSymbol, for: functionSymbol)
-        }
-        symbols.setExternalLinkName(externalLinkName, for: functionSymbol)
-
-        var parameterSymbols: [SymbolID] = []
-        for parameter in parameters {
-            let parameterName = interner.intern(parameter.name)
-            let parameterSymbol = symbols.define(
-                kind: .valueParameter,
-                name: parameterName,
-                fqName: functionFQName + [parameterName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(functionSymbol, for: parameterSymbol)
-            parameterSymbols.append(parameterSymbol)
-        }
-
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                receiverType: receiverType,
-                parameterTypes: parameterTypes,
-                returnType: returnType,
-                valueParameterSymbols: parameterSymbols,
-                valueParameterHasDefaultValues: Array(repeating: false, count: parameters.count),
-                valueParameterIsVararg: Array(repeating: false, count: parameters.count)
-            ),
-            for: functionSymbol
-        )
-    }
 
 }
