@@ -619,7 +619,6 @@ extension CallLowerer {
                 args: args,
                 sema: sema,
                 interner: interner,
-                chosenCalleeForArgumentAdaptation: callBinding?.chosenCallee ?? chosenCalleeForArgumentAdaptation,
                 hasResolvedCallBinding: callBinding != nil,
                 loweredReceiverID: loweredReceiverID,
                 result: result,
