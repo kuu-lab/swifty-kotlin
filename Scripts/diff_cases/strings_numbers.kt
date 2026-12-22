@@ -1727,6 +1727,28 @@ private fun case_java_util_calendar_timezone_property() {
     println(utcCal.timeZone.id)
 }
 
+private fun case_ulong_decimal_formatting_high_bit() {
+    val big: ULong = 17663719463477156090uL
+    println(big.toString())
+    println(ULong.MAX_VALUE.toString())
+    // 2^63 shares its raw bit pattern with the compiler's null
+    // sentinel (Int.min); toString() must still render the real
+    // unsigned value rather than the literal string "null".
+    val boundary: ULong = 9223372036854775808uL
+    println(boundary.toString())
+}
+
+private fun case_ulong_string_templates_high_bit_and_nullable() {
+    val big: ULong = 17663719463477156090uL
+    println("value=$big")
+    println("concat=" + big)
+
+    val nullableBig: ULong? = big
+    println("nullable=$nullableBig")
+    val nullableNone: ULong? = null
+    println("isNull=$nullableNone")
+}
+
 // Preserves source regression unsigned_toString_radix.kt.
 fun case_codegen_unsigned_tostring_radix() {
     println(0u.toString(2))
@@ -1938,6 +1960,10 @@ fun main() {
     println("[java_util_calendar_timezone_property]")
     case_java_util_calendar_timezone_property()
 
+    println("[ulong_decimal_formatting_high_bit]")
+    case_ulong_decimal_formatting_high_bit()
+    println("[ulong_string_templates_high_bit_and_nullable]")
+    case_ulong_string_templates_high_bit_and_nullable()
     println("[unsigned_toString_radix]")
     case_codegen_unsigned_tostring_radix()
     println("[utf8_string_round_trip] ${caseUtf8StringRoundTrip()}")
