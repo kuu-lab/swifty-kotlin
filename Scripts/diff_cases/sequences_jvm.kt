@@ -516,6 +516,28 @@ private fun case_sequence_inline_aggregates() {
     for (kind in 0..6) println(escapeSequenceAggregate(numbers, kind))
 }
 
+private fun escapeFindLast(source: Sequence<Int>, visits: MutableList<Int>): String {
+    source.findLast {
+        visits.add(it)
+        if (it == 2) return "escaped"
+        it % 2 == 1
+    }
+    return "unexpected"
+}
+private fun case_sequence_inline_find_last() {
+    val visits = mutableListOf<Int>()
+    val values = sequenceOf(1, 2, 3, 4)
+    println(values.findLast { visits.add(it); it % 2 == 1 })
+    println(visits)
+    visits.clear()
+    println(escapeFindLast(values, visits))
+    println(visits)
+    println(sequenceOf<String?>(null, "a", null).findLast { it == null })
+    println(values.findLast { it > 9 })
+    println(emptySequence<Int>().findLast { visits.add(it); true })
+    println(visits)
+}
+
 private fun case_sequence_take() {
     println(sequenceOf(1, 2, 3, 4).take(2).toList())
     println(sequenceOf(1, 2).take(5).toList())
@@ -776,6 +798,8 @@ fun main() {
     case_sequence_sumby()
     println("[sequence_inline_aggregates]")
     case_sequence_inline_aggregates()
+    println("[sequence_inline_find_last]")
+    case_sequence_inline_find_last()
     println("[sequence_take]")
     case_sequence_take()
     println("[sequence_take_drop_negative]")

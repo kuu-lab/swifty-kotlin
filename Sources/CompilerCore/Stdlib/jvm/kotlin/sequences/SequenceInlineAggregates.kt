@@ -19,5 +19,6 @@ inline fun <T> Sequence<T>.count(predicate: (T) -> Boolean): Int { var n = 0; fo
 inline fun <T> Sequence<T>.first(predicate: (T) -> Boolean): T { for (item in this) if (predicate(item)) return item; throw NoSuchElementException("Sequence contains no element matching the predicate.") }
 inline fun <T> Sequence<T>.firstOrNull(predicate: (T) -> Boolean): T? { for (item in this) if (predicate(item)) return item; return null }
 inline fun <T> Sequence<T>.lastOrNull(predicate: (T) -> Boolean): T? { var last: T? = null; for (item in this) if (predicate(item)) last = item; return last }
+inline fun <T> Sequence<T>.findLast(predicate: (T) -> Boolean): T? = lastOrNull(predicate)
 inline fun <T> Sequence<T>.indexOfFirst(predicate: (T) -> Boolean): Int { var index = 0; for (item in this) { if (predicate(item)) return index; index++ }; return -1 }
 inline fun <T> Sequence<T>.indexOfLast(predicate: (T) -> Boolean): Int { var last = -1; var index = 0; for (item in this) { if (predicate(item)) last = index; index++ }; return last }
