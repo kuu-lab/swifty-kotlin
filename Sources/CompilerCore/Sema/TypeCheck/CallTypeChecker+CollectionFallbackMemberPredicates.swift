@@ -152,7 +152,7 @@ extension CallTypeChecker {
                         && (isAddAllArrayArgument || isAddAllSequenceArgument || isAddAllIterableArgument)
                 )
         }
-        if memberName == knownNames.getOrPut || memberName == knownNames.putAll {
+        if memberName == knownNames.putAll {
             return isMutableMapReceiver
         }
         if memberName == knownNames.requireNoNulls {
@@ -296,8 +296,6 @@ extension CallTypeChecker {
             return argCount == 2
         case knownNames.elementAtOrElse:
             return argCount == 2
-        case knownNames.getOrPut:
-            return isMutableMapReceiver && argCount == 2
         case knownNames.add, knownNames.addAll, knownNames.remove, knownNames.removeAll,
              knownNames.retainAll:
             return (
@@ -416,7 +414,7 @@ extension CallTypeChecker {
 
     /// KUU-4330: Map members admitted by the synthetic fallback
     /// (`contains`/`containsKey`/`containsValue`/`getValue`/`getOrDefault`/
-    /// `getOrElse`/`getOrPut`/`putAll`/`plus`/`minus`) are not in
+    /// `getOrElse`/`putAll`/`plus`/`minus`) are not in
     /// `sourceBackedCollectionMemberNames`, so they bind here before regular
     /// overload resolution without consulting their real `K`/`V` parameter
     /// signatures — `map.containsValue(2..4)` compiled even though kotlinc
@@ -437,7 +435,7 @@ extension CallTypeChecker {
 
         guard [
             knownNames.containsKey, knownNames.containsValue, knownNames.getValue,
-            knownNames.getOrDefault, knownNames.getOrElse, knownNames.getOrPut,
+            knownNames.getOrDefault, knownNames.getOrElse,
             knownNames.putAll, knownNames.plus, knownNames.minus,
         ].contains(memberName) else {
             return true
@@ -529,7 +527,7 @@ extension CallTypeChecker {
                 case knownNames.defaultValueLabel:
                     switch memberName {
                     case knownNames.getOrDefault: return [valueType]
-                    case knownNames.getOrElse, knownNames.getOrPut: return [defaultValueFunctionType]
+                    case knownNames.getOrElse: return [defaultValueFunctionType]
                     default: return []
                     }
                 case knownNames.fromLabel where memberName == knownNames.putAll:
@@ -552,9 +550,9 @@ extension CallTypeChecker {
                 return [keyType]
             case (knownNames.getOrDefault, 1):
                 return [valueType]
-            case (knownNames.getOrElse, 0), (knownNames.getOrPut, 0):
+            case (knownNames.getOrElse, 0):
                 return [keyType]
-            case (knownNames.getOrElse, 1), (knownNames.getOrPut, 1):
+            case (knownNames.getOrElse, 1):
                 return [defaultValueFunctionType]
             case (knownNames.putAll, 0):
                 return mapArgumentType.map { [$0] } ?? []
