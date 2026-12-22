@@ -518,6 +518,21 @@ private fun case_list_to_map() {
     println(listOf("a" to 1, "b" to 2, "a" to 3).toMap())
 }
 
+private fun case_iterable_set_conversions() {
+    val values: Iterable<String?> = listOf("b", null, "a", "b", null, "c")
+    println(values.toSet().joinToString(","))
+    println(values.distinct().joinToString(","))
+    val mutable = values.toMutableSet()
+    mutable.remove("b")
+    mutable.add("last")
+    println(mutable.joinToString(","))
+    println(values.toHashSet().contains(null))
+    println(values.toHashSet().size)
+    println(values.toSet().joinToString(","))
+    println(emptyList<Int>().toSet().size)
+    println(listOf("one").toSet().joinToString(","))
+}
+
 private fun case_list_transforms() {
     val list = listOf(3, 1, 2, 1)
     println(list.take(3))
@@ -613,6 +628,8 @@ fun main() {
     case_list_take_drop_last()
     println("[list_to_map]")
     case_list_to_map()
+    println("[iterable_set_conversions]")
+    case_iterable_set_conversions()
     println("[list_transforms]")
     case_list_transforms()
     println("[list_unbound_property_reference]")
