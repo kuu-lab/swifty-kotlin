@@ -276,9 +276,6 @@ extension CallTypeChecker {
         }
 
         let receiverElementType = arrayFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
-        if calleeName == knownNames.copyOf, args.indices.contains(0) {
-            inferArrayMemberIntArgument(args[0].expr, ctx: ctx, locals: &locals)
-        }
         // The accumulator of `fold`/`foldIndexed` takes the type of the initial
         // value: typing it as `Any` makes a primitive accumulator arrive at the
         // operator lowering as a reference, so `DoubleArray.fold(0.0) { a, b -> a + b }`
@@ -305,30 +302,6 @@ extension CallTypeChecker {
         let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
         sema.bindings.bindExprType(id, type: finalType)
         return finalType
-    }
-
-    private func inferArrayMemberIntArgument(
-        _ expression: ExprID,
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) {
-        let sema = ctx.sema
-        let argumentType = driver.inferExpr(
-            expression,
-            ctx: ctx,
-            locals: &locals,
-            expectedType: sema.types.intType
-        )
-        driver.emitSubtypeConstraint(
-            left: argumentType,
-            right: sema.types.intType,
-            range: ctx.ast.arena.exprRange(expression),
-            solver: ConstraintSolver(),
-            sema: sema,
-            diagnostics: sema.diagnostics,
-            diagnosticCode: "KSWIFTK-SEMA-0473",
-            failureMessage: "Argument type mismatch."
-        )
     }
 
     func isSupportedArrayMember(_ calleeName: InternedString, knownNames: KnownCompilerNames) -> Bool {
