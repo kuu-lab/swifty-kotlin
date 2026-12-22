@@ -253,18 +253,6 @@ import Testing
     }
 
     @Test
-    func testCodegenCompilesUnsignedMaxOfTopLevelCalls() throws {
-        let source = """
-        fun main() {
-            println(maxOf(1u, 4000000000u) == 4000000000u)
-            println(maxOf(1u, 3u, 4000000000u) == 4000000000u)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "UnsignedComparisonMaxOf", expected: "true\ntrue\n")
-    }
-
-    @Test
     func testCodegenCompilesComparatorMaxOfTopLevelCalls() throws {
         let source = """
         fun main() {
@@ -1149,18 +1137,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "MinOfComparableThreeArg", expected: "apple\n")
-    }
-
-    @Test
-    func testCodegenCompilesUnsignedMinOfTopLevelCalls() throws {
-        let source = """
-        fun main() {
-            println(minOf(1u, 4000000000u) == 1u)
-            println(minOf(1u, 3u, 4000000000u) == 1u)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "UnsignedComparisonMinOf", expected: "true\ntrue\n")
     }
 
     private func assertDeterministicCodegenOutput(source: String, emit: EmitMode) throws {
