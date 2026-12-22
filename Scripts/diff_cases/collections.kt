@@ -3278,6 +3278,63 @@ private fun case_set_hof_for_each() {
     println(sum)
 }
 
+private fun case_set_factory_deduplication_and_mutation() {
+    val set = setOf(1, 2, 2, 3)
+    println(set)
+    println(set.size)
+    println(set.contains(2))
+    println(set.isEmpty())
+
+    val mutable = mutableSetOf(1, 2)
+    println(mutable.add(2))
+    println(mutable.add(3))
+    println(mutable.remove(1))
+    println(mutable)
+    println(emptySet<Int>().isEmpty())
+}
+
+private fun case_set_of_not_null_deduplication() {
+    val values = setOfNotNull("a", null, "b", null, "a")
+    println(values)
+    println(values.size)
+
+    val empty = setOfNotNull<String>(null)
+    println(empty)
+    println(empty.isEmpty())
+}
+
+private var singletonSetFactoryEvaluations = 0
+
+private fun nextSingletonSetFactoryValue(): String {
+    singletonSetFactoryEvaluations += 1
+    return "a"
+}
+
+private fun case_singleton_set_factory_evaluation() {
+    val singleton = setOf(nextSingletonSetFactoryValue())
+    val nullable: Set<String?> = setOf(null)
+    val nonNull = setOfNotNull(nextSingletonSetFactoryValue())
+    val empty = setOfNotNull<String>(null)
+
+    println(singleton)
+    println(singleton.contains("a"))
+    println(singleton.size)
+    println(nullable.contains(null))
+    println(nonNull)
+    println(empty.isEmpty())
+    println(singletonSetFactoryEvaluations)
+}
+
+private fun case_mutable_set_add_all_collections() {
+    val values = mutableSetOf(1, 2)
+    println(values.addAll(listOf(2, 3, 4)))
+    println(values)
+    println(values.addAll(setOf(4, 5)))
+    println(values)
+    values.clear()
+    println(values)
+}
+
 private fun case_stdlib_kotlin_collections_Set_n() {
     val values: Set<Int?> = setOf(1, null, 2, 3)
     val iterable: Iterable<Int?> = listOf(2, null, 9, 9)
@@ -5018,6 +5075,14 @@ fun main() {
     case_stdlib_kotlin_collections_MutableMap_MutableEntry_MutableEntry_n()
     println("[stdlib_kotlin_collections_MutableMap_n]")
     case_stdlib_kotlin_collections_MutableMap_n()
+    println("[set_factory_deduplication_and_mutation]")
+    case_set_factory_deduplication_and_mutation()
+    println("[set_of_not_null_deduplication]")
+    case_set_of_not_null_deduplication()
+    println("[singleton_set_factory_evaluation]")
+    case_singleton_set_factory_evaluation()
+    println("[mutable_set_add_all_collections]")
+    case_mutable_set_add_all_collections()
     println("[stdlib_kotlin_collections_Set_n]")
     case_stdlib_kotlin_collections_Set_n()
     println("[set_hof_filter]")

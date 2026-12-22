@@ -626,74 +626,6 @@ import Testing
     }
 
     @Test
-    func testCodegenSetFactoriesAndMutableSetMutationsUseRuntimeSetBox() throws {
-        let source = """
-        fun main() {
-            val set = setOf(1, 2, 2, 3)
-            println(set)
-            println(set.size)
-            println(set.contains(2))
-            println(set.isEmpty())
-
-            val mutable = mutableSetOf(1, 2)
-            println(mutable.add(2))
-            println(mutable.add(3))
-            println(mutable.remove(1))
-            println(mutable)
-            println(emptySet<Int>().isEmpty())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SetRuntime", expected: "[1, 2, 3]\n3\ntrue\nfalse\nfalse\ntrue\ntrue\n[2, 3]\ntrue\n")
-    }
-
-    @Test
-    func testCodegenSetOfNotNullFiltersNullsAndDeduplicates() throws {
-        let source = """
-        fun main() {
-            val values = setOfNotNull("a", null, "b", null, "a")
-            println(values)
-            println(values.size)
-
-            val empty = setOfNotNull<String>(null)
-            println(empty)
-            println(empty.isEmpty())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SetOfNotNullRuntime", expected: "[a, b]\n2\n[]\ntrue\n")
-    }
-
-    @Test
-    func testCodegenSetFactorySingletonOverloadsPreserveReadOnlySetSemantics() throws {
-        let source = """
-        var evaluations = 0
-
-        fun nextValue(): String {
-            evaluations += 1
-            return "a"
-        }
-
-        fun main() {
-            val singleton = setOf(nextValue())
-            val nullable: Set<String?> = setOf(null)
-            val nonNull = setOfNotNull(nextValue())
-            val empty = setOfNotNull<String>(null)
-
-            println(singleton)
-            println(singleton.contains("a"))
-            println(singleton.size)
-            println(nullable.contains(null))
-            println(nonNull)
-            println(empty.isEmpty())
-            println(evaluations)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SetFactorySingletonRuntime", expected: "[a]\ntrue\n1\ntrue\n[a]\ntrue\n2\n")
-    }
-
-    @Test
     func testCodegenLinkedSetOfFactoryUsesMutableRuntimeSet() throws {
         let source = """
         fun main() {
@@ -727,23 +659,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "HashSetOfFactoryRuntime", expected: "[1, 2]\ntrue\n[1, 2, 3]\n[x]\n")
-    }
-
-    @Test
-    func testCodegenMutableSetAddAllAcceptsSetAndListCollections() throws {
-        let source = """
-        fun main() {
-            val values = mutableSetOf(1, 2)
-            println(values.addAll(listOf(2, 3, 4)))
-            println(values)
-            println(values.addAll(setOf(4, 5)))
-            println(values)
-            values.clear()
-            println(values)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MutableSetAddAllRuntime", expected: "true\n[1, 2, 3, 4]\ntrue\n[1, 2, 3, 4, 5]\n[]\n")
     }
 
     @Test
