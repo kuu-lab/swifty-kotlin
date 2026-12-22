@@ -1420,6 +1420,29 @@ private fun case_sequence_reduce_indexed_or_null() {
     )
 }
 
+private class IterableSequenceIteratorTracker : Iterable<Int> {
+    var opens = 0
+    var value = 1
+
+    override fun iterator(): Iterator<Int> {
+        opens += 1
+        return listOf(value).iterator()
+    }
+}
+
+private fun wrapTrackedIterableAsSequence(values: Iterable<Int>): Sequence<Int> = values.asSequence()
+
+private fun caseIterableAsSequenceDefersIteratorOpening() {
+    val tracker = IterableSequenceIteratorTracker()
+    val sequence = wrapTrackedIterableAsSequence(tracker)
+    println(tracker.opens)
+    tracker.value = 2
+    println(sequence.first())
+    tracker.value = 3
+    println(sequence.first())
+    println(tracker.opens)
+}
+
 private fun caseSequenceAsSequenceLowering() {
     println(intArrayOf(1, 2, 3).asSequence().map { it * 2 }.toList())
     println(listOf(4, 5).asSequence().map { it * 2 }.toList())
@@ -2191,6 +2214,8 @@ fun main() {
     case_sequence_reduce_indexed_or_null()
     println("[sequence_as_sequence_lowering]")
     caseSequenceAsSequenceLowering()
+    println("[iterable_as_sequence_defers_iterator_opening]")
+    caseIterableAsSequenceDefersIteratorOpening()
     println("[sequence_take_drop_runtime_plan]")
     caseSequenceTakeDropRuntimePlan()
     println("[lazy_predicate_pull_counts]")
