@@ -107,6 +107,7 @@ final class WasmModuleContext {
 
     var stubbedCallees: [String] = []
     var notes: [String] = []
+    var typeEdgeEpochGlobal = -1
 
     init(kir: KIRModule, interner: StringInterner, symbols: SymbolTable?, types: TypeSystem?, isWASI: Bool) {
         self.kir = kir
@@ -1222,6 +1223,7 @@ public struct WasmEmitter {
         ctx.thrownGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_thrown")
         ctx.heapGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_heap")
         ctx.edgeHeadGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_type_edges")
+        ctx.typeEdgeEpochGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_type_edge_epoch")
         // Filled in after all bodies are emitted: the data segments grow as
         // string literals are discovered, so the heap base is only known then.
         ctx.dataEndGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_data_end")

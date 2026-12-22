@@ -452,7 +452,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 1
             emitVtableAccessorBody(&code, ctx: ctx)
         case "$__kk_wasm_is_assignable":
-            extraLocals = 3
+            extraLocals = 4
             emitIsAssignableBody(&code, ctx: ctx)
         case "__kk_wasm_itable_lookup":
             extraLocals = 6
