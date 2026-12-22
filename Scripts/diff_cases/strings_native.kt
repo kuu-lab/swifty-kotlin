@@ -3614,6 +3614,32 @@ private fun parseDecimal(text: String): Double = text.toDouble()
 private fun parseDecimalOrNull(text: String): Double? = text.toDoubleOrNull()
 private fun matchesPattern(text: String, pattern: Regex): Boolean = text.matches(pattern)
 
+private class NominalRangeSliceText(private val value: String) : CharSequence {
+    override val length: Int get() = value.length
+    override fun get(index: Int): Char = value[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        "member:" + value.substring(startIndex, endIndex)
+    fun substring(startIndex: Int): String = "direct:" + startIndex
+}
+private fun nominalRangeSliceLocalOverload(source: CharSequence, range: IntRange): String {
+    fun CharSequence.substring(range: IntRange): String = "lexical:" + range.first
+    return source.substring(range)
+}
+private fun caseNominalCharSequenceSlices() {
+    val actual = NominalRangeSliceText("abcdef")
+    val text: CharSequence = actual
+    val missing: CharSequence? = null
+    val indexes: IntRange = 1..3
+    println(actual.substring(2))
+    println(text.substring(1, 3))
+    println(text.substring(startIndex = 2))
+    println(text.substring(range = indexes))
+    println(text.substring(2 until 2))
+    println(text.subSequence(range = indexes))
+    println(missing?.subSequence(indexes))
+    println(nominalRangeSliceLocalOverload(text, indexes))
+}
+
 private fun caseStringDispatch() {
     println(parseDecimal("-1.25"))
     try {
@@ -3633,6 +3659,8 @@ fun main() {
     caseStringDispatch()
     println("[string_builder_code_point_methods_use_utf16]")
     caseStringBuilderCodePointMethodsUseUTF16()
+    println("[nominal_char_sequence_slices]")
+    caseNominalCharSequenceSlices()
     println("[inherited_and_any_erased_class_to_string_use_overrides]")
     caseInheritedAndAnyErasedClassToStringUseOverrides()
     println("[inherited_object_to_string_across_string_paths]")
