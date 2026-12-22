@@ -2185,6 +2185,26 @@ private fun case_floating_integral_members_truncate_and_saturate() {
     println(absentDouble?.toInt())
 }
 
+private fun Float.widenThroughImplicitReceiver(): Double = toDouble()
+private fun Double.narrowThroughImplicitReceiver(): Float = toFloat()
+
+private fun case_floating_width_members_preserve_ieee_values() {
+    fun report(x: Float, y: Double) {
+        println("${x.toDouble().toRawBits()}:${x.widenThroughImplicitReceiver().toRawBits()}:${y.toFloat().toRawBits()}:${y.narrowThroughImplicitReceiver().toRawBits()}")
+    }
+    fun reportSafe(x: Float?, y: Double?) {
+        println("${x?.toDouble()?.toRawBits()}:${y?.toFloat()?.toRawBits()}")
+    }
+    report(-0.0f, -0.0)
+    report(1.0000001f, 1.0000001)
+    report(Float.MIN_VALUE, 1.0e-60)
+    report(Float.POSITIVE_INFINITY, 1.0e60)
+    report(Float.NEGATIVE_INFINITY, -1.0e60)
+    report(Float.NaN, Double.NaN)
+    reportSafe(null, null)
+    reportSafe(-0.0f, -0.0)
+}
+
 private fun case_floating_mod_uses_kotlin_extension_declarations() {
     val f = -7.0f
     val d = -7.0
@@ -2450,6 +2470,8 @@ fun main() {
     case_floating_mod_uses_kotlin_extension_declarations()
     println("[floating_integral_members_truncate_and_saturate]")
     case_floating_integral_members_truncate_and_saturate()
+    println("[floating_width_members_preserve_ieee_values]")
+    case_floating_width_members_preserve_ieee_values()
     println("[char_plus_string_uses_declared_operator]")
     case_char_plus_string_uses_declared_operator()
     println("[declared_primitive_arithmetic_uses_promoted_operands]")
