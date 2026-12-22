@@ -15,6 +15,63 @@ struct MemberCallReceiver {
     }
 }
 
+/// Selects the runtime operator after the direct or safe call admits the receiver.
+/// Keep the raw right-hand type for bitwise and shift validation.
+func integralMemberOperatorCallee(
+    _ name: String,
+    receiverType nonNullReceiverType: TypeID,
+    rawRhsType: TypeID,
+    types: TypeSystem,
+    interner: StringInterner
+) -> InternedString? {
+    let intType = types.intType
+    let longType = types.longType
+    let uintType = types.uintType
+    let ulongType = types.ulongType
+    let ubyteType = types.ubyteType
+    let ushortType = types.ushortType
+    let nonNullRhsType = types.makeNonNullable(rawRhsType)
+    let isShiftReceiver = nonNullReceiverType == intType || nonNullReceiverType == longType || nonNullReceiverType == uintType || nonNullReceiverType == ulongType
+    let isBitwiseReceiver = isShiftReceiver || nonNullReceiverType == ubyteType || nonNullReceiverType == ushortType
+    let isUnsignedReceiver = types.isUnsigned(nonNullReceiverType)
+    return switch name {
+    case "plus":
+        interner.intern("kk_op_add")
+    case "minus":
+        interner.intern("kk_op_sub")
+    case "times":
+        interner.intern("kk_op_mul")
+    case "div":
+        // swiftlint:disable:next void_function_in_ternary
+        isUnsignedReceiver ? interner.intern("kk_op_udiv") : interner.intern("kk_op_div")
+    case "floorDiv":
+        // swiftlint:disable:next void_function_in_ternary
+        isUnsignedReceiver ? interner.intern("kk_op_udiv") : interner.intern("kk_op_floor_div")
+    case "rem":
+        // swiftlint:disable:next void_function_in_ternary
+        isUnsignedReceiver ? interner.intern("kk_op_urem") : interner.intern("kk_op_mod")
+    case "mod":
+        isUnsignedReceiver
+            // swiftlint:disable:next void_function_in_ternary
+            ? interner.intern("kk_op_urem")
+            : interner.intern(nonNullReceiverType == longType || nonNullRhsType == longType ? "kk_op_lfloor_mod" : "kk_op_floor_mod")
+    case "and":
+        isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_and") : nil
+    case "or":
+        isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_or") : nil
+    case "xor":
+        isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_xor") : nil
+    case "shl":
+        isShiftReceiver && rawRhsType == intType ? interner.intern("kk_op_shl") : nil
+    case "shr":
+        isShiftReceiver && rawRhsType == intType ? interner.intern("kk_op_shr") : nil
+    case "ushr":
+        (nonNullReceiverType == intType || nonNullReceiverType == longType) && rawRhsType == intType ? interner.intern("kk_op_ushr") : nil
+    default:
+        nil
+    }
+}
+
 /// Selects the runtime conversion shared by direct and safe primitive member calls.
 /// Callers still own identity conversions, operand materialization and null handling.
 func primitiveMemberConversionCallee(

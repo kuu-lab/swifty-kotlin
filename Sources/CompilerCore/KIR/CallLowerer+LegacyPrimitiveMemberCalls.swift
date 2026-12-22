@@ -163,55 +163,13 @@ extension CallLowerer {
            shouldLowerPrimitiveInv(receiverExpr: receiverExpr, sema: sema, nullableReceiverAllowed: requireNonNullableReceiverForConstFold),
            isNumericPrimitiveOperand(args[0].expr, sema: sema)
         {
-            let intType = sema.types.make(.primitive(.int, .nonNull))
-            let longType = sema.types.make(.primitive(.long, .nonNull))
-            let uintType = sema.types.make(.primitive(.uint, .nonNull))
-            let ulongType = sema.types.make(.primitive(.ulong, .nonNull))
-            let ubyteType = sema.types.make(.primitive(.ubyte, .nonNull))
-            let ushortType = sema.types.make(.primitive(.ushort, .nonNull))
             let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
             let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
             let rawRhsType = sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
-            let nonNullRhsType = sema.types.makeNonNullable(rawRhsType)
-            let isShiftReceiver = nonNullReceiverType == intType || nonNullReceiverType == longType || nonNullReceiverType == uintType || nonNullReceiverType == ulongType
-            let isBitwiseReceiver = isShiftReceiver || nonNullReceiverType == ubyteType || nonNullReceiverType == ushortType
-            let isUnsignedReceiver = sema.types.isUnsigned(nonNullReceiverType)
-            let primitiveCallee: InternedString? = switch calleeNameStr {
-            case "plus":
-                interner.intern("kk_op_add")
-            case "minus":
-                interner.intern("kk_op_sub")
-            case "times":
-                interner.intern("kk_op_mul")
-            case "div":
-                // swiftlint:disable:next void_function_in_ternary
-                isUnsignedReceiver ? interner.intern("kk_op_udiv") : interner.intern("kk_op_div")
-            case "floorDiv":
-                // swiftlint:disable:next void_function_in_ternary
-                isUnsignedReceiver ? interner.intern("kk_op_udiv") : interner.intern("kk_op_floor_div")
-            case "rem":
-                // swiftlint:disable:next void_function_in_ternary
-                isUnsignedReceiver ? interner.intern("kk_op_urem") : interner.intern("kk_op_mod")
-            case "mod":
-                isUnsignedReceiver
-                    // swiftlint:disable:next void_function_in_ternary
-                    ? interner.intern("kk_op_urem")
-                    : interner.intern(nonNullReceiverType == longType || nonNullRhsType == longType ? "kk_op_lfloor_mod" : "kk_op_floor_mod")
-            case "and":
-                isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_and") : nil
-            case "or":
-                isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_or") : nil
-            case "xor":
-                isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_xor") : nil
-            case "shl":
-                isShiftReceiver && rawRhsType == intType ? interner.intern("kk_op_shl") : nil
-            case "shr":
-                isShiftReceiver && rawRhsType == intType ? interner.intern("kk_op_shr") : nil
-            case "ushr":
-                (nonNullReceiverType == intType || nonNullReceiverType == longType) && rawRhsType == intType ? interner.intern("kk_op_ushr") : nil
-            default:
-                nil
-            }
+            let primitiveCallee = integralMemberOperatorCallee(
+                calleeNameStr, receiverType: nonNullReceiverType, rawRhsType: rawRhsType,
+                types: sema.types, interner: interner
+            )
             if let primitiveCallee {
                 instructions.append(.call(callee: primitiveCallee, arguments: [loweredReceiverID, loweredArgIDs[0]], result: result, canThrow: false))
                 return result
