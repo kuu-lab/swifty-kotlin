@@ -23,6 +23,7 @@ enum WasmRuntimeHelpers {
         "kk_array_size",
         "kk_array_is_empty",
         "__kk_array_size",
+        "__kk_kotlin_version_current",
         "__kk_intArray_size",
         "__kk_longArray_size",
         "__kk_shortArray_size",
@@ -518,6 +519,10 @@ enum WasmRuntimeHelpers {
              "__kk_uLongArray_size":
             extraLocals = 0
             emitLoadMetaBody(&code)
+        case "__kk_kotlin_version_current":
+            extraLocals = 0
+            let version = CodegenPhase.targetKotlinLanguageVersion
+            code.i64Const(Int64((version.major << 16) | (version.minor << 8) | version.patch))
         case "kk_array_is_empty":
             extraLocals = 0
             emitLoadMetaBody(&code)

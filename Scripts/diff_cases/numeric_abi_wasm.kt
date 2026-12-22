@@ -3,6 +3,16 @@
 import kotlin.math.nextDown
 import kotlin.math.nextUp
 
+private fun caseCurrentKotlinVersionABI() {
+    println("[kotlin_version_current_abi]")
+    val current = KotlinVersion.CURRENT
+    println(current.major)
+    println(current.minor)
+    println(current.patch)
+    println(current.isAtLeast(2, 4))
+    println(current.isAtLeast(2, 5))
+}
+
 private fun printBits(bits: Int) {
     println(Float.fromBits(bits).toRawBits())
 }
@@ -116,6 +126,7 @@ private fun caseDoubleSignalingNaNPayload() {
 fun main() {
     caseFloatAdjacentValues()
     caseFloatSignalingNaNPayload()
+    caseCurrentKotlinVersionABI()
     caseDoubleAdjacentValues()
     caseDoubleSignalingNaNPayload()
     caseFloatBitABI()
