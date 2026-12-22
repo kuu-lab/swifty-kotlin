@@ -368,6 +368,15 @@ func runtimeSourceMapIsEmpty(_ rawValue: Int) -> Int? {
 
 @inline(__always)
 func runtimeSourceMapGet(_ rawValue: Int, key: Int) -> Int? {
+    runtimeSourceMapGet(rawValue, key: key, outThrown: nil)
+}
+
+@inline(__always)
+func runtimeSourceMapGet(
+    _ rawValue: Int,
+    key: Int,
+    outThrown: UnsafeMutablePointer<Int>?
+) -> Int? {
     let fnPtr = kk_itable_lookup_dynamic(
         rawValue,
         Int(runtimeMapInterfaceTypeID),
@@ -381,6 +390,10 @@ func runtimeSourceMapGet(_ rawValue: Int, key: Int) -> Int? {
     var thrown = 0
     let result = fn(rawValue, key, &thrown)
     if thrown != 0 {
+        if let outThrown {
+            outThrown.pointee = thrown
+            return runtimeNullSentinelInt
+        }
         runtimeStructuredPanic("Map.get dispatch threw exception handle \(thrown)")
     }
     return result

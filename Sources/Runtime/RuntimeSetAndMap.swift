@@ -764,6 +764,21 @@ public func kk_map_size(_ mapRaw: Int) -> Int {
 
 @_cdecl("__kk_map_get")
 public func kk_map_get(_ mapRaw: Int, _ key: Int) -> Int {
+    runtimeMapGet(mapRaw, key: key)
+}
+
+@_cdecl("__kk_map_get_checked")
+public func kk_map_get_checked(_ mapRaw: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    // A source Map can have an attached native backing store (e.g. a
+    // TreeMap subclass). Its registered getter still owns virtual lookup.
+    if let sourceValue = runtimeSourceMapGet(mapRaw, key: key, outThrown: outThrown) {
+        return sourceValue
+    }
+    return runtimeMapGet(mapRaw, key: key)
+}
+
+private func runtimeMapGet(_ mapRaw: Int, key: Int) -> Int {
     guard let map = runtimeMapBox(from: mapRaw) else {
         return runtimeSourceMapGet(mapRaw, key: key) ?? runtimeNullSentinelInt
     }
