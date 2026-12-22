@@ -2,17 +2,6 @@ package kotlin.collections
 
 public fun <T, R> Iterable<T>.runningFold(initial: R, operation: (R, T) -> R): List<R> = null!!
 
-public inline fun <T> Iterable<T>.count(predicate: (T) -> Boolean): Int {
-    var count = 0
-    for (element in this) {
-        if (predicate(element)) {
-            count += 1
-            if (count < 0) throw ArithmeticException("Count overflow has happened.")
-        }
-    }
-    return count
-}
-
 public fun <T, R> Iterable<T>.maxOfWith(comparator: Comparator<in R>, selector: (T) -> R): R = null!!
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType

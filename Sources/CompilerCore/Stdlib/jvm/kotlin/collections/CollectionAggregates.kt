@@ -1,17 +1,6 @@
 @file:kotlin.jvm.JvmName("CollectionsKt")
 package kotlin.collections
 
-public inline fun <T> Iterable<T>.count(predicate: (T) -> Boolean): Int {
-    var count = 0
-    for (element in this) {
-        if (predicate(element)) {
-            count += 1
-            if (count < 0) throw ArithmeticException("Count overflow has happened.")
-        }
-    }
-    return count
-}
-
 public fun <T, R : Comparable<R>> Iterable<T>.maxOf(selector: (T) -> R): R {
     val iterator = iterator()
     if (!iterator.hasNext()) throw NoSuchElementException()

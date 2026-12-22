@@ -1136,6 +1136,29 @@ fun case_iterable_windows() {
     try { empty.windowed(2, step = 0); println("unexpected") } catch (e: IllegalArgumentException) { println(e.message) }
 }
 
+@kotlin.Suppress("DEPRECATION")
+private fun escapeIterableReduction(values: Iterable<Int>, which: Int): String {
+    when (which) {
+        0 -> values.count { if (it == 2) return "count"; true }
+        1 -> values.sumBy { if (it == 2) return "sumBy"; it }
+        else -> values.sumByDouble { if (it == 2) return "sumByDouble"; it.toDouble() }
+    }
+    return "unexpected"
+}
+
+@kotlin.Suppress("DEPRECATION")
+fun case_iterable_selector_reductions() {
+    val values: Iterable<Int> = listOf(1, 2, 4)
+    println(values.count(predicate = { print("$it "); it % 2 == 0 }))
+    println(values.sumBy(selector = { print("$it "); it * 2 }))
+    println(values.sumByDouble { print("$it "); it.toDouble() / 2.0 })
+    val empty: Iterable<Int> = listOf()
+    println(empty.count { println("unexpected"); true })
+    println(empty.sumBy { println("unexpected"); it })
+    println(empty.sumByDouble { println("unexpected"); it.toDouble() })
+    for (which in 0..2) println(escapeIterableReduction(values, which))
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1254,4 +1277,6 @@ fun main() {
     case_predicate_slices()
     println("[iterable_windows]")
     case_iterable_windows()
+    println("[iterable_selector_reductions]")
+    case_iterable_selector_reductions()
 }
