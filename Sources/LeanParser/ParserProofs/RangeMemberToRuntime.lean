@@ -191,21 +191,24 @@ private def runtimeReceiver : Receiver → Option RangeRuntimeDispatch.Receiver
   | .uintProgression => some .uintProgression
   | .ulongProgression => some .ulongProgression
 
+private def hasRuntimeRoute (receiver : Receiver) (member : String) (arity : Nat) : Bool :=
+  (runtimeReceiver receiver).any (fun kind => (RangeRuntimeDispatch.linkName kind member (Int.ofNat arity)).isSome)
+
 private def allowsResultFallback (receiver : Receiver) (member : String) (arity : Nat) : Bool :=
   match member with
   | "count" | "start" | "end" | "endInclusive" | "endExclusive"
   | "toList" | "reversed" | "sum" | "sorted" => arity == 0
   | "random" | "randomOrNull" | "step" | "first" | "last" | "firstOrNull" | "lastOrNull" => arity ≤ 1
   | "mapIndexed" | "mapNotNull" | "filter" | "filterIndexed" | "filterNot"
-  | "find" | "findLast" | "any" | "all" | "none" =>
+  | "find" | "findLast" | "any" | "all" | "none"
+  | "reduce" | "reduceIndexed" =>
     -- The direct bootstrap call must have an ABI route. A suppressed
     -- source-owned link is not enough to synthesize a result type.
-    arity == 1 &&
-      (runtimeReceiver receiver).any (fun kind => (RangeRuntimeDispatch.linkName kind member 1).isSome)
+    arity == 1 && hasRuntimeRoute receiver member arity
+  | "foldIndexed" => arity == 2 && hasRuntimeRoute receiver member arity
   | "forEach" | "map"
-  | "reduce" | "reduceIndexed"
   | "take" | "drop" | "chunked" => arity == 1
-  | "fold" | "foldIndexed" => arity == 2
+  | "fold" => arity == 2
   | "windowed" => isWindowedArity arity
   | _ => false
 
