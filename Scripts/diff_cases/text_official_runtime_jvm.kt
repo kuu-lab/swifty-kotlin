@@ -51,6 +51,40 @@ private fun caseM18StringNumericConversionsAndFailures() {
     try { "x".split(",", limit = -1) } catch (e: IllegalArgumentException) { observeM18TextOfficial("limit") }
 }
 
+private fun caseUnsignedStringParsing() {
+    println("+4294967295".toUInt())
+    println("ffffffff".toUInt(radix = 16))
+    println("4294967296".toUIntOrNull())
+    println("100000000".toUIntOrNull(radix = 16))
+    println("18446744073709551615".toULong())
+    println("ffffffffffffffff".toULong(radix = 16))
+    println("18446744073709551616".toULongOrNull())
+    println("10000000000000000".toULongOrNull(radix = 16))
+    println("255".toUByte())
+    println("ff".toUByte(radix = 16))
+    println("256".toUByteOrNull())
+    println("100".toUByteOrNull(radix = 16))
+    println("65535".toUShort())
+    println("ffff".toUShort(radix = 16))
+    println("65536".toUShortOrNull())
+    println("10000".toUShortOrNull(radix = 16))
+    println("-1".toUIntOrNull())
+    println("+".toULongOrNull())
+    println("a".toUByteOrNull(radix = 2))
+    try {
+        "x".toUInt()
+        println("not rejected")
+    } catch (expected: NumberFormatException) {
+        println("number rejected")
+    }
+    try {
+        "1".toULongOrNull(radix = 1)
+        println("not rejected")
+    } catch (expected: IllegalArgumentException) {
+        println("radix rejected")
+    }
+}
+
 private class M18MutationBox {
     var text = "A"
         get() { observeM18TextOfficial("get"); return field }
@@ -376,6 +410,8 @@ fun main() {
         "null", "false", "radix", "number", "repeat",
         "take", "index", "substring", "limit"
     ).joinToString("\n", postfix = "\n"))
+    println("[unsigned_string_parsing]")
+    caseUnsignedStringParsing()
     println("[m18_string_mutation_templates_capture_and_escapes]")
     m18TextOfficialOutput = ""
     caseM18StringMutationTemplatesCaptureAndEscapes()

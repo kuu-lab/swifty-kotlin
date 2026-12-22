@@ -107,7 +107,7 @@
       "consumerIdentifiers": ["readBytes", "reader", "readText"]
     },
     {
-      "path": "declarations/UStrings.kt",
+      "path": "kotlin/text/UStrings.kt",
       "virtualPath": "<kswiftk-jvm>/unsigned-strings.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/UStringsKt"
