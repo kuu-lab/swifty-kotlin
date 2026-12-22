@@ -537,19 +537,18 @@ def run (context : USize) (inputCount : UInt64) : IO UInt64 := do
   if inputCount < 3 then
     return failure
   let values ← readValues context inputCount.toNat
-  let family := match (inputAt values 0).toNat with
-    | 0 => some FlatMapFamily.sequence
-    | 1 => some FlatMapFamily.iterable
-    | _ => none
+  -- Sequence dispatch no longer uses this selector. Keep the word slot
+  -- and original Iterable discriminator so live Swift callers are unchanged.
+  if inputAt values 0 != 1 then
+    return failure
   let lambdaReturnsSequenceWord := inputAt values 1
   let candidateCount := (inputAt values 2).toNat
-  if family.isNone || lambdaReturnsSequenceWord > 1 || inputCount.toNat != 3 + candidateCount * 8 then
+  if lambdaReturnsSequenceWord > 1 || inputCount.toNat != 3 + candidateCount * 8 then
     return failure
   let candidates := decodeCandidates candidateCount (values.drop 3)
   if candidates.length != candidateCount then
     return failure
-  let family := family.getD .sequence
-  let selected := selectSourceBackedFlatMapOverload family (lambdaReturnsSequenceWord != 0) candidates
+  let selected := selectSourceBackedFlatMapOverload (lambdaReturnsSequenceWord != 0) candidates
   let output := selected.map UInt64.ofNat |>.getD failure
   writeOutput context 0 output
   return 1
