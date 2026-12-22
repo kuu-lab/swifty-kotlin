@@ -293,6 +293,13 @@ extension CallTypeChecker {
             // parameter" rejection.
             && !(request.knownNames.destinationCollectionHOFs.contains(request.calleeName) && request.args.count != 2)
 
+        if isCollectionHOF, request.args.isEmpty, hasApplicableScopedZeroParameterExtension(
+            callID: request.id, named: request.calleeName, receiverType: receiverType,
+            safeCall: request.safeCall, ctx: request.ctx
+        ) {
+            return nil
+        }
+
         let isSourceBackedGenericOnEach = !isSequenceReceiver
             && !isArrayReceiver
             && !isListReceiver

@@ -248,6 +248,14 @@ extension CallTypeChecker {
             return nil
         }
 
+        if args.isEmpty, hasApplicableScopedZeroParameterExtension(
+            callID: id, named: calleeName, receiverType: receiverType, safeCall: safeCall, ctx: ctx
+        ) {
+            // The applicable declaration must go through ordinary resolution;
+            // do not let a receiver-only runtime fallback bind ahead of it.
+            return nil
+        }
+
         let receiverElementType = collectionFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
 
         // KUU-4318: containsAll/addAll/removeAll/retainAll bind synthetically
@@ -939,6 +947,50 @@ extension CallTypeChecker {
             mapping[lastArgIndex] = paramCount - 1
         }
         return mapping
+    }
+
+    func hasApplicableScopedZeroParameterExtension(
+        callID: ExprID,
+        named name: InternedString,
+        receiverType: TypeID,
+        safeCall: Bool,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let range: SourceRange
+        switch ctx.ast.arena.expr(callID) {
+        case let .memberCall(receiver, _, typeArgs, _, site),
+             let .safeMemberCall(receiver, _, typeArgs, _, site):
+            guard typeArgs.isEmpty, !ctx.ast.arena.isInfixCall(callID) else { return false }
+            if case .superRef = ctx.ast.arena.expr(receiver) { return false }
+            range = site
+        default:
+            return false
+        }
+        let sema = ctx.sema
+        let candidates = ctx.filterByVisibility(ctx.scope.lookupMergingChain(name)).visible.filter { candidate in
+            sema.symbols.isSourceBackedSymbol(candidate)
+                && !sema.symbols.isSyntheticStubSymbol(candidate)
+                && !ctx.isCandidateBlockedByDslMarker(candidate)
+                && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+                && isScopeExtensionCandidate(candidate, ctx: ctx)
+        }
+        func isCurrentSourceZeroParameter(_ candidate: SymbolID) -> Bool {
+            guard let source = ctx.cachedSymbol(candidate)?.declSite,
+                  driver.sourceManager?.origin(of: source.start.file) == .user,
+                  let signature = sema.symbols.functionSignature(for: candidate)
+            else { return false }
+            return signature.parameterTypes.isEmpty
+        }
+        guard candidates.contains(where: isCurrentSourceZeroParameter) else { return false }
+        let call = CallExpr(range: range, calleeName: name, args: [], explicitTypeArgs: [])
+        let viable = Set(ctx.resolver.probeCall(
+            candidates: candidates, call: call, expectedType: nil,
+            implicitReceiverType: safeCall ? sema.types.makeNonNullable(receiverType) : receiverType, ctx: sema
+        ).viableCandidates.map(\.symbol))
+        let nearest = ctx.valueScopeLookup(name, matching: viable.contains).matches
+        // A separately compiled override can still require legacy lowering.
+        // Never let a lower current-source extension change that decision.
+        return !nearest.isEmpty && nearest.allSatisfy(isCurrentSourceZeroParameter)
     }
 
     private func resolveCollectionFallbackCallee(
