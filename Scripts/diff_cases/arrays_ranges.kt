@@ -837,6 +837,29 @@ private fun casePortableArrayFlatMap() {
     println(result)
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayTakeCount() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 2u, 0u)
+    val prefix: List<UInt> = source.take(n = 2)
+    val all: List<UInt> = source.take(100)
+    source[0] = 0u
+    val bytes: List<UByte> = ubyteArrayOf(255u, 2u).take(1)
+    val shorts: List<UShort> = ushortArrayOf(65535u).take(1)
+    val longs: List<ULong> = ulongArrayOf(ULong.MAX_VALUE, 1uL).take(1)
+    println(prefix.joinToString())
+    println(all.joinToString())
+    println(bytes.joinToString())
+    println(shorts.joinToString())
+    println(longs.joinToString())
+    println(source.take(0).size)
+    println(uintArrayOf().take(1).size)
+    try {
+        source.take(-2)
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
 private fun casePortableArrayMapIndexed() {
     val arr = arrayOf(10, 20, 30)
     // index=0: 0+10=10; index=1: 1+20=21; index=2: 2+30=32
@@ -3253,6 +3276,8 @@ fun main() {
     caseAsListViewsStorageWhileToMutableListCopiesIt()
     println("[portable_array_flat_map]")
     casePortableArrayFlatMap()
+    println("[unsigned_array_take_count]")
+    unsignedArrayTakeCount()
     println("[portable_array_map_indexed]")
     casePortableArrayMapIndexed()
     println("[portable_array_filter_indexed]")

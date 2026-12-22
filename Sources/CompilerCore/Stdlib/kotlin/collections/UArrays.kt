@@ -361,3 +361,19 @@ public fun UShortArray.toSet(): Set<UShort> = asList().toSet()
 public fun UIntArray.toSet(): Set<UInt> = asList().toSet()
 @ExperimentalUnsignedTypes
 public fun ULongArray.toSet(): Set<ULong> = asList().toSet()
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UByteArray.take(n: Int): List<UByte> = asList().take(n)
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UShortArray.take(n: Int): List<UShort> = asList().take(n)
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UIntArray.take(n: Int): List<UInt> = asList().take(n)
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun ULongArray.take(n: Int): List<ULong> = asList().take(n)
