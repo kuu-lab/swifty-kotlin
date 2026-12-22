@@ -31,11 +31,6 @@ class Result<out T> {
         return this
     }
 
-    inline fun <R> recoverCatching(transform: (Throwable) -> R): Result<R> {
-        val exception = this.exceptionOrNull()
-        return if (exception == null) this as Result<R> else runCatching { transform(exception) }
-    }
-
     companion object {
         fun <T> success(value: T): Result<T> = null!!
         fun <T> failure(exception: Throwable): Result<T> = null!!
@@ -50,6 +45,11 @@ inline fun <R, T : R> Result<T>.getOrElse(onFailure: (exception: Throwable) -> R
 public inline fun <R, T : R> Result<T>.recover(transform: (exception: Throwable) -> R): Result<R> {
     val exception = this.exceptionOrNull()
     return if (exception == null) this else Result.success(transform(exception))
+}
+
+public inline fun <R, T : R> Result<T>.recoverCatching(transform: (exception: Throwable) -> R): Result<R> {
+    val exception = this.exceptionOrNull()
+    return if (exception == null) this else runCatching { transform(exception) }
 }
 
 inline fun <R, T : R> Result<T>.getOrDefault(defaultValue: R): R =

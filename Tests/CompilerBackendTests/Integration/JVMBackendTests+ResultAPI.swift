@@ -33,6 +33,12 @@ extension JVMBackendTests {
                 println(successNull(Result.success<Int?>(null)))
                 println(nullable(null))
                 println(recoverWidened(Result.success(7)).getOrThrow())
+                val failedRecovery = IllegalStateException("failed recovery")
+                val recovered: Result<Any> = Result.failure<Int>(IllegalStateException("first")).recoverCatching {
+                    throw failedRecovery
+                }
+                println(recovered.isFailure)
+                println(recovered.exceptionOrNull() === failedRecovery)
                 println(recoverWidened(Result.failure(IllegalStateException("recover branch"))).getOrThrow())
                 println(Result.failure<Int>(IllegalStateException("failed")).getOrElse { -2 })
                 val failed = Result.failure<Int>(IllegalStateException("named"))
@@ -58,7 +64,7 @@ extension JVMBackendTests {
             )
             try #require(app.1 == 0, "\(app.2.map(\.message))")
 
-            let expected = "true\ntrue\n1\n1\n7\nfallback\nnull\nnull\n7\nrecovered\n-2\ncaught:named\nunlabelled\n17\n31\n2\ntrue\n2\n-3\n6\ntrue\n"
+            let expected = "true\ntrue\n1\n1\n7\nfallback\nnull\nnull\n7\ntrue\ntrue\nrecovered\n-2\ncaught:named\nunlabelled\n17\n31\n2\ntrue\n2\n-3\n6\ntrue\n"
             let execution = try java(["-cp", app.0.path + ":" + runtime, "ResultApiKt"])
             #expect(execution.exitCode == 0, "stderr: \(execution.stderr)")
             #expect(execution.stdout == expected)
