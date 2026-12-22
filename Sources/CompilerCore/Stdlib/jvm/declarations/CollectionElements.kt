@@ -10,10 +10,6 @@ operator fun <T> List<T>.component3(): T = null!!
 operator fun <T> List<T>.component4(): T = null!!
 operator fun <T> List<T>.component5(): T = null!!
 
-fun <T> Iterable<T>.first(): T = null!!
-fun <T> List<T>.first(): T = null!!
-fun <T> Iterable<T>.last(): T = null!!
-fun <T> List<T>.last(): T = null!!
 inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
     for (element in this) if (predicate(element)) return element
     return null

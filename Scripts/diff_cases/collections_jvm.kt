@@ -651,11 +651,31 @@ private fun caseCollectionNullableEnds() {
     println(single.lastOrNull())
 }
 
+private fun caseCollectionRequiredEnds() {
+    val list: List<String?> = listOf(null, "middle", "last")
+    val asIterable: Iterable<String?> = list
+    val onlyIterator: Iterable<String?> = SearchInput(list)
+    val empty: List<String?> = emptyList()
+    val emptyIterable: Iterable<String?> = SearchInput(empty)
+    println(list.first())
+    println(list.last())
+    println(asIterable.first())
+    println(asIterable.last())
+    println(onlyIterator.first())
+    println(onlyIterator.last())
+    try { println(empty.first()) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(empty.last()) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptyIterable.first()) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptyIterable.last()) } catch (e: NoSuchElementException) { println(e.message) }
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
     println("[collection_nullable_ends]")
     caseCollectionNullableEnds()
+    println("[collection_required_ends]")
+    caseCollectionRequiredEnds()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")
