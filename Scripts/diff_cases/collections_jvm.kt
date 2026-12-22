@@ -1248,6 +1248,27 @@ fun case_first_predicate_shared() {
     println(values.find { it > 4 })
 }
 
+private class LastChoiceRandom : kotlin.random.Random() {
+    var calls = 0
+    override fun nextBits(bitCount: Int): Int = 0
+    override fun nextInt(until: Int): Int { calls++; return until - 1 }
+}
+fun case_collection_random() {
+    val singleton: Collection<String> = listOf("only")
+    println(singleton.random())
+    val selection = LastChoiceRandom()
+    val values: Collection<String> = listOf("a", "b", "c")
+    println(values.random(random = selection)); println(selection.calls)
+    val set: Collection<String> = linkedSetOf("a", "b", "c")
+    println(set.random(selection)); println(selection.calls)
+    val empty: Collection<String> = listOf()
+    try { empty.random(selection); println("unexpected") }
+    catch (e: NoSuchElementException) { println(e.message) }
+    println(selection.calls)
+    try { empty.random(); println("unexpected") }
+    catch (e: NoSuchElementException) { println(e.message) }
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1378,4 +1399,6 @@ fun main() {
     case_iterable_map_materialization()
     println("[first_predicate_shared]")
     case_first_predicate_shared()
+    println("[collection_random]")
+    case_collection_random()
 }
