@@ -1857,7 +1857,23 @@ private fun case_codegen_sequence_foreach_after_filter() {
         .forEach { value -> println(value) }
 }
 
+private fun caseArtifactArrayAsSequenceFilterIsInstanceSharedPath() {
+    val values: Array<Any> = arrayOf(1, "two", 3)
+    println(values.asSequence().filterIsInstance<Int>().toList())
+    println(values.asSequence().filterIsInstance<String>().toList())
+}
+
+private fun caseArtifactSequenceReduceSharedPath() {
+    val seq = generateSequence(1) { if (it < 5) it + 1 else null }
+    println(seq.reduce { acc, v -> acc + v })
+    println(sequenceOf(1, 2, 3).reduce { acc, v -> acc + v })
+}
+
 fun main() {
+    println("[artifact_array_as_sequence_filter]")
+    caseArtifactArrayAsSequenceFilterIsInstanceSharedPath()
+    println("[artifact_sequence_reduce]")
+    caseArtifactSequenceReduceSharedPath()
     println("[SequenceConversionsAfterSorting]")
     caseSequenceConversionsAfterSorting()
     println("[SequenceIdentityLazyIterator]")
