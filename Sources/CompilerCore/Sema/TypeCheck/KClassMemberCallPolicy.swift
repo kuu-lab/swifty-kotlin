@@ -8,7 +8,7 @@ enum KClassMemberCallPolicy {
         case other = 0
         case java = 1
         case js = 2 // Retained for Lean wire compatibility.
-        case javaClass = 3
+        case javaClass = 3 // Retained for Lean wire compatibility.
         case properties = 4
         case objectInstance = 5
         case sealedSubclasses = 6
@@ -18,7 +18,6 @@ enum KClassMemberCallPolicy {
         static func resolve(_ name: InternedString, knownNames: KnownCompilerNames) -> Self? {
             switch name {
             case knownNames.java: .java
-            case knownNames.javaClass: .javaClass
             case knownNames.propertiesName: .properties
             case knownNames.objectInstance: .objectInstance
             case knownNames.sealedSubclasses: .sealedSubclasses
@@ -41,7 +40,7 @@ enum KClassMemberCallPolicy {
         case ordinary = 0
         case java = 1
         case js = 2 // Retained for Lean wire compatibility.
-        case javaClass = 3
+        case javaClass = 3 // Retained for Lean wire compatibility.
         case properties = 4
         case objectInstance = 5
         case sealedSubclasses = 6

@@ -68,6 +68,25 @@ struct KClassInvariantReceiverTests {
         #expect(calls.count == 3)
     }
 
+    @Test func javaClassPropertyResolvesThroughTheDeclaredGetter() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.KClass
+        class Model
+        fun literal(): java.lang.Class<KClass<Model>> = Model::class.javaClass
+        fun typed(type: KClass<Model>): java.lang.Class<KClass<Model>> = type.javaClass
+        fun safe(type: KClass<Model>?): java.lang.Class<KClass<Model>>? = type?.javaClass
+        """, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let file = try #require(ctx.sourceManager.fileID(forPath: ctx.inputPath(0)))
+        let property = try #require(sema.symbols.lookup(fqName: ["kotlin", "jvm", "javaClass"].map(ctx.interner.intern)))
+        let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+        let calls = sema.bindings.callBindings.filter { expression, binding in
+            ast.arena.exprRange(expression)?.start.file == file && binding.chosenCallee == getter
+        }
+        #expect(calls.count == 3)
+    }
+
     private static let arguments = ["Int", "Any", "out Any", "in Int", "*"]
     // Kotlin/JVM 2.3.10: row = actual argument, column = required argument.
     private static let accepted = [
