@@ -715,6 +715,13 @@ def lean_operation(function, inputs, outputs, key, decode_enums, encode_enums):
     return lean
 
 
+# This older ABI shipped without the parser_ prefix; retain that exact name.
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ArrayClassLiteralFFI.run"] = (
+    "kswiftk_lean_array_class_literal",
+    "kswiftk_lean_array_class_literal_compute",
+)
+
+
 def swift_word_encode_scalar(typ, expr):
     if typ == "Bool":
         return f"{expr} ? 1 : 0"
