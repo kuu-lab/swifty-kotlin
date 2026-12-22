@@ -225,7 +225,7 @@ extension JVMFunctionBuilder {
                         return property
                     }
                 }
-                // The owned stdlib exposes additional unboxed IntRange
+                // The owned stdlib exposes additional unboxed primitive-range
                 // getters in Kotlin metadata. Prefer the portable public
                 // getter when the loaded class actually exports it as well.
                 if let portable = JVMRangeGetterABI.portableResult(owner: owner, property: name),
