@@ -137,7 +137,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
            [
                knownNames.asReversed, knownNames.remove, knownNames.removeFirst, knownNames.removeFirstOrNull,
                knownNames.removeLast, knownNames.removeLastOrNull, knownNames.removeAll, knownNames.retainAll,
-               knownNames.reverse, knownNames.shuffle,
+               knownNames.reverse,
            ].contains(calleeName)
         {
             let elementType = resolvedCollectionElementType(
@@ -208,15 +208,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 resultType = sema.types.booleanType
             case knownNames.reverse where args.isEmpty:
-                bound = bindBundledListSourceFunction(
-                    typeArguments: mutableSourceArguments,
-                    requireMutableListReceiver: true
-                )
-                resultType = sema.types.unitType
-            case knownNames.shuffle where args.isEmpty || args.count == 1:
-                if let randomArg = args.first {
-                    _ = driver.inferExpr(randomArg.expr, ctx: ctx, locals: &locals)
-                }
                 bound = bindBundledListSourceFunction(
                     typeArguments: mutableSourceArguments,
                     requireMutableListReceiver: true
