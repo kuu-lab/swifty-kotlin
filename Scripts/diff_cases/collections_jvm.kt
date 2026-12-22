@@ -351,6 +351,14 @@ private fun case_list_of() {
     }
 }
 
+private fun case_shared_map_or_empty() {
+    val missing: Map<Int, String?>? = null
+    val present: Map<Int, String?>? = linkedMapOf(7 to null)
+    println(missing.orEmpty() === emptyMap<Int, String?>())
+    println(present.orEmpty() === present)
+    println(present.orEmpty())
+}
+
 private fun case_list_partition() {
     // Basic partition: even/odd
     val list = listOf(1, 2, 3, 4, 5, 6)
@@ -600,6 +608,8 @@ fun main() {
     case_list_unbound_property_reference()
     println("[list_unzip]")
     case_list_unzip()
+    println("[shared_map_or_empty]")
+    case_shared_map_or_empty()
     println("[list_zip]")
     case_list_zip()
 }
