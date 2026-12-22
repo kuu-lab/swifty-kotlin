@@ -204,6 +204,7 @@ enum WasmRuntimeHelpers {
         "__kk_kcallable_register_annotation_factory",
         "kk_enum_box_ordinal",
         "kk_enum_register_values",
+        "kk_enum_values_for_token",
         "kk_enum_make_values_array",
         "kk_enum_make_entries_list_cached",
         "kk_enum_valueOf_throw",
@@ -1067,6 +1068,9 @@ enum WasmRuntimeHelpers {
         case "kk_enum_register_values":
             extraLocals = 1
             emitEnumRegisterValuesBody(&code, ctx: ctx)
+        case "kk_enum_values_for_token":
+            extraLocals = 1
+            emitEnumValuesForTokenBody(&code, ctx: ctx)
         case "kk_enum_make_values_array":
             extraLocals = 3
             emitEnumMakeValuesArrayBody(&code, ctx: ctx)
