@@ -14,8 +14,6 @@ import kotlin.jvm.internal.__jvmUppercase
 import kotlin.jvm.internal.__jvmLowercase
 import kotlin.jvm.internal.__jvmStringFormat
 import kotlin.jvm.internal.__jvmStringFormatLocale
-import kotlin.jvm.internal.__jvmIsLowerChar
-import kotlin.jvm.internal.__jvmTitleChar
 import kotlin.jvm.internal.__jvmIndexOf
 import kotlin.jvm.internal.__jvmLastIndexOf
 import kotlin.jvm.internal.__jvmStringRegionMatches
@@ -174,22 +172,6 @@ public fun String.uppercase(): String = __jvmUppercase(this, __jvmRootLocale())
 public fun String.lowercase(): String = __jvmLowercase(this, __jvmRootLocale())
 public fun String.toUpperCase(): String = __jvmUppercase(this, java.util.Locale.getDefault())
 public fun String.toLowerCase(): String = __jvmLowercase(this, java.util.Locale.getDefault())
-@Deprecated("Use replaceFirstChar instead.")
-public fun String.capitalize(): String {
-    if (this.length == 0) return this
-    val first = this[0]
-    if (!__jvmIsLowerChar(first)) return this
-    val title = __jvmTitleChar(first)
-    val upper = __jvmUpperChar(first)
-    val capitalizedFirst = if (title != upper) title.toString() else first.toString().uppercase()
-    return capitalizedFirst + __jvmSubstring(this, 1, this.length)
-}
-
-@Deprecated("Use replaceFirstChar instead.")
-public fun String.decapitalize(): String {
-    if (this.length == 0) return this
-    return __jvmLowerChar(this[0]).toString() + __jvmSubstring(this, 1, this.length)
-}
 
 @SinceKotlin("1.5")
 @OptIn(ExperimentalTypeInference::class)

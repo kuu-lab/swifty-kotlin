@@ -216,6 +216,21 @@ fun chooseSuffix(values: Array<Any?>): String {
     return "ok"
 }
 
+private fun caseDefaultLocaleFirstCharacterCasing() {
+    val language = Locale.getDefault().getLanguage()
+    val turkic = language == "tr" || language == "az"
+    checkTextRuntime("istanbul".capitalize() == (if (turkic) "İstanbul" else "Istanbul"), "true")
+    checkTextRuntime("Istanbul".decapitalize() == (if (turkic) "ıstanbul" else "istanbul"), "true")
+    checkTextRuntime("İstanbul".decapitalize() == (if (turkic) "istanbul" else "i\u0307stanbul"), "true")
+    checkTextRuntime("ǆenan".capitalize(), "ǅenan")
+    checkTextRuntime("ǅenan".decapitalize(), "ǆenan")
+    checkTextRuntime("ßeta".capitalize(), "SSeta")
+    checkTextRuntime("ﬃle".capitalize(), "FFIle")
+    checkTextRuntime("🌙abc".capitalize(), "🌙abc")
+    checkTextRuntime("".capitalize().length, "0")
+    checkTextRuntime("".decapitalize().length, "0")
+}
+
 private fun caseLocaleFormatting() {
     val japanese = Locale.forLanguageTag("ja-JP")
     checkTextRuntime(japanese.toLanguageTag(), "ja-JP")
@@ -339,6 +354,8 @@ fun main() {
     println("[char_conversion_and_categories]")
     caseCharConversionAndCategories()
     println("[locale_formatting]")
+    println("[defaultLocaleFirstCharacterCasing]")
+    caseDefaultLocaleFirstCharacterCasing()
     caseLocaleFormatting()
     println("[check_not_null_variants]")
     caseCheckNotNullVariants()
