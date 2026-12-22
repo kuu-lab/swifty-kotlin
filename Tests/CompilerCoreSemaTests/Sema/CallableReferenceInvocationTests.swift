@@ -319,6 +319,34 @@ struct CallableReferenceContextualInputTests {
 
 @Suite
 struct CallableReferenceCallByContextTests {
+    @Test func callableReferenceCallByRejectsExplicitFunctionTypeArguments() throws {
+        _ = try semaContext(from: """
+        fun target(): Int = 7
+        fun check() { (::target).callBy<String>(emptyMap()) }
+        """, expecting: [.error("KSWIFTK-SEMA-0002")], includeStdlib: true)
+    }
+
+    @Test func inapplicableCallableReferenceMemberDoesNotMaskExtensionAmbiguity() throws {
+        _ = try semaContext(from: """
+        interface Left
+        interface Right
+        class Both : Left, Right
+        fun (() -> Int).callBy(value: Left): String = "left"
+        fun (() -> Int).callBy(value: Right): String = "right"
+        fun target(): Int = 7
+        fun check(): String = (::target).callBy(Both())
+        """, expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: true)
+    }
+
+    @Test func applicableCallableReferenceMemberWinsBeforeExpectedReturnType() throws {
+        _ = try semaContext(from: """
+        import kotlin.reflect.KParameter
+        fun (() -> Int).callBy(args: Map<KParameter, Any?>): String = "extension"
+        fun target(): Int = 7
+        fun check(): String = (::target).callBy(emptyMap())
+        """, expecting: [.error("KSWIFTK-SEMA-0469")], includeStdlib: true)
+    }
+
     @Test(arguments: [EmitMode.kirDump])
     func boundCallByContextualizesEmptyMap(mode: EmitMode) throws {
         let ctx = try semaContext(from: """

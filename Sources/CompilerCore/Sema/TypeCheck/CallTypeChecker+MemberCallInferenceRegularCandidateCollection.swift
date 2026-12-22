@@ -703,12 +703,8 @@ extension CallTypeChecker {
                         argTypes: argTypes, sema: request.sema
                     )
             }
-            let inapplicableReflectiveCallBy = callableReferenceFunctionType != nil
-                && request.calleeName == request.knownNames.callBy
-                ? request.sema.symbols.lookup(fqName: ["kotlin", "reflect", "KCallable", "callBy"].map(request.interner.intern)) : nil
             let memberCandidates = unfilteredMemberCandidates.filter {
-                $0 != inapplicableReflectiveCallBy
-                    && (!request.ast.arena.isExplicitCall(request.id) || !isSyntheticCharPropertyFacadeFunction($0, ctx: request.ctx))
+                (!request.ast.arena.isExplicitCall(request.id) || !isSyntheticCharPropertyFacadeFunction($0, ctx: request.ctx))
                     && (!request.ast.arena.isInfixCall(request.id) || request.sema.symbols.symbol($0)?.flags.contains(.infixFunction) == true)
             }
             // KUU-4345: for primitive receivers the member probe also surfaces
@@ -837,13 +833,6 @@ extension CallTypeChecker {
         }
         if request.ast.arena.isExplicitCall(request.id) {
             allCandidates.removeAll { isSyntheticCharPropertyFacadeFunction($0, ctx: request.ctx) }
-        }
-        if allCandidates.isEmpty,
-           callableReferenceFunctionType != nil,
-           request.calleeName == request.knownNames.callBy,
-           let member = request.sema.symbols.lookup(fqName: ["kotlin", "reflect", "KCallable", "callBy"].map(request.interner.intern))
-        {
-            allCandidates = [member]
         }
         if request.ast.arena.isInfixCall(request.id), allCandidates.isEmpty {
             allCandidates = driver.helpers.collectMemberFunctionCandidates(
