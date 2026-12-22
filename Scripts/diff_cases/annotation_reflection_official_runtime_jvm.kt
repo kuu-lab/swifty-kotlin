@@ -2,6 +2,10 @@
 // DIFF_SKIP_NATIVE: Preserve the JVM official-runtime producer contract of runM11.
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
+import kotlin.reflect.KClass
+import kotlin.reflect.full.findAnnotation
+import kotlin.reflect.full.memberProperties
+
 import kotlin.reflect.full.findAnnotations
 import kotlin.jvm.JvmRepeatable
 
@@ -45,6 +49,41 @@ private fun caseM12ExplicitRepeatableContainer() {
     observeAnnotationsOfficial(javaTags.size); observeAnnotationsOfficial(javaTags[1].value)
 }
 
+@Retention(AnnotationRetention.RUNTIME)
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY_GETTER, AnnotationTarget.VALUE_PARAMETER)
+annotation class Label(val text: String, val count: Int = 2 * 3)
+enum class Kind { ONE, TWO }
+annotation class Details(val label: Label, val kind: Kind, val numbers: IntArray, val type: KClass<*>, val types: Array<KClass<*>>)
+@Label("box", 42)
+@Details(Label("nested"), Kind.TWO, [1, 2, 3], Box::class, [Int::class, Box::class])
+class Box(@field:Label("field") @get:Label("getter") var value: Int)
+@Label("function") fun m11Tagged(@Label("parameter") n: Int): Int = n
+private fun caseM11AnnotationConstantsAndReflection() {
+    observeAnnotationsOfficial(Box::class.annotations.size)
+    val label = Box::class.findAnnotation<Label>()!!
+    observeAnnotationsOfficial(label.text); observeAnnotationsOfficial(label.count)
+    val details = Box::class.findAnnotation<Details>()!!
+    observeAnnotationsOfficial(details.label.text); observeAnnotationsOfficial(details.kind); observeAnnotationsOfficial(details.numbers[1]); observeAnnotationsOfficial(details.type.simpleName); observeAnnotationsOfficial(details.types[0].simpleName)
+    observeAnnotationsOfficial(Box::class.memberProperties.size)
+    observeAnnotationsOfficial(::m11Tagged.annotations.size)
+    observeAnnotationsOfficial(Box::class.java.getAnnotation(Label::class.java)!!.text)
+}
+
+@Target(AnnotationTarget.PROPERTY) annotation class M11PropertyTag(val name: String)
+annotation class M11Tags(vararg val names: String = ["default"])
+@M11Tags class DefaultMarked
+object Constants { init { observeAnnotationsOfficial("UNEXPECTED INIT") }; const val NUMBER = 42 }
+@M11PropertyTag("top") val m11PropertyTop = 1
+class M11PropertyBox { @M11PropertyTag("member") var value = 2 }
+@M11Tags(names = ["one", "two"]) class M11Marked
+private fun caseM11PropertyAnnotationsAndVarargs() {
+    observeAnnotationsOfficial(::m11PropertyTop.findAnnotation<M11PropertyTag>()!!.name)
+    observeAnnotationsOfficial(M11PropertyBox::value.findAnnotation<M11PropertyTag>()!!.name)
+    val tags = M11Marked::class.findAnnotation<M11Tags>()!!
+    observeAnnotationsOfficial(tags.names.size); observeAnnotationsOfficial(tags.names[0]); observeAnnotationsOfficial(tags.names[1])
+    observeAnnotationsOfficial(DefaultMarked::class.findAnnotation<M11Tags>()!!.names[0]); observeAnnotationsOfficial(Constants.NUMBER)
+}
+
 fun main() {
     println("[m12RepeatableAnnotationsAndReflection]")
     officialAnnotationsResults.clear()
@@ -58,5 +97,17 @@ fun main() {
     caseM12ExplicitRepeatableContainer()
     check(officialAnnotationsResults == listOf(
         "2", "1", "2", "2", "2"
+    ))
+    println("[m11AnnotationConstantsAndReflection]")
+    officialAnnotationsResults.clear()
+    caseM11AnnotationConstantsAndReflection()
+    check(officialAnnotationsResults == listOf(
+        "2", "box", "42", "nested", "TWO", "2", "Box", "Int", "1", "1", "box"
+    ))
+    println("[m11PropertyAnnotationsAndVarargs]")
+    officialAnnotationsResults.clear()
+    caseM11PropertyAnnotationsAndVarargs()
+    check(officialAnnotationsResults == listOf(
+        "top", "member", "2", "one", "two", "default", "42"
     ))
 }

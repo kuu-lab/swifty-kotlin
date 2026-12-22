@@ -148,6 +148,28 @@ private fun template(outer: Boolean, input: Int): String {
     return value
 }
 
+inline fun <reified T> objectTokenCaptureTypeName(value: T): String = T::class.simpleName ?: "unknown"
+interface ObjectTokenCaptureRefMaker<T> { fun reference(): (T) -> String }
+inline fun <reified T> objectTokenCaptureMaker(): ObjectTokenCaptureRefMaker<T> = object : ObjectTokenCaptureRefMaker<T> {
+    override fun reference(): (T) -> String = ::objectTokenCaptureTypeName
+}
+inline fun <reified T> objectTokenCaptureNestedMaker(): () -> ObjectTokenCaptureRefMaker<T> = {
+    object : ObjectTokenCaptureRefMaker<T> { override fun reference(): (T) -> String = ::objectTokenCaptureTypeName }
+}
+private fun case_migrated_object_reified_type_token_capture() {
+    println(objectTokenCaptureMaker<String>().reference()("object"))
+    println(objectTokenCaptureNestedMaker<String>()().reference()("nested-object"))
+}
+
+class TrailingLambdaInferenceBox<T>(val value: T) {
+    fun <R> map(transform: (T) -> R): TrailingLambdaInferenceBox<R> = TrailingLambdaInferenceBox(transform(value))
+}
+
+private fun case_migrated_generic_class_trailing_lambda_context() {
+    val b = TrailingLambdaInferenceBox(3).map { it * 10 }
+    println(b.value)
+}
+
 interface ClosureState1Greeter {
     fun greet(): String
 }
@@ -867,6 +889,48 @@ fun caseKuu3183ObjectInitExtensionSet() {
     println(kuu3183CapturedSetBox())
 }
 
+private fun caseAnyTypedLocalVarReassignment() {
+    var i: Any = 42
+    i = 99L
+    println(i is Long)
+    println(i is Int)
+    println(i)
+}
+
+private fun caseAnyTypedLocalValWithoutReassignment() {
+    val i: Any = 42
+    println(i is Int)
+    println(i is Long)
+}
+
+private fun caseAnyTypedLocalVarMultipleReassignments() {
+    var a: Any = "hello"
+    println(a is String)
+    a = 42
+    println(a is Int)
+    println(a is String)
+    a = 3.14
+    println(a is Double)
+    println(a is Int)
+}
+
+private fun caseAnyTypedLocalVarWithoutInitializer() {
+    var i: Any
+    i = 42
+    println(i is Int)
+    println(i is Long)
+}
+
+private fun caseNumberTypedLocalVarReassignment() {
+    var n: Number = 42
+    println(n is Int)
+    println(n is Long)
+    n = 99L
+    println(n is Long)
+    println(n is Int)
+    println(n)
+}
+
 fun main() {
     println("[unbraced_if_assignments]")
     case_codegen_unbraced_if_assignments()
@@ -874,6 +938,10 @@ fun main() {
     caseOuterLambdaReturnsPreserveDestinationAndCleanup()
     println("[kuu_1867_uninitialized_val_if_else]")
     case_codegen_kuu_1867_uninitialized_val_if_else()
+    println("[migrated_object_reified_type_token_capture]")
+    case_migrated_object_reified_type_token_capture()
+    println("[migrated_generic_class_trailing_lambda_context]")
+    case_migrated_generic_class_trailing_lambda_context()
     println("[object_literal_capture_val_param_execution]")
     caseObjectLiteralCaptureValParamExecution()
     println("[object_literal_property_initializer_captures_outer_property]")
@@ -959,6 +1027,16 @@ fun main() {
     casePortableNestedObjectLiteralMemberBodyCapture()
     println("[kuu_3183_object_init_extension_set]")
     caseKuu3183ObjectInitExtensionSet()
+    println("[any_typed_local_var_reassignment]")
+    caseAnyTypedLocalVarReassignment()
+    println("[any_typed_local_val_without_reassignment]")
+    caseAnyTypedLocalValWithoutReassignment()
+    println("[any_typed_local_var_multiple_reassignments]")
+    caseAnyTypedLocalVarMultipleReassignments()
+    println("[any_typed_local_var_without_initializer]")
+    caseAnyTypedLocalVarWithoutInitializer()
+    println("[number_typed_local_var_reassignment]")
+    caseNumberTypedLocalVarReassignment()
 }
 
 private class ScopeFunctionFixtureBuilder {

@@ -531,12 +531,12 @@ extension LeanParser {
         }
 
         private static func loadPlan(memberExtension: Bool) -> [Self]? {
-            typealias Entry = @convention(c) (UInt8) -> UInt32
-            guard let entry = LeanParser.featureSymbol("kswiftk_lean_jvm_implicit_receiver_plan", as: Entry.self)
-            else { return nil }
+            guard let plan = LeanParser.bindings?.scalars.jVMImplicitReceiverPlan.call(
+                JVMImplicitReceiverPlanInput(memberExtension: memberExtension)
+            ) else { return nil }
 
             // Candidate tags are packed in lookup order from the least significant byte.
-            var packed = entry(memberExtension ? 1 : 0)
+            var packed = plan.candidates
             guard packed != 0 else { return nil }
             var sources: [Self] = []
             while packed != 0 {
@@ -550,14 +550,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias JVMImportedContextArgumentsEntry = @convention(c) (
-        UInt64, UInt64, UInt64, UInt64, UInt8, UInt8
-    ) -> UInt8
-
-    private static let jvmImportedContextArgumentsEntry = featureSymbol(
-        "kswiftk_lean_parser_jvm_imported_context_arguments", as: JVMImportedContextArgumentsEntry.self
-    )
-
     enum JVMImportedContextArgumentMode: UInt8 {
         case invalid = 0
         case explicit = 1
@@ -568,11 +560,15 @@ extension LeanParser {
         contextCount: Int, sourceCount: Int, signatureContextCount: Int, signatureParameterCount: Int,
         hasReceiver: Bool, hasContextMapping: Bool
     ) -> JVMImportedContextArgumentMode? {
-        guard let entry = jvmImportedContextArgumentsEntry else { return nil }
-        return JVMImportedContextArgumentMode(rawValue: entry(
-            UInt64(contextCount), UInt64(sourceCount), UInt64(signatureContextCount),
-            UInt64(signatureParameterCount), hasReceiver ? 1 : 0, hasContextMapping ? 1 : 0
-        ))
+        guard let result = bindings?.scalars.jVMImportedContextArgumentMode.call(
+            JVMImportedContextArgumentModeInput(
+                contextCount: UInt64(contextCount), sourceCount: UInt64(sourceCount),
+                signatureContextCount: UInt64(signatureContextCount),
+                signatureParameterCount: UInt64(signatureParameterCount),
+                hasReceiver: hasReceiver, hasContextMapping: hasContextMapping
+            )
+        ) else { return nil }
+        return JVMImportedContextArgumentMode(rawValue: result.mode)
     }
 }
 

@@ -2,6 +2,19 @@
 // DIFF_SKIP_NATIVE: Original JVM class-only launch must have no Kotlin runtime classpath.
 // DIFF_JVM_RUNTIME_PARITY: standalone-class
 
+import java.lang.ref.WeakReference
+import java.util.ArrayDeque
+import java.util.ArrayList
+import java.util.LinkedList
+import java.util.PriorityQueue
+import java.util.Queue
+import java.util.function.ToDoubleFunction
+import java.util.function.ToLongFunction
+import java.util.stream.Collectors
+import java.util.stream.IntStream
+import java.util.stream.StreamSupport
+import kotlin.text.Charsets
+
 private var standaloneOutput = ""
 private fun observeCaseLine(message: Any?) {
     val text = message.toString()
@@ -1176,7 +1189,117 @@ private fun caseNullableSAMConversionsPreserveNullAndEvaluateOnce() {
     observeCaseLine(nullableSamCalls)
 }
 
+private interface AnonymousMemberGreeter { fun greet(): String }
+private class AnonymousMemberFactory {
+    fun make(): AnonymousMemberGreeter = object : AnonymousMemberGreeter {
+        override fun greet(): String = "anon-ok"
+    }
+}
+private fun caseAnonymousObjectInsideMemberIsEmittedAndRuns() { observeCaseLine(AnonymousMemberFactory().make().greet()) }
+
+private fun caseUtf32beCharsetReadsResolveForKotlinSource() { observeCaseLine(Charsets.UTF_32BE.name()) }
+
+private fun caseWeakReferenceGetPreservesClassTypeArgument() {
+    val typed: WeakReference<String> = WeakReference("typed")
+    val value: String? = typed.get()
+    observeCaseLine(value?.length)
+    val payload = "hello"
+    val inferred = WeakReference(payload)
+    observeCaseLine(inferred.get()?.length)
+    typed.clear()
+    observeCaseLine(typed.get() == null)
+}
+
+private fun caseJavaCollectionSizeProperty() {
+    val eventQueue: Queue<Int> = ArrayDeque<Int>()
+    eventQueue.offer(1)
+    eventQueue.offer(2)
+    observeCaseLine(eventQueue.size)
+
+    val deque = ArrayDeque<Int>()
+    deque.offer(3)
+    observeCaseLine(deque.size)
+
+    val linked = LinkedList<Int>()
+    linked.add(4)
+    observeCaseLine(linked.size)
+
+    val heap = PriorityQueue<Int>()
+    heap.offer(5)
+    observeCaseLine(heap.size)
+}
+
+private fun caseJavaLangDefaultImportIllegalAccessError() { observeCaseLine(IllegalAccessError() != null) }
+
+private fun caseKuu3473CharSequenceAndStringBuilderCodePointMethods() {
+    val sequence: CharSequence = "A\uD83D\uDE00B"
+    observeCaseLine(sequence.chars().count())
+    observeCaseLine(sequence.codePoints().count())
+    observeCaseLine(sequence.codePoints().sum())
+
+    val builder = StringBuilder("A\uD83D\uDE00B")
+    observeCaseLine(builder.codePointAt(1))
+    observeCaseLine(builder.codePointBefore(3))
+    observeCaseLine(builder.codePointCount(0, builder.length))
+    observeCaseLine(builder.codePointCount(1, 3))
+}
+
+private fun caseCollectionJavaStreamBridgeMatchesJDK() {
+    val mutableValues = ArrayList<Int>()
+    mutableValues.add(1)
+    mutableValues.add(2)
+    mutableValues.add(3)
+    val values: List<Int> = mutableValues
+    observeCaseLine(values.stream().mapToInt { it * 2 }.sum())
+    observeCaseLine(values.parallelStream().filter { it % 2 == 1 }.count())
+    observeCaseLine(values.stream().collect(Collectors.toList<Int>()))
+    observeCaseLine(StreamSupport.stream<Int>(values.spliterator(), false).count())
+    observeCaseLine(IntStream.range(1, 4).sum())
+    observeCaseLine(values.stream().findFirst().get())
+    observeCaseLine(IntStream.range(1, 4).findFirst().getAsInt())
+    observeCaseLine(values.stream().mapToLong(ToLongFunction<Int> { it.toLong() }).findFirst().getAsLong())
+    observeCaseLine(values.stream().mapToDouble(ToDoubleFunction<Int> { it.toDouble() }).findFirst().getAsDouble())
+}
+
+private fun caseStringToBigDecimalResolvesAndExecutes() {
+    observeCaseLine("1.5".toBigDecimal().toString())
+    observeCaseLine("42".toBigDecimal().toString())
+    observeCaseLine("1.5".toBigDecimal() > "1.4".toBigDecimal())
+}
+
 fun main() {
+    println("[anonymous_object_inside_member_is_emitted_and_runs]")
+    standaloneOutput = ""
+    caseAnonymousObjectInsideMemberIsEmittedAndRuns()
+    if (!standaloneOutput.equals("anon-ok\n")) throw IllegalStateException("Unexpected anonymous_object_inside_member_is_emitted_and_runs output")
+    println("[utf32be_charset_reads_resolve_for_kotlin_source]")
+    standaloneOutput = ""
+    caseUtf32beCharsetReadsResolveForKotlinSource()
+    if (!standaloneOutput.equals("UTF-32BE\n")) throw IllegalStateException("Unexpected utf32be_charset_reads_resolve_for_kotlin_source output")
+    println("[weak_reference_get_preserves_class_type_argument]")
+    standaloneOutput = ""
+    caseWeakReferenceGetPreservesClassTypeArgument()
+    if (!standaloneOutput.equals("5\n5\ntrue\n")) throw IllegalStateException("Unexpected weak_reference_get_preserves_class_type_argument output")
+    println("[java_collection_size_property]")
+    standaloneOutput = ""
+    caseJavaCollectionSizeProperty()
+    if (!standaloneOutput.equals("2\n1\n1\n1\n")) throw IllegalStateException("Unexpected java_collection_size_property output")
+    println("[java_lang_default_import_illegal_access_error]")
+    standaloneOutput = ""
+    caseJavaLangDefaultImportIllegalAccessError()
+    if (!standaloneOutput.equals("true\n")) throw IllegalStateException("Unexpected java_lang_default_import_illegal_access_error output")
+    println("[kuu3473_char_sequence_and_string_builder_code_point_methods]")
+    standaloneOutput = ""
+    caseKuu3473CharSequenceAndStringBuilderCodePointMethods()
+    if (!standaloneOutput.equals("4\n3\n128643\n128512\n128512\n3\n1\n")) throw IllegalStateException("Unexpected kuu3473_char_sequence_and_string_builder_code_point_methods output")
+    println("[collection_java_stream_bridge_matches_jdk]")
+    standaloneOutput = ""
+    caseCollectionJavaStreamBridgeMatchesJDK()
+    if (!standaloneOutput.equals("12\n2\n[1, 2, 3]\n3\n6\n1\n1\n1\n1.0\n")) throw IllegalStateException("Unexpected collection_java_stream_bridge_matches_jdk output")
+    println("[string_to_big_decimal_resolves_and_executes]")
+    standaloneOutput = ""
+    caseStringToBigDecimalResolvesAndExecutes()
+    if (!standaloneOutput.equals("1.5\n42\ntrue\n")) throw IllegalStateException("Unexpected string_to_big_decimal_resolves_and_executes output")
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
     caseVariablesFunctionsRecursionAndBranches()

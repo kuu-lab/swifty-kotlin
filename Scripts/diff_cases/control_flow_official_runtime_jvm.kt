@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: Preserve the JVM official-runtime producer contract of runM11.
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
+import kotlin.coroutines.*
+
 private val officialControlResults = mutableListOf<String>()
 
 private fun <T> observeControlOfficial(actual: T) {
@@ -411,6 +413,103 @@ private fun caseUserDefinedRangeToMaterializesIntRange() {
     observeControlOfficial(directMaterializedTopRange)
 }
 
+class M19CallbackGate {
+    var pending: Continuation<String>? = null
+    suspend fun await(): String = suspendCoroutine { pending = it }
+    fun release(value: String) { pending!!.resume(value) }
+}
+class M19CallbackSink: Continuation<String> {
+    override val context: CoroutineContext get() = EmptyCoroutineContext
+    override fun resumeWith(result: Result<String>) { observeControlOfficial(result.getOrThrow()) }
+}
+suspend fun m19Work(gate: M19CallbackGate): String = buildString {
+    "ab".forEach { append(it); append(gate.await()) }
+}
+inline fun m19Shadow(action: StringBuilder.() -> Unit): String = buildString {
+    if (true) { val action: StringBuilder.() -> Unit = { append("inner") }; this.action() }
+    this.action()
+}
+fun m19Early(): String {
+    try { return buildString { "ab".filter { if (it == 'b') return "early"; true }; append("bad") } }
+    finally { observeControlOfficial("finally") }
+}
+private fun caseM19InlineCallbacksSuspendAndFinally() {
+    observeControlOfficial(m19Shadow { append("outer") }); observeControlOfficial(m19Early()); val gate = M19CallbackGate(); val job: suspend () -> String = { m19Work(gate) }
+    job.startCoroutine(M19CallbackSink()); observeControlOfficial("pause1"); gate.release("1"); observeControlOfficial("pause2"); gate.release("2")
+    val action: StringBuilder.() -> Unit = { append("captured") }; observeControlOfficial(buildString(action))
+    val mapper: (Char) -> Int = { it.code }; observeControlOfficial("ab".map(mapper))
+    observeControlOfficial(buildString { "ab".forEachIndexed { i, c -> append(i); append(c) } })
+}
+
+class M20AssociationGate {
+    var pending: Continuation<Int>? = null
+    suspend fun await(): Int = suspendCoroutine { pending = it }
+    fun release(value: Int) { pending!!.resume(value) }
+}
+class M20AssociationSink: Continuation<Map<Int, String>> {
+    override val context: CoroutineContext get() = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Map<Int, String>>) { observeControlOfficial(result.getOrThrow()) }
+}
+suspend fun m20Work(gate: M20AssociationGate): Map<Int, String> = listOf("a", "b").associate { gate.await() to it }
+fun m20Early(): Int { try { listOf(1, 2, 3).groupBy { if (it == 2) return 42; it }; return 0 } finally { observeControlOfficial("finally") } }
+fun m20Terminal(): Int { sequenceOf(1, 2, 3).forEach { if (it == 2) return 43 }; return 0 }
+fun m20ArrayEarly(): Int { intArrayOf(1, 2).associate { if (it == 2) return 44; it to it }; return 0 }
+private fun caseM20InlineControlFlowSuspensionAndCapture() {
+    observeControlOfficial(m20Early()); observeControlOfficial(m20Terminal()); observeControlOfficial(m20ArrayEarly())
+    val gate = M20AssociationGate(); val job: suspend () -> Map<Int, String> = { m20Work(gate) }
+    job.startCoroutine(M20AssociationSink()); observeControlOfficial("pause1"); gate.release(7); observeControlOfficial("pause2"); gate.release(8)
+    var total = 0; val captured = sequenceOf(1, 2).map { total += it; total }
+    observeControlOfficial(total); observeControlOfficial(captured.toList()); observeControlOfficial(captured.toList()); observeControlOfficial(total)
+    val selector: (String) -> Int = { it.length }; observeControlOfficial(listOf("a", "bb").groupBy(selector))
+}
+
+private fun m9PrintNamed(message: Int) {
+    officialControlResults.add(message.toString())
+    println(message = message)
+}
+fun m9Mark(n: Int): Int { observeControlOfficial(n); return n }
+fun m9Initializer(): (Int) -> Int { observeControlOfficial("init"); return { it + 1 } }
+fun m9Operation(): (Int, Int) -> Int { observeControlOfficial("operation"); return { a, b -> a + b } }
+private fun caseM9NamedArrayAndHigherOrderArguments() {
+    val values = IntArray(init = m9Initializer(), size = m9Mark(3))
+    m9PrintNamed(message = values.fold(operation = m9Operation(), initial = m9Mark(10)))
+    observeControlOfficial(values.map(transform = { it * 2 })[2])
+}
+
+private fun caseLabeledBreakAndContinueTargetOuterLoops() {
+    loop@ for (i in 1..3) {
+        for (j in 1..3) { if (i * j == 4) break@loop }
+    }
+    observeControlOfficial("done")
+
+    var visits = 0
+    outer@ for (i in 1..3) {
+        for (j in 1..3) {
+            visits += 1
+            if (j == 1) continue@outer
+        }
+    }
+    observeControlOfficial(visits)
+}
+
+fun kuu4529Parse(input: String): String =
+    input.takeIf { it.isNotEmpty() }
+        ?: "empty"
+
+fun kuu4529ParseOrThrow(input: String): String = try {
+    input.takeIf { it.isNotEmpty() }
+        ?: error("empty")
+} catch (@Suppress("UNUSED_PARAMETER") failure: IllegalStateException) {
+    "caught"
+}
+
+private fun caseKuu4529ElvisNewlineTakeIfAndAnnotatedCatch() {
+    observeControlOfficial(kuu4529Parse("x"))
+    observeControlOfficial(kuu4529Parse(""))
+    observeControlOfficial(kuu4529ParseOrThrow("y"))
+    observeControlOfficial(kuu4529ParseOrThrow(""))
+}
+
 fun main() {
     println("[labeledDestructuringLoopsHandleBreakContinueAndFinally]")
     officialControlResults.clear()
@@ -525,4 +624,34 @@ fun main() {
     officialControlResults.clear()
     caseUserDefinedRangeToMaterializesIntRange()
     check(officialControlResults == listOf("1", "2", "3", "4", "5", "1..3", "1", "true", "false", "1..3"))
+    println("[m19InlineCallbacksSuspendAndFinally]")
+    officialControlResults.clear()
+    caseM19InlineCallbacksSuspendAndFinally()
+    check(officialControlResults == listOf(
+        "innerouter", "finally", "early", "pause1", "pause2", "a1b2", "captured", "[97, 98]", "0a1b"
+    ))
+    println("[m20InlineControlFlowSuspensionAndCapture]")
+    officialControlResults.clear()
+    caseM20InlineControlFlowSuspensionAndCapture()
+    check(officialControlResults == listOf(
+        "finally", "42", "43", "44", "pause1", "pause2", "{7=a, 8=b}", "0", "[1, 3]", "[4, 6]", "6", "{1=[a], 2=[bb]}"
+    ))
+    println("[m9NamedArrayAndHigherOrderArguments]")
+    officialControlResults.clear()
+    caseM9NamedArrayAndHigherOrderArguments()
+    check(officialControlResults == listOf(
+        "init", "3", "operation", "10", "16", "6"
+    ))
+    println("[labeledBreakAndContinueTargetOuterLoops]")
+    officialControlResults.clear()
+    caseLabeledBreakAndContinueTargetOuterLoops()
+    check(officialControlResults == listOf(
+        "done", "3"
+    ))
+    println("[kuu4529ElvisNewlineTakeIfAndAnnotatedCatch]")
+    officialControlResults.clear()
+    caseKuu4529ElvisNewlineTakeIfAndAnnotatedCatch()
+    check(officialControlResults == listOf(
+        "x", "empty", "y", "caught"
+    ))
 }
