@@ -2893,6 +2893,36 @@ private fun caseEdgeRandomNextIntRange() {
     }
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayDropWhile() {
+    val visits = mutableListOf<UInt>()
+    val source = uintArrayOf(2u, UInt.MAX_VALUE, 9u, 0u)
+    val suffix: List<UInt> = source.dropWhile(predicate = {
+        visits.add(it)
+        if (it == UInt.MAX_VALUE) {
+            source[1] = 7u
+            source[2] = 8u
+        }
+        it < 3u
+    })
+    val bytes: List<UByte> = ubyteArrayOf(255u).dropWhile { false }
+    val shorts: List<UShort> = ushortArrayOf(65535u).dropWhile { true }
+    val longs: List<ULong> = ulongArrayOf(0uL, ULong.MAX_VALUE, 2uL).dropWhile { it == 0uL }
+    println(visits.joinToString())
+    println(suffix.joinToString())
+    println(bytes.joinToString())
+    println(shorts.size)
+    println(longs.joinToString())
+    println(uintArrayOf().dropWhile { false }.size)
+    println(unsignedArrayDropWhileNonLocal())
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayDropWhileNonLocal(): String {
+    uintArrayOf(1u).dropWhile { return "non-local" }
+    return "missed"
+}
+
 private fun caseEdgeRangeRandomOrNullAndEmptyExceptions() {
     val r = Random(42)
     println((1..0).randomOrNull() == null)
@@ -3045,6 +3075,8 @@ fun main() {
     caseMigratedUIntRangeHOFExecution()
     println("[migrated_ulong_range_hof_execution]")
     caseMigratedULongRangeHOFExecution()
+    println("[unsigned_array_drop_while]")
+    unsignedArrayDropWhile()
     println("[migrated_long_range_hof_execution]")
     caseMigratedLongRangeHOFExecution()
     println("[migrated_uint_range_map_filter_hof_execution]")

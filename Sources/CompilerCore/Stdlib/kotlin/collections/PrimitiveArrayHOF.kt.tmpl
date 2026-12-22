@@ -29,6 +29,24 @@ public fun {{T}}Array.indexOf(element: {{T}}): Int {
     return -1
 }
 
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.dropWhile(predicate: ({{T}}) -> Boolean): List<{{T}}> {
+    val result = mutableListOf<{{T}}>()
+    var dropping = true
+    var index = 0
+    while (index < size) {
+        val element = this[index]
+        if (!dropping || !predicate(element)) {
+            result.add(element)
+            dropping = false
+        }
+        index++
+    }
+    return result
+}
+
 //@ end
 //@ only UByte UShort UInt ULong
 public inline fun {{T}}Array.indexOfFirst(predicate: ({{T}}) -> Boolean): Int {
