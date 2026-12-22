@@ -322,12 +322,9 @@ extension CallLowerer {
             }
         }
 
-        let selectedNumericCallee = sema.bindings.callBinding(for: exprID)?.chosenCallee
-        // As with a selected numeric extension, a declared primitive member
-        // owns its call rather than using the compatibility operator table.
         let selectsUserNumericExtension = selectsUserNumericExtension(
-            calleeStr, chosenCallee: selectedNumericCallee, sema: sema, interner: interner
-        ) || hasOrdinaryPrimitiveMemberSelection(selectedNumericCallee, sema: sema, interner: interner)
+            calleeStr, chosenCallee: sema.bindings.callBinding(for: exprID)?.chosenCallee, sema: sema, interner: interner
+        )
         if !selectsUserNumericExtension, args.count == 1,
            calleeStr == "mod"
         {
@@ -455,19 +452,12 @@ extension CallLowerer {
         }
 
         if !selectsUserNumericExtension, args.count == 1 {
-            let intType = sema.types.make(.primitive(.int, .nonNull))
             let longType = sema.types.make(.primitive(.long, .nonNull))
-            let uintType = sema.types.make(.primitive(.uint, .nonNull))
-            let ulongType = sema.types.make(.primitive(.ulong, .nonNull))
-            let ubyteType = sema.types.make(.primitive(.ubyte, .nonNull))
-            let ushortType = sema.types.make(.primitive(.ushort, .nonNull))
             let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
             let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
             if sema.types.isSigned(nonNullReceiverType) || sema.types.isUnsigned(nonNullReceiverType) {
                 let rawRhsType = sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
                 let nonNullRhsType = sema.types.makeNonNullable(rawRhsType)
-                let isShiftReceiver = nonNullReceiverType == intType || nonNullReceiverType == longType || nonNullReceiverType == uintType || nonNullReceiverType == ulongType
-                let isBitwiseReceiver = isShiftReceiver || nonNullReceiverType == ubyteType || nonNullReceiverType == ushortType
                 let isUnsignedReceiver = sema.types.isUnsigned(nonNullReceiverType)
                 let primitiveCallee: InternedString? = switch calleeStr {
                 case "plus":
@@ -490,18 +480,6 @@ extension CallLowerer {
                         // swiftlint:disable:next void_function_in_ternary
                         ? interner.intern("kk_op_urem")
                         : interner.intern(nonNullReceiverType == longType || nonNullRhsType == longType ? "kk_op_lfloor_mod" : "kk_op_floor_mod")
-                case "and":
-                    isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_and") : nil
-                case "or":
-                    isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_or") : nil
-                case "xor":
-                    isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_xor") : nil
-                case "shl":
-                    isShiftReceiver && rawRhsType == intType ? interner.intern("kk_op_shl") : nil
-                case "shr":
-                    isShiftReceiver && rawRhsType == intType ? interner.intern("kk_op_shr") : nil
-                case "ushr":
-                    (nonNullReceiverType == intType || nonNullReceiverType == longType) && rawRhsType == intType ? interner.intern("kk_op_ushr") : nil
                 default:
                     nil
                 }

@@ -152,23 +152,15 @@ extension CallLowerer {
             && (sema.bindings.isRangeExpr(receiverExpr)
                 || ControlFlowTypeChecker.isRangeExpression(receiverExpr, ast: ast))
         if !isSourceArithmeticExtension, !selectsUserNumericExtension, args.count == 1,
-           !hasOrdinaryPrimitiveMemberSelection(chosenCalleeForArgumentAdaptation, sema: sema, interner: interner),
            !isRangePlusMinusReceiver,
            shouldLowerPrimitiveInv(receiverExpr: receiverExpr, sema: sema, nullableReceiverAllowed: requireNonNullableReceiverForConstFold),
            isNumericPrimitiveOperand(args[0].expr, sema: sema)
         {
-            let intType = sema.types.make(.primitive(.int, .nonNull))
             let longType = sema.types.make(.primitive(.long, .nonNull))
-            let uintType = sema.types.make(.primitive(.uint, .nonNull))
-            let ulongType = sema.types.make(.primitive(.ulong, .nonNull))
-            let ubyteType = sema.types.make(.primitive(.ubyte, .nonNull))
-            let ushortType = sema.types.make(.primitive(.ushort, .nonNull))
             let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
             let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
             let rawRhsType = sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
             let nonNullRhsType = sema.types.makeNonNullable(rawRhsType)
-            let isShiftReceiver = nonNullReceiverType == intType || nonNullReceiverType == longType || nonNullReceiverType == uintType || nonNullReceiverType == ulongType
-            let isBitwiseReceiver = isShiftReceiver || nonNullReceiverType == ubyteType || nonNullReceiverType == ushortType
             let isUnsignedReceiver = sema.types.isUnsigned(nonNullReceiverType)
             let primitiveCallee: InternedString? = switch calleeNameStr {
             case "plus":
@@ -191,18 +183,6 @@ extension CallLowerer {
                     // swiftlint:disable:next void_function_in_ternary
                     ? interner.intern("kk_op_urem")
                     : interner.intern(nonNullReceiverType == longType || nonNullRhsType == longType ? "kk_op_lfloor_mod" : "kk_op_floor_mod")
-            case "and":
-                isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_and") : nil
-            case "or":
-                isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_or") : nil
-            case "xor":
-                isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_xor") : nil
-            case "shl":
-                isShiftReceiver && rawRhsType == intType ? interner.intern("kk_op_shl") : nil
-            case "shr":
-                isShiftReceiver && rawRhsType == intType ? interner.intern("kk_op_shr") : nil
-            case "ushr":
-                (nonNullReceiverType == intType || nonNullReceiverType == longType) && rawRhsType == intType ? interner.intern("kk_op_ushr") : nil
             default:
                 nil
             }
@@ -429,25 +409,6 @@ extension CallLowerer {
             }
         }
         return nil
-    }
-
-    // A declared primitive member and an applicable source overload both
-    // own their selected ABI; the legacy operator table is not an overload resolver.
-    func hasOrdinaryPrimitiveMemberSelection(
-        _ selected: SymbolID?,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> Bool {
-        guard let selected, let symbol = sema.symbols.symbol(selected) else { return false }
-        if symbol.flags.contains(.compilerDefinedMember) { return true }
-        guard sema.symbols.isSourceBackedSymbol(selected), !sema.symbols.isSyntheticStubSymbol(selected),
-              let receiver = sema.symbols.functionSignature(for: selected)?.receiverType,
-              case let .primitive(primitive, _) = sema.types.kind(of: receiver)
-        else { return false }
-        let memberFQName = [interner.intern("kotlin"), interner.intern(primitive.kotlinName), symbol.name]
-        return sema.symbols.lookupAll(fqName: memberFQName).contains {
-            sema.symbols.symbol($0)?.flags.contains(.compilerDefinedMember) == true
-        }
     }
 
     func selectsUserNumericExtension(
