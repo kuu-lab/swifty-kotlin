@@ -9,6 +9,30 @@ fun caseCaughtExceptionClass(): String = try {
     failure.javaClass.simpleName
 }
 
+private inline fun <R> withReturningTryAndCleanup(block: () -> R, finish: (Throwable?) -> Unit): R {
+    var primary: Throwable? = null
+    try { return block() }
+    catch (failure: Throwable) { primary = failure; throw failure }
+    finally { finish(primary) }
+}
+private class InlineCleanupFailure(val failure: Throwable) {
+    fun close() { throw failure }
+}
+private fun closeDuringInlineCleanup(marker: InlineCleanupFailure, primary: Throwable?) {
+    if (primary != null) {
+        try { marker.close() }
+        catch (_: Throwable) {}
+        return
+    }
+    marker.close()
+}
+private fun caseThrowFromInlineReturnCleanup() {
+    val failure = Throwable("close")
+    val marker = InlineCleanupFailure(failure)
+    try { withReturningTryAndCleanup({ "body" }) { closeDuringInlineCleanup(marker, it) } }
+    catch (caught: Throwable) { println(if (caught === failure) "caught" else "bad") }
+}
+
 private fun caseMigratedPlatformCallResultsCarryJvmCheckNotNullMessage() {
     val dq = ArrayDeque<Int>()
     try {
@@ -582,6 +606,8 @@ private fun caseArtifactThrowableSubclassToString() {
 }
 
 fun main() {
+    println("[throw_from_inline_return_cleanup]")
+    caseThrowFromInlineReturnCleanup()
     println("[artifact_throwable_subclass_to_string]")
     caseArtifactThrowableSubclassToString()
     println("[catch_sibling_discrimination_basic]")
