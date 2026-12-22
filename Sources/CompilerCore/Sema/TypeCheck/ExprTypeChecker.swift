@@ -1815,19 +1815,18 @@ final class ExprTypeChecker {
         } else {
             false
         }
+        let knownNames = KnownCompilerNames(interner: interner)
         let allowedOnPrimitive = names.contains { name in
-            switch interner.resolve(name) {
-            case "downTo", "rangeTo", "rangeUntil", "step":
+            switch name {
+            case knownNames.downTo, knownNames.rangeTo, knownNames.rangeUntil, knownNames.step:
                 return true
-            case "unaryPlus", "unaryMinus":
+            case knownNames.unaryPlus, knownNames.unaryMinus:
                 return sema.types.isUnsigned(receiverType)
             default:
                 return false
             }
         }
         guard !isNonNullablePrimitive || allowedOnPrimitive else { return [] }
-
-        let knownNames = KnownCompilerNames(interner: interner)
 
         var candidates: [SymbolID] = []
         var seen: Set<SymbolID> = []
@@ -2406,6 +2405,8 @@ final class ExprTypeChecker {
         interner: StringInterner
     ) -> Bool {
         guard sema.requiresResolvedLibraryCalls else { return false }
+        let knownNames = KnownCompilerNames(interner: interner)
+        let builtinNames = BuiltinTypeNames(interner: interner)
 
         func isKotlinNumber(_ type: TypeID) -> Bool {
             guard case let .classType(classType) = sema.types.kind(of: type),
@@ -2413,7 +2414,7 @@ final class ExprTypeChecker {
             else {
                 return false
             }
-            return symbol.fqName == [interner.intern("kotlin"), interner.intern("Number")]
+            return symbol.fqName == [knownNames.kotlin, knownNames.number]
         }
 
         func isJvmNumericType(_ type: TypeID) -> Bool {
@@ -2428,12 +2429,13 @@ final class ExprTypeChecker {
             case let .classType(classType):
                 guard let symbol = sema.symbols.symbol(classType.classSymbol),
                       symbol.fqName.count == 2,
-                      [interner.intern("kotlin"), interner.intern("java")].contains(symbol.fqName[0])
+                      [knownNames.kotlin, knownNames.java].contains(symbol.fqName[0])
                 else {
                     return false
                 }
-                switch interner.resolve(symbol.fqName[1]) {
-                case "Byte", "Short", "Int", "Integer", "Long", "Float", "Double":
+                switch symbol.fqName[1] {
+                case builtinNames.byte, builtinNames.short, builtinNames.int, knownNames.javaInteger,
+                     builtinNames.long, builtinNames.float, builtinNames.double:
                     return true
                 default:
                     return false
