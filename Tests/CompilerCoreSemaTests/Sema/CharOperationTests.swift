@@ -4,6 +4,42 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
+struct CharIdentifierIgnorableSourceTests {
+    @Test(arguments: [false, true])
+    func resolvesToBundledKotlinWithoutSyntheticOverlap(useArtifact: Bool) throws {
+        if useArtifact {
+            TestStdlibCache.shared.prepare()
+            _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
+        }
+        let ctx = makeContextFromSource(
+            """
+            fun direct(value: Char): Boolean = value.isIdentifierIgnorable()
+            """,
+            emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
+            allowDefaultStdlibLibrary: useArtifact
+        )
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        #expect(ctx.diagnostics.diagnostics.allSatisfy {
+            $0.code != "KSWIFTK-SEMA-0102" || !$0.message.contains("isIdentifierIgnorable")
+        })
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = memberCallExprIDs(named: "isIdentifierIgnorable", in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        let call = try #require(calls.first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        #expect(calls.count == 1)
+        #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+        #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+        #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) != "kk_char_isIdentifierIgnorable")
+        #expect(sema.symbols.functionSignature(for: binding.chosenCallee)?.returnType == sema.types.booleanType)
+    }
+}
+
+@Suite
 struct CharArraySumOfSelectorTypeTests {
     private func context(_ source: String, useStdlibLibrary: Bool) -> CompilationContext {
         if useStdlibLibrary {
