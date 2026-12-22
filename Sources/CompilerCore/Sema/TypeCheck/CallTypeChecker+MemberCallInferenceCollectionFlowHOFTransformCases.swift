@@ -6,7 +6,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         case knownNames.mapMember, knownNames.filterKeys, knownNames.filterValues, knownNames.mapNotNull,
              knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count, knownNames.associateBy, knownNames.associateWith,
-             knownNames.associate, knownNames.mapValues, knownNames.mapKeys, knownNames.takeWhile,
+             knownNames.associate, knownNames.takeWhile,
              knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile, knownNames.onEach,
              knownNames.distinct, knownNames.withIndex, knownNames.requireNoNulls, knownNames.asSequence,
              knownNames.sum, knownNames.average, knownNames.reversed, knownNames.asReversed:
@@ -210,7 +210,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 case knownNames.filter, knownNames.filterKeys, knownNames.filterValues, knownNames.takeWhile, knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile: sema.types.booleanType
                 case knownNames.forEach, knownNames.onEach: sema.types.unitType
                 case knownNames.count: sema.types.booleanType
-                case knownNames.mapMember, knownNames.mapKeys, knownNames.mapValues, knownNames.associateBy, knownNames.associateWith,
+                case knownNames.mapMember, knownNames.associateBy, knownNames.associateWith,
                      knownNames.mapNotNull: sema.types.nullableAnyType
                 default: sema.types.anyType
                 }
@@ -561,60 +561,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                                 sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                             }
                         }
-                    } else {
-                        resultType = sema.types.anyType
-                    }
-                case knownNames.mapValues where isMapReceiver:
-                    let bodyType: TypeID = if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr) {
-                        sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType
-                    } else if case let .functionType(fnType) = sema.types.kind(of: sema.bindings.exprType(for: args[0].expr) ?? sema.types.anyType) {
-                        fnType.returnType
-                    } else {
-                        sema.types.anyType
-                    }
-                    let keyType: TypeID = if let classType = resolveClassType(receiverType, sema: sema),
-                                             classType.args.count >= 2
-                    {
-                        switch classType.args[0] {
-                        case let .invariant(id), let .out(id), let .in(id): id
-                        case .star: sema.types.anyType
-                        }
-                    } else {
-                        sema.types.anyType
-                    }
-                    if let mapSymbol = lookupStdlibSymbol("Map", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: mapSymbol,
-                            args: [.invariant(keyType), .invariant(bodyType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
-                case knownNames.mapKeys where isMapReceiver:
-                    let bodyType: TypeID = if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr) {
-                        sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType
-                    } else if case let .functionType(fnType) = sema.types.kind(of: sema.bindings.exprType(for: args[0].expr) ?? sema.types.anyType) {
-                        fnType.returnType
-                    } else {
-                        sema.types.anyType
-                    }
-                    let valueType: TypeID = if let classType = resolveClassType(receiverType, sema: sema),
-                                               classType.args.count >= 2
-                    {
-                        switch classType.args[1] {
-                        case let .invariant(id), let .out(id), let .in(id): id
-                        case .star: sema.types.anyType
-                        }
-                    } else {
-                        sema.types.anyType
-                    }
-                    if let mapSymbol = lookupStdlibSymbol("Map", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: mapSymbol,
-                            args: [.invariant(bodyType), .invariant(valueType)],
-                            nullability: .nonNull
-                        )))
                     } else {
                         resultType = sema.types.anyType
                     }

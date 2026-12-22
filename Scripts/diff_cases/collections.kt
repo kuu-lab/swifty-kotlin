@@ -5064,6 +5064,8 @@ fun main() {
     case_list_associate_group_hofs()
     println("[map_keys_collapses_duplicate_transformed_keys_keeping_the_last_write]")
     caseMapKeysCollapsesDuplicateTransformedKeysKeepingTheLastWrite()
+    println("[declared_map_transforms_on_projected_receiver]")
+    caseDeclaredMapTransformsOnProjectedReceiver()
     println("[filter_and_transform_preserve_insertion_order]")
     caseFilterAndTransformPreserveInsertionOrder()
     println("[map_and_flat_map_return_lists_in_iteration_order_while_filter_and_transform_return_maps]")
@@ -5601,6 +5603,12 @@ private fun caseMapKeysCollapsesDuplicateTransformedKeysKeepingTheLastWrite() {
     val collapsed = m.mapKeys { it.key % 10 }
     println(collapsed.size)
     println(collapsed[1])
+}
+
+private fun caseDeclaredMapTransformsOnProjectedReceiver() {
+    val values: Map<out Int, String> = mapOf(1 to "one", -2 to "two", 11 to "eleven")
+    println(values.mapKeys(transform = { entry -> entry.key % 10 }))
+    println(values.mapValues(transform = { entry -> if (entry.key < 0) null else entry.value.length }))
 }
 
 private fun caseFilterAndTransformPreserveInsertionOrder() {
