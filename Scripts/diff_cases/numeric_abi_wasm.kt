@@ -2,6 +2,8 @@
 
 import kotlin.math.nextDown
 import kotlin.math.nextUp
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 private fun printBits(bits: Int) {
     println(Float.fromBits(bits).toRawBits())
@@ -21,6 +23,43 @@ private fun caseFloatBitABI() {
 private fun printShifts(value: Int, count: Int) {
     println(value shl count)
     println(value ushr count)
+}
+
+private fun printIntegerRounding(value: Double) {
+    println(value.roundToInt())
+    println(value.roundToLong())
+}
+private fun printIntegerRounding(value: Float) {
+    println(value.roundToInt())
+    println(value.roundToLong())
+}
+private fun printNaNFailure(value: Double) {
+    try { println(value.roundToInt()) } catch (e: IllegalArgumentException) { println(e.message ?: "") }
+    try { println(value.roundToLong()) } catch (e: IllegalArgumentException) { println(e.message ?: "") }
+}
+private fun printNaNFailure(value: Float) {
+    try { println(value.roundToInt()) } catch (e: IllegalArgumentException) { println(e.message ?: "") }
+    try { println(value.roundToLong()) } catch (e: IllegalArgumentException) { println(e.message ?: "") }
+}
+private fun caseIntegerRoundingABI() {
+    println("[integer_rounding_abi]")
+    printIntegerRounding(0.49999999999999994)
+    printIntegerRounding(-0.5000000000000001)
+    printIntegerRounding(2.5)
+    printIntegerRounding(-2.5)
+    printIntegerRounding(2147483647.5)
+    printIntegerRounding(-2147483648.6)
+    printIntegerRounding(9223372036854774784.0)
+    printIntegerRounding(1.0 / 0.0)
+    printIntegerRounding(-1.0 / 0.0)
+    printIntegerRounding(-0.0)
+    printIntegerRounding(0.49999997f)
+    printIntegerRounding(2.5f)
+    printIntegerRounding(-2.5f)
+    printIntegerRounding(2147483648.0f)
+    printIntegerRounding(-1.0f / 0.0f)
+    printNaNFailure(0.0 / 0.0)
+    printNaNFailure(0.0f / 0.0f)
 }
 
 private fun caseIntShiftABI() {
@@ -87,6 +126,7 @@ private fun printNeighbors(bits: Long) {
 }
 
 private fun caseDoubleAdjacentValues() {
+    caseIntegerRoundingABI()
     println("[double_adjacent_values]")
     for (bits in longArrayOf(
         0L, Long.MIN_VALUE, 1L, Long.MIN_VALUE + 1L,

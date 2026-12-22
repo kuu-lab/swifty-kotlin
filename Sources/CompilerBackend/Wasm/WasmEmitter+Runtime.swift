@@ -313,6 +313,8 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_unbox_double", "__kk_wasm_unbox_long",
         "__kk_wasm_unbox_ulong", "__kk_wasm_unbox_float",
         "__kk_double_to_int", "__kk_double_to_long",
+        "__kk_float_roundToInt", "__kk_float_roundToLong",
+        "__kk_double_roundToInt", "__kk_double_roundToLong",
         "__kk_float_to_int", "__kk_float_to_long",
         "kk_int_to_double", "kk_int_to_double_bits", "kk_long_to_double",
         "kk_int_to_float", "kk_int_to_float_bits", "kk_long_to_float",
@@ -1622,6 +1624,13 @@ enum WasmRuntimeHelpers {
                     name.contains("ulong") ? "kotlin.ULong" : "kotlin.Long"
                 )
             )
+        case "__kk_float_roundToInt", "__kk_float_roundToLong",
+             "__kk_double_roundToInt", "__kk_double_roundToLong":
+            extraLocals = 2
+            emitRoundToInteger(
+                &code, ctx: ctx, isFloat: name.hasPrefix("__kk_float_"),
+                wide: name.hasSuffix("Long")
+            )
         case "__kk_double_to_int":
             extraLocals = 0
             code.localGet(0)
@@ -2190,6 +2199,59 @@ enum WasmRuntimeHelpers {
         _ argumentCount: Int
     ) {
         code.call(ctx.emittedHelperIndex(for: name, argumentCount: argumentCount))
+    }
+
+    /// Kotlin rounds half ties toward positive infinity and saturates at
+    /// the signed destination width. Unlike trunc_sat, NaN must throw.
+    private static func emitRoundToInteger(
+        _ code: inout WasmCode, ctx: WasmModuleContext, isFloat: Bool, wide: Bool
+    ) {
+        let value = 1, floor = 2
+        code.localGet(0)
+        if isFloat {
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.f32ReinterpretI32)
+            code.op(WasmOpcode.f64PromoteF32)
+            code.op(WasmOpcode.i64ReinterpretF64)
+        }
+        code.localSet(value)
+
+        func load(_ local: Int, into code: inout WasmCode) {
+            code.localGet(local)
+            code.op(WasmOpcode.f64ReinterpretI64)
+        }
+        load(value, into: &code)
+        load(value, into: &code)
+        code.op(WasmOpcode.f64Ne)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Cannot round NaN value.")
+        emitHelperCall(&code, ctx: ctx, "__kk_illegal_argument_exception_new_message", 1)
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // Do not floor(value + 0.5): the addition can round a representable
+        // value just below a half up to the tie before flooring.
+        load(value, into: &code)
+        code.op(WasmOpcode.f64Floor)
+        code.op(WasmOpcode.i64ReinterpretF64)
+        code.localSet(floor)
+        load(floor, into: &code)
+        load(value, into: &code)
+        load(floor, into: &code)
+        code.op(WasmOpcode.f64Sub)
+        code.i64Const(Int64(bitPattern: Double(0.5).bitPattern))
+        code.op(WasmOpcode.f64ReinterpretI64)
+        code.op(WasmOpcode.f64Ge)
+        code.op(WasmOpcode.f64ConvertI32S)
+        code.op(WasmOpcode.f64Add)
+        // For infinity the delta comparison is false; the infinite floor
+        // reaches the saturating conversion unchanged.
+        code.truncSat(wide ? WasmOpcode.i64TruncSatF64S : WasmOpcode.i32TruncSatF64S)
+        if !wide {
+            code.op(WasmOpcode.i64ExtendI32S)
+        }
     }
 
     static func emitLoadAt(
