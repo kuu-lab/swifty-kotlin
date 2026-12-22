@@ -315,6 +315,7 @@ public fun {{T}}Array.first(): {{T}} {
     return this[0]
 }
 
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.first(predicate: ({{T}}) -> Boolean): {{T}} {
     var i = 0
     while (i < this.size) {
@@ -324,12 +325,14 @@ public fun {{T}}Array.first(predicate: ({{T}}) -> Boolean): {{T}} {
     }
     throw NoSuchElementException("Array contains no element matching the predicate.")
 }
+//@ end
 
 public fun {{T}}Array.firstOrNull(): {{T}}? {
     if (this.size == 0) return null
     return this[0]
 }
 
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.firstOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
     var i = 0
     while (i < this.size) {
@@ -339,12 +342,14 @@ public fun {{T}}Array.firstOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
     }
     return null
 }
+//@ end
 
 public fun {{T}}Array.last(): {{T}} {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")
     return this[this.size - 1]
 }
 
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.last(predicate: ({{T}}) -> Boolean): {{T}} {
     var i = this.size - 1
     while (i >= 0) {
@@ -354,12 +359,14 @@ public fun {{T}}Array.last(predicate: ({{T}}) -> Boolean): {{T}} {
     }
     throw NoSuchElementException("Array contains no element matching the predicate.")
 }
+//@ end
 
 public fun {{T}}Array.lastOrNull(): {{T}}? {
     if (this.size == 0) return null
     return this[this.size - 1]
 }
 
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.lastOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
     var i = this.size - 1
     while (i >= 0) {
@@ -369,6 +376,7 @@ public fun {{T}}Array.lastOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
     }
     return null
 }
+//@ end
 
 public fun {{T}}Array.single(): {{T}} {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")

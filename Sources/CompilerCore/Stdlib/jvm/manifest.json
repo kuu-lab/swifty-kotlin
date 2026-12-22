@@ -560,6 +560,13 @@
       "commonSource": true
     },
     {
+      "path": "kotlin/collections/UnsignedArrayInlineEndpoints.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/unsigned-array-inline-endpoints.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
+      "commonSource": true
+    },
+    {
       "path": "declarations/ArrayRequireNoNulls.kt",
       "virtualPath": "<kswiftk-jvm>/array-require-no-nulls.kt",
       "excludeFromStdlibBuild": true,
