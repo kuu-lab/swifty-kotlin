@@ -293,11 +293,13 @@ extension CallTypeChecker {
                 case knownNames.and where args.count == 1,
                      knownNames.or where args.count == 1,
                      knownNames.xor where args.count == 1:
-                    for arg in args {
-                        _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: sema.types.booleanType)
+                    let argumentType = driver.inferExpr(
+                        args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.booleanType
+                    )
+                    if sema.types.isSubtype(argumentType, resultType) {
+                        sema.bindings.bindExprType(id, type: resultType)
+                        return resultType
                     }
-                    sema.bindings.bindExprType(id, type: resultType)
-                    return resultType
                 default:
                     break
                 }
