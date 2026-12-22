@@ -12,6 +12,16 @@ private fun <T> observeNoReflectText(value: T) {
     println(text)
 }
 
+private fun caseTextSetMaterializationWithoutReflect() {
+    val empty: CharSequence = ""
+    val sequence: CharSequence = StringBuilder("bcabbc")
+    val unbound: (CharSequence) -> Set<Char> = CharSequence::toSet
+    val bound: () -> Set<Char> = sequence::toSet
+    println(unbound(empty) === emptySet<Char>())
+    println(unbound("z"))
+    println(bound())
+}
+
 private fun caseTextListMaterializationWithoutReflect() {
     val empty: CharSequence = ""
     val one: CharSequence = "a"
@@ -172,6 +182,8 @@ private fun caseCharSequenceFoldsAndReductionsWithoutReflect() {
 }
 
 fun main() {
+    println("[text_set_materialization_without_reflect]")
+    caseTextSetMaterializationWithoutReflect()
     println("[text_list_materialization_without_reflect]")
     caseTextListMaterializationWithoutReflect()
     println("[text_predicate_slices_without_reflect]")
