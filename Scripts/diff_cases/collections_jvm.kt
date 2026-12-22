@@ -1,6 +1,9 @@
 // DIFF_JVM
 // DIFF_SKIP_NATIVE: This regression exercises JVM interface dispatch.
 
+import kotlin.collections.lastIndex
+import kotlin.collections.lastIndex as declaredLastIndex
+
 private fun caseSetBackedInterfaceDispatch(): String {
     val collection: Collection<Int> = setOf(1, 2, 3)
     var sum = 0
@@ -200,6 +203,8 @@ private fun case_list_element_at() {
     println(list.elementAtOrElse(99) { it * 100 })  // 9900
 }
 
+private fun <T> genericArrayLastIndex(values: Array<out T>): Int = values.declaredLastIndex
+
 private fun case_primitive_array_last_index() {
     println(byteArrayOf(4).lastIndex)
     println(shortArrayOf(1, 2).lastIndex)
@@ -218,6 +223,10 @@ private fun case_primitive_array_last_index() {
     println(read(byteArrayOf(1, 2))?.lastIndex)
     println(read(null)?.lastIndex)
     println(reads)
+    val projected: Array<out CharSequence> = arrayOf("a", "b")
+    println(genericArrayLastIndex(projected))
+    println(arrayOf(arrayOf("a"), arrayOf("b"), arrayOf("c")).declaredLastIndex)
+    println(with(projected) { declaredLastIndex })
 }
 
 private fun case_primitive_array_index_properties() {

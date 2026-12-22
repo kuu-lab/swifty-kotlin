@@ -5,8 +5,6 @@ import kotlin.sequences.*
 import kotlin.sequences.emptySequence
 import kotlin.sequences.joinToString
 
-public val Array<*>.lastIndex: Int get() = size - 1
-
 public operator fun <T> Array<out T>.contains(element: T): Boolean = indexOf(element) >= 0
 
 public operator fun CharArray.contains(element: Char): Boolean {
