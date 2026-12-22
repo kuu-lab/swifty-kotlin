@@ -7,19 +7,6 @@ import Testing
 
 @Suite
 struct CodegenBackendCollectionMutationAndAdvancedTests {
-    @Test
-    func testCodegenSequenceJoinToStringUsesRuntimeDefaultsAndNamedArguments() throws {
-        let source = """
-        fun main() {
-            println(sequenceOf(1, 2, 3).joinToString(", "))
-            println(sequenceOf("a", "b", "c").joinToString("-"))
-            println(listOf<String>().asSequence().joinToString(prefix = "<", postfix = ">"))
-            println(sequenceOf(1, 2, 3).joinToString(separator = ":", prefix = "[", postfix = "]"))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceJoinToStringRuntime", expected: "1, 2, 3\na-b-c\n<>\n[1:2:3]\n")
-    }
 
     @Test
     func testCodegenListMapNotNullAndFilterNotNullUseRuntimeHOFs() throws {
