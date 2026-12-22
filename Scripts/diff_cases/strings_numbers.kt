@@ -143,6 +143,49 @@ fun caseUnsignedNarrowingRegression(): String {
     return "$maximum|${maximum == UInt.MAX_VALUE}|$wrapped"
 }
 
+@JvmInline private value class AnyMemberToken(val bits: Long) {
+    override fun toString(): String = "token"
+}
+
+private class AnyMemberCustom {
+    override fun toString(): String = "custom"
+    override fun hashCode(): Int = 123
+    override fun equals(other: Any?): Boolean = other is AnyMemberCustom
+}
+
+private fun anyMemberShowFloat(x: Float?): String = x.toString()
+private fun anyMemberShowDouble(x: Double?): String = x.toString()
+private fun anyMemberShowUnsigned(x: ULong?): String = x.toString()
+private fun anyMemberShowToken(x: AnyMemberToken?): String = x.toString()
+private fun anyMemberShowAny(x: Any?): String = x.toString()
+private fun anyMemberHashAny(x: Any?): Int = x.hashCode()
+private fun <T> anyMemberShowGeneric(x: T): String = x.toString()
+private fun <T : Any> anyMemberHashGeneric(x: T): Int = x.hashCode()
+private fun <T : Any> anyMemberEqualGeneric(x: T, other: Any?): Boolean = x.equals(other)
+
+private fun caseAnyMemberDispatchRepresentations() {
+    println(anyMemberShowFloat(null))
+    println(anyMemberShowDouble(null))
+    println(anyMemberShowUnsigned(null))
+    println(anyMemberShowFloat(-0.0f))
+    println(anyMemberShowDouble(-0.0))
+    println(anyMemberShowUnsigned(1UL shl 63))
+    println(anyMemberShowToken(null))
+    println(anyMemberShowAny(null))
+    println(anyMemberHashAny(null))
+    println(anyMemberShowToken(AnyMemberToken(Long.MIN_VALUE)))
+    val erased: Any = AnyMemberCustom()
+    println(anyMemberShowAny(erased))
+    println(anyMemberHashAny(erased))
+    println(erased.equals(AnyMemberCustom()))
+    println(anyMemberShowGeneric(12))
+    println(anyMemberHashGeneric(12))
+    println(anyMemberEqualGeneric(12, 12))
+    println(String::class.equals(String::class))
+    println(String::class.toString().contains("String"))
+    println("string".toString())
+}
+
 fun caseBoxedNumericSentinels(): String {
     val boxed: Any = -0.0
     val nullable: Double? = -0.0
@@ -2020,6 +2063,8 @@ fun main() {
     case_signed_unsigned_scalar_reinterpretation()
     println("[unsigned_narrowing_regression] ${caseUnsignedNarrowingRegression()}")
     println("[boxed_numeric_sentinels] ${caseBoxedNumericSentinels()}")
+    println("[any_member_dispatch_representations]")
+    caseAnyMemberDispatchRepresentations()
 
     println("[integral_max_of_byte_three_arg]")
     caseIntegralMaxOfByteThreeArg()
