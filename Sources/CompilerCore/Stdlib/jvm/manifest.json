@@ -750,6 +750,13 @@
       "excludeFromStdlibBuild": false
     },
     {
+      "path": "kotlin/collections/PrimitiveArrayIndices.kt",
+      "virtualPath": "<kswiftk-jvm>/primitive-array-indices.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "consumerIdentifiers": ["indices"]
+    },
+    {
       "path": "declarations/ArraySequenceFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-source.kt",
       "excludeFromStdlibBuild": true

@@ -200,6 +200,18 @@ private fun case_list_element_at() {
     println(list.elementAtOrElse(99) { it * 100 })  // 9900
 }
 
+private fun case_primitive_array_index_properties() {
+    println(byteArrayOf(3, 2).indices.toList())
+    println(shortArrayOf(3).indices.toList())
+    println(longArrayOf(3L, 2L, 1L).indices.toList())
+    println(floatArrayOf(3f).indices.toList())
+    println(doubleArrayOf(3.0, 2.0).indices.toList())
+    println(charArrayOf('a', 'b').indices.toList())
+    println(booleanArrayOf(true, false).indices.toList())
+    println(byteArrayOf().indices.toList())
+    println(booleanArrayOf().indices.toList())
+}
+
 // IndexOutOfBoundsException messages match the JVM ArrayList.
 private fun case_list_get_add_index_messages() {
     val l = mutableListOf(1, 2, 3)
@@ -549,6 +561,8 @@ private fun case_list_zip() {
 }
 
 fun main() {
+    println("[primitive_array_index_properties]")
+    case_primitive_array_index_properties()
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")
     println("[primitive_map_boxing] ${casePrimitiveMapBoxing()}")
 
