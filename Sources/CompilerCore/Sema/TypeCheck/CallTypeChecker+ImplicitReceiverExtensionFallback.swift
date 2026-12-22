@@ -621,6 +621,36 @@ extension CallTypeChecker {
         let argTypes = args.map { argument in
             driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
         }
+        let nestedEvidence: CandidateSpecificNestedCallArgumentTypes?
+        if args.indices.contains(where: { index in
+            isInferableNestedCallExpr(args[index].expr, ast: ctx.ast)
+                && (argTypes[index] == sema.types.errorType
+                    || typeContainsErrorType(argTypes[index], sema: sema))
+        }) {
+            // The member tier's failed argument hints do not apply after
+            // falling through to an extension's distinct parameter types.
+            // Probe the extension's own context before accepting an error
+            // argument during recovery.
+            nestedEvidence = candidateSpecificNestedCallArgumentTypes(
+                candidates: candidates, args: args, originalArgumentTypes: argTypes,
+                originalExpectedTypeOverrides: [:], explicitTypeArgs: explicitTypeArgs,
+                implicitReceiverType: receiverType, callRange: range,
+                lambdaLiteralIndices: Set(args.indices.filter {
+                    isLambdaOrCallableRefArg(args[$0].expr, ast: ctx.ast)
+                }),
+                ctx: ctx, locals: locals
+            )
+        } else {
+            nestedEvidence = nil
+        }
+        // A failed contextual attempt must not drop any of the original
+        // failure diagnostics or replace the fallback's ordinary recovery.
+        let usableEvidence = nestedEvidence.flatMap { evidence in
+            evidence.argumentTypesByCandidate.values.contains { !$0.isEmpty } ? evidence : nil
+        }
+        let resolutionCandidates = usableEvidence.map { evidence in
+            candidates.filter { !evidence.inapplicableCandidates.contains($0) }
+        } ?? candidates
         let resolvedArgs = zip(args, argTypes).map { argument, type in
             let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
             return CallArg.source(
@@ -636,7 +666,7 @@ extension CallTypeChecker {
         // nullable implicit receiver bind a non-null extension receiver
         // without `?.` (KUU-4501).
         let resolved = ctx.resolver.resolveCall(
-            candidates: candidates,
+            candidates: resolutionCandidates,
             call: CallExpr(
                 range: range, calleeName: calleeName, args: resolvedArgs,
                 explicitTypeArgs: explicitTypeArgs,
@@ -644,6 +674,7 @@ extension CallTypeChecker {
             ),
             expectedType: overloadResolutionExpectedType(from: expectedType, sema: sema),
             implicitReceiverType: receiverType,
+            candidateArgumentTypes: usableEvidence?.argumentTypesByCandidate ?? [:],
             ctx: ctx.sema
         )
         if let diagnostic = resolved.diagnostic {
@@ -674,6 +705,22 @@ extension CallTypeChecker {
             return sema.types.errorType
         }
         guard let chosen = resolved.chosenCallee else { return nil }
+
+        if let expectedTypes = usableEvidence?.expectedTypesByCandidate[chosen],
+           let argumentTypes = usableEvidence?.argumentTypesByCandidate[chosen] {
+            for (index, expected) in expectedTypes.sorted(by: { $0.key < $1.key })
+            where argumentTypes[index] != nil {
+                recheckSelectedNestedArgumentDiagnostics(
+                    in: ctx.ast.arena.exprRange(args[index].expr), sema: sema
+                ) {
+                    var argumentContext = ctx
+                    argumentContext.callArgumentExprBeingInferred = args[index].expr
+                    return driver.inferExpr(
+                        args[index].expr, ctx: argumentContext, locals: &locals, expectedType: expected
+                    )
+                }
+            }
+        }
 
         contextualizeResolvedIntegerArguments(args: args, resolved: resolved, ctx: ctx, locals: &locals)
         driver.helpers.checkDeprecation(
