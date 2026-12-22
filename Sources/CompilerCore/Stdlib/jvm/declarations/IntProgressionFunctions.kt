@@ -8,6 +8,8 @@ public inline operator fun IntProgression.contains(value: Int): Boolean = (this 
 // the common ProgressionConstructors.kt declaration is.
 public operator infix fun IntProgression.step(step: Int): IntProgression = null!!
 
+public infix fun LongProgression.step(step: Long): LongProgression = null!!
+
 public fun IntProgression.reversed(): IntProgression = null!!
 
 public inline fun IntRange.all(predicate: (Int) -> Boolean): Boolean {

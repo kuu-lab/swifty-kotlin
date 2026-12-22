@@ -2,7 +2,7 @@ import Foundation
 
 package enum JVMStdlibCatalog {
     private static let rangeFunctionIdentifiers: Set<String> = ["reversed", "step", "contains", "all"]
-    private static let rangeTypeIdentifiers: Set<String> = ["ClosedRange", "IntRange", "CharRange", "IntProgression", "CharProgression"]
+    private static let rangeTypeIdentifiers: Set<String> = ["ClosedRange", "IntRange", "LongRange", "CharRange", "IntProgression", "LongProgression", "CharProgression"]
 
     struct Manifest: Decodable {
         let schemaVersion: Int

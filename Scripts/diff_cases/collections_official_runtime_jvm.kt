@@ -162,11 +162,15 @@ private fun caseDownToProgressionUsesJvmFactory() {
     check(actual.toString() == "[10, 9, 8, 7, 6, 5, 4, 3, 2, 1]")
 }
 
+private fun typedLongProgressionStep(value: LongProgression, stride: Long): LongProgression =
+    value.step(step = stride)
+
 private fun caseSteppedRangeAndProgressionExpressions() {
     observeCollectionOfficial(officialCollectionAppendResults, (1..10 step 2).toList())
     observeCollectionOfficial(officialCollectionAppendResults, (1..10).step(3).toList())
     observeCollectionOfficial(officialCollectionAppendResults, (10 downTo 1).step(3).toList())
     observeCollectionOfficial(officialCollectionAppendResults, (1L..6L step 2L).toList())
+    observeCollectionOfficial(officialCollectionAppendResults, typedLongProgressionStep(1L..10L, 4L).toList())
     observeCollectionOfficial(officialCollectionAppendResults, ('a'..'f' step 2).toList())
 }
 
@@ -266,7 +270,7 @@ fun main() {
     officialCollectionAppendResults.clear()
     caseSteppedRangeAndProgressionExpressions()
     check(officialCollectionAppendResults == listOf(
-        "[1, 3, 5, 7, 9]", "[1, 4, 7, 10]", "[10, 7, 4, 1]", "[1, 3, 5]", "[a, c, e]"
+        "[1, 3, 5, 7, 9]", "[1, 4, 7, 10]", "[10, 7, 4, 1]", "[1, 3, 5]", "[1, 5, 9]", "[a, c, e]"
     ))
     println("[materializedLongAndCharRangeExpressions]")
     officialCollectionAppendResults.clear()
