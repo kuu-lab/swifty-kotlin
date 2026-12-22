@@ -87,6 +87,27 @@ private fun caseLongProgressionStep() {
     catch (failure: IllegalArgumentException) { println(failure.message) }
 }
 
+private fun longDownToFirst(): Long { print("first "); return 9L }
+private fun longDownToLast(): Long { println("last"); return 1L }
+private class DownToBox(val number: Int)
+private infix fun DownToBox.downTo(other: Int): String = "custom:" + (number - other)
+
+private fun caseLongDownTo() {
+    val selected: LongProgression = longDownToFirst() downTo longDownToLast()
+    println(selected.toList())
+    println(selected.first)
+    println(selected.last)
+    println(selected.step)
+    println((7 downTo 4L step 2L).toList())
+    println((7L downTo 4 step 2L).toList())
+    println((Long.MAX_VALUE downTo Long.MAX_VALUE - 2L).toList())
+    println((Long.MIN_VALUE + 2L downTo Long.MIN_VALUE).toList())
+    println((1L downTo 3L).toList())
+    println((5 downTo 2).toList())
+    println(DownToBox(9) downTo 2)
+    println(DownToBox(9).downTo(other = 2))
+}
+
 fun main() {
     println("[bundled_triple]")
     caseBundledTriple()
@@ -96,4 +117,6 @@ fun main() {
     casePreconditionControlFlow()
     println("[long_progression_step]")
     caseLongProgressionStep()
+    println("[long_down_to]")
+    caseLongDownTo()
 }
