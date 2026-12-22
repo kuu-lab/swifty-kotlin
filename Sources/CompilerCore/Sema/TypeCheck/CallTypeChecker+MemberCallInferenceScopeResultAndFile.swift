@@ -442,7 +442,7 @@ extension CallTypeChecker {
             let isReaderForEachLine = !isFileReceiver
                 && calleeStr == "forEachLine"
                 && isBufferedReader
-            if (isFileReceiver && (calleeStr == "forEachLine" || calleeStr == "useLines"))
+            if (isFileReceiver && calleeStr == "useLines")
                 || isReaderUseLines
                 || isReaderForEachLine
             {
@@ -506,7 +506,7 @@ extension CallTypeChecker {
                     finalReturnType = callReturnType
                 }
 
-                // File.forEachLine/useLines are bundled Kotlin source functions.
+                // File.useLines is a bundled Kotlin source function.
                 // This special path owns lambda inference, so it must also bind the
                 // call to the source symbol; otherwise lowering leaves a raw
                 // `forEachLine`/`useLines` linker name instead of inlining the body.
