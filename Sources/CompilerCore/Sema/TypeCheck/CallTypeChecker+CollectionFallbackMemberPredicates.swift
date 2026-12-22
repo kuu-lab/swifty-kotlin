@@ -127,9 +127,6 @@ extension CallTypeChecker {
         if memberName == knownNames.getOrElse {
             return isListReceiver || isMapReceiver
         }
-        if memberName == knownNames.elementAtOrElse {
-            return isListReceiver
-        }
         if memberName == knownNames.minus {
             return isMapReceiver || isListReceiver || isSetReceiver
         }

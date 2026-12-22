@@ -1,67 +1,6 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
-    func inferIterableElementFamilySpecial(locals: inout LocalBindings) -> TypeID? {
-        let plan = requireLeanResult(LeanParser.iterableElementPlan(
-            calleeName: calleeStr,
-            isSequenceReceiver: isSequenceReceiver,
-            isCollectionReceiver: isCollectionReceiver,
-            isIterableReceiver: isIterableReceiver,
-            argumentCount: args.count,
-            safeCall: safeCall
-        ))
-        guard plan.applies else {
-            return nil
-        }
-        let collectionElementType = resolvedCollectionElementType(
-            receiverID: receiverID,
-            receiverType: receiverType,
-            sema: sema,
-            interner: interner,
-            ctx: ctx)
-        guard plan.arityAccepted, args.count == plan.expectedArgumentCount else {
-            didReturnNil = true
-            return nil
-        }
-        _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-        if plan.defaultLambdaShape == .intToElement {
-            let defaultValueType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType],
-                returnType: collectionElementType
-            )))
-            _ = driver.inferExpr(
-                args[1].expr,
-                ctx: ctx,
-                locals: &locals,
-                expectedType: defaultValueType
-            )
-        }
-        let didBindSource: Bool
-        switch plan.sourceBindPolicy {
-        case .listThenIterable:
-            didBindSource = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                || bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-        case .none:
-            didBindSource = false
-        }
-        guard didBindSource else {
-            didReturnNil = true
-            return nil
-        }
-        if plan.unmarkHOFArgumentsAfterBind {
-            for argument in args
-            where ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
-                sema.bindings.unmarkCollectionHOFLambdaExpr(argument.expr)
-            }
-        }
-        sema.bindings.markCollectionExpr(id)
-        let finalType = plan.wrapResultForSafeCall
-            ? sema.types.makeNullable(collectionElementType)
-            : collectionElementType
-        sema.bindings.bindExprType(id, type: finalType)
-        return finalType
-    }
-
     func inferMutableListMemberSpecial(locals: inout LocalBindings) -> TypeID? {
         // KSP-1021: MutableList source extensions share names with retained
         // synthetic member fallbacks. Bind the exact source overload before the

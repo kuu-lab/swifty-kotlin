@@ -324,9 +324,6 @@ extension CallTypeChecker {
             isSourceBackedGenericOnEach: isSourceBackedGenericOnEach
         )
 
-        if let inferredType = flow.inferIterableElementFamilySpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
-
         if let mapIteratorType = flow.bindBundledMapIteratorSourceFunction() {
             request.sema.bindings.bindExprType(request.id, type: mapIteratorType)
             return mapIteratorType
