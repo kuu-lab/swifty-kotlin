@@ -1126,6 +1126,23 @@ private fun caseEnumEntryInitializationPreservesArgumentBodyAndOrdinalOrder() {
     observeCaseLine(SecondaryOnly.SECOND.ordinal)
 }
 
+private enum class M8SecondaryColor(val code: Int) {
+    RED, NAMED("ab"), BLUE(2);
+    constructor() : this(1)
+    constructor(label: String, offset: Int = 0) : this(label.length + offset)
+}
+private fun caseM8SecondaryEnumConstructors() {
+    println(M8SecondaryColor.RED.code)
+    println(M8SecondaryColor.RED.name)
+    println(M8SecondaryColor.RED.ordinal)
+    println(M8SecondaryColor.NAMED.code)
+    println(M8SecondaryColor.NAMED.name)
+    println(M8SecondaryColor.NAMED.ordinal)
+    println(M8SecondaryColor.BLUE.code)
+    println(M8SecondaryColor.BLUE.name)
+    println(M8SecondaryColor.BLUE.ordinal)
+}
+
 open class M4SuperDefaultBase(val a: Int = 20, val b: Int = 22)
 object M4SuperDefaultChild: M4SuperDefaultBase(b = 42)
 enum class Entry(val value: Int = 42) { FIRST, SECOND(value = 21) { override fun read(): Int = value * 2 }; open fun read(): Int = value }
@@ -1496,6 +1513,8 @@ fun main() {
     standaloneOutput = ""
     caseEnumEntryInitializationPreservesArgumentBodyAndOrdinalOrder()
     if (!standaloneOutput.equals("extra\ncode\nbase:1\nbody-code\nprimary-default\nbase:3\nprimary-body\nsecondary-default\nplain\nbase:30\nsecondary:plain\nsecondary-default\nchild\nbase:30\nsecondary:child\nsecondary-body\nbonus\nexplicit\nbase:4\nsecondary:explicit\nexplicit-body\nPLAIN:0:3\nPRIMARY_BODY:1:123\nSECONDARY:2:30\nSECONDARY_BODY:3:230\nSECONDARY_EXPLICIT:4:4\nonly:1\nonly-body\nonly-delegated\nonly:2\n0\n1\n")) throw IllegalStateException("Unexpected enum_entry_initialization_preserves_argument_body_and_ordinal_order output")
+    println("[m8_secondary_enum_constructors]")
+    caseM8SecondaryEnumConstructors()
     println("[m9_object_enum_super_defaults_and_explicit_noarg]")
     standaloneOutput = ""
     caseM9ObjectEnumSuperDefaultsAndExplicitNoarg()
