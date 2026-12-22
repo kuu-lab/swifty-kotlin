@@ -666,24 +666,28 @@ public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.indexOf(element: T): 
 }
 
 public fun <T> Sequence<T>.indexOfFirst(predicate: (T) -> Boolean): Int {
-    val elements = this.toList()
-    var i = 0
-    val sz = elements.size
-    while (i < sz) {
-        if (predicate(elements[i])) return i
-        i += 1
+    val iterator = this.iterator()
+    var index = 0
+    while (iterator.hasNext()) {
+        val item = iterator.next()
+        checkIndexOverflow(index)
+        if (predicate(item)) return index
+        index += 1
     }
     return -1
 }
 
 public fun <T> Sequence<T>.indexOfLast(predicate: (T) -> Boolean): Int {
-    val elements = this.toList()
-    var i = elements.size - 1
-    while (i >= 0) {
-        if (predicate(elements[i])) return i
-        i -= 1
+    val iterator = this.iterator()
+    var lastIndex = -1
+    var index = 0
+    while (iterator.hasNext()) {
+        val item = iterator.next()
+        checkIndexOverflow(index)
+        if (predicate(item)) lastIndex = index
+        index += 1
     }
-    return -1
+    return lastIndex
 }
 
 public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int {

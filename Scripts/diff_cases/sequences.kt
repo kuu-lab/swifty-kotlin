@@ -2249,6 +2249,8 @@ fun main() {
     case_sequence_yieldall_range()
     println("[sequence_flatmap_callbacks]")
     case_sequence_flatmap_callbacks()
+    println("[sequence_predicate_index_traversal]")
+    caseSequencePredicateIndexTraversal()
     println("[edge_sequence_terminal_ops]")
     caseEdgeSequenceTerminalOps()
     println("[edge_sequence_first_variants_unbounded]")
@@ -2266,6 +2268,46 @@ private fun case_sequence_flatmap_callbacks() {
     fun collect(transform: (Int) -> Iterable<Int>): List<Int> =
         sequenceOf(1, 2).flatMap(transform).toList()
     println(collect { listOf(it * 2) })
+}
+
+private fun caseSequencePredicateIndexTraversal() {
+    val events = mutableListOf<String>()
+    val source = sequenceOf(1, 2, 3, 4).map {
+        events.add("read:$it")
+        it
+    }
+    println(source.indexOfFirst(predicate = {
+        events.add("test:$it")
+        it == 2
+    }))
+    println(events)
+    events.clear()
+    println(source.indexOfLast(predicate = {
+        events.add("test:$it")
+        it % 2 == 0
+    }))
+    println(events)
+
+    val laterFailure = sequenceOf(1, 2).map {
+        if (it == 2) throw IllegalArgumentException("later iterator failure")
+        it
+    }
+    try {
+        println(laterFailure.indexOfFirst { it == 1 })
+    } catch (failure: IllegalArgumentException) {
+        println(failure.message)
+    }
+    try {
+        println(laterFailure.indexOfLast { throw IllegalStateException("first predicate failure") })
+    } catch (failure: IllegalStateException) {
+        println(failure.message)
+    } catch (failure: IllegalArgumentException) {
+        println(failure.message)
+    }
+    println(sequenceOf<Int?>(1, null, null).indexOfFirst { it == null })
+    println(sequenceOf<Int?>(1, null, null).indexOfLast { it == null })
+    println(emptySequence<Int>().indexOfFirst { true })
+    println(emptySequence<Int>().indexOfLast { true })
 }
 
 private fun caseEdgeSequenceTerminalOps() {
