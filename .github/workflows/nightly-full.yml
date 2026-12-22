@@ -22,7 +22,9 @@ env:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A scheduled run and a manual retry on the same ref share this group.
+  # Let the active verification finish; keep one active run per ref.
+  cancel-in-progress: false
 
 jobs:
   lean-proofs:
