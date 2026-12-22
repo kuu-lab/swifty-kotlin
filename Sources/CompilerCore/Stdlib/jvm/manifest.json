@@ -428,6 +428,12 @@
       "excludeFromStdlibBuild": false
     },
     {
+      "path": "kotlin/text/StringsDelimiterOperations.kt",
+      "virtualPath": "<kswiftk-jvm>/string-delimiter-operations.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/BigDecimals.kt",
       "virtualPath": "<kswiftk-jvm>/big-decimals.kt",
       "runtimeFacade": "kotlin/NumbersKt",

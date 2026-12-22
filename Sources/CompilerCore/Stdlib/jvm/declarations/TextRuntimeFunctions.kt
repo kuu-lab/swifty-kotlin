@@ -93,22 +93,6 @@ fun String.indexOf(string: String, startIndex: Int = null!!, ignoreCase: Boolean
 fun String.indexOf(char: Char, startIndex: Int = null!!, ignoreCase: Boolean = null!!): Int = null!!
 fun String.lastIndexOf(string: String, startIndex: Int = null!!, ignoreCase: Boolean = null!!): Int = null!!
 fun String.lastIndexOf(char: Char, startIndex: Int = null!!, ignoreCase: Boolean = null!!): Int = null!!
-fun String.substringBefore(delimiter: String, missingDelimiterValue: String = null!!): String = null!!
-fun String.substringBefore(delimiter: Char, missingDelimiterValue: String = null!!): String = null!!
-fun String.substringAfter(delimiter: String, missingDelimiterValue: String = null!!): String = null!!
-fun String.substringAfter(delimiter: Char, missingDelimiterValue: String = null!!): String = null!!
-fun String.substringBeforeLast(delimiter: String, missingDelimiterValue: String = null!!): String = null!!
-fun String.substringBeforeLast(delimiter: Char, missingDelimiterValue: String = null!!): String = null!!
-fun String.substringAfterLast(delimiter: String, missingDelimiterValue: String = null!!): String = null!!
-fun String.substringAfterLast(delimiter: Char, missingDelimiterValue: String = null!!): String = null!!
-fun String.replaceBefore(delimiter: String, replacement: String, missingDelimiterValue: String = null!!): String = null!!
-fun String.replaceBefore(delimiter: Char, replacement: String, missingDelimiterValue: String = null!!): String = null!!
-fun String.replaceAfter(delimiter: String, replacement: String, missingDelimiterValue: String = null!!): String = null!!
-fun String.replaceAfter(delimiter: Char, replacement: String, missingDelimiterValue: String = null!!): String = null!!
-fun String.replaceBeforeLast(delimiter: String, replacement: String, missingDelimiterValue: String = null!!): String = null!!
-fun String.replaceBeforeLast(delimiter: Char, replacement: String, missingDelimiterValue: String = null!!): String = null!!
-fun String.replaceAfterLast(delimiter: String, replacement: String, missingDelimiterValue: String = null!!): String = null!!
-fun String.replaceAfterLast(delimiter: Char, replacement: String, missingDelimiterValue: String = null!!): String = null!!
 fun String.replace(oldValue: String, newValue: String, ignoreCase: Boolean = null!!): String = null!!
 fun String.replace(oldChar: Char, newChar: Char, ignoreCase: Boolean = null!!): String = null!!
 fun String.replaceFirst(oldValue: String, newValue: String, ignoreCase: Boolean = null!!): String = null!!

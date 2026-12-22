@@ -9,6 +9,10 @@ struct JVMStdlibCatalogTests {
         let manifest = try JVMStdlibCatalog.manifest()
         #expect(manifest.commonSources.contains("kotlin/Function.kt"))
         #expect(manifest.commonSources.contains("kotlin/Unit.kt"))
+        let delimiters = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/string-delimiter-operations.kt" })
+        #expect(delimiters.path == "kotlin/text/StringsDelimiterOperations.kt")
+        #expect(delimiters.runtimeFacade == "kotlin/text/StringsKt")
+        #expect(delimiters.excludeFromStdlibBuild)
         for declaration in manifest.declarations {
             let data = try JVMStdlibCatalog.read(declaration.path, commonSource: declaration.commonSource == true)
             #expect(!data.isEmpty)
