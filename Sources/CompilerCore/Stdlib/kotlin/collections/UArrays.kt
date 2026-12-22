@@ -353,6 +353,22 @@ public fun ULongArray.randomOrNull(random: Random): ULong? {
     return this[random.nextInt(size)]
 }
 
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UByteArray.takeLast(n: Int): List<UByte> = asList().takeLast(n)
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UShortArray.takeLast(n: Int): List<UShort> = asList().takeLast(n)
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UIntArray.takeLast(n: Int): List<UInt> = asList().takeLast(n)
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun ULongArray.takeLast(n: Int): List<ULong> = asList().takeLast(n)
+
 @ExperimentalUnsignedTypes
 public fun UByteArray.toSet(): Set<UByte> = asList().toSet()
 @ExperimentalUnsignedTypes

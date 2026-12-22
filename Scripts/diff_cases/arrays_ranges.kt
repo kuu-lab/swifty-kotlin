@@ -843,6 +843,29 @@ private fun casePortableArrayMapIndexed() {
     println(arr.mapIndexed { index, value -> index + value })
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayTakeLastCount() {
+    val source = uintArrayOf(2u, UInt.MAX_VALUE, 0u)
+    val suffix: List<UInt> = source.takeLast(n = 2)
+    val all: List<UInt> = source.takeLast(100)
+    source[1] = 0u
+    val bytes: List<UByte> = ubyteArrayOf(2u, 255u).takeLast(1)
+    val shorts: List<UShort> = ushortArrayOf(65535u).takeLast(1)
+    val longs: List<ULong> = ulongArrayOf(1uL, ULong.MAX_VALUE).takeLast(1)
+    println(suffix.joinToString())
+    println(all.joinToString())
+    println(bytes.joinToString())
+    println(shorts.joinToString())
+    println(longs.joinToString())
+    println(source.takeLast(0).size)
+    println(uintArrayOf().takeLast(1).size)
+    try {
+        source.takeLast(-2)
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
 private fun casePortableArrayFilterIndexed() {
     val arr = arrayOf(10, 20, 30, 40)
     println(arr.filterIndexed { index, value -> index % 2 == 0 })
@@ -3255,6 +3278,8 @@ fun main() {
     casePortableArrayFlatMap()
     println("[portable_array_map_indexed]")
     casePortableArrayMapIndexed()
+    println("[unsigned_array_take_last_count]")
+    unsignedArrayTakeLastCount()
     println("[portable_array_filter_indexed]")
     casePortableArrayFilterIndexed()
     println("[portable_array_map_not_null]")
