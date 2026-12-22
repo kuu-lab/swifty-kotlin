@@ -185,5 +185,14 @@ struct JVMStdlibCatalogTests {
         #expect(names.contains("java/lang/IllegalAccessException"))
         #expect(names.contains("kotlin/text/Charset"))
     }
+
+    @Test
+    func strictBooleanParsersUseTheirPackagedStringsFacade() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/strict-boolean-parsing.kt" })
+        #expect(declaration.path == "kotlin/text/StringsParsingBoolean.kt")
+        #expect(declaration.runtimeFacade == "kotlin/text/StringsKt")
+        #expect(declaration.excludeFromStdlibBuild)
+    }
 }
 #endif

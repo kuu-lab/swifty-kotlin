@@ -219,13 +219,6 @@ public fun String.reversed(): String {
     return builder.reverse().toString()
 }
 public fun String?.toBoolean(): Boolean = this != null && __jvmEqualsIgnoreCase(this, "true")
-public fun String.toBooleanStrict(): Boolean {
-    if (this == "true") return true
-    if (this == "false") return false
-    throw IllegalArgumentException("The string doesn't represent a boolean value: $this")
-}
-public fun String.toBooleanStrictOrNull(): Boolean? = if (this == "true") true else if (this == "false") false else null
-
 public fun String.toByte(radix: Int = 10): Byte = __jvmParseByte(this, checkRadix(radix))
 public fun String.toByteOrNull(radix: Int = 10): Byte? {
     checkRadix(radix)

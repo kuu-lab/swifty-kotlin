@@ -54,8 +54,6 @@ fun UShort.toString(radix: Int): String = null!!
 fun UInt.toString(radix: Int): String = null!!
 fun ULong.toString(radix: Int): String = null!!
 fun String?.toBoolean(): Boolean = null!!
-fun String.toBooleanStrict(): Boolean = null!!
-fun String.toBooleanStrictOrNull(): Boolean? = null!!
 fun String?.orEmpty(): String = null!!
 fun String?.isNullOrEmpty(): Boolean {
     contract { returns(false) implies (this@isNullOrEmpty != null) }
