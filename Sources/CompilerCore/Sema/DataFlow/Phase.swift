@@ -283,7 +283,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                 files: filesToCollect, bundledIndex: bundledIndex
             )
         }
-        registerMissingCInteropPointerGetFallbacks(
+        registerMissingCInteropPointerFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
         // Validate before normalization erases projections in function aliases.
