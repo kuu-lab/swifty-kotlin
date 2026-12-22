@@ -34,6 +34,31 @@ public fun String.format(vararg args: Any?): String = __jvmStringFormat(this, ar
 public fun String.format(locale: java.util.Locale?, vararg args: Any?): String =
     __jvmStringFormatLocale(locale, this, args)
 
+@JvmName("minWithOrThrow")
+public fun CharSequence.minWith(comparator: Comparator<in Char>): Char {
+    if (this.length == 0) throw NoSuchElementException()
+    var min = this[0]
+    var i = 1
+    while (i < this.length) {
+        val value = this[i]
+        if (comparator.compare(min, value) > 0) min = value
+        i++
+    }
+    return min
+}
+
+public fun CharSequence.minWithOrNull(comparator: Comparator<in Char>): Char? {
+    if (this.length == 0) return null
+    var min = this[0]
+    var i = 1
+    while (i < this.length) {
+        val value = this[i]
+        if (comparator.compare(min, value) > 0) min = value
+        i++
+    }
+    return min
+}
+
 public fun CharSequence.indices(): IntRange = 0..this.length - 1
 
 public fun CharSequence.lineSequence(): Sequence<String> {

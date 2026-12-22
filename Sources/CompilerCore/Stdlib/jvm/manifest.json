@@ -315,6 +315,12 @@
       "runtimeFacade": "kotlin/UnsignedConstructorsKt"
     },
     {
+      "path": "declarations/CharSequenceComparatorMinimum.kt",
+      "virtualPath": "<kswiftk-jvm>/char-sequence-comparator-minimum.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/Text.kt",
       "virtualPath": "<kswiftk-jvm>/text.kt",
       "excludeFromStdlibBuild": true
