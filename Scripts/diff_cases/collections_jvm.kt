@@ -225,6 +225,9 @@ private fun case_list_index_properties() {
     println(sequence.indices.toList())
     val emptySequence: CharSequence = ""
     println(emptySequence.indices.toList())
+    val builder: CharSequence = StringBuilder("live").append('!')
+    println(builder.indices.toList())
+    println("😀".indices.toList())
 }
 
 private fun case_list_iterator() {
