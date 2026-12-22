@@ -356,7 +356,55 @@ private fun caseKotlinStringInternUsesJDKMethod() {
     checkTextOfficial("already".intern() === "already", "true")
 }
 
+private class OfficialDirectWord(private val text: String) : CharSequence {
+    override val length: Int get() = text.length
+    override fun get(index: Int): Char = text[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        text.substring(startIndex, endIndex)
+}
+private fun inspectOfficialDirectWord(value: CharSequence) {
+    println(value.length)
+    println(value[1])
+    println(value.subSequence(1, 3))
+    val slice: CharSequence = value.subSequence(1, 3)
+    println(slice.length)
+    println(slice[0])
+}
+private fun caseOfficialDirectCharSequenceDispatch() {
+    println(OfficialDirectWord("abc").length)
+    inspectOfficialDirectWord(OfficialDirectWord("abc"))
+    inspectOfficialDirectWord("xyz")
+    inspectOfficialDirectWord(StringBuilder("123"))
+}
+
+private interface OfficialTransitiveCharSequence : CharSequence {
+    override val length: Int
+    override fun get(index: Int): Char
+}
+private class OfficialTransitiveWord(private val text: String) : OfficialTransitiveCharSequence {
+    override val length: Int get() = text.length
+    override fun get(index: Int): Char = text[index]
+    fun get(index: Long): Char = 'x'
+    fun length(offset: Int): Int = length + offset
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        text.substring(startIndex, endIndex)
+}
+private fun inspectOfficialTransitiveWord(value: CharSequence) {
+    println(value.length)
+    println(value[1])
+}
+private fun caseOfficialTransitiveCharSequenceDispatch() {
+    val word = OfficialTransitiveWord("abc")
+    inspectOfficialTransitiveWord(word)
+    println(word.get(0L))
+    println(word.length(2))
+}
+
 fun main() {
+    println("[OfficialDirectCharSequenceDispatch]")
+    caseOfficialDirectCharSequenceDispatch()
+    println("[OfficialTransitiveCharSequenceDispatch]")
+    caseOfficialTransitiveCharSequenceDispatch()
     println("[m19BuilderAndInlineText]")
     m19TextOutput.clear()
     caseM19BuilderAndInlineText()
