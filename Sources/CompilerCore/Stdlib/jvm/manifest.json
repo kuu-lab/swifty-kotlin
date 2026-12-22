@@ -481,6 +481,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/collections/IterableMaterializingTransforms.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-materializing-transforms.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "declarations/CollectionHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collections-inline.kt",
       "excludeFromStdlibBuild": true
