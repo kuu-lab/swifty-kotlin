@@ -235,67 +235,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         return nil
     }
 
-    func inferAsFlowMemberSpecial(locals _: inout LocalBindings) -> TypeID? {
-        if calleeName == knownNames.asFlow,
-           args.isEmpty,
-           !isMapReceiver,
-           isCollectionReceiver || isSequenceReceiver
-        {
-            let elementType = if isCollectionReceiver {
-                resolvedCollectionElementType(
-                    receiverID: receiverID,
-                    receiverType: receiverType,
-                    sema: sema,
-                    interner: interner,
-                    ctx: ctx)
-            } else {
-                sema.types.anyType
-            }
-            let asFlowFQName = [
-                interner.intern("kotlinx"),
-                interner.intern("coroutines"),
-                interner.intern("flow"),
-                calleeName,
-            ]
-            if isCollectionReceiver || isSequenceReceiver,
-               let chosenCallee = sema.symbols.lookupAll(fqName: asFlowFQName).first(where: { candidate in
-                   guard let symbol = sema.symbols.symbol(candidate),
-                         symbol.kind == .function,
-                         sema.symbols.isSourceBackedSymbol(candidate),
-                         let signature = sema.symbols.functionSignature(for: candidate),
-                         signature.parameterTypes.isEmpty,
-                         let declaredReceiver = signature.receiverType
-                   else {
-                       return false
-                   }
-                   return extensionSyntheticFallbackReceiverMatches(
-                       callSiteReceiver: receiverType,
-                       declaredReceiver: declaredReceiver,
-                       sema: sema
-                   )
-               })
-            {
-                sema.bindings.bindCall(id, binding: CallBinding(
-                    chosenCallee: chosenCallee,
-                    substitutedTypeArguments: [elementType],
-                    parameterMapping: [:]
-                ))
-                sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
-            }
-            sema.bindings.markFlowExpr(id)
-            sema.bindings.bindFlowElementType(elementType, forExpr: id)
-            let resultType = driver.helpers.makeFlowType(
-                elementType: elementType,
-                sema: sema,
-                interner: interner
-            ) ?? sema.types.anyType
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        }
-        return nil
-    }
-
     func inferZipMemberSpecial(locals: inout LocalBindings) -> TypeID? {
         if calleeName == knownNames.zip,
            !isSequenceReceiver,
