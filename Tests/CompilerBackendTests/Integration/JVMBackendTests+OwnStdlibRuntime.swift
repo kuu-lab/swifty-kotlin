@@ -182,12 +182,6 @@ extension JVMBackendTests {
     }
 
     private static let ownStdlibCases = [
-        "inferredMutableCallableReferences",
-        "reflectionParameterNames",
-        "nonReifiedCallableReferenceAdapters",
-        "defaultedVarargCallableReferenceAdapters",
-        "inheritedGenericDefaultReferenceAdapters",
-        "inheritedOnlyGenericDefaultReferenceAdapters",
         "iteratorForUsesCursor",
         "boundedNestedGenericOverloads",
         "callableReferenceCallByExtensionContracts",
