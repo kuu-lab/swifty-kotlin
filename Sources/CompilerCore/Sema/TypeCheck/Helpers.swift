@@ -756,7 +756,7 @@ struct TypeCheckHelpers {
             return sema.types.unitType
         case interner.intern("map"), interner.intern("filter"), interner.intern("take"),
              interner.intern("transform"), interner.intern("takeWhile"), interner.intern("dropWhile"),
-             interner.intern("flatMapConcat"), interner.intern("flatMapMerge"), interner.intern("flatMapLatest"),
+             interner.intern("flatMapConcat"), interner.intern("flatMapMerge"),
              interner.intern("buffer"), interner.intern("conflate"), interner.intern("flowOn"),
              interner.intern("debounce"), interner.intern("sample"),
              interner.intern("zip"), interner.intern("combine"), interner.intern("merge"):
