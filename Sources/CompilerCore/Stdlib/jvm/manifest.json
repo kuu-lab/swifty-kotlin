@@ -5,6 +5,7 @@
     "kotlin/Function.kt",
     "kotlin/ExperimentalStdlibApi.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
+    "kotlin/collections/MapCount/Maps.kt",
     "kotlin/IgnorableReturnValue.kt",
     "kotlin/Unit.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
@@ -845,6 +846,13 @@
       "virtualPath": "<kswiftk-jvm>/map-factories.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapsKt"
+    },
+    {
+      "path": "kotlin/collections/MapCount/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-count.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
     },
     {
       "path": "declarations/MapAccessors.kt",
