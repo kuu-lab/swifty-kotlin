@@ -149,6 +149,87 @@ private fun casePreconditionControlFlow() {
     )
 }
 
+private fun caseNullableScalarObjectMethods() {
+    val x: Int? = null
+    println(x.hashCode())
+    println(x.toString())
+    println(x == 5)
+    println(x == null)
+    val y: Int? = 5
+    println(y.hashCode())
+    println(y.toString())
+    println(y == 5)
+    val z: Long? = null
+    println(z.hashCode())
+    val c: Char? = null
+    println(c.hashCode())
+}
+
+fun typed(range: IntRange, value: Int): Boolean = range.contains(value)
+
+private fun caseInferredIntRangeReceiver() {
+    val range = 0..10
+    println(range.contains(5))
+    println(5 in range)
+    println(range.start)
+    println(range.endInclusive)
+    println(range is IntRange)
+    println(typed(range, 7))
+    var total = 0
+    for (value in range) { total += value }
+    println(total)
+    println(range.toString())
+}
+
+private fun caseNullCastExceptionMessage() {
+    val text: String? = null
+    try {
+        println(text as String)
+    } catch (error: NullPointerException) {
+        println(error.message)
+    }
+    val count: Int? = null
+    try {
+        println(count as Int)
+    } catch (error: NullPointerException) {
+        println(error.message)
+    }
+    val safe: String? = null
+    println(safe as? String)
+}
+
+fun top(): Int = 7
+fun sum(x: Int, y: String?): Int = x + (y?.length ?: 0)
+
+class Counter(val base: Int) {
+    fun add(value: Int): Int = base + value
+}
+
+fun String.measure(): Int = length
+fun lengths(values: List<Int>): Int = values.size
+
+private fun caseCallableReferenceToString() {
+    println(::top)
+    println((::sum).toString())
+    val counter = Counter(10)
+    println((counter::add).toString())
+    println((Counter::add).toString())
+    println((String::measure).toString())
+    println(("abc"::measure).toString())
+    println((::lengths).toString())
+}
+
+private fun caseStringFormattingAndCaseHelpers() {
+    println("%d-%s".format(5, "x"))
+    println("%,.1f".format(java.util.Locale.US, 1234.5))
+    println("hello".capitalize())
+    println("hello".replaceFirstChar { it.uppercaseChar() })
+    println("hello".replaceFirstChar { "H" })
+    var calls = 0
+    println("".replaceFirstChar { calls++; it.uppercaseChar() }.isEmpty())
+    println(calls)
+}
+
 fun main() {
     println("[bundled_triple]")
     caseBundledTriple()
@@ -162,4 +243,14 @@ fun main() {
     caseOwnScalarCompanionConstants()
     println("[precondition_control_flow]")
     casePreconditionControlFlow()
+    println("[nullable_scalar_object_methods]")
+    caseNullableScalarObjectMethods()
+    println("[inferred_int_range_receiver]")
+    caseInferredIntRangeReceiver()
+    println("[null_cast_exception_message]")
+    caseNullCastExceptionMessage()
+    println("[callable_reference_to_string]")
+    caseCallableReferenceToString()
+    println("[string_formatting_and_case_helpers]")
+    caseStringFormattingAndCaseHelpers()
 }
