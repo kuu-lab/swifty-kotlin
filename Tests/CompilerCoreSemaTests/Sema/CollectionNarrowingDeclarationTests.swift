@@ -20,6 +20,8 @@ struct CollectionNarrowingDeclarationTests {
         fun iterable(values: Iterable<Int?>): Iterable<Int> = values.requireNoNulls()
         fun collection(values: Collection<Int?>): Iterable<Int> = values.requireNoNulls()
         fun sequence(values: Sequence<Int?>): Sequence<Int> = values.requireNoNulls()
+        fun <S : Sequence<Int?>?> flow(values: S): Sequence<Int>? =
+            if (values != null) values.requireNoNulls() else null
         """
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
@@ -48,7 +50,48 @@ struct CollectionNarrowingDeclarationTests {
                 owners[ctx.interner.resolve(owner.name), default: 0] += 1
                 #expect(binding.substitutedTypeArguments == [sema.types.intType])
             }
-            #expect(owners == ["List": 1, "Iterable": 2, "Sequence": 1])
+            #expect(owners == ["List": 1, "Iterable": 2, "Sequence": 2])
+        }
+    }
+
+    @Test func flowNarrowedNullableBoundsKeepMemberAndExtensionSelection() throws {
+        let ctx = try semaContext(from: """
+        package flow
+        open class Base {
+            open fun requireNoNulls(): String = "member"
+        }
+        interface Box<E> {
+            fun requireNoNulls(): E
+        }
+        private fun Sequence<Int?>.requireNoNulls(): String = "lexical"
+        fun <S> classMember(values: S): String? where S : Base?, S : Sequence<Int?>? =
+            if (values != null) values.requireNoNulls() else null
+        fun <E, S> interfaceMember(values: S): E? where S : Box<E>?, S : Sequence<Int?>? =
+            if (null != values) values.requireNoNulls() else null
+        fun <S : Sequence<Int?>?> extensionCall(values: S): String? =
+            if (values == null) null else values.requireNoNulls()
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let chosen = sema.bindings.callBindings.values.compactMap {
+            sema.symbols.symbol($0.chosenCallee)?.fqName.map(ctx.interner.resolve).joined(separator: ".")
+        }
+        #expect(chosen.filter { $0 == "flow.Base.requireNoNulls" }.count == 1)
+        #expect(chosen.filter { $0 == "flow.Box.requireNoNulls" }.count == 1)
+        #expect(chosen.filter { $0 == "flow.requireNoNulls" }.count == 1)
+    }
+
+    @Test func nullBranchDoesNotMakeNullableBoundsUsable() throws {
+        let source = """
+        interface Box<E> {
+            fun requireNoNulls(): E
+        }
+        fun <E, S> nullBranch(values: S): E? where S : Box<E>?, S : Sequence<Int?>? =
+            if (values == null) values.requireNoNulls() else null
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            try runSema(ctx)
+            #expect(ctx.diagnostics.hasError)
         }
     }
 
