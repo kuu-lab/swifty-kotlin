@@ -15,6 +15,7 @@ final class WasmFunctionEmission {
 
     var intervals: [LabelInterval] = []
     var activeStack: [Int32] = []
+    private var boxedEnumArrayResults: Set<KIRExprID> = []
 
     init(ctx: WasmModuleContext, function: KIRFunction) {
         self.ctx = ctx
@@ -255,6 +256,15 @@ final class WasmFunctionEmission {
         }
 
         var boundaries: [Int] = []
+        let arrayGet = ctx.interner.intern("kk_array_get")
+        let enumArrayFactory = ctx.interner.intern("kk_enum_make_values_array")
+        let arraySize = ctx.interner.intern("kk_array_size")
+        let arraySizeAlias = ctx.interner.intern("__kk_array_size")
+        var boxedEnumArrays: Set<KIRExprID> = []
+        var arrayReads: [KIRExprID: [KIRExprID]] = [:]
+        var copies: [KIRExprID: [KIRExprID]] = [:]
+        var safeArrayUses: [KIRExprID: Int] = [:]
+        boxedEnumArrayResults.removeAll(keepingCapacity: true)
         for (pos, instruction) in function.body.enumerated() {
             var isControlFlowBoundary = false
             switch instruction {
@@ -269,9 +279,22 @@ final class WasmFunctionEmission {
                  let .nullAssert(operand, result):
                 recordUse(operand, at: pos)
                 recordDef(result, at: pos)
-            case let .call(_, _, arguments, result, _, thrownResult, _, _):
+            case let .call(symbol, callee, arguments, result, _, thrownResult, _, _):
                 for arg in arguments { recordUse(arg, at: pos) }
-                if let result { recordDef(result, at: pos) }
+                if let result {
+                    recordDef(result, at: pos)
+                    if let receiver = arguments.first, symbol == nil, callee == arrayGet, arguments.count == 2 {
+                        arrayReads[receiver, default: []].append(result)
+                    } else if (symbol == nil && callee == enumArrayFactory && arguments.count == 3)
+                        || (arguments.isEmpty && returnsBoxedEnumValues(symbol, callee: callee, factory: enumArrayFactory)) {
+                        boxedEnumArrays.insert(result)
+                    }
+                }
+                if let receiver = arguments.first, symbol == nil,
+                   (callee == arrayGet && arguments.count == 2)
+                    || ((callee == arraySize || callee == arraySizeAlias) && arguments.count == 1) {
+                    safeArrayUses[receiver, default: 0] += 1
+                }
                 if let thrownResult { recordDef(thrownResult, at: pos) }
             case let .virtualCall(_, _, receiver, arguments, result, _, thrownResult, _):
                 recordUse(receiver, at: pos)
@@ -281,6 +304,7 @@ final class WasmFunctionEmission {
             case let .copy(from, to):
                 recordUse(from, at: pos)
                 recordDef(to, at: pos)
+                copies[from, default: []].append(to)
             case let .storeGlobal(value, _),
                  let .rethrow(value),
                  let .returnValue(value),
@@ -311,6 +335,39 @@ final class WasmFunctionEmission {
             }
         }
 
+        // Array<E> alone does not identify the physical element representation:
+        // ordinary Array constructors can write raw ordinals. Follow the known
+        // boxed-array producer only through single-definition aliases whose
+        // complete use graph is read-only. Any escape, write, or phi can
+        // invalidate the proof of boxed elements for the entire array.
+        if !boxedEnumArrays.isEmpty {
+            let definitionCounts = Dictionary(grouping: definitions, by: \.expression).mapValues(\.count)
+            let useCounts = Dictionary(grouping: uses, by: \.expression).mapValues(\.count)
+            for producer in boxedEnumArrays {
+                var aliases: Set<KIRExprID> = []
+                var work = [producer]
+                var valid = true
+                while let array = work.popLast() {
+                    guard aliases.insert(array).inserted else { continue }
+                    let destinations = copies[array] ?? []
+                    guard definitionCounts[array.rawValue] == 1,
+                          useCounts[array.rawValue, default: 0] == safeArrayUses[array, default: 0] + destinations.count
+                    else {
+                        valid = false
+                        break
+                    }
+                    work.append(contentsOf: destinations)
+                }
+                if valid {
+                    for alias in aliases {
+                        for value in arrayReads[alias] ?? [] where definitionCounts[value.rawValue] == 1 {
+                            boxedEnumArrayResults.insert(value)
+                        }
+                    }
+                }
+            }
+        }
+
         // Lean extends the closed live intervals across loops/control-flow
         // boundaries and reuses dead local slots without overlapping them.
         let loopIntervals = intervals.filter(\.isLoop).map { (open: $0.open, close: $0.close) }
@@ -326,6 +383,50 @@ final class WasmFunctionEmission {
         localIndexByExpr = plan.localByExpression
         scratchLocal = plan.scratchLocal
         nextLocal = plan.nextLocal
+    }
+
+    private func returnsBoxedEnumValues(
+        _ symbol: SymbolID?, callee: InternedString, factory: InternedString
+    ) -> Bool {
+        guard let symbol, let symbols = ctx.symbols, ctx.functionIndexBySymbol[symbol] != nil,
+              let declaration = symbols.symbol(symbol), declaration.flags.contains(.synthetic),
+              declaration.name == callee,
+              let owner = symbols.parentSymbol(for: symbol), symbols.symbol(owner)?.kind == .enumClass,
+              let body = arena.function(for: symbol)?.body, body.count >= 2,
+              case let .returnValue(returned) = body[body.count - 1],
+              case let .call(nil, runtime, arguments, result?, false, nil, _, _) = body[body.count - 2],
+              runtime == factory, arguments.count == 3, result == returned
+        else { return false }
+        // The unlabelled return can only be reached through the preceding
+        // factory call: KIR branches target labels, not arbitrary positions.
+        // Bail out on any earlier explicit exit.
+        return !body.dropLast().contains {
+            switch $0 {
+            case .returnUnit, .returnValue, .returnIfEqual, .nonLocalReturn, .resumeNonLocalReturn, .rethrow: true
+            default: false
+            }
+        }
+    }
+
+    private func emitBoxedEnumOrdinal(_ argument: KIRExprID) {
+        // The producer is a proven boxed enum-array read, not an arbitrary Int
+        // or an already unboxed enum value. Read the enum payload, preserving
+        // either null representation without touching memory.
+        resolveValue(argument)
+        code.localSet(scratchLocal)
+        code.localGet(scratchLocal)
+        code.op(WasmOpcode.i64Eqz)
+        code.localGet(scratchLocal)
+        code.i64Const(WasmModuleContext.WasmLayout.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf(result: .i64)
+        code.localGet(scratchLocal)
+        code.elseBranch()
+        code.localGet(scratchLocal)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i64Load(offset: 16)
+        code.end()
     }
 
     private func branchDepth(to label: Int32) throws -> Int {
@@ -716,6 +817,13 @@ final class WasmFunctionEmission {
         if arguments.count == 1, let constant = ctx.primitiveCompanionGetterConstant(for: symbol) {
             emitExprValue(constant, for: result ?? arguments[0])
             emitCallResult(result: result, canThrow: false, thrownResult: thrownResult)
+            return
+        }
+
+        if symbol == nil, (name == "kk_unbox_int" || name == "kk_unbox_int_static"),
+           arguments.count == 1, boxedEnumArrayResults.contains(arguments[0]) {
+            emitBoxedEnumOrdinal(arguments[0])
+            emitCallResult(result: result, canThrow: canThrow, thrownResult: thrownResult)
             return
         }
 

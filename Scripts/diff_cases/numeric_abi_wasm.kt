@@ -112,7 +112,38 @@ private fun caseDoubleSignalingNaNPayload() {
     }
 }
 
+private enum class OrdinalLight { RED, GREEN }
+private enum class OrdinalMode { OFF, ON }
+
+private fun values(): Array<OrdinalLight> =
+    Array(2) { index -> OrdinalLight.valueOf(if (index == 0) "RED" else "GREEN") }
+
+private fun caseBoxedEnumArrayOrdinals() {
+    println("[boxed_enum_array_ordinals]")
+    val generated = OrdinalLight.values()
+    val generic = enumValues<OrdinalLight>()
+    val rawConstructor = values()
+    val nullableView: Array<out OrdinalLight?> = OrdinalLight.values()
+    val nulls = arrayOfNulls<OrdinalLight>(1)
+    val projected: Array<out OrdinalMode> = OrdinalMode.values()
+    val integers = arrayOf(0, 1)
+    println(OrdinalLight.RED.ordinal)
+    println(OrdinalLight.valueOf("GREEN").ordinal)
+    println(generated[0].ordinal)
+    println(generic[1].ordinal)
+    println(rawConstructor[0].ordinal)
+    println(rawConstructor[1].ordinal)
+    println(nullableView[1]?.ordinal ?: -1)
+    println(nulls[0]?.ordinal ?: -1)
+    println(projected[1].ordinal)
+    println(integers[0])
+    println(integers[1])
+    println(if (generated[1].ordinal == integers[1]) "same one" else "wrong one")
+    println(if (generic[0].ordinal == integers[0]) "same zero" else "wrong zero")
+}
+
 fun main() {
+    caseBoxedEnumArrayOrdinals()
     caseFloatAdjacentValues()
     caseFloatSignalingNaNPayload()
     caseDoubleAdjacentValues()
