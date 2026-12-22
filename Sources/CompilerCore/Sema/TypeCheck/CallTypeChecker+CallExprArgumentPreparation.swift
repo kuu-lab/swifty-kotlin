@@ -690,6 +690,47 @@ extension CallTypeChecker {
                 // The contextual argument of a covariant result is an upper
                 // bound, not the callback's input when a direct sibling already
                 // supplies a narrower type: Sequence<Any> from (1) { it + 1 }.
+                func knownSiblingArgumentType(at index: Int) -> TypeID? {
+                    if let inferred = preInferredArgumentTypes[index] { return inferred }
+                    switch ast.arena.expr(args[index].expr) {
+                    case let .intLiteral(value, _) where Int32(exactly: value) != nil:
+                        return sema.types.intType
+                    case .longLiteral:
+                        return sema.types.longType
+                    case let .nameRef(name, _):
+                        return locals[name]?.type
+                    default:
+                        return nil
+                    }
+                }
+                // A known value cannot satisfy a function parameter. Such
+                // overloads do not get to widen a different callback's input
+                // via the covariant expected return. Leave unknown/deferred
+                // arguments and candidate selection to ordinary resolution.
+                if !covariantResultVariables.isEmpty,
+                   args.indices.contains(where: { index in
+                       guard !args[index].isSpread,
+                             let parameterIndex = parameterMapping[index],
+                             !signature.valueParameterIsVararg.indices.contains(parameterIndex)
+                                || !signature.valueParameterIsVararg[parameterIndex],
+                             let parameter = contextualCallArgumentType(
+                                 args[index], parameterIndex: parameterIndex, in: signature, ctx: ctx
+                             ),
+                             case .functionType = sema.types.kind(of: sema.types.makeNonNullable(parameter)),
+                             let sibling = knownSiblingArgumentType(at: index)
+                       else { return false }
+                       // A non-null scalar cannot smart-cast to a callable.
+                       // Keep nullable or structurally open argument types.
+                       switch sema.types.kind(of: sibling) {
+                       case .primitive(_, .nonNull), .stringStruct(.nonNull):
+                           return true
+                       default:
+                           return false
+                       }
+                   }) {
+                    continue
+                }
+
                 var narrowerSiblingVariables: Set<SymbolID> = []
                 if !covariantResultVariables.isEmpty {
                     for index in args.indices where !args[index].isSpread {
@@ -703,21 +744,7 @@ extension CallTypeChecker {
                               let contextualType = substitution[variable]
                         else { continue }
 
-                        let siblingType: TypeID? = if let inferred = preInferredArgumentTypes[index] {
-                            inferred
-                        } else {
-                            switch ast.arena.expr(args[index].expr) {
-                            case let .intLiteral(value, _) where Int32(exactly: value) != nil:
-                                sema.types.intType
-                            case .longLiteral:
-                                sema.types.longType
-                            case let .nameRef(name, _):
-                                locals[name]?.type
-                            default:
-                                nil
-                            }
-                        }
-                        guard let siblingType,
+                        guard let siblingType = knownSiblingArgumentType(at: index),
                               siblingType != sema.types.errorType,
                               sema.types.isSubtype(siblingType, contextualType),
                               !sema.types.isSubtype(contextualType, siblingType)
