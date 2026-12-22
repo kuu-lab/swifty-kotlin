@@ -2099,6 +2099,36 @@ private fun case_unsigned_division_and_remainder_use_checked_arithmetic() {
     println(evaluations)
 }
 
+private fun unsignedFlooringFloorDirect(a: ULong, b: UInt): String =
+    try { "${a.floorDiv(other = b)}" } catch (e: ArithmeticException) { "caught-floor-direct" }
+private fun ULong.unsignedFlooringFloorImplicit(b: UInt): String =
+    try { "${floorDiv(other = b)}" } catch (e: ArithmeticException) { "caught-floor-implicit" }
+private fun unsignedFlooringFloorSafe(a: ULong?, rhs: () -> UInt): String =
+    try { "${a?.floorDiv(other = rhs())}" } catch (e: ArithmeticException) { "caught-floor-safe" }
+private fun unsignedFlooringModDirect(a: ULong, b: UShort): String =
+    try { "${a.mod(other = b)}" } catch (e: ArithmeticException) { "caught-mod-direct" }
+private fun ULong.unsignedFlooringModImplicit(b: UShort): String =
+    try { "${mod(other = b)}" } catch (e: ArithmeticException) { "caught-mod-implicit" }
+private fun unsignedFlooringModSafe(a: ULong?, rhs: () -> UShort): String =
+    try { "${a?.mod(other = rhs())}" } catch (e: ArithmeticException) { "caught-mod-safe" }
+private fun case_unsigned_flooring_uses_kotlin_extension_declarations() {
+    val high = 18446744073709551615uL
+    var calls = 0
+    val floorZero: () -> UInt = { calls += 1; 0u }
+    val modZero: () -> UShort = { calls += 1; 0u.toUShort() }
+    println(unsignedFlooringFloorDirect(high, 0u))
+    println(high.unsignedFlooringFloorImplicit(0u))
+    println(unsignedFlooringFloorSafe(high, floorZero))
+    println(unsignedFlooringFloorSafe(null, floorZero))
+    println(unsignedFlooringFloorDirect(high, 2u))
+    println(unsignedFlooringModDirect(high, 0u.toUShort()))
+    println(high.unsignedFlooringModImplicit(0u.toUShort()))
+    println(unsignedFlooringModSafe(high, modZero))
+    println(unsignedFlooringModSafe(null, modZero))
+    println(unsignedFlooringModDirect(high, 2u.toUShort()))
+    println(calls)
+}
+
 fun main() {
     println("[edge_compiles_math_edge_cases]")
     caseEdgeCompilesMathEdgeCases()
@@ -2301,6 +2331,7 @@ fun main() {
     case_unsigned_addition_promotes_and_wraps_at_the_result_width()
     case_unsigned_subtraction_and_multiplication_wrap_at_the_result_width()
     case_unsigned_division_and_remainder_use_checked_arithmetic()
+    case_unsigned_flooring_uses_kotlin_extension_declarations()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")
