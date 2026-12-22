@@ -233,13 +233,23 @@ public func kk_collection_toList(_ collRaw: Int) -> Int {
 
 @_cdecl("__kk_collection_size")
 public func kk_collection_size(_ collRaw: Int) -> Int {
+    runtimeCollectionSize(collRaw, outThrown: nil)
+}
+
+@_cdecl("__kk_collection_size_checked")
+public func kk_collection_size_checked(_ collRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    return runtimeCollectionSize(collRaw, outThrown: outThrown)
+}
+
+private func runtimeCollectionSize(_ collRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
     if let list = runtimeListBox(from: collRaw) {
         return list.count
     }
     if let set = runtimeSetBox(from: collRaw) {
         return set.count
     }
-    if let sourceSize = runtimeSourceCollectionSize(collRaw) {
+    if let sourceSize = runtimeSourceCollectionSize(collRaw, outThrown: outThrown) {
         return sourceSize
     }
     return 0
