@@ -64,7 +64,7 @@ struct ProjectedReceiverVariancePolicyTests {
     }
 
     @Test(arguments: [
-        "maxOf", "minOf", "minOfOrNull", "maxWithOrNull", "minWithOrNull", "maxWith", "minWith",
+        "maxOf", "maxOfOrNull", "minOf", "minOfOrNull", "maxWithOrNull", "minWithOrNull", "maxWith", "minWith",
         "maxOfWith", "maxOfWithOrNull", "minOfWith", "minOfWithOrNull",
     ])
     func retiredListValueAndComparatorLinksDoNotGrantUnsafeVariance(member: String) {
