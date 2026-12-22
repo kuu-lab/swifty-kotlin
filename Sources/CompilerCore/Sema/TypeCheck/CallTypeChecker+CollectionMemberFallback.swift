@@ -364,8 +364,7 @@ extension CallTypeChecker {
             )
         }
 
-        if memberName == knownNames.getOrNull
-            || memberName == knownNames.elementAtOrNull
+        if memberName == knownNames.elementAtOrNull
             || isSequenceReceiver && (memberName == knownNames.firstOrNull || memberName == knownNames.lastOrNull)
         {
             return sema.types.makeNullable(receiverElementType)

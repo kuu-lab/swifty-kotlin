@@ -265,7 +265,7 @@ extension CallTypeChecker {
             return argCount == 0 || argCount == 1
         case knownNames.unzip, knownNames.eachCount:
             return argCount == 0
-        case knownNames.get, knownNames.getOrNull,
+        case knownNames.get,
              knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast, knownNames.binarySearch,
              knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed, knownNames.take, knownNames.drop,
              knownNames.sortedByDescending, knownNames.sortedWith,
