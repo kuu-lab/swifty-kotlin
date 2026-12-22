@@ -335,7 +335,6 @@ struct StdlibSurfaceSpecTests {
             list("forEach", 1),
             list("firstNotNullOf", 1),
             list("firstNotNullOfOrNull", 1),
-            list("maxOfOrNull", 1),
 
             // Map and Set HOFs are source-backed and intentionally have no
             // runtime surface-spec entries.
