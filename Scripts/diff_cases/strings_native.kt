@@ -136,8 +136,11 @@ private fun case_char_predicate_helpers_match_expected_output() {
 }
 
 private fun case_char_is_identifier_ignorable_matches_expected_output() {
-    println('\u00AD'.isIdentifierIgnorable())
-    println('A'.isIdentifierIgnorable())
+    val characters = charArrayOf(
+        '\u0000', '\u0008', '\t', '\r', '\u000E', '\u001B', '\u001C',
+        '~', '\u007F', '\u009F', '\u00A0', '\u00AD', '\u200C', '\uD800', '\uFEFF', 'A'
+    )
+    for (ch in characters) println(ch.isIdentifierIgnorable())
 }
 
 private fun case_char_is_surrogate_matches_expected_output() {

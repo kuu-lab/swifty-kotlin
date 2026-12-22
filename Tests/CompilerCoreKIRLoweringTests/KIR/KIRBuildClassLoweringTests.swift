@@ -298,9 +298,11 @@ struct KIRBuildClassLoweringTests {
 
     @Test func testClassLoweringLowersDelegatedPropertyInitializationPath() throws {
         let source = """
+        import kotlin.reflect.KProperty
+
         class DelegateBox {
-            operator fun provideDelegate(thisRef: Any?, property: String): DelegateBox = this
-            operator fun getValue(thisRef: Any?, property: String): Int = 1
+            operator fun provideDelegate(thisRef: Any?, property: KProperty<*>): DelegateBox = this
+            operator fun getValue(thisRef: Any?, property: KProperty<*>): Int = 1
         }
 
         class Owner {
