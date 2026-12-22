@@ -17,16 +17,16 @@ file fstdlib_kotlin_collections_Map_map package=_
   decl mapValuesToCase[kind=fun;params=kotlin.collections.Map<String,String?>,kotlin.collections.MutableMap<Any?,Any?>;ret=kotlin.collections.MutableMap<Any?,Any?>;names=[source,destination];origin=fixture] fun mapValuesToCase sym=mapValuesToCase[kind=fun;params=kotlin.collections.Map<String,String?>,kotlin.collections.MutableMap<Any?,Any?>;ret=kotlin.collections.MutableMap<Any?,Any?>;names=[source,destination];origin=fixture]
 expr e@2:12 name(source) type=kotlin.collections.Map<String, String?> ref=mapToCase.$2.source[kind=vparam;origin=fixture]
 expr e@2:25 name(destination) type=kotlin.collections.MutableList<Any?> ref=mapToCase.$2.destination[kind=vparam;origin=fixture]
-expr e@2:49 name(entry) type=kotlin.collections.Map.Entry<out String, out String?> ref=s-0
+expr e@2:49 name(entry) type=kotlin.collections.Map.Entry<String, String?> ref=s-0
 expr e@2:49#1 memberCall recv=e@2:49 callee=value args=[] type=String? ref=kotlin.collections.Map.Entry.value[kind=prop;type=T1]
-expr e@2:38 lambda params=[entry] body=e@2:49#1 label=mapTo type=(kotlin.collections.Map.Entry<out String, out String?>) -> Any?
+expr e@2:38 lambda params=[entry] body=e@2:49#1 label=mapTo type=(kotlin.collections.Map.Entry<String, String?>) -> String?
 expr e@2:12#1 memberCall recv=e@2:12 callee=mapTo args=[_:e@2:25,_:e@2:38] type=kotlin.collections.MutableList<Any?> call=kotlin.collections.mapTo[kind=fun;recv=kotlin.collections.Map<out T0,T1>;params=T3,fn{p=kotlin.collections.Map.Entry<T0,T1>;ret=T2};ret=T3;gen=4;bounds=[_,_,_,kotlin.collections.MutableCollection<in T2>];names=[destination,transform]] targs=[String,String?,String?,kotlin.collections.MutableList<Any?>]
 expr e@2:5 return value=e@2:12#1 type=Nothing
 expr e@6:12 name(source) type=kotlin.collections.Map<String, String?> ref=mapNotNullToCase.$1.source[kind=vparam;origin=fixture]
 expr e@6:32 name(destination) type=kotlin.collections.MutableSet<Any?> ref=mapNotNullToCase.$1.destination[kind=vparam;origin=fixture]
-expr e@6:56 name(entry) type=kotlin.collections.Map.Entry<out String, out String?> ref=s-1
+expr e@6:56 name(entry) type=kotlin.collections.Map.Entry<String, String?> ref=s-1
 expr e@6:56#1 memberCall recv=e@6:56 callee=value args=[] type=String? ref=kotlin.collections.Map.Entry.value[kind=prop;type=T1]
-expr e@6:45 lambda params=[entry] body=e@6:56#1 label=mapNotNullTo type=(kotlin.collections.Map.Entry<out String, out String?>) -> Any?
+expr e@6:45 lambda params=[entry] body=e@6:56#1 label=mapNotNullTo type=(kotlin.collections.Map.Entry<String, String?>) -> String?
 expr e@6:12#1 memberCall recv=e@6:12 callee=mapNotNullTo args=[_:e@6:32,_:e@6:45] type=kotlin.collections.MutableSet<Any?> call=kotlin.collections.mapNotNullTo[kind=fun;recv=kotlin.collections.Map<out T0,T1>;params=T3,fn{p=kotlin.collections.Map.Entry<T0,T1>;ret=T2?};ret=T3;gen=4;bounds=[_,_,Any,kotlin.collections.MutableCollection<in T2>];names=[destination,transform]] targs=[String,String?,String,kotlin.collections.MutableSet<Any?>]
 expr e@6:5 return value=e@6:12#1 type=Nothing
 expr e@10:12 name(source) type=kotlin.collections.Map<String, String?> ref=mapKeysToCase.$0.source[kind=vparam;origin=fixture]

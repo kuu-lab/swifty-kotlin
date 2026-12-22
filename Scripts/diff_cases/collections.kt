@@ -1319,6 +1319,24 @@ private fun case_list_ksp429_surface() {
     println(values.joinToString("/") { (it * 2).toString() })
 }
 
+private fun caseDeclaredMapCollectionDestinations() {
+    val source: Map<out Number, String?> = linkedMapOf(2 to "ok", 7 to null, 11 to "keep")
+    val observed = mutableListOf<Number>()
+    val list = mutableListOf<Any?>("existing")
+    val set = linkedSetOf<Any>("existing")
+    val all = source.mapTo(transform = { observed.add(it.key); it.value?.length }, destination = list)
+    val nonNull = source.mapNotNullTo(transform = { it.value?.length }, destination = set)
+    println(all === list)
+    println(nonNull === set)
+    println(observed)
+    println(all)
+    println(nonNull)
+    println(source.mapTo(mutableListOf()) { it.value?.length })
+    println(source.mapNotNullTo(mutableListOf()) { it.value?.length })
+    println(listOf(2,7,11).mapTo(mutableListOf()) { it + 1 })
+    println(sequenceOf(2,7,11).mapNotNullTo(mutableListOf()) { if (it > 5) it else null })
+}
+
 private fun caseListSortExtremaPreserveComparatorSelectorAndEqualRankOrder() {
     val words = listOf("bbb", "a", "cc")
     println(words.sortedBy { it.length })
@@ -5211,6 +5229,8 @@ fun main() {
     case_list_max_min_with()
     println("[list_sort_extrema_preserve_comparator_selector_and_equal_rank_order]")
     caseListSortExtremaPreserveComparatorSelectorAndEqualRankOrder()
+    println("[declared_map_collection_destinations]")
+    caseDeclaredMapCollectionDestinations()
     println("[migrated_iterable_join_to_appends_to_string_builder]")
     caseMigratedIterableJoinToAppendsToStringBuilder()
     println("[generic_list_sorting_boxes_callable_reference_keys]")
