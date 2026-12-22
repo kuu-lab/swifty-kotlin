@@ -394,12 +394,17 @@ struct EponymousExtensionResolutionTests {
                 deferred?.cancel()
                 job.join()
                 deferred?.await()
+                job.isActive
+                job.isCompleted
+                deferred?.isCancelled
+                job.isClosedForSend
+                deferred?.isClosedForReceive
             }
             """,
-            expecting: [.error(count: 4)],
+            expecting: [.error(count: 9)],
             includeStdlib: false
         )
-        #expect(ctx.errorDiagnostics.map(\.code) == Array(repeating: "KSWIFTK-SEMA-0024", count: 4))
+        #expect(ctx.errorDiagnostics.map(\.code) == Array(repeating: "KSWIFTK-SEMA-0024", count: 9))
     }
 
     @Test
