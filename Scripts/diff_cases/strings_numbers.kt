@@ -2272,6 +2272,32 @@ private fun case_narrow_signed_members_widen_without_losing_sign() {
     println(narrowSignedFloatingFromNumber(sMin))
 }
 
+private fun Float.implicitFloatingIdentity(): Float = toFloat()
+private fun Double.implicitFloatingIdentity(): Double = toDouble()
+private fun floatIdentityRow(v: Float): String = "${v.toFloat().toRawBits()}:${v.implicitFloatingIdentity().toRawBits()}"
+private fun doubleIdentityRow(v: Double): String = "${v.toDouble().toRawBits()}:${v.implicitFloatingIdentity().toRawBits()}"
+private fun floatSafeIdentity(v: Float?): Int? = v?.toFloat()?.toRawBits()
+private fun doubleSafeIdentity(v: Double?): Long? = v?.toDouble()?.toRawBits()
+private fun doubleNonNullSafeIdentity(v: Double): Long? = v?.toDouble()?.toRawBits()
+private fun floatingIdentityFromAny(v: Any): String = when (v) {
+    is Float -> v.toFloat().toRawBits().toString()
+    is Double -> v.toDouble().toRawBits().toString()
+    else -> "other"
+}
+private fun case_floating_identity_preserves_raw_payload_bits() {
+    println(floatIdentityRow(-0.0f))
+    println(doubleIdentityRow(-0.0))
+    println(floatIdentityRow(Float.fromBits(0x7fc01234)))
+    println(doubleIdentityRow(Double.fromBits(0x7ff8000000001234L)))
+    println(floatSafeIdentity(-0.0f))
+    println(doubleSafeIdentity(-0.0))
+    println(doubleNonNullSafeIdentity(-0.0))
+    println(floatSafeIdentity(null))
+    println(doubleSafeIdentity(null))
+    println(floatingIdentityFromAny(-0.0f))
+    println(floatingIdentityFromAny(-0.0))
+}
+
 private fun case_floating_mod_uses_kotlin_extension_declarations() {
     val f = -7.0f
     val d = -7.0
@@ -2541,6 +2567,8 @@ fun main() {
     case_floating_width_members_preserve_ieee_values()
     println("[narrow_signed_members_widen_without_losing_sign]")
     case_narrow_signed_members_widen_without_losing_sign()
+    println("[floating_identity_preserves_raw_payload_bits]")
+    case_floating_identity_preserves_raw_payload_bits()
     println("[proven_primitive_safe_receiver_preserves_sentinel_values]")
     case_proven_primitive_safe_receiver_preserves_sentinel_values()
     println("[char_plus_string_uses_declared_operator]")

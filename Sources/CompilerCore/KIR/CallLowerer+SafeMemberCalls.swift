@@ -654,6 +654,13 @@ extension CallLowerer {
             return result
         }
 
+        if args.isEmpty, selectedSameTypePrimitiveIdentity(selectedNumericCallee, sema: sema) != nil {
+            // Lifting an identity into a safe call preserves the already
+            // lowered nullable receiver's payload and its null state.
+            instructions.append(.copy(from: loweredReceiverID, to: result))
+            return result
+        }
+
         if args.isEmpty {
             let intType = sema.types.make(.primitive(.int, .nonNull))
             let longType = sema.types.make(.primitive(.long, .nonNull))
@@ -710,13 +717,11 @@ extension CallLowerer {
             case ("toULong", ulongType, ulongType): nil
             case ("toFloat", intType, floatType): interner.intern("kk_int_to_float")
             case ("toFloat", longType, floatType): interner.intern("kk_long_to_float")
-            case ("toFloat", floatType, floatType): nil
             case ("toFloat", uintType, floatType): interner.intern("kk_uint_to_float")
             case ("toFloat", ulongType, floatType): interner.intern("kk_ulong_to_float")
             case ("toFloat", ubyteType, floatType): interner.intern("kk_ubyte_to_float")
             case ("toFloat", ushortType, floatType): interner.intern("kk_ushort_to_float")
             case ("toDouble", longType, doubleType): interner.intern("kk_long_to_double")
-            case ("toDouble", doubleType, doubleType): nil
             case ("toDouble", uintType, doubleType): interner.intern("kk_uint_to_double")
             case ("toDouble", ulongType, doubleType): interner.intern("kk_ulong_to_double")
             case ("toDouble", ubyteType, doubleType): interner.intern("kk_ubyte_to_double")
@@ -786,7 +791,7 @@ extension CallLowerer {
             // (`Short?.toShort()`, `UByte?.toUByte()` linked against `_toShort`).
             if ["toInt", "toUInt", "toLong", "toULong", "toFloat", "toDouble", "toByte", "toShort", "toUByte", "toUShort"].contains(calleeStr),
                nonNullReceiverType == nonNullResultType || isRepresentationPreservingConversion,
-               nonNullReceiverType == intType || nonNullReceiverType == longType || nonNullReceiverType == uintType || nonNullReceiverType == ulongType || nonNullReceiverType == ubyteType || nonNullReceiverType == ushortType || nonNullReceiverType == byteType || nonNullReceiverType == shortType || nonNullReceiverType == floatType || nonNullReceiverType == doubleType
+               nonNullReceiverType == intType || nonNullReceiverType == longType || nonNullReceiverType == uintType || nonNullReceiverType == ulongType || nonNullReceiverType == ubyteType || nonNullReceiverType == ushortType || nonNullReceiverType == byteType || nonNullReceiverType == shortType
             {
                 if nonNullReceiverType == nonNullResultType {
                     instructions.append(.copy(from: loweredReceiverID, to: result))

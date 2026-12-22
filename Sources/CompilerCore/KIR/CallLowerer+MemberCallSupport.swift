@@ -389,6 +389,21 @@ extension CallLowerer {
         }
     }
 
+    func isSyntheticPrimitiveIdentityCallee(_ selected: SymbolID, sema: SemaModule) -> Bool {
+        sema.symbols.symbol(selected)?.flags.contains(.synthetic) == true
+            && sema.symbols.externalLinkName(for: selected) == "kk_primitive_identity"
+    }
+
+    func selectedSameTypePrimitiveIdentity(_ selected: SymbolID?, sema: SemaModule) -> TypeID? {
+        guard let selected, isSyntheticPrimitiveIdentityCallee(selected, sema: sema),
+              let signature = sema.symbols.functionSignature(for: selected),
+              let receiver = signature.receiverType, signature.returnType == receiver,
+              signature.parameterTypes.isEmpty, !signature.canThrow,
+              case .primitive(_, .nonNull) = sema.types.kind(of: receiver)
+        else { return nil }
+        return receiver
+    }
+
     func materializePrimitiveValue(
         _ value: KIRExprID,
         toType primitiveType: TypeID,

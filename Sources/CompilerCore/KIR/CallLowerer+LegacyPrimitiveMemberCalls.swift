@@ -189,10 +189,19 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner,
         arena: KIRArena,
+        selectedCallee: SymbolID?,
         loweredReceiverID: KIRExprID,
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
+        if args.isEmpty, let type = selectedSameTypePrimitiveIdentity(selectedCallee, sema: sema) {
+            let receiver = materializePrimitiveValue(
+                loweredReceiverID, toType: type, sema: sema,
+                arena: arena, instructions: &instructions
+            ) ?? loweredReceiverID
+            instructions.append(.copy(from: receiver, to: result))
+            return result
+        }
         if args.isEmpty {
             let intType = sema.types.make(.primitive(.int, .nonNull))
             let longType = sema.types.make(.primitive(.long, .nonNull))
@@ -266,13 +275,11 @@ extension CallLowerer {
             case ("toFloat", ulongType, floatType): interner.intern("kk_ulong_to_float")
             case ("toFloat", ubyteType, floatType): interner.intern("kk_ubyte_to_float")
             case ("toFloat", ushortType, floatType): interner.intern("kk_ushort_to_float")
-            case ("toFloat", floatType, floatType): nil
             case ("toDouble", uintType, doubleType): interner.intern("kk_uint_to_double")
             case ("toDouble", ulongType, doubleType): interner.intern("kk_ulong_to_double")
             case ("toDouble", ubyteType, doubleType): interner.intern("kk_ubyte_to_double")
             case ("toDouble", ushortType, doubleType): interner.intern("kk_ushort_to_double")
             case ("toDouble", longType, doubleType): interner.intern("kk_long_to_double")
-            case ("toDouble", doubleType, doubleType): nil
             case ("toByte", intType, byteType): interner.intern("kk_int_to_byte")
             case ("toByte", longType, byteType): interner.intern("kk_long_to_byte")
             case ("toByte", uintType, byteType): interner.intern("kk_uint_to_byte")
@@ -324,7 +331,6 @@ extension CallLowerer {
                || nonNullReceiverType == uintType || nonNullReceiverType == ulongType
                || nonNullReceiverType == ubyteType || nonNullReceiverType == ushortType
                || nonNullReceiverType == byteType || nonNullReceiverType == shortType
-               || nonNullReceiverType == floatType || nonNullReceiverType == doubleType
                || nonNullReceiverType == charType
             {
                 instructions.append(.copy(from: conversionReceiverID, to: result))

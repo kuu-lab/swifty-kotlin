@@ -266,11 +266,13 @@ extension DataFlowSemaPhase {
                 ("toInt", types.intType, "__kk_float_to_int"),
                 ("toLong", types.longType, "__kk_float_to_long"),
                 ("toDouble", types.doubleType, "__kk_float_to_double_bits"),
+                ("toFloat", types.floatType, "kk_primitive_identity"),
             ]),
             ("Double", types.doubleType, [
                 ("toInt", types.intType, "__kk_double_to_int"),
                 ("toLong", types.longType, "__kk_double_to_long"),
                 ("toFloat", types.floatType, "kk_double_to_float"),
+                ("toDouble", types.doubleType, "kk_primitive_identity"),
             ]),
         ]
         for (name, receiver, members) in conversions {
