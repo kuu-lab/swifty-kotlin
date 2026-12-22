@@ -997,15 +997,7 @@ extension CallLowerer {
                 ))
                 return result
             }
-            let operation: KIRBinaryOp? = switch linkName {
-            case "kk_op_fadd", "kk_op_dadd": .add
-            case "kk_op_fsub", "kk_op_dsub": .subtract
-            case "kk_op_fmul", "kk_op_dmul": .multiply
-            case "kk_op_fdiv", "kk_op_ddiv": .divide
-            case "kk_op_fmod", "kk_op_dmod": .modulo
-            default: nil
-            }
-            if let operation {
+            if let operation = selectedPrimitiveBinaryOperation(chosen, sema: sema) {
                 instructions.append(.binary(op: operation, lhs: finalArgIDs[0], rhs: finalArgIDs[1], result: result))
                 return result
             }
