@@ -3334,6 +3334,13 @@ private fun caseCodegenMutableIterablePredicateOperationsMutateRuntimeCollection
     val optional: MutableSet<Int>? = mutableSetOf(1, 2, 3)
     println(optional?.retainAll(predicate = { it % 2 == 1 }))
     println(optional)
+
+    val bulk: MutableSet<Int?> = linkedSetOf(1, null, 2)
+    println(bulk.removeAll(elements = sequenceOf(1, null)))
+    println(bulk.addAll(elements = arrayOf(3, null)))
+    println(bulk.retainAll(elements = sequenceOf(2, 3)))
+    println(bulk.removeAll(elements = listOf(2)))
+    println(bulk)
 }
 
 private fun caseCodegenMutableMapEntriesPredicateOperationsMutateMap() {
