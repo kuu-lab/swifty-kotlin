@@ -227,6 +227,8 @@ private fun case_primitive_array_last_index() {
     println(genericArrayLastIndex(projected))
     println(arrayOf(arrayOf("a"), arrayOf("b"), arrayOf("c")).declaredLastIndex)
     println(with(projected) { declaredLastIndex })
+    println(intArrayOf().declaredLastIndex)
+    println(with(intArrayOf(2, 3, 4, 5)) { declaredLastIndex })
 }
 
 private fun case_primitive_array_index_properties() {

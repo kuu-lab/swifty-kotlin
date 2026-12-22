@@ -542,10 +542,6 @@ extension JVMFunctionBuilder {
             let array: JVMValueType = .reference(owner == "[I" ? "[I" : "[Ljava/lang/Object;", nullable: false)
             return JVMIntrinsicResult(value: try jdkCall("kotlin/collections/ArraysKt", "getIndices", [array], .reference("kotlin/ranges/IntRange", nullable: false), arguments: [requireValue(receiverID)]))
         }
-        if member == "lastIndex", args.isEmpty, owner == "[I" {
-            let array: JVMValueType = .reference("[I", nullable: false)
-            return JVMIntrinsicResult(value: try jdkCall("kotlin/collections/ArraysKt", "getLastIndex", [array], .int, arguments: [requireValue(receiverID)]))
-        }
         if owner.hasPrefix("["), member == "size", args.isEmpty {
             let source = try requireValue(receiverID), result = try value(.int)
             instructions.append(.arrayLength(source, result)); return JVMIntrinsicResult(value: result)

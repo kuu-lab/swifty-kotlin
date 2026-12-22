@@ -367,8 +367,10 @@ fun <T> Array<out T>.arrayIndices(): kotlin.ranges.IntRange = kotlin.ranges.IntR
 @kotlin.jvm.JvmName("getIndices")
 fun IntArray.arrayIndices(): kotlin.ranges.IntRange = kotlin.ranges.IntRange(0, this.size - 1)
 
-@kotlin.jvm.JvmName("getLastIndex")
-fun IntArray.arrayLastIndex(): Int = this.size - 1
+// Preserve the old producer spelling for Kotlin consumers of the owned stdlib.
+// Its inline body calls the stable getLastIndex getter, and javac sees only that getter.
+@kotlin.jvm.JvmSynthetic
+public inline fun IntArray.arrayLastIndex(): Int = lastIndex
 
 fun IntArray.toList(): List<Int> = this.asSequence().toList()
 

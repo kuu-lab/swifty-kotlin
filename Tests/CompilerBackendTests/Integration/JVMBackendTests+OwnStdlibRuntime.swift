@@ -108,6 +108,42 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownedIntArrayLastIndexPreservesKotlinSourceAndJavaGetter() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            import kotlin.collections.arrayLastIndex
+            import kotlin.collections.lastIndex
+
+            fun main() {
+                val values = intArrayOf(10, 20, 30)
+                println(values.arrayLastIndex())
+                println(values.lastIndex)
+            }
+            """.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            let kotlin = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(kotlin.stdout == "2\n2\n")
+            #expect(kotlin.stderr.isEmpty)
+
+            try """
+            import kotlin.collections.ArraysKt;
+
+            public class JavaGetterConsumer {
+                public static void main(String[] args) throws Exception {
+                    System.out.println(ArraysKt.getLastIndex(new int[] {10, 20}));
+                    System.out.println(ArraysKt.class.getDeclaredMethod("arrayLastIndex", int[].class).isSynthetic());
+                }
+            }
+            """.write(to: root.appendingPathComponent("JavaGetterConsumer.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["--release", "8", "-cp", library.path, "JavaGetterConsumer.java"], root: root)
+            let javaConsumer = try java(["-cp", root.path + ":" + library.path, "JavaGetterConsumer"])
+            #expect(javaConsumer.stdout == "1\ntrue\n")
+            #expect(javaConsumer.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func kuu4543JavaConsumerCompilesStringsKtVarargFacade() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
