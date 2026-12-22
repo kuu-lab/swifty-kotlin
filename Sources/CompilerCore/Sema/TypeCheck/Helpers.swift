@@ -9,16 +9,17 @@ func nominalRangeElementType(
         return nil
     }
 
-    switch interner.resolve(symbol.name) {
-    case "IntRange", "IntProgression":
+    let knownNames = KnownCompilerNames(interner: interner)
+    switch symbol.name {
+    case knownNames.intRange, knownNames.intProgression:
         return sema.types.intType
-    case "LongRange", "LongProgression":
+    case knownNames.longRange, knownNames.longProgression:
         return sema.types.longType
-    case "UIntRange", "UIntProgression":
+    case knownNames.uintRange, knownNames.uintProgression:
         return sema.types.uintType
-    case "ULongRange", "ULongProgression":
+    case knownNames.ulongRange, knownNames.ulongProgression:
         return sema.types.ulongType
-    case "CharRange", "CharProgression":
+    case knownNames.charRange, knownNames.charProgression:
         return sema.types.charType
     default:
         return nil
@@ -227,13 +228,14 @@ struct TypeCheckHelpers {
         guard let (_, symbol) = resolveClassTypeSymbol(type, sema: sema) else {
             return false
         }
-        switch interner.resolve(symbol.name) {
-        case "OpenEndRange", "ClosedRange", "ClosedFloatingPointRange",
-             "IntRange", "IntProgression",
-             "LongRange", "LongProgression",
-             "UIntRange", "UIntProgression",
-             "ULongRange", "ULongProgression",
-             "CharRange", "CharProgression":
+        let knownNames = KnownCompilerNames(interner: interner)
+        switch symbol.name {
+        case knownNames.openEndRange, knownNames.closedRange, knownNames.closedFloatingPointRange,
+             knownNames.intRange, knownNames.intProgression,
+             knownNames.longRange, knownNames.longProgression,
+             knownNames.uintRange, knownNames.uintProgression,
+             knownNames.ulongRange, knownNames.ulongProgression,
+             knownNames.charRange, knownNames.charProgression:
             return true
         default:
             return false
@@ -253,8 +255,9 @@ struct TypeCheckHelpers {
         ) else {
             return nil
         }
-        switch interner.resolve(symbol.name) {
-        case "OpenEndRange", "ClosedRange", "ClosedFloatingPointRange":
+        let knownNames = KnownCompilerNames(interner: interner)
+        switch symbol.name {
+        case knownNames.openEndRange, knownNames.closedRange, knownNames.closedFloatingPointRange:
             switch classType.args.first {
             case let .invariant(inner), let .out(inner), let .in(inner):
                 return sema.types.makeNonNullable(inner)
@@ -362,21 +365,22 @@ struct TypeCheckHelpers {
         ) else {
             return false
         }
-        switch interner.resolve(symbol.name) {
-        case "ClosedRange", "ClosedFloatingPointRange", "OpenEndRange":
+        let knownNames = KnownCompilerNames(interner: interner)
+        switch symbol.name {
+        case knownNames.closedRange, knownNames.closedFloatingPointRange, knownNames.openEndRange:
             return true
-        case "IntRange", "IntProgression",
-             "LongRange", "LongProgression",
-             "UIntRange", "UIntProgression",
-             "ULongRange", "ULongProgression",
-             "CharRange", "CharProgression":
+        case knownNames.intRange, knownNames.intProgression,
+             knownNames.longRange, knownNames.longProgression,
+             knownNames.uintRange, knownNames.uintProgression,
+             knownNames.ulongRange, knownNames.ulongProgression,
+             knownNames.charRange, knownNames.charProgression:
             return false
         default:
             break
         }
-        for interface in ["ClosedRange", "ClosedFloatingPointRange", "OpenEndRange"] {
+        for interface in [knownNames.closedRange, knownNames.closedFloatingPointRange, knownNames.openEndRange] {
             if let rangeSymbol = sema.symbols.lookup(
-                fqName: ["kotlin", "ranges", interface].map(interner.intern)
+                fqName: knownNames.kotlinRangesPackageFQName + [interface]
             ), sema.types.isNominalSubtypeSymbol(classType.classSymbol, of: rangeSymbol) {
                 return true
             }
@@ -411,16 +415,17 @@ struct TypeCheckHelpers {
         }
         if let (_, symbol) = resolveClassTypeSymbol(iterableType, sema: sema)
         {
-            switch interner.resolve(symbol.name) {
-            case "IntRange", "IntProgression":
+            let knownNames = KnownCompilerNames(interner: interner)
+            switch symbol.name {
+            case knownNames.intRange, knownNames.intProgression:
                 return sema.types.intType
-            case "LongRange", "LongProgression":
+            case knownNames.longRange, knownNames.longProgression:
                 return sema.types.longType
-            case "UIntRange", "UIntProgression":
+            case knownNames.uintRange, knownNames.uintProgression:
                 return sema.types.uintType
-            case "ULongRange", "ULongProgression":
+            case knownNames.ulongRange, knownNames.ulongProgression:
                 return sema.types.ulongType
-            case "CharRange", "CharProgression":
+            case knownNames.charRange, knownNames.charProgression:
                 return sema.types.charType
             default:
                 break

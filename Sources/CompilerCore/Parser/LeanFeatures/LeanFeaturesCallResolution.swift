@@ -428,10 +428,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let callsInPlacePromotionEntry = featureSymbol(
-        "kswiftk_lean_parser_calls_in_place_promotion", as: WordPlan.self
-    )
-
     static func callsInPlacePromotionCandidates(
         isSafeCall: Bool,
         parameterSymbols: [SymbolID],
@@ -439,7 +435,7 @@ extension LeanParser {
         effects: [ContractCallsInPlaceEffect],
         initializedByArgument: [[SymbolID]]
     ) -> [SymbolID] {
-        guard let entry = callsInPlacePromotionEntry else {
+        guard wordTransport != nil else {
             preconditionFailure("Unable to run the bundled Lean callsInPlace promotion planner.")
         }
 
@@ -463,14 +459,11 @@ extension LeanParser {
             captureCount += symbols.count
         }
 
-        var output = Array(repeating: UInt64(0), count: max(1, captureCount))
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, captureCount)
-            }
+        guard let result = runScan(CallsInPlacePromotionFFIInput(words: input)),
+              result.valid, result.symbols.count <= captureCount else {
+            preconditionFailure("Invalid result from the Lean callsInPlace promotion planner.")
         }
-        precondition(count <= UInt64(captureCount), "Invalid result from the Lean callsInPlace promotion planner.")
-        return output.prefix(Int(count)).map { SymbolID(rawValue: Int32(bitPattern: UInt32($0))) }
+        return result.symbols.map { SymbolID(rawValue: Int32(bitPattern: UInt32($0))) }
     }
 
     private static func symbolWord(_ symbol: SymbolID) -> UInt64 {
@@ -775,10 +768,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let externalCalleeMaxArgumentCountsEntry = featureSymbol(
-        "kswiftk_lean_parser_callee_max_argument_counts", as: WordPlan.self
-    )
-
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
     private static let externalCalleeNamesScalarBinding: ExternalCalleeNamesScalar? = {
@@ -795,15 +784,12 @@ extension LeanParser {
     }
 
     static func externalCalleeMaxArgumentCounts(_ input: [UInt64], outputCapacity: Int) -> ArraySlice<UInt64>? {
-        guard let entry = externalCalleeMaxArgumentCountsEntry else { return nil }
-        var output = Array(repeating: UInt64(0), count: outputCapacity)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written <= UInt64(outputCapacity), written.isMultiple(of: 2) else { return nil }
-        return output.prefix(Int(written))
+        guard wordTransport != nil else { return nil }
+        precondition(outputCapacity >= 0, "Can't construct Array with count < 0")
+        guard let result = runScan(ExternalCalleeNamesFFIInput(words: input)),
+              result.valid, result.pairs.count <= outputCapacity,
+              result.pairs.count.isMultiple(of: 2) else { return nil }
+        return result.pairs[...]
     }
 }
 
@@ -1298,18 +1284,10 @@ extension LeanParser {
 // MARK: - MemberReceiverSupport
 
 extension LeanParser {
-    private static let classRefReceiverNullabilityEntry = featureSymbol(
-        "kswiftk_lean_parser_class_ref_receiver_nullability", as: WordPlan.self
-    )
-
     static func classRefReceiverCanBeNull(_ input: [UInt64]) -> Bool? {
-        guard let plan = classRefReceiverNullabilityEntry, !input.isEmpty else { return nil }
-        var output: UInt64 = 0
-        let count = input.withUnsafeBufferPointer {
-            plan($0.baseAddress!, $0.count, &output, 1)
-        }
-        guard count == 1, output <= 1 else { return nil }
-        return output == 1
+        guard let result = runScan(ClassRefReceiverNullabilityFFIInput(words: input)),
+              result.valid else { return nil }
+        return result.nullable
     }
 }
 

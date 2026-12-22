@@ -2,8 +2,8 @@
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFSumAndMiscCases(locals: inout LocalBindings) -> TypeID? {
-        switch calleeStr {
-        case "zipWithNext":
+        switch calleeName {
+        case knownNames.zipWithNext:
             if args.isEmpty {
                 guard explicitTypeArgs.isEmpty else {
                     sema.bindings.bindExprType(id, type: sema.types.anyType)
@@ -96,7 +96,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
 
-        case "onEachIndexed":
+        case knownNames.onEachIndexed:
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
@@ -124,20 +124,20 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
             }
 
-        case "sumOf", "sumBy":
+        case knownNames.sumOf, knownNames.sumBy:
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
             }
-            if calleeStr == "sumOf",
+            if calleeName == knownNames.sumOf,
                let iterableSumOfType = bindBundledIterableSumOfSource(locals: &locals)
             {
                 resultType = iterableSumOfType
                 break
             }
-            let isListSumOf = calleeStr == "sumOf"
+            let isListSumOf = calleeName == knownNames.sumOf
                 && (receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver)
-            let isSequenceSumOf = calleeStr == "sumOf" && isSequenceReceiver
+            let isSequenceSumOf = calleeName == knownNames.sumOf && isSequenceReceiver
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [collectionElementType],
                 returnType: (isListSumOf || isSequenceSumOf) ? sema.types.anyType : sema.types.intType
@@ -162,7 +162,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 || selectorType == sema.types.uintType
                 || selectorType == sema.types.ulongType
             if isSequenceReceiver {
-                if calleeStr == "sumOf" {
+                if calleeName == knownNames.sumOf {
                     guard let sequenceSumOfType = bindSequenceSumOfSourceForSelectorType(
                         selectorReturnType: selectorType
                     ) else {
@@ -240,7 +240,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         )))
                     )
                 }
-                var didBindSource = calleeStr == "sumOf"
+                var didBindSource = calleeName == knownNames.sumOf
                     ? bindBundledListSourceFunction(
                         typeArguments: [collectionElementType],
                         matchingParameterType: isListSumOf && selectorHasIterableSumOfOverload
@@ -252,7 +252,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     )
                     : bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
                 if !didBindSource,
-                   calleeStr == "sumOf",
+                   calleeName == knownNames.sumOf,
                    isListSumOf,
                    !supportedListSumOfType,
                    selectorHasIterableSumOfOverload,
@@ -270,7 +270,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
 
-        case "sumByDouble":
+        case knownNames.sumByDouble:
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
@@ -295,7 +295,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
 
-        case "binarySearch":
+        case knownNames.binarySearch:
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
             let comparatorExpectedType: TypeID? = if let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName) {
                 sema.types.make(.classType(ClassType(
@@ -397,7 +397,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
             _ = bindBundledListBinarySearchSource()
 
-        case "binarySearchBy":
+        case knownNames.binarySearchBy:
             guard (2 ... 4).contains(args.count) else {
                 sema.bindings.bindExprType(id, type: sema.types.intType)
                 return sema.types.intType
@@ -434,7 +434,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(args[args.count - 1].expr)
             }
 
-        case "distinctBy":
+        case knownNames.distinctBy:
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
@@ -478,7 +478,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
 
-        case "mapTo", "mapIndexedTo", "mapNotNullTo", "flatMapTo", "flatMapIndexedTo":
+        case knownNames.mapTo, knownNames.mapIndexedTo, knownNames.mapNotNullTo, knownNames.flatMapTo, knownNames.flatMapIndexedTo:
             guard args.count == 2 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -488,8 +488,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
             let destinationType = sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
-            let isIndexed = calleeStr == "mapIndexedTo" || calleeStr == "flatMapIndexedTo"
-            let isMapNotNullTo = calleeStr == "mapNotNullTo"
+            let isIndexed = calleeName == knownNames.mapIndexedTo || calleeName == knownNames.flatMapIndexedTo
+            let isMapNotNullTo = calleeName == knownNames.mapNotNullTo
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: isIndexed ? [sema.types.intType, collectionElementType] : [collectionElementType],
                 returnType: isMapNotNullTo ? sema.types.nullableAnyType : sema.types.anyType
@@ -500,7 +500,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
             let rawReturnType = inferredLambdaReturnType(argExpr: args[1].expr, ast: ast, sema: sema)
             let resultElementType: TypeID
-            if calleeStr == "flatMapTo" || calleeStr == "flatMapIndexedTo" {
+            if calleeName == knownNames.flatMapTo || calleeName == knownNames.flatMapIndexedTo {
                 resultElementType = extractListElementType(rawReturnType, sema: sema, interner: interner)
             } else if isMapNotNullTo {
                 resultElementType = sema.types.makeNonNullable(rawReturnType)

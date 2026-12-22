@@ -378,51 +378,46 @@ opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
 private def sentinel : UInt64 := 18446744073709551615
 
-private def readWord (context : USize) (index : Nat) : UInt64 :=
-  readInput context (UInt64.ofNat index)
-
-private def readTarget (value : UInt64) : IO (Option UInt32) := do
+private def readTarget (value : UInt64) : Except String (Option UInt32) := do
   if value == sentinel then
     return none
   if value > 4294967295 then
-    throw (IO.userError "native assignment targets contains an invalid expression ID")
+    throw "native assignment targets contains an invalid expression ID"
   return some (UInt32.ofNat value.toNat)
 
-private def readInstructions (context : USize) (count : Nat) : IO (List Instruction) := do
+private def readInstructions (wordAt : Nat → UInt64) (count : Nat) : Except String (List Instruction) := do
   let mut reversed := []
   for index in [:count] do
     let offset := 1 + index * 3
-    let tag := readWord context offset
-    let first ← readTarget (readWord context (offset + 1))
-    let second ← readTarget (readWord context (offset + 2))
+    let tag := wordAt offset
+    let first ← readTarget (wordAt (offset + 1))
+    let second ← readTarget (wordAt (offset + 2))
     let instruction ← match tag with
       | 0 =>
         if first.isSome || second.isSome then
-          throw (IO.userError "non-defining native instruction has assignment targets")
+          throw "non-defining native instruction has assignment targets"
         pure .other
       | 1 =>
         match first, second with
         | some target, none => pure (.result target)
-        | _, _ => throw (IO.userError "result-defining native instruction has an invalid shape")
+        | _, _ => throw "result-defining native instruction has an invalid shape"
       | 2 => pure (.call first second)
       | 3 =>
         match first, second with
         | some target, none => pure (.copy target)
-        | _, _ => throw (IO.userError "copy instruction has an invalid target")
+        | _, _ => throw "copy instruction has an invalid target"
       | 4 => pure (.virtualCall first second)
-      | _ => throw (IO.userError "unknown native assignment-target instruction tag")
+      | _ => throw "unknown native assignment-target instruction tag"
     reversed := instruction :: reversed
   return reversed.reverse
 
-@[export kswiftk_lean_native_assignment_targets_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let total := inputCount.toNat
+private def assignmentWords (total : Nat) (wordAt : Nat → UInt64) : Except String (Array UInt64) := do
   if total == 0 then
-    throw (IO.userError "native assignment targets input is missing its instruction count")
-  let instructionCount := (readWord context 0).toNat
+    throw "native assignment targets input is missing its instruction count"
+  let instructionCount := (wordAt 0).toNat
   if total != 1 + instructionCount * 3 then
-    throw (IO.userError "native assignment targets input has an invalid record count")
-  let instructions ← readInstructions context instructionCount
+    throw "native assignment targets input has an invalid record count"
+  let instructions ← readInstructions wordAt instructionCount
   let assignments := instructions.map assignedTargets
   let firstSeenTargets := plan instructions
   let mut output := #[UInt64.ofNat instructionCount]
@@ -433,11 +428,31 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   output := output.push (UInt64.ofNat firstSeenTargets.length)
   for target in firstSeenTargets do
     output := output.push (UInt64.ofNat target.toNat)
-  let mut index : UInt64 := 0
-  for word in output do
-    writeOutput context index word
-    index := index + 1
-  return UInt64.ofNat output.size
+  return output
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  targets : Array UInt64
+
+-- @describe word ParserProofs.Runtime.NativeAssignmentTargetsFFI.run
+def run (input : Input) : Result :=
+  match assignmentWords input.words.size (fun index => input.words.getD index 0) with
+  | .error _ => ⟨false, #[]⟩
+  | .ok output => ⟨true, output⟩
+
+@[export kswiftk_lean_native_assignment_targets_compute]
+def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  match assignmentWords inputCount.toNat (fun index => readInput context index.toUInt64) with
+  | .error message => throw (IO.userError message)
+  | .ok output =>
+    let mut index : UInt64 := 0
+    for word in output do
+      writeOutput context index word
+      index := index + 1
+    return UInt64.ofNat output.size
 
 end ParserProofs.Runtime.NativeAssignmentTargetsFFI
 
@@ -457,24 +472,24 @@ opaque readInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
-private def readSegment (context : USize) (size start : Nat) (decode : UInt64 → α) :
-    IO (List α × Nat) := do
+private def readSegment (wordAt : Nat → UInt64) (size start : Nat) (decode : UInt64 → α) :
+    Except String (List α × Nat) := do
   if start >= size then
-    throw (IO.userError "Missing native C symbol segment length")
-  let count := (readInput context (UInt64.ofNat start)).toNat
+    throw "Missing native C symbol segment length"
+  let count := (wordAt start).toNat
   let first := start + 1
   if count > size - first then
-    throw (IO.userError "Truncated native C symbol segment")
+    throw "Truncated native C symbol segment"
   let mut reversed := []
   for i in [:count] do
-    reversed := decode (readInput context (UInt64.ofNat (first + i))) :: reversed
+    reversed := decode (wordAt (first + i)) :: reversed
   return (reversed.reverse, first + count)
 
-private def readByteSegments (context : USize) (size start : Nat) : IO (List (List UInt8)) := do
+private def readByteSegments (wordAt : Nat → UInt64) (size start : Nat) : Except String (List (List UInt8)) := do
   let mut index := start
   let mut reversed := []
   while index < size do
-    let (bytes, next) ← readSegment context size index UInt64.toUInt8
+    let (bytes, next) ← readSegment wordAt size index UInt64.toUInt8
     reversed := bytes :: reversed
     index := next
   return reversed.reverse
@@ -487,24 +502,66 @@ private def writeBytes (context : USize) (bytes : List UInt8) : IO UInt64 := do
     writeOutput context (UInt64.ofNat i) byte.toUInt64
   return UInt64.ofNat bytes.length
 
+private def jvmNameBytes (size : Nat) (wordAt : Nat → UInt64) : Except String (List UInt8) := do
+  let arguments ← readByteSegments wordAt size 0
+  return (selectJvmName arguments).getD []
+
+private def functionSymbolBytes (size : Nat) (wordAt : Nat → UInt64) : Except String (List UInt8) := do
+  if size == 0 then
+    throw "Missing native C symbol ID"
+  let id := (wordAt 0).toUInt32.toInt32
+  let (declaredName, jvmStart) ← readSegment wordAt size 1 decodeScalar
+  let (jvmName, facadeStart) ← readSegment wordAt size jvmStart decodeScalar
+  let (facade, namespaceStart) ← readSegment wordAt size facadeStart decodeScalar
+  let namespaceComponents ← readByteSegments wordAt size namespaceStart
+  let symbol := cFunctionSymbol id declaredName jvmName facade namespaceComponents
+  return symbol.toUTF8.toList
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  bytes : Array UInt64
+
+private def bindingResult (value : Except String (List UInt8)) : Result :=
+  match value with
+  | .error _ => ⟨false, #[]⟩
+  | .ok bytes => ⟨true, (bytes.map UInt8.toUInt64).toArray⟩
+
 @[export kswiftk_lean_native_jvm_name_compute]
 def computeJvmName (context : USize) (size : UInt64) : IO UInt64 := do
-  let arguments ← readByteSegments context size.toNat 0
-  writeBytes context ((selectJvmName arguments).getD [])
+  match jvmNameBytes size.toNat (fun index => readInput context index.toUInt64) with
+  | .error message => throw (IO.userError message)
+  | .ok bytes => writeBytes context bytes
 
 @[export kswiftk_lean_native_c_function_symbol_compute]
 def computeFunctionSymbol (context : USize) (size : UInt64) : IO UInt64 := do
-  if size == 0 then
-    throw (IO.userError "Missing native C symbol ID")
-  let id := (readInput context 0).toUInt32.toInt32
-  let (declaredName, jvmStart) ← readSegment context size.toNat 1 decodeScalar
-  let (jvmName, facadeStart) ← readSegment context size.toNat jvmStart decodeScalar
-  let (facade, namespaceStart) ← readSegment context size.toNat facadeStart decodeScalar
-  let namespaceComponents ← readByteSegments context size.toNat namespaceStart
-  let symbol := cFunctionSymbol id declaredName jvmName facade namespaceComponents
-  writeBytes context symbol.toUTF8.toList
+  match functionSymbolBytes size.toNat (fun index => readInput context index.toUInt64) with
+  | .error message => throw (IO.userError message)
+  | .ok bytes => writeBytes context bytes
 
 end ParserProofs.Runtime.NativeCFunctionSymbolFFI
+
+namespace ParserProofs.Runtime.NativeJvmName
+
+open ParserProofs.Runtime.NativeCFunctionSymbolFFI
+
+-- @describe word ParserProofs.Runtime.NativeJvmName.run
+def run (input : Input) : Result :=
+  bindingResult (jvmNameBytes input.words.size fun index => input.words.getD index 0)
+
+end ParserProofs.Runtime.NativeJvmName
+
+namespace ParserProofs.Runtime.NativeCFunctionSymbol
+
+open ParserProofs.Runtime.NativeCFunctionSymbolFFI
+
+-- @describe word ParserProofs.Runtime.NativeCFunctionSymbol.run
+def run (input : Input) : Result :=
+  bindingResult (functionSymbolBytes input.words.size fun index => input.words.getD index 0)
+
+end ParserProofs.Runtime.NativeCFunctionSymbol
 
 end
 
@@ -630,36 +687,53 @@ opaque readInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
-private def readNat (context : USize) (total index : Nat) : IO Nat := do
-  if index >= total then
-    throw (IO.userError "native vtable root ABI input ended before its declared length")
-  return (readInput context (UInt64.ofNat index)).toNat
+structure Input where
+  words : Array UInt64
 
-@[export kswiftk_lean_native_vtable_root_abi_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let total := inputCount.toNat
+structure Result where
+  valid : Bool
+  selection : UInt64
+
+private def readNat (wordAt : Nat → UInt64) (total index : Nat) : Except String Nat := do
+  if index >= total then
+    throw "native vtable root ABI input ended before its declared length"
+  return (wordAt index).toNat
+
+private def selectEncoded (total : Nat) (wordAt : Nat → UInt64) : Except String UInt64 := do
   if total < 2 then
-    throw (IO.userError "native vtable root ABI input is missing its header")
-  let slot ← readNat context total 0
-  let candidateCount ← readNat context total 1
+    throw "native vtable root ABI input is missing its header"
+  let slot ← readNat wordAt total 0
+  let candidateCount ← readNat wordAt total 1
   if candidateCount * 4 + 2 != total then
-    throw (IO.userError "native vtable root ABI input length does not match its candidate count")
+    throw "native vtable root ABI input length does not match its candidate count"
   let mut reversedCandidates : List Candidate := []
   for index in [:candidateCount] do
     let base := 2 + index * 4
-    let candidateSlot ← readNat context total base
-    let distanceCode ← readNat context total (base + 1)
-    let symbolID ← readNat context total (base + 2)
-    let hasABI ← readNat context total (base + 3)
+    let candidateSlot ← readNat wordAt total base
+    let distanceCode ← readNat wordAt total (base + 1)
+    let symbolID ← readNat wordAt total (base + 2)
+    let hasABI ← readNat wordAt total (base + 3)
     if hasABI > 1 then
-      throw (IO.userError "native vtable root ABI candidate has an invalid ABI flag")
+      throw "native vtable root ABI candidate has an invalid ABI flag"
     let nominalDistance := if distanceCode == 0 then none else some (distanceCode - 1)
     reversedCandidates :=
       ⟨candidateSlot, nominalDistance, symbolID, hasABI == 1⟩ :: reversedCandidates
   let selected := selectRootCandidateIndex slot reversedCandidates.reverse
-  let encoded := selected.map (fun index => UInt64.ofNat (index + 1)) |>.getD 0
-  writeOutput context 0 encoded
-  return 1
+  return selected.map (fun index => UInt64.ofNat (index + 1)) |>.getD 0
+
+-- @describe word ParserProofs.Runtime.NativeVTableRootABIFFI.run
+def run (input : Input) : Result :=
+  match selectEncoded input.words.size (fun index => input.words.getD index 0) with
+  | .error _ => ⟨false, 0⟩
+  | .ok encoded => ⟨true, encoded⟩
+
+@[export kswiftk_lean_native_vtable_root_abi_compute]
+def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  match selectEncoded inputCount.toNat (fun index => readInput context index.toUInt64) with
+  | .error message => throw (IO.userError message)
+  | .ok encoded =>
+    writeOutput context 0 encoded
+    return 1
 
 end ParserProofs.Runtime.NativeVTableRootABIFFI
 
