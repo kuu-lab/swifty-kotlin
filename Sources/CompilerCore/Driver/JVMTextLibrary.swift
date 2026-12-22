@@ -303,12 +303,21 @@ extension JVMProgramBuilder {
                                     receiverType: property.receiverType, contextReceivers: property.contextReceivers,
                                     returnType: getter.returnType ?? property.type, body: getter.body, isInline: true
                                 )
-                                continue
                             }
                             let receiverType = try type(receiverSemantic)
                             let resultType = try type(valueType)
                             let booleanIs = name.hasPrefix("is") && name.count > 2 && name.dropFirst(2).first!.isUppercase
-                            let getter = booleanIs ? name : "get" + name.prefix(1).uppercased() + name.dropFirst()
+                            let defaultGetter = booleanIs ? name : "get" + name.prefix(1).uppercased() + name.dropFirst()
+                            let accessor = sema.symbols.extensionPropertyGetterAccessor(for: symbol)
+                            let getter: String
+                            if let accessor, let explicit = externalJvmName(for: accessor) {
+                                getter = explicit
+                            } else if let accessor, inlineDeclarations[accessor] != nil,
+                                      receiverType.unsignedName != nil {
+                                getter = defaultGetter + "-" + JVMNameHash.suffix(valueClassMangleElement(receiverType))
+                            } else {
+                                getter = defaultGetter
+                            }
                             let parameters = [receiverType]
                             textLibraryProperties[symbol] = JVMForeignMethod(
                                 owner: owner,
@@ -580,6 +589,12 @@ extension JVMFunctionBuilder {
            call == nil || call == getter.chosenCallee,
            let result = try inlineBoundCall([], binding: getter, receiver: receiver, id: id) {
             return result.value
+        }
+        if let accessor = program.sema.symbols.extensionPropertyGetterAccessor(for: symbol),
+           program.inlineDeclarations[accessor] != nil {
+            // The recorded getter identity is for callable-reference metadata,
+            // not an alternative external call when an inline body cannot be bound.
+            throw fail("Cannot bind JVM inline extension property getter.", id)
         }
         let knownNames = KnownCompilerNames(interner: context.interner)
         if let fqName = program.sema.symbols.symbol(symbol)?.fqName,
