@@ -58,7 +58,8 @@ extension BuildKIRRegressionTests {
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let incrementExprID = try #require(ast.arena.exprs.indices.first(where: { index in
-            ast.arena.isIncrementDecrement(ExprID(rawValue: Int32(index)))
+            let id = ExprID(rawValue: Int32(index))
+            return isUserSourceExpr(id, in: ctx) && ast.arena.isIncrementDecrement(id)
         }).map { ExprID(rawValue: Int32($0)) })
         let binding = try #require(sema.bindings.callBindings[incrementExprID])
         let chosenSymbol = binding.chosenCallee
@@ -196,7 +197,13 @@ extension BuildKIRRegressionTests {
         let reader = try #require(ctx.symbol("reader"))
         let receiverSymbol = SyntheticSymbolScheme.receiverParameterSymbol(for: reader)
         let receiverType = try #require(sema.symbols.functionSignature(for: reader)?.receiverType)
-        let getCall = try #require(nameRefCallExprID(named: "get", in: ast, interner: ctx.interner))
+        let getCall = try #require(firstExprID(in: ast) { id, expr in
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return name == ctx.interner.intern("get")
+        })
         #expect(sema.bindings.implicitReceiverOuterReceiver(for: getCall) == receiverSymbol)
 
         let capturingObjects = sema.symbols.allSymbols().filter {
