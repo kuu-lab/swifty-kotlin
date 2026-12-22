@@ -560,6 +560,12 @@ private fun case_list_sort_by_nullable_stable_keys() {
     one.sortBy { _: String -> calls += 1; 42 }
     one.sortByDescending { _: String -> calls += 1; 42 }
     println(calls)
+
+    val unsorted = mutableListOf("bad", "22", "2", "1", "xx", "02")
+    val iterable: Iterable<String> = unsorted
+    println(iterable.sortedBy(selector = selector).joinToString(","))
+    println(iterable.sortedByDescending(selector = selector).joinToString(","))
+    println(unsorted.joinToString(","))
 }
 
 fun main() {
