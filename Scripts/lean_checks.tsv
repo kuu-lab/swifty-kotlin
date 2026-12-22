@@ -109,6 +109,7 @@ sema	^CompilerCoreFrontendTests\.JVMInlineBodyDeferralTests/
 sema	^CompilerCoreFrontendTests\.JVMJDKImportSelectionTests/
 sema	^CompilerCoreFrontendTests\.JVMJavaAncestryTests/
 sema	^CompilerCoreFrontendTests\.JVMJDKPackageBoundaryTests/
+sema	^CompilerCoreFrontendTests\.JVMJavaToKotlinClassMapTests/
 sema	^CompilerCoreFrontendTests\.KotlinStringEscapeDecodingTests
 sema	^CompilerCoreFrontendTests\.LambdaBodyPlanLeanTests/
 sema	^CompilerCoreFrontendTests\.LexerIdentifierLeanParityTests/
