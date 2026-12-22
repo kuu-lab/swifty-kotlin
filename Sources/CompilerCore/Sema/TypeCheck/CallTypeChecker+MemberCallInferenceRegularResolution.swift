@@ -64,10 +64,6 @@ extension CallTypeChecker {
             && request.args.count == 1
             && request.sema.types.makeNonNullable(receiverType) == request.sema.types.longType
             && driver.callChecker.isContextualizableIntegerLiteral(request.args[0].expr, ast: request.ast)
-        contextualizeArrayComparatorArgument(
-            calleeName: request.calleeName, receiverID: request.receiverID, receiverType: receiverType,
-            args: request.args, ctx: request.ctx, locals: &locals
-        )
         let callableReceiverType = request.safeCall ? request.sema.types.makeNonNullable(receiverType) : receiverType
         if request.calleeName == request.knownNames.callBy,
            case let .functionType(functionType) = request.sema.types.kind(of: callableReceiverType),

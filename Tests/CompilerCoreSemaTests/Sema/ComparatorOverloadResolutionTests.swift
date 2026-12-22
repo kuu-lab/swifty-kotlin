@@ -723,6 +723,49 @@ struct ComparatorOverloadResolutionTests {
         }
     }
 
+    @Test func arraySortedWithUsesTheDeclaredComparatorAndUserOverload() throws {
+        let source = """
+        class ArraySortedWithRow(val rank: Int)
+
+        fun Array<ArraySortedWithRow>.sortedWith(label: String): String = label
+
+        fun sample(rows: Array<ArraySortedWithRow>, ascending: Boolean): List<ArraySortedWithRow> {
+            val label: String = rows.sortedWith("user")
+            return rows.sortedWith(
+                if (ascending) compareBy { it.rank } else compareByDescending { it.rank }
+            )
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let name = ctx.interner.intern("sortedWith")
+        let conditionalCall = try #require(firstExprID(in: ast) { id, expr in
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .memberCall(_, callee, _, args, _) = expr,
+                  callee == name, let argument = args.first
+            else { return false }
+            if case .ifExpr = ast.arena.expr(argument.expr) { return true }
+            return false
+        })
+        let bundledCallee = try #require(sema.bindings.callBindings[conditionalCall]?.chosenCallee)
+        let collections = [ctx.interner.intern("kotlin"), ctx.interner.intern("collections"), name]
+        #expect(sema.symbols.symbol(bundledCallee)?.fqName == collections)
+        #expect(sema.symbols.isSourceBackedSymbol(bundledCallee))
+
+        let stringCall = try #require(firstExprID(in: ast) { id, expr in
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .memberCall(_, callee, _, args, _) = expr,
+                  callee == name, let argument = args.first
+            else { return false }
+            if case .stringLiteral = ast.arena.expr(argument.expr) { return true }
+            return false
+        })
+        let userCallee = try #require(sema.bindings.callBindings[stringCall]?.chosenCallee)
+        #expect(sema.symbols.symbol(userCallee)?.fqName == [name])
+        #expect(sema.bindings.exprType(for: stringCall) == sema.types.stringType)
+    }
+
     @Test func compareValuesByTrailingSelectorInfersInputFromComparedValues() throws {
         let source = """
         fun main() {
