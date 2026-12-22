@@ -5054,10 +5054,35 @@ private fun caseZipUserExtensionsAreNotShadowed() {
     println((1..4).zip { 5 })
 }
 
+private fun explodeInCollectionZipTransform(): Int { throw IllegalStateException("boom") }
+
 private fun caseCollectionZip() {
     val values = listOf(1, 2, 3)
-    println(values.zip(listOf("a", "b")))
+    val zipped = values.zip(listOf("a", "b"))
+    println(zipped)
     println(values.zip(arrayOf("x", "y")))
+    println(zipped.unzip().second)
+    println(values.zip(arrayOf(6, 7)) { left, right -> left + right })
+    val mappedWithoutCapture = values.zip(listOf(4, 5)) { left, right -> left to right }
+    println(mappedWithoutCapture)
+    val offset = 1
+    val mapped = values.zip(listOf(4, 5)) { left, right -> (left + offset) to right }
+    println(mapped.unzip().second)
+    val adjacent = values.zipWithNext()
+    println(adjacent)
+    println(adjacent.unzip().first)
+    val sums = values.zipWithNext { left, right -> left + right + offset }
+    println(sums.zip(listOf("p", "q")))
+    try {
+        values.zip(listOf(1, 2)) { _, _ -> explodeInCollectionZipTransform() }
+    } catch (_: IllegalStateException) {
+        println("caught zip")
+    }
+    try {
+        values.zipWithNext { _, _ -> explodeInCollectionZipTransform() }
+    } catch (_: IllegalStateException) {
+        println("caught zipWithNext")
+    }
 }
 
 fun main() {
