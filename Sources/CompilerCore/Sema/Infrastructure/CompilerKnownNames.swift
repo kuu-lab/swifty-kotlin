@@ -1807,7 +1807,6 @@ package struct KnownCompilerNames {
             "onEach",
             "onEachIndexed",
             "withIndex",
-            "requireNoNulls",
             "sumOf",
             "sumBy",
             "sumByDouble",

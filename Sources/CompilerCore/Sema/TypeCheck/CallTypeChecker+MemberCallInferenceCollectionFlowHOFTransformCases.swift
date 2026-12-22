@@ -8,7 +8,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
              knownNames.flatMapIndexed, knownNames.count, knownNames.associateBy, knownNames.associateWith,
              knownNames.associate, knownNames.mapValues, knownNames.mapKeys, knownNames.takeWhile,
              knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile, knownNames.onEach,
-             knownNames.distinct, knownNames.withIndex, knownNames.requireNoNulls, knownNames.asSequence,
+             knownNames.distinct, knownNames.withIndex, knownNames.asSequence,
              knownNames.sum, knownNames.average, knownNames.reversed, knownNames.asReversed:
             if args.isEmpty {
                 switch calleeName {
@@ -46,24 +46,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         resultType = sema.types.make(.classType(ClassType(
                             classSymbol: iterableSymbol,
                             args: [.out(indexedValueType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
-                case knownNames.requireNoNulls:
-                    let nonNullElementType = sema.types.makeNonNullable(collectionElementType)
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: nonNullElementType
-                        )
-                    } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: listSymbol,
-                            args: [.invariant(nonNullElementType)],
                             nullability: .nonNull
                         )))
                     } else {

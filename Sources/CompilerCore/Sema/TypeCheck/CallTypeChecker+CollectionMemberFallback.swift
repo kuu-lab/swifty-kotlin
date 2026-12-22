@@ -145,6 +145,30 @@ extension CallTypeChecker {
                 )))
             }
         }
+        // This receiver-only fallback must narrow the element before generic
+        // catalog result inference, which otherwise retains the nullable argument.
+        if memberName == knownNames.requireNoNulls, args.isEmpty {
+            let elementType = sema.types.makeNonNullable(receiverElementType)
+            if isSequenceReceiver {
+                return makeSyntheticSequenceType(
+                    symbols: sema.symbols,
+                    types: sema.types,
+                    interner: interner,
+                    elementType: elementType
+                )
+            }
+            let owner = isListReceiver
+                ? knownNames.kotlinCollectionsListFQName
+                : knownNames.kotlinCollectionsIterableFQName
+            if let ownerSymbol = sema.symbols.lookupNominal(fqName: owner) {
+                return sema.types.make(.classType(ClassType(
+                    classSymbol: ownerSymbol,
+                    args: [isListReceiver ? .invariant(elementType) : .out(elementType)],
+                    nullability: .nonNull
+                )))
+            }
+        }
+
         if let surfaceSpec = stdlibSurfaceSpecForCollectionFallback(
             memberName: memberName,
             argCount: args.count,
@@ -242,25 +266,6 @@ extension CallTypeChecker {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
                     args: [.out(windowType)],
-                    nullability: .nonNull
-                )))
-            }
-        }
-
-        if memberName == knownNames.requireNoNulls {
-            let elementType = sema.types.makeNonNullable(receiverElementType)
-            if isSequenceReceiver {
-                return makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: elementType
-                )
-            }
-            if let iterableSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsIterableFQName) {
-                return sema.types.make(.classType(ClassType(
-                    classSymbol: iterableSymbol,
-                    args: [.out(elementType)],
                     nullability: .nonNull
                 )))
             }

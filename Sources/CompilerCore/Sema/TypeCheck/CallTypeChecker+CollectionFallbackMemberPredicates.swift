@@ -69,6 +69,7 @@ extension CallTypeChecker {
     func isSupportedCollectionFallbackMember(
         _ memberName: InternedString,
         isIterableReceiver: Bool,
+        isNominalIterableReceiver: Bool,
         isListReceiver: Bool,
         isSequenceReceiver: Bool,
         isMapReceiver: Bool,
@@ -156,7 +157,7 @@ extension CallTypeChecker {
             return isMutableMapReceiver
         }
         if memberName == knownNames.requireNoNulls {
-            return isIterableReceiver || isListReceiver || isSetReceiver || isSequenceReceiver
+            return !isMapReceiver && (isNominalIterableReceiver || isListReceiver || isSetReceiver || isSequenceReceiver)
         }
         // KUU-1362: Map is not an Iterable in Kotlin. Iterable/Collection-only
         // members (filterNotNull, first, fold, distinct, ...) must not be
