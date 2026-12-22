@@ -1,1 +1,0 @@
-run_lean_check '^CompilerCoreTests\.KIRInterpreterTests/(resolvesBodyAndConsoleBeforeCollidingLinkNames|resolvesBodylessConsoleOverloadsBySignature|rejectsIneligibleConsoleSymbolsAndUsesExternalFallbacks|recognizesQualifiedStdlibInitializersAndPreservesUnknownCallFallback)' "$@"

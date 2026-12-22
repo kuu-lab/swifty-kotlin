@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: Preserve the JVM official-runtime producer contract of runM11.
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
+import kotlin.coroutines.*
+
 private val officialEqualityResults = mutableListOf<String>()
 
 private fun <T> observeEqualityOfficial(actual: T) {
@@ -202,6 +204,63 @@ private fun caseTypedForLoopVariableKeepsBoxedIdentity() {
     }
 }
 
+class Choice(val number: UInt, val bytes: UByteArray)
+class Gate {
+    var pending: Continuation<UIntArray?>? = null
+    suspend fun await(): UIntArray? = suspendCoroutine { pending = it }
+    fun release() { pending!!.resume(null) }
+}
+data class Data(val values: UIntArray, val b: UByte, val s: Byte)
+@JvmInline value class Values(val value: UIntArray)
+suspend fun forward(gate: Gate): UIntArray? = gate.await()
+suspend fun returnsNull(gate: Gate): UIntArray? { gate.await(); return null }
+const val MAX: UInt = 4294967295u
+private fun caseM17NullableArrayTransportAndUnsignedConstructors() {
+    val choice = Choice(4294967295u, ubyteArrayOf(255u)); observeEqualityOfficial(choice.number); observeEqualityOfficial(choice.bytes[0])
+    val missing: UIntArray? = null; val erased: Any? = missing; observeEqualityOfficial(erased == null)
+    val list = listOf(missing); observeEqualityOfficial(list[0] == null)
+    val array = arrayOf<UIntArray?>(null); observeEqualityOfficial(array[0] == null); array[0] = missing; observeEqualityOfficial(array[0] == null)
+    val gate = Gate()
+    val first: suspend () -> UIntArray? = { forward(gate) }
+    val second: suspend () -> UIntArray? = { returnsNull(gate) }
+    val completion = object: Continuation<UIntArray?> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<UIntArray?>) { observeEqualityOfficial(result.getOrThrow() == null) }
+    }
+    first.startCoroutine(completion); gate.release(); second.startCoroutine(completion); gate.release()
+    val values = uintArrayOf(4294967295u, 1u)
+    val data = Data(values, 255u, -1); observeEqualityOfficial(data); observeEqualityOfficial(data.hashCode())
+    observeEqualityOfficial(Values(values)); observeEqualityOfficial(Values(values).hashCode())
+    val small: UByte = 255u; observeEqualityOfficial(small.hashCode()); observeEqualityOfficial(MAX)
+    try { missing!!; observeEqualityOfficial("bad") } catch (e: NullPointerException) { observeEqualityOfficial("null asserted") }
+    val tiny: Byte? = -128; val medium: Short? = 32767; observeEqualityOfficial(tiny); observeEqualityOfficial(medium)
+}
+
+private fun caseNullableCollectionAndMapIsNullOrEmptyGuardsMatchKotlinc() {
+    val populatedMap: Map<String, Int>? = mapOf("a" to 1)
+    observeEqualityOfficial(populatedMap.isNullOrEmpty())
+    if (populatedMap.isNullOrEmpty()) {
+        observeEqualityOfficial("map-empty")
+    } else {
+        observeEqualityOfficial(populatedMap.containsKey("a"))
+        observeEqualityOfficial(populatedMap["a"])
+    }
+    val emptyMap: Map<String, Int>? = emptyMap()
+    observeEqualityOfficial(emptyMap.isNullOrEmpty())
+    val absentMap: Map<String, Int>? = null
+    observeEqualityOfficial(absentMap.isNullOrEmpty())
+    if (!absentMap.isNullOrEmpty()) observeEqualityOfficial(absentMap.size) else observeEqualityOfficial("absent-null")
+    val populatedList: List<Int>? = listOf(1, 2)
+    observeEqualityOfficial(populatedList.isNullOrEmpty())
+    if (populatedList.isNullOrEmpty()) {
+        observeEqualityOfficial("list-empty")
+    } else {
+        observeEqualityOfficial(populatedList.contains(2))
+    }
+    val absentList: List<Int>? = null
+    observeEqualityOfficial(absentList.isNullOrEmpty())
+}
+
 private val outputEnumAndBooleanComparison = mutableListOf<String>()
 
 private fun observeEnumAndBooleanComparison(value: Any?) {
@@ -376,5 +435,17 @@ fun main() {
         "true",
         "true",
         "true"
+    ))
+    println("[m17NullableArrayTransportAndUnsignedConstructors]")
+    officialEqualityResults.clear()
+    caseM17NullableArrayTransportAndUnsignedConstructors()
+    check(officialEqualityResults == listOf(
+        "4294967295", "255", "true", "true", "true", "true", "true", "true", "Data(values=UIntArray(storage=[-1, 1]), b=255, s=-1)", "894659", "Values(value=UIntArray(storage=[-1, 1]))", "931", "-1", "4294967295", "null asserted", "-128", "32767"
+    ))
+    println("[nullableCollectionAndMapIsNullOrEmptyGuardsMatchKotlinc]")
+    officialEqualityResults.clear()
+    caseNullableCollectionAndMapIsNullOrEmptyGuardsMatchKotlinc()
+    check(officialEqualityResults == listOf(
+        "false", "true", "1", "true", "true", "absent-null", "false", "true", "true"
     ))
 }
