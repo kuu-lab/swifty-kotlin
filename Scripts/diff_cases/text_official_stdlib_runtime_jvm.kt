@@ -12,6 +12,20 @@ private fun <T> observeNoReflectText(value: T) {
     println(text)
 }
 
+private fun caseCharSequenceQuantifiersWithoutReflect() {
+    val input: CharSequence = StringBuilder("ab😀")
+    val any: (CharSequence) -> Boolean = CharSequence::any
+    val none: () -> Boolean = input::none
+    val all: (CharSequence, (Char) -> Boolean) -> Boolean = CharSequence::all
+    val count: ((Char) -> Boolean) -> Int = input::count
+    println(any(""))
+    println(none())
+    println(all(input) { it != '\uD83D' })
+    println(count { it == '\uD83D' || it == '\uDE00' })
+    println(input.any(predicate = { it == 'a' }))
+    println(input.none(predicate = { it == 'x' }))
+}
+
 private fun caseTextCallableReferencesWithoutReflect() {
     val f = String::trimIndent
     observeNoReflectText(listOf("  a", "  b").map(f))
@@ -103,6 +117,8 @@ private fun caseCharSequenceFoldsAndReductionsWithoutReflect() {
 }
 
 fun main() {
+    println("[char_sequence_quantifiers_without_reflect]")
+    caseCharSequenceQuantifiersWithoutReflect()
     println("[text_callable_references_without_reflect]")
     caseTextCallableReferencesWithoutReflect()
     println("[char_sequence_predicate_search_without_reflect]")

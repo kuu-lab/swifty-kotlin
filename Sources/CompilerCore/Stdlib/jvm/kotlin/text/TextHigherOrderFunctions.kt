@@ -24,16 +24,10 @@ inline fun CharSequence.forEach(action: (Char) -> Unit): Unit { for (c in this) 
 inline fun CharSequence.forEachIndexed(action: (Int, Char) -> Unit): Unit { var i = 0; for (c in this) { action(i, c); i++ } }
 inline fun <S: CharSequence> S.onEach(action: (Char) -> Unit): S { for (c in this) action(c); return this }
 inline fun <S: CharSequence> S.onEachIndexed(action: (Int, Char) -> Unit): S { var i = 0; for (c in this) { action(i, c); i++ }; return this }
-inline fun CharSequence.any(predicate: (Char) -> Boolean): Boolean { for (c in this) if (predicate(c)) return true; return false }
-inline fun CharSequence.all(predicate: (Char) -> Boolean): Boolean { for (c in this) if (!predicate(c)) return false; return true }
-inline fun CharSequence.none(predicate: (Char) -> Boolean): Boolean { for (c in this) if (predicate(c)) return false; return true }
-inline fun CharSequence.count(predicate: (Char) -> Boolean): Int { var count = 0; for (c in this) if (predicate(c)) count++; return count }
 inline fun CharSequence.sumBy(selector: (Char) -> Int): Int { var sum = 0; for (c in this) sum += selector(c); return sum }
 inline fun CharSequence.sumByDouble(selector: (Char) -> Double): Double { var sum = 0.0; for (c in this) sum += selector(c); return sum }
 inline fun CharSequence.find(predicate: (Char) -> Boolean): Char? { for (c in this) if (predicate(c)) return c; return null }
 inline fun CharSequence.findLast(predicate: (Char) -> Boolean): Char? { var i = this.length - 1; while (i >= 0) { val c = this[i]; if (predicate(c)) return c; i-- }; return null }
-inline fun CharSequence.any(): Boolean { return this.length != 0 }
-inline fun CharSequence.none(): Boolean { return this.length == 0 }
 inline fun CharSequence.count(): Int { return this.length }
 inline fun CharSequence.toList(): List<Char> { val result = mutableListOf<Char>(); for (c in this) result.add(c); return result }
 inline fun CharSequence.toSet(): Set<Char> { val result = mutableSetOf<Char>(); for (c in this) result.add(c); return result }
