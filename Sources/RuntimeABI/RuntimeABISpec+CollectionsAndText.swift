@@ -700,7 +700,7 @@ public extension RuntimeABISpec {
         stringABI.th("__kk_string_toFloat", "strRaw outThrown"),
         stringABI.th("__kk_string_toFloatOrNull", "strRaw"),
         stringABI.th("__kk_string_toInt_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
-        stringABI.nt("__kk_string_toInt_radix_flat", "data:nullableConstUInt8Pointer length byteCount hash radix outThrown"),
+        stringABI.th("__kk_string_toInt_radix_flat", "data:nullableConstUInt8Pointer length byteCount hash radix outThrown"),
         stringABI.nt("__kk_string_toIntOrNull_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
         stringABI.th("__kk_string_toIntOrNull_radix_flat", "data:nullableConstUInt8Pointer length byteCount hash radix outThrown"),
         stringABI.th("__kk_string_toUByteOrNull_radix_flat", "data:nullableConstUInt8Pointer length byteCount hash radix outThrown"),
@@ -761,7 +761,7 @@ public extension RuntimeABISpec {
 
         stringIfBlankFlatSpec,
         stringIfEmptyFlatSpec,
-        stringABI.nt("__kk_string_toBigDecimal_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
+        stringABI.th("__kk_string_toBigDecimal_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
         stringABI.nt("__kk_bignum_toString", "numRaw"),
         stringABI.nt("__kk_bignum_compareTo", "lhsRaw rhsRaw"),
         stringABI.th("__kk_bignum_add", "lhsRaw rhsRaw outThrown"),
