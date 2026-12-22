@@ -12,16 +12,6 @@ extension CollectionLiteralConstructionLoweringPass {
         state: inout CollectionRewriteState,
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
-        // A resolved ordinary function owns its explicit arguments. A
-        // sequence/range value in argument position is not an implicit
-        // receiver and cannot authorize a terminal rewrite.
-        if let symbol, let symbols = ctx.sema?.symbols,
-           !symbols.isSyntheticStubSymbol(symbol),
-           let signature = symbols.functionSignature(for: symbol),
-           signature.receiverType == nil, signature.parameterTypes.count == arguments.count {
-            return false
-        }
-
         let declaration = symbol.flatMap { ctx.sema?.symbols.symbol($0) }
         let declarationFQName = declaration?.fqName
             .map(ctx.interner.resolve)
