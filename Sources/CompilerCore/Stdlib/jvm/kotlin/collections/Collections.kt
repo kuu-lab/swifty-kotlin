@@ -202,13 +202,6 @@ public inline fun <T> List<T>.findLast(predicate: (T) -> Boolean): T? = lastOrNu
 
 public fun <T> List<T>.getOrNull(index: Int): T? = if (index >= 0 && index < size) this[index] else null
 
-public operator fun <T> Iterable<T>.contains(element: T): Boolean {
-    @Suppress("UNCHECKED_CAST")
-    if (this is Collection<*>) return (this as Collection<T>).contains(element)
-    for (value in this) if (value == element) return true
-    return false
-}
-
 public fun Collection<Boolean>.toBooleanArray(): BooleanArray {
     val result = BooleanArray(size)
     var index = 0
@@ -595,16 +588,6 @@ private class ReversedListView<T>(private val source: List<T>) : AbstractList<T>
 // Precompiled Kotlin callers can link the static facade even for a List receiver.
 public fun <T> List<T>.indexOf(element: T): Int = this.indexOf(element)
 
-public fun <T> Iterable<T>.indexOf(element: T): Int {
-    if (this is List<T>) return this.indexOf(element)
-    var index = 0
-    for (item in this) {
-        if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        if (item == element) return index
-        index++
-    }
-    return -1
-}
 public fun <T : Comparable<T>> List<T?>.binarySearch(element: T?, fromIndex: Int = 0, toIndex: Int = size): Int {
     return binarySearch(fromIndex, toIndex) { compareValues(it, element) }
 }
