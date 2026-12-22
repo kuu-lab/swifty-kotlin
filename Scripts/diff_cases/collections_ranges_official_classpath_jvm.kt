@@ -43,6 +43,25 @@ private fun <T> observeDelegatedGetOrDefaultUsesOverriddenGet(value: T) {
     println(text)
 }
 
+private fun <T : Comparable<T>> clampNominalRange(value: T, range: ClosedFloatingPointRange<T>): T =
+    value.coerceIn(range = range)
+private fun <T : Comparable<T>> clampLexicalRange(value: T, range: ClosedFloatingPointRange<T>): String {
+    fun <R : Comparable<R>> R.coerceIn(range: ClosedFloatingPointRange<R>): String = "lexical:${range.start}"
+    return value.coerceIn(range = range)
+}
+private fun Float.coerceIn(label: String): String = "$label:$this"
+private fun caseFloatingRangeCoercion() {
+    println(clampNominalRange(4.0, 1.0..3.0))
+    println(clampNominalRange(-1f, 0f..3f))
+    println(clampNominalRange(-0.0f, 0f..3f).toRawBits())
+    println(clampNominalRange(Float.NaN, 0f..3f).isNaN())
+    try { println(clampNominalRange(1.0, 3.0..2.0)) } catch (_: IllegalArgumentException) { println("range empty") }
+    println(clampLexicalRange(9.0, 1.0..3.0))
+    println(3f.coerceIn(label = "lexical"))
+    println(50L.coerceIn(0L, 5L))
+    println(4.0.coerceIn(1.0..3.0))
+}
+
 class ReadOnlyMap : Map<String, Int> by mapOf("k" to 1)
 class ReadWriteMap : MutableMap<String, Int> by mutableMapOf("a" to 1)
 class OverridingGet(private val backing: MutableMap<String, Int?>) : MutableMap<String, Int?> by backing {
@@ -308,6 +327,8 @@ fun main() {
     println("[map_for_each_entry_lambda_supports_non_local_return]")
     caseMapForEachEntryLambdaSupportsNonLocalReturn()
     check(rowsMapForEachEntryLambdaSupportsNonLocalReturn == listOf("1", "6", "p7;q8;", "m"))
+    println("[floating_range_coercion]")
+    caseFloatingRangeCoercion()
     println("[map_for_each_evaluates_callback_before_iterating]")
     caseMapForEachEvaluatesCallbackBeforeIterating()
     check(rowsMapForEachEvaluatesCallbackBeforeIterating == listOf("e:a=1", "e:b=2", "p:x=7", "p:c=3"))
