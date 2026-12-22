@@ -646,6 +646,7 @@ extension CallLowerer {
                 sema: sema,
                 arena: arena,
                 interner: interner,
+                selectedCallee: callBinding?.chosenCallee,
                 loweredReceiverID: loweredReceiverID,
                 loweredArgIDs: loweredArgIDs,
                 result: result,
