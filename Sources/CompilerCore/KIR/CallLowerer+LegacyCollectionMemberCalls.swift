@@ -364,12 +364,6 @@ extension CallLowerer {
                 }
 
                 switch calleeNameStr {
-                case "chunked" where !hasHOFLambdaArg && normalizedArgIDs.count == 1:
-                    return appendBridgeCall(
-                        "__kk_list_chunked",
-                        [loweredReceiverID, normalizedArgIDs[0]],
-                        canThrow: true
-                    )
                 case "chunked" where hasHOFLambdaArg && normalizedArgIDs.count == 2:
                     let (fnPtrExpr, envPtrExpr) = splitErasedTransformBridgeArgument(
                         normalizedArgIDs[1],
