@@ -10,6 +10,52 @@ fun caseSmartCastCapture(): String {
     }
 }
 
+private fun caseUninitializedLocalFirstAssignmentCopiesSource() {
+    var i = 1
+    var k: Int
+    k = i
+    k++
+    println(i)
+    println(k)
+
+    var initializedSource = 3
+    var initialized = initializedSource
+    initialized++
+    println(initializedSource)
+    println(initialized)
+
+    var reassignmentSource = 5
+    var reassigned: Int
+    reassigned = reassignmentSource
+    reassigned = 8
+    println(reassignmentSource)
+    println(reassigned)
+
+    var snapshotSource = 9
+    var snapshot: Int
+    snapshot = snapshotSource
+    snapshotSource = 11
+    println(snapshot)
+    println(snapshotSource)
+
+    var capturedSource = 12
+    var capturedLocal: Int
+    capturedLocal = capturedSource
+    val incrementCapture = { capturedLocal++ }
+    incrementCapture()
+    println(capturedSource)
+    println(capturedLocal)
+
+    var loopSource = 13
+    var loopLocal: Int
+    for (iteration in 1..1) {
+        loopLocal = loopSource
+        loopLocal++
+        println(loopLocal)
+    }
+    println(loopSource)
+}
+
 fun caseMutableClosureCapture(): String {
     var count = 1
     val add: (Int) -> Int = { amount ->
@@ -966,6 +1012,8 @@ fun main() {
     println("[receiver_scope_function_body_passes_implicit_receiver]")
     caseReceiverScopeFunctionBodyPassesImplicitReceiver()
     println("[mutable_capture] ${caseMutableClosureCapture()}")
+    println("[uninitialized_local_first_assignment_copies_source]")
+    caseUninitializedLocalFirstAssignmentCopiesSource()
     caseRequireLambdaSingleCaptureMember()
     caseRequireLambdaTwoCapturesMember()
     caseRequireLambdaThreeCapturesMember()
