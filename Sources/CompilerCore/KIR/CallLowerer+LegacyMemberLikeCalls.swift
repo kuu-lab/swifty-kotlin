@@ -743,21 +743,6 @@ extension CallLowerer {
             ) {
                 return lowered
             }
-            if let lowered = lowerLegacyStringFormatCall(
-                exprID,
-                receiverExpr: receiverExpr,
-                calleeName: calleeName,
-                args: args,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                loweredReceiverID: loweredReceiverID,
-                loweredArgIDs: loweredArgIDs,
-                result: result,
-                instructions: &instructions
-            ) {
-                return lowered
-            }
         }
 
         // A tentative/recovered binding is not authoritative for the
