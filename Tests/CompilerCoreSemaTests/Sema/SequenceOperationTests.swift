@@ -268,6 +268,62 @@ struct SequenceExtensionReceiverInferenceTests {
         """, includeStdlib: true)
     }
 
+    @Test(arguments: ["filter", "none"], [false, true])
+    func sequencePredicateRequiresAnActualDeclaration(_ member: String, literal: Bool) throws {
+        let argument = literal ? "{ item -> predicate(item) }" : "predicate"
+        _ = try semaContext(
+            from: """
+            fun probe(values: Sequence<Int>, predicate: (Int) -> Boolean) {
+                values.\(member)(\(argument))
+            }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: member)],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func sequencePredicateCleanupKeepsZeroArgumentAndLocalCalls() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.none(predicate: (Int) -> Boolean): Int = if (predicate(7)) 1 else 0
+        fun Sequence<Int>.filter(predicate: (Int) -> Boolean): Int = if (predicate(7)) 1 else 0
+
+        fun probe(values: Sequence<Int>, predicate: (Int) -> Boolean) {
+            val hasNoValues: Boolean = values.none()
+            val size: Int = values.count()
+            val localNone: Int = values.none(predicate)
+            val localFilter: Int = values.filter(predicate)
+        }
+        """, includeStdlib: false)
+    }
+
+    @Test(arguments: [
+        "values.plusElement()", "values.constrainOnce(1)", "values.elementAt()",
+        "values.elementAtOrNull(0, 1)", "values.max(1)", "values.filterNotNull(1)",
+    ])
+    func sequencePredicateCleanupRejectsUnregisteredFallbackArities(_ call: String) throws {
+        _ = try semaContext(
+            from: "fun probe(values: Sequence<Int>) { \(call) }",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "Unresolved member function")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func sequencePredicateCleanupPreservesUserOverloadsAtOtherArities() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.plusElement(value: Int, increment: Int): Int = value + increment
+        fun Sequence<Int>.elementAtOrNull(value: Int, replacement: Int): Int = replacement
+        fun Sequence<Int>.filterNotNull(value: String): String = value
+
+        fun probe(values: Sequence<Int>) {
+            val plus: Int = values.plusElement(1, 2)
+            val element: Int = values.elementAtOrNull(1, 2)
+            val filter: String = values.filterNotNull("local")
+        }
+        """, includeStdlib: false)
+    }
+
     @Test
     func flatMapLambdaResultsSelectBothDeclaredOverloadsThroughAliases() throws {
         let context = try semaContext(from: """
