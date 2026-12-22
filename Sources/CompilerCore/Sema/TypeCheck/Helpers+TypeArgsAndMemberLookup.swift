@@ -330,6 +330,19 @@ extension TypeCheckHelpers {
         )
     }
 
+    func isOwnedStructuralStringOperator(
+        _ symbol: SemanticSymbol,
+        receiverType: TypeID,
+        sema: SemaModule
+    ) -> Bool {
+        guard case .stringStruct = sema.types.kind(of: receiverType),
+              let owner = sema.types.stringClassSymbol
+        else { return false }
+        return sema.symbols.parentSymbol(for: symbol.id) == owner
+            && symbol.flags.contains([.synthetic, .operatorFunction])
+            && !symbol.flags.contains(.extensionMemberAlias)
+    }
+
     func collectMemberFunctionCandidates(
         named calleeName: InternedString,
         receiverType: TypeID,
@@ -514,12 +527,13 @@ extension TypeCheckHelpers {
             owner: SymbolID,
             ownerFQName: [InternedString],
             depth: Int,
-            requireReceiverSubtype: Bool
+            requireReceiverSubtype: Bool,
+            acceptsSymbol: (SemanticSymbol) -> Bool = { _ in true }
         ) {
             let memberFQName = ownerFQName + [calleeName]
             for candidate in sema.symbols.lookupAll(fqName: memberFQName) {
                 guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
+                      symbol.kind == .function, acceptsSymbol(symbol),
                       let signature = sema.symbols.functionSignature(for: candidate),
                       let signatureReceiverType = signature.receiverType
                 else {
@@ -629,6 +643,18 @@ extension TypeCheckHelpers {
                     depth: 0,
                     requireReceiverSubtype: true
                 )
+            }
+        }
+
+        // Structural String can have actual compiler-owned members without
+        // inheriting the nominal CharSequence surface as a side effect.
+        if case .stringStruct = receiverKind,
+           let owner = sema.types.stringClassSymbol,
+           let ownerSymbol = sema.symbols.symbol(owner),
+           allowedOwnerSymbols?.contains(owner) ?? true {
+            appendCandidates(owner: owner, ownerFQName: ownerSymbol.fqName,
+                             depth: 0, requireReceiverSubtype: true) { symbol in
+                isOwnedStructuralStringOperator(symbol, receiverType: receiverType, sema: sema)
             }
         }
 

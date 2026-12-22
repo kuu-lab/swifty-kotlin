@@ -66,9 +66,9 @@ struct StringCompareIgnoreCaseResolutionTests {
         )
         try runFrontendSyntaxPhases(context)
         try SemaPhase().run(context)
-        let unresolved = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0024" }
-        #expect(unresolved.count == 1)
-        #expect(unresolved.first?.message.contains("'compareTo'") == true)
+        // The declared binary member exists, but is not a two-argument overload.
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.map(\.code) == ["KSWIFTK-SEMA-0002"])
     }
 
     @Test
@@ -92,6 +92,71 @@ struct StringCompareIgnoreCaseResolutionTests {
         try runFrontendSyntaxPhases(context)
         try SemaPhase().run(context)
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-        #expect(errors.map(\.code) == ["KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0024"])
+        #expect(errors.map(\.code) == ["KSWIFTK-SEMA-0473", "KSWIFTK-SEMA-0473"])
+    }
+
+    @Test(arguments: [false, true])
+    func binaryCompareUsesItsDeclaredMemberOrBundledSource(_ bundledSource: Bool) throws {
+        let manager = SourceManager()
+        let path = "declared-bootstrap-string-compare.kt"
+        _ = manager.addFile(path: path, contents: Data("""
+        package custom
+        fun String.compareTo(other: Int): Int = other
+        fun direct(value: String, other: String): Int {
+            \(bundledSource ? "" : "fun String.compareTo(other: String): Int = 667")
+            return value.compareTo(other = other)
+        }
+        fun safe(value: String?, other: String): Int? = value?.compareTo(other)
+        fun lexical(value: String): Int = value.compareTo(5)
+        """.utf8))
+        if bundledSource {
+            _ = manager.addFile(path: "__bundled_kotlin/text/StringBasics.kt", contents: Data("""
+            package kotlin.text
+            operator fun String.compareTo(other: String): Int = 333
+            """.utf8), origin: .bundledStdlib)
+        }
+        let context = CompilationContext(
+            options: CompilerOptions(moduleName: "DeclaredBootstrapStringCompare", inputs: [path],
+                outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false),
+            sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        try runToLowering(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let ast = try #require(context.ast)
+        let name = context.interner.intern("compareTo")
+        let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            switch ast.arena.expr(id) {
+            case let .memberCall(_, callee, _, _, _)?,
+                 let .safeMemberCall(_, callee, _, _, _)?:
+                return callee == name ? id : nil
+            default:
+                return nil
+            }
+        }
+        try #require(calls.count == 3)
+        let expectedOwner = bundledSource ? ["kotlin", "text", "compareTo"] : ["kotlin", "String", "compareTo"]
+        let selected = try calls.map { call in
+            try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        }
+        let candidates = try selected.map { try #require(sema.symbols.symbol($0)) }
+        #expect(candidates.filter { $0.fqName == expectedOwner.map(context.interner.intern) }.count == 2)
+        #expect(candidates.filter { $0.fqName == ["custom", "compareTo"].map(context.interner.intern) }.count == 1)
+
+        let kir = try #require(context.kir)
+        let safe = try #require(kir.arena.declarations.compactMap { entry -> KIRFunction? in
+            guard case let .function(function) = entry,
+                  function.name == context.interner.intern("safe") else { return nil }
+            return function
+        }.first)
+        let safeCalls = safe.body.compactMap { instruction -> Int? in
+            guard case let .call(id?, _, args, _, _, _, _, _) = instruction,
+                  sema.symbols.symbol(id)?.fqName == expectedOwner.map(context.interner.intern)
+            else { return nil }
+            return args.count
+        }
+        #expect(safeCalls == [2])
     }
 }

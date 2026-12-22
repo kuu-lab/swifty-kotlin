@@ -277,7 +277,14 @@ extension CallTypeChecker {
         // here could bypass a lexical extension or discard the Boolean.
         if !isClassNameReceiver,
            request.calleeName == request.knownNames.compareTo,
-           request.args.count == 1
+           request.args.count == 1,
+           !allCandidates.contains(where: { candidate in
+               guard let owner = request.sema.types.stringClassSymbol,
+                     request.sema.symbols.parentSymbol(for: candidate) == owner,
+                     request.sema.symbols.symbol(candidate)?.flags.contains(.extensionMemberAlias) == false
+               else { return false }
+               return request.sema.symbols.functionSignature(for: candidate)?.parameterTypes == [request.sema.types.stringType]
+           })
         {
             let receiverTypeForCheck = request.safeCall
                 ? request.sema.types.makeNonNullable(lookupReceiverType)

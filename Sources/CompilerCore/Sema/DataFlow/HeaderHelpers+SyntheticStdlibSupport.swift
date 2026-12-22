@@ -945,6 +945,24 @@ extension DataFlowSemaPhase {
             )
         }
     }
+    func registerNativeBootstrapStringComparison(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        guard let stringClass = types.stringClassSymbol,
+              let owner = symbols.symbol(stringClass)
+        else { return }
+        // Only Native bootstrap needs this member. When source or an archive
+        // supplies it, leave that declaration in control.
+        registerSyntheticFunctionStub(
+            named: "compareTo", ownerFQName: owner.fqName, parentSymbol: stringClass,
+            receiverType: types.stringType,
+            parameters: [("other", types.stringType, false, false)],
+            returnType: types.intType, externalLinkName: "__kk_string_compareTo_member",
+            flags: [.synthetic, .operatorFunction],
+            types: types, symbols: symbols, interner: interner
+        )
+    }
+
     private func ensureKotlinTextPackage(
         symbols: SymbolTable,
         interner: StringInterner
