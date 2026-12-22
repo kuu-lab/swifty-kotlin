@@ -757,11 +757,29 @@ package struct BundledDeclarationIndex: Sendable {
 
         var fqNames: Set<[InternedString]> = []
         for file in ast.sortedFiles where bundledFileIDs.contains(file.fileID) {
-            for declID in file.topLevelDecls {
-                guard let name = topLevelNominalName(declID: declID, ast: ast) else {
+            var pending = file.topLevelDecls.map { ($0, file.packageFQName) }
+            while let (declID, owner) = pending.popLast() {
+                guard let decl = ast.arena.decl(declID) else { continue }
+                let name: InternedString
+                let nested: [DeclID]
+                switch decl {
+                case let .classDecl(declaration):
+                    name = declaration.name
+                    nested = declaration.nestedClasses + declaration.nestedObjects
+                        + (declaration.companionObject.map { [$0] } ?? [])
+                case let .interfaceDecl(declaration):
+                    name = declaration.name
+                    nested = declaration.nestedClasses + declaration.nestedObjects
+                        + (declaration.companionObject.map { [$0] } ?? [])
+                case let .objectDecl(declaration):
+                    name = declaration.name
+                    nested = declaration.nestedClasses + declaration.nestedObjects
+                default:
                     continue
                 }
-                fqNames.insert(file.packageFQName + [name])
+                let fqName = owner + [name]
+                fqNames.insert(fqName)
+                pending.append(contentsOf: nested.map { ($0, fqName) })
             }
         }
         return fqNames
