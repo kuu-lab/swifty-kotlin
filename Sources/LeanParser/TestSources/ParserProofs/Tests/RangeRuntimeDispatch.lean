@@ -77,4 +77,16 @@ theorem reductionFallbackUsesExistingRuntimeRoutes :
     (eligibility .intRange "fold" 2).resultFallback = true ∧
     (eligibility .intRange "reduce" 1).sourceLookup = true := by decide
 
+open ParserProofs.RangeMemberFallback in
+theorem segmentationFallbackUsesExistingRuntimeRoutes :
+    (eligibility .intRange "take" 1).resultFallback = false ∧
+    (eligibility .intProgression "drop" 1).resultFallback = false ∧
+    (eligibility .uintRange "chunked" 1).resultFallback = false ∧
+    (eligibility .ulongRange "windowed" 3).resultFallback = false ∧
+    (eligibility .longProgression "take" 1).resultFallback = true ∧
+    (eligibility .charRange "drop" 1).resultFallback = true ∧
+    (eligibility .longRange "windowed" 3).resultFallback = true ∧
+    (eligibility .longRange "windowed" 4).resultFallback = false ∧
+    (eligibility .intRange "windowed" 1).sourceLookup = true := by decide
+
 end ParserProofs.Tests.RangeRuntimeDispatch
