@@ -1946,6 +1946,25 @@ private fun caseOrderedComparisonUnsignedComparisonMinOf() {
     println(minOf(1u, 3u, 4000000000u) == 1u)
 }
 
+private fun caseIntegralVarargMinMaxOfLongVararg() {
+    println(maxOf(5L, 2L, 8L, 1L))
+    println(minOf(5L, 2L, 8L, 1L))
+    val a = 100L
+    val b = 400L
+    val c = 200L
+    val d = 300L
+    println(maxOf(a, b, c, d, 50L))
+    println(minOf(a, b, c, d, 50L))
+}
+
+private fun caseIntegralVarargMinOfByteVararg() {
+    val a: Byte = 5
+    val b: Byte = 2
+    val c: Byte = 8
+    val d: Byte = 1
+    println(minOf(a, b, c, d))
+}
+
 private fun <T : Double> squareGenericDouble(value: T) = value * value
 
 private fun <T : Double> scaleGenericDouble(value: T): Double = value * 1.0
@@ -1995,6 +2014,11 @@ fun main() {
     caseOrderedComparisonUnsignedComparisonMaxOf()
     println("[ordered_comparison_unsigned_comparison_min_of]")
     caseOrderedComparisonUnsignedComparisonMinOf()
+
+    println("[integral_vararg_min_max_of_long_vararg]")
+    caseIntegralVarargMinMaxOfLongVararg()
+    println("[integral_vararg_min_of_byte_vararg]")
+    caseIntegralVarargMinOfByteVararg()
 
     caseGenericDoubleUpperBoundArithmetic()
     println("[java_util_locale_calendar_timezone]")

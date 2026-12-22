@@ -995,39 +995,6 @@ import Testing
     }
 
     @Test
-    func testCodegenCompilesMinMaxOfLongVarargTopLevelCalls() throws {
-        let source = """
-        fun main() {
-            println(maxOf(5L, 2L, 8L, 1L))
-            println(minOf(5L, 2L, 8L, 1L))
-            val a = 100L
-            val b = 400L
-            val c = 200L
-            val d = 300L
-            println(maxOf(a, b, c, d, 50L))
-            println(minOf(a, b, c, d, 50L))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinMaxOfLongVararg", expected: "8\n1\n400\n50\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinOfByteVarargTopLevelCall() throws {
-        let source = """
-        fun main() {
-            val a: Byte = 5
-            val b: Byte = 2
-            val c: Byte = 8
-            val d: Byte = 1
-            println(minOf(a, b, c, d))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinOfByteVararg", expected: "1\n")
-    }
-
-    @Test
     func testCodegenCompilesMinOfComparableTwoArgCall() throws {
         let source = """
         fun main() {
