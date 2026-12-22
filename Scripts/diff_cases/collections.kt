@@ -5074,6 +5074,8 @@ fun main() {
     caseMapKeysCollapsesDuplicateTransformedKeysKeepingTheLastWrite()
     println("[filter_and_transform_preserve_insertion_order]")
     caseFilterAndTransformPreserveInsertionOrder()
+    println("[declared_map_filter_destinations]")
+    caseDeclaredMapFilterDestinations()
     println("[map_and_flat_map_return_lists_in_iteration_order_while_filter_and_transform_return_maps]")
     caseMapAndFlatMapReturnListsInIterationOrderWhileFilterAndTransformReturnMaps()
     println("[lambda_exceptions_propagate_out_of_map_values_and_filter]")
@@ -5608,6 +5610,20 @@ fun main() {
     case_stdlib_kotlin_collections_n_linked()
     println("[stdlib_kotlin_collections_n_on]")
     case_stdlib_kotlin_collections_n_on()
+}
+
+private fun caseDeclaredMapFilterDestinations() {
+    val source: Map<out Number, String?> = linkedMapOf(2 to "ok", 7 to null, 11 to "keep")
+    val keep = linkedMapOf<Any, Any?>("existing" to "x")
+    val rejected = linkedMapOf<Any, Any?>("existing" to "x")
+    val kept = source.filterTo(predicate = { it.value != null }, destination = keep)
+    val dropped = source.filterNotTo(predicate = { it.value != null }, destination = rejected)
+    println(kept === keep)
+    println(dropped === rejected)
+    println(kept)
+    println(dropped)
+    println(source.filterTo(mutableMapOf()) { it.key.toInt() >= 7 })
+    println(source.filterNotTo(mutableMapOf()) { it.value == null })
 }
 
 private fun caseMapKeysCollapsesDuplicateTransformedKeysKeepingTheLastWrite() {

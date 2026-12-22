@@ -778,7 +778,6 @@ package struct KnownCompilerNames {
     let collectionHOFNames: Set<InternedString>
     let flowHOFNames: Set<InternedString>
     let mapCollectionHOFNames: Set<InternedString>
-    let mapFilterFamilyHOFNames: Set<InternedString>
     let mutableListOnlyCollectionHOFNames: Set<InternedString>
     let sequenceExcludedCollectionHOFNames: Set<InternedString>
     let iterableMaxFamilyNames: Set<InternedString>
@@ -1859,8 +1858,6 @@ package struct KnownCompilerNames {
             "mapValuesTo",
             "filterKeys",
             "filterValues",
-            "filterTo",
-            "filterNotTo",
             "flatMap",
             "count",
             "contains",
@@ -1883,10 +1880,6 @@ package struct KnownCompilerNames {
             "minOfWith",
             "maxOfWithOrNull",
             "minOfWithOrNull",
-        ].map { interner.intern($0) })
-        mapFilterFamilyHOFNames = Set([
-            "filterTo",
-            "filterNotTo",
         ].map { interner.intern($0) })
         mutableListOnlyCollectionHOFNames = Set([
             "sort",
