@@ -1,3 +1,82 @@
+// KUU-2093: independently boxed Booleans share the JVM singleton cache.
+private fun box(b: Boolean): Any = b
+private fun nullableBox(b: Boolean?): Any? = b
+private fun <T> genericBox(value: T): Any? = value
+
+private fun caseBoxedBooleanSingletonIdentity() {
+    println(box(true) === box(true))
+    println(box(false) === box(false))
+    println(box(true) === box(false))
+    println(box(true) !== box(false))
+
+    val nullableTrue: Boolean? = true
+    val nullableFalse: Boolean? = false
+    println(nullableBox(nullableTrue) === box(true))
+    println(nullableBox(nullableFalse) === box(false))
+    println(nullableBox(null) === null)
+    println(nullableBox(null) === box(false))
+
+    println(genericBox(true) === box(true))
+    println(genericBox(false) === box(false))
+
+    val values = listOf<Any>(true, false, true, false)
+    println(values[0] === values[2])
+    println(values[1] === values[3])
+    println(values[0] === values[1])
+    println(box(true) as Boolean)
+    println(box(false) as Boolean)
+}
+
+// KUU-1314: non-null primitive identity uses value equality on Kotlin/JVM.
+private fun compareDoubles(a: Double, b: Double) {
+    println(a === b)
+    println(a !== b)
+}
+private fun compareFloats(a: Float, b: Float) {
+    println(a === b)
+    println(a !== b)
+}
+private fun compareInts(a: Int, b: Int) {
+    println(a === b)
+    println(a !== b)
+}
+private fun compareNullableDoubles(a: Double?, b: Double?) {
+    println(a === b)
+    println(a !== b)
+}
+private fun compareAny(a: Any, b: Any) {
+    println(a === b)
+    println(a !== b)
+}
+private fun casePrimitiveAndBoxedIdentity() {
+    println(0.0 === -0.0)
+    println(-0.0 === -0.0)
+    println(1.0 === 1.0)
+    println(Double.NaN === Double.NaN)
+    println(1000 === 1000)
+    println(127 === 127)
+    compareDoubles(0.0, -0.0)
+    compareDoubles(Double.NaN, Double.NaN)
+    compareDoubles(1.0, 1.0)
+    compareDoubles(1.0, 2.0)
+    compareFloats(0.0f, -0.0f)
+    compareFloats(Float.NaN, Float.NaN)
+    compareFloats(1.0f, 1.0f)
+    compareFloats(1.0f, 2.0f)
+    compareInts(1000, 1000)
+    compareInts(127, 127)
+    compareInts(127, 128)
+    compareNullableDoubles(null, null)
+    compareNullableDoubles(null, 0.0)
+    compareNullableDoubles(1.0, 1.0)
+    compareNullableDoubles(0.0, -0.0)
+    compareAny(1.0, 1.0)
+    val boxed: Double? = 1.0
+    compareNullableDoubles(boxed, boxed)
+    val erased: Any = 1.0
+    compareAny(erased, erased)
+}
+
 private fun iterableloopdefault1F(xs: Iterable<Int>) {
     for (x in xs) {
         println(x)
@@ -922,6 +1001,10 @@ fun main() {
     println("[non_nullable_call_null_comparison_side_effects] ${caseNonNullableCallNullComparisonSideEffects()}")
     println("[safe_nullable_primitive_arithmetic]")
     caseSafeNullablePrimitiveArithmetic()
+    println("[boxed_boolean_identity]")
+    caseBoxedBooleanSingletonIdentity()
+    println("[primitive_identity_equality]")
+    casePrimitiveAndBoxedIdentity()
 }
 
 private fun nonLocalForEachSearch(values: List<Int>): Int {
