@@ -93,9 +93,15 @@ def main (arguments : List String) : IO Unit := do
     let call ← requireOk (declaration.callType layout receivers)
     unless name == declaration.name && toJson call == expectedType do
       throw (IO.userError s!"call type differs for {declaration.name}")
+    if name == "__kk_string_toInt_radix_flat" || name == "__kk_string_toBigDecimal_flat" then
+      unless declaration.isThrowing && (call.parameters.back?.map (·.role)) == some .thrown do
+        throw (IO.userError s!"expected a throwing String conversion with an exception slot: {name}")
+      -- The effect flag and ABI parameter layout are still independent.
+      let hypothetical : Declaration := { declaration with isThrowing := false }
+      let hypotheticalCall ← requireOk (hypothetical.callType layout receivers)
+      unless toJson hypotheticalCall == toJson call do
+        throw (IO.userError s!"effect metadata changed the exception slot layout: {name}")
     if name == "__kk_string_toInt_radix_flat" then
-      unless !declaration.isThrowing && (call.parameters.back?.map (·.role)) == some .thrown do
-        throw (IO.userError "expected a throw slot independent of isThrowing")
       requireError "invalid parameter __kk_string_toInt_radix_flat.outThrown"
         (declaration.callType layout declaration.parameters.size)
       let mutated : Declaration := { declaration with
