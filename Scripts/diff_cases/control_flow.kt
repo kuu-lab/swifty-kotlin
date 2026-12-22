@@ -817,7 +817,38 @@ private fun caseSafeNullablePrimitiveArithmetic() {
     println(argumentEvaluations)
 }
 
+private fun inputWhenTypedSubject(): Int? = 7
+private fun caseWhenTypedSubjects() {
+    println(when (val missing: Int? = null) {
+        null -> "literal"
+        else -> "other"
+    })
+    println(when (val value: Int? = inputWhenTypedSubject()) {
+        null -> 0
+        else -> value + 1
+    })
+    println(when (val value: Long = 42) { else -> value })
+    println(when (val value: Any = 42L) {
+        is Long -> value + 1L
+        else -> 0L
+    })
+    println(when (val value: Long? = Long.MIN_VALUE) {
+        null -> "null"
+        else -> "present"
+    })
+    println(when (val action: (Int) -> Int = { it + 1 }) {
+        is (Int) -> Int -> action(2)
+        else -> 0
+    })
+    println(when (val value: Long = 42) {
+        in 40L..45L -> value
+        else -> 0L
+    })
+}
+
 fun main() {
+    println("[typed_when_subjects]")
+    caseWhenTypedSubjects()
     println("[list_for_each_non_local_return_with_default_stdlib]")
     caseListForEachNonLocalReturnWithDefaultStdlib()
     println("[member_extension_for_loop_all_operators]")
