@@ -12,6 +12,26 @@ private fun <T> observeNoReflectText(value: T) {
     println(text)
 }
 
+private class VisitedText(private val value: String) : CharSequence {
+    override val length: Int get() = value.length
+    override fun get(index: Int): Char = value[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.subSequence(startIndex, endIndex)
+}
+
+private fun caseCharSequenceVisitingWithoutReflect() {
+    val input = VisitedText("a😀")
+    val general: CharSequence = input
+    val forEach: ((Char) -> Unit) -> Unit = general::forEach
+    val onEachIndexed: (VisitedText, (Int, Char) -> Unit) -> VisitedText = VisitedText::onEachIndexed
+    val visited = StringBuilder()
+    forEach { if (it == 'a') visited.append(it) }
+    println(visited)
+    val returned = onEachIndexed(input) { i, c -> if (c == '\uDE00') println(i) }
+    println(returned === input)
+    val kept: VisitedText = input.onEach { if (it == '\uD83D') println("high") }
+    println(kept === input)
+}
+
 private fun caseCharSequenceQuantifiersWithoutReflect() {
     val input: CharSequence = StringBuilder("ab😀")
     val any: (CharSequence) -> Boolean = CharSequence::any
@@ -117,6 +137,8 @@ private fun caseCharSequenceFoldsAndReductionsWithoutReflect() {
 }
 
 fun main() {
+    println("[char_sequence_visiting_without_reflect]")
+    caseCharSequenceVisitingWithoutReflect()
     println("[char_sequence_quantifiers_without_reflect]")
     caseCharSequenceQuantifiersWithoutReflect()
     println("[text_callable_references_without_reflect]")

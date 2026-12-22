@@ -19,10 +19,6 @@ inline fun CharSequence.takeWhile(predicate: (Char) -> Boolean): CharSequence { 
 inline fun CharSequence.dropWhile(predicate: (Char) -> Boolean): CharSequence { val size = this.length; var i = 0; while (i < size) { if (!predicate(this[i])) return this.subSequence(i, this.length); i++ }; return "" }
 inline fun CharSequence.takeLastWhile(predicate: (Char) -> Boolean): CharSequence { var i = this.length - 1; while (i >= 0) { if (!predicate(this[i])) return this.subSequence(i + 1, this.length); i-- }; return this.subSequence(0, this.length) }
 inline fun CharSequence.dropLastWhile(predicate: (Char) -> Boolean): CharSequence { var i = this.length - 1; while (i >= 0) { if (!predicate(this[i])) return this.subSequence(0, i + 1); i-- }; return "" }
-inline fun CharSequence.forEach(action: (Char) -> Unit): Unit { for (c in this) action(c) }
-inline fun CharSequence.forEachIndexed(action: (Int, Char) -> Unit): Unit { var i = 0; for (c in this) { action(i, c); i++ } }
-inline fun <S: CharSequence> S.onEach(action: (Char) -> Unit): S { for (c in this) action(c); return this }
-inline fun <S: CharSequence> S.onEachIndexed(action: (Int, Char) -> Unit): S { var i = 0; for (c in this) { action(i, c); i++ }; return this }
 inline fun CharSequence.sumBy(selector: (Char) -> Int): Int { var sum = 0; for (c in this) sum += selector(c); return sum }
 inline fun CharSequence.sumByDouble(selector: (Char) -> Double): Double { var sum = 0.0; for (c in this) sum += selector(c); return sum }
 inline fun CharSequence.find(predicate: (Char) -> Boolean): Char? { for (c in this) if (predicate(c)) return c; return null }

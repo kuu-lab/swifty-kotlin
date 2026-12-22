@@ -643,6 +643,13 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/text/TextVisiting.kt",
+      "virtualPath": "<kswiftk-jvm>/text-visiting.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/Exceptions.kt",
       "virtualPath": "<kswiftk-jvm>/exceptions.kt",
       "excludeFromStdlibBuild": false
