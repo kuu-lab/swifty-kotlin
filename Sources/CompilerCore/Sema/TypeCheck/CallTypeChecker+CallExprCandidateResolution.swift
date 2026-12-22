@@ -621,38 +621,17 @@ extension CallTypeChecker {
                let expectedTypes = candidateSpecificNestedCallTypes?.expectedTypesByCandidate[chosen]
             {
                 for (index, expectedArgumentType) in expectedTypes.sorted(by: { $0.key < $1.key }) {
-                    let diagnosticsCheckpoint = sema.diagnostics.checkpoint()
                     var probeContext = ctx
                     if case .callableRef = ast.arena.expr(args[index].expr) {
                         probeContext.isCallableReferenceArgument = true
                     }
-                    // The engine dedups identical diagnostics, so an error
-                    // already live inside the argument range makes a re-emitted
-                    // identical one invisible to `emittedError` — a bare
-                    // `listOf()` failing under `Any?` would then look like a
-                    // clean re-inference and the removal below would strip the
-                    // live inference failure. Clear the range first so the
-                    // probe's verdict is real; the removed diagnostics are
-                    // restored unless the re-inference actually succeeded
-                    // (KUU-4002).
-                    let argumentRange = ast.arena.exprRange(args[index].expr)
-                    let removedDiagnostics = argumentRange.map {
-                        sema.diagnostics.removeErrorDiagnostics(containedIn: $0)
-                    } ?? []
-                    let argumentType = driver.inferExpr(
-                        args[index].expr,
-                        ctx: probeContext,
-                        locals: &locals,
-                        expectedType: expectedArgumentType
-                    )
-                    let emittedError = sema.diagnostics.diagnostics.dropFirst(diagnosticsCheckpoint).contains {
-                        $0.severity == .error
-                    }
-                    if argumentType == sema.types.errorType
-                        || typeContainsErrorType(argumentType, sema: sema)
-                        || emittedError
-                    {
-                        removedDiagnostics.forEach { sema.diagnostics.emit($0) }
+                    recheckSelectedNestedArgumentDiagnostics(
+                        in: ast.arena.exprRange(args[index].expr), sema: sema
+                    ) {
+                        driver.inferExpr(
+                            args[index].expr, ctx: probeContext, locals: &locals,
+                            expectedType: expectedArgumentType
+                        )
                     }
                 }
             }

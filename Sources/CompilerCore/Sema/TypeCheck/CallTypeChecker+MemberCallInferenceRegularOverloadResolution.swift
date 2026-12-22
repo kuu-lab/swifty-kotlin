@@ -508,32 +508,13 @@ extension CallTypeChecker {
            let expectedTypes = selectedNestedCallTypes?.expectedTypesByCandidate[chosen]
         {
             for (index, expectedArgumentType) in expectedTypes.sorted(by: { $0.key < $1.key }) {
-                let diagnosticsCheckpoint = request.sema.diagnostics.checkpoint()
-                // The engine dedups identical diagnostics, so an error already
-                // live inside the argument range makes a re-emitted identical
-                // one invisible to `emittedError` — the re-inference would look
-                // clean and the removal below would strip a live inference
-                // failure. Clear the range first and restore the removed
-                // diagnostics unless the re-inference actually succeeded
-                // (KUU-4002).
-                let argumentRange = request.ast.arena.exprRange(request.args[index].expr)
-                let removedDiagnostics = argumentRange.map {
-                    request.sema.diagnostics.removeErrorDiagnostics(containedIn: $0)
-                } ?? []
-                let argumentType = driver.inferExpr(
-                    request.args[index].expr,
-                    ctx: request.ctx,
-                    locals: &locals,
-                    expectedType: expectedArgumentType
-                )
-                let emittedError = request.sema.diagnostics.diagnostics.dropFirst(diagnosticsCheckpoint).contains {
-                    $0.severity == .error
-                }
-                if argumentType == request.sema.types.errorType
-                    || typeContainsErrorType(argumentType, sema: request.sema)
-                    || emittedError
-                {
-                    removedDiagnostics.forEach { request.sema.diagnostics.emit($0) }
+                recheckSelectedNestedArgumentDiagnostics(
+                    in: request.ast.arena.exprRange(request.args[index].expr), sema: request.sema
+                ) {
+                    driver.inferExpr(
+                        request.args[index].expr, ctx: request.ctx, locals: &locals,
+                        expectedType: expectedArgumentType
+                    )
                 }
             }
         }

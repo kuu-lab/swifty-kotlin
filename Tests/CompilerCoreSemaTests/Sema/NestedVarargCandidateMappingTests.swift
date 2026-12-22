@@ -5,8 +5,14 @@ import Testing
 
 @Suite
 struct NestedVarargCandidateMappingTests {
-    @Test
-    func positionalNestedCallAfterNamedVarargGetsTheFollowingParametersType() throws {
+    enum SelectedRecheck: CaseIterable {
+        case success
+        case repeatsError
+        case emitsDifferentError
+    }
+
+    @Test(arguments: SelectedRecheck.allCases)
+    func positionalNestedCallMapsAndOnlySelectedSuccessClearsItsError(recheck: SelectedRecheck) throws {
         let context = makeContextFromSource("""
         fun value(): String = "value"
         class Receiver {
@@ -52,6 +58,21 @@ struct NestedVarargCandidateMappingTests {
         )
         let keyArrayType = try #require(sema.bindings.exprType(for: args[0].expr))
         let range = try #require(ast.arena.exprRange(outer))
+        let argumentRange = try #require(ast.arena.exprRange(args[1].expr))
+        let firstPass = Diagnostic(
+            severity: .error, code: "KSWIFTK-SEMA-INFER", message: "First-pass inference failed",
+            primaryRange: argumentRange, secondaryRanges: []
+        )
+        let duringCommit = Diagnostic(
+            severity: .error, code: "KSWIFTK-TYPE-0001", message: "Selected argument constraint failed",
+            primaryRange: argumentRange, secondaryRanges: []
+        )
+        let unaffected = Diagnostic(
+            severity: .error, code: "KSWIFTK-TYPE-0001", message: "Outside nested argument",
+            primaryRange: range, secondaryRanges: []
+        )
+        sema.diagnostics.emit(firstPass)
+        sema.diagnostics.emit(unaffected)
         let probe = driver.callChecker.candidateSpecificNestedCallArgumentTypes(
             candidates: [chosen], args: args,
             originalArgumentTypes: [keyArrayType, sema.types.errorType],
@@ -64,6 +85,19 @@ struct NestedVarargCandidateMappingTests {
         #expect(result.expectedTypesByCandidate[chosen] == [1: sema.types.stringType])
         #expect(result.argumentTypesByCandidate[chosen] == [1: sema.types.stringType])
         #expect(result.inapplicableCandidates.isEmpty)
+        #expect(sema.diagnostics.diagnostics.contains(firstPass), "A viable probe must not clear live diagnostics")
+
+        driver.callChecker.recheckSelectedNestedArgumentDiagnostics(in: argumentRange, sema: sema) {
+            switch recheck {
+            case .success: break
+            case .repeatsError: sema.diagnostics.emit(firstPass)
+            case .emitsDifferentError: sema.diagnostics.emit(duringCommit)
+            }
+            return sema.types.stringType
+        }
+        #expect(sema.diagnostics.diagnostics.contains(unaffected))
+        #expect(sema.diagnostics.diagnostics.contains(firstPass) == (recheck != .success))
+        #expect(sema.diagnostics.diagnostics.contains(duringCommit) == (recheck == .emitsDifferentError))
     }
 }
 #endif
