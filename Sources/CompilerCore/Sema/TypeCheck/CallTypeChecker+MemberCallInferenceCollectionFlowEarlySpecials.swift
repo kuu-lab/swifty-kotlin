@@ -24,27 +24,20 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             } else {
                 sema.types.anyType
             }
-            let didBindSource: Bool
-            if calleeName == knownNames.drop {
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-                didBindSource = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                    || bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-            } else {
-                let predicateType = sema.types.make(.functionType(FunctionType(
-                    params: [collectionElementType],
-                    returnType: sema.types.booleanType
-                )))
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-                }
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: predicateType)
-                didBindSource = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                    || bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-                if didBindSource,
-                   let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef
-                {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
+            let predicateType = sema.types.make(.functionType(FunctionType(
+                params: [collectionElementType],
+                returnType: sema.types.booleanType
+            )))
+            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
+                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
+            }
+            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: predicateType)
+            let didBindSource = bindBundledListSourceFunction(typeArguments: [collectionElementType])
+                || bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
+            if didBindSource,
+               let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef
+            {
+                sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
             }
             guard didBindSource else {
                 didReturnNil = true
