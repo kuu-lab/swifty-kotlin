@@ -242,6 +242,46 @@ public val ULongArray.lastIndex: Int get() = this.size - 1
 @ExperimentalUnsignedTypes
 public val ULongArray.indices: IntRange get() = 0..this.lastIndex
 
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UByteArray.slice(indices: Iterable<Int>): List<UByte> {
+    val result = mutableListOf<UByte>()
+    for (index in indices) {
+        result.add(this[index])
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UShortArray.slice(indices: Iterable<Int>): List<UShort> {
+    val result = mutableListOf<UShort>()
+    for (index in indices) {
+        result.add(this[index])
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UIntArray.slice(indices: Iterable<Int>): List<UInt> {
+    val result = mutableListOf<UInt>()
+    for (index in indices) {
+        result.add(this[index])
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun ULongArray.slice(indices: Iterable<Int>): List<ULong> {
+    val result = mutableListOf<ULong>()
+    for (index in indices) {
+        result.add(this[index])
+    }
+    return result
+}
+
 @ExperimentalUnsignedTypes
 public fun UByteArray.toList(): List<UByte> = __kkUByteArrayToList(this)
 @ExperimentalUnsignedTypes

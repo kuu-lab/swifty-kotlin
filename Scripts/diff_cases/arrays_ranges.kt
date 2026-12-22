@@ -868,6 +868,33 @@ private fun casePrimitiveArrayFlatMapRangeTransform() {
     println(arrayOf(1, 2, 3).flatMap { 1..it })
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArraySliceIndices() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 2u, 0u)
+    val order: Iterable<Int> = listOf(2, 0, 2, 1)
+    val slice: List<UInt> = source.slice(indices = order)
+    source[0] = 0u
+    val bytes: List<UByte> = ubyteArrayOf(2u, 255u).slice(listOf(1, 0))
+    val shorts: List<UShort> = ushortArrayOf(65535u).slice(listOf(0, 0))
+    val longs: List<ULong> = ulongArrayOf(1uL, ULong.MAX_VALUE).slice(listOf(1, 1))
+    println(slice.joinToString())
+    println(bytes.joinToString())
+    println(shorts.joinToString())
+    println(longs.joinToString())
+    println(source.slice(emptyList<Int>()).size)
+    println(uintArrayOf().slice(emptyList<Int>()).size)
+    try {
+        source.slice(listOf(0, 3))
+    } catch (error: ArrayIndexOutOfBoundsException) {
+        println(error.message)
+    }
+    try {
+        source.slice(listOf(-1))
+    } catch (error: ArrayIndexOutOfBoundsException) {
+        println(error.message)
+    }
+}
+
 private fun caseCollectionPlusMinusRangeReceiver() {
     println((1..5).minus(3))
     println((1..5).plus(6))
@@ -3267,6 +3294,8 @@ fun main() {
     casePrimitiveArrayFlatMapRangeTransform()
     println("[collection_plus_minus_range_receiver]")
     caseCollectionPlusMinusRangeReceiver()
+    println("[unsigned_array_slice_indices]")
+    unsignedArraySliceIndices()
     println("[array_contains_source]")
     caseArrayContainsSource()
     println("[generic_array_cast_from_any]")
