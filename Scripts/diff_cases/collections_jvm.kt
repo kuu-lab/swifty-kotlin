@@ -501,6 +501,14 @@ private fun case_list_sublist() {
     }
 }
 
+private fun case_iterable_named_scalar_slices() {
+    val values: Iterable<String?> = listOf("first", null, "middle", "last")
+    println(values.take(n = 0).size)
+    println(values.take(n = 2).joinToString(","))
+    println(values.drop(n = 2).joinToString(","))
+    println(values.drop(n = 8).size)
+}
+
 private fun case_list_take_drop_last() {
     val list = listOf(1, 2, 3, 4, 5)
     println(list.takeLast(3))
@@ -633,6 +641,8 @@ fun main() {
     case_list_plus_minus()
     println("[list_sublist]")
     case_list_sublist()
+    println("[iterable_named_scalar_slices]")
+    case_iterable_named_scalar_slices()
     println("[list_take_drop_last]")
     case_list_take_drop_last()
     println("[list_to_map]")
