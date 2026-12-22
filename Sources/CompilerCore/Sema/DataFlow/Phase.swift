@@ -297,6 +297,9 @@ final class DataFlowSemaPhase: CompilerPhase {
                 .validate(type: underlying)
         }
         normalizeNestedTypeAliasUnderlyingTypes(symbols: symbols, types: types)
+        registerMissingCInteropNativeNullPointerFallback(
+            symbols: symbols, types: types, interner: ctx.interner
+        )
         patchSourceBackedNativeUnhandledExceptionHookContract(
             symbols: symbols,
             interner: ctx.interner,
