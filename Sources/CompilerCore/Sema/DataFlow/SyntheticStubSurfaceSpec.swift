@@ -5,7 +5,6 @@ indirect enum SyntheticStubTypeRef: Hashable, Sendable {
     case nullable(SyntheticStubTypeRef)
     case classType(fqName: [String], args: [SyntheticStubTypeArg], nullability: Nullability)
     case typeParameter(name: String, nullability: Nullability)
-    case fallback(primary: SyntheticStubTypeRef, fallback: SyntheticStubTypeRef)
 
     static let unit: SyntheticStubTypeRef = .builtin(.unit)
     static let boolean: SyntheticStubTypeRef = .builtin(.boolean)
@@ -554,20 +553,6 @@ extension DataFlowSemaPhase {
                 symbol: symbol,
                 nullability: nullability
             )))
-        case let .fallback(primary, fallback):
-            return resolveSyntheticStubType(
-                primary,
-                context: context,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            ) ?? resolveSyntheticStubType(
-                fallback,
-                context: context,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
         }
     }
 
