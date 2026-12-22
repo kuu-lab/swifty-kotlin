@@ -121,6 +121,42 @@ private fun case_sequence_chunked_windowed_transform() {
     }
 }
 
+private class ScalarExtremeRank(val key: Int, val name: String) : Comparable<ScalarExtremeRank> {
+    override fun compareTo(other: ScalarExtremeRank): Int = key.compareTo(other.key)
+    override fun toString(): String = name
+}
+private fun case_sequence_scalar_extrema() {
+    val d = sequenceOf(-0.0, 0.0)
+    println(d.min())
+    println(d.max())
+    println(d.minOrNull())
+    println(d.maxOrNull())
+    val f = sequenceOf(-0.0f, 0.0f)
+    println(f.min())
+    println(f.max())
+    println(f.minOrNull())
+    println(f.maxOrNull())
+    println(sequenceOf(Double.NaN, 4.0).min().isNaN())
+    println(sequenceOf(4.0, Double.NaN).max().isNaN())
+    println(sequenceOf(Float.NaN, 4.0f).min().isNaN())
+    println(sequenceOf(4.0f, Float.NaN).max().isNaN())
+    println(emptySequence<Double>().minOrNull())
+    println(emptySequence<Float>().maxOrNull())
+    try { emptySequence<Double>().min(); println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-double") }
+    try { emptySequence<Float>().max(); println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-float") }
+    val marks = mutableListOf<String>()
+    val ranks = sequenceOf(ScalarExtremeRank(2, "first-max"), ScalarExtremeRank(1, "first-min"), ScalarExtremeRank(2, "second-max"), ScalarExtremeRank(1, "second-min")).onEach { marks.add(it.name) }
+    println(ranks.min())
+    println(ranks.max())
+    println(ranks.minOrNull())
+    println(ranks.maxOrNull())
+    println(marks)
+    try { emptySequence<String>().max(); println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-comparable") }
+}
+
 private fun case_sequence_distinct_reiterate() {
     val distinct = sequenceOf(1, 2, 1, 3, 2).distinct()
     println(distinct.toList())
@@ -695,6 +731,8 @@ fun main() {
     case_sequence_chunked_windowed_invalid_size()
     println("[sequence_chunked_windowed_transform]")
     case_sequence_chunked_windowed_transform()
+    println("[sequence_scalar_extrema]")
+    case_sequence_scalar_extrema()
     println("[sequence_distinct_reiterate]")
     case_sequence_distinct_reiterate()
     println("[sequence_drop_distinct_zip]")

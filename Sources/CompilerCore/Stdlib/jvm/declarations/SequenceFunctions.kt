@@ -33,16 +33,4 @@ inline fun <T, R: Comparable<R>> Sequence<T>.sortedByDescending(crossinline sele
 fun <T> Sequence<T>.elementAt(index: Int): T = null!!
 fun <T> Sequence<T>.elementAtOrNull(index: Int): T? = null
 operator fun <T> Sequence<T>.contains(element: T): Boolean = false
-fun Sequence<Double>.minOrNull(): Double? = null
-fun Sequence<Float>.minOrNull(): Float? = null
-fun Sequence<Double>.maxOrNull(): Double? = null
-fun Sequence<Float>.maxOrNull(): Float? = null
-fun <T: Comparable<T>> Sequence<T>.minOrNull(): T? = null
-fun <T: Comparable<T>> Sequence<T>.maxOrNull(): T? = null
-fun Sequence<Double>.max(): Double = null!!
-fun Sequence<Float>.max(): Float = null!!
-fun <T: Comparable<T>> Sequence<T>.max(): T = null!!
-fun Sequence<Double>.min(): Double = null!!
-fun Sequence<Float>.min(): Float = null!!
-fun <T: Comparable<T>> Sequence<T>.min(): T = null!!
 fun <K, V> Sequence<Pair<K, V>>.toMap(): Map<K, V> = null!!
