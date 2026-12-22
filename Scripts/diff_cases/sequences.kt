@@ -645,6 +645,37 @@ private fun caseEdgeSequenceMaxRuntime() {
 private fun caseEdgeSequenceMaxOfOrNull() {
     println(sequenceOf(3, 1, 4, 2).maxOfOrNull { -it })
     println(emptySequence<Int>().maxOfOrNull { it } == null)
+
+    val events = mutableListOf<String>()
+    val doubles: (Int) -> Double = {
+        events.add("key:$it")
+        it.toDouble() * 0.5
+    }
+    val values = sequenceOf(2, 1, 3).map {
+        events.add("read:$it")
+        it
+    }
+    println(values.maxOf(selector = doubles))
+    println(events)
+
+    val floatIdentity: (Float) -> Float = { it }
+    val doubleIdentity: (Double) -> Double = { it }
+    println(sequenceOf(1.0f, Float.NaN, 2.0f).maxOf(selector = floatIdentity).isNaN())
+    println(sequenceOf(1.0, Double.NaN, 2.0).maxOfOrNull(selector = doubleIdentity)?.isNaN())
+    println(1.0f / sequenceOf(-0.0f, 0.0f).maxOfOrNull(selector = floatIdentity)!!)
+    println(1.0 / sequenceOf(-0.0, 0.0).maxOf(selector = doubleIdentity))
+    println(emptySequence<Float>().maxOfOrNull(selector = floatIdentity))
+    println(emptySequence<Double>().maxOfOrNull(selector = doubleIdentity))
+    try {
+        val fail: (Int) -> Float = { throw IllegalStateException("selector first") }
+        val throwing = sequenceOf(1, 2).map {
+            if (it == 2) throw IllegalStateException("iterator later")
+            it
+        }
+        println(throwing.maxOf(selector = fail))
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
 }
 
 private fun caseEdgeSequenceMinOrNull() {
