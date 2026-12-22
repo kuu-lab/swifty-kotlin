@@ -523,6 +523,17 @@ private fun caseNullableComparatorMethodReference() {
     println(comparator.compare(NullableComparatorRanked(1), null) == 1)
 }
 
+private fun List<Int>.binarySearchBy(tag: String): String = tag
+private fun caseDeclaredListBinarySearchBy() {
+    val values: List<Int> = listOf(1, 3, 5, 7)
+    val callback: (Int) -> Int = { it * 2 }
+    println(values.binarySearchBy(selector = callback, toIndex = 4, key = 10, fromIndex = 1))
+    println(values.binarySearchBy(key = 9, selector = callback))
+    val nullable: List<Int>? = null
+    println(nullable?.binarySearchBy(3) { it })
+    println(values.binarySearchBy(tag = "lexical"))
+}
+
 private fun case_list_binary_search_comparator() {
     val ascending = listOf(1, 3, 5, 7, 9)
     val descending = listOf(9, 7, 5, 3, 1)
@@ -5100,6 +5111,8 @@ fun main() {
     caseCodegenIterableToMutableSetDeduplicatesAndReturnsIndependentCopy()
     println("[list_binary_search_comparator]")
     case_list_binary_search_comparator()
+    println("[declared_list_binary_search_by]")
+    caseDeclaredListBinarySearchBy()
     println("[CompareByStringSelector]")
     caseCompareByStringSelector()
     println("[migrated_implicit_selectors_resolve]")

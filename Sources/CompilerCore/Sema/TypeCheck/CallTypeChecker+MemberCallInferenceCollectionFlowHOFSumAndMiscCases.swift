@@ -397,43 +397,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
             _ = bindBundledListBinarySearchSource()
 
-        case knownNames.binarySearchBy:
-            guard (2 ... 4).contains(args.count) else {
-                sema.bindings.bindExprType(id, type: sema.types.intType)
-                return sema.types.intType
-            }
-            let keyType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            if args.count >= 3 {
-                _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-            }
-            if args.count == 4 {
-                _ = driver.inferExpr(args[2].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-            }
-            let selectorReturnType: TypeID = if keyType == sema.types.errorType {
-                sema.types.nullableAnyType
-            } else {
-                switch sema.types.kind(of: keyType) {
-                case .nothing:
-                    sema.types.nullableAnyType
-                default:
-                    sema.types.makeNonNullable(keyType)
-                }
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: selectorReturnType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            if let lambdaExpr = ast.arena.expr(args[args.count - 1].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[args.count - 1].expr)
-            }
-            _ = driver.inferExpr(args[args.count - 1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            resultType = sema.types.intType
-            if bindBundledListBinarySearchSource() {
-                sema.bindings.unmarkCollectionHOFLambdaExpr(args[args.count - 1].expr)
-            }
-
         case knownNames.distinctBy:
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)

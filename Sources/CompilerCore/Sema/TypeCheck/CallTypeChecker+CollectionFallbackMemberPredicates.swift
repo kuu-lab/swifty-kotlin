@@ -280,8 +280,6 @@ extension CallTypeChecker {
                 return (1...4).contains(argCount)
             }
             return argCount == 1
-        case knownNames.binarySearchBy:
-            return argCount == 2 || argCount == 3 || argCount == 4
         case knownNames.toCollection, knownNames.filterIsInstanceTo, knownNames.filterNotNullTo:
             return argCount == 1
         case knownNames.reduceTo:
