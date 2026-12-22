@@ -166,10 +166,9 @@ extension CallTypeChecker {
 
         let ctx = request.ctx
         let nonNullReceiver = ctx.sema.types.makeNonNullable(receiverType)
-        // Structural String has ordinary numeric and IntRange substring
-        // declarations. Preserve the separate custom CharSequence/member tier
-        // and the range recovery for subSequence.
-        if isSubstring, nonNullReceiver == ctx.sema.types.stringType {
+        // Structural String uses the ordinary substring and subSequence
+        // declarations. Preserve the nominal CharSequence compatibility tier.
+        if nonNullReceiver == ctx.sema.types.stringType {
             return nil
         }
         var refinedArgTypes = argTypes

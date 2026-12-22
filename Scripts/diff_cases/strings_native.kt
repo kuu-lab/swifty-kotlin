@@ -1086,6 +1086,16 @@ private fun case_string_substring_slice_range() {
     val maybe: String? = "hello"
     println(maybe?.substring(0..1))
 
+    // Range subSequence uses the CharSequence extension, including lexical shadowing.
+    println("hello".subSequence(range = 1..3))
+    println("hello".subSequence(1 until 1).toString() + "|")
+    val missing: String? = null
+    println(missing?.subSequence(0..1))
+    run {
+        fun String.subSequence(range: IntRange): CharSequence = "lexical:" + range.first
+        println("hello".subSequence(1..2))
+    }
+
     // slice(IntRange)
     println("hello".slice(1..3))
     println("hello".slice(0 until 2))
