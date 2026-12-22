@@ -534,7 +534,17 @@ extension CallLowerer {
                    ) {
                     return interner.intern(externalLinkName)
                 }
-                if let collectionProperty = unresolvedCollectionMemberCallee(
+                // A compiled Kotlin array method has a link from library
+                // metadata, not an unresolved runtime-backed member name.
+                let hasCompiledArrayMethod = callArgumentCount == 0
+                    && sema.symbols.symbol(chosenCallee)?.kind == .function
+                    && sema.symbols.isSourceBackedSymbol(chosenCallee)
+                    && Self.isSourceBackedLinkName(externalLinkName)
+                    && isConcreteArrayLikeType(
+                        sema.types.makeNonNullable(receiverType), sema: sema, interner: interner
+                    )
+                if !hasCompiledArrayMethod,
+                   let collectionProperty = unresolvedCollectionMemberCallee(
                     memberName: fallback,
                     receiverType: receiverType,
                     sema: sema,
