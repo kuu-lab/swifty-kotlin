@@ -446,6 +446,7 @@ package struct KnownCompilerNames {
     let iterable: InternedString
     let comparator: InternedString
     let sequenceScope: InternedString
+    let closedRange: InternedString
     let closedFloatingPointRange: InternedString
     package let kotlin: InternedString
     let sequences: InternedString
@@ -1217,7 +1218,8 @@ package struct KnownCompilerNames {
         kotlinxCoroutinesFlowPackageFQName = ["kotlinx", "coroutines", "flow"].map(interner.intern)
         kotlinNativeConcurrentWorkerFQName = ["kotlin", "native", "concurrent", "Worker"].map(interner.intern)
         kotlinRangesOpenEndRangeFQName = [kotlin, kotlinRanges, openEndRange]
-        kotlinRangesClosedRangeFQName = [kotlin, kotlinRanges, interner.intern("ClosedRange")]
+        closedRange = interner.intern("ClosedRange")
+        kotlinRangesClosedRangeFQName = [kotlin, kotlinRanges, closedRange]
         kotlinRangesULongRangeFQName = [kotlin, kotlinRanges, ulongRange]
         kotlinRangesULongProgressionFQName = [kotlin, kotlinRanges, ulongProgression]
         kotlinSequencesSequenceScopeFQName = [kotlin, kotlinSequences, sequenceScope]
