@@ -513,46 +513,6 @@ extension CallTypeChecker {
             )))
         }
 
-        if memberName == knownNames.toUByteArray,
-           let ubyteArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinUByteArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: ubyteArraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.toUShortArray,
-           let ushortArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinUShortArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: ushortArraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.toUIntArray,
-           let uintArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinUIntArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: uintArraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.toULongArray,
-           let ulongArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinULongArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: ulongArraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-
         if memberName == knownNames.toMutableList,
            let mutableListSymbol = sema.symbols.lookupByShortName(knownNames.mutableList).first
         {
