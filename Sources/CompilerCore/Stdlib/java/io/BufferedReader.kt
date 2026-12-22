@@ -12,6 +12,9 @@ public open class BufferedReader : Reader {
     @KsSymbolName("__kk_buffered_reader_ready")
     public external fun ready(): Boolean
 
+    @KsSymbolName("__kk_buffered_reader_read")
+    public external fun read(): Int
+
     @KsSymbolName("__kk_reader_read_range")
     public external override fun read(buffer: CharArray, offset: Int, length: Int): Int
 
