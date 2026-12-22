@@ -378,6 +378,57 @@ private fun caseUnsignedFloatingPointBoundaries() {
     println(4294967295u.toDouble())
 }
 
+private fun caseSequenceIndependentIterators() {
+    val distinct = sequenceOf(1, 1, 2, 3).distinct()
+    println(distinct.toList()); println(distinct.toList())
+    val a = distinct.iterator(); val b = distinct.iterator()
+    println(a.next()); println(b.next()); println(a.next()); println(b.next())
+    val by = sequenceOf(1, 3, 2, 4).distinctBy { it % 2 }
+    println(by.toList()); println(by.toList())
+    println(listOf(1, 2, 3, 4).windowed(3, 2, true))
+    println(listOf(1, 2, 3, 4).chunked(3))
+    println(listOf(1, 2, 3).sortedBy { -it })
+    println("a::b:".split(":")); println("ab".split(""))
+    println("\n  first\n    second\n".trimIndent())
+    println("\n  |first\n  |second\n".trimMargin())
+}
+
+var hashes = 0
+class Key(val n: Int) {
+    override fun equals(other: Any?): Boolean = other is Key && n == other.n
+    override fun hashCode(): Int { hashes++; return n }
+}
+private fun caseSequenceDropWhileConsumption() {
+    println(sequenceOf(Key(1), Key(1), Key(2)).distinct().count()); println(hashes)
+    var reads = 0
+    val dropped = sequenceOf(1, 2, 3).onEach { reads++ }.dropWhile { it < 2 }.iterator()
+    println(dropped.next()); println(reads)
+    println(dropped.hasNext()); println(reads); println(dropped.next()); println(reads)
+}
+
+private fun caseSequenceRuntimeBoundaries() {
+    var drops = 0
+    val dropped = sequenceOf(1, 2, 3).onEach { drops++ }.drop(1).iterator()
+    println(dropped.hasNext()); println(drops); println(dropped.next()); println(drops)
+    var reads = 0
+    val windows = sequenceOf(1, 2, 3, 4).onEach { reads++ }.windowed(1, 3)
+    val iterator = windows.iterator()
+    println(reads); println(iterator.next()); println(reads)
+    println(iterator.next()); println(reads); println(iterator.hasNext())
+    var transforms = 0
+    val chunks = sequenceOf(1, 2, 3).chunked(2) { transforms++; it.size }
+    val chunkIterator = chunks.iterator()
+    println(transforms); println(chunkIterator.hasNext()); println(transforms); println(chunkIterator.next())
+    println(sequenceOf(1, 2).windowed(1) { null as String? }.toList())
+    println(sequenceOf(1, 2, 3).zipWithNext { a, b -> null as String? }.toList())
+    val text = StringBuilder("a,b,c")
+    val parts = Regex(",").splitToSequence(text).iterator()
+    text[0] = 'z'
+    println(parts.next()); println(parts.next()); println(parts.next()); println(parts.hasNext())
+    println(Regex("").splitToSequence("ab").toList())
+    println(Regex(",").splitToSequence("a,b,c", 2).toList())
+}
+
 fun main() {
     println("[bundled_triple]")
     caseBundledTriple()
@@ -421,4 +472,10 @@ fun main() {
     caseNullLiteralComparisonDoesNotCallUserEquals()
     println("[unsigned_floating_point_boundaries]")
     caseUnsignedFloatingPointBoundaries()
+    println("[sequence_independent_iterators]")
+    caseSequenceIndependentIterators()
+    println("[sequence_drop_while_consumption]")
+    caseSequenceDropWhileConsumption()
+    println("[sequence_runtime_boundaries]")
+    caseSequenceRuntimeBoundaries()
 }
