@@ -362,56 +362,6 @@ extension CallTypeChecker {
         return argumentCount < fixedCount
     }
 
-    func preferListUnzipCandidates(
-        _ candidates: [SymbolID],
-        receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> [SymbolID] {
-        guard let listSymbol = sema.symbols.lookupNominal(fqName: [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("List"),
-        ]),
-        let iterableSymbol = sema.symbols.lookupNominal(fqName: [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("Iterable"),
-        ]),
-        let receiverNominal = driver.helpers.nominalSymbol(
-            of: sema.types.makeNonNullable(receiverType),
-            types: sema.types
-        ),
-        sema.types.isNominalSubtypeSymbol(receiverNominal, of: listSymbol),
-        candidates.contains(where: { candidate in
-            guard sema.symbols.isSourceBackedSymbol(candidate),
-                  let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
-                  let candidateNominal = driver.helpers.nominalSymbol(
-                      of: sema.types.makeNonNullable(receiver),
-                      types: sema.types
-                  )
-            else {
-                return false
-            }
-            return candidateNominal == listSymbol
-        })
-        else {
-            return candidates
-        }
-
-        return candidates.filter { candidate in
-            guard let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
-                  let candidateNominal = driver.helpers.nominalSymbol(
-                      of: sema.types.makeNonNullable(receiver),
-                      types: sema.types
-                  )
-            else {
-                return true
-            }
-            return candidateNominal != iterableSymbol
-        }
-    }
-
     func preferListTakeCandidates(
         _ candidates: [SymbolID],
         receiverType: TypeID,
