@@ -889,6 +889,39 @@ fun caseKuu3183ObjectInitExtensionSet() {
     println(kuu3183CapturedSetBox())
 }
 
+private open class CaptureDispatchBase(protected val off: Int) {
+    protected fun helper(): Int = 3
+}
+private class CaptureDispatchDerived : CaptureDispatchBase(10) {
+    fun Int.make(): Int {
+        val o = object {
+            fun read(): Int = off
+            fun read2(): Int = helper()
+        }
+        return this + o.read() + o.read2()
+    }
+    fun Int.inherited(): Int {
+        val o = object : CaptureDispatchBase(1) {
+            fun read(): Int = off + this@CaptureDispatchDerived.off
+        }
+        return this + o.read()
+    }
+    fun Int.local(): Int {
+        class Local { fun read(): Int = off + helper() }
+        return this + Local().read()
+    }
+    fun useMake() { println(2.make()) }
+    fun useInherited() { println(2.inherited()) }
+    fun useLocal() { println(2.local()) }
+}
+
+private fun caseMemberExtensionLocalNominalsCaptureInheritedDispatchOwner() {
+    println("[member_extension_local_nominals_capture_inherited_dispatch_owner]")
+    CaptureDispatchDerived().useMake()
+    CaptureDispatchDerived().useInherited()
+    CaptureDispatchDerived().useLocal()
+}
+
 fun main() {
     println("[unbraced_if_assignments]")
     case_codegen_unbraced_if_assignments()
@@ -985,6 +1018,7 @@ fun main() {
     casePortableNestedObjectLiteralMemberBodyCapture()
     println("[kuu_3183_object_init_extension_set]")
     caseKuu3183ObjectInitExtensionSet()
+    caseMemberExtensionLocalNominalsCaptureInheritedDispatchOwner()
 }
 
 private class ScopeFunctionFixtureBuilder {
