@@ -34,40 +34,6 @@ import kotlin.internal.__valuesEqual
 // Several implementations materialize through toList() before looping.
 // Short-circuiting predicates must instead use the iterator directly.
 
-public fun <T, R> Sequence<T>.scan(initial: R, operation: (R, T) -> R): Sequence<R> {
-    val elements = this.toList()
-    val result = mutableListOf<R>()
-    var accumulator = initial
-    result.add(accumulator)
-    var i = 0
-    while (i < elements.size) {
-        accumulator = operation(accumulator, elements[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result.asSequence()
-}
-
-public fun <T, R> Sequence<T>.scanIndexed(initial: R, operation: (Int, R, T) -> R): Sequence<R> {
-    val elements = this.toList()
-    val result = mutableListOf<R>()
-    var accumulator = initial
-    result.add(accumulator)
-    var i = 0
-    while (i < elements.size) {
-        accumulator = operation(i, accumulator, elements[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result.asSequence()
-}
-
-public fun <T, R> Sequence<T>.runningFold(initial: R, operation: (R, T) -> R): Sequence<R> =
-    scan(initial, operation)
-
-public fun <T, R> Sequence<T>.runningFoldIndexed(initial: R, operation: (Int, R, T) -> R): Sequence<R> =
-    scanIndexed(initial, operation)
-
 @Suppress("UNCHECKED_CAST")
 public fun <K, V> Sequence<Pair<K, V>>.toMap(): Map<K, V> {
     val result = mutableMapOf<K, V>()

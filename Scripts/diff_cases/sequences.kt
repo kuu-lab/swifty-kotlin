@@ -895,6 +895,27 @@ private fun caseEdgeSequenceReversedEdgeCases() {
     println(emptySequence<Int>().toList().reversed())
 }
 
+private fun caseSeededSequenceRunningFoldsAreLazy() {
+    var read = 0
+    var calls = 0
+    val source = sequenceOf(1, 2, 3).map { read++; it }
+    val scan = source.scan(operation = { acc: Int, item: Int -> calls++; acc + item }, initial = 10)
+    val iterator = scan.iterator()
+    println("$read:$calls")
+    println(iterator.hasNext())
+    println(iterator.next())
+    println("$read:$calls")
+    println(iterator.hasNext())
+    println(iterator.hasNext())
+    println(iterator.next())
+    println("$read:$calls")
+    println(scan.iterator().next())
+    println("$read:$calls")
+    println(source.runningFoldIndexed(initial = 7) { i, acc, item -> i + acc + item }.take(3).toList())
+    println(emptySequence<Int>().scanIndexed(initial = 9) { i, acc, item -> i + acc + item }.toList())
+    println(sequenceOf(2, 3).runningFold(initial = null as Int?) { acc, item -> (acc ?: 0) + item }.toList())
+}
+
 private fun caseEdgeSequenceRunningFoldEdgeCases() {
     val values = sequenceOf(1, 2, 3)
         .runningFold(10) { acc, value -> acc + value }
@@ -2088,6 +2109,7 @@ fun main() {
     caseEdgeSequenceReversedEdgeCases()
     println("[edge_sequence_running_fold_edge_cases]")
     caseEdgeSequenceRunningFoldEdgeCases()
+    caseSeededSequenceRunningFoldsAreLazy()
     println("[edge_sequence_first_not_null_of_or_null_edge_cases]")
     caseEdgeSequenceFirstNotNullOfOrNullEdgeCases()
     println("[edge_sequence_first_not_null_of]")
