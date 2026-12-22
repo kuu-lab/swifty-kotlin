@@ -1188,6 +1188,9 @@ final class WasmModuleContext {
         {
             return stubIndex(for: name, argumentCount: argumentCount)
         }
+        if name == WasmRuntimeHelpers.wasiWriteBridge, !isWASI || argumentCount != 4 {
+            return stubIndex(for: name, argumentCount: argumentCount)
+        }
         guard WasmRuntimeHelpers.isEmittedHelperName(name) else {
             return stubIndex(for: name, argumentCount: argumentCount)
         }
