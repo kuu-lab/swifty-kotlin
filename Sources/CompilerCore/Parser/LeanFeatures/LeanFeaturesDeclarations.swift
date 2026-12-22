@@ -160,28 +160,20 @@ struct DeclarationHashPlan {
 }
 
 extension LeanParser {
-    private static let declarationHashRangesEntry = featureSymbol(
-        "kswiftk_lean_parser_declaration_hash_ranges", as: WordPlan.self
-    )
-
     static func declarationHashRanges(
         _ declarations: [DeclarationHashInput], sourceLength: Int
     ) -> [DeclarationHashPlan]? {
         guard !declarations.isEmpty else { return [] }
-        guard let entry = declarationHashRangesEntry else { return nil }
+        guard wordTransport != nil else { return nil }
         let wordCount = declarations.count * 9
         var input = [UInt64(sourceLength)]
         input.reserveCapacity(wordCount + 1)
         for declaration in declarations {
             declaration.encode(into: &input)
         }
-        var output = Array(repeating: UInt64(0), count: wordCount)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written == UInt64(wordCount) else { return nil }
+        guard let result = runScan(DeclarationHashRangesFFIInput(words: input)),
+              result.valid, result.ranges.count == wordCount else { return nil }
+        let output = result.ranges
 
         func span(at index: Int) -> Range<Int>? {
             let start = output[index]

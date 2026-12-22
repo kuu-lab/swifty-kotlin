@@ -1947,6 +1947,44 @@ private fun caseEdgeCompilesMaxOfFloatingPointNaNAndSignedZero() {
     println(maxOf(-0.0, 0.0))
 }
 
+private fun casePrimitiveComparisonMinOfIntVararg() {
+    println(minOf(5, 2, 8, 1))
+    val a = 7
+    val b = 4
+    val c = 11
+    val d = 2
+    println(minOf(a, b, c, d, -9))
+}
+
+private fun casePrimitiveComparisonMinMaxOfDoubleThreeArg() {
+    val a: Double = 1.5
+    val b: Double = 7.25
+    val c: Double = 3.5
+    println(maxOf(a, b, c))
+    println(minOf(a, b, c))
+}
+
+private fun casePrimitiveComparisonMaxOfShortThreeArg() {
+    val a: Short = 1
+    val b: Short = 7
+    val c: Short = 3
+    println(maxOf(a, b, c))
+}
+
+private fun casePrimitiveComparisonMinOfFloatThreeArg() {
+    val a: Float = 1.5f
+    val b: Float = 7.25f
+    val c: Float = 3.5f
+    println(minOf(a, b, c))
+}
+
+private fun casePrimitiveComparisonMinMaxOfDoubleTwoArg() {
+    val a: Double = 1.5
+    val b: Double = 7.25
+    println(maxOf(a, b))
+    println(minOf(a, b))
+}
+
 private fun <T : Double> squareGenericDouble(value: T) = value * value
 
 private fun <T : Double> scaleGenericDouble(value: T): Double = value * 1.0
@@ -1980,6 +2018,17 @@ fun main() {
     caseEdgeCompilesMaxOfFloat3Args()
     println("[edge_compiles_max_of_floating_point_na_nand_signed_zero]")
     caseEdgeCompilesMaxOfFloatingPointNaNAndSignedZero()
+
+    println("[primitive_comparison_min_of_int_vararg]")
+    casePrimitiveComparisonMinOfIntVararg()
+    println("[primitive_comparison_min_max_of_double_three_arg]")
+    casePrimitiveComparisonMinMaxOfDoubleThreeArg()
+    println("[primitive_comparison_max_of_short_three_arg]")
+    casePrimitiveComparisonMaxOfShortThreeArg()
+    println("[primitive_comparison_min_of_float_three_arg]")
+    casePrimitiveComparisonMinOfFloatThreeArg()
+    println("[primitive_comparison_min_max_of_double_two_arg]")
+    casePrimitiveComparisonMinMaxOfDoubleTwoArg()
 
     caseGenericDoubleUpperBoundArithmetic()
     println("[java_util_locale_calendar_timezone]")

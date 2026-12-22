@@ -232,15 +232,6 @@ package struct BundledDeclarationIndex: Sendable {
             if Self.isSyntheticJoinToTransformOverload(symbol.id, key: key, symbols: symbols, types: types, interner: interner) {
                 continue
             }
-            if Self.isSyntheticOpenEndRangeGenericContainsRetainedOverlap(
-                symbol,
-                key: key,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            ) {
-                continue
-            }
             if Self.isSyntheticCInteropPointerOperatorOverlap(
                 symbol,
                 key: key,
@@ -605,51 +596,6 @@ package struct BundledDeclarationIndex: Sendable {
             interner.intern("Collection"),
         ]
         return parameterSymbol.fqName == collectionFQName
-    }
-
-    private static func isSyntheticOpenEndRangeGenericContainsRetainedOverlap(
-        _ symbol: SemanticSymbol,
-        key: BundledMemberKey,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> Bool {
-        let openEndRangeFQName = ["kotlin", "ranges", "OpenEndRange"].map { interner.intern($0) }
-        guard symbol.kind == .function,
-              key.ownerFQName == openEndRangeFQName,
-              interner.resolve(key.name) == "contains",
-              key.arity == 1,
-              let signature = symbols.functionSignature(for: symbol.id),
-              signature.classTypeParameterCount == 1,
-              let receiverType = signature.receiverType,
-              receiverOwnerFQName(
-                  for: receiverType,
-                  symbols: symbols,
-                  types: types,
-                  interner: interner
-              ) == openEndRangeFQName
-        else {
-            return false
-        }
-
-        return symbols.lookupByShortName(key.name).contains { candidateID in
-            guard let candidate = symbols.symbol(candidateID),
-                  candidate.kind == .function,
-                  symbols.isSourceBackedSymbol(candidate.id),
-                  candidate.name == key.name,
-                  let candidateKey = memberKey(
-                      for: candidate,
-                      symbolID: candidate.id,
-                      symbols: symbols,
-                      types: types,
-                      interner: interner
-                  )
-            else {
-                return false
-            }
-            return candidateKey.ownerFQName == openEndRangeFQName
-                && candidateKey.arity == key.arity
-        }
     }
 
     /// Array-indexed access probes real members before lexical extensions.

@@ -1,4 +1,4 @@
-import ParserProofs.CompoundAssignmentScope
+import ParserProofs.CompoundAssignmentPlanning
 
 set_option warningAsError true
 

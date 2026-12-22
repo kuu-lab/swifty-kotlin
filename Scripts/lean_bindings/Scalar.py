@@ -25,6 +25,31 @@ SENTINEL = {
 }
 
 
+# Preserve the prototype and failure value of migrated external C entry points.
+# These widths are distinct from the generated packed carrier (which reserves .max).
+LEGACY_SCALAR_EXPORTS = {
+    "ParserProofs.Runtime.JVMImplicitReceiverPlan.run": (
+        "kswiftk_lean_jvm_implicit_receiver_plan",
+        (("memberExtension", "Bool"),),
+        ("candidates", "UInt32"),
+        "0",
+    ),
+    "ParserProofs.Runtime.JVMImportedContextArgumentMode.run": (
+        "kswiftk_lean_parser_jvm_imported_context_arguments",
+        (
+            ("contextCount", "UInt64"),
+            ("sourceCount", "UInt64"),
+            ("signatureContextCount", "UInt64"),
+            ("signatureParameterCount", "UInt64"),
+            ("hasReceiver", "Bool"),
+            ("hasContextMapping", "Bool"),
+        ),
+        ("mode", "UInt8"),
+        "UINT8_MAX",
+    ),
+}
+
+
 def scalar_input_supported(typ):
     if isinstance(typ, str):
         return typ == "Bool" or typ in WIDTH
@@ -310,6 +335,21 @@ def generate_scalars(operations, out):
             f"    return {symbol}_compute({names});",
             "}",
         ]
+
+        legacy = LEGACY_SCALAR_EXPORTS.get(function)
+        if legacy is not None:
+            legacy_symbol, legacy_inputs, legacy_output, legacy_failure = legacy
+            if tuple(map(tuple, inputs)) != legacy_inputs or tuple(map(tuple, outputs)) != (legacy_output,):
+                raise ValueError(f"legacy scalar ABI shape changed for {function}")
+            width = WIDTH[legacy_output[1]]
+            legacy_ctype = f"uint{width}_t"
+            c += [
+                f"{legacy_ctype} {legacy_symbol}({args}) {{",
+                f"    if (!kswiftk_lean_bridge_prepare_thread()) return {legacy_failure};",
+                f"    {ctype} result = {symbol}_compute({names});",
+                f"    return result <= UINT{width}_MAX ? ({legacy_ctype})result : {legacy_failure};",
+                "}",
+            ]
 
         types = ", ".join(swift_entry_types)
         members = ", ".join(swift_call_args)

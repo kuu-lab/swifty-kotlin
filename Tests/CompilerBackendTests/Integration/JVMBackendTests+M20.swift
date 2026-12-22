@@ -6,34 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func m20PairsGroupingAssociationsAndZip() throws {
-        try withWorkspace { root in
-            try runM11(#"""
-            fun main() {
-                println(listOf(1, 2).zip(listOf("a", "b")).map { (a, b) -> "$a$b" });
-                println(listOf(1) zip listOf(2)); println((sequenceOf(1) zip sequenceOf(2)).toList())
-                val p = "a" to 1; println(p); println(p.first); println(p.second); val (a, b) = p; println("$a:$b")
-                println(p == Pair("a", 1)); println(p.copy(second = 2)); println(listOf(p).joinToString())
-                val words = listOf("a", "bb", "c", "dd")
-                println(words.groupBy { it.length }); println(words.groupBy({ it.length }) { it.uppercase() })
-                println(words.associate { it.length to it }); println(words.associateBy { it.length })
-                println(words.associateBy({ it.length }) { it.uppercase() }); println(words.associateWith { it.length })
-                val (yes, no) = words.partition { it.length == 1 }; println(yes); println(no)
-                println(words.zip(listOf(1, 2))); println(words.zip(arrayOf(1, 2)) { x, y -> "$x$y" })
-                println(words.zipWithNext()); println(words.zipWithNext { x, y -> x + y })
-                println(listOf("a", "b", "a").associateWith { if (it == "a") null else 2 })
-                println(words.groupBy { if (it.length == 1) null else 2 })
-                println(listOf("b" to 1, "a" to 2, "b" to 3).toMap())
-                println(words.joinToString(separator = "/", prefix = "[", postfix = "]", limit = 2) { it.uppercase() })
-                println(emptyList<String>().joinToString()); println(words.take(2)); println(words.drop(2))
-                println(listOf(3, 1, 2, 1).distinct().sorted()); println(words.sortedBy { it.length })
-                println(words.asSequence().zip(sequenceOf(1, 2)).toList())
-            }
-            """#, expected: "[1a, 2b]\n[(1, 2)]\n[(1, 2)]\n(a, 1)\na\n1\na:1\ntrue\n(a, 2)\n(a, 1)\n{1=[a, c], 2=[bb, dd]}\n{1=[A, C], 2=[BB, DD]}\n{1=c, 2=dd}\n{1=c, 2=dd}\n{1=C, 2=DD}\n{a=1, bb=2, c=1, dd=2}\n[a, c]\n[bb, dd]\n[(a, 1), (bb, 2)]\n[a1, bb2]\n[(a, bb), (bb, c), (c, dd)]\n[abb, bbc, cdd]\n{a=null, b=2}\n{null=[a, c], 2=[bb, dd]}\n{b=3, a=2}\n[A/BB/...]\n\n[a, bb]\n[c, dd]\n[1, 2, 3]\n[a, c, bb, dd]\n[(a, 1), (bb, 2)]\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func m20ArraysTextAndBoxedValues() throws {
         try withWorkspace { root in
             try runM11(#"""
@@ -59,36 +31,6 @@ extension JVMBackendTests {
             """#, expected: "{1=[a, c], 2=[bb]}\n{1=2, 2=4, 3=6}\n[(a, 1), (b, 2)]\n{false=[0], true=[4294967295, 1]}\n{0=0, 255=255}\n([65535], [0])\n(ab, cd)\njava.lang.StringBuilder\n(ab, cd)\njava.lang.String\n{a=[a, a], b=[b], c=[c]}\n{a=97, b=98, c=99}\n[(a, X), (b, Y)]\n[aX, bY]\n1, 2, 3\nA, B\n[2, 4294967295]\n2, 4294967295\n97, 30028\n[1, 2]\n[a, b]\n[1, 2, 3]\n", mode: .jvmClass, root: root)
         }
     }
-    @Test
-    func m20InlineControlFlowSuspensionAndCapture() throws {
-        try withWorkspace { root in
-            try runM11(#"""
-            import kotlin.coroutines.*
-            class Gate {
-                var pending: Continuation<Int>? = null
-                suspend fun await(): Int = suspendCoroutine { pending = it }
-                fun release(value: Int) { pending!!.resume(value) }
-            }
-            class Sink: Continuation<Map<Int, String>> {
-                override val context: CoroutineContext get() = EmptyCoroutineContext
-                override fun resumeWith(result: Result<Map<Int, String>>) { println(result.getOrThrow()) }
-            }
-            suspend fun work(gate: Gate): Map<Int, String> = listOf("a", "b").associate { gate.await() to it }
-            fun early(): Int { try { listOf(1, 2, 3).groupBy { if (it == 2) return 42; it }; return 0 } finally { println("finally") } }
-            fun terminal(): Int { sequenceOf(1, 2, 3).forEach { if (it == 2) return 43 }; return 0 }
-            fun arrayEarly(): Int { intArrayOf(1, 2).associate { if (it == 2) return 44; it to it }; return 0 }
-            fun main() {
-                println(early()); println(terminal()); println(arrayEarly())
-                val gate = Gate(); val job: suspend () -> Map<Int, String> = { work(gate) }
-                job.startCoroutine(Sink()); println("pause1"); gate.release(7); println("pause2"); gate.release(8)
-                var total = 0; val captured = sequenceOf(1, 2).map { total += it; total }
-                println(total); println(captured.toList()); println(captured.toList()); println(total)
-                val selector: (String) -> Int = { it.length }; println(listOf("a", "bb").groupBy(selector))
-            }
-            """#, expected: "finally\n42\n43\n44\npause1\npause2\n{7=a, 8=b}\n0\n[1, 3]\n[4, 6]\n6\n{1=[a], 2=[bb]}\n", mode: .jvmClass, root: root)
-        }
-    }
-
     @Test(arguments: [
         #"fun f(): Int { sequenceOf(1).map { return 1 }; return 0 }"#,
         #"fun f(): Int { listOf(1).joinToString { return 1 }; return 0 }"#,

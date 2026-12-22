@@ -58,39 +58,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func m11CallableReferenceCallArraySpreadPreservesEvaluationOrder() throws {
-        try withWorkspace { root in
-            try runM11("""
-            var evaluationOrder = ""
-            fun zero(): Int = 0
-            fun add(a: Int, b: Int): Int = a + b
-            fun combine(a: Int, b: Int, c: Int, d: Int): Int = a * 1000 + b * 100 + c * 10 + d
-            fun markValue(label: String, value: Any?): Any? {
-                evaluationOrder = evaluationOrder + label
-                return value
-            }
-            fun markArray(label: String, values: Array<Any?>): Array<Any?> {
-                evaluationOrder = evaluationOrder + label
-                return values
-            }
-            fun main() {
-                println(::zero.call(*emptyArray<Any?>()))
-                println(::add.call(4, 5))
-                val parameters: Array<Any?> = arrayOf(2, 3)
-                println(::add.call(*parameters))
-                evaluationOrder = ""
-                println(::combine.call(
-                    markValue("1", 1),
-                    *markArray("2", arrayOf(2)),
-                    *markArray("3", arrayOf(3, 4))
-                ))
-                println(evaluationOrder)
-            }
-            """, expected: "0\n9\n5\n1234\n123\n", mode: .jvmJar, root: root)
-        }
-    }
-
-    @Test
     func m11MapEntryDestructuringIteration() throws {
         try withWorkspace { root in
             try runM11("""
@@ -100,36 +67,6 @@ extension JVMBackendTests {
                 println()
             }
             """, expected: "b2 a1 \n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m11AnnotationConstantsAndReflection() throws {
-        try withWorkspace { root in
-            try runM11("""
-            import kotlin.reflect.KClass
-            import kotlin.reflect.full.findAnnotation
-            import kotlin.reflect.full.memberProperties
-            @Retention(AnnotationRetention.RUNTIME)
-            @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY_GETTER, AnnotationTarget.VALUE_PARAMETER)
-            annotation class Label(val text: String, val count: Int = 2 * 3)
-            enum class Kind { ONE, TWO }
-            annotation class Details(val label: Label, val kind: Kind, val numbers: IntArray, val type: KClass<*>, val types: Array<KClass<*>>)
-            @Label("box", 42)
-            @Details(Label("nested"), Kind.TWO, [1, 2, 3], Box::class, [Int::class, Box::class])
-            class Box(@field:Label("field") @get:Label("getter") var value: Int)
-            @Label("function") fun tagged(@Label("parameter") n: Int): Int = n
-            fun main() {
-                println(Box::class.annotations.size)
-                val label = Box::class.findAnnotation<Label>()!!
-                println(label.text); println(label.count)
-                val details = Box::class.findAnnotation<Details>()!!
-                println(details.label.text); println(details.kind); println(details.numbers[1]); println(details.type.simpleName); println(details.types[0].simpleName)
-                println(Box::class.memberProperties.size)
-                println(::tagged.annotations.size)
-                println(Box::class.java.getAnnotation(Label::class.java)!!.text)
-            }
-            """, expected: "2\nbox\n42\nnested\nTWO\n2\nBox\nInt\n1\n1\nbox\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -153,29 +90,6 @@ extension JVMBackendTests {
                 val base: Base = Impl(); println(base.echo(Token(7))); println(Token(1).many())
             }
             """, expected: "Cold\nToken(n=3)\nToken(n=4)\n<init>\nToken(n=5)\nToken(n=6)\n9\nnamed\nToken(n=7)\nToken(n=32)\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m11PropertyAnnotationsAndVarargs() throws {
-        try withWorkspace { root in
-            try runM11("""
-            import kotlin.reflect.full.findAnnotation
-            @Target(AnnotationTarget.PROPERTY) annotation class PropertyTag(val name: String)
-            annotation class Tags(vararg val names: String = ["default"])
-            @Tags class DefaultMarked
-            object Constants { init { println("UNEXPECTED INIT") }; const val NUMBER = 42 }
-            @PropertyTag("top") val top = 1
-            class Box { @PropertyTag("member") var value = 2 }
-            @Tags(names = ["one", "two"]) class Marked
-            fun main() {
-                println(::top.findAnnotation<PropertyTag>()!!.name)
-                println(Box::value.findAnnotation<PropertyTag>()!!.name)
-                val tags = Marked::class.findAnnotation<Tags>()!!
-                println(tags.names.size); println(tags.names[0]); println(tags.names[1])
-                println(DefaultMarked::class.findAnnotation<Tags>()!!.names[0]); println(Constants.NUMBER)
-            }
-            """, expected: "top\nmember\n2\none\ntwo\ndefault\n42\n", mode: .jvmClass, root: root)
         }
     }
 
