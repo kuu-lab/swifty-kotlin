@@ -1,6 +1,5 @@
 package kotlin.collections
 
-import kotlin.jvm.internal.__jvmRemoveAllCollection
 import kotlin.jvm.internal.__jvmReverseOrder
 import kotlin.jvm.internal.__jvmSortListWithComparator
 import kotlin.jvm.internal.__jvmSortList
@@ -363,29 +362,6 @@ public fun <T> MutableIterable<T>.removeAll(predicate: (T) -> Boolean): Boolean 
         }
     }
     return changed
-}
-
-public fun <T> MutableCollection<in T>.removeAll(elements: Iterable<T>): Boolean {
-    val removed = if (elements is Collection<*>) elements as Collection<T> else elements.toList()
-    return __jvmRemoveAllCollection(this, removed)
-}
-public fun <T> MutableCollection<in T>.removeAll(elements: Array<out T>): Boolean {
-    if (elements.size == 0) return false
-    return __jvmRemoveAllCollection(this, __jvmArrayList(elements))
-}
-public fun <T> MutableCollection<in T>.removeAll(elements: kotlin.sequences.Sequence<T>): Boolean {
-    val removed = elements.toList()
-    return !removed.isEmpty() && __jvmRemoveAllCollection(this, removed)
-}
-public fun <T> MutableCollection<in T>.retainAll(elements: Iterable<T>): Boolean {
-    val retained = if (elements is Collection<*>) elements as Collection<T> else elements.toList()
-    return this.retainAll(retained)
-}
-public fun <T> MutableCollection<in T>.retainAll(elements: Array<out T>): Boolean {
-    return this.retainAll(__jvmArrayList(elements))
-}
-public fun <T> MutableCollection<in T>.retainAll(elements: kotlin.sequences.Sequence<T>): Boolean {
-    return this.retainAll(elements.toList())
 }
 
 public fun <T> List<T>.asReversed(): List<T> = ReversedListView(this)
