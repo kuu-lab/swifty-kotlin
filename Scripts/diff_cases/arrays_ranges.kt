@@ -579,6 +579,24 @@ private fun caseIntArrayJoinToString() {
     println(arrayOf(7, 8, 9).joinToString("-"))
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayPlusElement() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 2u)
+    val added: UIntArray = source + UInt.MAX_VALUE
+    added[1] = 7u
+    println(source.joinToString())
+    source[0] = 0u
+    println(added.joinToString())
+    val bytes: UByteArray = ubyteArrayOf(1u).plus(element = 255u)
+    val shorts: UShortArray = ushortArrayOf(65535u) + 65534u.toUShort()
+    val longs: ULongArray = ulongArrayOf(1uL) + ULong.MAX_VALUE
+    val empty: ULongArray = ulongArrayOf() + ULong.MAX_VALUE
+    println(bytes.joinToString())
+    println(shorts.joinToString())
+    println(longs.joinToString())
+    println(empty.joinToString())
+}
+
 private fun caseArrayJoinToStringDefault() {
     val arr = arrayOf(1, 2, 3)
     println(arr.joinToString())
@@ -3215,6 +3233,8 @@ fun main() {
 
     println("[array_join_to_string_default]")
     caseArrayJoinToStringDefault()
+    println("[unsigned_array_plus_element]")
+    unsignedArrayPlusElement()
     println("[array_join_to_string_separator]")
     caseArrayJoinToStringSeparator()
     println("[primitive_array_as_iterable]")

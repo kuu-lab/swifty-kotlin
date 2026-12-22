@@ -256,3 +256,43 @@ public operator fun BooleanArray.plus(elements: Collection<Boolean>): BooleanArr
     }
     return result
 }
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline operator fun UByteArray.plus(element: UByte): UByteArray {
+    val originalSize = size
+    val result = copyOf(originalSize + 1)
+    result[originalSize] = element
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline operator fun UShortArray.plus(element: UShort): UShortArray {
+    val originalSize = size
+    val result = copyOf(originalSize + 1)
+    result[originalSize] = element
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline operator fun UIntArray.plus(element: UInt): UIntArray {
+    val originalSize = size
+    val result = copyOf(originalSize + 1)
+    result[originalSize] = element
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline operator fun ULongArray.plus(element: ULong): ULongArray {
+    val originalSize = size
+    val result = copyOf(originalSize + 1)
+    result[originalSize] = element
+    return result
+}
