@@ -310,10 +310,12 @@ public fun {{T}}Array.reduceIndexedOrNull(operation: (Int, {{T}}, {{T}}) -> {{T}
     return accumulator
 }
 
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.first(): {{T}} {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")
     return this[0]
 }
+//@ end
 
 //@ except UByte UShort UInt ULong
 public fun {{T}}Array.first(predicate: ({{T}}) -> Boolean): {{T}} {
@@ -344,10 +346,12 @@ public fun {{T}}Array.firstOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
 }
 //@ end
 
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.last(): {{T}} {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")
     return this[this.size - 1]
 }
+//@ end
 
 //@ except UByte UShort UInt ULong
 public fun {{T}}Array.last(predicate: ({{T}}) -> Boolean): {{T}} {

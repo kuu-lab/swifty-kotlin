@@ -720,6 +720,22 @@ private fun unsignedEndpointCases() {
     println("${shorts.first { it > 0u }}:${shorts.last { it < 2u }}:${shorts.firstOrNull { false }}:${shorts.lastOrNull { false }}")
     println("${ints.first { it > 0u }}:${ints.last { it < 2u }}:${ints.firstOrNull { false }}:${ints.lastOrNull { false }}")
     println("${longs.first { it > 0uL }}:${longs.last { it < 2uL }}:${longs.firstOrNull { false }}:${longs.lastOrNull { false }}")
+    println("${bytes.first()}:${bytes.last()}")
+    println("${shorts.first()}:${shorts.last()}")
+    println("${ints.first()}:${ints.last()}")
+    println("${longs.first()}:${longs.last()}")
+    try {
+        println(ubyteArrayOf().first())
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+    try {
+        println(ulongArrayOf().last())
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+    val nullable: UShortArray? = null
+    println(nullable?.first())
     val front = mutableListOf<UInt>()
     val back = mutableListOf<UInt>()
     println(ints.firstOrNull { front.add(it); it == 1u })
@@ -761,7 +777,7 @@ fun main() {
     case_list_chunked_invalid_size()
     println("[list_chunked_windowed]")
     case_list_chunked_windowed()
-    println("[unsigned_array_predicate_endpoints]")
+    println("[unsigned_array_endpoints]")
     unsignedEndpointCases()
     println("[primitive_array_find_ends]")
     casePrimitiveArrayFindEnds()
