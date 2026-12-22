@@ -3409,6 +3409,25 @@ private fun case_set_hof_map() {
     println(s.map { it * 2 })
 }
 
+private fun List<Int>.union(other: String): String = other
+
+private fun caseDeclaredIterableSetOperations() {
+    val left: List<Int> = listOf(3, 1, 3, 2)
+    val two: Number = 2
+    val one: Number = 1
+    val seven: Number = 7L
+    val right: Set<Number?> = linkedSetOf(two, null, seven, one)
+    val joined: Set<Number?> = left.union(other = right)
+    val common: Set<Number?> = left intersect right
+    val remaining: Set<Number?> = right.subtract(other = left)
+    println(joined)
+    println(common)
+    println(remaining)
+    println(left.union(other = "lexical"))
+    val absent: Set<Number?>? = null
+    println(absent?.subtract(other = left))
+}
+
 private fun case_set_hof_flat_map() {
     val s = setOf(1, 2)
     println(s.flatMap { listOf(it, it * 10) })
@@ -5476,6 +5495,8 @@ fun main() {
     case_set_hof_map()
     println("[set_hof_flat_map]")
     case_set_hof_flat_map()
+    println("[declared_iterable_set_operations]")
+    caseDeclaredIterableSetOperations()
     println("[set_hof_all]")
     case_set_hof_all()
     println("[set_hof_any]")
