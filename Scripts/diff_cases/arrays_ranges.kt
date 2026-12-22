@@ -2831,7 +2831,44 @@ private fun caseCollectionMemberRewriteRanges() {
     println(unsignedNonEmpty.count())
 }
 
+fun compareUInts(a: UInt, b: UInt) = a compareTo b
+fun compareULongs(a: ULong, b: ULong) = a compareTo b
+
+private fun kuu2320Box(): String {
+    if (compareUInts(0u, 1u) != -1) return "Fail 1"
+    if (compareULongs(0u, 1u) != -1) return "Fail 2"
+    return "OK"
+}
+
+private fun caseBundledUnsignedInfixCompareTo() {
+    println(0u compareTo 1u)
+    println(0uL compareTo 1uL)
+    println(kuu2320Box())
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseBundledUnsignedMemberCompareToAndUIntArrayMax() {
+    println(1u.compareTo(2u))
+    println(1uL.compareTo(2uL))
+    println(1.toUByte().compareTo(2.toUByte()))
+    println(1.toUShort().compareTo(2.toUShort()))
+    println(1u < 2u)
+    println(uintArrayOf(1u, 2u).max())
+    println(uintArrayOf(1u, 2u).min())
+}
+
+private fun caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact() {
+    println((1..5).reduce { acc, value -> acc + value })
+    println((1..5).reduceIndexed { index, acc, value -> acc + index * value })
+}
+
 fun main() {
+    println("[artifact_range_hof_reduce]")
+    caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact()
+    println("[bundled_unsigned_infix]")
+    caseBundledUnsignedInfixCompareTo()
+    println("[bundled_unsigned_member]")
+    caseBundledUnsignedMemberCompareToAndUIntArrayMax()
     println("[collection_member_rewrite_ranges]")
     caseCollectionMemberRewriteRanges()
     println("[migrated_uint_range_hof_execution]")
