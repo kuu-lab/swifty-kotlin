@@ -279,7 +279,8 @@ extension WasmRuntimeHelpers {
     static func emitListGetBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
-        argumentCount: Int
+        argumentCount: Int,
+        throwsIndexError: Bool = false
     ) {
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
         code.localSet(argumentCount)
@@ -291,10 +292,25 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64GeS)
         code.op(WasmOpcode.i32Or)
         code.openIf()
-        code.i64Const(1)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
+        if throwsIndexError {
+            emitLiteralString(&code, ctx: ctx, "index: ")
+            code.localGet(1)
+            code.i64Const(14) // raw signed Int text, not an erased reference
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            emitLiteralString(&code, ctx: ctx, ", size: ")
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            code.localGet(argumentCount)
+            code.i64Const(14)
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            emitThrow(&code, ctx: ctx, ctorName: "__kk_index_out_of_bounds_exception_new_message")
+        } else {
+            code.i64Const(1)
+            code.globalSet(ctx.thrownGlobal)
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+        }
         code.end()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
         code.localSet(argumentCount + 1)

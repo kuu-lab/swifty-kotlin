@@ -81,6 +81,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_list_modcount",
         "__kk_wasm_view_check",
         "__kk_list_get",
+        "__kk_enum_entries_get",
         "__kk_mutable_list_add",
         "__kk_list_to_list",
         "__kk_intArray_toList", "__kk_longArray_toList",
@@ -676,6 +677,11 @@ enum WasmRuntimeHelpers {
             extraLocals = 2
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
             emitListGetBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_enum_entries_get":
+            extraLocals = 2
+            // EnumEntries shares the read-only list representation, and this
+            // entry point returns its existing boxed value without conversion.
+            emitListGetBody(&code, ctx: ctx, argumentCount: argumentCount, throwsIndexError: true)
         case "__kk_mutable_list_add":
             extraLocals = 5
             emitMutableListAddBody(&code, ctx: ctx, argumentCount: argumentCount)

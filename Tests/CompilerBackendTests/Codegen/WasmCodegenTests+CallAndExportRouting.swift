@@ -474,6 +474,58 @@ extension WasmCodegenTests {
     }
 
     @Test
+    func readsBoxedEnumEntriesAndThrowsOnOutOfBounds() throws {
+        guard nodePath() != nil else { return }
+        let source = """
+        enum class Cedar { ZERO, ONE }
+        enum class Fir { ZERO, ONE }
+        enum class Empty {}
+        fun <E : Enum<E>> item(entries: kotlin.enums.EnumEntries<E>, index: Int): Any = entries[index]
+        fun isFir(value: Any): Boolean = value is Fir
+        fun main(): Int {
+            val one = item(Cedar.entries, 1)
+            if (!(one is Cedar) || isFir(one) || !isFir(item(Fir.entries, 1))) return 0
+            // No stdlib is loaded here; check exception propagation through
+            // the bootstrap Throwable. The library ABI supplies the subtype.
+            try { item(Cedar.entries, -1); return 0 } catch (_: Throwable) {}
+            try { item(Cedar.entries, 2); return 0 } catch (_: Throwable) {}
+            try { item(Empty.entries, 0); return 0 } catch (_: Throwable) {}
+            return 1
+        }
+        """
+        try withTemporaryFile(contents: source) { input in
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent("wasm-boxed-enum-entries-\(UUID().uuidString)").path
+            let wasmPath = output + ".wasm"
+            defer { try? FileManager.default.removeItem(atPath: wasmPath) }
+            let options = CompilerOptions(
+                moduleName: "WasmEnumEntries", inputs: [input], outputPath: output,
+                emit: .executable, target: .wasmWASI, includeStdlib: false,
+                allowDefaultStdlibLibrary: false
+            )
+            let context = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            try runToLowering(context)
+            try CodegenPhase().run(context)
+            try #require(!context.diagnostics.hasError)
+            let script = """
+            import assert from "node:assert/strict";
+            import fs from "node:fs";
+            import { WASI } from "node:wasi";
+            const wasi = new WASI({ version: "preview1", args: [], env: {}, returnOnExit: true });
+            const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+              { wasi_snapshot_preview1: wasi.wasiImport });
+            assert.equal(instance.exports.main(), 1n);
+            """
+            let bytes = try Data(contentsOf: URL(fileURLWithPath: wasmPath))
+            let run = try #require(try runUnderNode(Array(bytes), script: script))
+            #expect(run.status == 0, "\(run.stderr)")
+        }
+    }
+
+    @Test
     func selectsUniqueWasmExportsForKotlinMain() throws {
         guard nodePath() != nil else { return }
         try withTemporaryFile(contents: "fun main() {}") { input in
