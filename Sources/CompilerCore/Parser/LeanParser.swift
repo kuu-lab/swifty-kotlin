@@ -1438,10 +1438,13 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
 
     enum LookaheadOperation: UInt8 {
         case emptyLambdaParamTypeArrow = 48
-        case angles = 0, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry
-        case primaryConstructorHeader, propertyTailAccessor, explicitBackingField
-        case objectExpression, ambiguousDeclarationPrefix
-        case afterBlock, afterNewline, recovery, nestingRecovery, qualifiedPath, headerDeclaration
+        case angles = 0, parens, annotation
+        // Keep the existing wire values after retiring sender-only slots 3, 6, 11 and 16.
+        case anonymousFunction = 4, leadingPrefix
+        case primaryConstructorHeader = 7, propertyTailAccessor, explicitBackingField
+        case objectExpression
+        case afterBlock = 12, afterNewline, recovery, nestingRecovery
+        case headerDeclaration = 17
         case callArgumentPrefix = 41
         case topLevelRecovery = 19, declarationDispatch, declarationPrefixHead
         case labelStart, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
@@ -1854,17 +1857,8 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         return result == 2
     }
 
-    static func valueParameterDefaultStartsTypeArguments(_ parser: KotlinParser) -> Bool {
-        let anchored = parser.lastConsumedToken.map { parser.isIdentifierLike($0.kind) } ?? false
-        return lookahead(parser, offset: 0, operation: .defaultTypeArguments, argument: anchored ? 1 : 0) == 1
-    }
-
     static func isAnonymousFunctionExpressionStart(_ parser: KotlinParser, at offset: Int) -> Bool {
         lookahead(parser, offset: offset, operation: .anonymousFunction) == 1
-    }
-
-    static func enumEntryStartsAfterLeadingAnnotations(_ parser: KotlinParser) -> Bool {
-        lookahead(parser, offset: 0, operation: .annotatedEnumEntry) == 1
     }
 
     static func startsPrimaryConstructorHeader(_ parser: KotlinParser) -> Bool {
@@ -1877,13 +1871,6 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
 
     static func isObjectExpressionStart(_ parser: KotlinParser) -> Bool {
         lookahead(parser, offset: 0, operation: .objectExpression) == 1
-    }
-
-    static func isAmbiguousDeclarationPrefix(_ parser: KotlinParser, kind: TokenKind) -> Bool {
-        lookahead(
-            parser, offset: 0, operation: .ambiguousDeclarationPrefix,
-            argument: UInt(tokenCode(kind).rawValue)
-        ) == 1
     }
 
     static func continuesAfterBlock(_ parser: KotlinParser, sawTry: Bool) -> Bool {
@@ -1980,11 +1967,6 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         let plan = StatementRecovery(skippedCount: encoded >> 1, forceAdvance: encoded & 1 != 0)
         let count = plan.skippedCount + (plan.forceAdvance ? 1 : 0)
         return requireLeanResult(count <= parser.stream.tokens.count - parser.stream.index ? plan : nil)
-    }
-
-    static func qualifiedPathCount(_ parser: KotlinParser, allowImportWildcard: Bool, stopAtAs: Bool) -> Int {
-        let options: UInt = (allowImportWildcard ? 1 : 0) | (stopAtAs ? 2 : 0)
-        return statementBoundaryScanCount(parser, operation: .qualifiedPath, argument: options) ?? 0
     }
 
     enum HeaderAlias: Int {
@@ -2380,7 +2362,6 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     private enum DeclarationScanMode: UInt8 {
         case verdict = 0
         case boundary = 1
-        case enumBody = 3
         case enumBodyListOpen = 4
         case enumBodyListEnded = 5
     }
@@ -2451,10 +2432,6 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     static func isGenuineDeclarationBoundary(_ parser: KotlinParser) -> Bool {
         guard let result = scanDeclaration(parser, at: 0, mode: .boundary) else { return true }
         return result == 1
-    }
-
-    static func enumBodyStartsDeclaration(_ parser: KotlinParser) -> Bool {
-        scanDeclaration(parser, at: 0, mode: .enumBody) == 1
     }
 
     static func enumBodyDispatch(_ parser: KotlinParser, entryListEnded: Bool) -> EnumBodyDispatch? {
