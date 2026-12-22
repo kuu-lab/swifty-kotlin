@@ -601,6 +601,14 @@ struct KClassCaptureInferenceTests {
 
 @Suite
 struct KClassSingletonPropertyTests {
+    @Test func constructorMetadataPropertyIsNotAFunction() throws {
+        let ctx = try semaContext(from: """
+        class Box
+        fun invalid(): Any? = Box::class.constructors()
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
+    }
+
     @Test func typedSingletonAndSealedSubclassProperties() throws {
         let ctx = try semaContext(from: """
         import kotlin.reflect.KClass
