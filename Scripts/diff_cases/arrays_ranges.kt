@@ -2392,6 +2392,31 @@ private fun caseEdgeULongArrayConstructorSemantics() {
     println("viewAfterWrite=${view[1]}")
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedGetOrElseNonLocalReturn(values: ULongArray): ULong {
+    values.getOrElse(index = -3, defaultValue = { return 1uL shl 63 })
+    return 0uL
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayGetOrElse() {
+    val bytes = ubyteArrayOf(255.toUByte())
+    val shorts = ushortArrayOf(65535.toUShort())
+    val ints = uintArrayOf(UInt.MAX_VALUE)
+    val longs = ulongArrayOf(ULong.MAX_VALUE)
+    var seen = ""
+    println(bytes.getOrElse(index = 0, defaultValue = { seen += "unused"; 0.toUByte() }))
+    println(shorts.getOrElse(index = 0, defaultValue = { seen += "unused"; 0.toUShort() }))
+    println(ints.getOrElse(index = 0, defaultValue = { seen += "unused"; 0u }))
+    println(longs.getOrElse(index = 0, defaultValue = { seen += "unused"; 0uL }))
+    println(bytes.getOrElse(index = -1, defaultValue = { seen += "${it},"; 8.toUByte() }))
+    println(shorts.getOrElse(index = 1, defaultValue = { seen += "${it},"; 9.toUShort() }))
+    println(ints.getOrElse(index = Int.MIN_VALUE, defaultValue = { seen += "${it},"; 12u }))
+    println(ulongArrayOf().getOrElse(index = Int.MAX_VALUE, defaultValue = { seen += it; ULong.MAX_VALUE }))
+    println(seen)
+    println(unsignedGetOrElseNonLocalReturn(longs))
+}
+
 private fun caseEdgeUnsignedCollectionToPrimitiveArrayConversions() {
     val ubytes = listOf(1.toUByte(), 255.toUByte()).toUByteArray()
     println(ubytes.size)
@@ -3143,6 +3168,8 @@ fun main() {
     caseEdgeUnsignedArrayViewConversions()
     println("[edge_ulong_array_constructor_semantics]")
     caseEdgeULongArrayConstructorSemantics()
+    println("[unsigned_array_get_or_else]")
+    caseUnsignedArrayGetOrElse()
     println("[edge_unsigned_collection_to_primitive_array_conversions]")
     caseEdgeUnsignedCollectionToPrimitiveArrayConversions()
     println("[edge_primitive_array_fill]")
