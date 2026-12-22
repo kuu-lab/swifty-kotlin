@@ -3,6 +3,8 @@
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
 import kotlin.coroutines.*
+import kotlin.text.lastIndex
+import kotlin.text.lastIndex as textLastIndex
 
 private var m18TextOfficialOutput = ""
 private fun observeM18TextOfficial(value: Any?) {
@@ -331,7 +333,21 @@ private fun caseKotlinStringInternUsesJDKMethod() {
     checkTextOfficial("already".intern() === "already", "true")
 }
 
+private fun caseDeclaredCharSequenceLastIndex() {
+    val sequence: CharSequence = StringBuilder("a😀")
+    println("[char_sequence_last_index] " + sequence.lastIndex + ":" + "".lastIndex)
+    var visits = 0
+    fun read(value: CharSequence?): CharSequence? {
+        visits++
+        return value
+    }
+    println("[char_sequence_last_index_safe] " + read(sequence)?.textLastIndex + ":" + read(null)?.textLastIndex + ":" + visits)
+    fun String.lastIndex(): Int = 87
+    println("[char_sequence_last_index_local] " + "abc".lastIndex())
+}
+
 fun main() {
+    caseDeclaredCharSequenceLastIndex()
     println("[m19BuilderAndInlineText]")
     m19TextOutput.clear()
     caseM19BuilderAndInlineText()

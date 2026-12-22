@@ -23,6 +23,4 @@ fun String.toCharArray(startIndex: Int = null!!, endIndex: Int = null!!): CharAr
 fun CharArray.concatToString(startIndex: Int = null!!, endIndex: Int = null!!): String = null!!
 operator fun String?.plus(other: Any?): String = null!!
 val String.length: Int get() = 0
-val String.lastIndex: Int get() = 0
 val CharSequence.length: Int get() = 0
-val CharSequence.lastIndex: Int get() = 0

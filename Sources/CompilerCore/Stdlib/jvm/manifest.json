@@ -721,6 +721,12 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/text/TextLastIndex.kt",
+      "virtualPath": "<kswiftk-jvm>/text-last-index.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/TextIndexing.kt",
       "virtualPath": "<kswiftk-jvm>/text-indexing.kt",
       "excludeFromStdlibBuild": true,
