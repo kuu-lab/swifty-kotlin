@@ -375,7 +375,7 @@ def calleeFromCode : Nat → Option Callee
   | 5 => some .mapIndexedTo
   | 6 => some .mapIndexedNotNullTo
   | 7 => some .flatMapIndexedTo
-  | 8 => some .associateTo
+  -- Opcode 8 belonged to the retired associateTo fallback.
   | 9 => some .filterIndexedTo
   | 10 => some .mapKeysTo
   | 11 => some .mapValuesTo
