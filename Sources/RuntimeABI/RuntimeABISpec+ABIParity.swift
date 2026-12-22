@@ -39,8 +39,8 @@ public extension RuntimeABISpec {
         abiParity.nt("__kk_channel_cancel_with_cause", "handle cause"),
         abiParity.nt("__kk_channel_result_cause", "boxRaw"),
         abiParity.nt("__kk_channel_result_create", "status value cause"),
-        abiParity.th("kk_char_isISOControl", "value"),
-        abiParity.th("kk_char_isTitleCase", "value"),
+        abiParity.nt("kk_char_isISOControl", "value"),
+        abiParity.nt("kk_char_isTitleCase", "value"),
 
         abiParity.th("kk_copaque_pointer_address", "handle"),
         abiParity.th("kk_copaque_pointer_new", "address"),
