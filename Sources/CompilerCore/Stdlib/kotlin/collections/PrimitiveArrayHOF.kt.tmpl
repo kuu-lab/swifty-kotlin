@@ -310,26 +310,6 @@ public fun {{T}}Array.reduceIndexedOrNull(operation: (Int, {{T}}, {{T}}) -> {{T}
     return accumulator
 }
 
-public fun {{T}}Array.find(predicate: ({{T}}) -> Boolean): {{T}}? {
-    var i = 0
-    while (i < this.size) {
-        val element = this[i]
-        if (predicate(element)) return element
-        i++
-    }
-    return null
-}
-
-public fun {{T}}Array.findLast(predicate: ({{T}}) -> Boolean): {{T}}? {
-    var i = this.size - 1
-    while (i >= 0) {
-        val element = this[i]
-        if (predicate(element)) return element
-        i--
-    }
-    return null
-}
-
 public fun {{T}}Array.first(): {{T}} {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")
     return this[0]

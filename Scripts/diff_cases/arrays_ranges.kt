@@ -3032,7 +3032,28 @@ private fun caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifac
     println((1..5).reduceIndexed { index, acc, value -> acc + index * value })
 }
 
+private fun nativePrimitiveArrayFindExit(input: IntArray): Int {
+    input.find { if (it > 0) return it; false }
+    return -1
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun nativePrimitiveArrayFindLastExit(input: ULongArray): ULong? {
+    input.findLast { if (it > 0uL) return it; false }
+    return null
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun casePrimitiveArrayFindInlineReturns() {
+    println(nativePrimitiveArrayFindExit(intArrayOf(-4, 3, 7)))
+    println(nativePrimitiveArrayFindExit(intArrayOf(-4, 0)))
+    println(nativePrimitiveArrayFindLastExit(ulongArrayOf(1uL, ULong.MAX_VALUE, 0uL)))
+    println(nativePrimitiveArrayFindLastExit(ulongArrayOf(0uL)))
+}
+
 fun main() {
+    println("[primitive_array_find_inline_returns]")
+    casePrimitiveArrayFindInlineReturns()
     println("[artifact_range_hof_reduce]")
     caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact()
     println("[bundled_unsigned_infix]")
