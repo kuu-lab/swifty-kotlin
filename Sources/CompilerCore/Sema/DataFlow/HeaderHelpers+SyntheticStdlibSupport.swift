@@ -275,7 +275,14 @@ extension DataFlowSemaPhase {
                 ("toDouble", types.doubleType, "kk_primitive_identity"),
             ]),
         ]
-        for (name, receiver, members) in conversions {
+        let unsignedIdentities: [(String, TypeID)] = [
+            ("UByte", types.ubyteType), ("UShort", types.ushortType),
+            ("UInt", types.uintType), ("ULong", types.ulongType),
+        ]
+        let unsignedConversions: [(String, TypeID, [PrimitiveConversion])] = unsignedIdentities.map { name, receiver in
+            (name, receiver, [("to\(name)", receiver, "kk_primitive_identity")])
+        }
+        for (name, receiver, members) in conversions + unsignedConversions {
             let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
             for (conversion, result, link) in members {
                 registerSyntheticFunctionStub(

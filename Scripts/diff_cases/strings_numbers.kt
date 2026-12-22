@@ -36,6 +36,43 @@ private fun case_narrow_signed_identity_preserves_value_and_null() {
     println((null as Byte?).widenByte())
 }
 
+private fun UByte.keepUnsignedByte(): UByte = toUByte()
+private fun UShort.keepUnsignedShort(): UShort = toUShort()
+private fun UInt.keepUnsignedInt(): UInt = toUInt()
+private fun ULong.keepUnsignedLong(): ULong = toULong()
+private fun unsignedSafe(b: UByte?, s: UShort?, i: UInt?, l: ULong?): String =
+    "${b?.toUByte()}:${s?.toUShort()}:${i?.toUInt()}:${l?.toULong()}"
+private fun unsignedFromAny(v: Any): Any? = when (v) {
+    is UByte -> v.toUByte()
+    is UShort -> v.toUShort()
+    is UInt -> v.toUInt()
+    is ULong -> v.toULong()
+    else -> null
+}
+private fun unsignedLongSafe(v: ULong?): ULong? = v?.toULong()
+private fun unsignedLongRedundant(v: ULong): ULong? = v?.toULong()
+private fun signedCompatibility(v: ULong?): Long? = v?.toLong()
+private fun unsignedCompatibility(v: Long?): ULong? = v?.toULong()
+private fun case_unsigned_identity_preserves_value_and_nullable_tag() {
+    val b: UByte = 255u
+    val s: UShort = 65535u
+    val i: UInt = 4294967295u
+    val l: ULong = 18446744073709551615uL
+    val sentinel: ULong = 9223372036854775808uL
+    println("${b.toUByte()}:${s.toUShort()}:${i.toUInt()}:${l.toULong()}")
+    println("${b.keepUnsignedByte()}:${s.keepUnsignedShort()}:${i.keepUnsignedInt()}:${l.keepUnsignedLong()}")
+    println(unsignedSafe(b,s,i,l))
+    println(unsignedSafe(null,s,null,sentinel))
+    println(unsignedSafe(null,null,null,null))
+    println("${unsignedFromAny(b)}:${unsignedFromAny(s)}:${unsignedFromAny(i)}:${unsignedFromAny(sentinel)}")
+    println(unsignedLongSafe(sentinel))
+    println(unsignedLongRedundant(sentinel))
+    println(signedCompatibility(sentinel))
+    println(unsignedCompatibility(Long.MIN_VALUE))
+    println(signedCompatibility(null))
+    println(unsignedCompatibility(null))
+}
+
 private fun case_boxed_long_to_u_long_preserves_unsigned_equality() {
     val zero: Any = 0L
     val two: Any = 2L
@@ -2608,6 +2645,8 @@ fun main() {
     case_shift_amount_masking()
     println("[narrow_signed_identity_preserves_value_and_null]")
     case_narrow_signed_identity_preserves_value_and_null()
+    println("[unsigned_identity_preserves_value_and_nullable_tag]")
+    case_unsigned_identity_preserves_value_and_nullable_tag()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")
     case_boxed_long_to_u_long_preserves_unsigned_equality()
     println("[number_typed_primitive_dispatches_all_conversions]")
