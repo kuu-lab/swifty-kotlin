@@ -11,6 +11,22 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
+        // Clock.kt owns now() and the System object (including its itable).
+        // Keep the nominal interface and Companion bootstrap anchors, before
+        // the rest of the time surface, without re-registering Instant (the
+        // preceding Instant bucket already owns that anchor).
+        let clockSymbol = ensureInterfaceSymbol(
+            named: "Clock",
+            in: kotlinTimePkg,
+            symbols: symbols,
+            interner: interner
+        )
+        _ = ensureSyntheticCompanionSymbol(
+            ownerSymbol: clockSymbol,
+            symbols: symbols,
+            interner: interner
+        )
+
         let experimentalTimeSymbol = ensureAnnotationClassSymbol(
             named: "ExperimentalTime",
             in: kotlinTimePkg,
@@ -44,12 +60,6 @@ extension DataFlowSemaPhase {
             args: [],
             nullability: .nonNull
         )))
-        let clockSymbol = ensureInterfaceSymbol(
-            named: "Clock",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
         let clockType = types.make(.classType(ClassType(
             classSymbol: clockSymbol,
             args: [],
