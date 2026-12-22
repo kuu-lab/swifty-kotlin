@@ -1851,8 +1851,6 @@ package struct KnownCompilerNames {
             "mapNotNullTo",
             "mapKeysTo",
             "mapValuesTo",
-            "filterKeys",
-            "filterValues",
             "filterTo",
             "filterNotTo",
             "flatMap",

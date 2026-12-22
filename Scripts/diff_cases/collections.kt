@@ -5066,6 +5066,8 @@ fun main() {
     caseMapKeysCollapsesDuplicateTransformedKeysKeepingTheLastWrite()
     println("[declared_map_transforms_on_projected_receiver]")
     caseDeclaredMapTransformsOnProjectedReceiver()
+    println("[declared_map_filters_on_projected_receiver]")
+    caseDeclaredMapFiltersOnProjectedReceiver()
     println("[filter_and_transform_preserve_insertion_order]")
     caseFilterAndTransformPreserveInsertionOrder()
     println("[map_and_flat_map_return_lists_in_iteration_order_while_filter_and_transform_return_maps]")
@@ -5609,6 +5611,12 @@ private fun caseDeclaredMapTransformsOnProjectedReceiver() {
     val values: Map<out Int, String> = mapOf(1 to "one", -2 to "two", 11 to "eleven")
     println(values.mapKeys(transform = { entry -> entry.key % 10 }))
     println(values.mapValues(transform = { entry -> if (entry.key < 0) null else entry.value.length }))
+}
+
+private fun caseDeclaredMapFiltersOnProjectedReceiver() {
+    val values: Map<out Int, String?> = mapOf(1 to "one", -2 to null, 11 to "eleven")
+    println(values.filterKeys(predicate = { key -> key > 0 }))
+    println(values.filterValues(predicate = { value -> value == null || value.length == 3 }))
 }
 
 private fun caseFilterAndTransformPreserveInsertionOrder() {

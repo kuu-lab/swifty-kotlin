@@ -3,7 +3,7 @@
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFTransformCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeName {
-        case knownNames.mapMember, knownNames.filterKeys, knownNames.filterValues, knownNames.mapNotNull,
+        case knownNames.mapMember, knownNames.mapNotNull,
              knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count, knownNames.associateBy, knownNames.associateWith,
              knownNames.associate, knownNames.takeWhile,
@@ -207,7 +207,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             } else {
                 let lambdaReturnType: TypeID = switch calleeName {
-                case knownNames.filter, knownNames.filterKeys, knownNames.filterValues, knownNames.takeWhile, knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile: sema.types.booleanType
+                case knownNames.filter, knownNames.takeWhile, knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile: sema.types.booleanType
                 case knownNames.forEach, knownNames.onEach: sema.types.unitType
                 case knownNames.count: sema.types.booleanType
                 case knownNames.mapMember, knownNames.associateBy, knownNames.associateWith,
@@ -217,10 +217,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 let lambdaParameterTypes: [TypeID] = switch calleeName {
                 case knownNames.flatMapIndexed:
                     [sema.types.intType, collectionElementType]
-                case knownNames.filterKeys:
-                    [collectionMapTypes.key]
-                case knownNames.filterValues:
-                    [collectionMapTypes.value]
                 default:
                     [collectionElementType]
                 }
@@ -564,10 +560,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     } else {
                         resultType = sema.types.anyType
                     }
-                case knownNames.filterKeys where isMapReceiver:
-                    resultType = sema.types.makeNonNullable(receiverType)
-                case knownNames.filterValues where isMapReceiver:
-                    resultType = sema.types.makeNonNullable(receiverType)
                 default: resultType = sema.types.anyType
                 }
 
