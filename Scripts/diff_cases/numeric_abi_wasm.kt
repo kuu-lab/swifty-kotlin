@@ -188,7 +188,31 @@ private fun runPublicTextUTF16Domain() {
     println(total)
 }
 
+private fun printStringComparison(lhs: String, rhs: String) {
+    println(lhs.compareTo(rhs))
+    println(lhs < rhs)
+    println(lhs > rhs)
+}
+
+private fun runStringCompareUTF16Domain() {
+    println("[wasm_string_compare_utf16]")
+    printStringComparison("", "")
+    printStringComparison("a", "z")
+    printStringComparison("z", "a")
+    printStringComparison("ab", "abcde")
+    printStringComparison("😀x", "😀")
+    printStringComparison("x\u0000y", "x\u0000z")
+    printStringComparison("x\u0000", "x")
+    printStringComparison("β", "γ")
+    printStringComparison("😀", "\uE000")
+    printStringComparison("😀", "😁")
+    printStringComparison("😀", "\uD83D")
+    printStringComparison("\uDE00", "\uD83D")
+    printStringComparison("😀", "\uD83D\uDE00")
+}
+
 fun main() {
     runExistingNumericABIDomain()
     runPublicTextUTF16Domain()
+    runStringCompareUTF16Domain()
 }

@@ -1097,7 +1097,7 @@ final class WasmModuleContext {
     func emittedHelperIndex(for name: String, argumentCount: Int) -> Int {
         let key = "\(name)/\(argumentCount)"
         if let existing = helperIndexByName[key] { return existing }
-        guard WasmRuntimeHelpers.isEmittedHelperName(name) else {
+        guard WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: argumentCount) else {
             return stubIndex(for: name, argumentCount: argumentCount)
         }
         // Pre-register the function index so helpers that call each other

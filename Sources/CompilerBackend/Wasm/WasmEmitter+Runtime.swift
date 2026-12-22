@@ -438,8 +438,19 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_error", "__kk_wasm_todo",
     ]
 
+    private static let fixedArityHelpers = [
+        "kk_string_compareTo_flat": 2,
+        "__kk_string_compareTo_member": 2,
+    ]
+
     static func isEmittedHelperName(_ name: String) -> Bool {
-        functionCalleeNames.contains(name) || throwableHelperKind(for: name) != nil
+        fixedArityHelpers[name] != nil
+            || functionCalleeNames.contains(name) || throwableHelperKind(for: name) != nil
+    }
+
+    static func isEmittedHelperName(_ name: String, argumentCount: Int) -> Bool {
+        if let arity = fixedArityHelpers[name] { return argumentCount == arity }
+        return isEmittedHelperName(name)
     }
 
     static func emittedBody(
@@ -669,6 +680,9 @@ enum WasmRuntimeHelpers {
         case "__kk_string_equals_flat":
             extraLocals = 4
             emitStringEqualsFlatBody(&code, ctx: ctx)
+        case "kk_string_compareTo_flat", "__kk_string_compareTo_member":
+            extraLocals = 5
+            emitStringCompareUTF16Body(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_list_of", "__kk_array_list_of":
             extraLocals = 1
             emitListBoxBody(
