@@ -1060,6 +1060,24 @@ private fun case_string_split() {
     println("abc".split("", ignoreCase = true))
 }
 
+private fun trimMarginLexical(s: String): String {
+    fun String.trimMargin(marginPrefix: String): String = "lexical:" + marginPrefix
+    return s.trimMargin(marginPrefix = "!")
+}
+private fun trimMarginGeneric(s: String): String {
+    fun <T> String.trimMargin(value: T): String = "generic"
+    return s.trimMargin<Int>(1)
+}
+private fun caseTrimMarginOverloadResolution() {
+    val raw = "\n  |first\n  |second\n"
+    val absent: String? = null
+    println(raw.trimMargin())
+    println("\n  >yes\n".trimMargin(marginPrefix = ">"))
+    println(absent?.trimMargin())
+    println(trimMarginLexical(raw))
+    println(trimMarginGeneric(raw))
+}
+
 private fun case_string_substring_slice_range() {
     // substring(startIndex)
     println("hello".substring(2))
@@ -3943,6 +3961,8 @@ fun main() {
     case_string_split()
     println("[string_substring_slice_range]")
     case_string_substring_slice_range()
+    println("[trim_margin_overload_resolution]")
+    caseTrimMarginOverloadResolution()
     println("[string_tobytearray]")
     case_string_tobytearray()
     println("[string_to_list_receivers]")
