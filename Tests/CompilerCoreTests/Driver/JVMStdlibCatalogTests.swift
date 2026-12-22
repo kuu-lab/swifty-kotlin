@@ -175,6 +175,17 @@ struct JVMStdlibCatalogTests {
     }
 
     @Test
+    func textWindowExtensionsUseTheirPackagedSourceAndRuntimeFacade() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declarations = manifest.declarations.filter { $0.path.hasSuffix("/TextWindows.kt") }
+        #expect(declarations.count == 1)
+        let declaration = try #require(declarations.first)
+        #expect(declaration.path == "kotlin/text/TextWindows.kt")
+        #expect(declaration.runtimeFacade == "kotlin/text/StringsKt")
+        #expect(declaration.excludeFromStdlibBuild)
+    }
+
+    @Test
     func nominalNamesIncludeTypeAliases() throws {
         let options = CompilerOptions(moduleName: "Catalog", inputs: ["main.kt"], outputPath: "/private/tmp/catalog.jar", emit: .jvmJar, target: .hostDefault(), stdlibOnly: false)
         let context = CompilationContext(options: options, sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())

@@ -417,9 +417,10 @@
       "excludeFromStdlibBuild": true
     },
     {
-      "path": "declarations/TextWindows.kt",
-      "virtualPath": "<kswiftk-jvm>/m19-windows.kt",
-      "excludeFromStdlibBuild": true
+      "path": "kotlin/text/TextWindows.kt",
+      "virtualPath": "<kswiftk-jvm>/text-windows.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
       "path": "declarations/Numbers.kt",
