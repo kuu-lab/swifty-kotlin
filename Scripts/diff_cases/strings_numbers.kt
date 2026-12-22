@@ -7,6 +7,35 @@ import java.util.TimeZone
 import kotlin.math.*
 
 
+private fun Byte.keepSignedByte(): Byte = toByte()
+private fun Short.keepSignedShort(): Short = toShort()
+private fun Byte?.keepNullableByte(): Byte? = this?.toByte()
+private fun Short?.keepNullableShort(): Short? = this?.toShort()
+private fun Byte?.widenByte(): Short? = this?.toShort()
+private fun boxedNarrowSignedIdentity(value: Any): Any? = when (value) {
+    is Byte -> value.toByte()
+    is Short -> value.toShort()
+    else -> null
+}
+private fun case_narrow_signed_identity_preserves_value_and_null() {
+    val bMin: Byte = -128
+    val bMax: Byte = 127
+    val sMin: Short = -32768
+    val sMax: Short = 32767
+    println(bMin.toByte())
+    println(sMax.toShort())
+    println(bMax.keepSignedByte())
+    println(sMin.keepSignedShort())
+    println(bMin.keepNullableByte())
+    println(sMin.keepNullableShort())
+    println((null as Byte?).keepNullableByte())
+    println((null as Short?).keepNullableShort())
+    println(boxedNarrowSignedIdentity(bMin))
+    println(boxedNarrowSignedIdentity(sMin))
+    println(bMin.widenByte())
+    println((null as Byte?).widenByte())
+}
+
 private fun case_boxed_long_to_u_long_preserves_unsigned_equality() {
     val zero: Any = 0L
     val two: Any = 2L
@@ -2577,6 +2606,8 @@ fun main() {
     case_declared_primitive_arithmetic_uses_promoted_operands()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
+    println("[narrow_signed_identity_preserves_value_and_null]")
+    case_narrow_signed_identity_preserves_value_and_null()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")
     case_boxed_long_to_u_long_preserves_unsigned_equality()
     println("[number_typed_primitive_dispatches_all_conversions]")

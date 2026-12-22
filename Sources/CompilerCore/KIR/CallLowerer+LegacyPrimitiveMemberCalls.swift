@@ -286,7 +286,6 @@ extension CallLowerer {
             case ("toByte", ulongType, byteType): interner.intern("kk_ulong_to_byte")
             case ("toByte", ubyteType, byteType): interner.intern("kk_ubyte_to_byte")
             case ("toByte", ushortType, byteType): interner.intern("kk_ushort_to_byte")
-            case ("toByte", byteType, byteType): nil
             case ("toByte", shortType, byteType): interner.intern("kk_int_to_byte")
             case ("toShort", intType, shortType): interner.intern("kk_int_to_short")
             case ("toShort", longType, shortType): interner.intern("kk_long_to_short")
@@ -295,7 +294,6 @@ extension CallLowerer {
             case ("toShort", ubyteType, shortType): interner.intern("kk_ubyte_to_short")
             case ("toShort", ushortType, shortType): interner.intern("kk_ushort_to_short")
             case ("toShort", byteType, shortType): nil
-            case ("toShort", shortType, shortType): nil
             case ("toUByte", intType, ubyteType): interner.intern("kk_int_to_ubyte")
             case ("toUByte", longType, ubyteType): interner.intern("kk_long_to_ubyte")
             case ("toUByte", uintType, ubyteType): interner.intern("kk_uint_to_ubyte")
@@ -325,13 +323,10 @@ extension CallLowerer {
                     || (calleeStr == "toInt" && (nonNullReceiverType == byteType || nonNullReceiverType == shortType) && nonNullResultType == intType)
                     || (calleeStr == "toLong" && (nonNullReceiverType == byteType || nonNullReceiverType == shortType) && nonNullResultType == longType)
                     || (calleeStr == "toShort" && nonNullReceiverType == byteType && nonNullResultType == shortType)
+            let legacySameTypeCopy = nonNullReceiverType == nonNullResultType
+                && [intType, longType, uintType, ulongType, ubyteType, ushortType, charType].contains(nonNullReceiverType)
             if ["toInt", "toUInt", "toLong", "toULong", "toFloat", "toDouble", "toByte", "toShort", "toUByte", "toUShort", "toChar"].contains(calleeStr),
-               nonNullReceiverType == nonNullResultType || isRepresentationPreservingConversion,
-               nonNullReceiverType == intType || nonNullReceiverType == longType
-               || nonNullReceiverType == uintType || nonNullReceiverType == ulongType
-               || nonNullReceiverType == ubyteType || nonNullReceiverType == ushortType
-               || nonNullReceiverType == byteType || nonNullReceiverType == shortType
-               || nonNullReceiverType == charType
+               legacySameTypeCopy || isRepresentationPreservingConversion
             {
                 instructions.append(.copy(from: conversionReceiverID, to: result))
                 return result
