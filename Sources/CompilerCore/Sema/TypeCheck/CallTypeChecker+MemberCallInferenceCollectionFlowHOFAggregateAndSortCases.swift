@@ -232,6 +232,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.runningReduce:
+            // List's declaration owns the distinct accumulator and element
+            // variables, including their declared subtype constraint.
+            if !isSequenceReceiver, receiverClassifier.isConcreteListLikeType(receiverType) {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -241,7 +247,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
             let isIterableRunningReduce = !isSequenceReceiver
-                && !receiverClassifier.isConcreteListLikeType(receiverType)
             let accumulatorType: TypeID = if isIterableRunningReduce,
                                               let annotations = driver.exprChecker.resolveLambdaParamAnnotations(
                                                   args[0].expr,
@@ -278,13 +283,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             } else {
                 resultType = sema.types.anyType
             }
-            let sourceTypeArguments = isIterableRunningReduce
-                ? [accumulatorType, collectionElementType]
-                : [collectionElementType]
-            let didBindSource = isIterableRunningReduce
-                ? bindBundledIterableSourceFunction(typeArguments: sourceTypeArguments)
-                : bindBundledListSourceFunction(typeArguments: sourceTypeArguments)
-            if didBindSource {
+            if isIterableRunningReduce,
+               bindBundledIterableSourceFunction(typeArguments: [accumulatorType, collectionElementType])
+            {
                 if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                 }
@@ -294,6 +295,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.runningReduceIndexed:
+            // List's declaration owns the distinct accumulator and element
+            // variables, including their declared subtype constraint.
+            if !isSequenceReceiver, receiverClassifier.isConcreteListLikeType(receiverType) {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -303,7 +310,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
             let isIterableRunningReduce = !isSequenceReceiver
-                && !receiverClassifier.isConcreteListLikeType(receiverType)
             let accumulatorType: TypeID = if isIterableRunningReduce,
                                               let annotations = driver.exprChecker.resolveLambdaParamAnnotations(
                                                   args[0].expr,
@@ -340,13 +346,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             } else {
                 resultType = sema.types.anyType
             }
-            let sourceTypeArguments = isIterableRunningReduce
-                ? [accumulatorType, collectionElementType]
-                : [collectionElementType]
-            let didBindSource = isIterableRunningReduce
-                ? bindBundledIterableSourceFunction(typeArguments: sourceTypeArguments)
-                : bindBundledListSourceFunction(typeArguments: sourceTypeArguments)
-            if didBindSource {
+            if isIterableRunningReduce,
+               bindBundledIterableSourceFunction(typeArguments: [accumulatorType, collectionElementType])
+            {
                 if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                 }

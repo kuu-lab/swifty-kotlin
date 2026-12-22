@@ -1520,8 +1520,6 @@ package struct KnownCompilerNames {
             "reduceOrNull",
             "reduceIndexed",
             "reduceIndexedOrNull",
-            "runningReduce",
-            "runningReduceIndexed",
             "sortedBy",
             "unzip",
             "withIndex",
@@ -1653,8 +1651,6 @@ package struct KnownCompilerNames {
             "toCollection",
             "subList",
             "slice",
-            "runningReduce",
-            "runningReduceIndexed",
             "toMutableList",
             "minusElement",
         ].map { interner.intern($0) })
