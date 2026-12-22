@@ -1,7 +1,5 @@
 package kotlin.sequences
 
-import kotlin.contracts.InvocationKind
-import kotlin.contracts.contract
 import kotlin.jvm.internal.__jvmMinDouble
 import kotlin.jvm.internal.__jvmMaxDouble
 import kotlin.jvm.internal.__jvmMinFloat
@@ -165,17 +163,6 @@ public fun <T> Sequence<T>.singleOrNull(): T? {
     if (!iterator.hasNext()) return null
     val result = iterator.next()
     return if (iterator.hasNext()) null else result
-}
-public fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
-    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
-    if (index < 0) return defaultValue(index)
-    val iterator = iterator()
-    var count = 0
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (index == count++) return element
-    }
-    return defaultValue(index)
 }
 public operator fun <T> Sequence<T>.contains(element: T): Boolean {
     for (candidate in this) if (candidate == element) return true
