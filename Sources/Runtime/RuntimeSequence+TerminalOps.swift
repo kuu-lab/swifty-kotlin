@@ -352,30 +352,37 @@ public func kk_sequence_elementAtOrNull(_ seqRaw: Int, _ index: Int) -> Int {
     return elements[index]
 }
 
+/// Use Swift's optional to distinguish an absent index from a present Kotlin null handle.
+private func runtimeFindSequenceElement(
+    _ seqRaw: Int,
+    at index: Int,
+    caller: StaticString,
+    outThrown: UnsafeMutablePointer<Int>?
+) -> Int? {
+    guard index >= 0 else { return nil }
+    var currentIndex = 0
+    var result: Int?
+    runtimeTraverseSequenceSource(seqRaw, caller: caller, outThrown: outThrown) { element in
+        if currentIndex == index {
+            result = element
+            return false
+        }
+        currentIndex += 1
+        return true
+    }
+    return result
+}
+
 @_cdecl("kk_sequence_elementAt")
 public func kk_sequence_elementAt(_ seqRaw: Int, _ index: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        var currentIndex = 0
-        var found = false
-        var result = runtimeNullSentinelInt
-        if index >= 0 {
-            runtimeTraverseSequenceSource(seqRaw, caller: #function, outThrown: outThrown) { element in
-                if currentIndex == index {
-                    result = element
-                    found = true
-                    return false
-                }
-                currentIndex += 1
-                return true
-            }
-        }
+        let element = runtimeFindSequenceElement(seqRaw, at: index, caller: #function, outThrown: outThrown)
         if let outThrown, outThrown.pointee != 0 { return runtimeNullSentinelInt }
-        if !found {
-            outThrown?.pointee = runtimeAllocateIndexOutOfBoundsException(
-                message: "Sequence doesn't contain element at index \(index)."
-            )
-        }
-        return result
+        if let element { return element }
+        outThrown?.pointee = runtimeAllocateIndexOutOfBoundsException(
+            message: "Sequence doesn't contain element at index \(index)."
+        )
+        return runtimeNullSentinelInt
     }
 }
 
@@ -388,10 +395,9 @@ public func kk_sequence_elementAtOrElse(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        if elements.indices.contains(index) {
-            return elements[index]
-        }
+        let element = runtimeFindSequenceElement(seqRaw, at: index, caller: #function, outThrown: outThrown)
+        if let outThrown, outThrown.pointee != 0 { return runtimeNullSentinelInt }
+        if let element { return element }
         let defaultValue = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
         var thrown = 0
         let result = defaultValue(closureRaw, index, &thrown)
