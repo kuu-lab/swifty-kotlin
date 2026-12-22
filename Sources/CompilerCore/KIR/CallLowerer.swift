@@ -607,18 +607,6 @@ extension CallLowerer {
             return nil
         }
         let memberName = interner.resolve(calleeName)
-        if memberName == "lastIndexOf",
-           args.count == 1,
-           let argument = args.first,
-           sema.types.isSubtype(
-               sema.types.makeNonNullable(
-                   sema.bindings.exprTypes[argument.expr] ?? sema.types.anyType
-               ),
-               sema.types.charType
-           )
-        {
-            return nil
-        }
         let dispatchKey = MemberDispatchKey(
             receiverKind: receiverKind,
             memberName: memberName,
