@@ -599,6 +599,7 @@ extension CallLowerer {
             receiverExpr: receiverExpr,
             calleeName: calleeName,
             args: args,
+            selectedCallee: callBinding?.chosenCallee,
             sema: sema,
             arena: arena,
             interner: interner,
