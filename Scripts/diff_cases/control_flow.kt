@@ -59,6 +59,60 @@ private class iterableloopdefault5CounterIterator(val n: Int) : Iterator<Int> {
     }
 }
 
+class CountingIterator(private val limit: Int) : Iterator<Int> {
+    var index = 0
+    override fun hasNext(): Boolean = index < limit
+    override fun next(): Int = index++
+}
+
+private fun caseEmptySemicolonLoopBodies() {
+    val iterator = CountingIterator(5)
+    for (x in iterator);
+    println(iterator.index)
+
+    var doWhileCount = 0
+    do while (doWhileCount++ < 5);
+    println(doWhileCount)
+
+    var whileCount = 0
+    while (whileCount++ < 5);
+    println(whileCount)
+}
+
+class CountingPairs : Iterable<Pair<Int, String>> {
+    var iteratorCalls = 0
+    var nextCalls = 0
+
+    override fun iterator(): Iterator<Pair<Int, String>> {
+        iteratorCalls += 1
+        return CountingPairsIterator(this)
+    }
+}
+
+class CountingPairsIterator(private val owner: CountingPairs) : Iterator<Pair<Int, String>> {
+    private var index = 0
+
+    override fun hasNext(): Boolean = index < 3
+    override fun next(): Pair<Int, String> {
+        owner.nextCalls += 1
+        val pair = when (index) {
+            0 -> Pair(2, "x")
+            1 -> Pair(2, "x")
+            else -> Pair(1, "y")
+        }
+        index += 1
+        return pair
+    }
+}
+
+private fun caseIterableUnzipUsesOneIterator() {
+    val source = CountingPairs()
+    val result = source.unzip()
+    println(result)
+    println("iterators=" + source.iteratorCalls + ", next=" + source.nextCalls)
+    println("independent=" + (result.first !== result.second))
+}
+
 private fun caseSourceIterableClassForLoopIteration() {
     for (x in iterableloopdefault5Counter(3)) {
         println(x)
@@ -868,6 +922,10 @@ fun main() {
     caseCollectionInterfaceForLoopIteration()
     println("[iterable_interface_for_loop_continue_and_break]")
     caseIterableInterfaceForLoopContinueAndBreak()
+    println("[empty_semicolon_loop_bodies]")
+    caseEmptySemicolonLoopBodies()
+    println("[iterable_unzip_uses_one_iterator]")
+    caseIterableUnzipUsesOneIterator()
     println("[source_iterable_class_for_loop_iteration]")
     caseSourceIterableClassForLoopIteration()
     println("[source_iterable_class_for_loop_destructuring]")
