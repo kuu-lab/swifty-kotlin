@@ -559,6 +559,29 @@ extension CallLowerer {
             }
         }
         if args.isEmpty, calleeStr == "toString", allowsAnyFallback {
+            // Raw Long, ULong and Double values can share the null sentinel
+            // bits. When both typing and lowering prove a non-null scalar,
+            // render it without inspecting those bits for null. Genuinely
+            // nullable receivers still use the original boxed null check.
+            if arena.exprType(loweredReceiverID) == anyFallbackReceiverType {
+                switch sema.types.kind(of: anyFallbackReceiverType) {
+                case .primitive(.long, .nonNull),
+                     .primitive(.ulong, .nonNull),
+                     .primitive(.double, .nonNull):
+                    let rendered = emitAnyToStringWithNullGuard(
+                        valueID: loweredReceiverID,
+                        valueType: anyFallbackReceiverType,
+                        sema: sema,
+                        arena: arena,
+                        interner: interner,
+                        instructions: &instructions.instructions
+                    )
+                    instructions.append(.copy(from: rendered, to: result))
+                    return result
+                default:
+                    break
+                }
+            }
             let tag = anyFallbackTag(for: anyFallbackReceiverType, sema: sema)
             let intType = sema.types.make(.primitive(.int, .nonNull))
             let callLabel = driver.ctx.makeLoopLabel()
