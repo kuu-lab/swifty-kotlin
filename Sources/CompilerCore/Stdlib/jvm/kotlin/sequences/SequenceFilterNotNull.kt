@@ -37,3 +37,20 @@ public fun <T : Any> Sequence<T?>.filterNotNull(): Sequence<T> {
         }
     }
 }
+
+public fun <T : Any> Sequence<T?>.requireNoNulls(): Sequence<T> {
+    val source = this
+    return object : Sequence<T> {
+        override fun iterator(): Iterator<T> = object : Iterator<T> {
+            val sourceIterator = source.iterator()
+
+            override fun hasNext(): Boolean = sourceIterator.hasNext()
+
+            override fun next(): T {
+                val item = sourceIterator.next()
+                if (item == null) throw IllegalArgumentException("null element found in sequence")
+                return item as T
+            }
+        }
+    }
+}
