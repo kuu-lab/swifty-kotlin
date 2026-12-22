@@ -354,7 +354,7 @@
       "runtimeFacade": "java/nio/file/Files"
     },
     {
-      "path": "declarations/Files.kt",
+      "path": "kotlin/io/Files.kt",
       "virtualPath": "<kswiftk-jvm>/files.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/io/FilesKt"

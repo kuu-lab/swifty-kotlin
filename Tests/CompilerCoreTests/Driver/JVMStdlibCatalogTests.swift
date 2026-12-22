@@ -174,6 +174,87 @@ struct JVMStdlibCatalogTests {
         #expect(duplicates.isEmpty, "\(duplicates)")
     }
 
+    enum AccessorBodyLocation: String, CaseIterable, Sendable {
+        case externalFacade
+        case genericReceiverInExternalFacade
+        case producer
+        case consumerEmitted
+        case catalogWithoutFacade
+        case inlineProperty
+        case inlineGetter
+        case inferredPropertyType
+        case user
+    }
+
+    @Test(arguments: AccessorBodyLocation.allCases)
+    func onlyExplicitNonInlineFacadeExtensionAccessorsSkipBodyChecking(
+        location: AccessorBodyLocation
+    ) throws {
+        let source = switch location {
+        case .genericReceiverInExternalFacade:
+            "val <T> T.facadeProbe: Int get() = unavailableProducerImplementation()"
+        case .inlineProperty:
+            "inline val String.facadeProbe: Int get() = unavailableProducerImplementation()"
+        case .inlineGetter:
+            "val String.facadeProbe: Int inline get() = unavailableProducerImplementation()"
+        case .inferredPropertyType:
+            "val String.facadeProbe get() = unavailableProducerImplementation()"
+        default:
+            "val String.facadeProbe: Int get() = unavailableProducerImplementation()"
+        }
+
+        // Use a real facade's virtual path but supply a tiny stand-alone source.
+        // This models the source manager state after JVM preparation without
+        // requiring an official JVM classpath or building the stdlib producer.
+        let userFile = location == .user
+        let path = switch location {
+        case .user: "UserAccessor.kt"
+        case .catalogWithoutFacade: "<kswiftk-jvm>/console.kt"
+        default: "<kswiftk-jvm>/files.kt"
+        }
+        let sourceManager = SourceManager()
+        let file = sourceManager.addFile(
+            path: path, contents: Data(source.utf8), origin: userFile ? .user : .residualStdlib
+        )
+        if location == .externalFacade || location == .genericReceiverInExternalFacade {
+            _ = sourceManager.addFile(
+                path: "ReadFacadeAccessor.kt",
+                contents: Data("fun readFacadeValue(): Int = \"x\".facadeProbe".utf8),
+                origin: .user
+            )
+        }
+        let options = CompilerOptions(
+            moduleName: "CatalogAccessorProbe", inputs: [path], outputPath: "probe.jar",
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false,
+            stdlibOnly: location == .producer
+        )
+        let context = CompilationContext(
+            options: options, sourceManager: sourceManager,
+            diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        if !userFile {
+            context.jvmStdlibDeclarationFiles.insert(file)
+        }
+        if location == .consumerEmitted {
+            context.jvmConsumerEmittedStdlibFiles.insert(file)
+        }
+        try LexPhase().run(context)
+        try ParsePhase().run(context)
+        try BuildASTPhase().run(context)
+        try SemaPhase().run(context)
+
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        switch location {
+        case .externalFacade, .genericReceiverInExternalFacade:
+            #expect(errors.isEmpty, "\(errors)")
+        default:
+            #expect(errors.contains {
+                $0.code == "KSWIFTK-SEMA-0023"
+                    && $0.message.contains("unavailableProducerImplementation")
+            }, "\(errors)")
+        }
+    }
+
     @Test
     func nominalNamesIncludeTypeAliases() throws {
         let options = CompilerOptions(moduleName: "Catalog", inputs: ["main.kt"], outputPath: "/private/tmp/catalog.jar", emit: .jvmJar, target: .hostDefault(), stdlibOnly: false)
