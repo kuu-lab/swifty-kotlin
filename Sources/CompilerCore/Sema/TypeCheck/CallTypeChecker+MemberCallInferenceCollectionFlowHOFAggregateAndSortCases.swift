@@ -761,7 +761,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedIterableAggregateTypeArguments = [collectionElementType, selectorType]
             }
 
-        case knownNames.sort, knownNames.sorted, knownNames.sortedDescending:
+        case knownNames.sort, knownNames.sorted:
             let isInPlaceMutation = calleeName == knownNames.sort
             guard args.isEmpty else {
                 let failedType = isInPlaceMutation ? sema.types.unitType : sema.types.anyType

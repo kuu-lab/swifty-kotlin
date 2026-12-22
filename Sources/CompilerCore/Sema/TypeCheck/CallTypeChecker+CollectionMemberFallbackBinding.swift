@@ -139,6 +139,43 @@ extension CallTypeChecker {
         let isMutableSetReceiver = receiverClassification.isMutableSetReceiver
         let isMutableMapReceiver = receiverClassification.isMutableMapReceiver
         let isListReceiver = receiverClassification.isListReceiver
+        // A zero-argument catalog entry describes the bootstrap lowering, not an
+        // unconstrained overload. Leave declared overloads (including reports
+        // of unsatisfied receiver bounds) to the ordinary resolver.
+        if args.isEmpty,
+           ctx.builderInference == nil,
+           isSequenceReceiver,
+           stdlibSurfaceSpecForCollectionFallback(
+               memberName: calleeName, argCount: 0, ownerKinds: [.sequence], interner: interner
+           ) != nil
+        {
+            let lookupReceiver = safeCall ? sema.types.makeNonNullable(receiverType) : receiverType
+            let candidates = collectExtensionCallCandidates(
+                named: calleeName,
+                memberLookupType: lookupReceiver,
+                isSuperCall: false,
+                supertypeSymbols: [],
+                ctx: ctx,
+                locals: locals,
+                sema: sema,
+                interner: interner
+            )
+            let (visibleCandidates, _) = ctx.filterByVisibility(candidates)
+            if visibleCandidates.contains(where: { candidate in
+                guard !sema.symbols.isSyntheticStubSymbol(candidate),
+                      sema.symbols.functionSignature(for: candidate)?.parameterTypes.isEmpty == true
+                else { return false }
+                if sema.symbols.isImportedStdlibSymbol(candidate) {
+                    return true
+                }
+                guard let file = sema.symbols.symbol(candidate)?.declSite?.start.file else {
+                    return false
+                }
+                return driver.sourceManager?.origin(of: file)?.isBundledStdlib == true
+            }) {
+                return nil
+            }
+        }
         if memberName == "average", isIterableReceiver, !isSequenceReceiver, !isArrayReceiver {
             let receiverElementType = collectionFallbackElementType(
                 receiverID: receiverID,
