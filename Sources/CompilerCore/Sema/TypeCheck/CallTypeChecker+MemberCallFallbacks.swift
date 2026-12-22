@@ -309,8 +309,6 @@ extension CallTypeChecker {
         let resultType: TypeID? = switch (memberName, args.count) {
         case ("toRegex", 0), ("toRegex", 1):
             regexType ?? sema.types.anyType
-        case ("indexOf", 1), ("indexOf", 2), ("lastIndexOf", 1), ("lastIndexOf", 2):
-            sema.types.intType
         case ("indexOfFirst", 1), ("indexOfLast", 1):
             sema.types.intType
         case ("lines", 0):
@@ -422,44 +420,6 @@ extension CallTypeChecker {
             return safeCall ? sema.types.makeNullable(resultType) : resultType
         }
         let charType = sema.types.charType
-        func stringSearchNeedleExpectedType(for argID: ExprID) -> TypeID? {
-            if let boundType = sema.bindings.exprTypes[argID] {
-                let nonNullBoundType = sema.types.makeNonNullable(boundType)
-                if sema.types.isSubtype(nonNullBoundType, charType) {
-                    return charType
-                }
-                if sema.types.isSubtype(nonNullBoundType, sema.types.stringType) {
-                    return sema.types.stringType
-                }
-            }
-            guard let expr = ctx.ast.arena.expr(argID) else {
-                return nil
-            }
-            switch expr {
-            case .charLiteral:
-                return charType
-            case .stringLiteral:
-                return sema.types.stringType
-            default:
-                return nil
-            }
-        }
-        if memberName == "indexOf", args.indices.contains(0),
-           let expectedType = stringSearchNeedleExpectedType(for: args[0].expr)
-        {
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
-        }
-        if memberName == "indexOf", args.indices.contains(1) {
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-        }
-        if memberName == "lastIndexOf", args.indices.contains(0),
-           let expectedType = stringSearchNeedleExpectedType(for: args[0].expr)
-        {
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
-        }
-        if memberName == "lastIndexOf", args.indices.contains(1) {
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-        }
         if args.indices.contains(0), let regexType {
             let expectedType = memberName == "replace" || memberName == "replaceFirst"
                 || memberName == "contains" || memberName == "matches" || memberName == "split"
