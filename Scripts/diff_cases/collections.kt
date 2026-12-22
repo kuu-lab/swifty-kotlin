@@ -3852,6 +3852,213 @@ private fun case_stdlib_kotlin_collections_n_List_interface() {
 }
 
 // KSP-944: source-backed MutableList shell and initializer factory.
+interface NestedGenericCollectionReader<T> {
+    fun read(values: List<List<T>>): String = "default"
+}
+class NestedGenericCollectionIntReader : NestedGenericCollectionReader<Int> {
+    fun read(values: Set<List<Int>>): String = "wrong"
+    override fun read(values: List<List<Int>>): String = "nested"
+}
+class NestedGenericCollectionDefaultReader : NestedGenericCollectionReader<Int> {
+    fun read(values: Set<List<Int>>): String = "wrong"
+}
+private fun case_migrated_nested_generic_collection_override() {
+    val reader: NestedGenericCollectionReader<Int> = NestedGenericCollectionIntReader()
+    val inherited: NestedGenericCollectionReader<Int> = NestedGenericCollectionDefaultReader()
+    println(reader.read(listOf(listOf(1))))
+    println(inherited.read(listOf(listOf(1))))
+}
+
+
+class CollectionThrowingOverrideProbe : MutableCollection<Int> {
+    val failure = IllegalStateException("override")
+    override val size: Int get() = 0
+    override fun isEmpty(): Boolean = true
+    override fun contains(element: Int): Boolean = false
+    override fun containsAll(elements: Collection<Int>): Boolean = elements.isEmpty()
+    override fun iterator(): MutableIterator<Int> = mutableListOf<Int>().iterator()
+    override fun add(element: Int): Boolean { throw failure }
+    override fun addAll(elements: Collection<Int>): Boolean { throw failure }
+    override fun remove(element: Int): Boolean { throw failure }
+    override fun removeAll(elements: Collection<Int>): Boolean { throw failure }
+    override fun retainAll(elements: Collection<Int>): Boolean { throw failure }
+    override fun clear() { throw failure }
+}
+
+private fun case_migrated_mutable_collection_override_throws() {
+    val concrete = CollectionThrowingOverrideProbe()
+    val collection: MutableCollection<Int> = concrete
+    try { collection.remove(1); println("missed-remove") }
+    catch (e: IllegalArgumentException) { println("wrong-type") }
+    catch (e: IllegalStateException) { println("remove:" + (e === concrete.failure)) }
+    try { collection.clear(); println("missed-clear") }
+    catch (e: IllegalStateException) { println("clear:" + e.message) }
+    try { collection.add(1); println("missed-add") }
+    catch (e: IllegalStateException) { println("add:" + e.message) }
+    try { collection.addAll(emptyList<Int>()); println("missed-addAll") }
+    catch (e: IllegalStateException) { println("addAll:" + e.message) }
+    try { collection.removeAll(emptyList<Int>()); println("missed-removeAll") }
+    catch (e: IllegalStateException) { println("removeAll:" + e.message) }
+    try {
+        try { collection.retainAll(emptyList<Int>()) }
+        catch (e: IllegalStateException) { throw e }
+    } catch (e: IllegalStateException) { println("retainAll:" + (e === concrete.failure)) }
+    println("continued")
+}
+
+
+class CollectionCustomDispatchProbe : MutableCollection<Int> {
+    val backing = mutableListOf(1, 2, 2, 3)
+    var calls: String = ""
+    override val size: Int get() = backing.size
+    override fun isEmpty(): Boolean = backing.isEmpty()
+    override fun contains(element: Int): Boolean = backing.contains(element)
+    override fun containsAll(elements: Collection<Int>): Boolean = backing.containsAll(elements)
+    override fun iterator(): MutableIterator<Int> = backing.iterator()
+    override fun add(element: Int): Boolean { calls += "a"; return backing.add(element) }
+    override fun remove(element: Int): Boolean { calls += "r"; return backing.remove(element) }
+    override fun addAll(elements: Collection<Int>): Boolean { calls += "A"; return backing.addAll(elements) }
+    override fun removeAll(elements: Collection<Int>): Boolean { calls += "R"; return backing.removeAll(elements) }
+    override fun retainAll(elements: Collection<Int>): Boolean { calls += "T"; return backing.retainAll(elements) }
+    override fun clear() { calls += "c"; backing.clear() }
+}
+
+private fun case_migrated_mutable_collection_custom_dispatch() {
+    val concrete = CollectionCustomDispatchProbe()
+    val values: MutableCollection<Int> = concrete
+    println(values.add(4))
+    println(values.remove(2))
+    println(concrete.backing)
+    println(values.remove(99))
+    println(values.addAll(listOf(5, 6)))
+    println(values.addAll(emptyList<Int>()))
+    println(values.removeAll(listOf(2, 5)))
+    println(values.removeAll(listOf(99)))
+    println(concrete.backing)
+    println(values.retainAll(listOf(1, 6)))
+    println(values.retainAll(listOf(1, 6)))
+    println(concrete.backing)
+    val iterator = values.iterator()
+    println(iterator.next())
+    iterator.remove()
+    println(concrete.backing)
+    values.clear()
+    println(concrete.backing)
+    println(concrete.calls)
+}
+
+class ListThrowingRemoveProbe : AbstractMutableList<Int>() {
+    override val size: Int get() = 0
+    override fun get(index: Int): Int = throw IndexOutOfBoundsException()
+    override fun set(index: Int, element: Int): Int = throw IndexOutOfBoundsException()
+    override fun add(index: Int, element: Int) { throw IndexOutOfBoundsException() }
+    override fun removeAt(index: Int): Int = throw IndexOutOfBoundsException()
+    override fun remove(element: Int): Boolean { throw IllegalStateException("remove-override") }
+}
+private fun case_migrated_mutable_list_remove_override_throws() {
+    val list: MutableList<Int> = ListThrowingRemoveProbe()
+    try { list.remove(1); println("accepted") }
+    catch (e: IllegalStateException) { println(e.message) }
+}
+
+open class ArrayListGetProbeBase : ArrayList<String>()
+
+class ArrayListGetProbeList : ArrayListGetProbeBase() {
+    public override fun get(index: Int): String = "ArrayListGetProbeList.get()"
+}
+
+fun arrayListGetProbeBox(): String {
+    val myStringList = ArrayListGetProbeList()
+    myStringList.add("first element")
+    if (myStringList.get(0) != "ArrayListGetProbeList.get()") return "Fail #1"
+    val base: ArrayListGetProbeBase = myStringList
+    val arrayList: ArrayList<String> = myStringList
+    if (base.get(0) != "ArrayListGetProbeList.get()") return "Fail #2"
+    if (arrayList.get(0) != "ArrayListGetProbeList.get()") return "Fail #3"
+    return "OK"
+}
+
+private fun case_migrated_array_list_get_intermediate_override() {
+    println(arrayListGetProbeBox())
+}
+
+
+class CustomMutableSetBulkProbe : MutableSet<Int> {
+    val backing = mutableSetOf(1, 2, 3)
+    var calls = ""
+    override val size: Int get() = backing.size
+    override fun isEmpty(): Boolean = backing.isEmpty()
+    override fun contains(element: Int): Boolean = backing.contains(element)
+    override fun containsAll(elements: Collection<Int>): Boolean = backing.containsAll(elements)
+    override fun iterator(): MutableIterator<Int> = backing.iterator()
+    override fun add(element: Int): Boolean = backing.add(element)
+    override fun addAll(elements: Collection<Int>): Boolean = backing.addAll(elements)
+    override fun clear() { backing.clear() }
+    override fun remove(element: Int): Boolean = backing.remove(element)
+    override fun removeAll(elements: Collection<Int>): Boolean {
+        calls += "R"
+        if (elements.contains(99)) throw IllegalStateException("removeAll-override")
+        return backing.removeAll(elements)
+    }
+    override fun retainAll(elements: Collection<Int>): Boolean {
+        calls += "T"
+        if (elements.contains(99)) throw IllegalStateException("retainAll-override")
+        return backing.retainAll(elements)
+    }
+}
+
+fun exerciseMutableSetBulkProbe(set: MutableSet<Int>) {
+    println(set.removeAll(listOf(2, 2, 7)))
+    println(set.removeAll(listOf(2)))
+    println(set.removeAll(emptyList<Int>()))
+    println(set.contains(1))
+    println(set.contains(2))
+    println(set.contains(3))
+    println(set.size)
+    println(set.retainAll(listOf(3, 3, 7)))
+    println(set.retainAll(listOf(3)))
+    println(set.contains(1))
+    println(set.contains(3))
+    println(set.size)
+    try { set.removeAll(listOf(99)); println("removeAll-bypassed") }
+    catch (e: IllegalStateException) { println(e.message) }
+    try { set.retainAll(listOf(99)); println("retainAll-bypassed") }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(set.size)
+    println(set.retainAll(emptyList<Int>()))
+    println(set.retainAll(emptyList<Int>()))
+    println(set.size)
+}
+
+private fun case_migrated_mutable_set_custom_bulk_throws() {
+    val source = CustomMutableSetBulkProbe()
+    exerciseMutableSetBulkProbe(source)
+    println(source.calls)
+    val box = mutableSetOf(1, 2, 3)
+    println(box.removeAll(listOf(2, 2)))
+    println(box.removeAll(listOf(2)))
+    println(box.retainAll(listOf(3)))
+    println(box.retainAll(listOf(3)))
+    println(box.size)
+}
+
+class InheritedMutableSetBulkProbe : AbstractMutableSet<Int>() {
+    val backing = mutableSetOf(1, 2, 3)
+    override val size: Int get() = backing.size
+    override fun iterator(): MutableIterator<Int> = backing.iterator()
+    override fun add(element: Int): Boolean = backing.add(element)
+}
+private fun case_migrated_mutable_set_inherited_bulk() {
+    val source = InheritedMutableSetBulkProbe()
+    val set: MutableSet<Int> = source
+    println(set.removeAll(listOf(2, 2)))
+    println(set.removeAll(listOf(2)))
+    println(set.retainAll(listOf(3)))
+    println(set.retainAll(listOf(3)))
+    println(set.size)
+    println(set.contains(3))
+}
+
 private fun caseMutableCollectionEdgeCases() {
     val zipped = listOf(1, 2, 3).zip(listOf("a", "b"))
     println(zipped)
@@ -5257,6 +5464,20 @@ fun main() {
     case_stdlib_kotlin_collections_n_List_interface()
     println("[MutableCollectionEdgeCases]")
     caseMutableCollectionEdgeCases()
+    println("[migrated_nested_generic_collection_override]")
+    case_migrated_nested_generic_collection_override()
+    println("[migrated_mutable_collection_override_throws]")
+    case_migrated_mutable_collection_override_throws()
+    println("[migrated_mutable_collection_custom_dispatch]")
+    case_migrated_mutable_collection_custom_dispatch()
+    println("[migrated_mutable_list_remove_override_throws]")
+    case_migrated_mutable_list_remove_override_throws()
+    println("[migrated_array_list_get_intermediate_override]")
+    case_migrated_array_list_get_intermediate_override()
+    println("[migrated_mutable_set_custom_bulk_throws]")
+    case_migrated_mutable_set_custom_bulk_throws()
+    println("[migrated_mutable_set_inherited_bulk]")
+    case_migrated_mutable_set_inherited_bulk()
     println("[MutableListCovarianceRegression]")
     caseMutableListCovarianceRegression()
     println("[MutableCollectionIteratorCovariance]")
