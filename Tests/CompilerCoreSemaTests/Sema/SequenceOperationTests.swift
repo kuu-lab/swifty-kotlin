@@ -328,6 +328,7 @@ struct SequenceExtensionReceiverInferenceTests {
         "values.requireNoNulls(1)", "values.requireNoNulls(1, 2)", "values.requireNoNulls(1, 2, 3)",
         "values.count(predicate)", "values.count(predicate = predicate)",
         "values.count { it > 0 }", "values.count({ it > 0 }, 1)", "values.count({ it > 0 }, 1, 2)",
+        "values.min(7)", "values.max(7)",
     ])
     func sequenceCatalogArityAlsoConstrainsEarlyFallbacks(_ call: String) throws {
         _ = try semaContext(
@@ -348,7 +349,13 @@ struct SequenceExtensionReceiverInferenceTests {
             val checked: Sequence<Int> = values.requireNoNulls()
             val counted: Int = values.count { it > 0 }
             val local: String = values.requireNoNulls("local")
+            val maximum: Int = values.max()
         }
+        """, includeStdlib: false)
+
+        _ = try semaContext(from: """
+        fun Sequence<Int>.max(message: String): String = message
+        fun probe(values: Sequence<Int>): String = values.max("local")
         """, includeStdlib: false)
     }
 
