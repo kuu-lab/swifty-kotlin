@@ -977,22 +977,36 @@ extension CallTypeChecker {
             guard ctx.builderInference == nil else { return false }
             let thisName = KnownCompilerNames(interner: ctx.interner).thisName
             for arg in args {
-                guard !arg.isSpread, !arg.isTrailingLambda,
-                      case let .nameRef(argumentName, _) = ctx.ast.arena.expr(arg.expr),
-                      argumentName != thisName,
-                      let local = locals[argumentName], local.isInitialized, !local.isMutable,
-                      !locals.delegatedLocalSymbols.contains(local.symbol),
-                      let symbol = ctx.cachedSymbol(local.symbol),
-                      symbol.kind == .local || symbol.kind == .valueParameter,
-                      !typeContainsErrorType(local.type, sema: sema),
-                      !ctx.resolver.containsTypeVariable(
-                          local.type, typeVarBySymbol: [:], typeSystem: sema.types
-                      )
-                else { return false }
-                if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(local.type)) {
+                guard !arg.isSpread, !arg.isTrailingLambda else { return false }
+                let argumentType: TypeID
+                switch ctx.ast.arena.expr(arg.expr) {
+                case .stringLiteral:
+                    argumentType = sema.types.stringType
+                case .boolLiteral:
+                    argumentType = sema.types.booleanType
+                case .charLiteral:
+                    argumentType = sema.types.charType
+                case let .nameRef(argumentName, _):
+                    guard argumentName != thisName,
+                          let local = locals[argumentName], local.isInitialized, !local.isMutable,
+                          !locals.delegatedLocalSymbols.contains(local.symbol),
+                          let symbol = ctx.cachedSymbol(local.symbol),
+                          symbol.kind == .local || symbol.kind == .valueParameter,
+                          !typeContainsErrorType(local.type, sema: sema),
+                          !ctx.resolver.containsTypeVariable(
+                              local.type, typeVarBySymbol: [:], typeSystem: sema.types
+                          )
+                    else { return false }
+                    if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(local.type)) {
+                        return false
+                    }
+                    argumentType = local.type
+                default:
+                    // Interpolations, integer literal adaptation and contextual
+                    // argument inference still belong to the original path.
                     return false
                 }
-                inputs.append(CallArg.source(arg, type: local.type, callRange: range, ast: ctx.ast))
+                inputs.append(CallArg.source(arg, type: argumentType, callRange: range, ast: ctx.ast))
             }
         }
         let candidates = ctx.filterByVisibility(ctx.scope.lookupMergingChain(name)).visible.filter { candidate in
