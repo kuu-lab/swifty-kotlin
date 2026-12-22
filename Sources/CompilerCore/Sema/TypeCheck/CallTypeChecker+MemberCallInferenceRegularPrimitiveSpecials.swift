@@ -194,7 +194,7 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
                 }
-            case request.knownNames.minus, request.knownNames.times:
+            case request.knownNames.minus, request.knownNames.times, request.knownNames.div:
                 let resultType = isPrimitiveReceiver && isUnsignedInteger(receiverForCheck)
                     ? unsignedOperandResultType(rawRhsType) : nil
                 if let resultType {
@@ -202,7 +202,7 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
                 }
-            case request.knownNames.div, request.knownNames.rem:
+            case request.knownNames.rem:
                 let resultType: TypeID? = if rejectsArithmeticOperand(rawRhsType) {
                     nil
                 } else if isUnsignedInteger(receiverForCheck) {

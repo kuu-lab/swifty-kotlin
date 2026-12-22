@@ -458,7 +458,7 @@ extension CallLowerer {
     ) -> Bool {
         guard let chosenCallee, let symbol = sema.symbols.symbol(chosenCallee) else { return false }
         if let op = explicitFloatingOrCharArithmeticOp(name),
-           op == .add || op == .subtract || op == .multiply,
+           op == .add || op == .subtract || op == .multiply || op == .divide,
            let receiver = sema.symbols.functionSignature(for: chosenCallee)?.receiverType
         {
             let nonNullReceiver = sema.types.makeNonNullable(receiver)

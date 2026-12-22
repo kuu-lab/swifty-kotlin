@@ -257,15 +257,17 @@ extension DataFlowSemaPhase {
             ("Long", types.longType), ("Float", types.floatType), ("Double", types.doubleType),
         ]
         let operations = [
-            ("plus", "kk_op_add", "kk_op_fadd", "kk_op_dadd"),
-            ("minus", "kk_op_sub", "kk_op_fsub", "kk_op_dsub"),
-            ("times", "kk_op_mul", "kk_op_fmul", "kk_op_dmul"),
+            ("plus", "kk_op_add", "kk_op_fadd", "kk_op_dadd", false),
+            ("minus", "kk_op_sub", "kk_op_fsub", "kk_op_dsub", false),
+            ("times", "kk_op_mul", "kk_op_fmul", "kk_op_dmul", false),
+            ("div", "kk_op_div", "kk_op_fdiv", "kk_op_ddiv", true),
         ]
         for (receiverIndex, (name, receiver)) in arithmeticTypes.enumerated() {
             let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
             for (operandIndex, (_, operand)) in arithmeticTypes.enumerated() {
                 let (_, result) = arithmeticTypes[max(2, receiverIndex, operandIndex)]
-                for (operation, integralLink, floatLink, doubleLink) in operations {
+                let isFloatingResult = result == types.floatType || result == types.doubleType
+                for (operation, integralLink, floatLink, doubleLink, integralCanThrow) in operations {
                     registerSyntheticFunctionStub(
                         named: operation,
                         ownerFQName: kotlinPkg + [interner.intern(name)],
@@ -275,6 +277,7 @@ extension DataFlowSemaPhase {
                         returnType: result,
                         externalLinkName: result == types.doubleType ? doubleLink : result == types.floatType ? floatLink : integralLink,
                         flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
+                        canThrow: integralCanThrow && !isFloatingResult,
                         matchReturnType: true,
                         requireSyntheticOrNoDeclSiteForExisting: true,
                         existingFlagsToInsert: [.compilerDefinedMember],
