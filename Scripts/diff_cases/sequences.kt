@@ -672,9 +672,36 @@ private fun caseEdgeSequenceMinWith() {
     }
 }
 
+private class SequenceExtremaKey(
+    val key: Int,
+    val label: String,
+    val trace: MutableList<String>
+) : Comparable<SequenceExtremaKey> {
+    override fun compareTo(other: SequenceExtremaKey): Int {
+        trace.add("compare:$label:${other.label}")
+        return key.compareTo(other.key)
+    }
+}
+
 private fun caseEdgeSequenceMaxOrNull() {
     println(sequenceOf(3, 1, 4, 2).maxOrNull())
     println(emptySequence<Int>().maxOrNull() == null)
+
+    val trace = mutableListOf<String>()
+    val first = SequenceExtremaKey(2, "first", trace)
+    val second = SequenceExtremaKey(1, "second", trace)
+    val tied = SequenceExtremaKey(2, "tied", trace)
+    val values = sequenceOf(first, second, tied).map {
+        trace.add("read:${it.label}")
+        it
+    }
+    println(values.maxOrNull()?.label)
+    println(trace)
+    trace.clear()
+    println(values.minOrNull()?.label)
+    println(trace)
+    println(emptySequence<SequenceExtremaKey>().maxOrNull() == null)
+    println(emptySequence<SequenceExtremaKey>().minOrNull() == null)
 }
 
 private fun caseEdgeSequenceMinByOrNull() {

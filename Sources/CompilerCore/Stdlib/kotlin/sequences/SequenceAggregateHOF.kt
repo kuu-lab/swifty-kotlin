@@ -799,15 +799,12 @@ public fun Sequence<Double>.max(): Double = maxOrNull() ?: throw NoSuchElementEx
 public fun Sequence<Float>.max(): Float = maxOrNull() ?: throw NoSuchElementException("Sequence is empty.")
 
 public fun <T : Comparable<T>> Sequence<T>.maxOrNull(): T? {
-    val elements = this.toList()
-    var best: T? = null
-    var i = 0
-    val sz = elements.size
-    while (i < sz) {
-        val element = elements[i]
-        val current = best
-        if (current == null || current.compareTo(element) < 0) best = element
-        i += 1
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var best = iterator.next()
+    while (iterator.hasNext()) {
+        val element = iterator.next()
+        if (best.compareTo(element) < 0) best = element
     }
     return best
 }
@@ -860,15 +857,12 @@ public fun Sequence<Double>.min(): Double = minOrNull() ?: throw NoSuchElementEx
 public fun Sequence<Float>.min(): Float = minOrNull() ?: throw NoSuchElementException("Sequence is empty.")
 
 public fun <T : Comparable<T>> Sequence<T>.minOrNull(): T? {
-    val elements = this.toList()
-    var best: T? = null
-    var i = 0
-    val sz = elements.size
-    while (i < sz) {
-        val element = elements[i]
-        val current = best
-        if (current == null || current.compareTo(element) > 0) best = element
-        i += 1
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var best = iterator.next()
+    while (iterator.hasNext()) {
+        val element = iterator.next()
+        if (best.compareTo(element) > 0) best = element
     }
     return best
 }
