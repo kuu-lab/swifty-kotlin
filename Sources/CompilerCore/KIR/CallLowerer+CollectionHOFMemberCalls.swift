@@ -162,49 +162,4 @@ extension CallLowerer {
             instructions: &instructions
         )
     }
-
-    func adaptComparatorBackedCollectionArguments(
-        loweredCallee: InternedString,
-        finalArguments: [KIRExprID],
-        sourceArgExprs: [ExprID],
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) -> [KIRExprID] {
-        let comparatorSelectorCallees: Set<InternedString> = [
-            interner.intern("kk_list_maxOfWith"),
-            interner.intern("kk_list_maxOfWithOrNull"),
-            interner.intern("kk_list_minOfWith"),
-            interner.intern("kk_list_minOfWithOrNull"),
-        ]
-        if comparatorSelectorCallees.contains(loweredCallee),
-           sourceArgExprs.count == 2
-        {
-            let hasReceiver = finalArguments.count >= 4
-            let receiverArg = hasReceiver ? finalArguments[0] : nil
-            let comparatorIndex = hasReceiver ? 1 : 0
-            let selectorStartIndex = hasReceiver ? 2 : 1
-            let comparatorArgs = makeComparatorObjectArgumentPair(
-                loweredComparatorID: finalArguments[comparatorIndex],
-                sema: sema,
-                arena: arena,
-                instructions: &instructions
-            )
-            guard finalArguments.count >= selectorStartIndex + 2
-            else {
-                return finalArguments
-            }
-
-            var adapted: [KIRExprID] = []
-            if let receiverArg {
-                adapted.append(receiverArg)
-            }
-            adapted.append(contentsOf: comparatorArgs)
-            adapted.append(contentsOf: finalArguments[selectorStartIndex...])
-            return adapted
-        }
-
-        return finalArguments
-    }
 }

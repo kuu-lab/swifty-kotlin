@@ -1112,15 +1112,6 @@ extension CallLowerer {
                 lastArgumentLabel: sourceArgLabels.last ?? nil
             )
         }
-        finalArguments = adaptComparatorBackedCollectionArguments(
-            loweredCallee: loweredCallee,
-            finalArguments: finalArguments,
-            sourceArgExprs: sourceArgExprs,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
         if normalized.defaultMask != 0,
            loweredCalleeText == "__kk_byteArray_toKString"
         {
