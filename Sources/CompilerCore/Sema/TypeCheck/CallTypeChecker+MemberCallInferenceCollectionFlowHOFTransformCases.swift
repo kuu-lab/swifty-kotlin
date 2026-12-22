@@ -77,23 +77,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         elementType: collectionElementType
                     )
                     _ = bindBundledAsSequenceSourceIfAvailable(typeArguments: [collectionElementType], locals: &locals)
-                case knownNames.distinct:
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: collectionElementType
-                        )
-                    } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: listSymbol,
-                            args: [.invariant(collectionElementType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
                 case knownNames.sum:
                     resultType = (isSequenceReceiver
                         ? bindBundledSequenceSumSource(locals: &locals)
@@ -198,9 +181,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 if calleeName == knownNames.asReversed, !isSequenceReceiver {
                     _ = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                }
-                if calleeName == knownNames.distinct, !isSequenceReceiver {
-                    _ = bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
                 }
                 if calleeName == knownNames.withIndex, !isSequenceReceiver {
                     _ = bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
