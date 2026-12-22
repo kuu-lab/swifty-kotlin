@@ -425,42 +425,6 @@ public inline fun <K, V, R : Comparable<R>> Map<out K, V>.maxOfOrNull(selector: 
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 @kotlin.internal.InlineOnly
-public inline fun <K, V, R> Map<out K, V>.maxOfWith(
-    comparator: Comparator<in R>,
-    selector: (Map.Entry<K, V>) -> R
-): R {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    var maxValue = selector(iterator.next())
-    while (iterator.hasNext()) {
-        val value = selector(iterator.next())
-        if (comparator.compare(maxValue, value) < 0) maxValue = value
-    }
-    return maxValue
-}
-
-@SinceKotlin("1.4")
-@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
-@OverloadResolutionByLambdaReturnType
-@kotlin.internal.InlineOnly
-public inline fun <K, V, R> Map<out K, V>.maxOfWithOrNull(
-    comparator: Comparator<in R>,
-    selector: (Map.Entry<K, V>) -> R
-): R? {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) return null
-    var maxValue = selector(iterator.next())
-    while (iterator.hasNext()) {
-        val value = selector(iterator.next())
-        if (comparator.compare(maxValue, value) < 0) maxValue = value
-    }
-    return maxValue
-}
-
-@SinceKotlin("1.4")
-@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
-@OverloadResolutionByLambdaReturnType
-@kotlin.internal.InlineOnly
 public inline fun <K, V> Map<out K, V>.minOf(selector: (Map.Entry<K, V>) -> Double): Double {
     val iterator = this.entries.iterator()
     if (!iterator.hasNext()) throw NoSuchElementException()
@@ -591,46 +555,6 @@ public inline fun <K, V, R : Comparable<R>> Map<out K, V>.minOfOrNull(
     do {
         val value = selector(iterator.next())
         if (minValue > value) minValue = value
-    } while (iterator.hasNext())
-    return minValue
-}
-
-@SinceKotlin("1.4")
-@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
-@OverloadResolutionByLambdaReturnType
-@kotlin.internal.InlineOnly
-public inline fun <K, V, R> Map<out K, V>.minOfWith(
-    comparator: Comparator<in R>,
-    selector: (Map.Entry<K, V>) -> R
-): R {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    val firstEntry = iterator.next()
-    if (!iterator.hasNext()) return selector(firstEntry)
-    var minValue = selector(firstEntry)
-    do {
-        val value = selector(iterator.next())
-        if (comparator.compare(minValue, value) > 0) minValue = value
-    } while (iterator.hasNext())
-    return minValue
-}
-
-@SinceKotlin("1.4")
-@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
-@OverloadResolutionByLambdaReturnType
-@kotlin.internal.InlineOnly
-public inline fun <K, V, R> Map<out K, V>.minOfWithOrNull(
-    comparator: Comparator<in R>,
-    selector: (Map.Entry<K, V>) -> R
-): R? {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) return null
-    val firstEntry = iterator.next()
-    if (!iterator.hasNext()) return selector(firstEntry)
-    var minValue = selector(firstEntry)
-    do {
-        val value = selector(iterator.next())
-        if (comparator.compare(minValue, value) > 0) minValue = value
     } while (iterator.hasNext())
     return minValue
 }

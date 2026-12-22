@@ -3502,6 +3502,40 @@ private fun caseDeclaredMapComparatorRequiringEntry() {
     println(listOf(1, 2).maxWith(Comparator { a, b -> a.compareTo(b) }))
 }
 
+private fun caseDeclaredMapSelectorComparator() {
+    var selects = 0
+    var compares = 0
+    val selector: (Map.Entry<Number, String?>) -> String = {
+        selects += 1
+        it.value ?: "?"
+    }
+    val comparator = Comparator<String> { a, b ->
+        compares += 1
+        a.length.compareTo(b.length)
+    }
+    val empty: Map<out Number, String?> = emptyMap<Int, String?>()
+    println(empty.maxOfWithOrNull(selector = selector, comparator = comparator))
+    println(empty.minOfWithOrNull(comparator = comparator, selector = selector))
+    try {
+        empty.maxOfWith(comparator = comparator, selector = selector)
+    } catch (_: NoSuchElementException) { println("empty:max") }
+    try {
+        empty.minOfWith(comparator = comparator, selector = selector)
+    } catch (_: NoSuchElementException) { println("empty:min") }
+    println("$selects:$compares")
+    val singleton: Map<out Number, String?> = mapOf(2 to null)
+    println(singleton.maxOfWith(comparator = comparator, selector = selector))
+    println("$selects:$compares")
+    val values: Map<out Number, String?> = linkedMapOf(7 to "first", 2 to "equal", 9 to null)
+    println(values.maxOfWith(selector = selector, comparator = comparator))
+    println(values.minOfWith(comparator = comparator, selector = selector))
+    println(values.maxOfWithOrNull(comparator) { it.value ?: "?" })
+    println(values.minOfWithOrNull(comparator) { it.value ?: "?" })
+    println("$selects:$compares")
+    val absent: Map<out Number, String?>? = null
+    println(absent?.maxOfWith(selector = selector, comparator = comparator))
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -5834,6 +5868,8 @@ fun main() {
     caseDeclaredMapComparatorExtrema()
     println("[declared_map_comparator_requiring_entry]")
     caseDeclaredMapComparatorRequiringEntry()
+    println("[declared_map_selector_comparator]")
+    caseDeclaredMapSelectorComparator()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")
