@@ -1555,7 +1555,6 @@ package struct KnownCompilerNames {
             "asReversed",
             "sorted",
             "shuffled",
-            "distinct",
             "distinctBy",
             "chunked",
             "windowed",
@@ -1645,7 +1644,6 @@ package struct KnownCompilerNames {
             "reversed",
             "asReversed",
             "sorted",
-            "distinct",
             "distinctBy",
             "chunked",
             "windowed",
@@ -1699,7 +1697,6 @@ package struct KnownCompilerNames {
             "shuffled",
             "reversed",
             "asReversed",
-            "distinct",
             "distinctBy",
         ].map { interner.intern($0) })
         boolOneParamMembers = Set([
