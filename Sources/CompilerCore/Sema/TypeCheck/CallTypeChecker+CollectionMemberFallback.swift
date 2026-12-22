@@ -503,15 +503,6 @@ extension CallTypeChecker {
             )))
         }
 
-        if memberName == knownNames.toTypedArray {
-            return makeSyntheticArrayType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: receiverElementType
-            )
-        }
-
         if memberName == knownNames.toIntArray,
            let intArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinIntArrayFQName)
         {

@@ -251,7 +251,7 @@ extension CallTypeChecker {
             return argCount == 0
         case knownNames.iterator, knownNames.asSequence,
              knownNames.asIterable,
-             knownNames.toList, knownNames.toTypedArray, knownNames.reversed,
+             knownNames.toList, knownNames.reversed,
             knownNames.asReversed, knownNames.sorted,
              knownNames.distinct, knownNames.withIndex,
              knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending,
