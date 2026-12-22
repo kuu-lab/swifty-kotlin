@@ -85,4 +85,25 @@ struct RangeGenericOverloadResolutionTests {
         """, expecting: [.error("KSWIFTK-SEMA-0469")], includeStdlib: false)
     }
 
+    @Test
+    func bootstrapRangeProjectionsRequireDeclarationsWhenNoRuntimeRouteExists() throws {
+        _ = try semaContext(from: """
+        fun indexed() = (1..3).mapIndexed { i, n -> i + n }
+        fun nonNull() = (1..3).mapNotNull { n -> if (n == 2) null else n }
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 2)], includeStdlib: false)
+
+        _ = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class IntRange
+            fun IntRange.mapIndexed(transform: (Int, Int) -> String): String = transform(0, 1)
+            fun IntRange.mapNotNull(transform: (Int) -> String): String = transform(1)
+            """,
+            """
+            fun indexed(range: IntRange): String = range.mapIndexed { i, n -> "$i/$n" }
+            fun nonNull(range: IntRange): String = range.mapNotNull { "n$it" }
+            """,
+        ], includeStdlib: false)
+    }
+
 }

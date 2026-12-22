@@ -30,4 +30,15 @@ example : linkName .uintRange "first" 1 = none := by decide
 
 example : linkName .uintProgression "first" 1 = some "__kk_uint_range_first_predicate" := by decide
 
+open ParserProofs.RangeMemberFallback in
+theorem projectionFallbackFollowsAnExistingRuntimeRoute :
+    (eligibility .intRange "mapIndexed" 1).resultFallback = false ∧
+    (eligibility .intProgression "mapNotNull" 1).resultFallback = false ∧
+    (eligibility .uintRange "mapNotNull" 1).resultFallback = false ∧
+    (eligibility .ulongProgression "mapIndexed" 1).resultFallback = false ∧
+    (eligibility .longRange "mapIndexed" 1).resultFallback = true ∧
+    (eligibility .charProgression "mapNotNull" 1).resultFallback = true ∧
+    (eligibility .intRange "map" 1).resultFallback = true ∧
+    (eligibility .intRange "mapIndexed" 1).sourceLookup = true := by decide
+
 end ParserProofs.Tests.RangeRuntimeDispatch
