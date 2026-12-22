@@ -2950,7 +2950,22 @@ private fun caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifac
     println((1..5).reduceIndexed { index, acc, value -> acc + index * value })
 }
 
+private fun caseArrayGroupByTo() {
+    val xs: Array<out String?> = arrayOf("aa", null, "b", "ac")
+    val d = linkedMapOf<Int?, MutableList<String?>>(2 to mutableListOf("seed"))
+    val key: (String?) -> Int? = { it?.length }
+    val same = xs.groupByTo(destination = d, keySelector = key)
+    println(same === d)
+    println(same)
+    println(xs.groupByTo(mutableMapOf(), key))
+    println(xs.groupByTo(destination = mutableMapOf<Any?, MutableList<Int?>>(), keySelector = key) { it?.length })
+    val absent: Array<out String?>? = null
+    println(absent?.groupByTo(mutableMapOf(), key))
+}
+
 fun main() {
+    println("[array_group_by_to]")
+    caseArrayGroupByTo()
     println("[artifact_range_hof_reduce]")
     caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact()
     println("[bundled_unsigned_infix]")
