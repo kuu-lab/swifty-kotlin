@@ -229,6 +229,21 @@ extension CallTypeChecker {
         let receiverTypeForResolution: TypeID = {
             guard request.safeCall || hasNonNullFlowFact else { return effectiveReceiverType }
 
+            // A sole generic extension binds its own receiver type parameter
+            // to the actual non-null receiver, not to that receiver's upper
+            // bound. Widening here can incorrectly turn C<T>? into C<Bound>?.
+            if request.safeCall,
+               case .typeParam = request.sema.types.kind(of: effectiveReceiverType),
+               candidates.count == 1,
+               let signature = request.sema.symbols.functionSignature(for: candidates[0]),
+               signature.classTypeParameterCount == 0,
+               let receiver = signature.receiverType,
+               case let .typeParam(parameter) = request.sema.types.kind(of: receiver),
+               signature.typeParameterSymbols.contains(parameter.symbol)
+            {
+                return request.sema.types.makeNonNullable(effectiveReceiverType)
+            }
+
             let upperBounds: [TypeID] = switch request.sema.types.kind(of: effectiveReceiverType) {
             case let .typeParam(parameter):
                 parameter.capture.map { [$0.upper] }
