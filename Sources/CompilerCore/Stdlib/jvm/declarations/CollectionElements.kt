@@ -9,6 +9,3 @@ operator fun <T> List<T>.component2(): T = null!!
 operator fun <T> List<T>.component3(): T = null!!
 operator fun <T> List<T>.component4(): T = null!!
 operator fun <T> List<T>.component5(): T = null!!
-
-fun <T> List<T>.getOrNull(index: Int): T? = null!!
-fun <T> List<T>.slice(indices: IntRange): List<T> = null!!
