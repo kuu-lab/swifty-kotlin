@@ -1091,6 +1091,187 @@ open class ObjCtor3Fixed {
     open fun describe(): String = "Fixed(" + answer + ")"
 }
 fun objectCtor3MakeFixed(): ObjCtor3Fixed = object : ObjCtor3Fixed() {}
+class extensionDelegate1_A
+class extensionDelegate1_Delegate {
+    operator fun getValue(thisRef: extensionDelegate1_A, property: KProperty<*>): Int = 1
+}
+
+val extensionDelegate1_A.prop: Int by extensionDelegate1_Delegate()
+
+private fun case_migrated_top_level_extension_receiver_delegate() {
+    println(extensionDelegate1_A().prop)
+}
+
+class extensionDelegate2_Delegate {
+    operator fun getValue(thisRef: extensionDelegate2_A, property: KProperty<*>): Int = 1
+}
+
+val extensionDelegate2_A.prop: Int by extensionDelegate2_Delegate()
+
+class extensionDelegate2_A
+
+private fun case_migrated_late_extension_receiver_delegate() {
+    println(extensionDelegate2_A().prop)
+}
+
+class extensionDelegate3_C(val x: String)
+
+val extensionDelegateTopX = "O"
+val extensionDelegateTopY by ::extensionDelegateTopX
+val extensionDelegateTopZ by extensionDelegate3_C("K")::x
+
+class extensionDelegate3_A {
+    var x: String = "start"
+}
+
+val extensionDelegate3_anyA: Any = extensionDelegate3_A()
+
+class extensionDelegate3_CastDelegate {
+    var y by (extensionDelegate3_anyA as extensionDelegate3_A)::x
+}
+
+class extensionDelegate3_ConstructorParameterDelegate(c: extensionDelegate3_C) {
+    val x by c::x
+}
+
+fun extensionDelegate3_smartCastDelegate(a: Any): String {
+    if (a !is extensionDelegate3_A) return "FAIL 0: $a"
+    class LocalDelegate {
+        var y by a::x
+    }
+    val delegate = LocalDelegate()
+    if (delegate.y != "start") return "FAIL 1: ${delegate.y}"
+    delegate.y = "K"
+    return "O" + a.x
+}
+
+fun extensionDelegate3_box(): String {
+    val castDelegate = extensionDelegate3_CastDelegate()
+    if (castDelegate.y != "start") return "FAIL 2: ${castDelegate.y}"
+    castDelegate.y = "K"
+    val castResult = "O" + (extensionDelegate3_anyA as extensionDelegate3_A).x
+    val smartCastResult = extensionDelegate3_smartCastDelegate(extensionDelegate3_A())
+    val referenced = extensionDelegateTopY + extensionDelegateTopZ
+    val constructorParameter = extensionDelegate3_ConstructorParameterDelegate(extensionDelegate3_C("OK")).x
+    return if (castResult + smartCastResult + referenced + constructorParameter == "OKOKOKOK") "OK" else "FAIL"
+}
+
+private fun case_migrated_delegated_property_reference_bound_cast_receivers() {
+    println(extensionDelegate3_box())
+}
+
+class extensionDelegate4_B(val prop: String) {
+    val extensionDelegate4_B.alias: String by ::prop
+}
+
+fun extensionDelegate4_box(): String {
+    val sameTypeResult = with(extensionDelegate4_B("OK")) { extensionDelegate4_B("fail").alias }
+    return if (sameTypeResult == "OK") "OK" else "FAIL"
+}
+
+private fun case_migrated_member_extension_receiver_property_delegate() {
+    println(extensionDelegate4_box())
+}
+
+var extensionDelegate5_sideEffect = "Fail"
+
+object extensionDelegate5_Property {
+    init {
+        extensionDelegate5_sideEffect = "OK"
+    }
+
+    const val PROPERTY_VALUE: String = "O"
+}
+
+const val extensionDelegate5_TOP_LEVEL_PROPERTY_VALUE: String = "K"
+
+val extensionDelegate5_value1: String by extensionDelegate5_Property::PROPERTY_VALUE
+val extensionDelegate5_value2: String by ::extensionDelegate5_TOP_LEVEL_PROPERTY_VALUE
+
+fun extensionDelegate5_box(): String {
+    if (extensionDelegate5_sideEffect != "OK") return "Object initialization failed"
+    return extensionDelegate5_value1 + extensionDelegate5_value2
+}
+
+private fun case_migrated_constant_property_reference_delegate() {
+    println(extensionDelegate5_box())
+}
+
+class extensionDelegate6_Z(var x: String = "OK")
+
+operator fun extensionDelegate6_Z.getValue(thisRef: Any?, property: Any?): extensionDelegate6_Z = this
+operator fun extensionDelegate6_Z.setValue(thisRef: Any?, property: Any?, value: extensionDelegate6_Z) { this.x = value.x }
+
+interface extensionDelegate6_WithCompanion {
+    companion object {
+        val instance: extensionDelegate6_Z by extensionDelegate6_Z()
+        var y by instance::x
+    }
+}
+
+object extensionDelegate6_WithObject {
+    val instance: extensionDelegate6_Z by extensionDelegate6_Z()
+    val y by instance::x
+}
+
+class extensionDelegate6_D {
+    var y: String = "initial"
+}
+
+class extensionDelegate6_E
+
+class extensionDelegate6_BoundExtensionDelegate {
+    val d = extensionDelegate6_D()
+    var extensionDelegate6_E.x: String by d::y
+}
+
+val String.extensionDelegate6_foo: String
+    get() = this
+
+abstract class extensionDelegate6_Base {
+    abstract val x: String
+    val y by x::extensionDelegate6_foo
+}
+
+var extensionDelegate6_storage = "OK"
+
+class extensionDelegate6_Derived : extensionDelegate6_Base() {
+    override var x: String
+        get() = extensionDelegate6_storage
+        set(value) { extensionDelegate6_storage = value }
+}
+
+fun extensionDelegate6_box(): String {
+    extensionDelegate6_WithCompanion.y = "C"
+    val receiver = extensionDelegate6_E()
+    val boundResult = with(extensionDelegate6_BoundExtensionDelegate()) {
+        receiver.x = "B"
+        receiver.x
+    }
+    val result = extensionDelegate6_WithCompanion.y + extensionDelegate6_WithObject.y + extensionDelegate6_Derived().y + boundResult
+    return if (result == "COKOKB") "OK" else result
+}
+
+private fun case_migrated_companion_open_bound_property_delegates() {
+    println(extensionDelegate6_box())
+}
+
+class extensionDelegate7_Delegate {
+    operator fun getValue(thisRef: extensionDelegate7_F.A, property: KProperty<*>): Int = 1
+}
+
+class extensionDelegate7_F {
+    val A.prop: Int by extensionDelegate7_Delegate()
+
+    class A
+
+    fun value(): Int = A().prop
+}
+
+private fun case_migrated_member_extension_receiver_delegate() {
+    println(extensionDelegate7_F().value())
+}
+
 private fun caseEmptyObjectLiteralNoCtorArgs() {
     val fixed = objectCtor3MakeFixed()
     println(fixed.answer)
@@ -1891,6 +2072,20 @@ fun main() {
     caseEdgeObjectLiteralLazyDelegateBothReceivers()
     println("[edge_object_literal_lazy_delegate_captures_outer_local]")
     caseEdgeObjectLiteralLazyDelegateCapturesOuterLocal()
+    println("[migrated_top_level_extension_receiver_delegate]")
+    case_migrated_top_level_extension_receiver_delegate()
+    println("[migrated_late_extension_receiver_delegate]")
+    case_migrated_late_extension_receiver_delegate()
+    println("[migrated_delegated_property_reference_bound_cast_receivers]")
+    case_migrated_delegated_property_reference_bound_cast_receivers()
+    println("[migrated_member_extension_receiver_property_delegate]")
+    case_migrated_member_extension_receiver_property_delegate()
+    println("[migrated_constant_property_reference_delegate]")
+    case_migrated_constant_property_reference_delegate()
+    println("[migrated_companion_open_bound_property_delegates]")
+    case_migrated_companion_open_bound_property_delegates()
+    println("[migrated_member_extension_receiver_delegate]")
+    case_migrated_member_extension_receiver_delegate()
     println("[edge_local_delegate_boolean]")
     caseEdgeLocalDelegateBoolean()
     println("[edge_member_lazy_delegate_captures_label]")
