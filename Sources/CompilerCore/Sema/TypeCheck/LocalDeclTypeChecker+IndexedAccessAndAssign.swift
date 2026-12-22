@@ -47,6 +47,27 @@ extension LocalDeclTypeChecker {
         return driver.helpers.arrayElementType(for: receiverType, sema: sema, interner: interner)
     }
 
+    private func builtinArrayWriteElementType(
+        for receiverType: TypeID,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> TypeID? {
+        if let (array, symbol) = resolveClassTypeSymbol(receiverType, sema: sema),
+           symbol.fqName == KnownCompilerNames(interner: interner).kotlinArrayFQName,
+           let projection = array.args.first
+        {
+            switch projection {
+            case let .invariant(type), let .in(type):
+                return type
+            case .out, .star:
+                // A projected array is still readable, but it supplies no
+                // element type that this intrinsic setter may consume.
+                return sema.types.nothingType
+            }
+        }
+        return builtinArrayElementType(for: receiverType, sema: sema, interner: interner)
+    }
+
     /// When the sole shape-matching get()/set() candidate expects a non-Int
     /// integer primitive (Long, UInt, ULong, Byte, Short) at `parameterIndex`
     /// and `indexExpr` is a bare integer literal, Kotlin contextualizes the
@@ -614,7 +635,7 @@ extension LocalDeclTypeChecker {
             // not steer value inference (e.g. `cells[i, j] = f()` on
             // `Array<CharArray>` must not expect `CharArray`).
             guard indices.count == 1 else { return nil }
-            return driver.helpers.arrayElementType(for: receiverType, sema: sema, interner: interner)
+            return builtinArrayWriteElementType(for: receiverType, sema: sema, interner: interner)
         }()
         let setValueTypeHasUnresolvedTypeParameter: Bool = {
             guard let setValueExpectedType, !contextSetCandidates.isEmpty else { return false }
@@ -863,7 +884,7 @@ extension LocalDeclTypeChecker {
             diagnosticCode: "KSWIFTK-SEMA-0473",
             failureMessage: "Argument type mismatch."
         )
-        let elementExpectedType = driver.helpers.arrayElementType(
+        let elementExpectedType = builtinArrayWriteElementType(
             for: receiverType, sema: sema, interner: interner
         )
         if let elementExpectedType {
