@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+import Foundation
 import Testing
 @testable import CompilerTestSupport
 
@@ -609,5 +610,29 @@ struct ArrayOfTypeSafetyTests {
         }
         return nil
     }
+
+    @Test
+    func bootstrapArrayGetRequiresValidIndexArgument() throws {
+        let path = "bootstrap-array-get.kt"
+        let manager = SourceManager()
+        _ = manager.addFile(path: path, contents: Data("""
+        fun good(values: Array<Int>, index: Int): Int = values.get(index)
+        fun goodPrimitive(values: IntArray, index: Int): Int = values.get(index = index)
+        fun bad(values: Array<Int>): Int = values.get("not-an-index")
+        fun badPrimitive(values: IntArray): Int = values.get(true)
+        fun badLabel(values: Array<Int>): Int = values.get(notIndex = 0)
+        """.utf8))
+        let context = CompilationContext(
+            options: CompilerOptions(moduleName: "BootstrapArrayGet", inputs: [path],
+                outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false),
+            sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        try runFrontendSyntaxPhases(context)
+        try SemaPhase().run(context)
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.map(\.code) == ["KSWIFTK-SEMA-0473", "KSWIFTK-SEMA-0473", "KSWIFTK-SEMA-0002"])
+    }
+
 }
 #endif
