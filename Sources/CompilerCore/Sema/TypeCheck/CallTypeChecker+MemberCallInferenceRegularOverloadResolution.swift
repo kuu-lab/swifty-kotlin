@@ -345,6 +345,7 @@ extension CallTypeChecker {
             originalExpectedTypeOverrides: argumentExpectedTypeOverrides,
             explicitTypeArgs: resolutionTypeArgs,
             implicitReceiverType: receiverTypeForResolution,
+            callRange: request.range,
             lambdaLiteralIndices: preparedArgs.lambdaLiteralIndices,
             ctx: request.ctx,
             locals: locals
@@ -468,6 +469,7 @@ extension CallTypeChecker {
                     originalExpectedTypeOverrides: extensionExpectedTypeOverrides,
                     explicitTypeArgs: request.explicitTypeArgs,
                     implicitReceiverType: receiverTypeForResolution,
+                    callRange: request.range,
                     lambdaLiteralIndices: extensionArgs.lambdaLiteralIndices,
                     ctx: request.ctx,
                     locals: locals

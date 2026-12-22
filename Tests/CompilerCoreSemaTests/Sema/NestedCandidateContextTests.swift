@@ -38,11 +38,12 @@ struct NestedCandidateContextTests {
             useUnrestrictedBuilderInference: false, useProperTypeInferenceConstraintsProcessing: false,
             globalOptInMarkerNames: []
         )
+        let range = try #require(ast.arena.exprRange(nested))
         let result = try #require(driver.callChecker.candidateSpecificNestedCallArgumentTypes(
             candidates: [chosen], args: [CallArgument(label: nil, expr: nested)],
             originalArgumentTypes: [sema.types.errorType], originalExpectedTypeOverrides: [:],
             explicitTypeArgs: [sema.types.stringType], implicitReceiverType: nil,
-            lambdaLiteralIndices: [], ctx: inference, locals: LocalBindings()
+            callRange: range, lambdaLiteralIndices: [], ctx: inference, locals: LocalBindings()
         ))
         #expect(result.expectedTypesByCandidate[chosen] == [0: sema.types.stringType])
         #expect(result.argumentTypesByCandidate[chosen] == [0: sema.types.stringType])

@@ -272,6 +272,7 @@ extension CallTypeChecker {
                 originalExpectedTypeOverrides: expectedTypeOverrides,
                 explicitTypeArgs: explicitTypeArgs,
                 implicitReceiverType: callImplicitReceiverType,
+                callRange: range,
                 lambdaLiteralIndices: preparedArgs.lambdaLiteralIndices,
                 ctx: ctx,
                 locals: locals
