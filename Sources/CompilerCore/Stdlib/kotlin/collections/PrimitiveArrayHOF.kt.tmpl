@@ -209,6 +209,23 @@ public fun {{T}}Array.reduceOrNull(operation: ({{T}}, {{T}}) -> {{T}}): {{T}}? {
     return acc
 }
 
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.reduceRightOrNull(operation: ({{T}}, acc: {{T}}) -> {{T}}): {{T}}? {
+    var index = size - 1
+    if (index < 0) return null
+    var accumulator = this[index]
+    index--
+    while (index >= 0) {
+        accumulator = operation(this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
+//@ end
 public fun <R> {{T}}Array.fold(initial: R, operation: (R, {{T}}) -> R): R {
     var acc = initial
     var i = 0
