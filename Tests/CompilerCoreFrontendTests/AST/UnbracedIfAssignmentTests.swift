@@ -135,7 +135,7 @@ struct UnbracedIfAssignmentTests {
                 n += 1.0;
             }
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         try runFrontend(context)
         try runSema(context)
 
