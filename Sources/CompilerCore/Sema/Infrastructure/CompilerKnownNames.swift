@@ -391,7 +391,6 @@ package struct KnownCompilerNames {
     let mapValues: InternedString
     let mapKeys: InternedString
     let takeWhile: InternedString
-    let takeLastWhile: InternedString
     let dropWhile: InternedString
     let onEach: InternedString
     let drop: InternedString
@@ -1821,7 +1820,6 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "sortedArrayWith",
-            "takeLastWhile",
             "distinctBy",
             "zip",
             "zipWithNext",
@@ -1890,7 +1888,6 @@ package struct KnownCompilerNames {
             "intersect",
             "union",
             "subtract",
-            "takeLastWhile",
             "reversed",
             "reduceRight",
             "reduceRightIndexed",
@@ -2429,7 +2426,6 @@ package struct KnownCompilerNames {
         mapValues = interner.intern("mapValues")
         mapKeys = interner.intern("mapKeys")
         takeWhile = interner.intern("takeWhile")
-        takeLastWhile = interner.intern("takeLastWhile")
         dropWhile = interner.intern("dropWhile")
         onEach = interner.intern("onEach")
         coroutineHandleBoolProperties = Set([
