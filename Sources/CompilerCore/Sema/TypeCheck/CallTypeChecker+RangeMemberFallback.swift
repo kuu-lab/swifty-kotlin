@@ -79,13 +79,7 @@ extension CallTypeChecker {
                 isSuperCall: false, supertypeSymbols: [], ctx: ctx, locals: locals,
                 sema: sema, interner: interner
             )
-            let (visible, _) = ctx.filterByVisibility(candidates)
-            if visible.contains(where: { candidate in
-                sema.symbols.isSourceBackedSymbol(candidate)
-                    && !sema.symbols.isSyntheticStubSymbol(candidate)
-                    && !ctx.isImportedSymbolShadowedBySource(candidate)
-                    && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
-            }) {
+            if hasVisibleRangeSourceDeclaration(in: candidates, ctx: ctx) {
                 return nil
             }
         }
@@ -120,14 +114,11 @@ extension CallTypeChecker {
             // The regular candidate collector already sees this declaration.
             // Let it infer callback parameter and return types as well.
             if let candidate = declared.first,
-               isBundledRangeSourceMember(calleeName, interner: interner),
                let receiverType,
-               let lookupType = sourceLevelRangeMemberLookupType(
-                   receiverExpr: receiverID, receiverType: receiverType, sema: sema, interner: interner
-               ),
-               collectRangeSourceExtensionCandidates(
-                   named: calleeName, receiverType: lookupType, sema: sema, interner: interner
-               ).contains(candidate)
+               declaredRangeSourceLookup(
+                   named: calleeName, receiverExpr: receiverID, receiverType: receiverType,
+                   rangesPackage: knownNames.kotlinRangesPackage, ctx: ctx
+               )?.candidates.contains(candidate) == true
             {
                 return nil
             }
