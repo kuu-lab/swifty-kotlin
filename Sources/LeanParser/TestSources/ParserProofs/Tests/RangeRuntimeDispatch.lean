@@ -65,4 +65,16 @@ theorem shortCircuitPredicateFallbackUsesExistingRuntimeRoutes :
     (eligibility .intRange "first" 1).resultFallback = true ∧
     (eligibility .intRange "last" 0).resultFallback = true := by decide
 
+open ParserProofs.RangeMemberFallback in
+theorem reductionFallbackUsesExistingRuntimeRoutes :
+    (eligibility .intRange "reduce" 1).resultFallback = false ∧
+    (eligibility .intProgression "reduceIndexed" 1).resultFallback = false ∧
+    (eligibility .uintRange "foldIndexed" 2).resultFallback = false ∧
+    (eligibility .ulongRange "reduceIndexed" 1).resultFallback = false ∧
+    (eligibility .longRange "reduce" 1).resultFallback = true ∧
+    (eligibility .charRange "reduceIndexed" 1).resultFallback = true ∧
+    (eligibility .longRange "foldIndexed" 2).resultFallback = true ∧
+    (eligibility .intRange "fold" 2).resultFallback = true ∧
+    (eligibility .intRange "reduce" 1).sourceLookup = true := by decide
+
 end ParserProofs.Tests.RangeRuntimeDispatch
