@@ -739,6 +739,29 @@ private fun case_list_flat_map_non_list_transforms() {
     println(values.flatMap(f))
 }
 
+private fun case_list_null_transform_preserves_zero() {
+    val values = listOf(1, 0, 2)
+    val numbers = values.mapNotNull { it }
+    println(numbers)
+
+    val nullable = listOf("a", null, "b", null)
+    println(nullable.filterNotNull())
+}
+
+private fun case_list_filter_not_even() {
+    val values = listOf(1, 2, 3, 4)
+    println(values.filterNot { it % 2 == 0 })
+}
+
+private fun case_list_indexed_foreach_map_filter() {
+    val values = listOf("a", "bb")
+    values.forEachIndexed { index, value ->
+        println(index * 10 + value.length)
+    }
+    println(values.mapIndexed { index, value -> index + value.length })
+    println(listOf(10, 20, 30, 40).filterIndexed { index, value -> index + value > 21 })
+}
+
 private fun case_list_filter_is_instance() {
     val mixed: List<Any> = listOf(1, "hello", 2, "world", 3)
     val strings = mixed.filterIsInstance<String>()
@@ -4740,6 +4763,12 @@ fun main() {
     case_list_flat_map_indexed()
     println("[list_flat_map_non_list_transforms]")
     case_list_flat_map_non_list_transforms()
+    println("[list_null_transform_preserves_zero]")
+    case_list_null_transform_preserves_zero()
+    println("[list_filter_not_even]")
+    case_list_filter_not_even()
+    println("[list_indexed_foreach_map_filter]")
+    case_list_indexed_foreach_map_filter()
     println("[list_filter_is_instance]")
     case_list_filter_is_instance()
     println("[list_fold_right]")
