@@ -528,8 +528,8 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
-      "path": "declarations/IterableFlatten.kt",
-      "virtualPath": "<kswiftk-jvm>/m20-iterable-flatten.kt",
+      "path": "kotlin/collections/IterableTraversal.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-iterable-traversal.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },

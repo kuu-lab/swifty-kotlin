@@ -67,14 +67,6 @@ public operator fun <T> List<T>.component3(): T = this[2]
 public operator fun <T> List<T>.component4(): T = this[3]
 public operator fun <T> List<T>.component5(): T = this[4]
 
-public fun <T> Iterable<Iterable<T>>.flatten(): List<T> {
-    val result = mutableListOf<T>()
-    for (element in this) {
-        for (nestedElement in element) result.add(nestedElement)
-    }
-    return result
-}
-
 private fun <T> reverseInPlace(list: MutableList<T>) {
     var left = 0
     var right = list.size - 1
@@ -166,13 +158,6 @@ public fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T> {
     }
     return result
 }
-public fun <T> Iterable<T>.asSequence(): kotlin.sequences.Sequence<T> {
-    val source = this
-    return object: kotlin.sequences.Sequence<T> {
-        override fun iterator(): Iterator<T> = source.iterator()
-    }
-}
-
 public fun <T> Iterable<T>.withIndex(): Iterable<IndexedValue<T>> = IndexingIterable(this)
 
 public inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
