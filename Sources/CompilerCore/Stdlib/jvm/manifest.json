@@ -5,6 +5,7 @@
     "kotlin/Function.kt",
     "kotlin/ExperimentalStdlibApi.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
+    "kotlin/collections/MapNullableMapping/Maps.kt",
     "kotlin/IgnorableReturnValue.kt",
     "kotlin/Unit.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
@@ -262,6 +263,13 @@
       "path": "kotlin/internal/Annotations.kt",
       "virtualPath": "<kswiftk-jvm>/internal-annotations.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/collections/MapNullableMapping/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-nullable-mapping.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
     },
     {
       "path": "declarations/Reflection.kt",

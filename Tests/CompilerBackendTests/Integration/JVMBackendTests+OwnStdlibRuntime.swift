@@ -473,6 +473,47 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibMapNotNullMatchesProjectedJavaSignature() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            import java.util.Collections;
+            import java.util.LinkedHashMap;
+            import java.util.Map;
+            import kotlin.collections.MapsKt;
+            import kotlin.jvm.functions.Function1;
+
+            public final class MapNullableMapping {
+                public static void main(String[] args) {
+                    Map<Integer,String> empty = Collections.emptyMap();
+                    Function1<Map.Entry<? extends Number, ? extends CharSequence>, Integer> never =
+                        entry -> { throw new AssertionError("empty map callback"); };
+                    System.out.println(MapsKt.<Number,CharSequence,Integer>mapNotNull(empty, never));
+
+                    Map<Integer,String> populated = new LinkedHashMap<>();
+                    populated.put(7, null); populated.put(8, "eight"); populated.put(9, "n");
+                    StringBuilder visited = new StringBuilder();
+                    Function1<Map.Entry<? extends Number, ? extends CharSequence>, Integer> transform = entry -> {
+                        visited.append(entry.getKey());
+                        return entry.getValue() == null ? null : entry.getValue().length();
+                    };
+                    System.out.println(MapsKt.<Number,CharSequence,Integer>mapNotNull(populated, transform));
+                    System.out.println(visited);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("MapNullableMapping.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "MapNullableMapping"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "[]\n[5, 1]\n789\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func ownStdlibLazyConcurrencyAndJavaConsumer() throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlibInterop/LazyConsumer.java")

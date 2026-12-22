@@ -3108,6 +3108,20 @@ private fun caseMapMapNotNullFiltersNulls() {
     println(result)
 }
 
+private fun case_projected_map_nullable_mapping() {
+    val source: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight", 9 to "n")
+    val order = mutableListOf<Number>()
+    val mapped: List<Int> = source.mapNotNull(transform = { order.add(it.key); it.value?.length })
+    println(mapped)
+    println(order)
+    println(exit_map_nullable_mapping(source))
+}
+
+private fun exit_map_nullable_mapping(source: Map<out Number, String?>): String {
+    source.mapNotNull { if (it.value == null) return "nonlocal:${it.key}"; it.value?.length }
+    return "ordinary"
+}
+
 private fun caseMapMapNotNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.mapNotNull { "${it.key}:${it.value}" }
@@ -5355,6 +5369,8 @@ fun main() {
     caseMapFlatMapEmptyMap()
     println("[MapMapNotNullFiltersNulls]")
     caseMapMapNotNullFiltersNulls()
+    println("[projected_map_nullable_mapping]")
+    case_projected_map_nullable_mapping()
     println("[MapMapNotNullEmptyMap]")
     caseMapMapNotNullEmptyMap()
     println("[MapMaxByOrNullEmptyMap]")

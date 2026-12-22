@@ -183,6 +183,20 @@ private fun case_list_drop_last_while() {
     println(emptyList<Int>().dropLastWhile { it > 0 })
 }
 
+private fun case_projected_map_nullable_mapping() {
+    val source: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight", 9 to "n")
+    val order = mutableListOf<Number>()
+    val mapped: List<Int> = source.mapNotNull(transform = { order.add(it.key); it.value?.length })
+    println(mapped)
+    println(order)
+    println(exit_map_nullable_mapping(source))
+}
+
+private fun exit_map_nullable_mapping(source: Map<out Number, String?>): String {
+    source.mapNotNull { if (it.value == null) return "nonlocal:${it.key}"; it.value?.length }
+    return "ordinary"
+}
+
 private fun case_list_element_at() {
     val list = listOf(10, 20, 30, 40, 50)
 
@@ -580,6 +594,8 @@ fun main() {
     case_list_join_to_string()
     println("[list_ksp429_safe_join_defaults]")
     case_list_ksp429_safe_join_defaults()
+    println("[projected_map_nullable_mapping]")
+    case_projected_map_nullable_mapping()
     println("[list_map_not_null]")
     case_list_map_not_null()
     println("[list_of]")
