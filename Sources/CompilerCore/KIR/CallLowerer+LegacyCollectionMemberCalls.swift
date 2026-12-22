@@ -54,36 +54,6 @@ extension CallLowerer {
         return nil
     }
 
-    func lowerLegacyCollectionIsNullOrEmptyCall(
-        _ exprID: ExprID,
-        receiverExpr: ExprID,
-        calleeNameStr: String,
-        args: [CallArgument],
-        sema: SemaModule,
-        interner: StringInterner,
-        hasResolvedCallBinding: Bool,
-        loweredReceiverID: KIRExprID,
-        result: KIRExprID,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        // When Sema selected a Kotlin declaration, it owns the nullable
-        // check and the dispatch of isEmpty(). Keep the receiver-family
-        // compatibility bridge only when no original or recovered binding
-        // exists (e.g. typed fallback with the stdlib disabled).
-        guard args.isEmpty, calleeNameStr == "isNullOrEmpty",
-              sema.bindings.callBindings[exprID] == nil, !hasResolvedCallBinding,
-              let runtimeCallee = collectionIsNullOrEmptyRuntimeCallee(
-                  receiverType: sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
-                  sema: sema,
-                  interner: interner
-              )
-        else { return nil }
-        instructions.append(.call(
-            callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: false
-        ))
-        return result
-    }
-
     func lowerLegacySingleArgArrayMemberCall(
         receiverExpr: ExprID,
         calleeNameStr: String,
