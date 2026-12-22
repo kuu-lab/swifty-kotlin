@@ -138,7 +138,7 @@ extension CallTypeChecker {
         ])
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        let memberName = interner.resolve(calleeName)
+        let knownNames = KnownCompilerNames(interner: interner)
 
         if let regexSymbol {
             let regexType = sema.types.make(.classType(ClassType(
@@ -166,8 +166,8 @@ extension CallTypeChecker {
                 } else {
                     listMatchResultType = sema.types.anyType
                 }
-                let resultType: TypeID? = switch (memberName, args.count) {
-                case ("find", 1):
+                let resultType: TypeID? = switch (calleeName, args.count) {
+                case (knownNames.find, 1):
                     matchResultSymbol.map {
                         sema.types.makeNullable(sema.types.make(.classType(ClassType(
                             classSymbol: $0,
@@ -175,9 +175,9 @@ extension CallTypeChecker {
                             nullability: .nonNull
                         ))))
                     } ?? sema.types.anyType
-                case ("findAll", 1):
+                case (knownNames.findAll, 1):
                     listMatchResultType
-                case ("pattern", 0):
+                case (knownNames.pattern, 0):
                     sema.types.stringType
                 default:
                     nil
@@ -201,10 +201,10 @@ extension CallTypeChecker {
             )))
             if nonNullReceiverType == matchResultType {
                 let nullableMatchResultType = sema.types.makeNullable(matchResultType)
-                let resultType: TypeID? = switch (memberName, args.count) {
-                case ("value", 0):
+                let resultType: TypeID? = switch (calleeName, args.count) {
+                case (knownNames.value, 0):
                     sema.types.stringType
-                case ("groupValues", 0):
+                case (knownNames.groupValues, 0):
                     if let listSymbol = sema.symbols.lookupNominal(fqName: [
                         interner.intern("kotlin"),
                         interner.intern("collections"),
@@ -218,9 +218,9 @@ extension CallTypeChecker {
                     } else {
                         sema.types.anyType
                     }
-                case ("component1", 0), ("component2", 0):
+                case (knownNames.component1, 0), (knownNames.component2, 0):
                     sema.types.stringType
-                case ("next", 0):
+                case (knownNames.next, 0):
                     nullableMatchResultType
                 default:
                     nil
@@ -255,8 +255,8 @@ extension CallTypeChecker {
             return nil
         }
 
-        let memberName = interner.resolve(calleeName)
-        if memberName == "replace", args.count == 2 {
+        let knownNames = KnownCompilerNames(interner: interner)
+        if calleeName == knownNames.replace, args.count == 2 {
             let firstType = sema.bindings.exprType(for: args[0].expr)
                 ?? driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
             let secondType = sema.bindings.exprType(for: args[1].expr)
@@ -306,36 +306,36 @@ extension CallTypeChecker {
             sema.types.anyType
         }
 
-        let resultType: TypeID? = switch (memberName, args.count) {
-        case ("toRegex", 0), ("toRegex", 1):
+        let resultType: TypeID? = switch (calleeName, args.count) {
+        case (knownNames.toRegex, 0), (knownNames.toRegex, 1):
             regexType ?? sema.types.anyType
-        case ("indexOf", 1), ("indexOf", 2), ("lastIndexOf", 1), ("lastIndexOf", 2):
+        case (knownNames.indexOf, 1), (knownNames.indexOf, 2), (knownNames.lastIndexOf, 1), (knownNames.lastIndexOf, 2):
             sema.types.intType
-        case ("indexOfFirst", 1), ("indexOfLast", 1):
+        case (knownNames.indexOfFirst, 1), (knownNames.indexOfLast, 1):
             sema.types.intType
-        case ("lines", 0):
+        case (knownNames.lines, 0):
             listStringType
-        case ("lineSequence", 0):
+        case (knownNames.lineSequence, 0):
             makeSyntheticSequenceType(
                 symbols: sema.symbols,
                 types: sema.types,
                 interner: interner,
                 elementType: sema.types.stringType
             )
-        case ("asSequence", 0):
+        case (knownNames.asSequence, 0):
             makeSyntheticSequenceType(
                 symbols: sema.symbols,
                 types: sema.types,
                 interner: interner,
                 elementType: sema.types.charType
             )
-        case ("trim", 1),
-             ("trimStart", 1),
-             ("trimEnd", 1):
+        case (knownNames.trim, 1),
+             (knownNames.trimStart, 1),
+             (knownNames.trimEnd, 1):
             sema.types.stringType
-        case ("ifBlank", 1), ("ifEmpty", 1):
+        case (knownNames.ifBlank, 1), (knownNames.ifEmpty, 1):
             sema.types.stringType
-        case ("zipWithNext", 1): {
+        case (knownNames.zipWithNext, 1): {
             let charType = sema.types.make(.primitive(.char, .nonNull))
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [charType, charType],
@@ -394,19 +394,19 @@ extension CallTypeChecker {
             }
             return listType
         }()
-        case ("matches", 1), ("contains", 1):
+        case (knownNames.matches, 1), (knownNames.contains, 1):
             sema.types.booleanType
-        case ("replace", 2):
+        case (knownNames.replace, 2):
             sema.types.stringType
-        case ("replaceFirst", 2):
+        case (knownNames.replaceFirst, 2):
             sema.types.stringType
-        case ("chunked", 1):
+        case (knownNames.chunked, 1):
             listStringType
-        case ("windowed", 1):
+        case (knownNames.windowed, 1):
             listStringType
-        case ("windowed", 2):
+        case (knownNames.windowed, 2):
             listStringType
-        case ("windowed", 3):
+        case (knownNames.windowed, 3):
             listStringType
         default:
             nil
@@ -415,7 +415,7 @@ extension CallTypeChecker {
             return nil
         }
 
-        if memberName == "toRegex" {
+        if calleeName == knownNames.toRegex {
             sema.bindings.bindExprType(id, type: resultType)
             return safeCall ? sema.types.makeNullable(resultType) : resultType
         }
@@ -442,33 +442,33 @@ extension CallTypeChecker {
                 return nil
             }
         }
-        if memberName == "indexOf", args.indices.contains(0),
+        if calleeName == knownNames.indexOf, args.indices.contains(0),
            let expectedType = stringSearchNeedleExpectedType(for: args[0].expr)
         {
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
         }
-        if memberName == "indexOf", args.indices.contains(1) {
+        if calleeName == knownNames.indexOf, args.indices.contains(1) {
             _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
         }
-        if memberName == "lastIndexOf", args.indices.contains(0),
+        if calleeName == knownNames.lastIndexOf, args.indices.contains(0),
            let expectedType = stringSearchNeedleExpectedType(for: args[0].expr)
         {
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
         }
-        if memberName == "lastIndexOf", args.indices.contains(1) {
+        if calleeName == knownNames.lastIndexOf, args.indices.contains(1) {
             _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
         }
         if args.indices.contains(0), let regexType {
-            let expectedType = memberName == "replace" || memberName == "replaceFirst"
-                || memberName == "contains" || memberName == "matches"
+            let expectedType = calleeName == knownNames.replace || calleeName == knownNames.replaceFirst
+                || calleeName == knownNames.contains || calleeName == knownNames.matches
                 ? regexType
                 : nil
             if let expectedType {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
             }
         }
-        if memberName == "indexOfFirst" || memberName == "indexOfLast"
-            || memberName == "trim" || memberName == "trimStart" || memberName == "trimEnd"
+        if calleeName == knownNames.indexOfFirst || calleeName == knownNames.indexOfLast
+            || calleeName == knownNames.trim || calleeName == knownNames.trimStart || calleeName == knownNames.trimEnd
         {
             let expectedType = sema.types.make(.functionType(FunctionType(
                 params: [charType],
@@ -483,10 +483,10 @@ extension CallTypeChecker {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
             }
         }
-        if memberName == "replace" || memberName == "replaceFirst", args.indices.contains(1) {
+        if calleeName == knownNames.replace || calleeName == knownNames.replaceFirst, args.indices.contains(1) {
             _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: sema.types.stringType)
         }
-        if memberName == "ifBlank" || memberName == "ifEmpty", args.indices.contains(0) {
+        if calleeName == knownNames.ifBlank || calleeName == knownNames.ifEmpty, args.indices.contains(0) {
             let expectedType = sema.types.make(.functionType(FunctionType(
                 params: [],
                 returnType: sema.types.stringType,
@@ -498,10 +498,10 @@ extension CallTypeChecker {
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
         }
-        if memberName == "chunked", args.indices.contains(0) {
+        if calleeName == knownNames.chunked, args.indices.contains(0) {
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
         }
-        if memberName == "windowed" {
+        if calleeName == knownNames.windowed {
             if args.indices.contains(0) {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
             }
@@ -545,8 +545,7 @@ extension CallTypeChecker {
             return nil
         }
 
-        let memberName = interner.resolve(calleeName)
-        guard memberName == "appendText", args.count == 1 else {
+        guard calleeName == knownNames.appendText, args.count == 1 else {
             return nil
         }
 
