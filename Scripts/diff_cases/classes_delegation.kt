@@ -1995,6 +1995,112 @@ private fun caseDelegateHandleReceiverStorage() {
     println(secondObject.value)
 }
 
+private fun caseLocalClassDelegatedMapCapture() {
+    val m = mapOf("k" to "v")
+    class D { val k by m }
+    class E { val x = m }
+    class F { val k by m; fun direct() = m }
+
+    println(D().k)
+    println(E().x)
+    println(F().k)
+    println(F().direct())
+}
+
+private class LocalClassCustomDelegateCaptureValueDelegate<T>(private val stored: T) {
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): T = stored
+}
+
+private fun localClassCustomDelegateCaptureMakeReader(): () -> String {
+    val label = "captured"
+    var initialized = 0
+    class Box {
+        val value by LocalClassCustomDelegateCaptureValueDelegate(label)
+        val instance by LocalClassCustomDelegateCaptureValueDelegate(++initialized)
+        fun read(): String = "$value:$instance"
+    }
+
+    val first = Box()
+    val second = Box()
+    return { first.read() + "|" + second.read() }
+}
+
+private fun caseLocalClassCustomDelegateCapture(): String {
+    val read = localClassCustomDelegateCaptureMakeReader()
+    return read()
+}
+
+private abstract class UnitBridgeA { abstract fun foo(): Any }
+private class UnitBridgeB : UnitBridgeA() { override fun foo() {} }
+
+private fun caseGenericOverrideUnitReturn(): Boolean {
+    val value: UnitBridgeA = UnitBridgeB()
+    return value.foo() === Unit
+}
+
+private interface PropertyBridgeHasSize { var size: Int }
+private open class PropertyBridgeGeneric<T>(open var size: T)
+private class PropertyBridgeIntSize : PropertyBridgeGeneric<Int>(56), PropertyBridgeHasSize
+
+private fun caseGenericOverridePropertyBridge() {
+    val value: PropertyBridgeIntSize = PropertyBridgeIntSize()
+    val sized: PropertyBridgeHasSize = value
+    sized.size = 81
+    println(value.size)
+    println(sized.size)
+}
+
+private interface MemberExtensionBridgeExtensionScope<T> { fun <R> R.append(value: T): String }
+private class MemberExtensionBridgeStringScope : MemberExtensionBridgeExtensionScope<String> {
+    override fun <R> R.append(value: String): String = value
+}
+private fun MemberExtensionBridgeExtensionScope<String>.result(): String = "O".append("K")
+
+private fun caseGenericMemberExtensionBridge(): String {
+    val scope: MemberExtensionBridgeExtensionScope<String> = MemberExtensionBridgeStringScope()
+    return scope.result()
+}
+
+private open class SuperBridgeA<T> { open fun foo(value: T): T = value }
+private open class SuperBridgeB : SuperBridgeA<String>()
+private class SuperBridgeC : SuperBridgeB() {
+    override fun foo(value: String): String = super.foo(value) + "K"
+}
+
+private fun caseGenericOverrideSuperBridge(): String {
+    val value: SuperBridgeA<String> = SuperBridgeC()
+    return value.foo("O")
+}
+
+private interface FakeOverrideBridgeIntTransform { fun transform(value: Int): Int }
+private open class FakeOverrideBridgeGenericTransform<T> { open fun transform(value: T): T = value }
+private class FakeOverrideBridgeIntTransformImpl : FakeOverrideBridgeGenericTransform<Int>(), FakeOverrideBridgeIntTransform
+
+private fun caseGenericFakeOverrideBridge(): Int {
+    val transform: FakeOverrideBridgeIntTransform = FakeOverrideBridgeIntTransformImpl()
+    return transform.transform(37)
+}
+
+private open class LongOverrideBridgeA<T> { open fun foo(value: T): String = "A" }
+private open class LongOverrideBridgeB<T> : LongOverrideBridgeA<T>()
+private open class LongOverrideBridgeC : LongOverrideBridgeB<String>() { override fun foo(value: String): String = "C" }
+private open class LongOverrideBridgeD : LongOverrideBridgeC()
+private class LongOverrideBridgeZ : LongOverrideBridgeD() { override fun foo(value: String): String = "Z" }
+
+private fun caseGenericLongOverrideBridge(): String {
+    val value: LongOverrideBridgeA<String> = LongOverrideBridgeZ()
+    return value.foo("ignored")
+}
+
+private abstract class CovariantBridgeA { abstract fun foo(): Any }
+private abstract class CovariantBridgeB : CovariantBridgeA() { abstract override fun foo(): String }
+private class CovariantBridgeC : CovariantBridgeB() { override fun foo(): String = "OK" }
+
+private fun caseGenericCovariantAbstractBridge(): Any {
+    val value: CovariantBridgeA = CovariantBridgeC()
+    return value.foo()
+}
+
 fun main() {
     println("[object_literal_super_ctor_overload]")
     caseObjectLiteralSuperCtorOverload()
@@ -2205,6 +2311,17 @@ fun main() {
     println("[kuu_3404_companion_constructor_argument_init_order]")
     caseCompanionConstructorArgumentInitializationOrder()
     caseKuu2960GenericInnerOuter()
+    println("[local_class_delegated_map_capture]")
+    caseLocalClassDelegatedMapCapture()
+    println("[local_class_custom_delegate_capture] ${caseLocalClassCustomDelegateCapture()}")
+    println("[generic_override_unit_return] ${caseGenericOverrideUnitReturn()}")
+    println("[generic_override_property_bridge]")
+    caseGenericOverridePropertyBridge()
+    println("[generic_member_extension_bridge] ${caseGenericMemberExtensionBridge()}")
+    println("[generic_override_super_bridge] ${caseGenericOverrideSuperBridge()}")
+    println("[generic_fake_override_bridge] ${caseGenericFakeOverrideBridge()}")
+    println("[generic_long_override_bridge] ${caseGenericLongOverrideBridge()}")
+    println("[generic_covariant_abstract_bridge] ${caseGenericCovariantAbstractBridge()}")
     println("[constructor_arguments_are_evaluated_once]")
     caseConstructorArgumentsAreEvaluatedOnce()
     println("[default_constructor_expressions_are_evaluated_once]")

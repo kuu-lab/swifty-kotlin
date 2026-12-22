@@ -1269,6 +1269,94 @@ private fun caseNullableFunctionTypedLocalInvoke() {
     println(z?.invoke(3))
 }
 
+abstract class Acc<T> { abstract fun add(a: T, b: T): T; fun sumAll(xs: List<T>, zero: T): T { var acc = zero; for (x in xs) acc = add(acc, x); return acc } }
+private class VtableBridgeUnboxParamsDblAcc : Acc<Double>() { override fun add(a: Double, b: Double) = a + b }
+private class VtableBridgeUnboxParamsFltAcc : Acc<Float>() { override fun add(a: Float, b: Float) = a + b }
+private class VtableBridgeUnboxParamsChrAcc : Acc<Char>() { override fun add(a: Char, b: Char) = if (a > b) a else b }
+private class VtableBridgeUnboxParamsBoolAcc : Acc<Boolean>() { override fun add(a: Boolean, b: Boolean) = a || b }
+private fun caseVtableBridgeUnboxParams() {
+    println(VtableBridgeUnboxParamsDblAcc().sumAll(listOf(0.5, 0.25), 0.0))
+    println(VtableBridgeUnboxParamsFltAcc().sumAll(listOf(0.5f, 0.25f), 0.0f))
+    println(VtableBridgeUnboxParamsChrAcc().sumAll(listOf('a', 'z', 'c'), 'a'))
+    println(VtableBridgeUnboxParamsBoolAcc().sumAll(listOf(false, true), false))
+}
+
+private interface ItableBridgeUnboxParamsOp<T> { fun combine(a: T, b: T): T }
+private object ItableBridgeUnboxParamsDblOp : ItableBridgeUnboxParamsOp<Double> { override fun combine(a: Double, b: Double) = a * b }
+private interface ItableBridgeUnboxParamsSink<T> { fun accept(x: T) }
+private class ItableBridgeUnboxParamsDblSink : ItableBridgeUnboxParamsSink<Double> { var total = 0.0; override fun accept(x: Double) { total += x } }
+private class ItableBridgeUnboxParamsBoolSink : ItableBridgeUnboxParamsSink<Boolean> { var v = false; override fun accept(x: Boolean) { v = x } }
+private fun <T> itableBridgeUnboxParamsFold(xs: List<T>, z: T, op: ItableBridgeUnboxParamsOp<T>): T { var acc = z; for (x in xs) acc = op.combine(acc, x); return acc }
+private fun caseItableBridgeUnboxParams() {
+    val op: ItableBridgeUnboxParamsOp<Double> = ItableBridgeUnboxParamsDblOp
+    println(op.combine(1.5, 2.0))
+    println(itableBridgeUnboxParamsFold(listOf(2.0, 3.0), 1.0, ItableBridgeUnboxParamsDblOp))
+    val s: ItableBridgeUnboxParamsSink<Double> = ItableBridgeUnboxParamsDblSink(); s.accept(1.5); s.accept(2.0)
+    println((s as ItableBridgeUnboxParamsDblSink).total)
+    val b: ItableBridgeUnboxParamsSink<Boolean> = ItableBridgeUnboxParamsBoolSink(); b.accept(true)
+    println((b as ItableBridgeUnboxParamsBoolSink).v)
+}
+
+private fun lambdaReturnedFromIfExprBodyRetLambda(flag: Boolean): (String) -> String =
+    if (flag) ({ s -> s.uppercase() }) else ({ s -> s.lowercase() })
+private fun lambdaReturnedFromIfExprBodyPlain(): (String) -> String = { s -> s + "!" }
+
+private fun caseLambdaReturnedFromIfExprBody() {
+    println(lambdaReturnedFromIfExprBodyRetLambda(true)("Ab"))
+    println(lambdaReturnedFromIfExprBodyRetLambda(false)("Ab"))
+    println(lambdaReturnedFromIfExprBodyPlain()("x"))
+}
+
+private fun braceLambdaBranchLiteralRetLambda(flag: Boolean): (String) -> String = if (flag) { s -> s.uppercase() } else { s -> s.lowercase() }
+private fun braceLambdaBranchLiteralPick(flag: Boolean): (Int) -> Int = when (flag) { true -> { x -> x + 1 }; false -> { x -> x - 1 } }
+
+private fun caseBraceLambdaBranchLiteral() {
+    println(braceLambdaBranchLiteralRetLambda(true)("Ab"))
+    println(braceLambdaBranchLiteralRetLambda(false)("Ab"))
+    println(braceLambdaBranchLiteralPick(true)(10))
+    println(braceLambdaBranchLiteralPick(false)(10))
+}
+
+private class TopLevelDefaultPayload(val n: Int = 9)
+private fun readTopLevelDefault(x: TopLevelDefaultPayload = TopLevelDefaultPayload()): Int = x.n
+
+private fun caseDefaultValueConstructorCall() = readTopLevelDefault()
+
+private class CompanionDefaultPayload(val tag: String) {
+    companion object {
+        val Def: CompanionDefaultPayload = CompanionDefaultPayload("default")
+    }
+}
+private fun readCompanionDefault(b: CompanionDefaultPayload = CompanionDefaultPayload.Def): String = b.tag
+
+private fun caseDefaultValueCompanionPropertyRead() = readCompanionDefault()
+
+private class MemberDefaultPayload(val n: Int = 9)
+private class MemberDefaultHolder {
+    fun foo(x: MemberDefaultPayload = MemberDefaultPayload()): Int = x.n
+}
+
+private fun caseMemberDefaultValueConstructorCall() = MemberDefaultHolder().foo()
+
+private class PrimaryDefaultPayload(val n: Int = 9)
+private class PrimaryDefaultHolder(val payload: PrimaryDefaultPayload = PrimaryDefaultPayload())
+
+private fun casePrimaryCtorDefaultValueConstructorCall() = PrimaryDefaultHolder().payload.n
+
+private class SecondaryDefaultPayload(val n: Int = 9)
+private class SecondaryDefaultHolder {
+    val payload: SecondaryDefaultPayload
+    constructor(x: SecondaryDefaultPayload = SecondaryDefaultPayload()) {
+        payload = x
+    }
+}
+
+private fun caseSecondaryCtorDefaultValueConstructorCall() = SecondaryDefaultHolder().payload.n
+
+private fun readEarlierDefault(a: Int, b: Int = a + 1): Int = a + b
+
+private fun caseDefaultValueReferencesEarlierParameter() = readEarlierDefault(10)
+
 fun main() {
     println("[function_typed_property_invocation]")
     caseFunctionTypedPropertyInvocation()
@@ -1412,4 +1500,18 @@ fun main() {
     caseReifiedComponentForwarding()
     caseAdaptedDefaultArgumentReferenceEquality()
     caseGenericCallableReferenceMetadata()
+    println("[vtable_bridge_unbox_params]")
+    caseVtableBridgeUnboxParams()
+    println("[itable_bridge_unbox_params]")
+    caseItableBridgeUnboxParams()
+    println("[lambda_returned_from_if_expr_body]")
+    caseLambdaReturnedFromIfExprBody()
+    println("[brace_lambda_branch_literal]")
+    caseBraceLambdaBranchLiteral()
+    println("[default_value_constructor_call] ${caseDefaultValueConstructorCall()}")
+    println("[default_value_companion_property_read] ${caseDefaultValueCompanionPropertyRead()}")
+    println("[member_default_value_constructor_call] ${caseMemberDefaultValueConstructorCall()}")
+    println("[primary_ctor_default_value_constructor_call] ${casePrimaryCtorDefaultValueConstructorCall()}")
+    println("[secondary_ctor_default_value_constructor_call] ${caseSecondaryCtorDefaultValueConstructorCall()}")
+    println("[default_value_references_earlier_parameter] ${caseDefaultValueReferencesEarlierParameter()}")
 }
