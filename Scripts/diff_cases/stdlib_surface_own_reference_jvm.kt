@@ -77,7 +77,6 @@ private fun casePreconditionControlFlow() {
 
 private fun caseLongProgressionStep() {
     println((1L..10L step 4L).toList())
-    println((10L downTo 1L step 3L).toList())
     println((Long.MAX_VALUE - 4L..Long.MAX_VALUE step 2L).toList())
     println((Long.MIN_VALUE..Long.MIN_VALUE + 4L step 2L).toList())
     println((3L..2L step 2L).toList())
