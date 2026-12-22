@@ -4,6 +4,32 @@ import Testing
 @testable import CompilerTestSupport
 
 extension LoweringPassRegressionTests {
+    @Test(arguments: ["Any", "Any?"])
+    func deferredArrayInitializerStoresNominalBoxInErasedSlot(_ elementType: String) throws {
+        let source = """
+        enum class Entry { FIRST, SECOND }
+        fun select(index: Int): Entry = Entry.valueOf(if (index == 0) "FIRST" else "SECOND")
+        fun populate(): Array<\(elementType)> = Array<\(elementType)>(2) { select(it) }
+        """
+        let ctx = try loweringContext(from: source, includeStdlib: false)
+        let body = try findKIRFunctionBody(named: "populate", in: try #require(ctx.kir), interner: ctx.interner)
+        let boxedEntries = Set(body.compactMap { instruction -> KIRExprID? in
+            guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
+                  ctx.interner.resolve(callee) == "kk_enum_box_ordinal"
+            else { return nil }
+            return result
+        })
+        let storedEntries = body.compactMap { instruction -> KIRExprID? in
+            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                  ctx.interner.resolve(callee) == "kk_array_set",
+                  arguments.count == 3
+            else { return nil }
+            return arguments[2]
+        }
+        try #require(storedEntries.count == 1)
+        #expect(boxedEntries.contains(storedEntries[0]))
+    }
+
     @Test
     func testEnumEntryBodyOverridesResolveAndLowerThroughOrdinalDispatch() throws {
         let source = """
