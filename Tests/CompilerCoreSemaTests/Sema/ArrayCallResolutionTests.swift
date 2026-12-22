@@ -297,6 +297,55 @@ struct ArrayCallResolutionTests {
         ], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
     }
 
+    @Test(arguments: [true, false])
+    func defaultedArrayExtensionRespectsScopeAndApplicability(nearerHasDefault: Bool) throws {
+        let defaultSuffix = nearerHasDefault ? " = 0" : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            fun IntArray.copyInto(destination: IntArray, destinationOffset: Int, startIndex: Int = 0): IntArray =
+                destination
+            """,
+            """
+            package test.shadow
+            private fun IntArray.copyInto(
+                destination: IntArray, destinationOffset: Int, startIndex: Int\(defaultSuffix)
+            ): IntArray = destination
+            fun use(a: IntArray, b: IntArray) = a.copyInto(b, destinationOffset = 1)
+            """,
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let call = try #require(memberCallExprIDs(named: "copyInto", in: ast, interner: ctx.interner)
+            .first { isUserSourceExpr($0, in: ctx) })
+        let sema = try #require(ctx.sema)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
+        let owner = nearerHasDefault ? ["test", "shadow"] : ["kotlin", "collections"]
+        #expect(selected.fqName == (owner + ["copyInto"]).map(ctx.interner.intern))
+    }
+
+    @Test
+    func equallyRankedDefaultedArrayExtensionsStayAmbiguous() throws {
+        _ = try semaContext(from: [
+            """
+            package kotlin.collections
+            fun IntArray.copyInto(destination: IntArray, destinationOffset: Int, startIndex: Int = 0): IntArray =
+                destination
+            """,
+            """
+            package alternatives
+            fun IntArray.copyInto(destination: IntArray, destinationOffset: Int, startIndex: Int = 1): IntArray =
+                destination
+            """,
+            """
+            package test.shadow
+            import alternatives.copyInto
+            import kotlin.collections.copyInto
+            fun sameTier(a: IntArray, b: IntArray) = a.copyInto(b, destinationOffset = 1)
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
+    }
+
     @Test
     func suspendMismatchKeepsTheStandardLibraryCandidate() throws {
         _ = try arrayCandidateContext(

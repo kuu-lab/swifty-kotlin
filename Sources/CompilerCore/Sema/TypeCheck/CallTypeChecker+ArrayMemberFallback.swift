@@ -220,9 +220,10 @@ extension CallTypeChecker {
             var parameterTypes = signature.parameterTypes
             if let fixedArguments, fixedArguments.count > 1 {
                 // Compare types in call order after the ordinary mapper
-                // validates the complete fixed-arity argument list. An
-                // omitted default or vararg is not an exact signature match.
-                if signature.parameterTypes.count == fixedArguments.count,
+                // validates labels and default availability. Keep omitted
+                // parameter types in the key so differing full signatures
+                // still compete normally.
+                if signature.parameterTypes.count >= fixedArguments.count,
                    !signature.valueParameterIsVararg.contains(true),
                    let first = fixedArguments.first,
                    let callRange = ctx.ast.arena.exprRange(first.expr),
@@ -230,11 +231,13 @@ extension CallTypeChecker {
                        fixedArguments, in: signature, callRange: callRange, ctx: ctx
                    ) {
                     let mappedIndices = fixedArguments.indices.compactMap { mapping[$0] }
-                    labelMatches = mappedIndices.count == parameterTypes.count
-                        && Set(mappedIndices).count == parameterTypes.count
+                    let supplied = Set(mappedIndices)
+                    labelMatches = mappedIndices.count == fixedArguments.count
+                        && supplied.count == fixedArguments.count
                         && mappedIndices.allSatisfy { parameterTypes.indices.contains($0) }
                     if labelMatches {
-                        parameterTypes = mappedIndices.map { signature.parameterTypes[$0] }
+                        let omitted = signature.parameterTypes.indices.filter { !supplied.contains($0) }
+                        parameterTypes = (mappedIndices + omitted).map { signature.parameterTypes[$0] }
                     }
                 } else {
                     labelMatches = false
