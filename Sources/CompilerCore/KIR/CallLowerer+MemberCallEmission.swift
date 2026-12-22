@@ -450,6 +450,13 @@ extension CallLowerer {
             arguments.insert(loweredReceiverID, at: 0)
             return
         }
+        if sequenceConstrainOnceCompatibilityCallee(
+            memberName: calleeName, receiverExpr: receiverExpr, receiverType: receiverType,
+            sourceArgumentCount: arguments.count, sema: sema, interner: interner
+        ) != nil {
+            arguments.insert(loweredReceiverID, at: 0)
+            return
+        }
         if Self.unresolvedCollectionMemberNames.contains(calleeText) {
             arguments.insert(loweredReceiverID, at: 0)
             return
