@@ -35,6 +35,13 @@ private fun caseTextCallableReferencesWithoutReflect() {
     observeNoReflectText(upper())
     val trimChars: (String, CharArray) -> String = String::trim
     observeNoReflectText(trimChars("xxaxx", charArrayOf('x')))
+    val trimStartChars: (String, CharArray) -> String = String::trimStart
+    val sample = "xyhelloyx"
+    val trimEndChars: (CharArray) -> String = sample::trimEnd
+    val chars = charArrayOf('x', 'y')
+    observeNoReflectText(trimStartChars(sample, chars))
+    observeNoReflectText(trimEndChars(chars))
+    observeNoReflectText(trimEndChars(charArrayOf()))
     observeNoReflectText(listOf("  |x").map(String::trimMargin))
     observeNoReflectText(listOf("x").map(String::prependIndent))
     observeNoReflectText(listOf("  |x").map(String::replaceIndentByMargin))
@@ -49,7 +56,7 @@ private fun caseTextCallableReferencesWithoutReflect() {
     check(noReflectTextRows == listOf(
         "[a, b]", "[A, B]", "[a, b]", "[cba]", "[true, false]", "[false, true]",
         "[[a, b]]", "[null]", "[1]", "[98, 99]", "[98, 99]", "he",
-        "hel", "ABC", "a", "[x]", "[    x]", "[x]",
+        "hel", "ABC", "a", "helloyx", "xyhello", "xyhelloyx", "[x]", "[    x]", "[x]",
         "[12]", "  7", "a|ab", "true", "function trimIndent (Kotlin reflection is not available)"
     ))
 }
