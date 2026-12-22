@@ -8,6 +8,7 @@ public infix fun IntProgression.step(step: Int): IntProgression = null!!
 public infix fun LongProgression.step(step: Long): LongProgression = null!!
 
 public fun IntProgression.reversed(): IntProgression = null!!
+public fun LongProgression.reversed(): LongProgression = null!!
 
 public inline fun IntRange.all(predicate: (Int) -> Boolean): Boolean {
     for (element in this) if (!predicate(element)) return false
