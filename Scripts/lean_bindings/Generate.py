@@ -611,6 +611,12 @@ def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enu
     return lean
 
 
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.JVMAnnotationProxyOrder.run"] = (
+    "kswiftk_lean_parser_jvm_annotation_proxy_order",
+    "kswiftk_lean_jvm_annotation_proxy_order_compute",
+)
+
+
 def lean_fixed_variable_operation(function, inputs, outputs, key, decode_enums, encode_enums):
     """Single-row word operation with fixed inputs and a trailing Array UInt64
     output. Layout: words 1..in_words are the fixed inputs; the output is the
@@ -820,6 +826,12 @@ def swift_decode_word_fields(outputs, fixed_out_words):
         args.append(f"{field}: {var}")
         offset += field_word_width(typ)
     return lines, args
+
+
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.CallsInPlacePromotionFFI.run"] = (
+    "kswiftk_lean_parser_calls_in_place_promotion",
+    "kswiftk_lean_calls_in_place_promotion_compute",
+)
 
 
 def swift_scan_operation(name, inputs, outputs, key):

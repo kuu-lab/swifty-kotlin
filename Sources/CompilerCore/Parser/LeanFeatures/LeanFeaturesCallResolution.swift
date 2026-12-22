@@ -428,10 +428,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let callsInPlacePromotionEntry = featureSymbol(
-        "kswiftk_lean_parser_calls_in_place_promotion", as: WordPlan.self
-    )
-
     static func callsInPlacePromotionCandidates(
         isSafeCall: Bool,
         parameterSymbols: [SymbolID],
@@ -439,7 +435,7 @@ extension LeanParser {
         effects: [ContractCallsInPlaceEffect],
         initializedByArgument: [[SymbolID]]
     ) -> [SymbolID] {
-        guard let entry = callsInPlacePromotionEntry else {
+        guard wordTransport != nil else {
             preconditionFailure("Unable to run the bundled Lean callsInPlace promotion planner.")
         }
 
@@ -463,14 +459,11 @@ extension LeanParser {
             captureCount += symbols.count
         }
 
-        var output = Array(repeating: UInt64(0), count: max(1, captureCount))
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, captureCount)
-            }
+        guard let result = runScan(CallsInPlacePromotionFFIInput(words: input)),
+              result.valid, result.symbols.count <= captureCount else {
+            preconditionFailure("Invalid result from the Lean callsInPlace promotion planner.")
         }
-        precondition(count <= UInt64(captureCount), "Invalid result from the Lean callsInPlace promotion planner.")
-        return output.prefix(Int(count)).map { SymbolID(rawValue: Int32(bitPattern: UInt32($0))) }
+        return result.symbols.map { SymbolID(rawValue: Int32(bitPattern: UInt32($0))) }
     }
 
     private static func symbolWord(_ symbol: SymbolID) -> UInt64 {

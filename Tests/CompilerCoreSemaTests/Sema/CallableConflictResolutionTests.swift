@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 @Suite
-struct CallableConflictLeanMigrationTests {
+struct CallableConflictResolutionTests {
     private static let sourceConflict = ExpectedDiagnostic.error(
         "KSWIFTK-SEMA-0001", containing: "Conflicting overloads: callable declarations have the same signature"
     )
