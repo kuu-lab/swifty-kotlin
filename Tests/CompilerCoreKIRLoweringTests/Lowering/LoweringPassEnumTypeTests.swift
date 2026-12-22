@@ -5,6 +5,31 @@ import Testing
 
 extension LoweringPassRegressionTests {
     @Test
+    func enumOrdinalsAreWrittenToEntryGlobals() throws {
+        let ctx = try loweringContext(
+            from: "enum class Entry { FIRST, SECOND }; fun entry(): Entry = Entry.SECOND",
+            moduleName: "EnumOrdinalGlobals", includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError)
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let functions = findAllKIRFunctions(in: module)
+        for (index, name) in ["FIRST", "SECOND"].enumerated() {
+            let entry = try #require(sema.symbols.lookupAll(
+                fqName: [ctx.interner.intern("Entry"), ctx.interner.intern(name)]
+            ).first)
+            #expect(functions.contains { function in
+                function.body.contains { instruction in
+                    guard case let .storeGlobal(value, symbol) = instruction, symbol == entry,
+                          case let .intLiteral(ordinal) = module.arena.expr(value)
+                    else { return false }
+                    return ordinal == Int64(index)
+                }
+            })
+        }
+    }
+
+    @Test
     func testEnumEntryBodyOverridesResolveAndLowerThroughOrdinalDispatch() throws {
         let source = """
         enum class E(val w: Int) {
