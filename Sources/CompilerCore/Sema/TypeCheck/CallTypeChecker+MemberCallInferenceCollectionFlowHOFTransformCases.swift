@@ -8,49 +8,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
              knownNames.flatMapIndexed, knownNames.count, knownNames.associateBy, knownNames.associateWith,
              knownNames.associate, knownNames.mapValues, knownNames.mapKeys, knownNames.takeWhile,
              knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile, knownNames.onEach,
-             knownNames.withIndex, knownNames.requireNoNulls, knownNames.asSequence,
+             knownNames.requireNoNulls, knownNames.asSequence,
              knownNames.sum, knownNames.average, knownNames.reversed, knownNames.asReversed:
             if args.isEmpty {
                 switch calleeName {
                 case knownNames.count: resultType = sema.types.intType
-                case knownNames.withIndex:
-                    let indexedValueSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsIndexedValueFQName)
-                    let indexedValueType: TypeID = if let indexedValueSymbol {
-                        sema.types.make(.classType(ClassType(
-                            classSymbol: indexedValueSymbol,
-                            args: [.out(collectionElementType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        sema.types.anyType
-                    }
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: indexedValueType
-                        )
-                        _ = bindBundledSequenceSourceIfAvailable(
-                            resultType: resultType,
-                            overrideTypeArguments: [collectionElementType]
-                        , locals: &locals)
-                    } else if bindBundledIterableSourceFunction(typeArguments: [collectionElementType]),
-                              let iterableSymbol = lookupStdlibSymbol("Iterable", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: iterableSymbol,
-                            args: [.out(indexedValueType)],
-                            nullability: .nonNull
-                        )))
-                    } else if let iterableSymbol = lookupStdlibSymbol("Iterable", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: iterableSymbol,
-                            args: [.out(indexedValueType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
                 case knownNames.requireNoNulls:
                     let nonNullElementType = sema.types.makeNonNullable(collectionElementType)
                     if isSequenceReceiver {
@@ -181,9 +143,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 if calleeName == knownNames.asReversed, !isSequenceReceiver {
                     _ = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                }
-                if calleeName == knownNames.withIndex, !isSequenceReceiver {
-                    _ = bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
                 }
             } else {
                 let lambdaReturnType: TypeID = switch calleeName {

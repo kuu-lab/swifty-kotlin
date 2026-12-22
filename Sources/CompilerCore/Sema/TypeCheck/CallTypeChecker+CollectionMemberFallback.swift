@@ -689,22 +689,6 @@ extension CallTypeChecker {
             )))
         }
 
-        if memberName == knownNames.withIndex,
-           let iterableSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsIterableFQName),
-           let indexedValueSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsIndexedValueFQName)
-        {
-            let indexedValueType = sema.types.make(.classType(ClassType(
-                classSymbol: indexedValueSymbol,
-                args: [.out(receiverElementType)],
-                nullability: .nonNull
-            )))
-            return sema.types.make(.classType(ClassType(
-                classSymbol: iterableSymbol,
-                args: [.out(indexedValueType)],
-                nullability: .nonNull
-            )))
-        }
-
         let listPreservingMembers = knownNames.listPreservingMembers
         if memberName == knownNames.shuffled, isSequenceReceiver {
             return makeSyntheticSequenceType(
