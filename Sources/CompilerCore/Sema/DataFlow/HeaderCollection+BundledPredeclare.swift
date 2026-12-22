@@ -64,6 +64,10 @@ extension BundledPredeclareRow {
             firstShellTypeParameter: "T"
         ),
         .init(
+            packageFQName: ["java", "io"], kind: .classOnly, names: ["ByteArrayOutputStream"],
+            bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "ByteArrayOutputStream"]
+        ),
+        .init(
             paths: ["__bundled_java/nio/charset/Charset.kt", "__bundled_kotlin/text/StringEncoding.kt"],
             skipSweepIfDefined: ["java", "nio", "charset", "Charset"]
         ),

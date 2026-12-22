@@ -618,20 +618,33 @@ extension DataFlowSemaPhase {
             symbols.setPropertyType(ownerType, for: owner)
             symbols.setDirectSupertypes([outputStreamSymbol], for: owner)
             types.setNominalDirectSupertypes([outputStreamSymbol], for: owner)
-            registerSyntheticConstructor(ownerSymbol: owner, ownerType: ownerType, parameters: [],
-                externalLinkName: "__kk_bytearray_output_stream_new_default", symbols: symbols, interner: interner)
-            registerSyntheticConstructor(ownerSymbol: owner, ownerType: ownerType, parameters: [("size", intType)],
-                externalLinkName: "__kk_bytearray_output_stream_new", symbols: symbols, interner: interner)
-            for (name, link, result) in [
-                ("toByteArray", "__kk_bytearray_output_stream_to_byte_array", arrayType),
-                ("reset", "__kk_bytearray_output_stream_reset", types.unitType),
-                ("size", "__kk_bytearray_output_stream_size", intType),
-                ("toString", "__kk_bytearray_output_stream_to_string", types.stringType),
-            ] {
-                registerFileMemberFunction(named: name, externalLinkName: link,
-                    ownerSymbol: owner, ownerType: ownerType, parameters: [], returnType: result,
-                    symbols: symbols, interner: interner)
+            // Keep the source-free bootstrap rows, but not duplicate members
+            // of the nominal Native stdlib declaration.
+            if !BundledSyntheticStubRegistration.bundledIndex.containsNominal(
+                fqName: javaIOPkg + [interner.intern("ByteArrayOutputStream")]
+            ) {
+                registerSyntheticConstructor(ownerSymbol: owner, ownerType: ownerType, parameters: [],
+                    externalLinkName: "__kk_bytearray_output_stream_new_default", symbols: symbols, interner: interner)
+                registerSyntheticConstructor(ownerSymbol: owner, ownerType: ownerType, parameters: [("size", intType)],
+                    externalLinkName: "__kk_bytearray_output_stream_new", symbols: symbols, interner: interner)
+                for (name, link, result) in [
+                    ("toByteArray", "__kk_bytearray_output_stream_to_byte_array", arrayType),
+                    ("reset", "__kk_bytearray_output_stream_reset", types.unitType),
+                    ("size", "__kk_bytearray_output_stream_size", intType),
+                ] {
+                    registerFileMemberFunction(named: name, externalLinkName: link,
+                        ownerSymbol: owner, ownerType: ownerType, parameters: [], returnType: result,
+                        symbols: symbols, interner: interner)
+                }
             }
+            // The bootstrap OutputStream hierarchy currently exposes a final
+            // toString. Keep the existing ByteArrayOutputStream compatibility
+            // member until the source override can legally replace it.
+            registerFileMemberFunction(
+                named: "toString", externalLinkName: "__kk_bytearray_output_stream_to_string",
+                ownerSymbol: owner, ownerType: ownerType, parameters: [], returnType: types.stringType,
+                symbols: symbols, interner: interner
+            )
         }
 
         let kotlinIOPkg = ensureSyntheticPackageHierarchy(
