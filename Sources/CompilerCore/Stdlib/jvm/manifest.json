@@ -570,6 +570,12 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/IterableFiltering.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-iterable-filtering.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "kotlin/collections/IterableTraversal.kt",
       "virtualPath": "<kswiftk-jvm>/m20-iterable-traversal.kt",
       "excludeFromStdlibBuild": true,

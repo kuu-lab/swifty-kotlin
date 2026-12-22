@@ -882,6 +882,25 @@ private fun caseIterableMapNonlocal(source: Iterable<String?>): String {
     return "not returned"
 }
 
+private fun caseIterableFilteringOverloads() {
+    val source: Iterable<String?> = SearchInput(listOf("start", null, "stop", "start"))
+    var calls = 0
+    println(source.filter { calls++; it == "start" || it == null })
+    println(calls)
+    calls = 0
+    println(source.filterNot { calls++; it == "start" })
+    println(calls)
+    val nonnull: List<String> = source.filterNotNull()
+    println(nonnull)
+    println(emptyList<String?>().filterNotNull())
+    println(caseIterableFilterNonlocal(source))
+}
+
+private fun caseIterableFilterNonlocal(source: Iterable<String?>): String {
+    source.filterNot { if (it == null) return "nonlocal"; it == "start" }
+    return "not returned"
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -911,6 +930,8 @@ fun main() {
     caseIterableZipOverloads()
     println("[iterable_mapping_overloads]")
     caseIterableMappingOverloads()
+    println("[iterable_filtering_overloads]")
+    caseIterableFilteringOverloads()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")
