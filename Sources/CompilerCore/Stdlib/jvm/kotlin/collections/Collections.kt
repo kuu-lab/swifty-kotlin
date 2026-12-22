@@ -1,21 +1,11 @@
 package kotlin.collections
 
-import kotlin.jvm.internal.__jvmReverseOrder
 import kotlin.jvm.internal.__jvmSortListWithComparator
-import kotlin.jvm.internal.__jvmSortList
 import kotlin.jvm.internal.__jvmNewArrayList
 import kotlin.jvm.internal.__jvmNewList
 import kotlin.jvm.internal.__jvmSingletonList
 import kotlin.jvm.internal.__jvmArrayList
 import kotlin.random.Random
-
-public fun <T : Comparable<T>> MutableList<T>.sort() {
-    if (size > 1) __jvmSortList(this)
-}
-
-public fun <T : Comparable<T>> MutableList<T>.sortDescending() {
-    if (size > 1) __jvmSortListWithComparator(this, __jvmReverseOrder())
-}
 
 public fun <T> Collection<T>.random(): T = random(Random.Default)
 
@@ -116,36 +106,6 @@ public fun <T> arrayListOf(vararg elements: T): java.util.ArrayList<T> {
     val result = __jvmNewArrayList<T>()
     for (element in elements) result.add(element)
     return result
-}
-
-public fun <T> MutableList<T>.removeAll(predicate: (T) -> Boolean): Boolean {
-    val list: MutableList<T> = this
-    if (this !is java.util.RandomAccess) return (this as MutableIterable<T>).removeAll(predicate)
-    val originalSize = size
-    var writeIndex = 0
-    for (readIndex in 0 until originalSize) {
-        val element = list[readIndex]
-        if (!predicate(element)) {
-            if (writeIndex != readIndex) list[writeIndex] = element
-            writeIndex++
-        }
-    }
-    if (writeIndex == originalSize) return false
-    var index = originalSize - 1
-    while (index >= writeIndex) removeAt(index--)
-    return true
-}
-
-public fun <T> MutableIterable<T>.removeAll(predicate: (T) -> Boolean): Boolean {
-    val iterator = iterator()
-    var changed = false
-    while (iterator.hasNext()) {
-        if (predicate(iterator.next())) {
-            iterator.remove()
-            changed = true
-        }
-    }
-    return changed
 }
 
 public fun <T> List<T>.asReversed(): List<T> = ReversedListView(this)

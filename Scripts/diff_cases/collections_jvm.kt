@@ -1198,6 +1198,21 @@ fun case_list_indexed_slices() {
     println(empty.getOrNull(0)); println(empty.takeLast(2)); println(empty.dropLast(2))
 }
 
+fun case_mutable_list_mutations() {
+    val values: MutableList<Int> = mutableListOf(3, 1, 2, 4, 2)
+    values.sort(); println(values)
+    values.sortDescending(); println(values)
+    println(values.removeAll(predicate = { print("$it "); it % 2 == 0 }))
+    println(values)
+    println(values.removeAll { false })
+    val others: MutableIterable<String> = mutableListOf("a", "drop", "b")
+    println(others.removeAll(predicate = { it == "drop" })); println(others)
+    val empty = mutableListOf<Int>()
+    empty.sort(); empty.sortDescending(); println(empty.removeAll { true })
+    val single = mutableListOf(1)
+    single.sort(); single.sortDescending(); println(single)
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1322,4 +1337,6 @@ fun main() {
     case_iterable_materializing_transforms()
     println("[list_indexed_slices]")
     case_list_indexed_slices()
+    println("[mutable_list_mutations]")
+    case_mutable_list_mutations()
 }
