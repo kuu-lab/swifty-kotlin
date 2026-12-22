@@ -122,32 +122,6 @@ extension CallTypeChecker {
                 )
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
             }
-            // KUU-3954: Kotlin's primitive arithmetic members take only
-            // non-null numeric operands — `x.plus(xn)` where xn: Int? is
-            // rejected by kotlinc — but the fast path used to strip operand
-            // nullability via makeNonNullable, and the Double/Float/Long/
-            // unsigned receiver branches skipped operand checks entirely
-            // (letting `d.plus("a")` reach codegen and die at link time).
-            // An operand must be a non-null primitive numeric or an error
-            // type; a non-null Nothing operand is additionally accepted for
-            // unsigned receivers, matching kotlinc (`u.plus(TODO())`
-            // resolves, while `x.plus(TODO())` is ambiguous there and still
-            // rejected here). Anything else — including nullable operands —
-            // falls through to normal resolution, which reports the
-            // mismatch.
-            let rejectsArithmeticOperand = { (operand: TypeID) -> Bool in
-                if isSignedInteger(operand) || isFloating(operand) || isUnsignedInteger(operand) {
-                    return false
-                }
-                switch request.sema.types.kind(of: operand) {
-                case .error:
-                    return false
-                case .nothing(.nonNull):
-                    return !isUnsignedInteger(receiverForCheck)
-                default:
-                    return true
-                }
-            }
             let unsignedOperandResultType = { (operand: TypeID) -> TypeID? in
                 if isUnsignedInteger(operand) {
                     receiverForCheck == ulongType || operand == ulongType ? ulongType : uintType
@@ -194,34 +168,9 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
                 }
-            case request.knownNames.minus, request.knownNames.times, request.knownNames.div:
+            case request.knownNames.minus, request.knownNames.times, request.knownNames.div, request.knownNames.rem:
                 let resultType = isPrimitiveReceiver && isUnsignedInteger(receiverForCheck)
                     ? unsignedOperandResultType(rawRhsType) : nil
-                if let resultType {
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-                }
-            case request.knownNames.rem:
-                let resultType: TypeID? = if rejectsArithmeticOperand(rawRhsType) {
-                    nil
-                } else if isUnsignedInteger(receiverForCheck) {
-                    unsignedOperandResultType(rawRhsType)
-                } else if isUnsignedInteger(rawRhsType) {
-                    nil
-                } else if receiverForCheck == doubleType || rawRhsType == doubleType {
-                    doubleType
-                } else if receiverForCheck == floatType || rawRhsType == floatType {
-                    floatType
-                } else if receiverForCheck == longType || rawRhsType == longType {
-                    longType
-                } else if (receiverForCheck == intType || receiverForCheck == byteType || receiverForCheck == shortType),
-                    rawRhsType == intType || rawRhsType == byteType || rawRhsType == shortType
-                {
-                    intType
-                } else {
-                    nil
-                }
                 if let resultType {
                     let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
                     request.sema.bindings.bindExprType(request.id, type: finalType)
