@@ -332,50 +332,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(args[args.count - 1].expr)
             }
 
-        case knownNames.distinctBy:
-            guard args.count == 1 else {
-                sema.bindings.bindExprType(id, type: sema.types.anyType)
-                return sema.types.anyType
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: sema.types.nullableAnyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            let keyType = inferredLambdaReturnType(argExpr: args[0].expr, ast: ast, sema: sema)
-            if isSequenceReceiver {
-                resultType = makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: collectionElementType
-                )
-                _ = bindBundledSequenceSourceIfAvailable(
-                    resultType: resultType,
-                    overrideTypeArguments: [collectionElementType, keyType]
-                , locals: &locals)
-            } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(collectionElementType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                resultType = receiverType
-            }
-            if !isSequenceReceiver,
-               bindBundledIterableSourceFunction(typeArguments: [collectionElementType, keyType])
-            {
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            }
-
         case knownNames.mapTo, knownNames.mapIndexedTo, knownNames.mapNotNullTo, knownNames.flatMapTo, knownNames.flatMapIndexedTo:
             guard args.count == 2 else {
                 ctx.sema.diagnostics.error(

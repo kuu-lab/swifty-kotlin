@@ -179,8 +179,16 @@ private fun caseSequenceDistinct() {
 }
 
 private fun caseSequenceDistinctBy() {
-    val result = sequenceOf(3, 1, 2, 5, 4, 7).distinctBy { it % 2 }.toList()
-    println(result)
+    var selectorCalls = 0
+    val result = sequenceOf(3, 1, 2, 5, 4, 7).distinctBy {
+        selectorCalls++
+        it % 2
+    }
+    println(selectorCalls)
+    println(result.toList())
+    println(selectorCalls)
+    println(result.toList())
+    println(selectorCalls)
 }
 
 private fun caseSequenceZip() {
