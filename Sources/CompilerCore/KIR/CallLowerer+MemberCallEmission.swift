@@ -1515,8 +1515,6 @@ extension CallLowerer {
         "kk_sequence_firstNotNullOfOrNull",
         "kk_sequence_indexOfFirst",
         "kk_sequence_indexOfLast",
-        "kk_map_mapKeysTo",
-        "kk_map_mapValuesTo",
         "kk_sequence_mapNotNull",
         "kk_sequence_mapIndexedNotNull",
         "kk_sequence_mapIndexed",
