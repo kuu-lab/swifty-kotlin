@@ -654,6 +654,13 @@ extension CallLowerer {
             return result
         }
 
+        if args.isEmpty, selectedSameTypePrimitiveIdentity(selectedNumericCallee, sema: sema) != nil {
+            // Lifting an identity into a safe call preserves the already
+            // lowered nullable receiver's payload and its null state.
+            instructions.append(.copy(from: loweredReceiverID, to: result))
+            return result
+        }
+
         if args.isEmpty {
             let intType = sema.types.make(.primitive(.int, .nonNull))
             let longType = sema.types.make(.primitive(.long, .nonNull))
@@ -663,7 +670,6 @@ extension CallLowerer {
             let ushortType = sema.types.ushortType
             let byteType = sema.types.byteType
             let shortType = sema.types.shortType
-            let charType = sema.types.charType
             let floatType = sema.types.make(.primitive(.float, .nonNull))
             let doubleType = sema.types.make(.primitive(.double, .nonNull))
             let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
@@ -680,14 +686,12 @@ extension CallLowerer {
             case ("toInt", longType, intType): interner.intern("kk_long_to_int")
             case ("toInt", byteType, intType): nil
             case ("toInt", shortType, intType): nil
-            case ("toInt", intType, intType): nil
             case ("toUInt", intType, uintType): interner.intern("kk_int_to_uint")
             case ("toUInt", longType, uintType): interner.intern("kk_long_to_uint")
             case ("toUInt", ubyteType, uintType): interner.intern("kk_ubyte_to_uint")
             case ("toUInt", ushortType, uintType): interner.intern("kk_ushort_to_uint")
             case ("toUInt", byteType, uintType): interner.intern("kk_int_to_uint")
             case ("toUInt", shortType, uintType): interner.intern("kk_int_to_uint")
-            case ("toUInt", uintType, uintType): nil
             // KSP-1533: ULong.toUInt() narrows 64 bits to 32 and must mask the
             // high bits away (kk_ulong_to_uint has no dedicated symbol; reuse
             // kk_long_to_uint, which already truncates via UInt32(truncatingIfNeeded:)
@@ -699,7 +703,7 @@ extension CallLowerer {
             case ("toLong", ushortType, longType): interner.intern("kk_ushort_to_long")
             case ("toLong", byteType, longType): nil
             case ("toLong", shortType, longType): nil
-            case ("toLong", longType, longType), ("toLong", ulongType, longType): nil
+            case ("toLong", ulongType, longType): nil
             case ("toULong", intType, ulongType): interner.intern("kk_int_to_ulong")
             case ("toULong", longType, ulongType): interner.intern("kk_long_to_ulong")
             case ("toULong", ubyteType, ulongType): interner.intern("kk_ubyte_to_ulong")
@@ -707,24 +711,15 @@ extension CallLowerer {
             case ("toULong", byteType, ulongType): interner.intern("kk_int_to_ulong")
             case ("toULong", shortType, ulongType): interner.intern("kk_int_to_ulong")
             case ("toULong", uintType, ulongType): interner.intern("kk_uint_to_ulong")
-            case ("toULong", ulongType, ulongType): nil
             case ("toFloat", intType, floatType): interner.intern("kk_int_to_float")
             case ("toFloat", longType, floatType): interner.intern("kk_long_to_float")
-            case ("toFloat", doubleType, floatType): interner.intern("kk_double_to_float")
-            case ("toFloat", floatType, floatType): nil
             case ("toFloat", uintType, floatType): interner.intern("kk_uint_to_float")
             case ("toFloat", ulongType, floatType): interner.intern("kk_ulong_to_float")
-            case ("toFloat", byteType, floatType): interner.intern("kk_int_to_float")
-            case ("toFloat", shortType, floatType): interner.intern("kk_int_to_float")
             case ("toFloat", ubyteType, floatType): interner.intern("kk_ubyte_to_float")
             case ("toFloat", ushortType, floatType): interner.intern("kk_ushort_to_float")
             case ("toDouble", longType, doubleType): interner.intern("kk_long_to_double")
-            case ("toDouble", floatType, doubleType): interner.intern("__kk_float_to_double_bits")
-            case ("toDouble", doubleType, doubleType): nil
             case ("toDouble", uintType, doubleType): interner.intern("kk_uint_to_double")
             case ("toDouble", ulongType, doubleType): interner.intern("kk_ulong_to_double")
-            case ("toDouble", byteType, doubleType): interner.intern("kk_int_to_double_bits")
-            case ("toDouble", shortType, doubleType): interner.intern("kk_int_to_double_bits")
             case ("toDouble", ubyteType, doubleType): interner.intern("kk_ubyte_to_double")
             case ("toDouble", ushortType, doubleType): interner.intern("kk_ushort_to_double")
             case ("toByte", intType, byteType): interner.intern("kk_int_to_byte")
@@ -733,7 +728,6 @@ extension CallLowerer {
             case ("toByte", ulongType, byteType): interner.intern("kk_ulong_to_byte")
             case ("toByte", ubyteType, byteType): interner.intern("kk_ubyte_to_byte")
             case ("toByte", ushortType, byteType): interner.intern("kk_ushort_to_byte")
-            case ("toByte", byteType, byteType): nil
             case ("toByte", shortType, byteType): interner.intern("kk_int_to_byte")
             case ("toShort", intType, shortType): interner.intern("kk_int_to_short")
             case ("toShort", longType, shortType): interner.intern("kk_long_to_short")
@@ -742,12 +736,10 @@ extension CallLowerer {
             case ("toShort", ubyteType, shortType): interner.intern("kk_ubyte_to_short")
             case ("toShort", ushortType, shortType): interner.intern("kk_ushort_to_short")
             case ("toShort", byteType, shortType): nil
-            case ("toShort", shortType, shortType): nil
             case ("toUByte", intType, ubyteType): interner.intern("kk_int_to_ubyte")
             case ("toUByte", longType, ubyteType): interner.intern("kk_long_to_ubyte")
             case ("toUByte", uintType, ubyteType): interner.intern("kk_uint_to_ubyte")
             case ("toUByte", ulongType, ubyteType): interner.intern("kk_ulong_to_ubyte")
-            case ("toUByte", ubyteType, ubyteType): nil
             case ("toUByte", ushortType, ubyteType): interner.intern("kk_ushort_to_ubyte")
             case ("toUByte", byteType, ubyteType): interner.intern("kk_byte_to_ubyte")
             case ("toUByte", shortType, ubyteType): interner.intern("kk_short_to_ubyte")
@@ -758,8 +750,6 @@ extension CallLowerer {
             case ("toUShort", uintType, ushortType): interner.intern("kk_uint_to_ushort")
             case ("toUShort", ulongType, ushortType): interner.intern("kk_ulong_to_ushort")
             case ("toUShort", ubyteType, ushortType): interner.intern("kk_ubyte_to_ushort")
-            case ("toUShort", ushortType, ushortType): nil
-            case ("toChar", charType, charType): nil
             default: nil
             }
             if let callee = conversionCallee {
@@ -787,17 +777,7 @@ extension CallLowerer {
                     || (calleeStr == "toInt" && (nonNullReceiverType == byteType || nonNullReceiverType == shortType) && nonNullResultType == intType)
                     || (calleeStr == "toLong" && (nonNullReceiverType == byteType || nonNullReceiverType == shortType) && nonNullResultType == longType)
                     || (calleeStr == "toShort" && nonNullReceiverType == byteType && nonNullResultType == shortType)
-            // Identity conversions have no runtime callee; keep them from
-            // falling through to generic member emission as raw symbols
-            // (`Short?.toShort()`, `UByte?.toUByte()` linked against `_toShort`).
-            if ["toInt", "toUInt", "toLong", "toULong", "toFloat", "toDouble", "toByte", "toShort", "toUByte", "toUShort"].contains(calleeStr),
-               nonNullReceiverType == nonNullResultType || isRepresentationPreservingConversion,
-               nonNullReceiverType == intType || nonNullReceiverType == longType || nonNullReceiverType == uintType || nonNullReceiverType == ulongType || nonNullReceiverType == ubyteType || nonNullReceiverType == ushortType || nonNullReceiverType == byteType || nonNullReceiverType == shortType || nonNullReceiverType == floatType || nonNullReceiverType == doubleType
-            {
-                if nonNullReceiverType == nonNullResultType {
-                    instructions.append(.copy(from: loweredReceiverID, to: result))
-                    return result
-                }
+            if isRepresentationPreservingConversion {
                 // The receiver's box is tagged with the receiver's type, so
                 // copying it would hand out a `ULong` where a `Long?` is
                 // expected (`ULong?.toLong()` printed as an unsigned value).
@@ -838,17 +818,32 @@ extension CallLowerer {
             nil
         }
 
-        // Emit null-check BEFORE lowering arguments so that
-        // receiver?.f(sideEffect()) does not evaluate sideEffect()
-        // when receiver is null.
-        let callLabel = driver.ctx.makeLoopLabel()
+        // Proven non-null raw primitives can occupy the same bit pattern as
+        // the nullable sentinel. A safe call on one of them is redundant.
+        // Keep the check for values whose semantic or lowered type is boxed
+        // and for every genuinely nullable receiver.
+        let hasProvenRawNonNullReceiver: Bool = if arena.exprType(loweredReceiverID) == safeReceiverType {
+            switch sema.types.kind(of: safeReceiverType) {
+            case .primitive(.long, .nonNull),
+                 .primitive(.ulong, .nonNull),
+                 .primitive(.double, .nonNull): true
+            default: false
+            }
+        } else {
+            false
+        }
+        let callLabel = hasProvenRawNonNullReceiver ? nil : driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
-        let nullExpr = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
-        instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
-        instructions.append(.constValue(result: nullExpr, value: .null))
-        instructions.append(.copy(from: nullExpr, to: result))
-        instructions.append(.jump(endLabel))
-        instructions.append(.label(callLabel))
+        if let callLabel {
+            // Check before lowering arguments so a null receiver never
+            // evaluates the argument expressions.
+            let nullExpr = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
+            instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
+            instructions.append(.constValue(result: nullExpr, value: .null))
+            instructions.append(.copy(from: nullExpr, to: result))
+            instructions.append(.jump(endLabel))
+            instructions.append(.label(callLabel))
+        }
 
         if let invokeResult = tryLowerNominalPropertyInvocation(
             exprID, receiverExpr: receiverExpr, args: args, precomputedReceiver: loweredReceiverID,

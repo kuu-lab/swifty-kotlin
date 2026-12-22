@@ -252,18 +252,42 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         kotlinPkg: [InternedString]
     ) {
-        // Float and Double's conversions are nominal members in Kotlin.
-        // Keep the bundled forwarding declarations for stored metadata callers,
-        // but resolve primitive syntax through the standard member scope.
-        for (name, receiver, stem) in [
-            ("Float", types.floatType, "float"),
-            ("Double", types.doubleType, "double"),
-        ] {
+        // Kotlin defines these as nominal primitive members. Keep older
+        // package-level conversion adapters for their existing callers.
+        typealias PrimitiveConversion = (String, TypeID, String)
+        let narrowSigned: [PrimitiveConversion] = [
+            ("toFloat", types.floatType, "kk_int_to_float"),
+            ("toDouble", types.doubleType, "kk_int_to_double_bits"),
+        ]
+        let conversions: [(String, TypeID, [PrimitiveConversion])] = [
+            ("Byte", types.byteType, narrowSigned + [("toByte", types.byteType, "kk_primitive_identity")]),
+            ("Short", types.shortType, narrowSigned + [("toShort", types.shortType, "kk_primitive_identity")]),
+            ("Char", types.charType, [("toChar", types.charType, "kk_primitive_identity")]),
+            ("Int", types.intType, [("toInt", types.intType, "kk_primitive_identity")]),
+            ("Long", types.longType, [("toLong", types.longType, "kk_primitive_identity")]),
+            ("Float", types.floatType, [
+                ("toInt", types.intType, "__kk_float_to_int"),
+                ("toLong", types.longType, "__kk_float_to_long"),
+                ("toDouble", types.doubleType, "__kk_float_to_double_bits"),
+                ("toFloat", types.floatType, "kk_primitive_identity"),
+            ]),
+            ("Double", types.doubleType, [
+                ("toInt", types.intType, "__kk_double_to_int"),
+                ("toLong", types.longType, "__kk_double_to_long"),
+                ("toFloat", types.floatType, "kk_double_to_float"),
+                ("toDouble", types.doubleType, "kk_primitive_identity"),
+            ]),
+        ]
+        let unsignedIdentities: [(String, TypeID)] = [
+            ("UByte", types.ubyteType), ("UShort", types.ushortType),
+            ("UInt", types.uintType), ("ULong", types.ulongType),
+        ]
+        let unsignedConversions: [(String, TypeID, [PrimitiveConversion])] = unsignedIdentities.map { name, receiver in
+            (name, receiver, [("to\(name)", receiver, "kk_primitive_identity")])
+        }
+        for (name, receiver, members) in conversions + unsignedConversions {
             let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
-            for (conversion, result, suffix) in [
-                ("toInt", types.intType, "int"),
-                ("toLong", types.longType, "long"),
-            ] {
+            for (conversion, result, link) in members {
                 registerSyntheticFunctionStub(
                     named: conversion,
                     ownerFQName: kotlinPkg + [interner.intern(name)],
@@ -271,7 +295,7 @@ extension DataFlowSemaPhase {
                     receiverType: receiver,
                     parameters: [],
                     returnType: result,
-                    externalLinkName: "__kk_\(stem)_to_\(suffix)",
+                    externalLinkName: link,
                     flags: [.synthetic, .compilerDefinedMember],
                     matchReturnType: true,
                     requireSyntheticOrNoDeclSiteForExisting: true,

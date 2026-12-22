@@ -974,8 +974,7 @@ extension CallLowerer {
             finalArgIDs.insert(contentsOf: callableInfo.captureArguments, at: 2)
         }
         if let chosen,
-           sema.symbols.symbol(chosen)?.flags.contains(.synthetic) == true,
-           sema.symbols.externalLinkName(for: chosen) == "kk_primitive_identity",
+           isSyntheticPrimitiveIdentityCallee(chosen, sema: sema),
            finalArgIDs.count == 1
         {
             instructions.append(.copy(from: finalArgIDs[0], to: result))
