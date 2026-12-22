@@ -2,6 +2,10 @@
 // DIFF_SKIP_NATIVE: Preserve the JVM official-runtime producer contract of runM11.
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
+import Factories.inherited as inheritedValue
+import Factories.next as nextValue
+import Initializer.read as importedRead
+
 private val officialGenericsResults = mutableListOf<String>()
 
 private fun <T> observeGenericsOfficial(actual: T) {
@@ -111,6 +115,38 @@ var StringBuilder.dbl: Int
     get() = length
     set(v) { setLength(v) }
 fun Int.dblAgain(): Int = dbl
+open class FactoryBase {
+    private var inheritedCount = 0
+    fun inherited(step: Int = 2): Int { inheritedCount += step; return inheritedCount }
+}
+object Factories : FactoryBase() {
+    private var count = 10
+    fun next(step: Int = 1): Int { count += step; return count }
+}
+object Initializer {
+    private var value = 7
+    val initial = importedRead()
+    fun read(): Int = value
+}
+fun Factories?.readNullable(): Int = nextValue()
+fun Factories?.readInherited(): Int = inheritedValue()
+fun String.readImported(): Int = nextValue(3)
+class Reader { fun read(): Int = nextValue(2) }
+fun shadow(): Int { val nextValue: () -> Int = { 99 }; return nextValue() }
+private fun caseImportedSingletonReceivers() {
+    val nullable: Factories? = null
+    println(nullable.readNullable())
+    println(nullable.readInherited())
+    println(Factories.readNullable())
+    println(Factories.readInherited())
+    println("receiver".readImported())
+    println(Reader().read())
+    println(nullable?.next())
+    println(Factories.next())
+    println(shadow())
+    println(Initializer.initial)
+}
+
 private fun caseTopLevelExtensionPropertiesReadAndWrite() {
     observeGenericsOfficial(3.dbl)
     observeGenericsOfficial("abc".lastC)
@@ -295,6 +331,8 @@ fun main() {
     println("[localFunctionCapturesKeepReceiversAndSharedCell]")
     officialGenericsResults.clear()
     caseLocalFunctionCapturesKeepReceiversAndSharedCell()
+    println("[imported_singleton_receivers]")
+    caseImportedSingletonReceivers()
     check(officialGenericsResults == listOf(
         "31", "33", "36"
     ))
