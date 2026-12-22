@@ -43,6 +43,20 @@ private fun caseIndexOfAnyResolvesOnExplicitCharSequenceReceiver() {
     checkTextOfficial("abc".indexOfAny(listOf("a"), 5, false), "-1")
 }
 
+var messages = 0
+fun message(): Any { messages++; return "lazy null check" }
+private fun caseCheckNotNullVariants() {
+    val value: String? = "value"
+    println(checkNotNull(value).length)
+    println(checkNotNull(value) { message() }.length)
+    println(messages)
+    try { checkNotNull(null as String?) }
+    catch (failure: IllegalStateException) { println(failure.message) }
+    try { checkNotNull(null as String?) { message() } }
+    catch (failure: IllegalStateException) { println(failure.message) }
+    println(messages)
+}
+
 private fun caseLastIndexOfAnyResolvesOnExplicitCharSequenceReceiver() {
     val text: CharSequence = "Kotlin"
     checkTextOfficial(text.lastIndexOfAny(charArrayOf('t', 'o'), 5, false), "2")
@@ -136,6 +150,8 @@ fun main() {
     caseFindAnyOfAndFindLastAnyOfMatchKotlinRuntime()
     println("[javaLangStringExposesJDKStaticAndInstanceMembers]")
     caseJavaLangStringExposesJDKStaticAndInstanceMembers()
+    println("[check_not_null_variants]")
+    caseCheckNotNullVariants()
     println("[kuu2911StringSliceAndCodePointAt]")
     caseKuu2911StringSliceAndCodePointAt()
     println("[stringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments]")
