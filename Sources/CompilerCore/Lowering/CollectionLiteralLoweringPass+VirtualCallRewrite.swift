@@ -183,7 +183,7 @@ extension CollectionVirtualCallRewriteLoweringPass {
             state: &state, loweredBody: &loweredBody
         ) { return true }
 
-        if rewriteZipUnzipAndIndexedHOF(
+        if rewriteZipAndIndexedHOF(
             callee: callee, receiver: receiver, arguments: arguments,
             result: result, origCanThrow: origCanThrow,
             origThrownResult: origThrownResult, module: module, lookup: lookup,
@@ -478,7 +478,7 @@ extension CollectionVirtualCallRewriteLoweringPass {
         return true
     }
 
-    private func rewriteZipUnzipAndIndexedHOF(
+    private func rewriteZipAndIndexedHOF(
         callee: InternedString,
         receiver: KIRExprID,
         arguments: [KIRExprID],
@@ -586,16 +586,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
                 let result {
                 state.listExprIDs.insert(result.rawValue)
                 state.listExprIDs.insert(hofResult.rawValue)
-            }
-            return true
-        }
-
-        if callee == lookup.unzipName, arguments.isEmpty {
-            let hofResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(callee: lookup.kkListUnzipName, arguments: [receiver], result: hofResult, canThrow: false))
-            if let result {
-                loweredBody.append(.copy(from: hofResult, to: result))
             }
             return true
         }

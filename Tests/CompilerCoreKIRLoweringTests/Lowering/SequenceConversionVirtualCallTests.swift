@@ -9,7 +9,7 @@ struct SequenceConversionVirtualCallTests {
         case map, filter, flatMap, flatMapIndexed
         case requireNoNulls, requireNoNullsWithoutTracking, asSequence
 
-        case chunked, chunkedExpandedTransform
+        case chunked, chunkedExpandedTransform, unzip
         case plus, plusCollection, plusElement, minus, minusElement
 
         var name: String {
@@ -48,7 +48,7 @@ struct SequenceConversionVirtualCallTests {
         let result = arena.appendTemporary(type: nil)
         let thrown = arena.appendTemporary(type: nil)
         var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
-        if shape == .asSequence || shape == .chunked || shape == .chunkedExpandedTransform {
+        if shape == .asSequence || shape == .chunked || shape == .chunkedExpandedTransform || shape == .unzip {
             state.listExprIDs.insert(receiver.rawValue)
         } else if shape != .requireNoNullsWithoutTracking {
             state.sequenceExprIDs.insert(receiver.rawValue)
