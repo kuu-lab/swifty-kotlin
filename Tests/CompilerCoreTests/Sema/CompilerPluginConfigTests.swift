@@ -5,7 +5,7 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct CompilerPluginConfigLeanMigrationTests {
+struct CompilerPluginConfigTests {
     @Test
     func repeatedKeysPreserveOrderAndSeparators() {
         let config = CompilerPluginConfig.parse(frontendFlags: [

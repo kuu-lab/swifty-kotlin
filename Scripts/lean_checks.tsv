@@ -331,9 +331,9 @@ sema	^CompilerCoreTests\.AndroidXActivityViewModelTests/
 sema	^CompilerCoreTests\.AndroidXContextServiceTests/
 sema	^CompilerCoreTests\.AndroidXMLAttributeOrderTests/
 sema	^CompilerCoreTests\.AndroidXMLEscapeTests/
-sema	^CompilerCoreTests\.AssignmentOverloadEligibilityLeanMigrationTests/
+sema	^CompilerCoreTests\.AssignmentOverloadEligibilityTests/
 sema	^CompilerCoreTests\.CompilerPluginAllOpenTests/testLeanSelectionPreservesPrivateFinalAndNestedMemberFlags
-sema	^CompilerCoreTests\.CompilerPluginConfigLeanMigrationTests/
+sema	^CompilerCoreTests\.CompilerPluginConfigTests/
 sema	^CompilerCoreTests\.CompilerPluginLombokTests/conflictingOfAndExcludeSelectPropertiesInDeclarationOrder
 sema	^CompilerCoreTests\.CompilerPluginLombokTests/lombokAccessorNamesUseOrderedPrefixesBooleanRulesAndUnicodeCase
 sema	^CompilerCoreTests\.CompilerPluginLombokTests/lombokConfigUsesOrderedFilesAndPreservesInvalidValues
