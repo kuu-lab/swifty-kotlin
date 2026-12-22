@@ -1,4 +1,4 @@
-import ParserProofs.JVMJDKPackageBoundary
+import ParserProofs.JVMJDKClasspathPlanning
 
 namespace ParserProofs.Runtime.JVMJDKPackageBoundary
 

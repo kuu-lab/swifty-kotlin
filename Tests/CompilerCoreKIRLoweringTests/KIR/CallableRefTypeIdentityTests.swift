@@ -5,6 +5,22 @@ import Testing
 
 @Suite
 struct CallableRefTypeIdentityTests {
+    /// The fixture and bundled stdlib sources can share the same expression
+    /// arena. Select the fixture's reference before inspecting Sema bindings.
+    private func fixtureCallableRef(
+        named name: String,
+        in ast: ASTModule,
+        ctx: CompilationContext
+    ) -> ExprID? {
+        let member = ctx.interner.intern(name)
+        return firstExprID(in: ast) { id, expr in
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .callableRef(_, candidate, _) = expr
+            else { return false }
+            return candidate == member
+        }
+    }
+
     @Test(arguments: ["Box<String>", "Box<List<String?>>", "Box<*>", "Box<out String>"])
     func testExplicitTypeReceiverIsUnboundAndRetainsArguments(_ receiver: String) throws {
         let ctx = try semaContext(from: """
@@ -14,10 +30,7 @@ struct CallableRefTypeIdentityTests {
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let ref = try #require(firstExprID(in: ast) { _, expr in
-            if case .callableRef = expr { return true }
-            return false
-        })
+        let ref = try #require(fixtureCallableRef(named: "echo", in: ast, ctx: ctx))
         #expect(sema.bindings.isUnboundCallableRef(ref))
         #expect(sema.bindings.captureSymbolsByExpr[ref]?.isEmpty != false)
         guard case let .functionType(function) = sema.types.kind(of: try #require(sema.bindings.exprType(for: ref))),
@@ -40,10 +53,7 @@ struct CallableRefTypeIdentityTests {
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let ref = try #require(firstExprID(in: ast) { _, expr in
-            if case .callableRef = expr { return true }
-            return false
-        })
+        let ref = try #require(fixtureCallableRef(named: "echo", in: ast, ctx: ctx))
         guard case let .functionType(function) = sema.types.kind(of: try #require(sema.bindings.exprType(for: ref))) else {
             Issue.record("Expected a function type.")
             return
@@ -101,10 +111,7 @@ struct CallableRefTypeIdentityTests {
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let ref = try #require(firstExprID(in: ast) { _, expr in
-            if case .callableRef = expr { return true }
-            return false
-        })
+        let ref = try #require(fixtureCallableRef(named: "echo", in: ast, ctx: ctx))
         let target = try #require(sema.bindings.identifierSymbol(for: ref))
         let signature = try #require(sema.symbols.functionSignature(for: target))
         #expect(sema.types.typeContainsAnyTypeParam(signature.returnType))
@@ -225,10 +232,7 @@ struct CallableRefTypeIdentityTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let ref = try #require(firstExprID(in: ast) { _, expr in
-            if case .callableRef = expr { return true }
-            return false
-        })
+        let ref = try #require(fixtureCallableRef(named: "id", in: ast, ctx: ctx))
         let binding = try #require(sema.bindings.callableReferenceBinding(for: ref))
         #expect(binding.isCallableReferenceAdapter)
         #expect(!binding.hidesKCallable)
@@ -245,10 +249,7 @@ struct CallableRefTypeIdentityTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let ref = try #require(firstExprID(in: ast) { _, expr in
-            if case .callableRef = expr { return true }
-            return false
-        })
+        let ref = try #require(fixtureCallableRef(named: "vsum", in: ast, ctx: ctx))
         let binding = try #require(sema.bindings.callableReferenceBinding(for: ref))
         #expect(binding.isCallableReferenceAdapter)
         #expect(binding.hidesKCallable)
@@ -337,10 +338,7 @@ struct CallableRefTypeIdentityTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
-            if case .callableRef = expr { return true }
-            return false
-        })
+        let callableRefExprID = try #require(fixtureCallableRef(named: "inc", in: ast, ctx: ctx))
 
         let refKind = sema.bindings.callableRefKind(for: callableRefExprID)
         #expect(refKind == .functionRef, "::inc should be marked as a function reference.")
@@ -357,10 +355,7 @@ struct CallableRefTypeIdentityTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
-            if case .callableRef = expr { return true }
-            return false
-        })
+        let callableRefExprID = try #require(fixtureCallableRef(named: "answer", in: ast, ctx: ctx))
 
         let refKind = sema.bindings.callableRefKind(for: callableRefExprID)
         #expect(refKind == .propertyRef, "::answer should be marked as a property reference.")
@@ -379,10 +374,7 @@ struct CallableRefTypeIdentityTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
-            if case .callableRef = expr { return true }
-            return false
-        })
+        let callableRefExprID = try #require(fixtureCallableRef(named: "value", in: ast, ctx: ctx))
 
         let refKind = sema.bindings.callableRefKind(for: callableRefExprID)
         #expect(refKind == .functionRef, "box::value should be marked as a function reference.")
@@ -400,10 +392,7 @@ struct CallableRefTypeIdentityTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
-            if case .callableRef = expr { return true }
-            return false
-        })
+        let callableRefExprID = try #require(fixtureCallableRef(named: "target", in: ast, ctx: ctx))
 
         let refKind = sema.bindings.callableRefKind(for: callableRefExprID)
         #expect(refKind == .functionRef, "Overloaded ::target should be marked as a function reference.")
@@ -422,10 +411,7 @@ struct CallableRefTypeIdentityTests {
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
 
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
-            if case .callableRef = expr { return true }
-            return false
-        })
+        let callableRefExprID = try #require(fixtureCallableRef(named: "v", in: ast, ctx: ctx))
 
         let kProperty1Symbol = try #require(
             sema.symbols.lookup(fqName: ["kotlin", "reflect", "KProperty1"].map { interner.intern($0) })

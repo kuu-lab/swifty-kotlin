@@ -946,8 +946,9 @@ Swift に残ってよいのは (1) 言語コアの組込宣言（Any/Nothing/プ
    `RuntimeABISpec` registers the nonthrowing bridge and its
    derived specVersion changes. `__kk_*` count increases by one; `ordinal`
    reuses `kk_unbox_int`. Generic/implicit/safe reads and an overridden
-   `toString()` are covered by `generic_enum_name_ordinal.kt` and the
-   source/artifact O0/O2 backend regression.
+   `toString()` are covered by the `generic_enum_base_properties` case in
+   `Scripts/diff_cases/classes_delegation.kt` and the source/artifact O0/O2
+   backend regression.
    KUU-2067 adds one private metadata bridge, `__kk_enum_set_class`, to
    recover a classifier from the existing `java.lang.Class` handle forms.
    Enum boxing records classifier IDs as metadata so the immutable Class

@@ -347,7 +347,15 @@ extension DataFlowSemaPhase {
         }
         bufferedReaderMembers.fn("readLines", "__kk_buffered_reader_readLines", ret: listOfStringType)
 
-        bufferedReaderMembers.fn("close", "__kk_buffered_reader_close", ret: types.unitType)
+        // In bundled-source mode the Kotlin override owns close's dispatch.
+        // Keep the bootstrap row for compilations without that declaration.
+        if !BundledSyntheticStubRegistration.bundledIndex.contains(
+            owner: javaIOPkg + [interner.intern("BufferedReader")],
+            name: interner.intern("close"),
+            arity: 0
+        ) {
+            bufferedReaderMembers.fn("close", "__kk_buffered_reader_close", ret: types.unitType)
+        }
 
         let readerCloseableSymbol = types.ioCloseableInterfaceSymbol ?? javaIOCloseableSymbol
         symbols.setDirectSupertypes([readerCloseableSymbol], for: readerSymbol)

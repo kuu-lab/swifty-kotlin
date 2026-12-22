@@ -235,7 +235,7 @@ Sema の Golden は Sema の出力しか見ないので、KIR を変えないリ
 
 ### Step 1：比較を実行する
 
-- `.kklib` は **base バイナリに合わせて解決し直す**（`$SCRATCH/kswiftc.base --cached-stdlib-path`、約 6 分）。古い `.kklib` を使うと、全ケースが同じエラーになって「全件一致」に見えてしまう。**base 側で生成された `.kir` の件数を必ず表示する。**
+- `.kklib` は **base バイナリに合わせて解決し直す**（同じコンパイラとリソースで `"$SCRATCH/kswiftc.base" --stdlib-only --emit library -o "$SCRATCH/base-stdlib.kklib"` を一度実行し、比較時にそのパスを明示する）。古い `.kklib` を使うと、全ケースが同じエラーになって「全件一致」に見えてしまう。**base 側で生成された `.kir` の件数を必ず表示する。**
 - コマンドの形
   ```bash
   SWIFT_DETERMINISTIC_HASHING=1 "$BIN" --emit kir --stdlib-library "$KKLIB" -o "$OUT/$name" "$src"

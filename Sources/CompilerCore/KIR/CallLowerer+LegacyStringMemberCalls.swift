@@ -45,6 +45,7 @@ extension CallLowerer {
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
+        selectedCallee: SymbolID?,
         loweredReceiverID: KIRExprID,
         loweredArgIDs: [KIRExprID],
         result: KIRExprID,
@@ -97,7 +98,14 @@ extension CallLowerer {
                 return result
             }
             if usesStringFlatABI {
-                if calleeName == toRegexName {
+                // Lower real Kotlin extensions through their selected symbol.
+                // Only the no-stdlib/unbound route needs these raw Regex bridges.
+                let hasSourceBackedExtension = selectedCallee.map {
+                    sema.symbols.isSourceBackedSymbol($0)
+                        && !sema.symbols.isSyntheticStubSymbol($0)
+                        && sema.symbols.functionSignature(for: $0)?.receiverType != nil
+                } ?? false
+                if calleeName == toRegexName, !hasSourceBackedExtension {
                     let argType = sema.bindings.exprTypes[args[0].expr]
                     let isSetArg: Bool = {
                         guard let argType,
@@ -129,7 +137,7 @@ extension CallLowerer {
                     return [loweredReceiverID, fnPtrExpr, envPtrExpr]
                 }()
                 let runtimeCall: (callee: String, arguments: [KIRExprID])? = switch calleeName {
-                case knownNames.contains:
+                case knownNames.contains where !hasSourceBackedExtension:
                     if isRegexLikeType(sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType, sema: sema, interner: interner) {
                         ("__kk_string_contains_regex_flat", [loweredReceiverID, loweredArgIDs[0]])
                     } else {

@@ -114,6 +114,29 @@ fun caseIntegerOverflowAndFormatting(): String {
     return values.joinToString("|") { "%+d".format(it) }
 }
 
+private fun case_unsigned_scalar_narrowing_conversions() {
+    println(UInt.MAX_VALUE.toByte())
+    println(UInt.MAX_VALUE.toShort())
+    println(ULong.MAX_VALUE.toByte())
+    println(ULong.MAX_VALUE.toShort())
+    println(UByte.MAX_VALUE.toByte())
+    println(UByte.MAX_VALUE.toShort())
+    println(UShort.MAX_VALUE.toByte())
+    println(UShort.MAX_VALUE.toShort())
+}
+
+private fun case_signed_unsigned_scalar_reinterpretation() {
+    val n: Long = -1L
+    println(n.toUInt())
+    println(n.toUInt() == 4294967295u)
+    println((-1).toUInt())
+    println((-1).toLong().toUInt())
+    println((n and 0xffffffffL).toInt().toUInt())
+    println(4294967295u.toInt())
+    println(2147483648u.toInt())
+    println(4294967296uL.toInt())
+}
+
 fun caseUnsignedNarrowingRegression(): String {
     val maximum = ULong.MAX_VALUE.toUInt()
     val wrapped = 4_294_967_301uL.toUInt()
@@ -1898,6 +1921,44 @@ private fun caseEdgeCompilesMaxOfFloatingPointNaNAndSignedZero() {
     println(maxOf(-0.0, 0.0))
 }
 
+private fun casePrimitiveComparisonMinOfIntVararg() {
+    println(minOf(5, 2, 8, 1))
+    val a = 7
+    val b = 4
+    val c = 11
+    val d = 2
+    println(minOf(a, b, c, d, -9))
+}
+
+private fun casePrimitiveComparisonMinMaxOfDoubleThreeArg() {
+    val a: Double = 1.5
+    val b: Double = 7.25
+    val c: Double = 3.5
+    println(maxOf(a, b, c))
+    println(minOf(a, b, c))
+}
+
+private fun casePrimitiveComparisonMaxOfShortThreeArg() {
+    val a: Short = 1
+    val b: Short = 7
+    val c: Short = 3
+    println(maxOf(a, b, c))
+}
+
+private fun casePrimitiveComparisonMinOfFloatThreeArg() {
+    val a: Float = 1.5f
+    val b: Float = 7.25f
+    val c: Float = 3.5f
+    println(minOf(a, b, c))
+}
+
+private fun casePrimitiveComparisonMinMaxOfDoubleTwoArg() {
+    val a: Double = 1.5
+    val b: Double = 7.25
+    println(maxOf(a, b))
+    println(minOf(a, b))
+}
+
 private fun <T : Double> squareGenericDouble(value: T) = value * value
 
 private fun <T : Double> scaleGenericDouble(value: T): Double = value * 1.0
@@ -1932,6 +1993,17 @@ fun main() {
     println("[edge_compiles_max_of_floating_point_na_nand_signed_zero]")
     caseEdgeCompilesMaxOfFloatingPointNaNAndSignedZero()
 
+    println("[primitive_comparison_min_of_int_vararg]")
+    casePrimitiveComparisonMinOfIntVararg()
+    println("[primitive_comparison_min_max_of_double_three_arg]")
+    casePrimitiveComparisonMinMaxOfDoubleThreeArg()
+    println("[primitive_comparison_max_of_short_three_arg]")
+    casePrimitiveComparisonMaxOfShortThreeArg()
+    println("[primitive_comparison_min_of_float_three_arg]")
+    casePrimitiveComparisonMinOfFloatThreeArg()
+    println("[primitive_comparison_min_max_of_double_two_arg]")
+    casePrimitiveComparisonMinMaxOfDoubleTwoArg()
+
     caseGenericDoubleUpperBoundArithmetic()
     println("[java_util_locale_calendar_timezone]")
     case_java_util_locale_calendar_timezone()
@@ -1942,6 +2014,10 @@ fun main() {
     case_codegen_unsigned_tostring_radix()
     println("[utf8_string_round_trip] ${caseUtf8StringRoundTrip()}")
     println("[integer_overflow_format] ${caseIntegerOverflowAndFormatting()}")
+    println("[unsigned_scalar_narrowing_conversions]")
+    case_unsigned_scalar_narrowing_conversions()
+    println("[signed_unsigned_scalar_reinterpretation]")
+    case_signed_unsigned_scalar_reinterpretation()
     println("[unsigned_narrowing_regression] ${caseUnsignedNarrowingRegression()}")
     println("[boxed_numeric_sentinels] ${caseBoxedNumericSentinels()}")
 

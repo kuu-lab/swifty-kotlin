@@ -296,35 +296,53 @@ extension WasmCodegenTests {
 
     @Test
     func functionNameResolvesAndRunsWasmHelper() throws {
-        let arena = KIRArena()
-        let main = SymbolID(rawValue: 1)
-        let text = arena.appendExpr(.unit)
-        let needle = arena.appendExpr(.unit)
-        let zero = arena.appendExpr(.unit)
-        let index = arena.appendExpr(.unit)
-        let output = arena.appendExpr(.unit)
-        let address = arena.appendExpr(.unit)
-        let body: [KIRInstruction] = [
-            .constValue(result: text, value: .stringLiteral(interner.intern("xxneedle"))),
-            .constValue(result: needle, value: .stringLiteral(interner.intern("needle"))),
-            .constValue(result: zero, value: .intLiteral(0)),
-            .constValue(result: address, value: .externSymbolAddress(interner.intern("kk_fn_isInitialized_s٣__kotlin"))),
-            .call(symbol: nil, callee: interner.intern("kk_fn_indexOf$default_٣__kotlin"),
-                  arguments: [text, needle, zero, zero, zero], result: index,
-                  canThrow: false, thrownResult: nil),
-            .call(symbol: nil, callee: interner.intern("kk_any_to_string"),
-                  arguments: [index], result: output, canThrow: false, thrownResult: nil),
-            println(interner.intern("__kk_println_raw"), output),
-            .returnUnit,
-        ]
-        let function = makeFunction(symbol: main, name: "main", params: [], body: body)
-        let declaration = arena.appendDecl(.function(function))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])], arena: arena)
-        let bytes = try emit(module, entry: main)
-        let names = String(decoding: bytes, as: UTF8.self)
-        #expect(names.contains("$__kk_wasm_string_index_of"))
-        #expect(names.contains("$kk_lazy_is_initialized"))
-        if let run = try runUnderNode(bytes) {
+        func emitWithAddress(_ linkName: InternedString?) throws -> WasmEmissionResult {
+            let arena = KIRArena()
+            let main = SymbolID(rawValue: 1)
+            let text = arena.appendExpr(.unit)
+            let needle = arena.appendExpr(.unit)
+            let zero = arena.appendExpr(.unit)
+            let index = arena.appendExpr(.unit)
+            let output = arena.appendExpr(.unit)
+            var body: [KIRInstruction] = [
+                .constValue(result: text, value: .stringLiteral(interner.intern("xxneedle"))),
+                .constValue(result: needle, value: .stringLiteral(interner.intern("needle"))),
+                .constValue(result: zero, value: .intLiteral(0)),
+            ]
+            if let linkName {
+                let address = arena.appendExpr(.unit)
+                body.append(.constValue(result: address, value: .externSymbolAddress(linkName)))
+            }
+            body += [
+                .call(symbol: nil, callee: interner.intern("kk_fn_indexOf$default_٣__kotlin"),
+                      arguments: [text, needle, zero, zero, zero], result: index,
+                      canThrow: false, thrownResult: nil),
+                .call(symbol: nil, callee: interner.intern("kk_any_to_string"),
+                      arguments: [index], result: output, canThrow: false, thrownResult: nil),
+                println(interner.intern("__kk_println_raw"), output),
+                .returnUnit,
+            ]
+            let function = makeFunction(symbol: main, name: "main", params: [], body: body)
+            let declaration = arena.appendDecl(.function(function))
+            let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])], arena: arena)
+            let diagnostics = DiagnosticEngine()
+            let result = try WasmEmitter().emitModule(
+                module: module, interner: interner, symbols: nil, types: nil,
+                entrySymbol: main, target: .wasmWASI, diagnostics: diagnostics
+            )
+            #expect(!diagnostics.hasError)
+            #expect(result.stubbedCallees.isEmpty)
+            return result
+        }
+
+        // The extern address, unlike an ordinary direct call, needs an
+        // initialized table element, regardless of the helper's debug name.
+        let direct = try emitWithAddress(nil)
+        let withAddress = try emitWithAddress(interner.intern("kk_fn_isInitialized_s٣__kotlin"))
+        let directElements = try wasmSection(9, in: direct.bytes)
+        let addressElements = try #require(try wasmSection(9, in: withAddress.bytes))
+        #expect(addressElements != directElements)
+        if let run = try runUnderNode(withAddress.bytes) {
             #expect(run.status == 0, "\(run.stderr)")
             #expect(run.stdout == "2\n")
         }

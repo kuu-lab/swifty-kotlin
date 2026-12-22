@@ -1,5 +1,3 @@
-import Std
-
 namespace ParserProofs.ContextualFunctionConversion
 
 structure Plan where

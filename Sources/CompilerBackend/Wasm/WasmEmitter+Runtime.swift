@@ -319,6 +319,7 @@ enum WasmRuntimeHelpers {
         "kk_double_to_float",
         "kk_float_to_double", "__kk_float_to_double_bits",
         "kk_double_to_bits", "kk_bits_to_double",
+        "__kk_double_ulp", "__kk_float_ulp",
         "__kk_double_toBits", "__kk_double_toRawBits", "__kk_double_fromBits",
         "kk_float_to_bits", "kk_bits_to_float", "__kk_float_fromBits",
         "__kk_float_toBits", "__kk_float_toRawBits",
@@ -1687,6 +1688,9 @@ enum WasmRuntimeHelpers {
         case "kk_double_to_bits", "kk_bits_to_double", "__kk_double_toRawBits", "__kk_double_fromBits":
             extraLocals = 0
             code.localGet(0)
+        case "__kk_double_ulp", "__kk_float_ulp":
+            extraLocals = 1
+            emitUlpBody(&code, exponentLocal: argumentCount, fractionBits: name == "__kk_double_ulp" ? 52 : 23)
         case "__kk_double_toBits":
             extraLocals = 0
             code.localGet(0)
@@ -2241,5 +2245,58 @@ enum WasmRuntimeHelpers {
         emitAddress(&code, baseLocal: baseLocal, byteOffset: byteOffset)
         code.i64Const(value)
         code.i64Store(offset: 0)
+    }
+}
+
+extension WasmRuntimeHelpers {
+    /// Compute positive spacing from the unbiased magnitude, keeping the raw-bit ABI.
+    static func emitUlpBody(_ code: inout WasmCode, exponentLocal: Int, fractionBits: Int) {
+        let maxExponent: Int64 = fractionBits == 52 ? 2047 : 255
+        code.localGet(0)
+        code.i64Const(Int64(fractionBits))
+        code.op(WasmOpcode.i64ShrU)
+        code.i64Const(maxExponent)
+        code.op(WasmOpcode.i64And)
+        code.localTee(exponentLocal)
+        code.i64Const(maxExponent)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        // Infinity has infinite spacing; NaN remains NaN.
+        code.localGet(0)
+        code.i64Const((Int64(1) << fractionBits) - 1)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        code.i64Const(maxExponent << fractionBits)
+        code.elseBranch()
+        code.i64Const((maxExponent << fractionBits) | (1 << (fractionBits - 1)))
+        code.end()
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.localGet(exponentLocal)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64LeU)
+        code.openIf()
+        code.i64Const(1)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.localGet(exponentLocal)
+        code.i64Const(Int64(fractionBits))
+        code.op(WasmOpcode.i64LeU)
+        code.openIf(result: .i64)
+        code.i64Const(1)
+        code.localGet(exponentLocal)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64Shl)
+        code.elseBranch()
+        code.localGet(exponentLocal)
+        code.i64Const(Int64(fractionBits))
+        code.op(WasmOpcode.i64Sub)
+        code.i64Const(Int64(fractionBits))
+        code.op(WasmOpcode.i64Shl)
+        code.end()
     }
 }

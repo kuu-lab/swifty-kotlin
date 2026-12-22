@@ -747,17 +747,17 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext,
         locals: inout LocalBindings
     ) -> TypeID? {
-        let memberName = ctx.interner.resolve(calleeName)
+        let knownNames = KnownCompilerNames(interner: ctx.interner)
         // KUU-1351: this set must stay within the real kotlinx-coroutines Flow
         // surface; `onErrorReturn`/`onErrorResume`/`delayEach` are not kotlinx
         // Flow operators, so admitting them here would accept code that kotlinc
         // rejects as unresolved.
-        guard KnownCompilerNames(interner: ctx.interner).builtinFlowMemberNames.contains(calleeName) else {
+        guard knownNames.builtinFlowMemberNames.contains(calleeName) else {
             return nil
         }
 
-        switch memberName {
-        case "toList":
+        switch calleeName {
+        case knownNames.toList:
             guard args.isEmpty else {
                 return nil
             }
@@ -775,7 +775,7 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case "first":
+        case knownNames.first:
             guard args.isEmpty else {
                 return nil
             }
@@ -784,7 +784,7 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case "single":
+        case knownNames.single:
             guard args.isEmpty else {
                 return nil
             }
@@ -793,11 +793,11 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case "take", "buffer", "debounce", "flowOn":
+        case knownNames.take, knownNames.buffer, knownNames.debounce, knownNames.flowOn:
             guard args.count == 1 else {
                 return nil
             }
-            let expectedArgType: TypeID = memberName == "flowOn" ? sema.types.anyType : sema.types.intType
+            let expectedArgType: TypeID = calleeName == knownNames.flowOn ? sema.types.anyType : sema.types.intType
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedArgType)
             sema.bindings.markFlowExpr(id)
             sema.bindings.bindFlowElementType(receiverElementType, forExpr: id)
@@ -808,7 +808,7 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: resultType)
             return resultType
 
-        case "conflate":
+        case knownNames.conflate:
             guard args.isEmpty else {
                 return nil
             }
@@ -821,7 +821,7 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: resultType)
             return resultType
 
-        case "retry":
+        case knownNames.retry:
             guard args.count == 1 else {
                 return nil
             }
@@ -840,11 +840,11 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: resultType)
             return resultType
 
-        case "map", "filter", "collect", "collectLatest", "transform", "takeWhile", "dropWhile",
-             "flatMapConcat", "flatMapMerge", "flatMapLatest",
-             "catch", "retryWhen":
+        case knownNames.mapMember, knownNames.filter, knownNames.collect, knownNames.collectLatest, knownNames.transform, knownNames.takeWhile, knownNames.dropWhile,
+             knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest,
+             knownNames.catchName, knownNames.retryWhen:
             let lambdaArgIndex: Int
-            if memberName == "flatMapMerge" && args.count == 2 {
+            if calleeName == knownNames.flatMapMerge && args.count == 2 {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
                 lambdaArgIndex = 1
             } else if args.count == 1 {
@@ -858,24 +858,24 @@ extension CallTypeChecker {
             default:
                 true
             }
-            let lambdaReturnType: TypeID = switch memberName {
-            case "filter", "takeWhile", "dropWhile":
+            let lambdaReturnType: TypeID = switch calleeName {
+            case knownNames.filter, knownNames.takeWhile, knownNames.dropWhile:
                 sema.types.booleanType
-            case "collect", "collectLatest":
+            case knownNames.collect, knownNames.collectLatest:
                 sema.types.unitType
-            case "transform":
+            case knownNames.transform:
                 sema.types.unitType
-            case "catch":
+            case knownNames.catchName:
                 sema.types.unitType
-            case "retryWhen":
+            case knownNames.retryWhen:
                 sema.types.booleanType
             default:
                 sema.types.anyType
             }
-            let lambdaParameterTypes: [TypeID] = switch memberName {
-            case "catch":
+            let lambdaParameterTypes: [TypeID] = switch calleeName {
+            case knownNames.catchName:
                 [sema.types.anyType]
-            case "retryWhen":
+            case knownNames.retryWhen:
                 [sema.types.anyType, sema.types.longType]
             default:
                 [receiverElementType]
@@ -883,7 +883,7 @@ extension CallTypeChecker {
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: lambdaParameterTypes,
                 returnType: lambdaReturnType,
-                isSuspend: ["collect", "collectLatest", "takeWhile", "dropWhile", "map", "filter", "flatMapConcat", "flatMapMerge", "flatMapLatest", "retryWhen"].contains(memberName),
+                isSuspend: [knownNames.collect, knownNames.collectLatest, knownNames.takeWhile, knownNames.dropWhile, knownNames.mapMember, knownNames.filter, knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest, knownNames.retryWhen].contains(calleeName),
                 nullability: .nonNull
             )))
             if expectsLambdaTypeConstraint {
@@ -892,16 +892,16 @@ extension CallTypeChecker {
                 _ = driver.inferExpr(args[lambdaArgIndex].expr, ctx: ctx, locals: &locals)
             }
 
-            if memberName != "collect" && memberName != "collectLatest" {
+            if calleeName != knownNames.collect && calleeName != knownNames.collectLatest {
                 sema.bindings.markFlowExpr(id)
-                let resultElementType: TypeID = if memberName == "map",
+                let resultElementType: TypeID = if calleeName == knownNames.mapMember,
                                                    case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[lambdaArgIndex].expr),
                                                    let mappedType = sema.bindings.exprType(for: bodyExpr)
                 {
                     mappedType
-                } else if memberName == "transform" {
+                } else if calleeName == knownNames.transform {
                     sema.types.anyType
-                } else if memberName == "flatMapConcat" || memberName == "flatMapMerge" || memberName == "flatMapLatest",
+                } else if calleeName == knownNames.flatMapConcat || calleeName == knownNames.flatMapMerge || calleeName == knownNames.flatMapLatest,
                           case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[lambdaArgIndex].expr)
                 {
                     if let elem = sema.bindings.flowElementType(forExpr: bodyExpr) {
@@ -936,7 +936,7 @@ extension CallTypeChecker {
             }
 
             let resultType: TypeID
-            if memberName == "collect" || memberName == "collectLatest" {
+            if calleeName == knownNames.collect || calleeName == knownNames.collectLatest {
                 resultType = sema.types.unitType
             } else {
                 let resultElement = sema.bindings.flowElementType(forExpr: id) ?? receiverElementType

@@ -230,12 +230,10 @@ extension ValueClassUnboxingTests {
             @JvmInline value class V(val x: Int, val y: Int)
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
-
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-        #expect(
-            errors.contains(where: { $0.message.contains("exactly one primary constructor parameter") }),
-            "nested @JvmInline value class with two params should emit a single-property diagnostic"
+        _ = try semaContext(
+            from: source,
+            expecting: [.error("KSWIFTK-SEMA-0070", containing: "exactly one primary constructor parameter")],
+            includeStdlib: true
         )
     }
 

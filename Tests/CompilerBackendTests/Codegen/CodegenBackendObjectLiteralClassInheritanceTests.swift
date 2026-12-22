@@ -15,12 +15,13 @@ struct CodegenBackendObjectLiteralClassInheritanceTests {
         interface Pool<T> { fun borrow(): T }
         // Plain ctor param — kotlinc forbids `val`/`var` on expect ctors.
         expect abstract class DP<T : Any>(capacity: Int) : Pool<T> {
-            protected fun produce(): T
+            protected open fun produce(): T
+            override fun borrow(): T
         }
         """
         let actualSource = """
         package x
-        actual abstract class DP<T : Any>(actual val capacity: Int) : Pool<T> {
+        actual abstract class DP<T : Any> actual constructor(private val capacity: Int) : Pool<T> {
             protected actual open fun produce(): T = TODO()
             actual override fun borrow(): T = produce()
         }

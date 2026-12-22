@@ -1,5 +1,4 @@
 import Init.Data.String.Extra
-import Std
 
 set_option warningAsError true
 

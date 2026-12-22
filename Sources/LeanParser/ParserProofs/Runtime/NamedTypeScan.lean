@@ -3,7 +3,7 @@ Record-shaped named type scan for the generated word binding.
 Input is the flattened (class, width) token pairs; an odd word count is
 invalid and yields success = 0 with zeroed fields.
 -/
-import ParserProofs.NamedTypeScan
+import ParserProofs.TypeReferenceSyntax
 
 namespace ParserProofs.Runtime.NamedTypeScan
 

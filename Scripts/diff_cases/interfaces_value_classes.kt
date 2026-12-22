@@ -49,6 +49,116 @@ class NestedGenericStringHolder {
         override fun convert(input: String): String = input
     }
 }
+@JvmInline
+value class GenericIdentityInitCounterValue<T: Int>(val i: T) {
+    init { genericIdentityInitCounter += i }
+}
+var genericIdentityInitCounter = 0
+fun <T> genericIdentityInitId(t: T) = t
+
+private fun case_migrated_bounded_value_class_identity_init_once() {
+    val ic = GenericIdentityInitCounterValue(42)
+    genericIdentityInitCounter = 0
+    genericIdentityInitId(ic)
+    println(genericIdentityInitCounter)
+}
+
+interface DefaultGetterGreeter {
+    val greeting: String
+        get() = "Hello"
+    fun greet(name: String): String = "$greeting, $name!"
+}
+
+class DefaultGetterCustomGreeter : DefaultGetterGreeter {
+    override val greeting: String = "Hi"
+}
+
+class DefaultGetterOrdinaryGreeter : DefaultGetterGreeter
+
+interface DefaultGetterBaseInterface {
+    val baseProp: String
+        get() = "baseDefault"
+    val overriddenInChild: String
+        get() = "baseOverridden"
+}
+
+interface DefaultGetterChildInterface : DefaultGetterBaseInterface {
+    val childProp: String
+        get() = "childDefault"
+    override val overriddenInChild: String
+        get() = "childOverridden"
+}
+
+open class DefaultGetterBaseClass : DefaultGetterChildInterface {
+    override val baseProp: String
+        get() = "classBaseProp"
+}
+
+class DefaultGetterConcreteClass : DefaultGetterBaseClass()
+
+fun defaultGetterReadBase(b: DefaultGetterBaseInterface): String = "${b.baseProp};${b.overriddenInChild}"
+fun defaultGetterReadChild(c: DefaultGetterChildInterface): String = c.childProp
+
+private fun case_migrated_interface_default_getter_dispatch() {
+    val g1 = DefaultGetterCustomGreeter()
+    val g2 = DefaultGetterOrdinaryGreeter()
+    println(g1.greet("Alice"))
+    println(g2.greet("Bob"))
+    println(g1.greeting)
+    println(g2.greeting)
+
+    val obj = DefaultGetterConcreteClass()
+    println(defaultGetterReadBase(obj))
+    println(defaultGetterReadChild(obj))
+}
+
+interface RepeatedInterfaceSetterCounter {
+    val name: String
+    var value: Int
+}
+
+class RepeatedInterfaceSetterFirst(override val name: String, override var value: Int) : RepeatedInterfaceSetterCounter
+class RepeatedInterfaceSetterSecond(override val name: String, override var value: Int) : RepeatedInterfaceSetterCounter
+
+fun repeatedInterfaceSetterIncrementTwice(counter: RepeatedInterfaceSetterCounter) {
+    counter.value = counter.value + 1
+    counter.value = counter.value + 1
+}
+
+private fun case_migrated_interface_repeated_setter_dispatch() {
+    val first: RepeatedInterfaceSetterCounter = RepeatedInterfaceSetterFirst("first", 1)
+    val second: RepeatedInterfaceSetterCounter = RepeatedInterfaceSetterSecond("second", 2)
+    repeat(3) {
+        repeatedInterfaceSetterIncrementTwice(first)
+        repeatedInterfaceSetterIncrementTwice(second)
+    }
+    first.value = 7
+    second.value = 8
+    println("${first.name}:${first.value}")
+    println("${second.name}:${second.value}")
+}
+
+interface CompoundAssignmentRing<T> {
+    operator fun times(other: CompoundAssignmentRing<T>): CompoundAssignmentRing<T>
+    val value: Int
+    val one: CompoundAssignmentRing<T>
+}
+
+class CompoundAssignmentMInt(override val value: Int, val m: Int) : CompoundAssignmentRing<CompoundAssignmentMInt> {
+    override fun times(other: CompoundAssignmentRing<CompoundAssignmentMInt>) = CompoundAssignmentMInt((value * other.value) % m, m)
+    override val one: CompoundAssignmentRing<CompoundAssignmentMInt> get() = CompoundAssignmentMInt(1, m)
+}
+
+fun <T> CompoundAssignmentRing<T>.compoundAssignmentPower(p: Int): CompoundAssignmentRing<T> {
+    var result = one
+    repeat(p) { result *= this }
+    return result
+}
+
+private fun case_migrated_generic_interface_compound_assignment_itable() {
+    println(CompoundAssignmentMInt(4, 7).compoundAssignmentPower(3).value)
+}
+
 private fun caseNestedAbstractGenericStringDispatch() {
     println("[nested_abstract_generic_string_dispatch]")
     val b: NestedGenericStringBase<String> = NestedGenericStringHolder.Impl
@@ -526,6 +636,14 @@ fun main() {
     println("[erased_comparable_dispatch] ${caseErasedComparableDispatch()}")
     caseStringSetterAbstractIntersectionAndEnum()
     caseNestedAbstractGenericStringDispatch()
+    println("[migrated_bounded_value_class_identity_init_once]")
+    case_migrated_bounded_value_class_identity_init_once()
+    println("[migrated_interface_default_getter_dispatch]")
+    case_migrated_interface_default_getter_dispatch()
+    println("[migrated_interface_repeated_setter_dispatch]")
+    case_migrated_interface_repeated_setter_dispatch()
+    println("[migrated_generic_interface_compound_assignment_itable]")
+    case_migrated_generic_interface_compound_assignment_itable()
 
     println("[enum_interface_property_list] ${caseEnumInterfacePropertyList()}")
     println("[enum_interface_entry_override]")

@@ -58,67 +58,6 @@ struct CodegenBackendNumericBoundariesTests {
     }
 
     @Test
-    func testNumericBoundaryUnsignedNarrowingConversions() throws {
-        let source = """
-        fun main() {
-            println(UInt.MAX_VALUE.toByte())
-            println(UInt.MAX_VALUE.toShort())
-            println(ULong.MAX_VALUE.toByte())
-            println(ULong.MAX_VALUE.toShort())
-            println(UByte.MAX_VALUE.toByte())
-            println(UByte.MAX_VALUE.toShort())
-            println(UShort.MAX_VALUE.toByte())
-            println(UShort.MAX_VALUE.toShort())
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "NumericBoundaryUnsignedNarrowingConversions",
-            expected: """
-            -1
-            -1
-            -1
-            -1
-            -1
-            255
-            -1
-            -1
-            """ + "\n"
-        )
-    }
-
-    @Test
-    func testNumericBoundarySignedUnsignedReinterpretation() throws {
-        let source = """
-        fun main() {
-            val n: Long = -1L
-            println(n.toUInt())
-            println(n.toUInt() == 4294967295u)
-            println((-1).toUInt())
-            println((-1).toLong().toUInt())
-            println((n and 0xffffffffL).toInt().toUInt())
-            println(4294967295u.toInt())
-            println(2147483648u.toInt())
-            println(4294967296uL.toInt())
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "NumericBoundarySignedUnsignedReinterpretation",
-            expected: """
-            4294967295
-            true
-            4294967295
-            4294967295
-            4294967295
-            -1
-            -2147483648
-            0
-            """ + "\n"
-        )
-    }
-
-    @Test
     func testNumericBoundaryULongToUIntTruncates() throws {
         let source = """
         fun main() {

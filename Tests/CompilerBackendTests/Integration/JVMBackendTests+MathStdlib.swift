@@ -6,38 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func ownStdlibMathMinMax() throws {
-        let library = try ownStdlibLibrary()
-        try assertJVMOutput(
-            """
-        import kotlin.math.min
-        import kotlin.math.max
-        fun main() {
-            println(min(7, 3))
-            println(max(7, 3))
-            println(min(-9223372036854775807L, 7L))
-            println(max(-9223372036854775807L, 7L))
-            println(min(2.5, 1.25))
-            println(max(2.5f, 1.25f))
-            val minNaN = min((0.0 / 0.0), 1.0)
-            val maxNaN = max(1.0, (0.0 / 0.0))
-            println(minNaN != minNaN)
-            println(maxNaN != maxNaN)
-            println(1.0 / min(-0.0, 0.0))
-            println(1.0 / max(-0.0, 0.0))
-            val floatNaN = min((0.0f / 0.0f), 1.0f)
-            println(floatNaN != floatNaN)
-            println(1.0f / max(-0.0f, 0.0f))
-        }
-        """,
-            expected: "3\n7\n-9223372036854775807\n7\n1.25\n2.5\ntrue\ntrue\n-Infinity\nInfinity\ntrue\nInfinity\n",
-            mode: .jvmClass,
-            classpath: [library.path],
-            useJarLauncher: false
-        )
-    }
-
-    @Test
     func ownStdlibMathSurface() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(

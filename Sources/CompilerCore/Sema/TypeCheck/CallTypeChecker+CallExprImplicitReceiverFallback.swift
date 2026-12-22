@@ -286,13 +286,13 @@ extension CallTypeChecker {
                sema.types.isSubtype(nonNullReceiver, sema.types.booleanType)
             {
                 let resultType = sema.types.booleanType
-                switch name {
-                case "not" where args.isEmpty:
+                switch calleeName {
+                case knownNames.not where args.isEmpty:
                     sema.bindings.bindExprType(id, type: resultType)
                     return resultType
-                case "and" where args.count == 1,
-                     "or" where args.count == 1,
-                     "xor" where args.count == 1:
+                case knownNames.and where args.count == 1,
+                     knownNames.or where args.count == 1,
+                     knownNames.xor where args.count == 1:
                     for arg in args {
                         _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: sema.types.booleanType)
                     }

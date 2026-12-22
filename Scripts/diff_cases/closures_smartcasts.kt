@@ -148,6 +148,28 @@ private fun template(outer: Boolean, input: Int): String {
     return value
 }
 
+inline fun <reified T> objectTokenCaptureTypeName(value: T): String = T::class.simpleName ?: "unknown"
+interface ObjectTokenCaptureRefMaker<T> { fun reference(): (T) -> String }
+inline fun <reified T> objectTokenCaptureMaker(): ObjectTokenCaptureRefMaker<T> = object : ObjectTokenCaptureRefMaker<T> {
+    override fun reference(): (T) -> String = ::objectTokenCaptureTypeName
+}
+inline fun <reified T> objectTokenCaptureNestedMaker(): () -> ObjectTokenCaptureRefMaker<T> = {
+    object : ObjectTokenCaptureRefMaker<T> { override fun reference(): (T) -> String = ::objectTokenCaptureTypeName }
+}
+private fun case_migrated_object_reified_type_token_capture() {
+    println(objectTokenCaptureMaker<String>().reference()("object"))
+    println(objectTokenCaptureNestedMaker<String>()().reference()("nested-object"))
+}
+
+class TrailingLambdaInferenceBox<T>(val value: T) {
+    fun <R> map(transform: (T) -> R): TrailingLambdaInferenceBox<R> = TrailingLambdaInferenceBox(transform(value))
+}
+
+private fun case_migrated_generic_class_trailing_lambda_context() {
+    val b = TrailingLambdaInferenceBox(3).map { it * 10 }
+    println(b.value)
+}
+
 interface ClosureState1Greeter {
     fun greet(): String
 }
@@ -916,6 +938,10 @@ fun main() {
     caseOuterLambdaReturnsPreserveDestinationAndCleanup()
     println("[kuu_1867_uninitialized_val_if_else]")
     case_codegen_kuu_1867_uninitialized_val_if_else()
+    println("[migrated_object_reified_type_token_capture]")
+    case_migrated_object_reified_type_token_capture()
+    println("[migrated_generic_class_trailing_lambda_context]")
+    case_migrated_generic_class_trailing_lambda_context()
     println("[object_literal_capture_val_param_execution]")
     caseObjectLiteralCaptureValParamExecution()
     println("[object_literal_property_initializer_captures_outer_property]")

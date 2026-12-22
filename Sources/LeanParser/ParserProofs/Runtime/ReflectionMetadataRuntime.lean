@@ -131,21 +131,40 @@ opaque readInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  pairs : Array UInt64
+
 /- Input rows are (raw key, callee kind, argument count) for direct calls only.
    Key 0 is reserved for the canonical string-length name.
    Output rows are (effective key, maximum argument count) in arbitrary order. -/
-@[export kswiftk_lean_callee_max_argument_counts_compute]
-def computeMaxArgumentCounts (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let total := inputCount.toNat
-  if total % 3 != 0 then
-    throw (IO.userError "External callee argument counts expects complete call rows")
+private def argumentCounts (total : Nat) (wordAt : Nat → UInt64) : Option (Std.HashMap Nat Nat) := do
+  guard (total % 3 == 0)
   let mut maxima : Std.HashMap Nat Nat := {}
   for row in [:total / 3] do
-    let offset := UInt64.ofNat (row * 3)
-    let rawKey := (readInput context offset).toNat
-    let kind := decodeCalleeKind (readInput context (offset + 1))
-    let argumentCount := (readInput context (offset + 2)).toNat
+    let offset := row * 3
+    let rawKey := (wordAt offset).toNat
+    let kind := decodeCalleeKind (wordAt (offset + 1))
+    let argumentCount := (wordAt (offset + 2)).toNat
     maxima := recordArgumentCount maxima rawKey 0 kind argumentCount
+  return maxima
+
+-- @describe word ParserProofs.Runtime.ExternalCalleeNamesFFI.run
+def run (input : Input) : Result := Id.run do
+  let some maxima := argumentCounts input.words.size (fun index => input.words.getD index 0)
+    | return ⟨false, #[]⟩
+  let mut pairs := #[]
+  for (key, count) in maxima do
+    pairs := (pairs.push (UInt64.ofNat key)).push (UInt64.ofNat count)
+  return ⟨true, pairs⟩
+
+@[export kswiftk_lean_callee_max_argument_counts_compute]
+def computeMaxArgumentCounts (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  let some maxima := argumentCounts inputCount.toNat (fun index => readInput context index.toUInt64)
+    | throw (IO.userError "External callee argument counts expects complete call rows")
   let mut written : UInt64 := 0
   for (key, count) in maxima do
     writeOutput context written (UInt64.ofNat key)

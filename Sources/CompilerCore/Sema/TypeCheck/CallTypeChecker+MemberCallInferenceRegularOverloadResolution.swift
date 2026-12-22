@@ -355,6 +355,11 @@ extension CallTypeChecker {
             }
         }
         var selectedNestedCallTypes = candidateSpecificNestedCallTypes
+        func usesArraySortByScopeTiers(_ extensions: [SymbolID]) -> Bool {
+            request.calleeName == request.knownNames.sortBy
+                && isArrayLikeReceiver(receiverID: request.receiverID, sema: request.sema, interner: request.interner)
+                && extensions.allSatisfy { request.sema.symbols.functionSignature(for: $0)?.receiverType != nil }
+        }
         var resolved = resolveCallRespectingLambdaReturnType(
             candidates: candidates,
             args: request.args,
@@ -370,6 +375,7 @@ extension CallTypeChecker {
             inputOnlyLambdaIndices: preparedArgs.inputOnlyLambdaIndices,
             blockedLambdaRefinement: preparedArgs.blockedLambdaRefinement,
             hasUnresolvableImplicitLambdaParameter: preparedArgs.hasUnresolvableImplicitLambdaParameter,
+            respectCallableScopeTiers: usesArraySortByScopeTiers(candidates),
             ctx: request.ctx
         )
         if let diagnostic = resolved.diagnostic,
@@ -491,6 +497,7 @@ extension CallTypeChecker {
                     inputOnlyLambdaIndices: preparedArgs.inputOnlyLambdaIndices,
                     blockedLambdaRefinement: preparedArgs.blockedLambdaRefinement,
                     hasUnresolvableImplicitLambdaParameter: preparedArgs.hasUnresolvableImplicitLambdaParameter,
+                    respectCallableScopeTiers: usesArraySortByScopeTiers(extensionCandidates),
                     ctx: request.ctx
                 )
                 if retried.diagnostic == nil {

@@ -132,22 +132,6 @@ struct CodegenBackendIOHelpersTests {
     }
 
     @Test
-    func testCodegenRequireLazyMessageUsesCapturedValue() throws {
-        let source = """
-        fun main() {
-            val suffix = "value"
-            try {
-                require(false) { suffix }
-            } catch (e: Throwable) {
-                println(e)
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "RequireLazyRuntime", expected: "java.lang.IllegalArgumentException: value\n")
-    }
-
-    @Test
     func testCodegenReadLineEOFReturnsNull() throws {
         let source = """
         fun main() {

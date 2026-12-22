@@ -383,8 +383,6 @@ extension DataFlowSemaPhase {
 }
 
 extension DataFlowSemaPhase {
-    func registerSyntheticCoroutineCancellationStubs() {}
-
     func registerSyntheticCoroutineIntrinsicsStubs(
         symbols: SymbolTable,
         types: TypeSystem,

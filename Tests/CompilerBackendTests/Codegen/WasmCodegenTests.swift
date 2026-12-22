@@ -74,7 +74,7 @@ struct WasmCodegenTests {
         #expect(text.contains("main"))
         #expect(text.contains("fd_write"))
         #expect(text.contains("proc_exit"))
-        #expect(text.contains("$__kk_println_raw"))
+        #expect(result.stubbedCallees.isEmpty)
     }
 
     @Test

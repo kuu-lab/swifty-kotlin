@@ -838,7 +838,7 @@ extension CallTypeChecker {
             return nil
         }
 
-        let calleeStr = interner.resolve(calleeName)
+        let knownNames = KnownCompilerNames(interner: interner)
         func comparisonsExtension(parameterCount: Int) -> SymbolID? {
             let fqName = [
                 interner.intern("kotlin"),
@@ -858,7 +858,7 @@ extension CallTypeChecker {
         }
 
         if args.count == 1,
-           ["then", "thenDescending"].contains(calleeStr),
+           [knownNames.then, knownNames.thenDescending].contains(calleeName),
            let argumentExpr = ctx.ast.arena.expr(args[0].expr),
            !argumentExpr.isLambdaOrCallableRef
         {
@@ -919,7 +919,7 @@ extension CallTypeChecker {
             return finalType
         }
 
-        if args.count == 2, ["thenBy", "thenByDescending"].contains(calleeStr) {
+        if args.count == 2, [knownNames.thenBy, knownNames.thenByDescending].contains(calleeName) {
             let keyComparatorType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
             guard let keyType = resolvedComparatorElementType(
                 of: keyComparatorType,
@@ -961,7 +961,7 @@ extension CallTypeChecker {
             return finalType
         }
 
-        if args.count == 0, calleeStr == "reversed" {
+        if args.count == 0, calleeName == knownNames.reversed {
             guard let chosen = comparisonsExtension(parameterCount: 0) else {
                 return nil
             }
@@ -987,15 +987,15 @@ extension CallTypeChecker {
         }
 
         let expectedLambdaType: TypeID
-        switch calleeStr {
-        case "thenBy", "thenByDescending":
+        switch calleeName {
+        case knownNames.thenBy, knownNames.thenByDescending:
             expectedLambdaType = sema.types.make(.functionType(FunctionType(
                 params: [comparatorElementType],
                 returnType: sema.types.nullableAnyType,
                 isSuspend: false,
                 nullability: .nonNull
             )))
-        case "thenComparator", "thenDescending":
+        case knownNames.thenComparator, knownNames.thenDescending:
             expectedLambdaType = sema.types.make(.functionType(FunctionType(
                 params: [comparatorElementType, comparatorElementType],
                 returnType: sema.types.intType,

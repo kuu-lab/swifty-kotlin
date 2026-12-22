@@ -136,8 +136,11 @@ private fun case_char_predicate_helpers_match_expected_output() {
 }
 
 private fun case_char_is_identifier_ignorable_matches_expected_output() {
-    println('\u00AD'.isIdentifierIgnorable())
-    println('A'.isIdentifierIgnorable())
+    val characters = charArrayOf(
+        '\u0000', '\u0008', '\t', '\r', '\u000E', '\u001B', '\u001C',
+        '~', '\u007F', '\u009F', '\u00A0', '\u00AD', '\u200C', '\uD800', '\uFEFF', 'A'
+    )
+    for (ch in characters) println(ch.isIdentifierIgnorable())
 }
 
 private fun case_char_is_surrogate_matches_expected_output() {
@@ -2072,6 +2075,11 @@ private fun caseEdgeStringHOFMap() {
     println("".mapNotNull { it })
 }
 
+private fun scanCharSequenceWithNone(source: CharSequence): String {
+    val none = source.none { if (it == 'x') return "nonlocal"; it == 'y' }
+    return if (none) "none" else "matched"
+}
+
 private fun caseEdgeStringHOFAggregates() {
     println("abc".all { it != 'z' })
     println("abc".all { it == 'a' })
@@ -2082,6 +2090,10 @@ private fun caseEdgeStringHOFAggregates() {
     println("abc".none { it == '0' })
     println("abc".none { it == 'b' })
     println("".none { it == 'a' })
+    println(scanCharSequenceWithNone("abx"))
+    println(scanCharSequenceWithNone("ab"))
+    println(scanCharSequenceWithNone("aby"))
+    println(scanCharSequenceWithNone(""))
     println("hello".count { it == 'l' })
     println("hello".count { it == 'z' })
     println("".count { it == 'a' })
