@@ -1,4 +1,4 @@
-import ParserProofs.PropertyReferenceGetDelegatePlan
+import ParserProofs.PropertyReferenceLoweringPlans
 
 namespace ParserProofs.Runtime.PropertyReferenceGetDelegatePlanFFI
 

@@ -450,6 +450,13 @@ extension CallLowerer {
             arguments.insert(loweredReceiverID, at: 0)
             return
         }
+        if sequenceConstrainOnceCompatibilityCallee(
+            memberName: calleeName, receiverExpr: receiverExpr, receiverType: receiverType,
+            sourceArgumentCount: arguments.count, sema: sema, interner: interner
+        ) != nil {
+            arguments.insert(loweredReceiverID, at: 0)
+            return
+        }
         if Self.unresolvedCollectionMemberNames.contains(calleeText) {
             arguments.insert(loweredReceiverID, at: 0)
             return
@@ -1739,14 +1746,17 @@ extension CallLowerer {
             return nil
         }
 
+        if calleeName == knownNames.chunked,
+           let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+        {
+            return nil
+        }
+
         let callee: String
         let canThrow: Bool
         switch (calleeName, argumentCount) {
         case (knownNames.chunked, 2):
-            if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
-               !sema.symbols.isSyntheticStubSymbol(chosenCallee) {
-                return nil
-            }
             callee = "__kk_list_chunked"
             canThrow = true
         case (knownNames.chunked, 4):
@@ -1764,13 +1774,14 @@ extension CallLowerer {
             callee = "__kk_list_windowed_transform"
             canThrow = true
         case (knownNames.zip, 2):
+            guard !usesKotlinZipPairOverload(chosenCallee, sema: sema) else { return nil }
             callee = "__kk_list_zip"
             canThrow = false
         case (knownNames.zip, 4):
             callee = "__kk_list_zip_transform"
             canThrow = true
         case (knownNames.zipWithNext, 1):
-            guard !usesKotlinZipWithNextPairOverload(chosenCallee, sema: sema) else { return nil }
+            guard !usesKotlinZipPairOverload(chosenCallee, sema: sema) else { return nil }
             callee = "__kk_list_zipWithNext"
             canThrow = false
         case (knownNames.zipWithNext, 3):
