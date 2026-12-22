@@ -254,13 +254,11 @@ struct CharSequenceRegexReplaceTransformTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let replaceCall = try #require(ast.arena.exprs.indices.first { index in
-            let id = ExprID(rawValue: Int32(index))
-            guard case let .memberCall(_, callee, _, _, _) = ast.arena.expr(id) else {
-                return false
-            }
-            return callee == KnownCompilerNames(interner: ctx.interner).replace
-        }.map { ExprID(rawValue: Int32($0)) })
+        // Bundled sources contain their own replace calls, including other overloads.
+        let replaceCalls = memberCallExprIDs(named: "replace", in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        try #require(replaceCalls.count == 1)
+        let replaceCall = try #require(replaceCalls.first)
         let binding = try #require(sema.bindings.callBinding(for: replaceCall))
         let sourceFile = try #require(sema.symbols.sourceFileID(for: binding.chosenCallee))
         #expect(ctx.sourceManager.path(of: sourceFile) == sourcePath)
