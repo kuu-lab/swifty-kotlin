@@ -11,6 +11,60 @@ private fun <T> checkTextRuntime(actual: T, expected: String) {
     println(rendered)
 }
 
+private val resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes = mutableListOf<String>()
+private fun observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(value: Any?) {
+    val text = value.toString()
+    resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes.add(text)
+    println(text)
+}
+
+fun applyTextReferenceAsUnit(f: (String) -> Unit) { f("x") }
+
+private fun caseKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes() {
+    val f = String::trimIndent
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("  a", "  b").map(f))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("a", "b").map(String::uppercase))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf(" a ", " b ").map(String::trim))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("abc").map(String::reversed))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("", "a").map(String::isEmpty))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf(" ", "a").map(String::isNotBlank))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("a\nb").map(String::lines))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("1a").map(String::toIntOrNull))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("a").map(String::encodeToByteArray).map { it.size })
+    val encodeAll: (String, Int, Int, Boolean) -> ByteArray = String::encodeToByteArray
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(encodeAll("abc", 1, 3, false).toList())
+    val encodeFrom: (String, Int) -> ByteArray = String::encodeToByteArray
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(encodeFrom("abc", 1).toList())
+    val take: (String, Int) -> String = String::take
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(take("hello", 2))
+    val bound = "hello"::take
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(bound(3))
+    val upper: () -> String = "abc"::uppercase
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(upper())
+    val trimChars: (String, CharArray) -> String = String::trim
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(trimChars("xxaxx", charArrayOf('x')))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("  |x").map(String::trimMargin))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("x").map(String::prependIndent))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("  |x").map(String::replaceIndentByMargin))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("12").map(String::toInt))
+    val pad: (String, Int) -> String = String::padStart
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(pad("7", 3))
+    val before: (String, String) -> String = String::substringBefore
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(before("a.b", ".") + "|" + before("ab", "."))
+    applyTextReferenceAsUnit(String::trimIndent)
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(String::trimIndent == String::trimIndent)
+}
+
+private val resultsStringExtensionFormatDoesNotCaptureUserDeclaration = mutableListOf<String>()
+private fun observeStringExtensionFormatDoesNotCaptureUserDeclaration(value: Any?) {
+    val text = value.toString()
+    resultsStringExtensionFormatDoesNotCaptureUserDeclaration.add(text)
+    println(text)
+}
+
+fun String.format(vararg args: Any?): String = "local:" + this + ":" + args.size
+private fun caseStringExtensionFormatDoesNotCaptureUserDeclaration() { observeStringExtensionFormatDoesNotCaptureUserDeclaration("value".format(1, 2)) }
+
 private fun caseRangedTextEncoding() {
     checkTextRuntime("abc".encodeToByteArray(1, 3, false).toList(), "[98, 99]")
     checkTextRuntime("abc".encodeToByteArray(1).toList(), "[98, 99]")
@@ -162,6 +216,22 @@ private fun caseCharIsDefined() {
 }
 
 fun main() {
+    println("[kuu4734_text_callable_references_run_on_own_and_official_runtimes]")
+    resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes.clear()
+    caseKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes()
+    check(resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes == listOf(
+        "[a, b]", "[A, B]", "[a, b]", "[cba]", "[true, false]",
+        "[false, true]", "[[a, b]]", "[null]", "[1]", "[98, 99]",
+        "[98, 99]", "he", "hel", "ABC", "a",
+        "[x]", "[    x]", "[x]", "[12]", "  7",
+        "a|ab", "true"
+    ))
+    println("[string_extension_format_does_not_capture_user_declaration]")
+    resultsStringExtensionFormatDoesNotCaptureUserDeclaration.clear()
+    caseStringExtensionFormatDoesNotCaptureUserDeclaration()
+    check(resultsStringExtensionFormatDoesNotCaptureUserDeclaration == listOf(
+        "local:value:2"
+    ))
     println("[ranged_text_encoding]")
     caseRangedTextEncoding()
     println("[nullable_and_inline_text_references]")
