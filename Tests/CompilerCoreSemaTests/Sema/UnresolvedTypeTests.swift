@@ -383,21 +383,28 @@ struct EponymousExtensionResolutionTests {
     }
 
     @Test
-    func jobSpellingDoesNotSupplyAnUndeclaredCancelMember() throws {
+    func coroutineHandleSpellingDoesNotSupplyUndeclaredMembers() throws {
         let ctx = try semaContext(
             from: """
             class Job
             class Deferred
 
-            fun rejectMissingMembers(job: Job, deferred: Deferred?) {
+            suspend fun rejectMissingMembers(job: Job, deferred: Deferred?) {
                 job.cancel()
                 deferred?.cancel()
+                job.join()
+                deferred?.await()
+                job.isActive
+                job.isCompleted
+                deferred?.isCancelled
+                job.isClosedForSend
+                deferred?.isClosedForReceive
             }
             """,
-            expecting: [.error(count: 2)],
+            expecting: [.error(count: 9)],
             includeStdlib: false
         )
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0024"])
+        #expect(ctx.errorDiagnostics.map(\.code) == Array(repeating: "KSWIFTK-SEMA-0024", count: 9))
     }
 
     @Test

@@ -793,7 +793,6 @@ package struct KnownCompilerNames {
     let coroutineBuilderNames: Set<InternedString>
     let knownJvmPropertyNames: Set<InternedString>
     let inheritedOperatorNames: Set<InternedString>
-    let coroutineHandleBoolProperties: Set<InternedString>
 
     let builtinFlowMemberNames: Set<InternedString>
     let flowChainMemberNames: Set<InternedString>
@@ -2442,13 +2441,6 @@ package struct KnownCompilerNames {
         dropWhile = interner.intern("dropWhile")
         dropLastWhile = interner.intern("dropLastWhile")
         onEach = interner.intern("onEach")
-        coroutineHandleBoolProperties = Set([
-            "isActive",
-            "isCompleted",
-            "isCancelled",
-            "isClosedForReceive",
-            "isClosedForSend",
-        ].map { interner.intern($0) })
         js = interner.intern("js")
         javaClass = interner.intern("javaClass")
         objectInstance = interner.intern("objectInstance")
