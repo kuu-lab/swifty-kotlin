@@ -416,6 +416,17 @@ fun caseSequenceShortCircuit(): String {
     return "$first|${visited.joinToString(",")}"
 }
 
+private class SequenceLastIndexKey(val id: Int, val onCompare: ((Int) -> Unit)? = null) {
+    override fun equals(other: Any?): Boolean {
+        if (other !is SequenceLastIndexKey) return false
+        val callback = onCompare ?: return false
+        callback(other.id)
+        return id == other.id
+    }
+
+    override fun hashCode(): Int = id
+}
+
 private fun caseMigratedSequenceLastIndexOfReturnsFinalMatchingIndexOrMinusOne() {
     val ints = sequenceOf(1, 2, 3, 2)
     println(ints.lastIndexOf(2))
@@ -424,6 +435,24 @@ private fun caseMigratedSequenceLastIndexOfReturnsFinalMatchingIndexOrMinusOne()
     val words = sequenceOf("alpha", "beta", "alpha")
     println(words.lastIndexOf("alpha"))
     println(words.lastIndexOf("gamma"))
+
+    val comparisons = mutableListOf<Int>()
+    val keys = sequenceOf(SequenceLastIndexKey(3), SequenceLastIndexKey(5), SequenceLastIndexKey(4), SequenceLastIndexKey(3))
+    println(keys.lastIndexOf(element = SequenceLastIndexKey(3) { comparisons.add(it) }))
+    println(comparisons)
+    println(sequenceOf<Int?>(null, 1, null).lastIndexOf(null))
+
+    val throwing = sequenceOf(SequenceLastIndexKey(1), SequenceLastIndexKey(2)).map {
+        if (it.id == 2) throw IllegalArgumentException("upstream")
+        it
+    }
+    comparisons.clear()
+    try {
+        println(throwing.lastIndexOf(SequenceLastIndexKey(1) { comparisons.add(it) }))
+    } catch (failure: IllegalArgumentException) {
+        println(failure.message)
+    }
+    println(comparisons)
 }
 
 private fun caseMigratedSequenceLastOrNullReturnsLastElementOrNull() {

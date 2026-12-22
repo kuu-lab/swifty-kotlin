@@ -1,7 +1,6 @@
 package kotlin.collections
 
 import kotlin.comparisons.minOf as comparisonMinOf
-import kotlin.internal.__valuesEqual
 
 // Float/Double maxOf uses these existing shared numeric helpers directly, the
 // shared with Iterables.kt, so NaN and signed-zero behavior stays identical
@@ -686,15 +685,20 @@ public fun <T> Sequence<T>.indexOfLast(predicate: (T) -> Boolean): Int {
     return -1
 }
 
+
 public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int {
-    val elements = this.toList()
-    var i = elements.size - 1
-    while (i >= 0) {
-        if (__valuesEqual(elements[i], element)) return i
-        i -= 1
+    val iterator = this.iterator()
+    var lastIndex = -1
+    var index = 0
+    while (iterator.hasNext()) {
+        val item = iterator.next()
+        checkIndexOverflow(index)
+        if (element == item) lastIndex = index
+        index += 1
     }
-    return -1
+    return lastIndex
 }
+
 
 public operator fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.contains(element: T): Boolean = indexOf(element) >= 0
 
