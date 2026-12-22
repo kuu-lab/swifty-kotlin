@@ -444,8 +444,6 @@ extension CallLowerer {
                     return interner.intern("kk_worker_execute")
                 case "executeAfter":
                     return interner.intern("kk_worker_execute_after")
-                case "park":
-                    return interner.intern("kk_worker_park")
                 case "platformThreadId":
                     return interner.intern("kk_worker_platform_thread_id")
                 case "requestTermination":
