@@ -486,6 +486,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/collections/IterableSetAlgebra.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-iterable-set-algebra.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "declarations/IterableFlatten.kt",
       "virtualPath": "<kswiftk-jvm>/m20-iterable-flatten.kt",
       "excludeFromStdlibBuild": true,

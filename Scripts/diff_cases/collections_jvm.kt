@@ -601,7 +601,21 @@ private fun case_list_zip() {
     }
 }
 
+private fun caseIterableSetAlgebra() {
+    val source: Iterable<String?> = listOf("b", null, "a", "b", "c")
+    val other: Iterable<String?> = listOf("a", null, "d", "a")
+    val empty = emptyList<String?>()
+    println(source.intersect(other = other))
+    println(source union other)
+    println(source subtract other)
+    println(source union empty)
+    println(empty intersect source)
+    println(source subtract source)
+}
+
 fun main() {
+    println("[iterable_set_algebra]")
+    caseIterableSetAlgebra()
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")
     println("[primitive_map_boxing] ${casePrimitiveMapBoxing()}")
 
