@@ -1618,7 +1618,6 @@ package struct KnownCompilerNames {
             "firstNotNullOf",
             "firstNotNullOfOrNull",
             "containsValue",
-            "putAll",
         ].map { interner.intern($0) })
         collectionReturningMembers = Set([
             "asSequence",
