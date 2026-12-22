@@ -595,7 +595,7 @@ extension CallTypeChecker {
                 return resultType
             }
             if !isNullLiteralReceiver,
-               request.calleeStr == "isNullOrEmpty" || request.calleeStr == "isNullOrBlank"
+               request.calleeStr == "isNullOrEmpty"
             {
                 let baseType = request.sema.types.makeNonNullable(lookupReceiverType)
                 if request.sema.types.isSubtype(baseType, request.sema.types.stringType) {
