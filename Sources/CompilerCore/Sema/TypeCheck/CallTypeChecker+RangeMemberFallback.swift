@@ -117,6 +117,21 @@ extension CallTypeChecker {
             // A speculative early signature could emit diagnostics for a
             // lambda that is legal in another candidate.
             guard declared.count <= 1 else { return nil }
+            // The regular candidate collector already sees this declaration.
+            // Value arguments do not need a provisional range callback context.
+            if let candidate = declared.first,
+               isBundledRangeSourceMember(calleeName, interner: interner),
+               !args.contains(where: { ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }),
+               let receiverType,
+               let lookupType = sourceLevelRangeMemberLookupType(
+                   receiverExpr: receiverID, receiverType: receiverType, sema: sema, interner: interner
+               ),
+               collectRangeSourceExtensionCandidates(
+                   named: calleeName, receiverType: lookupType, sema: sema, interner: interner
+               ).contains(candidate)
+            {
+                return nil
+            }
             var argumentMapping: [Int: Int] = [:]
             if let candidate = declared.first {
                 guard let signature = sema.symbols.functionSignature(for: candidate),
