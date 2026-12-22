@@ -548,7 +548,96 @@ private fun case_list_zip() {
     }
 }
 
+private fun caseGroupingAggregate() {
+    val grouping = listOf("apple", "banana", "avocado", "blueberry", "cherry")
+        .groupingBy { it.substring(0, 1) }
+
+    val totals = grouping.aggregate { _, accumulator: Int?, element, first ->
+        if (first) element.length else accumulator!! + element.length
+    }
+    println(totals)
+
+    val destination = mutableMapOf("z" to 1, "a" to 100)
+    val returned = grouping.aggregateTo(destination) { _, accumulator: Int?, element, _ ->
+        if (accumulator == null) element.length else accumulator + element.length
+    }
+    println(returned)
+    println(returned === destination)
+
+    val firsts = mutableListOf<String>()
+    val joined = grouping.aggregate { key, accumulator: String?, element, first ->
+        if (first) firsts.add(key)
+        if (accumulator == null) element else "$accumulator+$element"
+    }
+    println(joined)
+    println(firsts)
+
+    val empty = emptyList<String>().groupingBy { it }
+        .aggregate { _, acc: Int?, e, _ -> (acc ?: 0) + e.length }
+    println(empty)
+}
+
+private fun reduceUntilStop(values: List<String>): String {
+    values.groupingBy { it.length }.reduceTo(mutableMapOf<Int, String>()) { _, accumulator, element ->
+        if (element == "no") return "stopped"
+        "$accumulator/$element"
+    }
+    return "completed"
+}
+
+private fun caseGroupingReduceTo() {
+    val grouping = listOf("apple", "apricot", "banana").groupingBy { it.substring(0, 1) }
+    val destination = mutableMapOf("a" to "seed", "z" to "stay")
+    val result = grouping.reduceTo(destination) { _, accumulator, element -> "$accumulator/$element" }
+    println(result)
+    println(result === destination)
+
+    val untouched = emptyList<String>().groupingBy { it }.reduceTo(destination) { _, accumulator, element ->
+        "$accumulator/$element"
+    }
+    println(untouched)
+
+    val nullableDestination: MutableMap<String, String?> = mutableMapOf("a" to null)
+    var sawRegisteredNull = false
+    val nullableResult = grouping.reduceTo(nullableDestination) { _, accumulator, element ->
+        if (accumulator == null) sawRegisteredNull = true
+        "${accumulator ?: "null"}/$element"
+    }
+    println(sawRegisteredNull)
+    println(nullableResult)
+
+    val stopped = reduceUntilStop(listOf("go", "no"))
+    val completed = reduceUntilStop(listOf("go", "yo"))
+    println(stopped)
+    println(completed)
+}
+
+private fun caseMapEntryToPair() {
+    val values = linkedMapOf("a" to 1, "b" to 2)
+    for (entry in values.entries) {
+        val item = entry.toPair()
+        println(item)
+    }
+    val pair: Pair<String, Int> = values.entries.first().toPair()
+    val rendered = pair.first + pair.second
+    println(rendered)
+    val nullable = mapOf<String?, Int?>(Pair(null, null))
+    val nullablePair = nullable.entries.first().toPair()
+    println(nullablePair)
+    val mutable = mutableMapOf("x" to 10)
+    val entry = mutable.entries.first()
+    entry.setValue(11)
+    val modified = entry.toPair()
+    println(modified)
+}
+
 fun main() {
+    println("[grouping_aggregate]")
+    caseGroupingAggregate()
+    println("[grouping_reduce_to]")
+    caseGroupingReduceTo()
+    println("[map_entry_to_pair]")
+    caseMapEntryToPair()
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")
     println("[primitive_map_boxing] ${casePrimitiveMapBoxing()}")
 
