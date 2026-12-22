@@ -331,7 +331,40 @@ private fun caseKotlinStringInternUsesJDKMethod() {
     checkTextOfficial("already".intern() === "already", "true")
 }
 
+private var templateTrace = ""
+private class TemplateRender {
+    override fun toString(): String {
+        templateTrace += "render;"
+        return "head"
+    }
+}
+private fun templatePart(): String {
+    templateTrace += "part;"
+    return "tail"
+}
+private fun renderTemplateTry(shouldThrow: Boolean): String {
+    return "prefix:${TemplateRender()}:${try {
+        templateTrace += "try;"
+        if (shouldThrow) throw IllegalStateException("ordinary")
+        "normal"
+    } catch (problem: IllegalStateException) {
+        templateTrace += "catch;"
+        "caught"
+    } finally {
+        templateTrace += "finally;"
+    }}:${templatePart()}"
+}
+private fun caseTemplateTryPreservesPrefixAndEvaluationOrder() {
+    println(renderTemplateTry(true))
+    println(templateTrace)
+    templateTrace = ""
+    println(renderTemplateTry(false))
+    println(templateTrace)
+}
+
 fun main() {
+    println("[templateTryPreservesPrefixAndEvaluationOrder]")
+    caseTemplateTryPreservesPrefixAndEvaluationOrder()
     println("[m19BuilderAndInlineText]")
     m19TextOutput.clear()
     caseM19BuilderAndInlineText()
