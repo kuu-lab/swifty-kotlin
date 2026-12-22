@@ -728,7 +728,7 @@ private fun case_list_comparator_consumers() {
     })
 
     val mutableValues = mutableListOf("a", "bb", "ccc", "dddd")
-    mutableValues.sortWith(comparator)
+    mutableValues.sortWith(comparator = comparator)
     println(mutableValues)
 }
 

@@ -419,7 +419,6 @@ package struct KnownCompilerNames {
     let associateWithTo: InternedString
     let groupByTo: InternedString
     let sortedArrayWith: InternedString
-    let sortWith: InternedString
     let forEach: InternedString
     let format: InternedString
     let getOrNull: InternedString
@@ -1837,7 +1836,6 @@ package struct KnownCompilerNames {
             "asReversed",
             "sortBy",
             "sortByDescending",
-            "sortWith",
         ].map { interner.intern($0) })
         flowHOFNames = Set([
             "map",
@@ -1887,7 +1885,6 @@ package struct KnownCompilerNames {
         mutableListOnlyCollectionHOFNames = Set([
             "sortBy",
             "sortByDescending",
-            "sortWith",
         ].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
             "dropLastWhile",
@@ -2355,7 +2352,6 @@ package struct KnownCompilerNames {
         associateWithTo = interner.intern("associateWithTo")
         groupByTo = interner.intern("groupByTo")
         sortedArrayWith = interner.intern("sortedArrayWith")
-        sortWith = interner.intern("sortWith")
         stdlibCollectionFactoryNames = Set([
             "listOf",
             "mutableListOf",

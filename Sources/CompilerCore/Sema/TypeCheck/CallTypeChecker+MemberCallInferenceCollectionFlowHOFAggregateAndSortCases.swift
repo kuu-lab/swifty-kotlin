@@ -825,10 +825,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 resultType = listResultType
             }
 
-        case knownNames.sortedWith, knownNames.sortedArrayWith, knownNames.sortWith:
-            let isInPlaceMutation = calleeName == knownNames.sortWith
+        case knownNames.sortedWith, knownNames.sortedArrayWith:
             guard args.count == 1 else {
-                let failedType = isInPlaceMutation ? sema.types.unitType : sema.types.anyType
+                let failedType = sema.types.anyType
                 sema.bindings.bindExprType(id, type: failedType)
                 return failedType
             }
@@ -861,7 +860,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 } else {
                     _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: nil)
                 }
-            } else if (calleeName == knownNames.sortedWith || calleeName == knownNames.sortWith),
+            } else if calleeName == knownNames.sortedWith,
                       receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver
             {
                 let argExpr = ast.arena.expr(args[0].expr)
@@ -907,16 +906,14 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             } else {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: nil)
             }
-            if isInPlaceMutation {
-                resultType = sema.types.unitType
-            } else if calleeName == knownNames.sortedArrayWith {
+            if calleeName == knownNames.sortedArrayWith {
                 resultType = receiverType
             } else if isSequenceReceiver {
                 resultType = receiverType
             } else {
                 resultType = listResultType
             }
-            if !isInPlaceMutation, isSequenceReceiver {
+            if isSequenceReceiver {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
