@@ -510,6 +510,12 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/IterableElementAccess.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-iterable-element-access.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "declarations/IterableFlatten.kt",
       "virtualPath": "<kswiftk-jvm>/m20-iterable-flatten.kt",
       "excludeFromStdlibBuild": true,

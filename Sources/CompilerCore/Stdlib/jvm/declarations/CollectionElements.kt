@@ -76,8 +76,5 @@ inline fun <T> Iterable<T>.singleOrNull(predicate: (T) -> Boolean): T? {
     }
     return if (found) single else null
 }
-fun <T> Iterable<T>.elementAt(index: Int): T = null!!
-fun <T> Iterable<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T = null!!
-fun <T> Iterable<T>.elementAtOrNull(index: Int): T? = null!!
 
 fun <T> List<T>.slice(indices: IntRange): List<T> = null!!

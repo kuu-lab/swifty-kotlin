@@ -669,6 +669,25 @@ private fun caseCollectionRequiredEnds() {
     try { println(emptyIterable.last()) } catch (e: NoSuchElementException) { println(e.message) }
 }
 
+private fun caseIterableElementAccess() {
+    val list: Iterable<String?> = listOf("first", null, "last")
+    val iteratorOnly: Iterable<String?> = SearchInput(listOf("first", null, "last"))
+    for (source in listOf(list, iteratorOnly)) {
+        println(source.elementAt(index = 0))
+        println(source.elementAt(index = 1))
+        println(source.elementAtOrNull(index = -1))
+        println(source.elementAtOrNull(index = 2))
+        println(source.elementAtOrNull(index = 8))
+        var defaults = 0
+        val defaultValue: (Int) -> String? = { defaults += 1; "default:$it" }
+        println(source.elementAtOrElse(defaultValue = defaultValue, index = 1))
+        println(source.elementAtOrElse(defaultValue = defaultValue, index = -2))
+        println(source.elementAtOrElse(8, defaultValue))
+        println(defaults)
+        try { println(source.elementAt(8)) } catch (_: IndexOutOfBoundsException) { println("out of bounds") }
+    }
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -676,6 +695,8 @@ fun main() {
     caseCollectionNullableEnds()
     println("[collection_required_ends]")
     caseCollectionRequiredEnds()
+    println("[iterable_element_access]")
+    caseIterableElementAccess()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")
