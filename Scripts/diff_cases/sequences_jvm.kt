@@ -22,6 +22,31 @@ private fun case_sequence_builder_lexical_scope() {
     println(value)
 }
 
+private fun case_sequence_lazy_windows() {
+    var sourceReads = 0
+    var selectors = 0
+    val input = sequenceOf(1, 2, 2, 3, 4, 5).onEach { sourceReads++ }
+    val selected = input.drop(1).take(4).distinctBy { selectors++; it % 2 }
+    println("$sourceReads/$selectors")
+    println(selected.toList())
+    println("$sourceReads/$selectors")
+    println(selected.toList())
+    println("$sourceReads/$selectors")
+    println(input.takeWhile { it < 3 }.toList())
+    println(input.dropWhile { it < 3 }.toList())
+    println(input.distinct().toList())
+    println(input.chunked(4).toList())
+    println(input.chunked(4) { it.sum() }.toList())
+    println(input.windowed(size = 3, step = 2, partialWindows = true).toList())
+    println(input.windowed(size = 2) { it.joinToString(":") }.take(2).toList())
+    println(input.zip(sequenceOf("a", "b")).toList())
+    println(input.zip(sequenceOf("a", "b")) { v, s -> "$s$v" }.toList())
+    println(input.zipWithNext().take(2).toList())
+    println(input.zipWithNext { v, w -> w - v }.take(2).toList())
+    try { input.windowed(size = 0); println("unexpected") } catch (_: IllegalArgumentException) { println("invalid-window") }
+    try { input.take(-1); println("unexpected") } catch (_: IllegalArgumentException) { println("invalid-count") }
+}
+
 private fun case_sequence_chunked_windowed_invalid_size() {
     val seq = sequenceOf(1, 2, 3, 4, 5)
 
@@ -646,6 +671,8 @@ fun main() {
     case_sequence_views_laziness_and_once()
     println("[sequence_builder_lexical_scope]")
     case_sequence_builder_lexical_scope()
+    println("[sequence_lazy_windows]")
+    case_sequence_lazy_windows()
     println("[sequence_chunked_windowed_invalid_size]")
     case_sequence_chunked_windowed_invalid_size()
     println("[sequence_chunked_windowed_transform]")

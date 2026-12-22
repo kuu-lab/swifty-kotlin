@@ -28,26 +28,12 @@ fun <T, R> Sequence<T>.flatMap(transform: (T) -> Iterable<R>): Sequence<R> = nul
 @kotlin.jvm.JvmName("flattenSequenceOfIterable")
 fun <T> Sequence<Iterable<T>>.flatten(): Sequence<T> = null!!
 fun <T> Sequence<Sequence<T>>.flatten(): Sequence<T> = null!!
-fun <T> Sequence<T>.take(n: Int): Sequence<T> = null!!
-fun <T> Sequence<T>.drop(n: Int): Sequence<T> = null!!
-fun <T> Sequence<T>.takeWhile(predicate: (T) -> Boolean): Sequence<T> = null!!
-fun <T> Sequence<T>.dropWhile(predicate: (T) -> Boolean): Sequence<T> = null!!
-fun <T> Sequence<T>.distinct(): Sequence<T> = null!!
-fun <T, K> Sequence<T>.distinctBy(selector: (T) -> K): Sequence<T> = null!!
 fun <T> Sequence<T>.onEach(action: (T) -> Unit): Sequence<T> = null!!
 fun <T> Sequence<T>.onEachIndexed(action: (Int, T) -> Unit): Sequence<T> = null!!
 fun <T: Comparable<T>> Sequence<T>.sorted(): Sequence<T> = null!!
 fun <T: Comparable<T>> Sequence<T>.sortedDescending(): Sequence<T> = null!!
 inline fun <T, R: Comparable<R>> Sequence<T>.sortedBy(crossinline selector: (T) -> R?): Sequence<T> = null!!
 inline fun <T, R: Comparable<R>> Sequence<T>.sortedByDescending(crossinline selector: (T) -> R?): Sequence<T> = null!!
-infix fun <T, R> Sequence<T>.zip(other: Sequence<R>): Sequence<Pair<T, R>> = null!!
-fun <T, R, V> Sequence<T>.zip(other: Sequence<R>, transform: (T, R) -> V): Sequence<V> = null!!
-fun <T> Sequence<T>.zipWithNext(): Sequence<Pair<T, T>> = null!!
-fun <T, R> Sequence<T>.zipWithNext(transform: (T, T) -> R): Sequence<R> = null!!
-fun <T> Sequence<T>.chunked(size: Int): Sequence<List<T>> = null!!
-fun <T, R> Sequence<T>.chunked(size: Int, transform: (List<T>) -> R): Sequence<R> = null!!
-fun <T> Sequence<T>.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false): Sequence<List<T>> = null!!
-fun <T, R> Sequence<T>.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false, transform: (List<T>) -> R): Sequence<R> = null!!
 fun <T> Sequence<T>.elementAt(index: Int): T = null!!
 fun <T> Sequence<T>.elementAtOrNull(index: Int): T? = null
 operator fun <T> Sequence<T>.contains(element: T): Boolean = false
