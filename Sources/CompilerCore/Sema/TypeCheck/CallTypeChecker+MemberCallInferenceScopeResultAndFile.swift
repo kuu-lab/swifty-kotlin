@@ -398,40 +398,6 @@ extension CallTypeChecker {
 
 
 
-        do {
-            let calleeStr = request.interner.resolve(request.calleeName)
-            if calleeStr == "forEachBlock",
-               isFileType(receiverType, sema: request.sema, interner: request.interner),
-               request.args.count == 1 || request.args.count == 2
-            {
-                let listSymbol = request.sema.symbols.lookupByShortName(request.interner.intern("List")).first
-                let listOfIntType: TypeID = if let listSym = listSymbol {
-                    request.sema.types.make(.classType(ClassType(
-                        classSymbol: listSym,
-                        args: [.out(request.sema.types.intType)],
-                        nullability: .nonNull
-                    )))
-                } else { request.sema.types.anyType }
-                let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                    params: [listOfIntType, request.sema.types.intType],
-                    returnType: request.sema.types.unitType,
-                    isSuspend: false,
-                    nullability: .nonNull
-                )))
-                let lambdaArgIndex = request.args.count == 2 ? 1 : 0
-                if request.args.count == 2 {
-                    _ = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: request.sema.types.intType)
-                }
-                if let lambdaExpr = request.ast.arena.expr(request.args[lambdaArgIndex].expr), case .lambdaLiteral = lambdaExpr {
-                    request.sema.bindings.markCollectionHOFLambdaExpr(request.args[lambdaArgIndex].expr)
-                }
-                _ = driver.inferExpr(request.args[lambdaArgIndex].expr, ctx: request.ctx, locals: &locals, expectedType: lambdaExpectedType)
-                let finalType = request.safeCall ? request.sema.types.makeNullable(request.sema.types.unitType) : request.sema.types.unitType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
-
         if request.args.count == 1 {
             let calleeStr = request.interner.resolve(request.calleeName)
             let isFileReceiver = isFileType(receiverType, sema: request.sema, interner: request.interner)
