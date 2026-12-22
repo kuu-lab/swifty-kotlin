@@ -738,6 +738,37 @@ private fun caseEdgeSequenceMinOf() {
         println("${t::class.simpleName}")
         println("caught")
     }
+
+    val events = mutableListOf<String>()
+    val doubles: (Int) -> Double = {
+        events.add("key:$it")
+        it.toDouble() * 0.5
+    }
+    val values = sequenceOf(2, 1, 3).map {
+        events.add("read:$it")
+        it
+    }
+    println(values.minOf(selector = doubles))
+    println(events)
+
+    val floatIdentity: (Float) -> Float = { it }
+    val doubleIdentity: (Double) -> Double = { it }
+    println(sequenceOf(1.0f, Float.NaN, 2.0f).minOf(selector = floatIdentity).isNaN())
+    println(sequenceOf(1.0, Double.NaN, 2.0).minOfOrNull(selector = doubleIdentity)?.isNaN())
+    println(1.0f / sequenceOf(0.0f, -0.0f).minOfOrNull(selector = floatIdentity)!!)
+    println(1.0 / sequenceOf(0.0, -0.0).minOf(selector = doubleIdentity))
+    println(emptySequence<Float>().minOfOrNull(selector = floatIdentity))
+    println(emptySequence<Double>().minOfOrNull(selector = doubleIdentity))
+    try {
+        val fail: (Int) -> Float = { throw IllegalStateException("selector first") }
+        val throwing = sequenceOf(1, 2).map {
+            if (it == 2) throw IllegalStateException("iterator later")
+            it
+        }
+        println(throwing.minOf(selector = fail))
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
 }
 
 private fun caseEdgeSequenceMin() {
