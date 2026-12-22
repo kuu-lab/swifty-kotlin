@@ -1164,6 +1164,11 @@ private fun caseCodegenArrayReduceIndexedAccumulatesWithIndex() {
     println(arr.reduceIndexed { index, acc, x -> acc + x * index })
 }
 
+private fun readonlyVarargArrayFolds(vararg values: String) {
+    println(values.fold("seed") { acc, value -> "$acc:$value" })
+    println(values.foldIndexed(0) { index, acc, value -> acc + value.length * index })
+}
+
 private fun caseCodegenArrayFoldComputesSumWithInitial() {
     val arr = arrayOf(1, 2, 3)
     println(arr.fold(10) { acc, x -> acc + x })
@@ -3283,6 +3288,8 @@ fun main() {
     caseCodegenArrayFoldComputesSumWithInitial()
     println("[codegen_array_fold_indexed_accumulates_with_index_and_initial]")
     caseCodegenArrayFoldIndexedAccumulatesWithIndexAndInitial()
+    println("[readonly_vararg_array_folds]")
+    readonlyVarargArrayFolds("a", "bc", "def")
     println("[codegen_array_as_iterable_and_sum_of_overloads]")
     caseCodegenArrayAsIterableAndSumOfOverloads()
     println("[migrated_primitive_array_bare_and_explicit_size]")

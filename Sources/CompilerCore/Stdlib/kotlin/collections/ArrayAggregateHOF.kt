@@ -5,7 +5,7 @@ import kotlin.experimental.ExperimentalTypeInference
 // The empty-receiver message is "Empty array can't be reduced." (verified
 // against kotlinc), distinct from the List/Iterable wording.
 
-public fun <T, R> Array<T>.fold(initial: R, operation: (R, T) -> R): R {
+public fun <T, R> Array<out T>.fold(initial: R, operation: (R, T) -> R): R {
     var acc = initial
     var i = 0
     val sz = this.size
@@ -16,7 +16,7 @@ public fun <T, R> Array<T>.fold(initial: R, operation: (R, T) -> R): R {
     return acc
 }
 
-public fun <T, R> Array<T>.foldIndexed(initial: R, operation: (Int, R, T) -> R): R {
+public fun <T, R> Array<out T>.foldIndexed(initial: R, operation: (Int, R, T) -> R): R {
     var acc = initial
     var i = 0
     val sz = this.size
