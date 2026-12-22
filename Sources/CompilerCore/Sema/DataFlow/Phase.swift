@@ -49,7 +49,7 @@ final class DataFlowSemaPhase: CompilerPhase {
 
         // Build the bundled declaration index from AST before synthetic registration,
         // but keep bundled SymbolTable header collection after synthetic type foundations.
-        var bundledIndex = withSubPhaseTiming("buildBundledIndex", timer: ctx.phaseTimer) {
+        let sourceBundledIndex = withSubPhaseTiming("buildBundledIndex", timer: ctx.phaseTimer) {
             BundledDeclarationIndex.build(
                 ast: ast,
                 symbols: symbols,
@@ -59,6 +59,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                 includeUserSources: ctx.options.emit.isJVM && ctx.options.stdlibOnly
             )
         }
+        var bundledIndex = sourceBundledIndex
         let sema = SemaModule(
             symbols: symbols, types: types,
             bindings: bindings, diagnostics: ctx.diagnostics,
@@ -207,6 +208,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                     types: types,
                     interner: ctx.interner,
                     bundledIndex: bundledIndex,
+                    nativeSourceIndex: ctx.options.emit.isJVM || ctx.options.target.isWasm ? .empty : sourceBundledIndex,
                     projectsCoroutineContextIsActive: ctx.jvmImports?.projectsCoroutineContextIsActive == true,
                     isJVMTarget: ctx.options.emit.isJVM
                 )

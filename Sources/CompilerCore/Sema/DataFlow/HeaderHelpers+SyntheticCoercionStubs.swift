@@ -3,7 +3,8 @@ extension DataFlowSemaPhase {
     func registerSyntheticCoercionStubs(
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner
+        interner: StringInterner,
+        nativeSourceIndex: BundledDeclarationIndex
     ) {
         let kotlinPkg: [InternedString] = [interner.intern("kotlin")]
 
@@ -31,8 +32,8 @@ extension DataFlowSemaPhase {
 
             coercions.fn("toFloat", "kk_double_to_float", on: types.doubleType, ret: types.floatType)
 
-            // Unsigned integer conversion functions (KUU-919). Bundled Kotlin
-            // source declares no UByte/UShort/UInt/ULong `toX` members, so an
+            // Unsigned integer conversion functions (KUU-919). For
+            // conversions without bundled declarations, an
             // implicit-receiver call such as `toShort()` inside
             // `fun UShort.f()` had no receiver-matching `kotlin.toX` overload
             // and failed overload resolution. Explicit receivers are already
@@ -81,12 +82,19 @@ extension DataFlowSemaPhase {
                 ("toDouble", "kk_ulong_to_double", types.ulongType, types.doubleType),
                 ("toUByte", "kk_ulong_to_ubyte", types.ulongType, types.ubyteType),
                 ("toUShort", "kk_ulong_to_ushort", types.ulongType, types.ushortType),
-                // KSP-1533: there is no kk_ulong_to_uint; kk_long_to_uint
-                // truncates the same raw-register representation.
-                ("toUInt", "kk_long_to_uint", types.ulongType, types.uintType),
             ]
             for stub in unsignedConversionStubs {
                 coercions.fn(stub.name, stub.link, on: stub.receiver, ret: stub.result)
+            }
+
+            // Source-backed on the Native stdlib lane; retain the same
+            // built-in conversion when that declaration isn't available.
+            // Use the source index: old artifacts may index synthetic records.
+            // The existing exact signature check handles imported overloads.
+            let ulongOwner = kotlinPkg + [interner.intern("ULong")]
+            if !nativeSourceIndex.contains(owner: ulongOwner, name: interner.intern("toUInt"), arity: 0) {
+                // KSP-1533: truncate the shared raw 64-bit representation.
+                coercions.fn("toUInt", "kk_long_to_uint", on: types.ulongType, ret: types.uintType)
             }
 
             // KUU-938: explicit primitive receivers use the conversion path in
