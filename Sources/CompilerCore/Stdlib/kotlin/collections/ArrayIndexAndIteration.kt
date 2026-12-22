@@ -66,6 +66,12 @@ public operator fun IntArray.iterator(): IntIterator {
     }
 }
 
+public fun IntArray.asSequence(): Sequence<Int> {
+    if (this.size == 0) return emptySequence<Int>()
+    val source = this
+    return Sequence { source.iterator() }
+}
+
 public operator fun LongArray.iterator(): LongIterator {
     val array = this
     return object : LongIterator() {

@@ -1483,6 +1483,21 @@ fun describe(x: Any?): String = when (x) {
     else -> "Other"
 }
 
+private fun caseIntArraySequenceObservesWrites() {
+    val source = intArrayOf(1, Int.MIN_VALUE)
+    val sequence: Sequence<Int> = source.asSequence()
+    source[0] = 0
+    val first = sequence.iterator()
+    val second = sequence.iterator()
+    println(first.next())
+    println(second.next())
+    source[0] = 4
+    println(first.next())
+    println(second.next())
+    println(sequence.toList().joinToString())
+    println(intArrayOf().asSequence().iterator().hasNext())
+}
+
 private fun caseSequenceArrayRangeTerminals() {
     println("sequence-empty=${emptySequence<Int>().toList()}")
     println("sequence-single=${sequenceOf(7).toList()}")
@@ -3323,6 +3338,8 @@ fun main() {
     caseExplicitByteAndShortArrayElements()
     println("[primitive_autoboxing_in_array_of]")
     casePrimitiveAutoboxingInArrayOf()
+    println("[int_array_sequence_observes_writes]")
+    caseIntArraySequenceObservesWrites()
     println("[sequence_array_range_terminals]")
     caseSequenceArrayRangeTerminals()
     println("[array_of_element_is_check]")
