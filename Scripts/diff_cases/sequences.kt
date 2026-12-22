@@ -64,6 +64,22 @@ private fun caseGenerateSequenceNoArgElementsBoxed() {
     }
 }
 
+// Int alone also matches the backend's numeric fallback. Long and Char
+// must be false for both the boxed seed and every boxed successor.
+private fun caseGenerateSequenceSeededFiniteElementsBoxed() {
+    val values: Sequence<Any> = generateSequence(1) { if (it < 3) it + 1 else null }
+    for (v in values.toList()) {
+        println("" + (v is Int) + " " + (v is Long) + " " + (v is Char))
+    }
+}
+
+private fun caseGenerateSequenceSeededUnboundedElementsBoxed() {
+    val naturals: Sequence<Any> = generateSequence(1) { it + 1 }
+    for (v in naturals.take(3).toList()) {
+        println("" + (v is Int) + " " + (v is Long) + " " + (v is Char))
+    }
+}
+
 private fun caseGenerateSequenceNoArgCapturedState() {
     var n = 0
     val values: Sequence<Any> = generateSequence {
@@ -2173,6 +2189,10 @@ fun main() {
     caseGenerateSequenceNullTermination()
     println("[GenerateSequenceNoArgElementsBoxed]")
     caseGenerateSequenceNoArgElementsBoxed()
+    println("[generate_sequence_seeded_finite_elements_boxed]")
+    caseGenerateSequenceSeededFiniteElementsBoxed()
+    println("[generate_sequence_seeded_unbounded_elements_boxed]")
+    caseGenerateSequenceSeededUnboundedElementsBoxed()
     println("[GenerateSequenceNoArgCapturedState]")
     caseGenerateSequenceNoArgCapturedState()
     println("[GenerateSequenceFilterIsInstance]")

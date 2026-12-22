@@ -8,60 +8,6 @@ import Testing
 @Suite
 struct CodegenBackendSequenceLazyEdgeCasesTests {
 
-    // KSP-500: generateSequence's seed and every element produced by nextFunction
-    // must be boxed when the sequence is used as Sequence<Any>, matching how
-    // sequenceOf(...)/listOf(...) already box their elements. A plain
-    // filterIsInstance<Int>() check does NOT catch a boxing regression here:
-    // kk_op_is has an "unboxed numeric value matches any numeric type" fallback,
-    // so an unboxed Int element coincidentally still passes `is Int`. Checking
-    // `is Long`/`is Char` alongside `is Int` is what actually discriminates a
-    // boxed element (only `is Int` true) from an unboxed one (all three true).
-    @Test
-    func testGenerateSequenceElementsAreBoxedNotJustNumericFallback() throws {
-        let source = """
-        fun main() {
-            val values: Sequence<Any> = generateSequence(1) { if (it < 3) it + 1 else null }
-            for (v in values.toList()) {
-                println("" + (v is Int) + " " + (v is Long) + " " + (v is Char))
-            }
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "GenerateSequenceElementsBoxedIfElse",
-            expected:
-                """
-                true false false
-                true false false
-                true false false
-                """ + "\n"
-        )
-    }
-
-    @Test
-    func testGenerateSequenceElementsAreBoxedWithoutIfElseBranch() throws {
-        let source = """
-        fun main() {
-            val naturals: Sequence<Any> = generateSequence(1) { it + 1 }
-            for (v in naturals.take(3).toList()) {
-                println("" + (v is Int) + " " + (v is Long) + " " + (v is Char))
-            }
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "GenerateSequenceElementsBoxedNoIfElse",
-            expected:
-                """
-                true false false
-                true false false
-                true false false
-                """ + "\n"
-        )
-    }
-
     @Test
     func testSequenceBuilderYieldAndYieldAll() throws {
         let source = """
