@@ -1,4 +1,4 @@
-import ParserProofs.JVMLoweredConstructor
+import ParserProofs.MethodDescriptor
 
 namespace ParserProofs.Tests.JVMLoweredConstructor
 
