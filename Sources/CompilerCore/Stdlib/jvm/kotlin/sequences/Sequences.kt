@@ -4,8 +4,6 @@ import kotlin.jvm.internal.__jvmMinDouble
 import kotlin.jvm.internal.__jvmMaxDouble
 import kotlin.jvm.internal.__jvmMinFloat
 import kotlin.jvm.internal.__jvmMaxFloat
-import kotlin.jvm.internal.__jvmAtomicFlag
-import kotlin.jvm.internal.__jvmCompareFlag
 
 private object EmptySequence: Sequence<Any?> {
     override fun iterator(): Iterator<Any?> = object: Iterator<Any?> {
@@ -53,29 +51,6 @@ private class GeneratorSequence<T: Any>(val seed: () -> T?, val advance: (T) -> 
 public fun <T: Any> generateSequence(seed: T?, nextFunction: (T) -> T?): Sequence<T> = GeneratorSequence({ seed }, nextFunction)
 public fun <T: Any> generateSequence(seedFunction: () -> T?, nextFunction: (T) -> T?): Sequence<T> = GeneratorSequence(seedFunction, nextFunction)
 public fun <T: Any> generateSequence(nextFunction: () -> T?): Sequence<T> = GeneratorSequence(nextFunction, { nextFunction() }).constrainOnce()
-
-public fun <T> Iterator<T>.asSequence(): Sequence<T> {
-    val source = this
-    return object: Sequence<T> {
-        override fun iterator(): Iterator<T> = source
-    }.constrainOnce()
-}
-public fun <T> Sequence<T>.asIterable(): Iterable<T> {
-    val source = this
-    return object: Iterable<T> {
-        override fun iterator(): Iterator<T> = source.iterator()
-    }
-}
-public fun <T> Sequence<T>.constrainOnce(): Sequence<T> {
-    val source = this
-    val used = __jvmAtomicFlag()
-    return object: Sequence<T> {
-        override fun iterator(): Iterator<T> {
-            if (!__jvmCompareFlag(used, false, true)) throw IllegalStateException("This sequence can be consumed only once.")
-            return source.iterator()
-        }
-    }
-}
 
 public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> = this.plus(sequenceOf(element))
 public operator fun <T> Sequence<T>.plus(elements: Array<out T>): Sequence<T> = this.plus(elements.asSequence())

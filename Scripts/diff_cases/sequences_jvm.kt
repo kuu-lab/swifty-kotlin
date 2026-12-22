@@ -563,7 +563,46 @@ private fun case_sequence_zipwithnext() {
     println(single)
 }
 
+private class CountingSequence(private val values: List<String>) : Sequence<String> {
+    var iteratorCalls = 0
+    var nextCalls = 0
+    override fun iterator(): Iterator<String> {
+        iteratorCalls += 1
+        val source = values.iterator()
+        return object : Iterator<String> {
+            override fun hasNext(): Boolean = source.hasNext()
+            override fun next(): String {
+                nextCalls += 1
+                return source.next()
+            }
+        }
+    }
+}
+private fun rejectSecond(sequence: Sequence<String>): String {
+    return try { sequence.iterator(); "unexpected" } catch (_: IllegalStateException) { "rejected" }
+}
+private fun case_sequence_views_laziness_and_once() {
+    val source = CountingSequence(listOf("a", "b"))
+    val iterable = source.asIterable()
+    println("${source.iteratorCalls}/${source.nextCalls}")
+    println(iterable.toList())
+    println(iterable.toList())
+    println("${source.iteratorCalls}/${source.nextCalls}")
+    val once = source.constrainOnce()
+    println("${source.iteratorCalls}/${source.nextCalls}")
+    val first = once.iterator()
+    println(first.next())
+    println(rejectSecond(once))
+    println("${source.iteratorCalls}/${source.nextCalls}")
+    val raw = listOf("c", "d").iterator()
+    val adapted = raw.asSequence()
+    println(adapted.toList())
+    println(rejectSecond(adapted))
+}
+
 fun main() {
+    println("[sequence_views_laziness_and_once]")
+    case_sequence_views_laziness_and_once()
     println("[sequence_builder_lexical_scope]")
     case_sequence_builder_lexical_scope()
     println("[sequence_chunked_windowed_invalid_size]")
