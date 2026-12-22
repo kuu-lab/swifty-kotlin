@@ -219,6 +219,10 @@ private fun case_list_index_properties() {
     println(empty.lastIndex)
     println(empty.indices.toList())
 
+    val set: Collection<String> = linkedSetOf("a", "b", "c")
+    println(with(set) { this.indices.toList() })
+    println(with(values) { this.lastIndex })
+
     println("abc".lastIndex)
     println("".lastIndex)
     val sequence: CharSequence = "abc"

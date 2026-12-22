@@ -160,6 +160,54 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownedCollectionIndexingKeepsPropertyAndLegacyFunctionABIs() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            import kotlin.collections.indices
+            import kotlin.collections.lastIndex
+
+            fun main() {
+                val list: List<String> = java.util.Arrays.asList("a", "b", "c")
+                val collection: Collection<String> = java.util.Arrays.asList("a", "b")
+                println(list.lastIndex)
+                println(list.lastIndex())
+                println(list.indices().last)
+                println(collection.indices.last)
+                println(collection.indices().last)
+            }
+            """.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            let kotlin = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(kotlin.stdout == "2\n2\n2\n1\n1\n")
+            #expect(kotlin.stderr.isEmpty)
+
+            try """
+            import java.util.Arrays;
+            import java.util.Collection;
+            import java.util.List;
+            import kotlin.collections.CollectionsKt;
+
+            public class JavaCollectionIndexing {
+                public static void main(String[] args) {
+                    List<? extends CharSequence> list = Arrays.asList("a", "b", "c");
+                    Collection<String> collection = Arrays.asList("a", "b");
+                    System.out.println(CollectionsKt.getLastIndex(list));
+                    System.out.println(CollectionsKt.lastIndex(list));
+                    System.out.println(CollectionsKt.indices(list).getLast());
+                    System.out.println(CollectionsKt.getIndices(collection).getLast());
+                    System.out.println(CollectionsKt.indices(collection).getLast());
+                }
+            }
+            """.write(to: root.appendingPathComponent("JavaCollectionIndexing.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["--release", "8", "-cp", library.path, "JavaCollectionIndexing.java"], root: root)
+            let javaConsumer = try java(["-cp", root.path + ":" + library.path, "JavaCollectionIndexing"])
+            #expect(javaConsumer.stdout == "2\n2\n2\n1\n1\n")
+            #expect(javaConsumer.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func ownStdlibBitReinterpretFunctionsBuildAndRun() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in

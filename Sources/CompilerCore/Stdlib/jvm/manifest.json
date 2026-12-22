@@ -703,7 +703,7 @@
       "excludeFromStdlibBuild": true
     },
     {
-      "path": "declarations/CollectionIndexing.kt",
+      "path": "kotlin/collections/CollectionIndexing.kt",
       "virtualPath": "<kswiftk-jvm>/collection-indexing.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
