@@ -146,19 +146,13 @@ extension WasmRuntimeHelpers {
         code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
     }
 
-    /// Dynamic source objects and boxed collections both enter here. Box
-    /// itables point at the separate storage helper, never at this wrapper.
-    static func emitMutableContainerDispatch(
+    /// A collection receiver is an allocated Kotlin object. Unlike the
+    /// general itable helper, this path need not admit static String boxes.
+    static func emitCollectionHeapReceiverGuard(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
-        argumentCount: Int,
-        interface: String,
-        methodSlot: Int64,
-        storageHelper: String,
-        missingResult: Int64,
-        unregisteredStorageTypes: [Int64]
+        missingResult: Int64
     ) {
-        let methodLocal = argumentCount
         // Like the runtime nominal type check, reject non-heap carriers before
         // reading headers. Also require both object slots used by itable lookup.
         code.localGet(0)
@@ -179,6 +173,22 @@ extension WasmRuntimeHelpers {
         code.i64Const(missingResult)
         code.op(WasmOpcode.return)
         code.end()
+    }
+
+    /// Dynamic source objects and boxed collections both enter here. Box
+    /// itables point at the separate storage helper, never at this wrapper.
+    static func emitMutableContainerDispatch(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int,
+        interface: String,
+        methodSlot: Int64,
+        storageHelper: String,
+        missingResult: Int64,
+        unregisteredStorageTypes: [Int64]
+    ) {
+        let methodLocal = argumentCount
+        emitCollectionHeapReceiverGuard(&code, ctx: ctx, missingResult: missingResult)
         code.localGet(0)
         code.i64Const(stableNominalTypeID(interface))
         code.i64Const(methodSlot)
