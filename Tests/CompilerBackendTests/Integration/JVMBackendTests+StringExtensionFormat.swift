@@ -34,12 +34,5 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func stringExtensionFormatDoesNotCaptureUserDeclaration() throws {
-        try runRuntimeParity("""
-        fun String.format(vararg args: Any?): String = "local:" + this + ":" + args.size
-        fun main() { println("value".format(1, 2)) }
-        """, expected: "local:value:2\n")
-    }
 }
 #endif

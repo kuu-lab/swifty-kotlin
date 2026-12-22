@@ -1,4 +1,4 @@
-import ParserProofs.ManagedCachePrune
+import ParserProofs.CachePruningPlans
 
 namespace ParserProofs.Runtime.ManagedCachePrune
 

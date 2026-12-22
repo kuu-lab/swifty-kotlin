@@ -256,7 +256,8 @@ struct ConstantCollectorTests {
         ], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let declID = try #require(ast.sortedFiles.first?.topLevelDecls.first)
+        let inputFile = try #require(ast.sortedFiles.first { ctx.sourceManager.origin(of: $0.fileID) == .user })
+        let declID = try #require(inputFile.topLevelDecls.first)
         let propertySymbol = try #require(sema.bindings.declSymbols[declID])
         let mapping = collector.collectPropertyConstantInitializers(
             ast: ast,
@@ -278,7 +279,8 @@ struct ConstantCollectorTests {
         ], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let declID = try #require(ast.sortedFiles.first?.topLevelDecls.first)
+        let inputFile = try #require(ast.sortedFiles.first { ctx.sourceManager.origin(of: $0.fileID) == .user })
+        let declID = try #require(inputFile.topLevelDecls.first)
         let propertySymbol = try #require(sema.bindings.declSymbols[declID])
         let mapping = collector.collectPropertyConstantInitializers(
             ast: ast,
