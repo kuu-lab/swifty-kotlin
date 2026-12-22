@@ -186,12 +186,10 @@ extension ValueClassUnboxingTests {
         let source = """
         value class Empty()
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
-
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-        #expect(
-            errors.contains(where: { $0.message.contains("exactly one primary constructor parameter") }),
-            "value class with zero params should emit a single-property diagnostic"
+        _ = try semaContext(
+            from: source,
+            expecting: [.error("KSWIFTK-SEMA-0070", containing: "exactly one primary constructor parameter")],
+            includeStdlib: true
         )
     }
 
@@ -200,12 +198,10 @@ extension ValueClassUnboxingTests {
         let source = """
         value class Triple(val a: Int, val b: String, val c: Long)
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
-
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-        #expect(
-            errors.contains(where: { $0.message.contains("exactly one primary constructor parameter") }),
-            "value class with three params should emit a single-property diagnostic"
+        _ = try semaContext(
+            from: source,
+            expecting: [.error("KSWIFTK-SEMA-0070", containing: "exactly one primary constructor parameter")],
+            includeStdlib: true
         )
     }
 
