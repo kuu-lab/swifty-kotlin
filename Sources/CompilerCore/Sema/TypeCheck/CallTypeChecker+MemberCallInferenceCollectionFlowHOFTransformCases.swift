@@ -5,7 +5,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         switch calleeName {
         case knownNames.mapMember, knownNames.filterKeys, knownNames.filterValues, knownNames.mapNotNull,
              knownNames.firstNotNullOf, knownNames.firstNotNullOfOrNull, knownNames.forEach, knownNames.flatMap,
-             knownNames.flatMapIndexed, knownNames.count, knownNames.associateBy, knownNames.associateWith,
+             knownNames.flatMapIndexed, knownNames.count, knownNames.associateBy,
              knownNames.associate, knownNames.mapValues, knownNames.mapKeys, knownNames.takeWhile,
              knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile, knownNames.onEach,
              knownNames.distinct, knownNames.withIndex, knownNames.requireNoNulls, knownNames.asSequence,
@@ -210,7 +210,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 case knownNames.filter, knownNames.filterKeys, knownNames.filterValues, knownNames.takeWhile, knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile: sema.types.booleanType
                 case knownNames.forEach, knownNames.onEach: sema.types.unitType
                 case knownNames.count: sema.types.booleanType
-                case knownNames.mapMember, knownNames.mapKeys, knownNames.mapValues, knownNames.associateBy, knownNames.associateWith,
+                case knownNames.mapMember, knownNames.mapKeys, knownNames.mapValues, knownNames.associateBy,
                      knownNames.mapNotNull, knownNames.firstNotNullOf, knownNames.firstNotNullOfOrNull: sema.types.nullableAnyType
                 default: sema.types.anyType
                 }
@@ -499,25 +499,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                                let lambdaExpr = ast.arena.expr(args[1].expr),
                                lambdaExpr.isLambdaOrCallableRef {
                                 sema.bindings.unmarkCollectionHOFLambdaExpr(args[1].expr)
-                            }
-                        }
-                    } else {
-                        resultType = sema.types.anyType
-                    }
-                case knownNames.associateWith:
-                    if let mapSymbol = lookupStdlibSymbol("Map", symbols: sema.symbols, interner: interner) {
-                        let valueType = inferredLambdaReturnType(
-                            argExpr: args[0].expr, ast: ast, sema: sema
-                        )
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: mapSymbol,
-                            args: [.invariant(collectionElementType), .invariant(valueType)],
-                            nullability: .nonNull
-                        )))
-                        if bindBundledListSourceFunction(typeArguments: [collectionElementType, valueType])
-                            || bindBundledIterableSourceFunction(typeArguments: [collectionElementType, valueType]) {
-                            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                                sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                             }
                         }
                     } else {

@@ -263,7 +263,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     || calleeStr == "groupByTo"
                     || calleeStr == "associate"
                     || calleeStr == "associateBy"
-                    || calleeStr == "associateWith"
                     || calleeStr == "associateTo"
                     || calleeStr == "associateByTo"
                     || calleeStr == "associateWithTo"

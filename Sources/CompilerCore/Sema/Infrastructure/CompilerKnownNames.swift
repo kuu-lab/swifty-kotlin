@@ -1692,7 +1692,6 @@ package struct KnownCompilerNames {
             "sortedBy",
             "count",
             "associateBy",
-            "associateWith",
             "associate",
             "associateTo",
             "associateByTo",
