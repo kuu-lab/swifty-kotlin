@@ -51,7 +51,9 @@ package enum BundledStdlib {
         while let path = enumerator.nextObject() as? String {
             // `jvm/` holds JVM-backend declaration stubs; `wasm/` holds the
             // wasm-target source set (kotlin.wasm APIs). Each is compiled only
-            // for its own target.
+            // for its own target. Native-only runtime bridges and templates
+            // live in native/ and must never be injected for Wasm.
+            if forWasmTarget, path.hasPrefix("native/") { continue }
             if path.hasSuffix(".kt"), !path.hasPrefix("jvm/"),
                forWasmTarget || !path.hasPrefix("wasm/")
             {
