@@ -83,6 +83,10 @@ extension BundledPredeclareRow {
             packageFQName: ["kotlin", "time"], names: ["ExperimentalTime"],
             paths: ["__bundled_kotlin/time/ExperimentalTime.kt"], bundledStdlibOnly: true
         ),
+        // Native concurrency registers bridge signatures against this opaque
+        // handle; let the bundled declaration claim its existing nominal.
+        .init(packageFQName: ["kotlin", "native", "internal"], kind: .classOnly,
+              names: ["NativePtr"], bundledStdlibOnly: true),
         .init(packageFQName: ["kotlin", "reflect"], names: ["KVariance"]),
         .init(packageFQName: ["kotlin", "reflect"], names: ["KTypeProjection"]),
         // KSP-1323: annotation classes cannot claim synthetic shells, so AssociatedObjectKey must be
