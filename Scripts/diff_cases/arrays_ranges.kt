@@ -2639,6 +2639,22 @@ private fun caseEdgeListToFloatArrayRoundTrip() {
     println(arr[0])
 }
 
+private fun caseArrayReadOnlyEndpointsAcceptWidening() {
+    val concrete = arrayOf(11, 22)
+    val projected: Array<out Int> = concrete
+    val nullable: Array<out Int?> = arrayOf(null, 42)
+    val empty = arrayOf<Int>()
+
+    println(concrete.first<Number>())
+    println(projected.last<Number>())
+    println(nullable.firstOrNull<Number?>())
+    println(nullable.lastOrNull<Number?>())
+    println(empty.lastOrNull<Number>())
+    println(concrete.any<Number>())
+    println(projected.none<Number>())
+    println(concrete.count<Number>())
+}
+
 private fun caseEdgeBoxedIntArrayContentHashCode() {
     val a = arrayOf(1, 2, 3)
     val b = arrayOf(1, 2, 3)
@@ -3175,6 +3191,8 @@ fun main() {
     caseEdgeListToDoubleArrayRoundTrip()
     println("[edge_list_to_float_array_round_trip]")
     caseEdgeListToFloatArrayRoundTrip()
+    println("[array_readonly_endpoints_accept_widening]")
+    caseArrayReadOnlyEndpointsAcceptWidening()
     println("[edge_boxed_int_array_content_hash_code]")
     caseEdgeBoxedIntArrayContentHashCode()
     println("[edge_array_content_and_join_to_string_overloads]")
