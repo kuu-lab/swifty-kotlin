@@ -2,8 +2,8 @@
 import Foundation
 import Testing
 
-@Suite("JVM type-check selection Lean migration")
-struct JVMTypeCheckSelectionLeanMigrationTests {
+@Suite("JVM type-check selection")
+struct JVMTypeCheckSelectionTests {
 
     @Test("JVM instruction emission preserves route shapes and evaluates each cast source once")
     func instructionEmissionPreservesRouteShapesAndSingleEvaluation() throws {

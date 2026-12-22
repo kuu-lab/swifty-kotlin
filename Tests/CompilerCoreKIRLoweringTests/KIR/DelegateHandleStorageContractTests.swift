@@ -4,7 +4,7 @@
 import Testing
 
 @Suite(.serialized)
-struct DelegateHandleStoragePlanLeanMigrationTests {
+struct DelegateHandleStorageContractTests {
     @Test
     func memberAndGlobalAccessorsUseTheSelectedKIRStorageRoute() throws {
         let context = try kirContext(from: """

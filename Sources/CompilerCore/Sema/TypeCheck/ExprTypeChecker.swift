@@ -1815,19 +1815,18 @@ final class ExprTypeChecker {
         } else {
             false
         }
+        let knownNames = KnownCompilerNames(interner: interner)
         let allowedOnPrimitive = names.contains { name in
-            switch interner.resolve(name) {
-            case "downTo", "rangeTo", "rangeUntil", "step":
+            switch name {
+            case knownNames.downTo, knownNames.rangeTo, knownNames.rangeUntil, knownNames.step:
                 return true
-            case "unaryPlus", "unaryMinus":
+            case knownNames.unaryPlus, knownNames.unaryMinus:
                 return sema.types.isUnsigned(receiverType)
             default:
                 return false
             }
         }
         guard !isNonNullablePrimitive || allowedOnPrimitive else { return [] }
-
-        let knownNames = KnownCompilerNames(interner: interner)
 
         var candidates: [SymbolID] = []
         var seen: Set<SymbolID> = []
