@@ -262,13 +262,14 @@ struct ArrayCallResolutionTests {
             private fun IntArray.copyOfRange(fromIndex: Int, toIndex: Int): IntArray = this
             fun positional(a: IntArray) = a.copyOfRange(0, 2)
             fun named(a: IntArray) = a.copyOfRange(fromIndex = 0, toIndex = 2)
+            fun reordered(a: IntArray) = a.copyOfRange(toIndex = 2, fromIndex = 0)
             """,
         ], includeStdlib: false)
         let ast = try #require(ctx.ast)
         let calls = memberCallExprIDs(named: "copyOfRange", in: ast, interner: ctx.interner)
             .filter { isUserSourceExpr($0, in: ctx) }
         let sema = try #require(ctx.sema)
-        #expect(calls.count == 2)
+        #expect(calls.count == 3)
         for call in calls {
             let binding = try #require(sema.bindings.callBinding(for: call))
             let selected = try #require(sema.symbols.symbol(binding.chosenCallee))

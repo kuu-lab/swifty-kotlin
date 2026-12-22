@@ -217,10 +217,11 @@ extension CallTypeChecker {
                 preconditionFailure("Array source-backed candidate lost its function signature")
             }
             let labelMatches: Bool
+            var parameterTypes = signature.parameterTypes
             if let fixedArguments, fixedArguments.count > 1 {
-                // Stay within exact, fully supplied signatures. A reordered
-                // mapping, omitted default, or vararg needs applicability
-                // comparison rather than exact-signature shadowing.
+                // Compare types in call order after the ordinary mapper
+                // validates the complete fixed-arity argument list. An
+                // omitted default or vararg is not an exact signature match.
                 if signature.parameterTypes.count == fixedArguments.count,
                    !signature.valueParameterIsVararg.contains(true),
                    let first = fixedArguments.first,
@@ -228,7 +229,13 @@ extension CallTypeChecker {
                    let mapping = parameterMappingForCallArguments(
                        fixedArguments, in: signature, callRange: callRange, ctx: ctx
                    ) {
-                    labelMatches = fixedArguments.indices.allSatisfy { mapping[$0] == $0 }
+                    let mappedIndices = fixedArguments.indices.compactMap { mapping[$0] }
+                    labelMatches = mappedIndices.count == parameterTypes.count
+                        && Set(mappedIndices).count == parameterTypes.count
+                        && mappedIndices.allSatisfy { parameterTypes.indices.contains($0) }
+                    if labelMatches {
+                        parameterTypes = mappedIndices.map { signature.parameterTypes[$0] }
+                    }
                 } else {
                     labelMatches = false
                 }
@@ -245,7 +252,7 @@ extension CallTypeChecker {
                 isSuspend: signature.isSuspend,
                 receiverType: receiver,
                 contextReceiverTypes: signature.contextReceiverTypes,
-                parameterTypes: signature.parameterTypes,
+                parameterTypes: parameterTypes,
                 labelMatches: labelMatches
             )
         }
