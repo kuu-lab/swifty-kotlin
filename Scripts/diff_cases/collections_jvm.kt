@@ -502,6 +502,20 @@ operator fun java.util.LinkedHashMap<String, Int>.iterator(): Iterator<String> =
 operator fun java.util.HashMap<String, Int>.iterator(): Iterator<Int> =
     listOf(10, 20).iterator()
 
+private fun case_map_entry_traversal() {
+    val empty: Map<Int, String?> = emptyMap()
+    empty.forEach { _ -> error("unexpected callback") }
+
+    val projected: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight")
+    projected.forEach(action = { entry -> println("${entry.key}:${entry.value}") })
+    println(firstMissingMapValue(projected))
+}
+
+private fun firstMissingMapValue(map: Map<out Number, String?>): Number? {
+    map.forEach { (key, value) -> if (value == null) return key }
+    return null
+}
+
 private fun case_map_scalar_quantifiers() {
     val empty: Map<Int, String?> = emptyMap()
     val populated: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight")
@@ -703,6 +717,8 @@ fun main() {
     case_list_drop_last_while()
     println("[list_element_at]")
     case_list_element_at()
+    println("[map_entry_traversal]")
+    case_map_entry_traversal()
     println("[map_scalar_quantifiers]")
     case_map_scalar_quantifiers()
     println("[list_get_add_index_messages]")
