@@ -41,4 +41,15 @@ theorem projectionFallbackFollowsAnExistingRuntimeRoute :
     (eligibility .intRange "map" 1).resultFallback = true ∧
     (eligibility .intRange "mapIndexed" 1).sourceLookup = true := by decide
 
+open ParserProofs.RangeMemberFallback in
+theorem filterFallbackFollowsAnExistingRuntimeRoute :
+    (eligibility .intRange "filter" 1).resultFallback = false ∧
+    (eligibility .intProgression "filterIndexed" 1).resultFallback = false ∧
+    (eligibility .uintRange "filterNot" 1).resultFallback = false ∧
+    (eligibility .ulongProgression "filter" 1).resultFallback = false ∧
+    (eligibility .longRange "filter" 1).resultFallback = true ∧
+    (eligibility .charProgression "filterIndexed" 1).resultFallback = true ∧
+    (eligibility .longProgression "filterNot" 1).resultFallback = true ∧
+    (eligibility .intRange "filter" 1).sourceLookup = true := by decide
+
 end ParserProofs.Tests.RangeRuntimeDispatch
