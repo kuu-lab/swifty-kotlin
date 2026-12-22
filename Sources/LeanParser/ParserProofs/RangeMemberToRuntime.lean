@@ -196,9 +196,12 @@ private def hasRuntimeRoute (receiver : Receiver) (member : String) (arity : Nat
 
 private def allowsResultFallback (receiver : Receiver) (member : String) (arity : Nat) : Bool :=
   match member with
-  | "count" | "start" | "end" | "endInclusive" | "endExclusive"
-  | "toList" | "reversed" | "sum" | "sorted" => arity == 0
-  | "random" | "randomOrNull" | "step" | "first" | "last" | "firstOrNull" | "lastOrNull" => arity ≤ 1
+  | "start" | "end" | "endInclusive" | "endExclusive" | "toList" => arity == 0
+  | "count" | "reversed" | "sum" | "sorted" =>
+    arity == 0 && hasRuntimeRoute receiver member arity
+  | "firstOrNull" | "lastOrNull" =>
+    arity == 1 || (arity == 0 && hasRuntimeRoute receiver member arity)
+  | "random" | "randomOrNull" | "step" | "first" | "last" => arity ≤ 1
   | "mapIndexed" | "mapNotNull" | "filter" | "filterIndexed" | "filterNot"
   | "find" | "findLast" | "any" | "all" | "none"
   | "reduce" | "reduceIndexed" | "take" | "drop" | "chunked" =>

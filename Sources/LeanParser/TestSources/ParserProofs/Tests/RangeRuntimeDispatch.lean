@@ -89,4 +89,16 @@ theorem segmentationFallbackUsesExistingRuntimeRoutes :
     (eligibility .longRange "windowed" 4).resultFallback = false ∧
     (eligibility .intRange "windowed" 1).sourceLookup = true := by decide
 
+open ParserProofs.RangeMemberFallback in
+theorem scalarFallbackUsesExistingRuntimeRoutes :
+    (eligibility .intRange "sorted" 0).resultFallback = false ∧
+    (eligibility .uintRange "count" 0).resultFallback = false ∧
+    (eligibility .ulongRange "sum" 0).resultFallback = false ∧
+    (eligibility .intProgression "firstOrNull" 0).resultFallback = false ∧
+    (eligibility .longRange "firstOrNull" 0).resultFallback = true ∧
+    (eligibility .charRange "sorted" 0).resultFallback = true ∧
+    (eligibility .intRange "firstOrNull" 1).resultFallback = true ∧
+    (eligibility .intRange "toList" 0).resultFallback = true ∧
+    (eligibility .intProgression "firstOrNull" 0).sourceLookup = true := by decide
+
 end ParserProofs.Tests.RangeRuntimeDispatch
