@@ -141,6 +141,56 @@ struct AtomicIntArraySourceMigrationTests {
 @Suite(.serialized)
 struct AtomicLongArrayCanonicalSourceMigrationTests {
     @Test
+    func javaAtomicLongArrayAliasesUseSourceConstructorWithoutChangingKotlinFactory() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import java.util.concurrent.atomic.AtomicLongArray as JavaLongs
+            import kotlin.concurrent.atomics.AtomicLongArray as KotlinLongs
+
+            fun javaPositional(n: Int): JavaLongs = JavaLongs(n)
+            fun javaNamed(n: Int): JavaLongs = JavaLongs(size = n)
+            fun kotlinFactory(n: Int): KotlinLongs = KotlinLongs(n)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        try #require(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let javaOwner = ["java", "util", "concurrent", "atomic", "AtomicLongArray"].map(ctx.interner.intern)
+        let kotlinOwner = ["kotlin", "concurrent", "atomics", "AtomicLongArray"].map(ctx.interner.intern)
+        let constructors = sema.symbols.lookupAll(fqName: javaOwner + [ctx.interner.intern("<init>")])
+            .filter { sema.symbols.functionSignature(for: $0)?.parameterTypes == [sema.types.intType] }
+        try #require(constructors.count == 1)
+        let constructor = constructors[0]
+        let kind = sema.symbols.symbol(constructor)?.kind
+        let sourceBacked = sema.symbols.isSourceBackedSymbol(constructor)
+        let synthetic = sema.symbols.isSyntheticStubSymbol(constructor)
+        let linkName = sema.symbols.externalLinkName(for: constructor)
+        #expect(kind == .constructor)
+        #expect(sourceBacked)
+        #expect(!synthetic)
+        #expect(linkName == "kk_atomic_long_array_create")
+
+        func chosenCalls(named name: String) throws -> [SymbolID] {
+            let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .call(callee, _, _, range) = ast.arena.expr(id),
+                      case let .nameRef(ref, _) = ast.arena.expr(callee), ctx.interner.resolve(ref) == name,
+                      ctx.sourceManager.origin(of: range.start.file) == .user
+                else { return nil }
+                return id
+            }
+            return try calls.map { try #require(sema.bindings.callBinding(for: $0)?.chosenCallee) }
+        }
+
+        #expect(try chosenCalls(named: "JavaLongs") == [constructor, constructor])
+        let kotlinCalls = try chosenCalls(named: "KotlinLongs")
+        try #require(kotlinCalls.count == 1)
+        let factory = kotlinCalls[0]
+        #expect(sema.symbols.symbol(factory)?.fqName == kotlinOwner)
+        #expect(sema.symbols.symbol(factory)?.kind == .function)
+        #expect(sema.symbols.isSourceBackedSymbol(factory))
+    }
+
+    @Test
     func testConstructorsArePublicSourceBackedAtCanonicalPackage() throws {
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)

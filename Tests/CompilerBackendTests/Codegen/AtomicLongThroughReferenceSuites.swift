@@ -1,6 +1,7 @@
 #if canImport(Testing)
 @testable import CompilerCore
 import Testing
+import TestStdlibCache
 
 @Suite
 struct AtomicLongArraySourceMigrationCodegenTests {
@@ -40,6 +41,37 @@ struct AtomicLongArraySourceMigrationCodegenTests {
                 allowDefaultStdlibLibrary: useArtifact
             )
         }
+    }
+
+    @Test(arguments: [false, true])
+    func javaAtomicLongArrayCreationPreservesSizeAndIndependentStorage(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import java.util.concurrent.atomic.AtomicLongArray as JavaLongs
+        import kotlin.concurrent.atomics.AtomicLongArray as KotlinLongs
+
+        fun main() {
+            val empty = JavaLongs(size = 0)
+            val first = JavaLongs(2)
+            val second = JavaLongs(size = 2)
+            val kotlin = KotlinLongs(2)
+            println(empty.length())
+            println(first.length())
+            println(first[0])
+            first[0] = 4294967297L
+            println(first[0])
+            println(second[0])
+            println(kotlin.loadAt(0))
+        }
+        """
+        try compileAndRunKotlin(
+            source,
+            expectedOutput: "0\n2\n0\n4294967297\n0\n0\n",
+            moduleName: "JavaAtomicLongArraySourceConstructor",
+            allowDefaultStdlibLibrary: useArtifact,
+            expectedStderr: ""
+        )
     }
 
     @Test
