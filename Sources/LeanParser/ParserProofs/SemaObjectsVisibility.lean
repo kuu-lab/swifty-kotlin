@@ -221,7 +221,7 @@ theorem matches_iff (candidate : CandidateHeader) (name : UInt32) :
       candidate.name = name ∧ candidate.isFunction = true ∧ candidate.isOperator = true := by
   simp [CandidateHeader.matches, and_assoc]
 
-private partial def matchingMember
+private def matchingMember
     (headerAt : UInt64 → IO (Option CandidateHeader))
     (arityAt ownerAt : UInt64 → IO UInt64)
     (owner name : UInt32) (arity index : UInt64) : IO Bool := do
@@ -229,7 +229,20 @@ private partial def matchingMember
   if header.matches name then
     if (← arityAt index) == arity then
       if (← ownerAt index) == owner.toUInt64 then return true
-  matchingMember headerAt arityAt ownerAt owner name arity (index + 1)
+  -- The host's candidate array always reports none at its first missing index.
+  -- Stop rather than wrap the machine index if a callback violates that contract.
+  if nextInRange : index < 0xffffffffffffffff then
+    matchingMember headerAt arityAt ownerAt owner name arity (index + 1)
+  else return false
+termination_by UInt64.size - index.toNat
+decreasing_by
+  have indexLt : index.toNat < 0xffffffffffffffff :=
+    UInt64.lt_iff_toNat_lt.mp nextInRange
+  have nextWithin : index.toNat + 1 < 2 ^ 64 := by omega
+  simp only [UInt64.toNat_add]
+  change 2 ^ 64 - ((index.toNat + 1) % 2 ^ 64) < 2 ^ 64 - index.toNat
+  rw [Nat.mod_eq_of_lt nextWithin]
+  omega
 
 private partial def walk
     (parents : Array UInt32 → UInt32 → IO (Array UInt32))
