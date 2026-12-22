@@ -544,6 +544,18 @@ private fun case_kuu627_list_get_out_of_bounds() {
     }
 }
 
+private fun caseBooleanExtensionTakesSelectedArgumentType() {
+    fun Boolean.and(marker: String): String = marker + "and"
+    fun Boolean.or(marker: String): String = marker + "or"
+    fun Boolean.xor(marker: String): String = marker + "xor"
+    fun direct(value: Boolean): String =
+        value.and(marker = "user-") + value.or(marker = "user-") + value.xor(marker = "user-")
+    fun safe(value: Boolean?): String? = value?.and(marker = "safe-")
+    println(direct(true))
+    println(safe(true))
+    println(safe(null))
+}
+
 private fun caseMigratedNullableBooleanXorUnboxesReceiverBeforeIntrinsicCall() {
     val t: Boolean? = true
     val f: Boolean? = false
@@ -2454,6 +2466,8 @@ fun main() {
     case_kuu960_collection_hof_nullable_lambda_result()
     println("[migrated_nullable_boolean_xor_unboxes_receiver_before_intrinsic_call]")
     caseMigratedNullableBooleanXorUnboxesReceiverBeforeIntrinsicCall()
+    println("[boolean_extension_takes_selected_argument_type]")
+    caseBooleanExtensionTakesSelectedArgumentType()
     println("[migrated_nullable_char_array_concat_to_string_through_safe_call]")
     caseMigratedNullableCharArrayConcatToStringThroughSafeCall()
     println("[migrated_nullable_char_code_unboxes_the_receiver_and_boxes_the_int_result]")

@@ -1,5 +1,32 @@
 extension CallLowerer {
 
+
+    func primitiveBooleanMemberCallee(
+        name: String,
+        receiverType: TypeID,
+        argumentCount: Int,
+        selected: SymbolID?,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> InternedString? {
+        guard sema.types.isSubtype(sema.types.makeNonNullable(receiverType), sema.types.booleanType) else {
+            return nil
+        }
+        if let selected, sema.symbols.isSourceBackedSymbol(selected),
+           !sema.symbols.isSyntheticStubSymbol(selected),
+           sema.symbols.functionSignature(for: selected)?.receiverType != nil
+        {
+            return nil
+        }
+        return switch (name, argumentCount) {
+        case ("not", 0): interner.intern("kk_op_not")
+        case ("and", 1): interner.intern("kk_bitwise_and")
+        case ("or", 1): interner.intern("kk_bitwise_or")
+        case ("xor", 1): interner.intern("kk_bitwise_xor")
+        default: nil
+        }
+    }
+
     func lowerLegacyPrimitiveMemberOperatorCall(
         _ exprID: ExprID,
         receiverExpr: ExprID,
@@ -26,36 +53,15 @@ extension CallLowerer {
             return result
         }
 
-        if calleeName == interner.intern("not"),
-           args.isEmpty
-        {
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            if sema.types.isSubtype(nonNullReceiverType, sema.types.booleanType) {
-                instructions.append(.call(callee: interner.intern("kk_op_not"), arguments: [loweredReceiverID], result: result, canThrow: false))
-                return result
-            }
-        }
-
-        if args.count == 1 {
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            if sema.types.isSubtype(nonNullReceiverType, sema.types.booleanType) {
-                let boolCallee: InternedString? = switch calleeNameStr {
-                case "and":
-                    interner.intern("kk_bitwise_and")
-                case "or":
-                    interner.intern("kk_bitwise_or")
-                case "xor":
-                    interner.intern("kk_bitwise_xor")
-                default:
-                    nil
-                }
-                if let boolCallee {
-                    instructions.append(.call(callee: boolCallee, arguments: [loweredReceiverID, loweredArgIDs[0]], result: result, canThrow: false))
-                    return result
-                }
-            }
+        if let boolCallee = primitiveBooleanMemberCallee(
+            name: calleeNameStr, receiverType: sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
+            argumentCount: args.count, selected: chosenCalleeForArgumentAdaptation, sema: sema, interner: interner
+        ) {
+            instructions.append(.call(
+                callee: boolCallee, arguments: [loweredReceiverID] + loweredArgIDs,
+                result: result, canThrow: false
+            ))
+            return result
         }
 
         let selectsUserNumericExtension = selectsUserNumericExtension(
