@@ -43,10 +43,6 @@ public inline fun <K, V> Map<K, V>.forEach(action: (K, V) -> Unit) {
     }
 }
 
-public fun <K, V> Map<out K, V>.any(): Boolean {
-    return !__kkMapIsEmpty(this)
-}
-
 public inline fun <K, V> Map<K, V>.any(predicate: (Map.Entry<K, V>) -> Boolean): Boolean {
     for (entry in this.entries) {
         if (predicate(entry)) return true
@@ -59,10 +55,6 @@ public inline fun <K, V> Map<K, V>.all(predicate: (Map.Entry<K, V>) -> Boolean):
         if (!predicate(entry)) return false
     }
     return true
-}
-
-public fun <K, V> Map<out K, V>.none(): Boolean {
-    return __kkMapIsEmpty(this)
 }
 
 public inline fun <K, V> Map<K, V>.none(predicate: (Map.Entry<K, V>) -> Boolean): Boolean {

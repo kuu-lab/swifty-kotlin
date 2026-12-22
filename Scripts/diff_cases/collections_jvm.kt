@@ -502,6 +502,13 @@ operator fun java.util.LinkedHashMap<String, Int>.iterator(): Iterator<String> =
 operator fun java.util.HashMap<String, Int>.iterator(): Iterator<Int> =
     listOf(10, 20).iterator()
 
+private fun case_map_scalar_quantifiers() {
+    val empty: Map<Int, String?> = emptyMap()
+    val populated: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight")
+    println("${empty.any()}:${empty.none()}")
+    println("${populated.any()}:${populated.none()}")
+}
+
 private fun caseMapOperatorShadowing() {
     val empty = linkedMapOf<String, Int>()
     for (item in empty) println(item)
@@ -676,6 +683,8 @@ fun main() {
     case_list_drop_last_while()
     println("[list_element_at]")
     case_list_element_at()
+    println("[map_scalar_quantifiers]")
+    case_map_scalar_quantifiers()
     println("[list_get_add_index_messages]")
     case_list_get_add_index_messages()
     println("[list_index_properties]")
