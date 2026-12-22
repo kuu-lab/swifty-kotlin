@@ -174,7 +174,24 @@ private fun caseUnsignedArrayViewConversionsRunOnOfficialRuntime() {
     }
 }
 
+fun Double.isInfinite(): Boolean = false
+fun Float.isFinite(): Boolean = false
+class Custom { fun isInfinite(): Boolean = true }
+private fun caseFloatingPredicateShadowing() {
+    val doublePredicate = Double.POSITIVE_INFINITY.isInfinite()
+    println(doublePredicate)
+    val floatPredicate = 1.0f.isFinite()
+    println(floatPredicate)
+    val memberPredicate = Custom().isInfinite()
+    println(memberPredicate)
+    val value: Double? = Double.POSITIVE_INFINITY
+    val nullablePredicate = value?.isInfinite()
+    println(nullablePredicate)
+}
+
 fun main() {
+    println("[floating_predicate_shadowing]")
+    caseFloatingPredicateShadowing()
     println("[m17SignedNarrowTypesAndUnicode]")
     officialNumericResults.clear()
     caseM17SignedNarrowTypesAndUnicode()
