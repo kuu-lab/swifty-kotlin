@@ -57,6 +57,29 @@ fun Factories?.readInherited(): Int = inheritedValue()
 fun String.readImported(): Int = nextValue(3)
 class Reader { fun read(): Int = nextValue(2) }
 fun shadow(): Int { val nextValue: () -> Int = { 99 }; return nextValue() }
+private val resultsEnumCompanionResolvesOnlyBoundUnqualifiedValuesToTheEnum = mutableListOf<String>()
+private fun observeEnumCompanionResolvesOnlyBoundUnqualifiedValuesToTheEnum(value: Any?) {
+    val text = value.toString()
+    resultsEnumCompanionResolvesOnlyBoundUnqualifiedValuesToTheEnum.add(text)
+    println(text)
+}
+
+private enum class BoundEnumStage {
+    FIRST, LAST;
+    companion object {
+        fun unqualified(): Int = values().size
+        fun shadowed(): Int {
+            fun values(): Int = 42
+            return values()
+        }
+    }
+}
+private fun caseEnumCompanionResolvesOnlyBoundUnqualifiedValuesToTheEnum() {
+    observeEnumCompanionResolvesOnlyBoundUnqualifiedValuesToTheEnum(BoundEnumStage.unqualified())
+    observeEnumCompanionResolvesOnlyBoundUnqualifiedValuesToTheEnum(BoundEnumStage.shadowed())
+    observeEnumCompanionResolvesOnlyBoundUnqualifiedValuesToTheEnum(BoundEnumStage.values()[1].name)
+}
+
 private fun caseImportedSingletonReceivers() {
     val results = mutableListOf<String>()
     val nullable: Factories? = null
@@ -80,6 +103,12 @@ private fun caseImportedSingletonReceivers() {
 fun main() {
     println("[implicit_enum_receiver]")
     caseImplicitEnumReceiver()
+    println("[enum_companion_resolves_only_bound_unqualified_values_to_the_enum]")
+    resultsEnumCompanionResolvesOnlyBoundUnqualifiedValuesToTheEnum.clear()
+    caseEnumCompanionResolvesOnlyBoundUnqualifiedValuesToTheEnum()
+    check(resultsEnumCompanionResolvesOnlyBoundUnqualifiedValuesToTheEnum == listOf(
+        "2", "42", "LAST"
+    ))
     println("[imported_singleton_receivers]")
     caseImportedSingletonReceivers()
 }

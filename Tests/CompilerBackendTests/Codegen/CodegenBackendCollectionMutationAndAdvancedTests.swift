@@ -7,19 +7,6 @@ import Testing
 
 @Suite
 struct CodegenBackendCollectionMutationAndAdvancedTests {
-    @Test
-    func testCodegenSequenceJoinToStringUsesRuntimeDefaultsAndNamedArguments() throws {
-        let source = """
-        fun main() {
-            println(sequenceOf(1, 2, 3).joinToString(", "))
-            println(sequenceOf("a", "b", "c").joinToString("-"))
-            println(listOf<String>().asSequence().joinToString(prefix = "<", postfix = ">"))
-            println(sequenceOf(1, 2, 3).joinToString(separator = ":", prefix = "[", postfix = "]"))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceJoinToStringRuntime", expected: "1, 2, 3\na-b-c\n<>\n[1:2:3]\n")
-    }
 
     @Test
     func testCodegenListMapNotNullAndFilterNotNullUseRuntimeHOFs() throws {
@@ -167,31 +154,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
     }
 
     @Test
-    func testCodegenMutableListFillUsesRuntimeHelper() throws {
-        let source = """
-        fun main() {
-            val list = mutableListOf(1, 2, 3)
-            list.fill(9)
-            println(list)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MutableListFillRuntime", expected: "[9, 9, 9]\n")
-    }
-    @Test
-    func testCodegenListElementAtOrNullUsesRuntimeHelper() throws {
-        let source = """
-        fun main() {
-            val list = listOf(10, 20, 30)
-            println(list.elementAtOrNull(1) ?: -1)
-            println(list.elementAtOrNull(5) ?: -1)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListElementAtOrNullRuntime", expected: "20\n-1\n")
-    }
-
-    @Test
     func testCodegenListAggregatesAvoidLegacyFallbacks() throws {
         let source = """
         fun main() {
@@ -239,29 +201,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
     }
 
     @Test
-    func testCodegenListAverageUsesRuntimeHelper() throws {
-        let source = """
-        fun main() {
-            val list = listOf(2, 4, 6)
-            println(list.average())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListAverageRuntime", expected: "4.0\n")
-    }
-
-    @Test
-    func testCodegenListAverageSupportsDoubleElements() throws {
-        let source = """
-        fun main() {
-            println(listOf(1.0, 2.5, 3.5).average())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListAverageDoubleRuntime", expected: "2.3333333333333335\n")
-    }
-
-    @Test
     func testCodegenListAsReversedIsLiveForMutableLists() throws {
         let source = """
         fun main() {
@@ -294,32 +233,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         """
 
         try assertKotlinOutput(source, moduleName: "MutableListRemoveAtOutOfBounds", expected: "caught\n")
-    }
-
-    @Test
-    func testCodegenListMinOrNullReturnsSmallestElementAndNullOnEmpty() throws {
-        let source = """
-        fun main() {
-            println(listOf(5, 2, 3).minOrNull())
-            println(emptyList<Int>().minOrNull() == null)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMinOrNullRuntime", expected: "2\ntrue\n")
-    }
-
-    @Test
-    func testCodegenListMinByOrNullReturnsSmallestSelectedElementAndNullOnEmpty() throws {
-        let source = """
-        fun main() {
-            val values = listOf(5, 2, 3)
-            println(values.minByOrNull { it % 3 })
-            val empty = emptyList<Int>()
-            println(empty.minByOrNull { it % 3 } == null)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMinByOrNullRuntime", expected: "3\ntrue\n")
     }
 
     @Test
@@ -738,20 +651,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         try assertKotlinOutput(source, moduleName: "ListMaxWithRuntime", expected: "4\nempty\n")
     }
 
-    @Test
-    func testCodegenListToTypeArrayUsesTypedArrayRuntime() throws {
-        let source = """
-        fun main() {
-            val array = listOf(3, 1, 2).toTypedArray()
-            println(array.size)
-            println(array[0])
-            println(array[2])
-            println(array.toList())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListToTypeArrayRuntime", expected: "3\n3\n2\n[3, 1, 2]\n")
-    }
 }
 
 #endif

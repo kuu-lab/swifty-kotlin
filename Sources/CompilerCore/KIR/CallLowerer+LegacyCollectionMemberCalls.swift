@@ -61,59 +61,27 @@ extension CallLowerer {
         args: [CallArgument],
         sema: SemaModule,
         interner: StringInterner,
-        chosenCalleeForArgumentAdaptation: SymbolID?,
         hasResolvedCallBinding: Bool,
         loweredReceiverID: KIRExprID,
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        if args.isEmpty {
-            let calleeStr = calleeNameStr
-            let isSourceBackedCollectionIsNullOrEmpty: Bool = {
-                guard calleeStr == "isNullOrEmpty",
-                      let chosenCallee = chosenCalleeForArgumentAdaptation,
-                      let symbol = sema.symbols.symbol(chosenCallee),
-                      sema.symbols.isSourceBackedSymbol(chosenCallee),
-                      symbol.fqName == [
-                          interner.intern("kotlin"),
-                          interner.intern("collections"),
-                          interner.intern(calleeNameStr),
-                      ]
-                else {
-                    return false
-                }
-                // Map's own isNullOrEmpty is also source-backed and must keep
-                // calling through its Kotlin declaration (which owns the
-                // private __kk_map_is_empty helper), so only take the
-                // runtime-bridge fast path when the chosen overload's own
-                // receiver is actually Collection<T>.
-                guard let signatureReceiverType = sema.symbols.functionSignature(for: chosenCallee)?.receiverType,
-                      let (_, receiverSymbol) = resolveClassTypeSymbol(signatureReceiverType, sema: sema)
-                else {
-                    return false
-                }
-                return receiverSymbol.fqName == [
-                    interner.intern("kotlin"),
-                    interner.intern("collections"),
-                    interner.intern("Collection"),
-                ]
-            }()
-            if calleeStr == "isNullOrEmpty",
-               (sema.bindings.callBindings[exprID] == nil && !hasResolvedCallBinding) || isSourceBackedCollectionIsNullOrEmpty
-            {
-                let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-                if let runtimeCallee = collectionIsNullOrEmptyRuntimeCallee(
-                    receiverType: receiverType,
-                    sema: sema,
-                    interner: interner
-                )
-                {
-                    instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: false))
-                    return result
-                }
-            }
-        }
-        return nil
+        // When Sema selected a Kotlin declaration, it owns the nullable
+        // check and the dispatch of isEmpty(). Keep the receiver-family
+        // compatibility bridge only when no original or recovered binding
+        // exists (e.g. typed fallback with the stdlib disabled).
+        guard args.isEmpty, calleeNameStr == "isNullOrEmpty",
+              sema.bindings.callBindings[exprID] == nil, !hasResolvedCallBinding,
+              let runtimeCallee = collectionIsNullOrEmptyRuntimeCallee(
+                  receiverType: sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
+                  sema: sema,
+                  interner: interner
+              )
+        else { return nil }
+        instructions.append(.call(
+            callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: false
+        ))
+        return result
     }
 
     func lowerLegacySingleArgArrayMemberCall(
@@ -354,12 +322,17 @@ extension CallLowerer {
                             windowedArguments.partial, fnPtrExpr, envPtrExpr]
                 }
 
+                // Both Kotlin chunked overloads own their validation. The
+                // transform wrapper then calls the same runtime bridge.
+                if calleeNameStr == "chunked",
+                   let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+                   !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+                {
+                    return nil
+                }
+
                 switch calleeNameStr {
                 case "chunked" where !hasHOFLambdaArg && normalizedArgIDs.count == 1:
-                    if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
-                       !sema.symbols.isSyntheticStubSymbol(chosenCallee) {
-                        return nil
-                    }
                     return appendBridgeCall(
                         "__kk_list_chunked",
                         [loweredReceiverID, normalizedArgIDs[0]],

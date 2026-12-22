@@ -1815,19 +1815,18 @@ final class ExprTypeChecker {
         } else {
             false
         }
+        let knownNames = KnownCompilerNames(interner: interner)
         let allowedOnPrimitive = names.contains { name in
-            switch interner.resolve(name) {
-            case "downTo", "rangeTo", "rangeUntil", "step":
+            switch name {
+            case knownNames.downTo, knownNames.rangeTo, knownNames.rangeUntil, knownNames.step:
                 return true
-            case "unaryPlus", "unaryMinus":
+            case knownNames.unaryPlus, knownNames.unaryMinus:
                 return sema.types.isUnsigned(receiverType)
             default:
                 return false
             }
         }
         guard !isNonNullablePrimitive || allowedOnPrimitive else { return [] }
-
-        let knownNames = KnownCompilerNames(interner: interner)
 
         var candidates: [SymbolID] = []
         var seen: Set<SymbolID> = []
@@ -2512,44 +2511,42 @@ final class ExprTypeChecker {
             return false
         }
 
-        let kotlinRangesFQName = [
-            interner.intern("kotlin"),
-            interner.intern("ranges"),
-        ]
-        let targetName = interner.resolve(targetSymbol.name)
+        let knownNames = KnownCompilerNames(interner: interner)
+        let kotlinRangesFQName = knownNames.kotlinRangesPackageFQName
+        let targetName = targetSymbol.name
         if Array(targetSymbol.fqName.dropLast()) == kotlinRangesFQName {
             switch targetName {
-            case "ClosedRange":
+            case knownNames.closedRange:
                 return true
-            case "OpenEndRange":
+            case knownNames.openEndRange:
                 return isDiscreteRange
-            case "ClosedFloatingPointRange":
+            case knownNames.closedFloatingPointRange:
                 return isFloatingRange
             default:
                 break
             }
         }
-        if targetSymbol.fqName == [interner.intern("kotlin"), interner.intern("collections"), interner.intern("Iterable")] {
+        if targetSymbol.fqName == knownNames.kotlinCollectionsIterableFQName {
             return isDiscreteRange
         }
 
-        let rangeTypeNames: [String]
+        let rangeTypeNames: [InternedString]
         if sema.bindings.isCharRangeExpr(subjectExpr) {
-            rangeTypeNames = ["CharRange", "CharProgression"]
+            rangeTypeNames = [knownNames.charRange, knownNames.charProgression]
         } else if sema.bindings.isUIntRangeExpr(subjectExpr) {
-            rangeTypeNames = ["UIntRange", "UIntProgression"]
+            rangeTypeNames = [knownNames.uintRange, knownNames.uintProgression]
         } else if sema.bindings.isULongRangeExpr(subjectExpr) {
-            rangeTypeNames = ["ULongRange", "ULongProgression"]
+            rangeTypeNames = [knownNames.ulongRange, knownNames.ulongProgression]
         } else if subjectType == sema.types.longType {
-            rangeTypeNames = ["LongRange", "LongProgression"]
+            rangeTypeNames = [knownNames.longRange, knownNames.longProgression]
         } else if subjectType == sema.types.intType {
-            rangeTypeNames = ["IntRange", "IntProgression"]
+            rangeTypeNames = [knownNames.intRange, knownNames.intProgression]
         } else {
             return false
         }
 
         return rangeTypeNames.contains { name in
-            targetSymbol.fqName == kotlinRangesFQName + [interner.intern(name)]
+            targetSymbol.fqName == kotlinRangesFQName + [name]
         }
     }
 

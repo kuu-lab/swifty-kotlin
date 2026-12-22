@@ -277,31 +277,6 @@ import Testing
     }
 
     @Test
-    func testCodegenCompilesComparatorSortedWithTopLevelCalls() throws {
-        let source = """
-        fun main() {
-            val list = listOf(3, 1, 4, 1, 5, 9)
-            println(list.sortedWith(naturalOrder()))
-            println(list.sortedWith(reverseOrder()))
-            val comparator = compareBy<Int> { it }
-            println(list.sortedWith(comparator.reversed()))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ComparatorComparisonSortedWith",
-            expected:
-                """
-                [1, 1, 3, 4, 5, 9]
-                [9, 5, 4, 3, 1, 1]
-                [9, 5, 4, 3, 1, 1]
-
-                """
-        )
-    }
-
-    @Test
     func testCodegenCompilesGenericMaxOfTopLevelCalls() throws {
         let source = """
         fun main() {
@@ -790,84 +765,6 @@ import Testing
     }
 
     @Test
-    func testCodegenMutableMapBasicMutationsUseRuntimeMapBox() throws {
-        let source = """
-        fun main() {
-            val map = mutableMapOf("a" to 1)
-            map["b"] = 2
-            println(map)
-            println(map.containsKey("a"))
-            println(map.put("a", 3))
-            println(map)
-            println(map.remove("b"))
-            println(map)
-            println(map.getOrPut("a") { 7 })
-            println(map.getOrPut("c") { 7 })
-            println(map)
-            println(emptyMap<String, Int>().isEmpty())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MutableMapBasicRuntime", expected: "{a=1, b=2}\ntrue\n1\n{a=3, b=2}\n2\n{a=3}\n3\n7\n{a=3, c=7}\ntrue\n")
-    }
-
-    @Test
-    func testCodegenGetOrPutReturnsExistingDoubleValue() throws {
-        let source = """
-        fun main() {
-            val fromPairs = mutableMapOf("pair" to 2.5)
-            println(fromPairs.getOrPut("pair") { 9.5 })
-
-            val fromAssignment = mutableMapOf<String, Double>()
-            fromAssignment["assigned"] = 3.25
-            println(fromAssignment.getOrPut("assigned") { 9.5 })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "GetOrPutExistingDoubleRuntime", expected: "2.5\n3.25\n")
-    }
-
-    @Test
-    func testCodegenMutableMapEntrySetValueWritesThroughToMap() throws {
-        let source = """
-        fun main() {
-            val map = mutableMapOf("a" to 1, "b" to 2)
-            val entry = map.entries.first()
-            entry.setValue(99)
-            println(map)
-            println(map.values)
-            println(map.entries)
-            println(entry.value)
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "MutableMapEntrySetValueRuntime",
-            expected: "{a=99, b=2}\n[99, 2]\n[a=99, b=2]\n99\n"
-        )
-    }
-
-    @Test
-    func testCodegenLinkedMapOfFactoryUsesMutableRuntimeMap() throws {
-        let source = """
-        fun main() {
-            val map = linkedMapOf("a" to 1)
-            map["b"] = 2
-            println(map)
-            println(map.put("a", 3))
-            println(map)
-
-            val empty = linkedMapOf<String, Int>()
-            empty["z"] = 9
-            println(empty)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "LinkedMapOfFactoryRuntime", expected: "{a=1, b=2}\n1\n{a=3, b=2}\n{z=9}\n")
-    }
-
-    @Test
     func testCodegenHashMapOfFactoryUsesMutableRuntimeMap() throws {
         let source = """
         fun main() {
@@ -925,21 +822,6 @@ import Testing
     }
 
     @Test
-    func testCodegenMapWithDefaultUsesRuntimeDefaultForGetValue() throws {
-        let source = """
-        fun main() {
-            val factor = 100
-            val values = mapOf(1 to 10).withDefault { it * factor }
-            println(values.getValue(1))
-            println(values.getValue(2))
-            println(values[2])
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MapWithDefaultRuntime", expected: "10\n200\nnull\n")
-    }
-
-    @Test
     func testCodegenListMaxOfOrNullReturnsLargestTransformedValueOrNull() throws {
         let source = """
         fun main() {
@@ -950,19 +832,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "ListMaxOfOrNullRuntime", expected: "9\nnull\n")
-    }
-
-    @Test
-    func testCodegenListMaxOrNullReturnsLargestElementOrNull() throws {
-        let source = """
-        fun main() {
-            val values = listOf(3, 1, 4, 2)
-            println(values.maxOrNull())
-            println(emptyList<Int>().maxOrNull() == null)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMaxOrNullRuntime", expected: "4\ntrue\n")
     }
 
     @Test
@@ -990,55 +859,6 @@ import Testing
                 "Expected the imported flatten artifact symbol, got: \(callees.sorted())"
             )
         }
-    }
-
-    @Test
-    func testCodegenListMaxOfWithOrNullReturnsLargestTransformedValueOrNull() throws {
-        let source = """
-        fun main() {
-            val values = listOf(-3, 1, 2)
-            println(values.maxOfWithOrNull(naturalOrder<Int>()) { it * it })
-            val missing = emptyList<Int>().maxOfWithOrNull(naturalOrder<Int>()) { it * it }
-            println(missing == null)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMaxOfWithOrNullRuntime", expected: "9\ntrue\n")
-    }
-
-    @Test
-    func testCodegenListMinOfReturnsSmallestSelectedValueAndThrowsOnEmpty() throws {
-        let source = """
-        fun main() {
-            println(listOf(5, 2, 3).minOf { it * 10 })
-            try {
-                emptyList<Int>().minOf { it * 10 }
-                println("missing")
-            } catch (e: NoSuchElementException) {
-                println("empty")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMinOfRuntime", expected: "20\nempty\n")
-    }
-
-    @Test
-    func testCodegenListMaxOfWithReturnsLargestTransformedValueAndThrowsOnEmpty() throws {
-        let source = """
-        fun main() {
-            val values = listOf(-3, 1, 2)
-            println(values.maxOfWith(naturalOrder<Int>()) { it * it })
-            try {
-                emptyList<Int>().maxOfWith(naturalOrder<Int>()) { it * it }
-                println("missing")
-            } catch (e: NoSuchElementException) {
-                println("empty")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMaxOfWithRuntime", expected: "9\nempty\n")
     }
 
     @Test

@@ -11,6 +11,60 @@ private fun <T> checkTextRuntime(actual: T, expected: String) {
     println(rendered)
 }
 
+private val resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes = mutableListOf<String>()
+private fun observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(value: Any?) {
+    val text = value.toString()
+    resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes.add(text)
+    println(text)
+}
+
+fun applyTextReferenceAsUnit(f: (String) -> Unit) { f("x") }
+
+private fun caseKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes() {
+    val f = String::trimIndent
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("  a", "  b").map(f))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("a", "b").map(String::uppercase))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf(" a ", " b ").map(String::trim))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("abc").map(String::reversed))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("", "a").map(String::isEmpty))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf(" ", "a").map(String::isNotBlank))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("a\nb").map(String::lines))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("1a").map(String::toIntOrNull))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("a").map(String::encodeToByteArray).map { it.size })
+    val encodeAll: (String, Int, Int, Boolean) -> ByteArray = String::encodeToByteArray
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(encodeAll("abc", 1, 3, false).toList())
+    val encodeFrom: (String, Int) -> ByteArray = String::encodeToByteArray
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(encodeFrom("abc", 1).toList())
+    val take: (String, Int) -> String = String::take
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(take("hello", 2))
+    val bound = "hello"::take
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(bound(3))
+    val upper: () -> String = "abc"::uppercase
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(upper())
+    val trimChars: (String, CharArray) -> String = String::trim
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(trimChars("xxaxx", charArrayOf('x')))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("  |x").map(String::trimMargin))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("x").map(String::prependIndent))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("  |x").map(String::replaceIndentByMargin))
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("12").map(String::toInt))
+    val pad: (String, Int) -> String = String::padStart
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(pad("7", 3))
+    val before: (String, String) -> String = String::substringBefore
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(before("a.b", ".") + "|" + before("ab", "."))
+    applyTextReferenceAsUnit(String::trimIndent)
+    observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(String::trimIndent == String::trimIndent)
+}
+
+private val resultsStringExtensionFormatDoesNotCaptureUserDeclaration = mutableListOf<String>()
+private fun observeStringExtensionFormatDoesNotCaptureUserDeclaration(value: Any?) {
+    val text = value.toString()
+    resultsStringExtensionFormatDoesNotCaptureUserDeclaration.add(text)
+    println(text)
+}
+
+fun String.format(vararg args: Any?): String = "local:" + this + ":" + args.size
+private fun caseStringExtensionFormatDoesNotCaptureUserDeclaration() { observeStringExtensionFormatDoesNotCaptureUserDeclaration("value".format(1, 2)) }
+
 private fun caseRangedTextEncoding() {
     checkTextRuntime("abc".encodeToByteArray(1, 3, false).toList(), "[98, 99]")
     checkTextRuntime("abc".encodeToByteArray(1).toList(), "[98, 99]")
@@ -67,6 +121,55 @@ private fun caseReplaceFirstCharNamesAndText() {
     checkTextRuntime(withText("abc") { Odd() }, "Tbc")
     checkTextRuntime((withChar as KFunction<*>).name, "replaceFirstChar")
     checkTextRuntime((withText as KFunction<*>).name, "replaceFirstChar")
+}
+
+private val outputOwnStdlibCharCompanionSurrogateConstants = StringBuilder()
+
+private fun observeOwnStdlibCharCompanionSurrogateConstants(value: Any?) {
+    val text = value.toString()
+    outputOwnStdlibCharCompanionSurrogateConstants.append(text).append('\n')
+    println(text)
+}
+
+private fun caseOwnStdlibCharCompanionSurrogateConstants() {
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.MAX_HIGH_SURROGATE.code)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.MAX_LOW_SURROGATE.code)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.MAX_SURROGATE.code)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.MAX_VALUE.code)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.MIN_HIGH_SURROGATE.code)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.MIN_LOW_SURROGATE.code)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.MIN_SURROGATE.code)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.MIN_VALUE.code)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.SIZE_BITS)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.SIZE_BYTES)
+    val high: Char = Char.Companion.MIN_HIGH_SURROGATE
+    observeOwnStdlibCharCompanionSurrogateConstants(high == Char.MIN_SURROGATE)
+}
+
+private val outputExplicitCharStringPlusConcatenatesAndPreservesScalarControls = StringBuilder()
+
+private fun observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls(value: Any?) {
+    val text = value.toString()
+    outputExplicitCharStringPlusConcatenatesAndPreservesScalarControls.append(text).append('\n')
+    println(text)
+}
+
+private fun observeExplicitCharStringPlusConcatenatesAndPreservesScalarControlsFragment(value: Any?) {
+    val text = value.toString()
+    outputExplicitCharStringPlusConcatenatesAndPreservesScalarControls.append(text)
+    print(text)
+}
+
+fun characterConcatLeft(): Char { observeExplicitCharStringPlusConcatenatesAndPreservesScalarControlsFragment("L"); return 'a' }
+fun characterConcatRight(): String { observeExplicitCharStringPlusConcatenatesAndPreservesScalarControlsFragment("R"); return "bc" }
+private fun caseExplicitCharStringPlusConcatenatesAndPreservesScalarControls() {
+    observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls('a'.plus("bc")); observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls('a' + "bc")
+    observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls("a".plus("bc")); observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls(characterConcatLeft().plus(characterConcatRight()))
+    val present: Char? = 'a'
+    val absent: Char? = null
+    observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls(present?.plus("bc")); observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls(absent?.plus(characterConcatRight()))
+    observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls('a'.plus(2)); observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls('a'.minus(2)); observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls('a'.minus('b'))
+    observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls(2.plus(3)); observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls(7.5.div(2.5))
 }
 
 private fun caseInlineCharFunctions() {
@@ -162,12 +265,44 @@ private fun caseCharIsDefined() {
 }
 
 fun main() {
+    println("[kuu4734_text_callable_references_run_on_own_and_official_runtimes]")
+    resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes.clear()
+    caseKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes()
+    check(resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes == listOf(
+        "[a, b]", "[A, B]", "[a, b]", "[cba]", "[true, false]",
+        "[false, true]", "[[a, b]]", "[null]", "[1]", "[98, 99]",
+        "[98, 99]", "he", "hel", "ABC", "a",
+        "[x]", "[    x]", "[x]", "[12]", "  7",
+        "a|ab", "true"
+    ))
+    println("[string_extension_format_does_not_capture_user_declaration]")
+    resultsStringExtensionFormatDoesNotCaptureUserDeclaration.clear()
+    caseStringExtensionFormatDoesNotCaptureUserDeclaration()
+    check(resultsStringExtensionFormatDoesNotCaptureUserDeclaration == listOf(
+        "local:value:2"
+    ))
     println("[ranged_text_encoding]")
     caseRangedTextEncoding()
     println("[nullable_and_inline_text_references]")
     caseNullableAndInlineTextReferences()
     println("[replace_first_char_names_and_text]")
     caseReplaceFirstCharNamesAndText()
+    println("[own_stdlib_char_companion_surrogate_constants]")
+    outputOwnStdlibCharCompanionSurrogateConstants.setLength(0)
+    caseOwnStdlibCharCompanionSurrogateConstants()
+    check(outputOwnStdlibCharCompanionSurrogateConstants.toString() == listOf(
+        "56319", "57343", "57343", "65535", "55296",
+        "56320", "55296", "0", "16", "2",
+        "true"
+    ).joinToString("\n", postfix = "\n"))
+    println("[explicit_char_string_plus_concatenates_and_preserves_scalar_controls]")
+    outputExplicitCharStringPlusConcatenatesAndPreservesScalarControls.setLength(0)
+    caseExplicitCharStringPlusConcatenatesAndPreservesScalarControls()
+    check(outputExplicitCharStringPlusConcatenatesAndPreservesScalarControls.toString() == listOf(
+        "abc", "abc", "abc", "LRabc", "abc",
+        "null", "c", "_", "-1", "5",
+        "3.0"
+    ).joinToString("\n", postfix = "\n"))
     println("[inline_char_functions]")
     caseInlineCharFunctions()
     println("[locale_formatting]")

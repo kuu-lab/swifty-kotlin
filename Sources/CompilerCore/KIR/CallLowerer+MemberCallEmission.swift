@@ -450,6 +450,13 @@ extension CallLowerer {
             arguments.insert(loweredReceiverID, at: 0)
             return
         }
+        if sequenceConstrainOnceCompatibilityCallee(
+            memberName: calleeName, receiverExpr: receiverExpr, receiverType: receiverType,
+            sourceArgumentCount: arguments.count, sema: sema, interner: interner
+        ) != nil {
+            arguments.insert(loweredReceiverID, at: 0)
+            return
+        }
         if Self.unresolvedCollectionMemberNames.contains(calleeText) {
             arguments.insert(loweredReceiverID, at: 0)
             return
@@ -1742,14 +1749,17 @@ extension CallLowerer {
             return nil
         }
 
+        if calleeName == knownNames.chunked,
+           let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+        {
+            return nil
+        }
+
         let callee: String
         let canThrow: Bool
         switch (calleeName, argumentCount) {
         case (knownNames.chunked, 2):
-            if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
-               !sema.symbols.isSyntheticStubSymbol(chosenCallee) {
-                return nil
-            }
             callee = "__kk_list_chunked"
             canThrow = true
         case (knownNames.chunked, 4):

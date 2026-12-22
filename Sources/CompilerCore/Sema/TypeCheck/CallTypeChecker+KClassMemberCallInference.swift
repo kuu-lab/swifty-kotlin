@@ -26,7 +26,7 @@ extension CallTypeChecker {
             return nil
         }
 
-        guard let member = KClassMemberCallPolicy.Member.resolve(calleeName, interner: interner) else {
+        guard let member = KClassMemberCallPolicy.Member.resolve(calleeName, knownNames: knownNames) else {
             if calleeName == knownNames.findAssociatedObjectName {
                 return bindKClassFindAssociatedObjectCall(
                     id,
@@ -140,7 +140,7 @@ extension CallTypeChecker {
             return nil
         }
 
-        guard let member = KClassMemberCallPolicy.Member.resolve(calleeName, interner: interner) else {
+        guard let member = KClassMemberCallPolicy.Member.resolve(calleeName, knownNames: knownNames) else {
             if calleeName == knownNames.findAssociatedObjectName {
                 return bindKClassFindAssociatedObjectCall(
                     id,

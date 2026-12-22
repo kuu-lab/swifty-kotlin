@@ -599,6 +599,7 @@ extension CallLowerer {
             receiverExpr: receiverExpr,
             calleeName: calleeName,
             args: args,
+            selectedCallee: callBinding?.chosenCallee,
             sema: sema,
             arena: arena,
             interner: interner,
@@ -619,7 +620,6 @@ extension CallLowerer {
                 args: args,
                 sema: sema,
                 interner: interner,
-                chosenCalleeForArgumentAdaptation: callBinding?.chosenCallee ?? chosenCalleeForArgumentAdaptation,
                 hasResolvedCallBinding: callBinding != nil,
                 loweredReceiverID: loweredReceiverID,
                 result: result,
@@ -647,6 +647,7 @@ extension CallLowerer {
                 sema: sema,
                 arena: arena,
                 interner: interner,
+                selectedCallee: callBinding?.chosenCallee,
                 loweredReceiverID: loweredReceiverID,
                 loweredArgIDs: loweredArgIDs,
                 result: result,
@@ -746,19 +747,6 @@ extension CallLowerer {
             ) {
                 return lowered
             }
-            if emitUnresolvedSequenceConstrainOnce(
-                receiverExpr: receiverExpr,
-                memberName: calleeName,
-                sourceArgumentCount: args.count,
-                hasSourceBackedFunctionBinding: isSourceBackedTerminalCall,
-                receiver: loweredReceiverID,
-                result: result,
-                sema: sema,
-                interner: interner,
-                instructions: &instructions
-            ) {
-                return result
-            }
             if let lowered = lowerLegacySequenceIterableZeroArgFallback(
                 receiverExpr: receiverExpr,
                 calleeName: calleeName,
@@ -791,7 +779,23 @@ extension CallLowerer {
             }
         }
 
-        let isSuperCall = sema.bindings.isSuperCallExpr(exprID)
+        // A tentative/recovered binding is not authoritative for the
+        // compatibility call. Drop it before the normal receiver and KIR
+        // emission steps, rather than emitting a separate direct call.
+        let usesSequenceCompatibility = !isSourceBackedTerminalCall
+            && !isSourceBackedMemberCall
+            && !isSourceBackedIterableCollectionCall
+            && !isSourceBackedArrayIterableCall
+            && sequenceConstrainOnceCompatibilityCallee(
+                memberName: calleeName,
+                receiverExpr: receiverExpr,
+                receiverType: sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
+                sourceArgumentCount: args.count,
+                sema: sema,
+                interner: interner
+            ) != nil
+        let emissionBinding = usesSequenceCompatibility ? nil : callBinding
+        let isSuperCall = !usesSequenceCompatibility && sema.bindings.isSuperCallExpr(exprID)
 
         var qualifiedSuperType: SymbolID?
         if isSuperCall,
@@ -802,14 +806,14 @@ extension CallLowerer {
             qualifiedSuperType = classType.classSymbol
         }
 
-        let chosen: SymbolID? = if let chosenCallee = callBinding?.chosenCallee, chosenCallee != .invalid {
+        let chosen: SymbolID? = if let chosenCallee = emissionBinding?.chosenCallee, chosenCallee != .invalid {
             chosenCallee
         } else {
             SymbolID?.none
         }
         let normalized = driver.callSupportLowerer.normalizedCallArguments(
             providedArguments: normalizedArgIDs,
-            callBinding: callBinding,
+            callBinding: emissionBinding,
             chosenCallee: chosen,
             spreadFlags: args.map(\.isSpread),
             argumentLabels: args.map(\.label),
@@ -834,7 +838,7 @@ extension CallLowerer {
         )
         emitMemberCallInstruction(
             normalized: normalized,
-            callBinding: callBinding,
+            callBinding: emissionBinding,
             chosenCallee: chosen,
             calleeName: calleeName,
             receiver: MemberCallReceiver(expr: receiverExpr, loweredID: loweredReceiverID),
