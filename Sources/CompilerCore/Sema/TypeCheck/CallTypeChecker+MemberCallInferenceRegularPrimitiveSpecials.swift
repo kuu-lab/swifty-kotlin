@@ -92,8 +92,6 @@ extension CallTypeChecker {
             let rawRhsType = argTypes[0]
             let isPrimitiveReceiver = !isRangeReceiver
                 && (receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
-            let isShiftReceiver = receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType
-            let isBitwiseReceiver = isShiftReceiver || receiverForCheck == ubyteType || receiverForCheck == ushortType
             let isSmallUnsigned = { (t: TypeID) -> Bool in t == ubyteType || t == ushortType }
             let isUnsignedInteger = { (t: TypeID) -> Bool in
                 t == uintType || t == ulongType || isSmallUnsigned(t)
@@ -324,15 +322,6 @@ extension CallTypeChecker {
                     nil
                 }
                 if let resultType {
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-                }
-            case request.knownNames.and, request.knownNames.or, request.knownNames.xor:
-                if isBitwiseReceiver,
-                   rawRhsType == receiverForCheck || isNonNullNothingOperand
-                {
-                    let resultType = receiverForCheck
                     let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
