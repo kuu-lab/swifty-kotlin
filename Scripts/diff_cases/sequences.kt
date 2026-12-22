@@ -528,6 +528,29 @@ private fun caseEdgeSequenceSumOfSelectorException() {
         println("IllegalStateException")
         println(seenBeforeException)
     }
+
+    val trace = mutableListOf<String>()
+    val doubles: (Int) -> Double = { value ->
+        trace.add("double:$value")
+        value * 0.5
+    }
+    val values = sequenceOf(1, 2, 3).map { value ->
+        trace.add("read:$value")
+        value
+    }
+    println(values.sumOf(selector = doubles))
+    println(trace)
+
+    val integers: (Int) -> Int = { throw IllegalStateException("selector first") }
+    try {
+        val throwing = sequenceOf(1, 2).map { value ->
+            if (value == 2) throw IllegalStateException("iterator later")
+            value
+        }
+        println(throwing.sumOf(selector = integers))
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
 }
 
 private fun caseEdgeSequenceMinus() {

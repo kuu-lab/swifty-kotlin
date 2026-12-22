@@ -155,12 +155,9 @@ public inline fun <T, K, V> Sequence<T>.groupBy(
 }
 
 public fun <T> Sequence<T>.sumOf(selector: (T) -> Int): Int {
-    val elements = this.toList()
     var sum = 0
-    var i = 0
-    while (i < elements.size) {
-        sum += selector(elements[i])
-        i += 1
+    for (element in this) {
+        sum += selector(element)
     }
     return sum
 }
@@ -547,12 +544,9 @@ public fun <T> Sequence<T>.sumBy(selector: (T) -> Int): Int = sumOf(selector)
 public fun <T> Sequence<T>.sumByDouble(selector: (T) -> Double): Double = sumOf(selector)
 
 public fun <T> Sequence<T>.sumOf(selector: (T) -> Double): Double {
-    val elements = this.toList()
     var sum = 0.0
-    var i = 0
-    while (i < elements.size) {
-        sum += selector(elements[i])
-        i += 1
+    for (element in this) {
+        sum += selector(element)
     }
     return sum
 }
