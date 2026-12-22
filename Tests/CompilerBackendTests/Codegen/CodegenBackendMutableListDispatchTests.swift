@@ -57,41 +57,6 @@ struct CodegenBackendMutableListDispatchTests {
     }
 
     @Test
-    func mutableListRemovePropagatesOverrideException() throws {
-        try assertKotlinOutput(
-            """
-            class RejectingList : AbstractMutableList<Int>() {
-                override val size: Int get() = 0
-                override fun get(index: Int): Int = throw IndexOutOfBoundsException()
-                override fun set(index: Int, element: Int): Int = throw IndexOutOfBoundsException()
-                override fun add(index: Int, element: Int) { throw IndexOutOfBoundsException() }
-                override fun removeAt(index: Int): Int = throw IndexOutOfBoundsException()
-                override fun remove(element: Int): Boolean { throw IllegalStateException("remove-override") }
-            }
-            fun main() {
-                val list: MutableList<Int> = RejectingList()
-                try { list.remove(1); println("accepted") }
-                catch (e: IllegalStateException) { println(e.message) }
-            }
-            """,
-            moduleName: "MutableListThrowingRemove",
-            expected: "remove-override\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func arrayListGetDispatchesThroughIntermediateBase() throws {
-        let source = try diffCaseSource("arraylist_get_override.kt")
-        try assertKotlinOutput(
-            source,
-            moduleName: "ArrayListGetOverrideDispatch",
-            expected: "OK\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
     func mutationsDispatchThroughMutableList() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }

@@ -217,6 +217,35 @@ fun containsSouth(rooms: Iterable<Room>): Boolean {
     return false
 }
 
+private val resultsArrayFirstOrNullPredicatePreservesShortCircuitAndNullability = mutableListOf<String>()
+private fun observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(value: Any?) {
+    val text = value.toString()
+    resultsArrayFirstOrNullPredicatePreservesShortCircuitAndNullability.add(text)
+    println(text)
+}
+
+private fun arrayShortCircuitAccepted(values: Array<out String>): String {
+    values.firstOrNull { if (it == "hit") return "non-local"; false }
+    return "none"
+}
+private fun caseArrayFirstOrNullPredicatePreservesShortCircuitAndNullability() {
+    val values: Array<out String?> = arrayOf(null, "hit", "last")
+    var calls = 0
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(values.firstOrNull { calls++; it == null })
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(calls)
+    calls = 0
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(values.firstOrNull { calls++; it == "hit" })
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(calls)
+    calls = 0
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(values.firstOrNull { calls++; false })
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(calls)
+    calls = 0
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(emptyArray<String>().firstOrNull { calls++; true })
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(calls)
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(arrayShortCircuitAccepted(arrayOf("skip", "hit", "last")))
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(arrayShortCircuitAccepted(arrayOf("skip")))
+}
+
 private fun caseIterableFirstOrNullStopsAtFirstMatch() {
     val south = Room.entries.firstOrNull { it.name == "SOUTH" }
     val west = Room.entries.firstOrNull { it.name == "WEST" }
@@ -512,6 +541,13 @@ fun main() {
     caseGroupingReduceTo()
     println("[array_extrema]")
     caseArrayExtrema()
+    println("[array_first_or_null_predicate_preserves_short_circuit_and_nullability]")
+    resultsArrayFirstOrNullPredicatePreservesShortCircuitAndNullability.clear()
+    caseArrayFirstOrNullPredicatePreservesShortCircuitAndNullability()
+    check(resultsArrayFirstOrNullPredicatePreservesShortCircuitAndNullability == listOf(
+        "null", "1", "hit", "2", "null",
+        "3", "null", "0", "non-local", "none"
+    ))
     println("[iterable_first_or_null_stops_at_first_match]")
     caseIterableFirstOrNullStopsAtFirstMatch()
     println("[iterable_signed_sum]")

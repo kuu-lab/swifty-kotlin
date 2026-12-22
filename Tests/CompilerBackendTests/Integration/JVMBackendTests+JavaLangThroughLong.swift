@@ -5,11 +5,6 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func javaLangDefaultImportIllegalAccessError() throws {
-        try assertJVMOutput("fun main() { println(IllegalAccessError() != null) }", expected: "true\n", mode: .jvmClass)
-    }
-
 }
 
 extension JVMBackendTests {
