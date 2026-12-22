@@ -210,6 +210,43 @@ private fun case_list_get_add_index_messages() {
     try { l.removeAt(10) } catch (e: IndexOutOfBoundsException) { println(e.message) }
 }
 
+private fun caseIterableComparatorExtremaJvm() {
+    val values = java.util.ArrayList<String>()
+    values.add("first")
+    values.add("no")
+    values.add("other")
+    val source: Iterable<String> = values
+    val byLength: Comparator<CharSequence> = Comparator { a, b -> a.length.compareTo(b.length) }
+    println(source.maxWith(comparator = byLength))
+    println(source.minWith(comparator = byLength))
+    println(source.maxWithOrNull(comparator = byLength))
+    println(source.minWithOrNull(comparator = byLength))
+
+    val empty: Iterable<String> = java.util.ArrayList<String>()
+    println(empty.maxWithOrNull(byLength))
+    println(empty.minWithOrNull(byLength))
+    try {
+        empty.maxWith(byLength)
+    } catch (_: NoSuchElementException) {
+        println("max-empty")
+    }
+    try {
+        empty.minWith(byLength)
+    } catch (_: NoSuchElementException) {
+        println("min-empty")
+    }
+
+    val keyed = java.util.LinkedHashMap<Int, String>()
+    keyed.put(7, "seven")
+    keyed.put(2, "two")
+    val map: Map<Int, String> = keyed
+    val byKey: Comparator<Map.Entry<Int, String>> = Comparator { a, b -> a.key.compareTo(b.key) }
+    println(map.maxWithOrNull(byKey)?.key)
+    println(map.minWithOrNull(byKey)?.key)
+    println(map.maxWith(byKey).key)
+    println(map.minWith(byKey).key)
+}
+
 private fun case_list_index_properties() {
     val values = listOf(1, 2, 3)
     println(values.lastIndex)
@@ -574,6 +611,8 @@ fun main() {
     case_list_get_add_index_messages()
     println("[list_index_properties]")
     case_list_index_properties()
+    println("[jvm_iterable_comparator_extrema]")
+    caseIterableComparatorExtremaJvm()
     println("[list_iterator]")
     case_list_iterator()
     println("[list_join_to_string]")

@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "commonSources": [
+    "kotlin/collections/IterableComparatorExtrema/Collections.kt",
     "kotlin/Pair/Pair.kt",
     "kotlin/Function.kt",
     "kotlin/ExperimentalStdlibApi.kt",
@@ -442,6 +443,13 @@
       "path": "declarations/AbstractSet.kt",
       "virtualPath": "<kswiftk-jvm>/abstractSet.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/collections/IterableComparatorExtrema/Collections.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-comparator-extrema.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt",
+      "commonSource": true
     },
     {
       "path": "declarations/Collections.kt",
