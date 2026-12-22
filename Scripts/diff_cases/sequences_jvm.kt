@@ -148,6 +148,26 @@ private fun case_sequence_factories_source_backed() {
     println(generateSequence(nullSeed) { it + 1 }.toList())
 }
 
+private fun case_sequence_flat_transforms() {
+    var visits = 0
+    val input = sequenceOf(1, 2, 3)
+    val toSequence: (Int) -> Sequence<String> = { n -> visits++; if (n == 1) emptySequence() else sequenceOf("s$n", "e$n") }
+    val toList: (Int) -> Iterable<String> = { n -> visits++; if (n == 1) emptyList() else listOf("l$n", "e$n") }
+    val seq = input.flatMap(toSequence)
+    val list = input.flatMap(toList)
+    println(visits)
+    println(seq.take(1).toList())
+    println(visits)
+    println(list.take(2).toList())
+    println(visits)
+    println(seq.toList())
+    println(visits)
+    println(sequenceOf(emptySequence<Int>(), sequenceOf(1, 2), sequenceOf(3)).flatten().toList())
+    println(sequenceOf(emptyList<Int>(), listOf(1, 2), listOf(3)).flatten().toList())
+    println(input.flatMap { sequenceOf(it, -it) }.toList())
+    println(input.flatMap { listOf(it, -it) }.toList())
+}
+
 private fun case_sequence_forEach_flatMap() {
     sequenceOf(1, 2, 3).forEach { print(it) }
     println()
@@ -578,6 +598,8 @@ fun main() {
     case_sequence_edge_cases()
     println("[sequence_factories_source_backed]")
     case_sequence_factories_source_backed()
+    println("[sequence_flat_transforms]")
+    case_sequence_flat_transforms()
     println("[sequence_forEach_flatMap]")
     case_sequence_forEach_flatMap()
     println("[sequence_generator_unbounded]")

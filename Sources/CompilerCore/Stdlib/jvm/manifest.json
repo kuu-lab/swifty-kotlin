@@ -522,6 +522,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/sequences/SequenceFlatTransforms.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-flat-transforms.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/SequenceBuilder.kt",
       "virtualPath": "<kswiftk-jvm>/m21-sequence-builder.kt",
       "excludeFromStdlibBuild": true
