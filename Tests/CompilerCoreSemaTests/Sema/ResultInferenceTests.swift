@@ -319,6 +319,27 @@ struct ResultFoldLambdaInferenceTests {
         #expect(errors.isEmpty, "\(errors)")
     }
 
+    @Test func foldBindsInlineExtensionWithReorderedNamedArguments() throws {
+        let ctx = try semaContext(from: """
+        fun folded(value: Result<Int>?): Int? =
+            value?.fold(onFailure = { -1 }, onSuccess = { it + 1 })
+        """, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let name = ["kotlin", "fold"].map(ctx.interner.intern)
+        let call = try #require(sema.bindings.callBindings.values.first {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == name
+        })
+        #expect(call.parameterMapping == [0: 1, 1: 0])
+        #expect(call.substitutedTypeArguments == [sema.types.intType, sema.types.intType])
+        let signature = try #require(sema.symbols.functionSignature(for: call.chosenCallee))
+        let labels = signature.valueParameterSymbols.compactMap {
+            sema.symbols.symbol($0)?.name
+        }.map(ctx.interner.resolve)
+        #expect(labels == ["onSuccess", "onFailure"])
+        #expect(signature.valueParameterAllowsNonLocalReturn == [true, true])
+    }
+
     @Test func testFoldStillRejectsTransformReturnOutsideExpectedType() throws {
         let source = """
         fun main() {

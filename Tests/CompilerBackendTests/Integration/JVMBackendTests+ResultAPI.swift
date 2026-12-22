@@ -47,6 +47,15 @@ extension JVMBackendTests {
                 println(inferredFallback)
                 println(nonLocalElse(failed))
                 println(nonLocalElse(Result.success(1)))
+                println(Result.success(7).fold<Int, Int>(onFailure = { -1 }, onSuccess = { it + 1 }))
+                val mixed = failure.fold(onFailure = { "folded" }, onSuccess = { it + 1 })
+                println(mixed)
+                fun nonLocalFold(result: Result<Int>): Int {
+                    result.fold(onFailure = { return -8 }, onSuccess = { return it + 1 })
+                    return 0
+                }
+                println(nonLocalFold(Result.success(7)))
+                println(nonLocalFold(failure))
                 println(Result.success(1).map { it + 1 }.getOrNull())
                 println(failure.map { it + 1 }.isFailure)
                 println(Result.success(7).map<String, Int>(transform = { "explicit:" + it }).getOrThrow())
@@ -69,7 +78,7 @@ extension JVMBackendTests {
             )
             try #require(app.1 == 0, "\(app.2.map(\.message))")
 
-            let expected = "true\ntrue\n1\n1\n7\nfallback\nnull\nnull\n7\ntrue\ntrue\nrecovered\n-2\ncaught:named\nunlabelled\n17\n31\n2\ntrue\nexplicit:7\nmapped:7\ntrue\n2\n-3\n6\ntrue\n"
+            let expected = "true\ntrue\n1\n1\n7\nfallback\nnull\nnull\n7\ntrue\ntrue\nrecovered\n-2\ncaught:named\nunlabelled\n17\n31\n8\nfolded\n8\n-8\n2\ntrue\nexplicit:7\nmapped:7\ntrue\n2\n-3\n6\ntrue\n"
             let execution = try java(["-cp", app.0.path + ":" + runtime, "ResultApiKt"])
             #expect(execution.exitCode == 0, "stderr: \(execution.stderr)")
             #expect(execution.stdout == expected)

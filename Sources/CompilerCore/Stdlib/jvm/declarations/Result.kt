@@ -9,6 +9,7 @@ class Result<out T> {
 
     inline fun getOrNull(): T? = if (this.isFailure) null else this.getOrThrow()
 
+    @Deprecated("Binary compatibility bridge; use kotlin.fold", level = DeprecationLevel.HIDDEN)
     inline fun <R> fold(onSuccess: (T) -> R, onFailure: (Throwable) -> R): R {
         val exception = this.exceptionOrNull()
         return if (exception == null) onSuccess(this.getOrThrow()) else onFailure(exception)
@@ -71,4 +72,9 @@ inline fun <T, R> T.runCatching(block: T.() -> R): Result<R> {
     } catch (exception: Throwable) {
         Result.failure(exception)
     }
+}
+
+public inline fun <R, T> Result<T>.fold(onSuccess: (value: T) -> R, onFailure: (exception: Throwable) -> R): R {
+    val exception = this.exceptionOrNull()
+    return if (exception == null) onSuccess(this.getOrThrow()) else onFailure(exception)
 }

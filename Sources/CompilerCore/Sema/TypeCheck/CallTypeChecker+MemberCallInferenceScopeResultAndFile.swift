@@ -243,46 +243,6 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
 
-                case request.knownNames.fold where request.args.count == 2:
-                    // `R` is shared by both transforms, so it must stay open
-                    // until both lambda bodies have been analysed. Seeding the
-                    // failure transform's expected return with the success
-                    // transform's inferred return type pins `R` to the first
-                    // lambda's result and rejects valid Kotlin —
-                    // `fold({ it + 1 }, { it.message })` infers `R` as the join
-                    // of `Int` and `String?` on the JVM.
-                    let callbackReturnHint = request.expectedType ?? request.sema.types.nullableAnyType
-                    let onSuccessExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: [resultElementType],
-                        returnType: callbackReturnHint
-                    )))
-                    let onSuccessType = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: onSuccessExpectedType)
-                    request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)
-                    let onSuccessReturnType: TypeID = if case let .functionType(fnType) = request.sema.types.kind(of: onSuccessType) {
-                        fnType.returnType
-                    } else {
-                        request.sema.types.anyType
-                    }
-                    let onFailureExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: [throwableType],
-                        returnType: callbackReturnHint
-                    )))
-                    _ = driver.inferExpr(request.args[1].expr, ctx: request.ctx, locals: &locals, expectedType: onFailureExpectedType)
-                    request.sema.bindings.markCollectionHOFLambdaExpr(request.args[1].expr)
-                    let onFailureReturnType = inferredLambdaReturnType(argExpr: request.args[1].expr, ast: request.ast, sema: request.sema)
-                    let foldReturnType = request.expectedType
-                        ?? request.sema.types.lub([onSuccessReturnType, onFailureReturnType])
-                    if let foldSymbol = lookupResultMember("fold", sema: request.sema, interner: request.interner) {
-                        request.sema.bindings.bindCall(request.id, binding: CallBinding(
-                            chosenCallee: foldSymbol,
-                            substitutedTypeArguments: [resultElementType, foldReturnType],
-                            parameterMapping: [0: 0, 1: 1]
-                        ))
-                    }
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(foldReturnType) : foldReturnType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-
                 default:
                     break
                 }

@@ -52,11 +52,6 @@ public class Result<out T> {
         if (isSuccess) getOrNull()?.hashCode() ?: 0
         else exceptionOrNull()?.hashCode() ?: 0
 
-    public inline fun <R> fold(successTransform: (T) -> R, failureTransform: (Throwable) -> R): R {
-        val exception = exceptionOrNull()
-        return if (exception == null) successTransform(getOrThrow()) else failureTransform(exception)
-    }
-
     public inline fun onSuccess(action: (T) -> Unit): Result<T> {
         if (isSuccess) action(getOrThrow())
         return this
@@ -69,6 +64,11 @@ public class Result<out T> {
     }
 
     public companion object {}
+}
+
+public inline fun <R, T> Result<T>.fold(onSuccess: (value: T) -> R, onFailure: (exception: Throwable) -> R): R {
+    val exception = this.exceptionOrNull()
+    return if (exception == null) onSuccess(this.getOrThrow()) else onFailure(exception)
 }
 
 public inline fun <R, T : R> Result<T>.getOrElse(onFailure: (exception: Throwable) -> R): R {
