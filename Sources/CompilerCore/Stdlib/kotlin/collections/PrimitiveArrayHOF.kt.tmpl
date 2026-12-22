@@ -371,34 +371,7 @@ public inline fun {{T}}Array.singleOrNull(predicate: ({{T}}) -> Boolean): {{T}}?
 
 public fun {{T}}Array.any(): Boolean = this.size != 0
 
-public fun {{T}}Array.any(predicate: ({{T}}) -> Boolean): Boolean {
-    var i = 0
-    while (i < this.size) {
-        if (predicate(this[i])) return true
-        i++
-    }
-    return false
-}
-
-public fun {{T}}Array.all(predicate: ({{T}}) -> Boolean): Boolean {
-    var i = 0
-    while (i < this.size) {
-        if (!predicate(this[i])) return false
-        i++
-    }
-    return true
-}
-
 public fun {{T}}Array.none(): Boolean = this.size == 0
-
-public fun {{T}}Array.none(predicate: ({{T}}) -> Boolean): Boolean {
-    var i = 0
-    while (i < this.size) {
-        if (predicate(this[i])) return false
-        i++
-    }
-    return true
-}
 
 public fun {{T}}Array.count(): Int = this.size
 

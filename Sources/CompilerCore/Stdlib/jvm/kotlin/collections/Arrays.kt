@@ -52,11 +52,6 @@ public fun <T> Array<out T>.lastOrNull(): T? = getOrNull(size - 1)
 public fun IntArray.getOrNull(index: Int): Int? =
     if (index < 0 || index >= size) null else this[index]
 
-public inline fun CharArray.any(predicate: (Char) -> Boolean): Boolean {
-    for (element in this) if (predicate(element)) return true
-    return false
-}
-
 public fun IntArray.first(): Int {
     if (size == 0) throw NoSuchElementException("Array is empty.")
     return this[0]

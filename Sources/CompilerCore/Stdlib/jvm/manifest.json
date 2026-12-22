@@ -16,6 +16,7 @@
     "kotlin/time/DurationUnit.kt",
     "kotlin/time/InstantFormatting.kt",
     "kotlin/time/InstantParsing.kt",
+    "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt"
   ],
@@ -541,6 +542,20 @@
       "path": "declarations/ArrayFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-runtime.kt",
       "excludeFromStdlibBuild": false
+    },
+    {
+      "path": "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/signed-array-quantifiers.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/UnsignedArrayQuantifiers.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/unsigned-array-quantifiers.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
+      "commonSource": true
     },
     {
       "path": "declarations/ArrayUtilities.kt",

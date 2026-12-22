@@ -2985,6 +2985,14 @@ private fun caseEdgeProgressionConstructorsPureKotlin() {
     }
 }
 
+private fun primitiveArrayQuantifierNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).all { element ->
+        if (element == 4) return "found:$element"
+        true
+    }
+    return "miss"
+}
+
 private fun caseCollectionMemberRewriteRanges() {
     val empty = 4..1
     val nonEmpty = 1..4
@@ -3071,6 +3079,8 @@ fun main() {
     caseBundledUnsignedMemberCompareToAndUIntArrayMax()
     println("[collection_member_rewrite_ranges]")
     caseCollectionMemberRewriteRanges()
+    println("[primitive_array_quantifier_inline_return]")
+    println(primitiveArrayQuantifierNonLocalReturn())
     println("[migrated_uint_range_hof_execution]")
     caseMigratedUIntRangeHOFExecution()
     println("[migrated_ulong_range_hof_execution]")
