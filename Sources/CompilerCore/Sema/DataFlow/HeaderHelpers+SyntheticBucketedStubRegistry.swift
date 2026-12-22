@@ -49,9 +49,6 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
         SyntheticDelegateStubRegistryEntry(name: "KFunctionParametersPatch") { phase, symbols, types, interner, _ in
             phase.patchKFunctionParametersType(symbols: symbols, types: types, interner: interner)
         },
-        SyntheticDelegateStubRegistryEntry(name: "KTypeArgumentsPatch") { phase, symbols, types, interner, _ in
-            phase.patchKTypeArgumentsType(symbols: symbols, types: types, interner: interner)
-        },
         SyntheticDelegateStubRegistryEntry(name: "KTypeParameterUpperBoundsPatch") { phase, symbols, types, interner, _ in
             phase.patchKTypeParameterUpperBoundsType(symbols: symbols, types: types, interner: interner)
         },

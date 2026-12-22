@@ -302,15 +302,6 @@ final class DataFlowSemaPhase: CompilerPhase {
             interner: ctx.interner,
             bundledIndex: bundledIndex
         )
-        // KSP-1332: the source declaration spells this as List<KTypeProjection>,
-        // while the compiler's residual List model represents covariant uses
-        // with an explicit out projection. Reapply that existing KType contract
-        // after source collection has claimed the old synthetic anchor.
-        patchKTypeArgumentsType(
-            symbols: symbols,
-            types: types,
-            interner: ctx.interner
-        )
         patchKTypeParameterUpperBoundsType(
             symbols: symbols,
             types: types,
