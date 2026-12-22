@@ -126,6 +126,60 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibMapAsSequenceCapturesOneLiveEntriesView() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            import java.util.AbstractSet;
+            import java.util.Iterator;
+            import java.util.LinkedHashMap;
+            import java.util.Map;
+            import java.util.Set;
+            import kotlin.collections.MapsKt;
+            import kotlin.sequences.Sequence;
+
+            public final class MapSequenceView {
+                public static final class CountingMap extends LinkedHashMap<Integer,String> {
+                    int entries;
+                    int cursors;
+                    @Override public Set<Map.Entry<Integer,String>> entrySet() {
+                        entries++;
+                        Set<Map.Entry<Integer,String>> view = super.entrySet();
+                        return new AbstractSet<Map.Entry<Integer,String>>() {
+                            @Override public int size() { return view.size(); }
+                            @Override public Iterator<Map.Entry<Integer,String>> iterator() {
+                                cursors++;
+                                return view.iterator();
+                            }
+                        };
+                    }
+                }
+
+                public static void main(String[] args) {
+                    CountingMap source = new CountingMap();
+                    source.put(7, null);
+                    Sequence<Map.Entry<Number, CharSequence>> view = MapsKt.<Number,CharSequence>asSequence(source);
+                    System.out.println(source.entries + ":" + source.cursors);
+                    source.put(8, "eight");
+                    Iterator<Map.Entry<Number, CharSequence>> first = view.iterator();
+                    System.out.println(first.next().getKey() + ":" + first.next().getValue());
+                    Iterator<Map.Entry<Number, CharSequence>> second = view.iterator();
+                    System.out.println(second.next().getKey() + ":" + source.entries + ":" + source.cursors);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("MapSequenceView.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "MapSequenceView"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "1:0\n7:eight\n7:1:2\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func classpathExtensionShadowsStdlibBitReinterpret() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in

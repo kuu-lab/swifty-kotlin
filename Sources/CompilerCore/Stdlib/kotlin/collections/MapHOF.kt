@@ -24,13 +24,6 @@ public inline fun <K, V> Map<out K, V>.asIterable(): Iterable<Map.Entry<K, V>> {
     return this.entries
 }
 
-public fun <K, V> Map<out K, V>.asSequence(): Sequence<Map.Entry<K, V>> {
-    val source = this
-    return object : Sequence<Map.Entry<K, V>> {
-        override fun iterator(): Iterator<Map.Entry<K, V>> = source.entries.iterator()
-    }
-}
-
 public inline fun <K, V> Map<K, V>.forEach(action: (Map.Entry<K, V>) -> Unit) {
     for (entry in this.entries) {
         action(entry)
