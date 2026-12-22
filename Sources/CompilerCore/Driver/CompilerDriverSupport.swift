@@ -613,10 +613,6 @@ package enum MavenVersion {
         LeanParser.compareMavenVersions(encode(lhs), encode(rhs))
     }
 
-    package static func isNewer(_ lhs: String, than rhs: String) -> Bool {
-        compare(lhs, rhs) == .orderedDescending
-    }
-
     static func encode(_ version: String) -> [UInt64] {
         LeanParser.encodeMavenVersion(version)
     }
