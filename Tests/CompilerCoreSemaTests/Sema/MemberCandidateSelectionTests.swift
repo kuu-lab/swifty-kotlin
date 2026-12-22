@@ -90,7 +90,7 @@ extension MemberCandidateSelectionTests {
 #endif
 
 extension MemberCandidateSelectionTests {
-    private let owner: UInt64 = 42
+    private var owner: UInt64 { 42 }
 
     @Test
     func noStdlibEnumValuesBindsThroughProductionSema() throws {

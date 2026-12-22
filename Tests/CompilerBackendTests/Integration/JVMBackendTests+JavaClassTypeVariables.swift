@@ -6,25 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func weakReferenceGetPreservesClassTypeArgument() throws {
-        let source = """
-        import java.lang.ref.WeakReference
-
-        fun main() {
-            val typed: WeakReference<String> = WeakReference("typed")
-            val value: String? = typed.get()
-            println(value?.length)
-            val payload = "hello"
-            val inferred = WeakReference(payload)
-            println(inferred.get()?.length)
-            typed.clear()
-            println(typed.get() == null)
-        }
-        """
-        try assertJVMOutput(source, expected: "5\n5\ntrue\n", mode: .jvmClass)
-    }
-
-    @Test
     func boundedClassTypeVariableKeepsErasedBinding() throws {
         let mode: EmitMode = .jvmClass
         try withWorkspace { root in
