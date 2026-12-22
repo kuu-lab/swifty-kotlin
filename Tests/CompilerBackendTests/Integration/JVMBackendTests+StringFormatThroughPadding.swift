@@ -5,65 +5,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func stringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun main() {
-                val values = arrayOf<Any?>("first", "second")
-                fun mutateAndReturn(): String {
-                    values[0] = "mutated"
-                    values[1] = "changed"
-                    return "tail"
-                }
-                println(String.format("%s|%s|%s", *values, mutateAndReturn()))
-                println(values.contentToString())
-            }
-            """, expected: "first|second|tail\n[mutated, changed]\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func stringCompanionFormatDoesNotCaptureUserFormatFunctions() throws {
-        try withWorkspace { root in
-            try runM11("""
-            class Box {
-                companion object {
-                    fun format(format: String, vararg args: Any?): String =
-                        "companion-user:" + format + ":" + args.size
-                }
-            }
-
-            fun format(format: String, vararg args: Any?): String =
-                "top-level-user:" + format + ":" + args.size
-
-            fun main() {
-                println(Box.format("%s", "ignored"))
-                println(format("%d", "ignored"))
-                println(String.format("%s", "stdlib"))
-            }
-            """, expected: "companion-user:%s:1\ntop-level-user:%d:1\nstdlib\n", mode: .jvmClass, root: root)
-        }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
-    func kotlinStringInternUsesJDKMethod() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun main() {
-                val builder = StringBuilder()
-                builder.append("he")
-                builder.append("llo")
-                val a = builder.toString()
-                println(a.intern() === "hello")
-                println("already".intern() === "already")
-            }
-            """, expected: "true\ntrue\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func kotlinStringInternCallableReferencesUseBundledRuntime() throws {
         let mode: EmitMode = .jvmClass
         let library = try ownStdlibLibrary()

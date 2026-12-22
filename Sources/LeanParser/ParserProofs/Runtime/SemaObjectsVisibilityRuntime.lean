@@ -56,14 +56,29 @@ private def readCall : Reader Call := do
   let initialized ← counted (counted word)
   return ⟨safe == 1, parameters, bindings, effects, initialized.toArray⟩
 
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  symbols : Array UInt64
+
+private def plan (words : Array UInt64) : Option (List UInt64) := do
+  let (call, consumed) ← (readCall.run words).run 0
+  guard (consumed == words.size)
+  return candidates call
+
+-- @describe word ParserProofs.Runtime.CallsInPlacePromotionFFI.run
+def run (input : Input) : Result :=
+  match plan input.words with
+  | none => ⟨false, #[]⟩
+  | some result => ⟨true, result.toArray⟩
+
 @[export kswiftk_lean_calls_in_place_promotion_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let words := (List.range inputCount.toNat).toArray.map fun index =>
     readInput context index.toUInt64
-  let failureResult : UInt64 := 0xffffffffffffffff
-  let some (call, consumed) := (readCall.run words).run 0 | return failureResult
-  if consumed != words.size then return failureResult
-  let result := candidates call
+  let some result := plan words | return 0xffffffffffffffff
   for (symbol, index) in result.zipIdx do
     writeOutput context index.toUInt64 symbol
   return result.length.toUInt64
