@@ -227,6 +227,28 @@ tailrec fun template(n:Int):Int {
     val value="${if(n>0) return template(n-1) else 0}"
     return value.length - 1
 }
+private fun multilineIdentity(x: Int): Int = x
+private fun caseMultilineDelimitedBinaryExpressions() {
+    println(if (1
+        == 1) 7 else 9)
+    println((2
+        + 3
+        * 4))
+    println(multilineIdentity(10
+        - 3))
+    val values = intArrayOf(10, 20)
+    println(values[0
+        + 1])
+    val n = 1
+    + 2
+    println(n)
+    println(multilineIdentity({
+        val x = 4
+        + 5
+        x
+    }()))
+}
+
 private fun caseTailrecExplicitReturnsInsideExpressionChildren() {
     observeCaseLine(whileCondition(100000))
     observeCaseLine(doCondition(100000))
@@ -1328,6 +1350,8 @@ fun main() {
     standaloneOutput = ""
     caseTailrecLoopsAndOrdinaryMemberDefaultCalls()
     if (!standaloneOutput.equals("0\n0\n0\n7\n42\n")) throw IllegalStateException("Unexpected tailrec_loops_and_ordinary_member_default_calls output")
+    println("[multiline_delimited_binary_expressions]")
+    caseMultilineDelimitedBinaryExpressions()
     println("[tailrec_explicit_returns_inside_expression_children]")
     standaloneOutput = ""
     caseTailrecExplicitReturnsInsideExpressionChildren()
