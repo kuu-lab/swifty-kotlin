@@ -255,7 +255,6 @@ extension CallTypeChecker {
         args: [CallArgument], range: SourceRange, ctx: TypeInferenceContext,
         locals: inout LocalBindings, expectedType: TypeID?, explicitTypeArgs: [TypeID] = []
     ) -> TypeID {
-        let knownNames = KnownCompilerNames(interner: ctx.interner)
         // Same foreign-typeParam guard as `inferCallExpr`: an enclosing
         // call's own inference variable must not reach the callee as a
         // same-symbol pin target (e.g. `xs.listOf(x.listOf(y))`).
@@ -272,18 +271,16 @@ extension CallTypeChecker {
         guard ctx.ast.arena.isInfixCall(id), result != ctx.sema.types.errorType else {
             return result
         }
-        let isPrimitiveIntrinsic = isInfixPrimitiveIntrinsic(
-            calleeName, receiverType: ctx.sema.bindings.exprType(for: receiverID), ctx: ctx
-        )
+        let isLegacyUnsignedCompareTo = calleeName == KnownCompilerNames(interner: ctx.interner).compareTo
+            && isLegacyUnsignedCompareToInfixReceiver(ctx.sema.bindings.exprType(for: receiverID), types: ctx.sema.types)
         let isInfix: Bool
         if let binding = ctx.sema.bindings.callBindings[id] {
-            let isUnsignedComparableCompareTo = isPrimitiveIntrinsic
-                && calleeName == knownNames.compareTo
+            let isUnsignedComparableCompareTo = isLegacyUnsignedCompareTo
                 && ctx.sema.symbols.parentSymbol(for: binding.chosenCallee) == ctx.sema.types.comparableInterfaceSymbol
             isInfix = ctx.sema.symbols.symbol(binding.chosenCallee)?.flags.contains(.infixFunction) == true
                 || isUnsignedComparableCompareTo
         } else {
-            isInfix = isPrimitiveIntrinsic
+            isInfix = isLegacyUnsignedCompareTo
         }
         guard isInfix else {
             ctx.sema.diagnostics.error(
@@ -297,20 +294,12 @@ extension CallTypeChecker {
         return result
     }
 
-    func isInfixPrimitiveIntrinsic(
-        _ calleeName: InternedString, receiverType: TypeID?, ctx: TypeInferenceContext
-    ) -> Bool {
-        let name = ctx.interner.resolve(calleeName)
-        switch receiverType.map({ ctx.sema.types.kind(of: $0) }) {
-        case .primitive(.int, .nonNull), .primitive(.long, .nonNull):
-            return ["and", "or", "xor", "shl", "shr", "ushr"].contains(name)
-        case .primitive(.boolean, .nonNull):
-            return ["and", "or", "xor"].contains(name)
+    // Unsigned compareTo still uses the Comparable compatibility route.
+    // Declared primitive operators carry their own infix flag.
+    func isLegacyUnsignedCompareToInfixReceiver(_ receiverType: TypeID?, types: TypeSystem) -> Bool {
+        switch receiverType.map({ types.kind(of: $0) }) {
         case .primitive(.uint, .nonNull), .primitive(.ulong, .nonNull):
-            return ["and", "or", "xor", "shl", "shr"].contains(name)
-                || name == "compareTo"
-        case .primitive(.ubyte, .nonNull), .primitive(.ushort, .nonNull):
-            return ["and", "or", "xor", "shl", "shr"].contains(name)
+            return true
         default:
             return false
         }

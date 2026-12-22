@@ -48,7 +48,8 @@ extension CallTypeChecker {
         enforceInfixEligibility: Bool = true
     ) -> TypeID? {
         if enforceInfixEligibility, request.ctx.ast.arena.isInfixCall(request.id),
-           !isInfixPrimitiveIntrinsic(request.calleeName, receiverType: lookupReceiverType, ctx: request.ctx)
+           (request.calleeName != request.knownNames.compareTo
+                || !isLegacyUnsignedCompareToInfixReceiver(lookupReceiverType, types: request.sema.types))
         {
             return nil
         }
