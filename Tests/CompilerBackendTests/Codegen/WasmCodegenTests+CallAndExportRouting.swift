@@ -371,6 +371,75 @@ extension WasmCodegenTests {
     }
 
     @Test
+    func checkedCastsThrowTheKotlinExceptionType() throws {
+        guard nodePath() != nil else { return }
+        let source = """
+        class Cedar
+        class Fir
+        fun hard(value: Any?): Cedar = value as Cedar
+        fun soft(value: Any?): Cedar? = value as? Cedar
+        fun nullable(value: Any?): Cedar? = value as Cedar?
+        fun kind(value: Any): Int = when (value) {
+            is kotlin.ClassCastException -> 1
+            is kotlin.NullPointerException -> 2
+            else -> 0
+        }
+        fun failure(value: Any?): Int {
+            try { hard(value) }
+            catch (e: Throwable) { return kind(e) }
+            return 0
+        }
+        fun main(): Int {
+            val cedar = Cedar()
+            if (hard(cedar) !== cedar || soft(cedar) !== cedar) return 0
+            if (soft(Fir()) != null || nullable(null) != null) return 0
+            if (failure(Fir()) != 1 || failure(0) != 1 || failure(null) != 2) return 0
+            return 1
+        }
+        """
+        try withTemporaryFile(contents: source) { input in
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent("wasm-checked-cast-\(UUID().uuidString)").path
+            let wasmPath = output + ".wasm"
+            defer { try? FileManager.default.removeItem(atPath: wasmPath) }
+            let options = CompilerOptions(
+                moduleName: "WasmCheckedCast", inputs: [input], outputPath: output,
+                emit: .executable, target: .wasmWASI, includeStdlib: false,
+                allowDefaultStdlibLibrary: false
+            )
+            let context = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            // No stdlib build: provide only the classifier names for the
+            // objects produced by the real runtime exception constructors.
+            _ = context.sourceManager.addFile(
+                path: "/wasm-cast-test/kotlin/CastExceptionClassifiers.kt",
+                contents: Data("""
+                package kotlin
+                class ClassCastException
+                class NullPointerException
+                """.utf8), origin: .bundledStdlib
+            )
+            try runToLowering(context)
+            try CodegenPhase().run(context)
+            try #require(!context.diagnostics.hasError)
+            let script = """
+            import assert from "node:assert/strict";
+            import fs from "node:fs";
+            import { WASI } from "node:wasi";
+            const wasi = new WASI({ version: "preview1", args: [], env: {}, returnOnExit: true });
+            const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+              { wasi_snapshot_preview1: wasi.wasiImport });
+            assert.equal(instance.exports.main(), 1n);
+            """
+            let bytes = try Data(contentsOf: URL(fileURLWithPath: wasmPath))
+            let run = try #require(try runUnderNode(Array(bytes), script: script))
+            #expect(run.status == 0, "\(run.stderr)")
+        }
+    }
+
+    @Test
     func selectsUniqueWasmExportsForKotlinMain() throws {
         guard nodePath() != nil else { return }
         try withTemporaryFile(contents: "fun main() {}") { input in

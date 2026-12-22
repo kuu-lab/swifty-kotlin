@@ -727,9 +727,18 @@ extension WasmRuntimeHelpers {
         code.openIf(result: .i64)
         code.localGet(0)
         code.elseBranch()
-        code.i64Const(1)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
+        // A thrown value is a Kotlin exception object, not a boolean. Only
+        // the canonical null sentinel is null here; Int zero is not a null
+        // object merely because a failed type check compared equal to zero.
+        code.localGet(0)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "null cannot be cast to a non-null type")
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_null_pointer_exception_new_message")
+        code.end()
+        emitLiteralString(&code, ctx: ctx, "value cannot be cast to the requested type")
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_class_cast_exception_new_message")
         code.end()
     }
 
