@@ -760,8 +760,7 @@ extension CallTypeChecker {
                     return resultType
                 }
                 if acceptsArity,
-                   request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.collect ||
-                   request.calleeName == knownNames.catchName
+                   request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.collect
                 {
                     let expectsLambdaTypeConstraint = switch request.ast.arena.expr(request.args[0].expr) {
                     case .callableRef:
@@ -771,18 +770,13 @@ extension CallTypeChecker {
                     }
                     let lambdaReturnType: TypeID = if request.calleeName == knownNames.filter {
                         request.sema.types.booleanType
-                    } else if request.calleeName == knownNames.collect || request.calleeName == knownNames.catchName {
+                    } else if request.calleeName == knownNames.collect {
                         request.sema.types.unitType
                     } else {
                         request.sema.types.anyType
                     }
-                    let lambdaParameterTypes: [TypeID] = if request.calleeName == knownNames.catchName {
-                        [request.sema.types.anyType]
-                    } else {
-                        [flowElementType]
-                    }
                     let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: lambdaParameterTypes,
+                        params: [flowElementType],
                         returnType: lambdaReturnType,
                         isSuspend: request.calleeName == knownNames.collect,
                         nullability: .nonNull
@@ -795,8 +789,7 @@ extension CallTypeChecker {
                 }
 
                 if acceptsArity {
-                    if request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.take ||
-                        request.calleeName == knownNames.catchName
+                    if request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.take
                     {
                         request.sema.bindings.markFlowExpr(request.id)
                         let resultElementType: TypeID

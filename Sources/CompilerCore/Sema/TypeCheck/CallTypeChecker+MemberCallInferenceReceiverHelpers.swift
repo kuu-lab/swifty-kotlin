@@ -776,8 +776,7 @@ extension CallTypeChecker {
             return finalType
 
         case knownNames.mapMember, knownNames.filter, knownNames.collect, knownNames.collectLatest, knownNames.transform,
-             knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest,
-             knownNames.catchName:
+             knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest:
             let lambdaArgIndex: Int
             if calleeName == knownNames.flatMapMerge && args.count == 2 {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
@@ -800,19 +799,11 @@ extension CallTypeChecker {
                 sema.types.unitType
             case knownNames.transform:
                 sema.types.unitType
-            case knownNames.catchName:
-                sema.types.unitType
             default:
                 sema.types.anyType
             }
-            let lambdaParameterTypes: [TypeID] = switch calleeName {
-            case knownNames.catchName:
-                [sema.types.anyType]
-            default:
-                [receiverElementType]
-            }
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: lambdaParameterTypes,
+                params: [receiverElementType],
                 returnType: lambdaReturnType,
                 isSuspend: [knownNames.collect, knownNames.collectLatest, knownNames.mapMember, knownNames.filter, knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest].contains(calleeName),
                 nullability: .nonNull
