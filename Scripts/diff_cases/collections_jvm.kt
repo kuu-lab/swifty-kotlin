@@ -333,6 +333,23 @@ private fun case_list_map_not_null() {
     println(result)
 }
 
+private class JvmNaturalSortKey(val rank: Int, val label: String) : Comparable<JvmNaturalSortKey> {
+    override fun compareTo(other: JvmNaturalSortKey): Int = rank.compareTo(other.rank)
+}
+
+private fun case_iterable_stable_natural_sort() {
+    val input = mutableListOf(
+        JvmNaturalSortKey(2, "b0"), JvmNaturalSortKey(1, "a"),
+        JvmNaturalSortKey(2, "b1"), JvmNaturalSortKey(3, "c")
+    )
+    val values: Iterable<JvmNaturalSortKey> = input
+    println(values.sorted().joinToString(",") { it.label })
+    println(values.sortedDescending().joinToString(",") { it.label })
+    println(input.joinToString(",") { it.label })
+    println(emptyList<Int>().sorted().size)
+    println(listOf(4).sortedDescending().joinToString(","))
+}
+
 private fun case_list_of() {
     val list = listOf(1, 2, 3)
     println(list)
@@ -582,6 +599,8 @@ fun main() {
     case_list_ksp429_safe_join_defaults()
     println("[list_map_not_null]")
     case_list_map_not_null()
+    println("[iterable_stable_natural_sort]")
+    case_iterable_stable_natural_sort()
     println("[list_of]")
     case_list_of()
     println("[list_partition]")

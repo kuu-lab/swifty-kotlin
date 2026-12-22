@@ -160,20 +160,6 @@ public fun <T> Iterable<T>.reversed(): List<T> {
     reverseInPlace(result)
     return result
 }
-public fun <T: Comparable<T>> Iterable<T>.sorted(): List<T> {
-    val original: Iterable<T> = this
-    if (this is Collection<*> && this.size <= 1) return original.toList()
-    val result = this.toMutableList()
-    __jvmSortList(result)
-    return result
-}
-public fun <T: Comparable<T>> Iterable<T>.sortedDescending(): List<T> {
-    val original: Iterable<T> = this
-    if (this is Collection<*> && this.size <= 1) return original.toList()
-    val result = this.toMutableList()
-    __jvmSortListWithComparator(result, __jvmReverseOrder())
-    return result
-}
 public fun <T> Iterable<T>.take(n: Int): List<T> {
     if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
     if (n == 0) return emptyList<T>()
