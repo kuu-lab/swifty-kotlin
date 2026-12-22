@@ -1,3 +1,8 @@
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.isDistantFuture
+import kotlin.time.isDistantPast
+
 private fun caseBitwiseOperatorCallDerivedOperand() {
     val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
     val value = alphabet.indexOf('Z') // 25, only knowable at runtime
@@ -210,11 +215,52 @@ fun main() {
     println("[bitwise_or_accumulator_loop]")
     caseBitwiseOrAccumulatorLoop()
     println("[compound_assignment_order] ${caseCompoundAssignmentEvaluationOrder()}")
+    println("[CombinedMillisNanoTimeCompatibility]")
+    caseCombinedMillisNanoTimeCompatibility()
+    println("[TimedValueDurationAndInstantBoundaries]")
+    caseTimedValueDurationAndInstantBoundaries()
     println("[custom_getter_setter] ${caseCustomGetterSetterRead()}")
     println("[elvis_fallback_short_circuit] ${caseElvisFallbackShortCircuit()}")
     println("[indexed_compound_mixed_floating]")
     caseIndexedCompoundMixedFloating()
     caseIndexedMixedArithmetic()
+}
+
+private fun caseCombinedMillisNanoTimeCompatibility() {
+    var count = 0
+    val millis = kotlin.system.measureTimeMillis { count += 1 }
+    val nanos = kotlin.system.measureNanoTime { count += 2 }
+    println(millis >= 0)
+    println(nanos >= 0)
+    println(count)
+}
+
+private fun caseTimedValueDurationAndInstantBoundaries() {
+    val measured = kotlin.time.measureTimedValue {
+        40 + 2
+    }
+    println(measured.value)
+    println(measured.duration.isPositive())
+
+    val negative = (-5).seconds
+    println(negative.inWholeSeconds)
+    println(negative.isNegative())
+
+    val epoch = kotlin.time.Instant.fromEpochMilliseconds(0L)
+    val later = epoch + 1500.milliseconds
+    println(later.epochSeconds)
+    println(later.nanosecondsOfSecond)
+
+    val earlier = later - 2.seconds
+    println(earlier.epochSeconds)
+    println(earlier.nanosecondsOfSecond)
+
+    println(epoch.isDistantPast)
+    println(epoch.isDistantFuture)
+    println(kotlin.time.Instant.fromEpochMilliseconds(-3217862419200001L).isDistantPast)
+    println(kotlin.time.Instant.fromEpochMilliseconds(-3217862419200000L).isDistantPast)
+    println(kotlin.time.Instant.fromEpochMilliseconds(3093527980800000L).isDistantFuture)
+    println(kotlin.time.Instant.fromEpochMilliseconds(3093527980799999L).isDistantFuture)
 }
 
 private class LoweredSlots(private val trace: MutableList<String>) {
