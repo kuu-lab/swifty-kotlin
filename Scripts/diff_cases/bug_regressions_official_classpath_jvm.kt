@@ -88,7 +88,49 @@ private fun caseCloseableInheritsAutoCloseable() {
     useAsAutoCloseable(InheritedIOCloseable()).close()
 }
 
+private class AutoUseResource(private val failure: Throwable? = null) : AutoCloseable {
+    var closed = false
+    override fun close() {
+        closed = true
+        if (failure != null) throw failure
+    }
+}
+
+private fun returnThroughAutoCloseableUse(resource: AutoUseResource): String {
+    resource.use { return if (it.closed) "already closed" else "nonlocal" }
+}
+
+private fun caseAutoCloseableUse() {
+    val normal = AutoUseResource()
+    println(normal.use(block = { it.closed }))
+    println(normal.closed)
+
+    val missing: AutoUseResource? = null
+    println(missing.use { it == null })
+    println(missing?.use { "unexpected" } ?: "safe-skip")
+
+    val returning = AutoUseResource()
+    println(returnThroughAutoCloseableUse(returning))
+    println(returning.closed)
+
+    val blockFailure = IllegalStateException("block")
+    val closeFailure = IllegalArgumentException("close")
+    val both = AutoUseResource(closeFailure)
+    try {
+        both.use { throw blockFailure }
+    } catch (failure: Throwable) {
+        println(failure === blockFailure && both.closed && failure.suppressed.size == 1 && failure.suppressed[0] === closeFailure)
+    }
+    try {
+        AutoUseResource(closeFailure).use { Unit }
+    } catch (failure: Throwable) {
+        println(failure === closeFailure)
+    }
+}
+
 fun main() {
+    println("[jvm_auto_closeable_use]")
+    caseAutoCloseableUse()
     println("[java_closeable_inherits_auto_closeable]")
     caseCloseableInheritsAutoCloseable()
     println("[kotlin_auto_closeable_alias]")

@@ -6,6 +6,7 @@ fun __jvmSuppressedExceptions(throwable: Throwable): Array<Throwable> = null!!
 fun __jvmFileName(file: java.io.File): String = null!!
 
 fun __jvmCloseResource(resource: java.io.Closeable) {}
+fun __jvmCloseAutoCloseable(resource: java.lang.AutoCloseable) {}
 fun __jvmByteArrayOutputStream(size: Int): Any = null!!
 fun __jvmInputStreamAvailable(stream: java.io.InputStream): Int = 0
 fun __jvmInputStreamRead(stream: java.io.InputStream, buffer: ByteArray): Int = 0
