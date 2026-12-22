@@ -1969,6 +1969,21 @@ private fun caseGenericDoubleUpperBoundArithmetic() {
     println(scaleGenericDouble(2.0))
 }
 
+private fun Byte.addFloatForPrimitivePromotion(other: Float): Float = plus(other = other)
+private fun Float.addDoubleForPrimitivePromotion(other: Double): Double = plus(other = other)
+private fun Double.addIntForPrimitivePromotion(other: Int): Double = plus(other = other)
+
+private fun safeAddFloatForPrimitivePromotion(value: Int?, other: Float): Float? =
+    value?.plus(other = other)
+
+private fun case_implicit_numeric_addition_promotes_both_operands() {
+    println(3.toByte().addFloatForPrimitivePromotion(1.25f))
+    println(16777216.0f.addDoubleForPrimitivePromotion(1.0))
+    println(1.5.addIntForPrimitivePromotion(4))
+    println(safeAddFloatForPrimitivePromotion(1, 2.5f))
+    println(safeAddFloatForPrimitivePromotion(null, 2.5f))
+}
+
 fun main() {
     println("[edge_compiles_math_edge_cases]")
     caseEdgeCompilesMathEdgeCases()
@@ -2158,6 +2173,8 @@ fun main() {
     case_string_utf16_normalization()
     println("[string_zip]")
     case_string_zip()
+    println("[implicit_numeric_addition_promotes_both_operands]")
+    case_implicit_numeric_addition_promotes_both_operands()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")

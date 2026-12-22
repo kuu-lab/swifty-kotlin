@@ -456,10 +456,23 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> Bool {
-        guard name == "floorDiv" || name == "mod",
-              let chosenCallee, let symbol = sema.symbols.symbol(chosenCallee)
-        else { return false }
-        return symbol.fqName.first != interner.intern("kotlin")
+        guard let chosenCallee, let symbol = sema.symbols.symbol(chosenCallee) else { return false }
+        if explicitFloatingOrCharArithmeticOp(name) == .add,
+           let receiver = sema.symbols.functionSignature(for: chosenCallee)?.receiverType
+        {
+            let nonNullReceiver = sema.types.makeNonNullable(receiver)
+            if sema.types.isSigned(nonNullReceiver)
+                || nonNullReceiver == sema.types.floatType || nonNullReceiver == sema.types.doubleType
+            {
+                // Declared signed addition owns its ABI; keep the raw route
+                // only for numeric operators that still need the fallback.
+                return symbol.flags.contains(.compilerDefinedMember) || sema.symbols.isSourceBackedSymbol(chosenCallee)
+            }
+        }
+        if name == "floorDiv" || name == "mod" {
+            return symbol.fqName.first != interner.intern("kotlin")
+        }
+        return false
     }
 
     func explicitFloatingOrCharArithmeticOp(_ name: String) -> KIRBinaryOp? {

@@ -184,22 +184,8 @@ extension CallTypeChecker {
                     driver.exprChecker.collectScopedOperatorExtensionCandidates(
                         names: [request.calleeName], receiverType: receiverForCheck, argumentType: rawRhsType, ctx: request.ctx
                     ).isEmpty ? request.sema.types.stringType : nil
-                } else if rejectsArithmeticOperand(rawRhsType) {
-                    nil
                 } else if isUnsignedInteger(receiverForCheck) {
                     unsignedOperandResultType(rawRhsType)
-                } else if isUnsignedInteger(rawRhsType) {
-                    nil
-                } else if receiverForCheck == doubleType || rawRhsType == doubleType {
-                    doubleType
-                } else if receiverForCheck == floatType || rawRhsType == floatType {
-                    floatType
-                } else if receiverForCheck == longType || rawRhsType == longType {
-                    longType
-                } else if (receiverForCheck == intType || receiverForCheck == byteType || receiverForCheck == shortType)
-                    && (rawRhsType == intType || rawRhsType == byteType || rawRhsType == shortType)
-                {
-                    intType
                 } else {
                     nil
                 }

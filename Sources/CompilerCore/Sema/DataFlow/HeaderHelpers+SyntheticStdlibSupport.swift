@@ -246,6 +246,41 @@ extension DataFlowSemaPhase {
         }
     }
 
+    func registerSyntheticSignedAddition(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        kotlinPkg: [InternedString]
+    ) {
+        let arithmeticTypes: [(String, TypeID)] = [
+            ("Byte", types.byteType), ("Short", types.shortType), ("Int", types.intType),
+            ("Long", types.longType), ("Float", types.floatType), ("Double", types.doubleType),
+        ]
+        for (receiverIndex, (name, receiver)) in arithmeticTypes.enumerated() {
+            let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
+            for (operandIndex, (_, operand)) in arithmeticTypes.enumerated() {
+                let (_, result) = arithmeticTypes[max(2, receiverIndex, operandIndex)]
+                let link = result == types.doubleType ? "kk_op_dadd" : result == types.floatType ? "kk_op_fadd" : "kk_op_add"
+                registerSyntheticFunctionStub(
+                    named: "plus",
+                    ownerFQName: kotlinPkg + [interner.intern(name)],
+                    parentSymbol: owner,
+                    receiverType: receiver,
+                    parameters: [(name: "other", type: operand, hasDefault: false, isVararg: false)],
+                    returnType: result,
+                    externalLinkName: link,
+                    flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
+                    matchReturnType: true,
+                    requireSyntheticOrNoDeclSiteForExisting: true,
+                    existingFlagsToInsert: [.compilerDefinedMember],
+                    types: types,
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
+        }
+    }
+
     func registerSyntheticIntegralBitwiseOperators(
         symbols: SymbolTable,
         types: TypeSystem,
