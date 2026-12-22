@@ -28,7 +28,12 @@ struct CodegenBackendObjectLiteralClassInheritanceTests {
         val P3: Pool<String> = object : DP<String>(8) { override fun produce(): String = "ok" }
         fun main() { println(P2.borrow()); println(P3.borrow()) }
         """
-        let context = try semaContext(from: [expectSource, actualSource], moduleName: "ObjectLiteralPairedActualClassOverrideDispatch", allowDefaultStdlibLibrary: true)
+        let context = try semaContext(
+            from: [expectSource, actualSource],
+            moduleName: "ObjectLiteralPairedActualClassOverrideDispatch",
+            includeStdlib: true,
+            allowDefaultStdlibLibrary: true
+        )
 
         let sema = try #require(context.sema)
         let symbols = sema.symbols
