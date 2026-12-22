@@ -602,6 +602,7 @@ extension CallTypeChecker {
             diagnostics: request.ctx.sema.diagnostics
         )
         markSourceBackedCoroutineLauncherArguments(chosen, args: request.args, ctx: request.ctx)
+        markResolvedMemScopedIntrinsic(request.id, chosen: chosen, args: request.args, sema: request.sema)
         request.sema.bindings.markFQNTopLevelCallExpr(request.id)
         if request.args.isEmpty,
            request.sema.wellKnownSymbols.reflectIntrinsic(for: chosen) == .typeOf
