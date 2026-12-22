@@ -2928,6 +2928,34 @@ private fun caseEdgeRangeRandomOrNullAndEmptyExceptions() {
     }
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayTakeWhile() {
+    val visits = mutableListOf<UInt>()
+    val source = uintArrayOf(UInt.MAX_VALUE, 2u, 0u, 3u)
+    val prefix: List<UInt> = source.takeWhile(predicate = {
+        visits.add(it)
+        source[0] = 7u
+        if (it == UInt.MAX_VALUE) source[1] = 9u
+        it != 0u
+    })
+    val bytes: List<UByte> = ubyteArrayOf(255u).takeWhile { true }
+    val shorts: List<UShort> = ushortArrayOf(65535u).takeWhile { false }
+    val longs: List<ULong> = ulongArrayOf(ULong.MAX_VALUE, 2uL, 0uL).takeWhile { it != 0uL }
+    println(visits.joinToString())
+    println(prefix.joinToString())
+    println(bytes.joinToString())
+    println(shorts.size)
+    println(longs.joinToString())
+    println(uintArrayOf().takeWhile { false }.size)
+    println(unsignedArrayTakeWhileNonLocal())
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayTakeWhileNonLocal(): String {
+    uintArrayOf(1u).takeWhile { return "non-local" }
+    return "missed"
+}
+
 private fun caseEdgeLongRangeFirstLastOrNull() {
     println((1L..5L).firstOrNull())
     println((1L..5L).lastOrNull())
@@ -3043,6 +3071,8 @@ fun main() {
     caseCollectionMemberRewriteRanges()
     println("[migrated_uint_range_hof_execution]")
     caseMigratedUIntRangeHOFExecution()
+    println("[unsigned_array_take_while]")
+    unsignedArrayTakeWhile()
     println("[migrated_ulong_range_hof_execution]")
     caseMigratedULongRangeHOFExecution()
     println("[migrated_long_range_hof_execution]")
