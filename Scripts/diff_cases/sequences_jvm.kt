@@ -156,6 +156,18 @@ private fun case_sequence_forEach_flatMap() {
     println(result)
 }
 
+private fun case_sequence_contains() {
+    val trace = mutableListOf<String>()
+    val input = sequenceOf("a","b","c").onEach { trace.add(it) }
+    println("b" in input)
+    println(trace)
+    trace.clear()
+    println(input.contains(element = "absent"))
+    println(trace)
+    println(null in sequenceOf<String?>("present", null))
+    println("no" in emptySequence<String>())
+}
+
 private fun case_sequence_generator_unbounded() {
     for (size in listOf(99999, 100000, 100001, 150000)) {
         println(generateSequence(0) { it + 1 }.take(size).last())
@@ -580,6 +592,8 @@ fun main() {
     case_sequence_factories_source_backed()
     println("[sequence_forEach_flatMap]")
     case_sequence_forEach_flatMap()
+    println("[sequence_contains]")
+    case_sequence_contains()
     println("[sequence_generator_unbounded]")
     case_sequence_generator_unbounded()
     println("[sequence_join_to_string]")

@@ -200,10 +200,6 @@ public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: 
     return lastIndex
 }
 
-public operator fun <T> Sequence<T>.contains(element: T): Boolean {
-    for (candidate in this) if (candidate == element) return true
-    return false
-}
 public fun <T> Sequence<T>.joinToString(separator: CharSequence = ", ", prefix: CharSequence = "", postfix: CharSequence = "", limit: Int = -1, truncated: CharSequence = "...", transform: ((T) -> CharSequence)? = null): String = this.asIterable().joinToString(separator, prefix, postfix, limit, truncated, transform)
 public fun <T: Comparable<T>> Sequence<T>.minOrNull(): T? {
     val iterator = this.iterator()
