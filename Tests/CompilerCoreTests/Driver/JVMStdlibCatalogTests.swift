@@ -44,6 +44,17 @@ struct JVMStdlibCatalogTests {
         #expect(paths.count == Set(paths).count)
     }
 
+    @Test
+    func textCollectionExtensionsUseTheirPackagedInlineBodies() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declarations = manifest.declarations.filter { $0.path.hasSuffix("/CollectionTextFunctions.kt") }
+        #expect(declarations.count == 1)
+        let declaration = try #require(declarations.first)
+        #expect(declaration.path == "kotlin/text/CollectionTextFunctions.kt")
+        #expect(declaration.runtimeFacade == "kotlin/text/StringsKt")
+        #expect(declaration.excludeFromStdlibBuild)
+    }
+
     /// KUU-4586: racing PRs re-added identical top-level contracts in different
     /// declarations files (e.g. `ByteArray.decodeToString`), which makes
     /// consumer compiles fail with "Duplicate JVM-erased callable declaration

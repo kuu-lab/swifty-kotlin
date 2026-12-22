@@ -492,9 +492,10 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
-      "path": "declarations/CollectionTextFunctions.kt",
-      "virtualPath": "<kswiftk-jvm>/m20-text-inline.kt",
-      "excludeFromStdlibBuild": true
+      "path": "kotlin/text/CollectionTextFunctions.kt",
+      "virtualPath": "<kswiftk-jvm>/text-collection-functions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
       "path": "declarations/SequenceHigherOrderFunctions.kt",
