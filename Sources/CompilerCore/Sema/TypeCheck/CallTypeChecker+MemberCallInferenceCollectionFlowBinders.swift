@@ -260,7 +260,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     || calleeStr == "dropWhile"
                     || calleeStr == "runningReduce"
                     || calleeStr == "runningReduceIndexed"
-                    || calleeStr == "groupByTo"
                     || isIterableFilterFamilyHOF))))
                 || (allowConcreteForEachReceiver
                     && ((isListReceiver && !isEnumEntriesReceiver) || isSetReceiver)))
