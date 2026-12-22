@@ -262,7 +262,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     || calleeStr == "runningReduceIndexed"
                     || calleeStr == "groupByTo"
                     || calleeStr == "associate"
-                    || calleeStr == "associateBy"
                     || calleeStr == "associateTo"
                     || calleeStr == "associateByTo"
                     || calleeStr == "associateWithTo"

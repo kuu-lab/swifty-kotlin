@@ -407,3 +407,15 @@ extension CollectionInferenceContractTests {
         #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
     }
 }
+
+extension CollectionInferenceContractTests {
+    @Test(arguments: ["Sequence", "Collection", "List"], [false, true])
+    func associateByRequiresADeclaration(_ receiver: String, _ hasValueTransform: Bool) throws {
+        let call = hasValueTransform ? "s.associateBy({ it }, { it + 1 })" : "s.associateBy { it }"
+        _ = try semaContext(
+            from: "fun probe(s: \(receiver)<Int>) = \(call)",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associateBy")],
+            includeStdlib: false
+        )
+    }
+}
