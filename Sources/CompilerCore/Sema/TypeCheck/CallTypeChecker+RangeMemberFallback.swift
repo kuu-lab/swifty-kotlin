@@ -121,6 +121,14 @@ extension CallTypeChecker {
         }
         guard eligibility.resultFallback else { return nil }
 
+        // These endpoint names describe properties. A real same-named
+        // extension function can still be selected by ordinary resolution.
+        if ctx.ast.arena.isExplicitCall(id),
+           [knownNames.start, knownNames.end, knownNames.endInclusive, knownNames.endExclusive].contains(calleeName)
+        {
+            return nil
+        }
+
         let rangeKind = receiverKind ?? .intRange
         let isCharRange = rangeKind.isCharRangeLike
         let isLongRange = rangeKind.isLongRangeLike
