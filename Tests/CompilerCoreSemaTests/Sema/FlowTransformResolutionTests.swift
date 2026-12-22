@@ -85,19 +85,20 @@ struct FlowTransformResolutionTests {
             includeStdlib: includeStdlib, allowDefaultStdlibLibrary: includeStdlib)
     }
 
-    @Test func flatMapLatestUsesTheDeclaredFlowReturningTransform() throws {
+    @Test(arguments: ["flatMapLatest", "flatMapConcat"])
+    func flatMapUsesTheDeclaredFlowReturningTransform(name: String) throws {
         let ctx = try semaContext(from: """
         import kotlinx.coroutines.flow.Flow
-        import kotlinx.coroutines.flow.flatMapLatest
-        import kotlinx.coroutines.flow.flatMapLatest as latest
+        import kotlinx.coroutines.flow.\(name)
+        import kotlinx.coroutines.flow.\(name) as latest
         import kotlinx.coroutines.flow.flowOf
 
         suspend fun format(value: Int): Flow<String> = flowOf(value.toString())
-        fun direct(source: Flow<Int>): Flow<String> = source.flatMapLatest(transform = ::format)
+        fun direct(source: Flow<Int>): Flow<String> = source.\(name)(transform = ::format)
         fun safe(source: Flow<Int>?): Flow<String>? = source?.latest<Int, String> { flowOf(it.toString()) }
         """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         let sema = try #require(ctx.sema)
-        let qualifiedName = ["kotlinx", "coroutines", "flow", "flatMapLatest"].map(ctx.interner.intern)
+        let qualifiedName = ["kotlinx", "coroutines", "flow", name].map(ctx.interner.intern)
         let bindings = sema.bindings.callBindings.values.filter {
             sema.symbols.symbol($0.chosenCallee)?.fqName == qualifiedName
         }
@@ -107,11 +108,11 @@ struct FlowTransformResolutionTests {
         })
     }
 
-    @Test(arguments: [true, false])
-    func missingImportDoesNotInventFlatMapLatest(includeStdlib: Bool) throws {
+    @Test(arguments: ["flatMapLatest", "flatMapConcat"], [true, false])
+    func missingImportDoesNotInventFlatMap(name: String, includeStdlib: Bool) throws {
         _ = try semaContext(from: """
         import kotlinx.coroutines.flow.Flow
-        fun missing(source: Flow<Int>) { source.flatMapLatest { source } }
+        fun missing(source: Flow<Int>) { source.\(name) { source } }
         """, expecting: [.error("KSWIFTK-SEMA-0024")],
             includeStdlib: includeStdlib, allowDefaultStdlibLibrary: includeStdlib)
     }
