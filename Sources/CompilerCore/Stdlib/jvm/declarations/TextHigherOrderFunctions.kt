@@ -5,14 +5,6 @@ inline fun <R: Any> CharSequence.mapNotNull(transform: (Char) -> R?): List<R> { 
 inline fun <R: Any> CharSequence.mapIndexedNotNull(transform: (Int, Char) -> R?): List<R> { val result = mutableListOf<R>(); var i = 0; for (c in this) { val item = transform(i, c); if (item != null) result.add(item); i++ }; return result }
 inline fun <R> CharSequence.flatMap(transform: (Char) -> Iterable<R>): List<R> { val result = mutableListOf<R>(); var i = 0; for (c in this) { for (item in transform(c)) result.add(item); i++ }; return result }
 inline fun <R> CharSequence.flatMapIndexed(transform: (Int, Char) -> Iterable<R>): List<R> { val result = mutableListOf<R>(); var i = 0; for (c in this) { for (item in transform(i, c)) result.add(item); i++ }; return result }
-inline fun String.takeWhile(predicate: (Char) -> Boolean): String { val size = this.length; var i = 0; while (i < size) { if (!predicate(this[i])) return this.substring(0, i); i++ }; return this }
-inline fun String.dropWhile(predicate: (Char) -> Boolean): String { val size = this.length; var i = 0; while (i < size) { if (!predicate(this[i])) return this.substring(i, this.length); i++ }; return "" }
-inline fun String.takeLastWhile(predicate: (Char) -> Boolean): String { var i = this.length - 1; while (i >= 0) { if (!predicate(this[i])) return this.substring(i + 1, this.length); i-- }; return this }
-inline fun String.dropLastWhile(predicate: (Char) -> Boolean): String { var i = this.length - 1; while (i >= 0) { if (!predicate(this[i])) return this.substring(0, i + 1); i-- }; return "" }
-inline fun CharSequence.takeWhile(predicate: (Char) -> Boolean): CharSequence { val size = this.length; var i = 0; while (i < size) { if (!predicate(this[i])) return this.subSequence(0, i); i++ }; return this.subSequence(0, this.length) }
-inline fun CharSequence.dropWhile(predicate: (Char) -> Boolean): CharSequence { val size = this.length; var i = 0; while (i < size) { if (!predicate(this[i])) return this.subSequence(i, this.length); i++ }; return "" }
-inline fun CharSequence.takeLastWhile(predicate: (Char) -> Boolean): CharSequence { var i = this.length - 1; while (i >= 0) { if (!predicate(this[i])) return this.subSequence(i + 1, this.length); i-- }; return this.subSequence(0, this.length) }
-inline fun CharSequence.dropLastWhile(predicate: (Char) -> Boolean): CharSequence { var i = this.length - 1; while (i >= 0) { if (!predicate(this[i])) return this.subSequence(0, i + 1); i-- }; return "" }
 inline fun CharSequence.sumBy(selector: (Char) -> Int): Int { var sum = 0; for (c in this) sum += selector(c); return sum }
 inline fun CharSequence.sumByDouble(selector: (Char) -> Double): Double { var sum = 0.0; for (c in this) sum += selector(c); return sum }
 inline fun CharSequence.find(predicate: (Char) -> Boolean): Char? { for (c in this) if (predicate(c)) return c; return null }

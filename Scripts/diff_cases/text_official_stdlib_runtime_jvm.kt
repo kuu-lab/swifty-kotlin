@@ -12,6 +12,17 @@ private fun <T> observeNoReflectText(value: T) {
     println(text)
 }
 
+private fun casePredicateSlicesWithoutReflect() {
+    val text = "a😀b"
+    val sequence: CharSequence = StringBuilder(text)
+    val leading: (String, (Char) -> Boolean) -> String = String::takeWhile
+    val trailing: ((Char) -> Boolean) -> CharSequence = sequence::dropLastWhile
+    println(leading(text) { it != '\uD83D' })
+    println(trailing { it != '\uD83D' }.length)
+    println(text.takeLastWhile { it != '\uDE00' })
+    println(sequence.dropWhile { it != '\uDE00' }.length)
+}
+
 private fun caseFilteringWithoutReflect() {
     val text = "a😀b"
     val sequence: CharSequence = StringBuilder(text)
@@ -149,6 +160,8 @@ private fun caseCharSequenceFoldsAndReductionsWithoutReflect() {
 }
 
 fun main() {
+    println("[text_predicate_slices_without_reflect]")
+    casePredicateSlicesWithoutReflect()
     println("[text_filtering_without_reflect]")
     caseFilteringWithoutReflect()
     println("[char_sequence_visiting_without_reflect]")
