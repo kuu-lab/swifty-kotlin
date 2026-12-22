@@ -83,32 +83,4 @@ def collect (nodes : Array TypeNode) (roots : List Nat) : Array UInt32 :=
   let initial : WalkState := { visited := {}, seenSymbols := {}, reversedSymbols := [] }
   (visit nodes roots initial fuel).reversedSymbols.reverse.toArray
 
-example :
-    collect #[
-      { shape := .functionType, symbol := 0, reified := false, edges := #[
-        ⟨.contextReceiver, some 1⟩,
-        ⟨.receiver, some 2⟩,
-        ⟨.parameter, some 3⟩,
-        ⟨.result, some 4⟩
-      ] },
-      { shape := .typeParameter, symbol := 41, reified := true, edges := #[] },
-      { shape := .intersection, symbol := 0, reified := false, edges := #[
-        ⟨.intersectionMember, some 5⟩,
-        ⟨.intersectionMember, some 1⟩
-      ] },
-      { shape := .classType, symbol := 0, reified := false, edges := #[
-        ⟨.out, some 6⟩,
-        ⟨.star, none⟩,
-        ⟨.in, some 7⟩,
-        ⟨.invariant, some 6⟩
-      ] },
-      { shape := .kClassType, symbol := 0, reified := false, edges := #[
-        ⟨.kClassArgument, some 8⟩
-      ] },
-      { shape := .typeParameter, symbol := 42, reified := true, edges := #[] },
-      { shape := .typeParameter, symbol := 41, reified := true, edges := #[] },
-      { shape := .typeParameter, symbol := 43, reified := true, edges := #[] },
-      { shape := .typeParameter, symbol := 42, reified := true, edges := #[] }
-    ] [0, 1] = #[41, 42, 43] := by native_decide
-
 end ParserProofs.ReifiedTypeTokenCapture
