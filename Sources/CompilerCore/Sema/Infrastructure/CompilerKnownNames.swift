@@ -1620,7 +1620,6 @@ package struct KnownCompilerNames {
             "getOrElse",
             "containsKey",
             "containsValue",
-            "getValue",
             "getOrDefault",
             "getOrPut",
             "putAll",

@@ -3261,6 +3261,29 @@ private fun caseDeclaredMapToList() {
     println(listOf(2, 7).toList())
 }
 
+private fun lexicalMapGetValueControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.getValue(marker: Pair<Int, String>): String = marker.second + size
+    return source.getValue(7 to "local")
+}
+
+private fun caseDeclaredMapGetValue() {
+    val input = linkedMapOf<Int, String?>(7 to "seven", 2 to null)
+    val result: String? = input.getValue(key = 7)
+    println(result)
+    println(input.getValue(key = 2))
+    val optional: Map<Int, String?>? = null
+    println(optional?.getValue(key = 7))
+    try {
+        input.getValue(key = 9)
+    } catch (failure: NoSuchElementException) {
+        println(failure.message)
+    }
+    val defaulted: Map<Int, String?> = input.withDefault { key -> "default:" + key }
+    println(defaulted.getValue(key = 9))
+    println(defaulted.getValue(key = 2))
+    println(lexicalMapGetValueControl(input))
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -5571,6 +5594,8 @@ fun main() {
     caseDeclaredMapPlus()
     println("[declared_map_to_list]")
     caseDeclaredMapToList()
+    println("[declared_map_get_value]")
+    caseDeclaredMapGetValue()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")
