@@ -52,6 +52,34 @@ struct CollectionLexicalZeroParameterTests {
         }
     }
 
+    @Test(arguments: [
+        "marker: String = \"default\"",
+        "vararg markers: String",
+    ])
+    func emptyCallUsesAnApplicableDeclarationWithOmittableParameters(_ parameters: String) throws {
+        let ctx = try semaContext(from: [
+            "package imported; fun Collection<Int?>.requireNoNulls(\(parameters)): String = \"imported\"",
+            """
+            package witness
+            import imported.requireNoNulls
+            private fun Collection<Int?>.requireNoNulls(): String = "package"
+            fun use(values: Collection<Int?>): String = values.requireNoNulls()
+            """,
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            guard case let .memberCall(_, name, _, args, _) = expression,
+                  name == ctx.interner.intern("requireNoNulls"), args.isEmpty
+            else { return nil }
+            return ExprID(rawValue: Int32(index))
+        }.first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(callee.fqName == ["imported", "requireNoNulls"].map(ctx.interner.intern))
+        #expect(binding.parameterMapping.isEmpty)
+    }
+
     @Test
     func competingExplicitImportsDoNotChoosePackageOrBootstrap() throws {
         _ = try semaContext(from: [

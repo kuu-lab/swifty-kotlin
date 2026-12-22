@@ -293,7 +293,7 @@ extension CallTypeChecker {
             // parameter" rejection.
             && !(request.knownNames.destinationCollectionHOFs.contains(request.calleeName) && request.args.count != 2)
 
-        if isCollectionHOF, request.args.isEmpty, hasApplicableScopedZeroParameterExtension(
+        if isCollectionHOF, request.args.isEmpty, hasApplicableScopedExtensionWithNoArguments(
             callID: request.id, named: request.calleeName, receiverType: receiverType,
             safeCall: request.safeCall, ctx: request.ctx
         ) {
