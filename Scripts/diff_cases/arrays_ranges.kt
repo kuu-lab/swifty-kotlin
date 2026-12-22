@@ -3032,6 +3032,73 @@ private fun caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifac
     println((1..5).reduceIndexed { index, acc, value -> acc + index * value })
 }
 
+
+private class UnsignedZipTracingIterable(val log: StringBuilder, val fail: String = "") : Iterable<String> {
+    private fun event(e: String) {
+        log.append(e).append(";")
+        if (e == fail) throw IllegalStateException(e)
+    }
+    override fun iterator(): Iterator<String> {
+        event("iterator")
+        return object : Iterator<String> {
+            private var i = 0
+            override fun hasNext(): Boolean {
+                event("has:$i")
+                return i < 2
+            }
+            override fun next(): String {
+                event("next:$i")
+                return (i++).toString()
+            }
+        }
+    }
+}
+
+private class UnsignedZipTracingCollection(val log: StringBuilder, val badSize: Boolean) : Collection<String> {
+    override val size: Int
+        get() {
+            log.append("size;")
+            if (badSize) throw IllegalStateException("size")
+            return 2
+        }
+    override fun iterator(): Iterator<String> = UnsignedZipTracingIterable(log).iterator()
+    override fun isEmpty(): Boolean = false
+    override fun contains(element: String): Boolean = false
+    override fun containsAll(elements: Collection<String>): Boolean = false
+}
+
+private fun unsignedZipObserve(label: String, a: ULongArray, other: Iterable<String>, log: StringBuilder) {
+    val result = try {
+        a.zip(other) { x, y -> log.append("transform:$y;"); "$x/$y" }.toString()
+    } catch (e: IllegalStateException) {
+        "caught:${e.message}"
+    }
+    println("$label=$result | $log")
+}
+private fun caseUnsignedZipIterable() {
+    val values: Iterable<String?> = listOf(null, "two")
+    println(ubyteArrayOf(255u) zip values)
+    println(ushortArrayOf(65535u) zip values)
+    println(uintArrayOf(UInt.MAX_VALUE) zip values)
+    println(ulongArrayOf(ULong.MAX_VALUE) zip values)
+    println(ubyteArrayOf(255u).zip(values) { a, b -> "$a/$b" })
+    println(ushortArrayOf(65535u).zip(values) { a, b -> "$a/$b" })
+    println(uintArrayOf(UInt.MAX_VALUE).zip(values) { a, b -> "$a/$b" })
+    val a = ulongArrayOf(ULong.MAX_VALUE)
+    for (failure in arrayOf("", "iterator", "has:0", "next:0", "has:1", "next:1")) {
+        val log = StringBuilder()
+        unsignedZipObserve("iterable[$failure]", a, UnsignedZipTracingIterable(log, failure), log)
+    }
+    val log1 = StringBuilder()
+    unsignedZipObserve("empty plain", ulongArrayOf(), UnsignedZipTracingIterable(log1), log1)
+    val log2 = StringBuilder()
+    unsignedZipObserve("nonempty collection", a, UnsignedZipTracingCollection(log2, false), log2)
+    val log3 = StringBuilder()
+    unsignedZipObserve("throw collection size", a, UnsignedZipTracingCollection(log3, true), log3)
+    val log4 = StringBuilder()
+    unsignedZipObserve("empty throw collection size", ulongArrayOf(), UnsignedZipTracingCollection(log4, true), log4)
+}
+
 fun main() {
     println("[artifact_range_hof_reduce]")
     caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact()
@@ -3374,6 +3441,8 @@ fun main() {
     caseMigratedArrayFirstAndLastZeroArgReturnEndpointsAndThrowWhenEmpty()
     println("[migrated_array_first_and_last_with_predicate_return_match_or_throw]")
     caseMigratedArrayFirstAndLastWithPredicateReturnMatchOrThrow()
+    println("[unsigned_array_zip_iterable]")
+    caseUnsignedZipIterable()
     println("[edge_random_next_long_range]")
     caseEdgeRandomNextLongRange()
     println("[edge_random_next_int_range]")

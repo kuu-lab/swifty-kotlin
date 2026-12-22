@@ -12,6 +12,30 @@ package kotlin.collections
 //@ only UByte UShort UInt ULong
 public fun {{T}}Array.elementAt(index: Int): {{T}} = this[index]
 
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public infix fun <R> {{T}}Array.zip(other: Iterable<R>): List<Pair<{{T}}, R>> =
+    zip<R, Pair<{{T}}, R>>(other) { a, b -> Pair<{{T}}, R>(a, b) }
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R, V> {{T}}Array.zip(other: Iterable<R>, transform: (a: {{T}}, b: R) -> V): List<V> {
+    val arraySize = size
+    val otherSize = other.collectionSizeOrDefault(10)
+    val result = ArrayList<V>(if (otherSize < arraySize) otherSize else arraySize)
+    val iterator = other.iterator()
+    var i = 0
+    // Kotlin's loop requests the next element before checking the array limit.
+    while (iterator.hasNext()) {
+        val element = iterator.next()
+        if (i >= arraySize) break
+        result.add(transform(this[i], element))
+        i++
+    }
+    return result
+}
+
 public fun {{T}}Array.getOrNull(index: Int): {{T}}? =
     if (index >= 0 && index < size) this[index] else null
 
