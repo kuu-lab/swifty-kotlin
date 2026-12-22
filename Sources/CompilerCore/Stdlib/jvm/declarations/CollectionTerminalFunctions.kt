@@ -3,4 +3,3 @@ public typealias HashSet<E> = java.util.HashSet<E>
 fun <T> Iterable<T>.reversed(): List<T> = null!!
 fun <T> Iterable<T>.take(n: Int): List<T> = null!!
 fun <T> Iterable<T>.drop(n: Int): List<T> = null!!
-fun <K, V> Iterable<Pair<K, V>>.toMap(): Map<K, V> = null!!
