@@ -322,6 +322,15 @@ private fun caseStringCompanionFormatDoesNotCaptureUserFormatFunctions() {
     checkTextOfficial(String.format("%s", "stdlib"), "stdlib")
 }
 
+private fun caseUtf8TextEncoding() {
+    val text = "A🌙界!"
+    println(text.encodeToByteArray().decodeToString())
+    println(text.encodeToByteArray(startIndex = 3).decodeToString())
+    println(text.encodeToByteArray(endIndex = 1).decodeToString())
+    println(text.encodeToByteArray(startIndex = 1, endIndex = 3, throwOnInvalidSequence = true).decodeToString())
+    println("".encodeToByteArray().decodeToString().length)
+}
+
 private fun caseKotlinStringInternUsesJDKMethod() {
     val builder = StringBuilder()
     builder.append("he")
@@ -411,6 +420,8 @@ fun main() {
     caseFindAnyOfAndFindLastAnyOfMatchKotlinRuntime()
     println("[javaLangStringExposesJDKStaticAndInstanceMembers]")
     caseJavaLangStringExposesJDKStaticAndInstanceMembers()
+    println("[utf8TextEncoding]")
+    caseUtf8TextEncoding()
     println("[kuu2911StringSliceAndCodePointAt]")
     caseKuu2911StringSliceAndCodePointAt()
     println("[stringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments]")
