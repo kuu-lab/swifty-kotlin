@@ -183,11 +183,10 @@ extension CallTypeChecker {
             )
         }
         guard !userCandidates.isEmpty || !sourceCandidates.isEmpty else { return [] }
-        let suppressMatchingCharArraySumOf = calleeName == knownNames.sumOf
-            && receiverSymbol.name == knownNames.charArray
+        let suppressMatchingSingleArgumentSignature = calleeName == knownNames.sumOf
             && arguments?.count == 1
             && arguments?.first?.isSpread == false
-        let argumentLabel = suppressMatchingCharArraySumOf ? arguments?.first?.label : nil
+        let argumentLabel = suppressMatchingSingleArgumentSignature ? arguments?.first?.label : nil
         func plannerCandidate(
             _ candidate: SymbolID,
             isUserCandidate: Bool
@@ -218,7 +217,7 @@ extension CallTypeChecker {
         return LeanArraySourceBackedCandidatesPlanner.select(
             userCandidates: userCandidates.map { plannerCandidate($0, isUserCandidate: true) },
             sourceCandidates: sourceCandidates.map { plannerCandidate($0, isUserCandidate: false) },
-            suppressMatchingCharArraySumOf: suppressMatchingCharArraySumOf
+            suppressMatchingSingleArgumentSignature: suppressMatchingSingleArgumentSignature
         )
     }
 

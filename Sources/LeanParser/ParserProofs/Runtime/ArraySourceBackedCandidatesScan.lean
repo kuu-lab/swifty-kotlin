@@ -57,7 +57,7 @@ private def collectFast (request : Request) : Array UInt64 := Id.run do
     output := output.push user.symbol
   for source in request.sourceCandidates do
     let signatureSuppressed :=
-      request.suppressMatchingCharArraySumOf &&
+      request.suppressMatchingSingleArgumentSignature &&
         source.parameterTypes.size == 1 &&
         !source.hasTypeParameters &&
         !source.hasVararg &&
@@ -113,14 +113,14 @@ private def decodeRequest (values : Array UInt64) :
   if values.size < 3 then none
   let userCount := (inputAt values 0).toNat
   let sourceCount := (inputAt values 1).toNat
-  let suppressMatchingCharArraySumOf := inputAt values 2 != 0
+  let suppressMatchingSingleArgumentSignature := inputAt values 2 != 0
   let (userCandidates, afterUsers) ← decodeCandidates values userCount 3
   let (sourceCandidates, afterSources) ← decodeCandidates values sourceCount afterUsers
   if afterSources != values.size then none
   pure {
     userCandidates := userCandidates,
     sourceCandidates := sourceCandidates,
-    suppressMatchingCharArraySumOf := suppressMatchingCharArraySumOf
+    suppressMatchingSingleArgumentSignature := suppressMatchingSingleArgumentSignature
   }
 
 -- @describe word

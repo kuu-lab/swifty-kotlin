@@ -156,6 +156,37 @@ struct ArrayCallResolutionTests {
     }
 
     @Test
+    func identicalScopedPrimitiveArraySumOfShadowsDefaultCandidate() throws {
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            fun IntArray.sumOf(selector: (Int) -> Int): Int = 0
+            fun LongArray.sumOf(selector: (Long) -> Long): Long = 0L
+            """,
+            """
+            package test.shadow
+            import kotlin.collections.sumOf
+            private fun IntArray.sumOf(selector: (Int) -> Int): Int = 9
+            private fun LongArray.sumOf(operation: (Long) -> Long): Long = 9L
+            fun local(a: IntArray): Int = a.sumOf(selector = { 3 })
+            fun standard(a: LongArray): Long = a.sumOf(selector = { 3L })
+            """,
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let calls = memberCallExprIDs(named: "sumOf", in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        let sema = try #require(ctx.sema)
+        let paths = try calls.map { call in
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            return try #require(sema.symbols.symbol(binding.chosenCallee)).fqName
+        }
+        #expect(paths == [
+            ["test", "shadow", "sumOf"].map(ctx.interner.intern),
+            ["kotlin", "collections", "sumOf"].map(ctx.interner.intern),
+        ])
+    }
+
+    @Test
     func suspendMismatchKeepsTheStandardLibraryCandidate() throws {
         _ = try arrayCandidateContext(
             """
