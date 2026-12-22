@@ -160,13 +160,7 @@ final class WasmFunctionEmission {
                     )
 
                 case let .jumpIfNotNull(value, target):
-                    resolveValue(value)
-                    code.i64Const(0)
-                    code.op(WasmOpcode.i64Ne)
-                    resolveValue(value)
-                    code.i64Const(WasmModuleContext.WasmLayout.nullSentinel)
-                    code.op(WasmOpcode.i64Ne)
-                    code.op(WasmOpcode.i32And)
+                    emitNotNullCondition(value)
                     code.openIf()
                     try emitDispatcherJump(
                         to: target,
@@ -380,6 +374,29 @@ final class WasmFunctionEmission {
         case .unit, nil:
             code.i64Const(0)
         }
+    }
+
+    private func emitNotNullCondition(_ value: KIRExprID) {
+        if let types = ctx.types, let type = arena.exprType(value),
+           case let .primitive(primitive, .nullable) = types.kind(of: type),
+           !primitive.rawValueCollidesWithNullSentinel {
+            // These concrete nullable scalar lanes carry their ordinary raw
+            // values (including 0 / false), with a disjoint i64 null word.
+            resolveValue(value)
+            code.i64Const(WasmModuleContext.WasmLayout.nullSentinel)
+            code.op(WasmOpcode.i64Ne)
+            return
+        }
+
+        // Erased, boxed, nominal and platform lanes can still use either
+        // null representation. Do not classify those from their low bits.
+        resolveValue(value)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64Ne)
+        resolveValue(value)
+        code.i64Const(WasmModuleContext.WasmLayout.nullSentinel)
+        code.op(WasmOpcode.i64Ne)
+        code.op(WasmOpcode.i32And)
     }
 
     private func nullRepresentation(for id: KIRExprID) -> Int64 {
@@ -668,13 +685,7 @@ final class WasmFunctionEmission {
             code.brIf(try branchDepth(to: target))
 
         case let .jumpIfNotNull(value, target):
-            resolveValue(value)
-            code.i64Const(0)
-            code.op(WasmOpcode.i64Ne)
-            resolveValue(value)
-            code.i64Const(WasmModuleContext.WasmLayout.nullSentinel)
-            code.op(WasmOpcode.i64Ne)
-            code.op(WasmOpcode.i32And)
+            emitNotNullCondition(value)
             code.brIf(try branchDepth(to: target))
         }
     }
