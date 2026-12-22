@@ -558,6 +558,21 @@ extension CallTypeChecker {
         // an explicit invocation of a non-callable property should not succeed
         // simply because the receiver is a KFunction.
         guard calleeName == KnownCompilerNames(interner: interner).call else { return nil }
+        // If the actual reflection API is available, its ordinary declaration
+        // owns overload/vararg diagnostics too. Do not turn a rejected call
+        // into an unbound successful expression. The stdlib-free bootstrap
+        // still has a nominal shell but no declared KCallable.call.
+        if let kCallable = sema.types.kCallableInterfaceSymbol,
+           let owner = sema.symbols.symbol(kCallable),
+           sema.symbols.lookupAll(fqName: owner.fqName + [calleeName]).contains(where: { symbol in
+               guard sema.symbols.parentSymbol(for: symbol) == kCallable,
+                     let signature = sema.symbols.functionSignature(for: symbol)
+               else { return false }
+               return signature.parameterTypes.count == 1 && signature.valueParameterIsVararg == [true]
+           })
+        {
+            return nil
+        }
         for arg in args {
             _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: nil)
         }
