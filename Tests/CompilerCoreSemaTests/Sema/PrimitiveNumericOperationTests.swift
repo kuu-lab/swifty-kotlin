@@ -99,21 +99,27 @@ struct PrimitiveBitFunctionTypeTests {
         }
     }
 
-    @Test
-    func bottomTypedArgumentUsesOrdinaryUnsignedOverloadSpecificity() throws {
+    @Test(arguments: [
+        ("UByte", "UShort", "UInt", "ULong"),
+        ("Byte", "Short", "Int", "Long"),
+    ])
+    func bottomTypedArgumentUsesOrdinaryIntegerOverloadSpecificity(
+        smallest: String, narrower: String, preferred: String, widest: String
+    ) throws {
         let context = try semaContext(from: """
-        fun choose(value: UByte): UByte = value
-        fun choose(value: UShort): UShort = value
-        fun choose(value: UInt): UInt = value
-        fun choose(value: ULong): ULong = value
-        fun probe(bottom: Nothing): UInt = choose(value = bottom)
+        fun choose(value: \(smallest)): \(smallest) = value
+        fun choose(value: \(narrower)): \(narrower) = value
+        fun choose(value: \(preferred)): \(preferred) = value
+        fun choose(value: \(widest)): \(widest) = value
+        fun probe(bottom: Nothing): \(preferred) = choose(value = bottom)
         """, includeStdlib: false)
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
         let call = try #require(nameRefCallExprID(named: "choose", in: ast, interner: context.interner))
         let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
         let signature = try #require(sema.symbols.functionSignature(for: callee))
-        #expect(signature.parameterTypes == [sema.types.uintType])
+        let expected = preferred == "Int" ? sema.types.intType : sema.types.uintType
+        #expect(signature.parameterTypes == [expected])
     }
 
     @Test

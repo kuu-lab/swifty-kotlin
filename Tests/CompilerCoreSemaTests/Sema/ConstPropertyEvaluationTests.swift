@@ -341,6 +341,7 @@ struct ConstPropertyEvaluationTests {
         const val INT_MOD_LONG = 7.mod(-3L)
         const val INT_FLOOR_DIV_LONG = 7.floorDiv(-3L)
         const val LONG_MOD_INT = (-5L).mod(3)
+        const val INT_MOD_BYTE: Byte = 7.mod((-3).toByte())
         const val LONG_MOD_INT_WRAPS = (5L.mod(3) + Int.MAX_VALUE).toLong()
         const val LONG_FLOOR_DIV_INT = Long.MAX_VALUE.floorDiv(-1)
         """, includeStdlib: true)
@@ -351,6 +352,7 @@ struct ConstPropertyEvaluationTests {
             "INT_MOD_LONG": .longLiteral(-2),
             "INT_FLOOR_DIV_LONG": .longLiteral(-3),
             "LONG_MOD_INT": .intLiteral(1),
+            "INT_MOD_BYTE": .intLiteral(-2),
             "LONG_MOD_INT_WRAPS": .longLiteral(-2_147_483_647),
             "LONG_FLOOR_DIV_INT": .longLiteral(-9_223_372_036_854_775_807),
         ]
@@ -360,6 +362,16 @@ struct ConstPropertyEvaluationTests {
             ))
             #expect(sema.symbols.constValueExprKind(for: symbol) == value, "Incorrect constant for \(name)")
         }
+    }
+
+    @Test
+    func doesNotFoldAUserExtensionInTheKotlinPackage() throws {
+        let context = try semaContext(from: """
+        package kotlin
+        fun Int.mod(other: Int): Int = 91
+        const val USER_VALUE = 7.mod(3)
+        """, includeStdlib: false)
+        #expect(context.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0083" })
     }
 
     @Test

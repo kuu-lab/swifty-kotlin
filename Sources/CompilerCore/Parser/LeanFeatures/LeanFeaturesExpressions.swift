@@ -854,7 +854,8 @@ extension LeanParser {
         _ expr: ExprID,
         ast: ASTModule,
         sema: SemaModule,
-        interner: StringInterner
+        interner: StringInterner,
+        sourceManager: SourceManager?
     ) -> Bool {
         let operation: ConstMemberOperation
         let receiver: ExprID
@@ -891,6 +892,16 @@ extension LeanParser {
             property.kind == .property && property.name == member ? property.fqName : nil
         }
 
+        var calleePath = constMemberSymbolPath(symbol?.fqName, member: member, interner: interner)
+        if (operation == .floorDiv || operation == .mod), calleePath == .kotlin,
+           let callee,
+           !symbols.isImportedStdlibSymbol(callee),
+           symbol?.declSite.flatMap({ sourceManager?.origin(of: $0.start.file) })?.isBundledStdlib != true
+        {
+            // A source extension in package kotlin is not automatically a
+            // compiler-owned flooring declaration.
+            calleePath = .other
+        }
         guard let decision = constMemberFoldBinding?.call(ConstMemberFoldInput(
             operation: operation,
             receiver: constMemberType(receiverType, in: types),
@@ -898,7 +909,7 @@ extension LeanParser {
             argument: constMemberType(nonNullArgument, in: types),
             exactArgument: argumentType == nonNullArgument,
             spread: spread,
-            calleePath: constMemberSymbolPath(symbol?.fqName, member: member, interner: interner),
+            calleePath: calleePath,
             sourceBacked: callee.map(symbols.isSourceBackedSymbol) == true,
             synthetic: symbol?.flags.contains(.synthetic) == true,
             syntheticStub: callee.map(symbols.isSyntheticStubSymbol) == true,

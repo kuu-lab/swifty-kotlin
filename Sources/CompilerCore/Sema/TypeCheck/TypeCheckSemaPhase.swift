@@ -432,8 +432,9 @@ private final class TypeCheckWork: @unchecked Sendable {
             ast: driver.ast, sema: driver.sema, interner: driver.interner,
             sourceManager: driver.sourceManager
         ).check()
-        ConstPropertyEvaluator(ast: driver.ast, sema: driver.sema, interner: driver.interner)
-            .evaluate(diagnostics: driver.diagnostics)
+        ConstPropertyEvaluator(
+            ast: driver.ast, sema: driver.sema, interner: driver.interner, sourceManager: driver.sourceManager
+        ).evaluate(diagnostics: driver.diagnostics)
         driver.declChecker.validatePendingAnnotationConstants()
         driver.validateJsFileNameAnnotationArguments(in: files)
         DataFlowSemaPhase().validateDeferredAnnotationTargets(

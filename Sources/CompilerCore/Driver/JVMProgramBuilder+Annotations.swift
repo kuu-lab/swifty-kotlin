@@ -11,7 +11,9 @@ extension JVMProgramBuilder {
 
     func annotationConstant(_ id: ExprID, depth: Int = 0, includeDefaults: Bool = true) throws -> JVMAnnotationValue {
         guard depth < 64 else { throw JVMFrontendError(message: "Recursive JVM annotation constant.") }
-        if let constant = ConstPropertyEvaluator(ast: ast, sema: sema, interner: context.interner).constantExpression(id) {
+        if let constant = ConstPropertyEvaluator(
+            ast: ast, sema: sema, interner: context.interner, sourceManager: context.sourceManager
+        ).constantExpression(id) {
             switch constant {
             case let .intLiteral(v): return Int32(exactly: v).map { .constant(.int($0)) } ?? .constant(.long(v))
             case let .charLiteral(v): return .constant(.int(Int32(v)))

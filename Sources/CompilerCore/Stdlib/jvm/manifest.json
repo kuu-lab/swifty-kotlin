@@ -8,6 +8,7 @@
     "kotlin/IgnorableReturnValue.kt",
     "kotlin/Unit.kt",
     "kotlin/UnsignedFlooring.kt",
+    "kotlin/SignedIntegralFlooring.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
     "kotlin/io/encoding/Base64.kt",
     "kotlin/io/encoding/HexFormat.kt",
@@ -43,6 +44,13 @@
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/text/HexExtensionsKt"
+    },
+    {
+      "path": "kotlin/SignedIntegralFlooring.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-signed-integral-flooring-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "consumerIdentifiers": ["floorDiv", "mod"]
     },
     {
       "path": "kotlin/UnsignedFlooring.kt",
