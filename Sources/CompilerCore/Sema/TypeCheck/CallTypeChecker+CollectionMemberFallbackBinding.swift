@@ -28,7 +28,8 @@ extension CallTypeChecker {
         // super-call marker. Without it KIR lowering emits a virtual
         // dispatch that re-invokes the override on `this` instead of the
         // selected supertype implementation (KUU-3220).
-        if !safeCall, case .superRef = ctx.ast.arena.expr(receiverID) {
+        let isSuperReceiver = if case .superRef = ctx.ast.arena.expr(receiverID) { true } else { false }
+        if !safeCall, isSuperReceiver {
             sema.bindings.markSuperCall(id)
         }
         guard calleeName != knownNames.contains else { return nil }
@@ -213,6 +214,14 @@ extension CallTypeChecker {
             return sourceType
         }
 
+        if calleeName == knownNames.add, !isSuperReceiver, args.count == 1, args[0].label != nil,
+           hasDeclaredExactMutableListElementAdd(
+               receiverType: receiverType, sema: sema, knownNames: knownNames
+           ) {
+            // Do not let the legacy element-add path erase an unknown label.
+            // Concrete user receivers and super dispatch keep their own routes.
+            return nil
+        }
         let isSupportedLegacyCollectionFallback = isSupportedCollectionFallbackMember(
             calleeName,
             isIterableReceiver: isIterableReceiver,
@@ -1344,6 +1353,22 @@ extension CallTypeChecker {
             }
         }
         return genericMatch
+    }
+
+    private func hasDeclaredExactMutableListElementAdd(
+        receiverType: TypeID,
+        sema: SemaModule,
+        knownNames: KnownCompilerNames
+    ) -> Bool {
+        let ownerFQName = knownNames.kotlinCollectionsMutableListFQName
+        guard let (_, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
+              owner.fqName == ownerFQName
+        else { return false }
+        return sema.symbols.lookupAll(fqName: ownerFQName + [knownNames.add]).contains { candidate in
+            sema.symbols.isSourceBackedSymbol(candidate)
+                && sema.symbols.parentSymbol(for: candidate) == owner.id
+                && sema.symbols.functionSignature(for: candidate)?.parameterTypes.count == 1
+        }
     }
 
     private func isCollectionFallbackSelectorArgFunctionTyped(
