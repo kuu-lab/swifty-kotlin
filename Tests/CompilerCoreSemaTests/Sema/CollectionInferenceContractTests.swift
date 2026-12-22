@@ -17,6 +17,14 @@ extension CollectionInferenceContractTests {
     class HashMap<K, V> : MutableMap<K, V> { constructor() }
     """
 
+    private static let associateToDeclaration = """
+
+    fun <T, K, V, M : MutableMap<in K, in V>> List<T>.associateTo(
+        destination: M,
+        transform: (T) -> kotlin.Pair<K, V>
+    ): M = destination
+    """
+
     private static let pairSurface = """
     package kotlin
 
@@ -25,10 +33,12 @@ extension CollectionInferenceContractTests {
 
     private func semaContextOnMinimalSurface(
         _ source: String,
-        expecting expected: [ExpectedDiagnostic] = []
+        expecting expected: [ExpectedDiagnostic] = [],
+        declaringAssociateTo: Bool = false
     ) throws -> (ctx: CompilationContext, path: String) {
+        let collection = declaringAssociateTo ? Self.collectionSurface + "\n" + Self.associateToDeclaration : Self.collectionSurface
         let ctx = try semaContext(
-            from: [Self.collectionSurface, Self.pairSurface, source],
+            from: [collection, Self.pairSurface, source],
             expecting: expected,
             includeStdlib: false,
             allowDefaultStdlibLibrary: false
@@ -105,7 +115,7 @@ extension CollectionInferenceContractTests {
         fun probe(values: List<String>) {
             values.associateTo(HashMap<String, String>()) { Pair<String, String>(it, it) }
         }
-        """)
+        """, declaringAssociateTo: true)
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -144,11 +154,30 @@ extension CollectionInferenceContractTests {
                 values.associateTo(HashMap<String, Int>(), transform)
             }
             """,
-            expecting: [.error("KSWIFTK-TYPE-0001", containing: "MutableMap<in String, in String>")]
+            expecting: [.error("KSWIFTK-TYPE-0001", containing: "String is not a subtype of Int")],
+            declaringAssociateTo: true
         )
 
         let boundErrors = ctx.diagnosticsWithCode("KSWIFTK-TYPE-0001", severity: .error)
         #expect(boundErrors.count == 1)
+    }
+
+    @Test
+    func associateToRequiresADeclarationOnMinimalSurface() throws {
+        _ = try semaContextOnMinimalSurface(
+            """
+            package test
+
+            import kotlin.collections.HashMap
+            import kotlin.collections.List
+            import kotlin.Pair
+
+            fun probe(values: List<String>, transform: (String) -> Pair<String, String>) {
+                values.associateTo(HashMap<String, String>(), transform)
+            }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associateTo")]
+        )
     }
 
     @Test
