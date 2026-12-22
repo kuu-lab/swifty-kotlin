@@ -174,6 +174,29 @@ struct JVMStdlibCatalogTests {
         #expect(duplicates.isEmpty, "\(duplicates)")
     }
 
+    @Test(arguments: [
+        ("fun test() = ('a'..'g').reversed()", "<kswiftk-jvm>/char-progression-functions.kt", true),
+        ("fun test() = (1..5L).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test() = listOf(1, 2).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", false),
+        ("fun test() = ('a'..'g').toString()", "<kswiftk-jvm>/char-progression-functions.kt", false),
+    ])
+    func rangeLiteralContextLoadsOnlyReferencedProgressionDeclarations(
+        source: String, declarationPath: String, expected: Bool
+    ) throws {
+        let options = CompilerOptions(
+            moduleName: "Catalog", inputs: ["main.kt"], outputPath: "/private/tmp/catalog.jar",
+            emit: .jvmJar, target: .hostDefault(), stdlibOnly: false
+        )
+        let context = CompilationContext(
+            options: options, sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        _ = context.sourceManager.addFile(
+            path: "main.kt", contents: Data(source.utf8), origin: .user
+        )
+        try JVMStdlibCatalog.injectDeclarations(into: context)
+        #expect(context.sourceManager.containsFile(path: declarationPath) == expected)
+    }
+
     @Test
     func nominalNamesIncludeTypeAliases() throws {
         let options = CompilerOptions(moduleName: "Catalog", inputs: ["main.kt"], outputPath: "/private/tmp/catalog.jar", emit: .jvmJar, target: .hostDefault(), stdlibOnly: false)
