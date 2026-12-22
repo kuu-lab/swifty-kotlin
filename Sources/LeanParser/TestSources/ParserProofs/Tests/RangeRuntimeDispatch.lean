@@ -130,4 +130,15 @@ theorem rangeForEachRetainsExistingDirectRoutes :
     (eligibility .uintRange "forEach" 1).sourceLookup = true ∧
     (eligibility .longRange "forEach" 1).sourceLookup = true := by decide
 
+open ParserProofs.RangeMemberFallback in
+theorem rangeMapKeepsWiredBootstrapAndOrdinarySourceLookup :
+    linkName .intRange "map" 1 = some "__kk_range_map" ∧
+    (eligibility .intProgression "map" 1).resultFallback = true ∧
+    (eligibility .longRange "map" 1).resultFallback = true ∧
+    (eligibility .charProgression "map" 1).resultFallback = true ∧
+    (eligibility .uintRange "map" 1).resultFallback = false ∧
+    (eligibility .ulongProgression "map" 1).resultFallback = false ∧
+    (eligibility .uintRange "map" 1).sourceLookup = true ∧
+    (eligibility .ulongProgression "map" 1).sourceLookup = true := by decide
+
 end ParserProofs.Tests.RangeRuntimeDispatch
