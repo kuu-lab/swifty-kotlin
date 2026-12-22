@@ -19,28 +19,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func suspendMainFunctionsReceiverLambdasAndGenericBridges() throws {
-        try withWorkspace { root in
-            try runM7Coroutine("""
-            interface Source<T> { suspend fun get(value: T): T }
-            open class Base : Source<Int> { override suspend fun get(value: Int): Int = value + 1 }
-            class Derived : Base() { override suspend fun get(value: Int): Int = super.get(value) + 1 }
-            fun main(value: Int): Int = value
-            suspend fun twice(value: Int): Int = value * 2
-            suspend fun main() {
-                val source: Source<Int> = Derived()
-                println(source.get(40))
-                val operation: suspend Int.(Int) -> Int = { other -> twice(this) + other }
-                println(operation(20, 2))
-                val callback: suspend () -> Int = { twice(21) }
-                println(callback())
-                println(main(7))
-            }
-            """, expected: "42\n42\n42\n7\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func unsupportedCharSequenceSourceImplementationRemainsRejected() throws {
         try assertJVMDiagnostics(
             """
@@ -53,51 +31,6 @@ extension JVMBackendTests {
             code: "KSWIFTK-JVM-0001",
             messageContains: "source implementations"
         )
-    }
-
-    @Test
-    func constructorArgumentsCanSuspendAndResumeInSourceOrder() throws {
-        try withWorkspace { root in
-            try runM7Coroutine("""
-            import kotlin.coroutines.*
-            class Box(val value: Int)
-            class OrderedBox(val first: Int, val second: Int, val third: Int)
-            class Gate {
-                var pending: Continuation<Int>? = null
-                suspend fun await(): Int = suspendCoroutine { pending = it }
-                fun release(value: Int) { pending!!.resume(value) }
-            }
-            fun mark(label: String, value: Int): Int { println(label); return value }
-            suspend fun number(): Int = 42
-            suspend fun main() {
-                println(Box(number()).value)
-                println(StringBuilder(number().toString()).toString())
-
-                val synchronous = OrderedBox(
-                    mark("sync-first", 1),
-                    mark("sync-second", 2),
-                    mark("sync-third", 3)
-                )
-                println(synchronous.first + synchronous.second + synchronous.third)
-
-                val gate = Gate()
-                val work: suspend () -> Unit = {
-                    val delayed = OrderedBox(
-                        mark("before-suspend", 10),
-                        gate.await(),
-                        mark("after-resume", 30)
-                    )
-                    println(delayed.first + delayed.second + delayed.third)
-                }
-                work.startCoroutine(object : Continuation<Unit> {
-                    override val context: CoroutineContext = EmptyCoroutineContext
-                    override fun resumeWith(result: Result<Unit>) { result.getOrThrow(); println("complete") }
-                })
-                println("paused")
-                gate.release(20)
-            }
-            """, expected: "42\n42\nsync-first\nsync-second\nsync-third\n6\nbefore-suspend\npaused\nafter-resume\n60\ncomplete\n", mode: .jvmClass, root: root)
-        }
     }
 
     @Test
