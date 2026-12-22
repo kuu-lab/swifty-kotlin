@@ -240,6 +240,51 @@ struct SequenceExtensionReceiverInferenceTests {
         }
         """, includeStdlib: true)
     }
+
+    @Test
+    func flatMapLambdaResultsSelectBothDeclaredOverloadsThroughAliases() throws {
+        let context = try semaContext(from: """
+        import kotlin.sequences.flatMap
+        import kotlin.sequences.flatMap as expanded
+        import kotlin.sequences.flatMapIndexed
+        import kotlin.sequences.flatMapIndexed as expandedIndexed
+
+        fun <T> probe(values: Sequence<T>, sequence: Sequence<T>, iterable: Iterable<T>) {
+            val a: Sequence<T> = values.flatMap(transform = { sequence })
+            val b: Sequence<T> = values.flatMap(transform = { iterable })
+            val c: Sequence<T> = values.expanded { sequence }
+            val d: Sequence<T> = values.expanded { iterable }
+            val e: Sequence<T> = values.flatMapIndexed(transform = { _, _ -> sequence })
+            val f: Sequence<T> = values.flatMapIndexed(transform = { _, _ -> iterable })
+            val g: Sequence<T> = values.expandedIndexed { _, _ -> sequence }
+            val h: Sequence<T> = values.expandedIndexed { _, _ -> iterable }
+        }
+        """, includeStdlib: true)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let userFile = try #require(context.sourceManager.fileIDs().first {
+            context.sourceManager.origin(of: $0) == .user
+        })
+        var bindings: [String: [SymbolID]] = [:]
+        for rawID in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(rawID))
+            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+                  range.start.file == userFile
+            else { continue }
+            let text = context.interner.resolve(name)
+            guard ["flatMap", "expanded", "flatMapIndexed", "expandedIndexed"].contains(text) else { continue }
+            let chosen = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(chosen))
+            #expect(Array(symbol.fqName.dropLast()).map(context.interner.resolve) == ["kotlin", "sequences"])
+            bindings[text, default: []].append(chosen)
+        }
+        for (regular, alias) in [("flatMap", "expanded"), ("flatMapIndexed", "expandedIndexed")] {
+            let regularSymbols = Set(bindings[regular, default: []])
+            let aliasSymbols = Set(bindings[alias, default: []])
+            #expect(regularSymbols.count == 2)
+            #expect(aliasSymbols == regularSymbols)
+        }
+    }
 }
 
 @Suite
