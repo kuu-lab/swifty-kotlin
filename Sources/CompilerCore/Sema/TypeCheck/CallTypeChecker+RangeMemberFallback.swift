@@ -56,6 +56,21 @@ extension CallTypeChecker {
             return nil
         }
 
+        if calleeName == knownNames.take, eligibility.sourceLookup, let rangeKind = typedReceiver {
+            let candidates = sourceRangeHOFCandidates(
+                calleeName: calleeName, rangeKind: rangeKind, argCount: args.count,
+                ctx: ctx, sema: sema, interner: interner
+            )
+            if !candidates.isEmpty {
+                // Don't fall back to a fabricated collection result when a declared
+                // overload requires ordinary applicability or ambiguity diagnostics.
+                return bindDeclaredRangeTake(
+                    id, receiverID: receiverID, receiverType: receiverType, args: args,
+                    safeCall: safeCall, candidates: candidates, ctx: ctx, locals: &locals
+                )
+            }
+        }
+
         if let sourceType = bindSourceRangeHOFCall(
             id,
             calleeName: calleeName,
@@ -228,6 +243,58 @@ extension CallTypeChecker {
         let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
         sema.bindings.bindExprType(id, type: finalType)
         return finalType
+    }
+
+    private func bindDeclaredRangeTake(
+        _ id: ExprID,
+        receiverID: ExprID,
+        receiverType: TypeID?,
+        args: [CallArgument],
+        safeCall: Bool,
+        candidates: [SymbolID],
+        ctx: TypeInferenceContext,
+        locals: inout LocalBindings
+    ) -> TypeID? {
+        let sema = ctx.sema
+        guard let receiverType, safeCall || sema.types.nullability(of: receiverType) == .nonNull,
+              let receiver = sourceLevelRangeMemberLookupType(
+                  receiverExpr: receiverID, receiverType: receiverType,
+                  sema: sema, interner: ctx.interner, allowSyntacticRangeExpression: true
+              ),
+              let range = ctx.ast.arena.exprRange(id),
+              let argument = args.first, args.count == 1,
+              ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef != true
+        else { return nil }
+
+        let name = KnownCompilerNames(interner: ctx.interner).take
+        let candidateSet = Set(candidates)
+        let nearest = ctx.scope.lookup(name, matching: candidateSet.contains)
+        // If this is only a subset, normal member/extension collection owns
+        // scope-tier applicability and declared-member precedence.
+        guard nearest.isEmpty || Set(nearest) == candidateSet else { return nil }
+
+        let argumentType = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
+        let literal = integerArgumentValues(argument.expr, ctx: ctx)
+        let resolved = ctx.resolver.resolveCall(
+            candidates: candidates,
+            call: CallExpr(range: range, calleeName: name, args: [
+                CallArg.source(
+                    argument, type: argumentType, callRange: range, ast: ctx.ast,
+                    signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned
+                ),
+            ]),
+            expectedType: nil,
+            implicitReceiverType: sema.types.makeNonNullable(receiver),
+            ctx: sema
+        )
+        guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee else { return nil }
+        let returnType = bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: sema)
+        if isBundledRangePackageExtension(chosen, sema: sema) {
+            sema.bindings.markCollectionExpr(id)
+        }
+        let result = safeCall ? sema.types.makeNullable(returnType) : returnType
+        sema.bindings.bindExprType(id, type: result)
+        return result
     }
 
     private func bindSourceOpenEndRangeContainsCall(
@@ -933,13 +1000,36 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> SymbolID? {
+        let candidates = sourceRangeHOFCandidates(
+            calleeName: calleeName, rangeKind: rangeKind, argCount: argCount,
+            argumentTypes: argumentTypes, argumentLabels: argumentLabels,
+            ctx: ctx, sema: sema, interner: interner
+        )
+        if let preferred = candidates.first(where: { preferredCandidates.contains($0) }) {
+            return preferred
+        }
+        return candidates.first {
+            sema.symbols.externalLinkName(for: $0)?.isEmpty == false
+        } ?? candidates.first
+    }
+
+    private func sourceRangeHOFCandidates(
+        calleeName: InternedString,
+        rangeKind: MemberDispatchReceiverKind,
+        argCount: Int,
+        argumentTypes: [TypeID]? = nil,
+        argumentLabels: [InternedString?]? = nil,
+        ctx: TypeInferenceContext,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> [SymbolID] {
         guard let expectedReceiverFQ = expectedRangeClassFQ(rangeKind: rangeKind, interner: interner) else {
-            return nil
+            return []
         }
 
         let scopedCandidates = Set(ctx.scope.lookupMergingChain(calleeName))
         let rangesPackage = KnownCompilerNames(interner: interner).kotlinRangesPackage
-        let candidates = sema.symbols.lookupByShortName(calleeName).filter { candidate in
+        return sema.symbols.lookupByShortName(calleeName).filter { candidate in
             guard let symbolInfo = sema.symbols.symbol(candidate),
                   symbolInfo.kind == .function,
                   sema.symbols.isSourceBackedSymbol(candidate),
@@ -1005,15 +1095,6 @@ extension CallTypeChecker {
             return isReceiverMember || isBundledRangeExtension || scopedCandidates.contains(candidate)
         }
 
-        func hasLink(_ candidate: SymbolID) -> Bool {
-            guard let linkName = sema.symbols.externalLinkName(for: candidate) else { return false }
-            return !linkName.isEmpty
-        }
-
-        if let preferred = candidates.first(where: { preferredCandidates.contains($0) }) {
-            return preferred
-        }
-        return candidates.first { hasLink($0) } ?? candidates.first
     }
 
     private func expectedRangeClassFQ(
