@@ -751,7 +751,7 @@ struct TypeCheckHelpers {
         case knownNames.emit:
             guard argumentCount == 1 else { return nil }
             return sema.types.unitType
-        case interner.intern("collect"), interner.intern("collectLatest"):
+        case interner.intern("collect"):
             guard argumentCount >= 1 else { return nil }
             return sema.types.unitType
         case interner.intern("map"), interner.intern("filter"), interner.intern("take"),
