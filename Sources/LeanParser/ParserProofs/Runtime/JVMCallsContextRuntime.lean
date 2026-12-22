@@ -151,6 +151,41 @@ def compute (contextCount sourceCount signatureContextCount signatureParameterCo
 
 end ParserProofs.Runtime.JVMImportedContextArgumentsFFI
 
+namespace ParserProofs.Runtime.JVMImplicitReceiverPlan
+
+structure Input where
+  memberExtension : Bool
+
+structure Result where
+  candidates : UInt32
+
+-- @describe scalar ParserProofs.Runtime.JVMImplicitReceiverPlan.run
+def run (input : Input) : Result :=
+  ⟨ParserProofs.Runtime.JVMImplicitReceiverFFI.compute input.memberExtension⟩
+
+end ParserProofs.Runtime.JVMImplicitReceiverPlan
+
+namespace ParserProofs.Runtime.JVMImportedContextArgumentMode
+
+structure Input where
+  contextCount : UInt64
+  sourceCount : UInt64
+  signatureContextCount : UInt64
+  signatureParameterCount : UInt64
+  hasReceiver : Bool
+  hasContextMapping : Bool
+
+structure Result where
+  mode : UInt8
+
+-- @describe scalar ParserProofs.Runtime.JVMImportedContextArgumentMode.run
+def run (input : Input) : Result :=
+  ⟨ParserProofs.Runtime.JVMImportedContextArgumentsFFI.compute
+    input.contextCount input.sourceCount input.signatureContextCount input.signatureParameterCount
+    input.hasReceiver input.hasContextMapping⟩
+
+end ParserProofs.Runtime.JVMImportedContextArgumentMode
+
 namespace ParserProofs.Runtime.JVMInlineArgumentPlan
 
 structure Input where
