@@ -13,6 +13,7 @@
     "kotlin/random/Random.kt",
     "kotlin/time/DurationEncoding.kt",
     "kotlin/time/DurationUnit.kt",
+    "kotlin/collections/MapCollectionDestinations/Maps.kt",
     "kotlin/time/InstantFormatting.kt",
     "kotlin/time/InstantParsing.kt",
     "kotlin/text/HexFormatFactory.kt",
@@ -833,6 +834,13 @@
       "virtualPath": "<kswiftk-jvm>/sequence-nullability.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/collections/MapCollectionDestinations/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-collection-destinations.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
     },
     {
       "path": "declarations/MapsOperators.kt",

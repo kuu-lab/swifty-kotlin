@@ -351,6 +351,18 @@ private fun case_list_of() {
     }
 }
 
+private fun case_map_collection_destinations() {
+    val source: Map<out Number, String?> = linkedMapOf(2 to null, 7 to "seven", 8 to "e")
+    val list = mutableListOf<Any?>("start")
+    val set = linkedSetOf<Any>("start")
+    val mapped = source.mapTo(transform = { it.value?.length }, destination = list)
+    val nonNull = source.mapNotNullTo(destination = set) { it.value?.length }
+    println(mapped === list)
+    println(nonNull === set)
+    println(list)
+    println(set)
+}
+
 private fun case_list_partition() {
     // Basic partition: even/odd
     val list = listOf(1, 2, 3, 4, 5, 6)
@@ -584,6 +596,8 @@ fun main() {
     case_list_map_not_null()
     println("[list_of]")
     case_list_of()
+    println("[map_collection_destinations]")
+    case_map_collection_destinations()
     println("[list_partition]")
     case_list_partition()
     println("[list_plus_minus]")
