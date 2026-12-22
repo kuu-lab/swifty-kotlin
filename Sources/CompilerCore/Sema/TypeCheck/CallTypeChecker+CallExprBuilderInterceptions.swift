@@ -86,7 +86,7 @@ extension CallTypeChecker {
                 sema.bindings.markScopeFunctionExpr(id, kind: .scopeMemScoped)
                 // Force the capturing-lambda lowering path so exception
                 // propagation through the arena finally block works (mirrors
-                // scopeUse/scopeUsePinned).
+                // scopeUsePinned).
                 sema.bindings.markCollectionHOFLambdaExpr(blockArgExpr)
                 sema.bindings.bindExprType(id, type: refinedReturnType)
                 return refinedReturnType

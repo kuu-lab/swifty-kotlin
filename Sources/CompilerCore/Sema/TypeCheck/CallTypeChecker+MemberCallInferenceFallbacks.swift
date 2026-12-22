@@ -653,36 +653,6 @@ extension CallTypeChecker {
         }
     }
 
-    /// The ordinary overload resolver owns applicability and precedence. Only
-    /// the selected bundled inline extension has the intrinsic cleanup contract.
-    func markResolvedCloseableUse(_ request: MemberCallInferenceRequest) {
-        guard request.args.count == 1,
-              let binding = request.sema.bindings.callBinding(for: request.id),
-              binding.parameterMapping[0] == 0,
-              let symbol = request.sema.symbols.symbol(binding.chosenCallee),
-              symbol.name == request.knownNames.use,
-              symbol.flags.contains(.inlineFunction),
-              let signature = request.sema.symbols.functionSignature(for: binding.chosenCallee),
-              signature.receiverType != nil,
-              signature.parameterTypes.count == 1
-        else { return }
-        let stdlib = [request.knownNames.kotlin]
-        let use = request.knownNames.use
-        guard symbol.fqName == stdlib + [use]
-            || symbol.fqName == stdlib + [request.knownNames.io, use]
-        else { return }
-        let file = request.sema.symbols.sourceFileID(for: binding.chosenCallee)
-            ?? symbol.declSite?.start.file
-        let bundled = if let file {
-            request.ctx.visibilityChecker.sourceManager?.origin(of: file)?.isBundledStdlib == true
-        } else {
-            request.sema.symbols.isImportedStdlibSymbol(binding.chosenCallee)
-        }
-        guard bundled else { return }
-        request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)
-        request.sema.bindings.markScopeFunctionExpr(request.id, kind: .scopeUse)
-    }
-
     func extractCValueCStructContentType(
         _ receiverType: TypeID,
         sema: SemaModule,

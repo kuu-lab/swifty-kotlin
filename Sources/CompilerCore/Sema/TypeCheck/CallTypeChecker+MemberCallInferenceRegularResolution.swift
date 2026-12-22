@@ -9,7 +9,6 @@ extension CallTypeChecker {
         receiverType: TypeID,
         locals: inout LocalBindings
     ) -> TypeID {
-        defer { markResolvedCloseableUse(request) }
         if request.calleeName == request.knownNames.async,
            isCoroutineScopeType(receiverType, sema: request.sema, interner: request.interner)
         {

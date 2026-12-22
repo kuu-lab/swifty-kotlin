@@ -158,6 +158,7 @@ public enum BuilderDSLKind: Equatable {
 
 public enum ScopeFunctionKind: Equatable {
     case scopeContext
+    // Kept for consumers of the public binding model; the compiler never emits it.
     case scopeUse
     case scopeUsePinned
     case scopeUseContents

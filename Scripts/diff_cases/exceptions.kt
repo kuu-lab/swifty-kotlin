@@ -504,6 +504,7 @@ private fun caseNullableAutoCloseableUse() {
         if (resource == null) "missing" else "bad"
     }
     println(missingResult)
+    println(missing?.use { "unexpected safe block" } ?: "safe skipped")
     println("closed:" + closed)
 
     val present: AutoCloseable? = AutoCloseable {
