@@ -853,6 +853,12 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/sequences/SequenceConcatJoin.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-concat-join.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/SequenceNullability.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-nullability.kt",
       "excludeFromStdlibBuild": true,

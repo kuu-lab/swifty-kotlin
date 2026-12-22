@@ -52,30 +52,6 @@ public fun <T: Any> generateSequence(seed: T?, nextFunction: (T) -> T?): Sequenc
 public fun <T: Any> generateSequence(seedFunction: () -> T?, nextFunction: (T) -> T?): Sequence<T> = GeneratorSequence(seedFunction, nextFunction)
 public fun <T: Any> generateSequence(nextFunction: () -> T?): Sequence<T> = GeneratorSequence(nextFunction, { nextFunction() }).constrainOnce()
 
-public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> = this.plus(sequenceOf(element))
-public operator fun <T> Sequence<T>.plus(elements: Array<out T>): Sequence<T> = this.plus(elements.asSequence())
-public operator fun <T> Sequence<T>.plus(elements: Iterable<T>): Sequence<T> = this.plus(elements.asSequence())
-public operator fun <T> Sequence<T>.plus(elements: Sequence<T>): Sequence<T> {
-    val first = this
-    return object: Sequence<T> {
-        override fun iterator(): Iterator<T> = object: Iterator<T> {
-            var iterator = first.iterator()
-            var consumedFirst = false
-            override fun hasNext(): Boolean {
-                if (!consumedFirst && !iterator.hasNext()) {
-                    iterator = elements.iterator()
-                    consumedFirst = true
-                }
-                return iterator.hasNext()
-            }
-            override fun next(): T {
-                if (!hasNext()) throw NoSuchElementException()
-                return iterator.next()
-            }
-        }
-    }
-}
-
 public fun <T> Sequence<T>.elementAt(index: Int): T {
     if (index < 0) throw IndexOutOfBoundsException("Sequence doesn't contain element at index $index.")
     var position = 0
@@ -95,7 +71,6 @@ public operator fun <T> Sequence<T>.contains(element: T): Boolean {
     for (candidate in this) if (candidate == element) return true
     return false
 }
-public fun <T> Sequence<T>.joinToString(separator: CharSequence = ", ", prefix: CharSequence = "", postfix: CharSequence = "", limit: Int = -1, truncated: CharSequence = "...", transform: ((T) -> CharSequence)? = null): String = this.asIterable().joinToString(separator, prefix, postfix, limit, truncated, transform)
 public fun <T: Comparable<T>> Sequence<T>.minOrNull(): T? {
     val iterator = this.iterator()
     if (!iterator.hasNext()) return null

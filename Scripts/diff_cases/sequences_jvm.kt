@@ -264,6 +264,24 @@ private fun case_sequence_generator_unbounded() {
     }
 }
 
+private fun case_sequence_concat_join() {
+    val trace = mutableListOf<String>()
+    val left = sequenceOf("a", "b").onEach { trace.add("L$it") }
+    val right = sequenceOf("r", "s").onEach { trace.add("R$it") }
+    val both = left + right
+    println(trace)
+    println(both.take(1).toList())
+    println(trace)
+    trace.clear()
+    println(both.toList())
+    println(trace)
+    println((sequenceOf("x") + listOf("y")).toList())
+    println((sequenceOf("x") + arrayOf("y")).toList())
+    println((sequenceOf("x") + "y").toList())
+    println(both.joinToString(separator = "/", prefix = "{", postfix = "}", limit = 2, truncated = "END") { it.uppercase() })
+    println(emptySequence<String>().joinToString(prefix = "<", postfix = ">"))
+}
+
 private fun case_sequence_join_to_string() {
     println(sequenceOf(1, 2, 3).joinToString(", "))
     println(sequenceOf("a", "b", "c").joinToString("-"))
@@ -689,6 +707,8 @@ fun main() {
     case_sequence_forEach_flatMap()
     println("[sequence_generator_unbounded]")
     case_sequence_generator_unbounded()
+    println("[sequence_concat_join]")
+    case_sequence_concat_join()
     println("[sequence_join_to_string]")
     case_sequence_join_to_string()
     println("[sequence_lazy_eval]")
