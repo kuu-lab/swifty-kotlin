@@ -94,24 +94,24 @@ extension CallTypeChecker {
         guard !sema.bindings.isFloatingPointRangeExpr(receiverID) else {
             return nil
         }
-        if isOpenEndRangeReceiver,
-           calleeName == knownNames.contains,
-           let sourceType = bindSourceOpenEndRangeContainsCall(
-            id,
-            receiverID: receiverID,
-            args: args,
-            safeCall: safeCall,
-            ctx: ctx,
-            locals: &locals
-           )
-        {
-            return sourceType
+        if isOpenEndRangeReceiver, calleeName == knownNames.contains {
+            if let sourceType = bindSourceOpenEndRangeContainsCall(
+                id, receiverID: receiverID, args: args, safeCall: safeCall, ctx: ctx, locals: &locals
+            ) {
+                return sourceType
+            }
         }
+        // The unbound intrinsic path models only the current element type,
+        // never a cross-width overload. Those require a scoped declaration.
+        let openEndContainsElementType = isOpenEndRangeReceiver ? receiverType.flatMap {
+            driver.helpers.rangeLikeDeclaredElementType(for: $0, sema: sema, interner: interner)
+        } : nil
         if isOpenEndRangeReceiver,
            let openEndResult = tryRangeMembershipFallback(
             calleeName: calleeName,
             knownNames: knownNames,
             args: args,
+            containsParameterType: openEndContainsElementType,
             safeCall: safeCall,
             ctx: ctx,
             locals: &locals
@@ -119,6 +119,11 @@ extension CallTypeChecker {
         {
             sema.bindings.bindExprType(id, type: openEndResult)
             return openEndResult
+        }
+        if isOpenEndRangeReceiver,
+           calleeName == knownNames.contains,
+           openEndContainsElementType != nil {
+            return nil
         }
         guard eligibility.resultFallback else { return nil }
 
@@ -252,61 +257,50 @@ extension CallTypeChecker {
         else {
             return nil
         }
-        let argumentType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-
-        let candidates = sema.symbols.lookupByShortName(interner.intern("contains")).filter { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
+        let name = KnownCompilerNames(interner: interner).contains
+        let lookupReceiver = sema.types.makeNonNullable(receiverType)
+        let candidates = ctx.scope.lookup(name, matching: { candidate in
+            guard let symbol = ctx.cachedSymbol(candidate),
                   symbol.kind == .function,
                   sema.symbols.isSourceBackedSymbol(candidate),
+                  !ctx.isImportedSymbolShadowedBySource(candidate),
+                  ctx.visibilityChecker.isAccessible(
+                      symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                  ),
+                  !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
                   let signature = sema.symbols.functionSignature(for: candidate),
                   let declaredReceiver = signature.receiverType,
                   signature.parameterTypes.count == 1,
-                  signature.parameterTypes[0] == sema.types.makeNonNullable(argumentType),
-                  let declaredElementType = driver.helpers.rangeLikeDeclaredElementType(
-                      for: declaredReceiver,
-                      sema: sema,
-                      interner: interner
+                  let declaredElement = driver.helpers.rangeLikeDeclaredElementType(
+                      for: declaredReceiver, sema: sema, interner: interner
                   ),
-                  declaredElementType == receiverElementType,
-                  driver.helpers.isOpenEndRangeType(
-                      declaredReceiver,
-                      sema: sema,
-                      interner: interner
-                  )
+                  declaredElement == receiverElementType,
+                  driver.helpers.isOpenEndRangeType(declaredReceiver, sema: sema, interner: interner)
             else {
                 return false
             }
-
             return extensionSyntheticFallbackReceiverMatches(
-                callSiteReceiver: receiverType,
-                declaredReceiver: declaredReceiver,
-                sema: sema
+                callSiteReceiver: lookupReceiver, declaredReceiver: declaredReceiver, sema: sema
             )
-        }
+        })
+        guard !candidates.isEmpty,
+              let range = ctx.ast.arena.exprRange(id) ?? ctx.ast.arena.exprRange(receiverID)
+        else { return nil }
 
-        guard let chosen = candidates.first,
-              let signature = sema.symbols.functionSignature(for: chosen)
-        else {
-            return nil
-        }
-
-        _ = driver.inferExpr(
-            args[0].expr,
-            ctx: ctx,
-            locals: &locals,
-            expectedType: signature.parameterTypes[0]
-        )
-        let returnType = bindCallAndResolveReturnType(
-            id,
-            chosen: chosen,
-            resolved: ResolvedCall(
-                chosenCallee: chosen,
-                substitutedTypeArguments: [:],
-                parameterMapping: [0: 0],
-                diagnostic: nil
+        let argumentType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
+        let resolved = ctx.resolver.resolveCall(
+            candidates: candidates,
+            call: CallExpr(
+                range: range,
+                calleeName: name,
+                args: [CallArg.source(args[0], type: argumentType, callRange: range, ast: ctx.ast)]
             ),
-            sema: sema
+            expectedType: nil,
+            implicitReceiverType: lookupReceiver,
+            ctx: sema
         )
+        guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee else { return nil }
+        let returnType = bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: sema)
         let finalType = safeCall ? sema.types.makeNullable(returnType) : returnType
         sema.bindings.bindExprType(id, type: finalType)
         return finalType
