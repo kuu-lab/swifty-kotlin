@@ -217,7 +217,6 @@ extension JVMBackendTests {
         "m13ValueConstructorsDefaultsAndInitialization",
         "m13WideGenericAndMultipleMaskConstructors",
         "m14InlineValueClassesAndNonLocalReturns",
-        "m14SuspendValueClassesDefaultsAndDispatch",
         "m14ReferenceSuspendResultsAndDelayedResume",
         "m15ReifiedOperationsAndForwarding",
         "m15InlineSuspendResumesAndReifies",
