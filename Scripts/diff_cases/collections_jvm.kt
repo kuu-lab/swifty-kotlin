@@ -99,6 +99,27 @@ private fun case_list_average_overflow() {
     println(listOf<Byte>(Byte.MAX_VALUE, Byte.MAX_VALUE).average())
 }
 
+private class SearchRank(val value: Int) : Comparable<SearchRank> {
+    override fun compareTo(other: SearchRank): Int = value.compareTo(other.value)
+}
+
+private class SearchRow(val rank: SearchRank?)
+
+private fun caseDeclaredListBinarySearchByJvm() {
+    val values = listOf(SearchRow(null), SearchRow(SearchRank(3)), SearchRow(SearchRank(7)))
+    val select: (SearchRow) -> SearchRank? = { it.rank }
+    println(values.binarySearchBy(selector = select, toIndex = 3, key = SearchRank(7), fromIndex = 1))
+    println(values.binarySearchBy(key = null, selector = select))
+    println(values.binarySearchBy(SearchRank(5)) { row -> return@binarySearchBy row.rank })
+    val absent: List<SearchRow>? = null
+    println(absent?.binarySearchBy(SearchRank(3), selector = select))
+    try {
+        values.binarySearchBy(SearchRank(3), fromIndex = 2, toIndex = 1, selector = select)
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
 private fun case_list_chunked_invalid_size() {
     val list = listOf(1, 2, 3)
     try {
@@ -562,6 +583,8 @@ fun main() {
     case_list_average_overflow()
     println("[list_chunked_invalid_size]")
     case_list_chunked_invalid_size()
+    println("[jvm_declared_list_binary_search_by]")
+    caseDeclaredListBinarySearchByJvm()
     println("[list_chunked_windowed]")
     case_list_chunked_windowed()
     println("[list_destructuring]")

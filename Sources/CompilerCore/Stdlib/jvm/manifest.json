@@ -703,6 +703,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/collections/ListBinarySearchBy.kt",
+      "virtualPath": "<kswiftk-jvm>/list-binary-search-by.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "declarations/CollectionIndexing.kt",
       "virtualPath": "<kswiftk-jvm>/collection-indexing.kt",
       "excludeFromStdlibBuild": true,
