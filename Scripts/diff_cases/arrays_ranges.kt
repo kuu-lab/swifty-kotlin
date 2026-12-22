@@ -3027,6 +3027,31 @@ private fun caseBundledUnsignedMemberCompareToAndUIntArrayMax() {
     println(uintArrayOf(1u, 2u).min())
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayDropLastWhile() {
+    val visits = mutableListOf<UInt>()
+    val retained: List<UInt> = uintArrayOf(UInt.MAX_VALUE, 1u, 2u, 4u).dropLastWhile(predicate = {
+        visits.add(it)
+        it > 1u
+    })
+    val bytes: List<UByte> = ubyteArrayOf(255u).dropLastWhile { false }
+    val shorts: List<UShort> = ushortArrayOf(65535u).dropLastWhile { true }
+    val longs: List<ULong> = ulongArrayOf(ULong.MAX_VALUE, 2uL, 0uL).dropLastWhile { it == 0uL }
+    println(visits.joinToString())
+    println(retained.joinToString())
+    println(bytes.joinToString())
+    println(shorts.size)
+    println(longs.joinToString())
+    println(uintArrayOf().dropLastWhile { false }.size)
+    println(unsignedArrayDropLastWhileNonLocal())
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayDropLastWhileNonLocal(): String {
+    uintArrayOf(1u).dropLastWhile { return "non-local" }
+    return "missed"
+}
+
 private fun caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact() {
     println((1..5).reduce { acc, value -> acc + value })
     println((1..5).reduceIndexed { index, acc, value -> acc + index * value })
@@ -3041,6 +3066,8 @@ fun main() {
     caseBundledUnsignedMemberCompareToAndUIntArrayMax()
     println("[collection_member_rewrite_ranges]")
     caseCollectionMemberRewriteRanges()
+    println("[unsigned_array_drop_last_while]")
+    unsignedArrayDropLastWhile()
     println("[migrated_uint_range_hof_execution]")
     caseMigratedUIntRangeHOFExecution()
     println("[migrated_ulong_range_hof_execution]")

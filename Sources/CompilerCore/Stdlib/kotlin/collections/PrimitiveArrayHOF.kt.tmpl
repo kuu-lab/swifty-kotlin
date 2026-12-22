@@ -498,3 +498,24 @@ public fun {{T}}Array.joinToString(
     sb.append(postfix)
     return sb.toString()
 }
+
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.dropLastWhile(predicate: ({{T}}) -> Boolean): List<{{T}}> {
+    var end = size
+    while (end > 0 && predicate(this[end - 1])) {
+        end--
+    }
+    if (end == 0) return emptyList()
+    val result = mutableListOf<{{T}}>()
+    var index = 0
+    while (index < end) {
+        result.add(this[index])
+        index++
+    }
+    return result
+}
+
+//@ end
