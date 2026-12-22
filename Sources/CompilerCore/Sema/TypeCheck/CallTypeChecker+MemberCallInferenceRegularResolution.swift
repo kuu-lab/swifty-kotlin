@@ -443,29 +443,6 @@ extension CallTypeChecker {
             return sourceType
         }
 
-        if !isSuperCall,
-           request.calleeName == request.knownNames.isEmpty,
-           request.args.isEmpty,
-           sourceLevelRangeMemberReceiverKind(
-               receiverExpr: request.receiverID,
-               receiverType: lookupReceiverType,
-               sema: request.sema,
-               interner: request.interner,
-               allowSyntacticRangeExpression: true
-           ) == .ulongRange,
-           let sourceType = bindSourceRangeHOFCall(
-               request.id,
-               calleeName: request.calleeName,
-               receiverID: request.receiverID,
-               args: request.args,
-               safeCall: request.safeCall,
-               ctx: request.ctx,
-               locals: &locals
-           )
-        {
-            return sourceType
-        }
-
         let classNameReceiverNominalSymbol: SymbolID? = {
             func nominalSymbol(for symbolID: SymbolID) -> SymbolID? {
                 guard let symbol = request.sema.symbols.symbol(symbolID) else { return nil }

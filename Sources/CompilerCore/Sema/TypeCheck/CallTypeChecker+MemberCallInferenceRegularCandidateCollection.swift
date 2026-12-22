@@ -424,6 +424,32 @@ extension CallTypeChecker {
                         interner: request.interner
                     )
                 } ?? []
+            // A concrete member must win before package extensions. The
+            // imported package declarations may have the same semantic parent,
+            // so determine ownership from the declaration FQN.
+            let nominalRangeMembers: [SymbolID] = {
+                guard !rangeSourceCandidates.isEmpty, request.args.isEmpty,
+                      request.ast.arena.isExplicitCall(request.id),
+                      let owner = driver.helpers.nominalSymbol(
+                          of: memberLookupType, types: request.sema.types
+                      ),
+                      let ownerFQName = request.sema.symbols.symbol(owner)?.fqName
+                else { return [] }
+                let memberFQName = ownerFQName + [request.calleeName]
+                let members = driver.helpers.collectMemberFunctionCandidates(
+                    named: request.calleeName, receiverType: memberLookupType, sema: request.sema,
+                    interner: request.interner
+                ).filter { candidate in
+                    request.sema.symbols.symbol(candidate)?.fqName == memberFQName
+                        && request.sema.symbols.isSourceBackedSymbol(candidate)
+                        && !request.sema.symbols.isSyntheticStubSymbol(candidate)
+                        && request.sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
+                        && extensionCandidateMatchesCallShape(
+                            candidate, request: request, argumentTypes: argTypes, receiverType: memberLookupType
+                        )
+                }
+                return request.ctx.filterByVisibility(members).0
+            }()
             let rangeReceiverKind = MemberRuntimeDispatch.rangeReceiverKind(
                 receiverExpr: request.receiverID,
                 receiverType: lookupReceiverType,
@@ -621,6 +647,8 @@ extension CallTypeChecker {
                 standardMemberCandidates = primitiveArraySourceCandidates
             } else if !scopedRangeUserCandidates.isEmpty {
                 standardMemberCandidates = scopedRangeUserCandidates
+            } else if !nominalRangeMembers.isEmpty {
+                standardMemberCandidates = nominalRangeMembers
             } else if !rangeSourceCandidates.isEmpty {
                 standardMemberCandidates = rangeSourceCandidates
             } else if !legacyInstantCandidates.isEmpty {

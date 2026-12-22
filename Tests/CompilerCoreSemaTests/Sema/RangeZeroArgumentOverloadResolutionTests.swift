@@ -13,12 +13,14 @@ struct RangeZeroArgumentOverloadResolutionTests {
                 fun isEmpty(marker: Int = 0): Boolean = true
                 fun isEmpty(): Boolean = false
             }
+            fun ULongRange.isEmpty(): Boolean = true
             """,
             """
             private fun ULongRange.isEmpty(compatible: String = "extension"): Boolean = true
             private fun ULongRange.count(marker: String = "default"): String = marker
             private fun ULongRange.count(): Int = 9
             fun callMember(range: ULongRange): Boolean = range.isEmpty()
+            fun callSafeMember(range: ULongRange?): Boolean? = range?.isEmpty()
             fun callExtension(range: ULongRange): Int = range.count()
             fun callNullable(range: ULongRange?): Int? = range?.count()
             """,
@@ -47,6 +49,6 @@ struct RangeZeroArgumentOverloadResolutionTests {
             }
             seen += 1
         }
-        #expect(seen == 3)
+        #expect(seen == 4)
     }
 }
