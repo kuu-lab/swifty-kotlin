@@ -303,19 +303,9 @@ func emitEnumEntryCollection(
 ) -> KIRExprID {
     let intType = sema.types.intType
 
-    let fieldOffsets = sema.symbols.nominalLayout(for: nominalSymbol.id)?.fieldOffsets ?? [:]
-    let entries = sema.symbols.children(of: nominalSymbol.id)
-        .compactMap { sema.symbols.symbol($0) }
-        .filter { $0.kind == .field }
-        .sorted(by: {
-            let lhsOffset = $0.declSite?.start.offset ?? Int.max
-            let rhsOffset = $1.declSite?.start.offset ?? Int.max
-            if lhsOffset != rhsOffset { return lhsOffset < rhsOffset }
-            let lhsFieldOffset = fieldOffsets[$0.id] ?? Int.max
-            let rhsFieldOffset = fieldOffsets[$1.id] ?? Int.max
-            if lhsFieldOffset != rhsFieldOffset { return lhsFieldOffset < rhsFieldOffset }
-            return $0.id.rawValue < $1.id.rawValue
-        })
+    // The same declaration order and ownership drive the ordinary
+    // entries/values/name helpers and the reified collection producers.
+    let entries = sema.symbols.orderedEnumEntrySymbols(owner: nominalSymbol.id)
 
     // Kotlin runs the enum's `<clinit>` — entry and companion init blocks —
     // the first time any enum API is touched, including these entry-point
