@@ -576,6 +576,12 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/NullablePredicateEndpoints.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-nullable-predicate-endpoints.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "kotlin/collections/IterableVisiting.kt",
       "virtualPath": "<kswiftk-jvm>/m20-iterable-visiting.kt",
       "excludeFromStdlibBuild": true,

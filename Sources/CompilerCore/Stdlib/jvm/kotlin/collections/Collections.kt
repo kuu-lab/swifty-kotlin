@@ -158,31 +158,6 @@ public fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T> {
 }
 public fun <T> Iterable<T>.withIndex(): Iterable<IndexedValue<T>> = IndexingIterable(this)
 
-public inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
-    for (element in this) if (predicate(element)) return element
-    return null
-}
-
-public inline fun <T> Iterable<T>.lastOrNull(predicate: (T) -> Boolean): T? {
-    var last: T? = null
-    for (element in this) if (predicate(element)) last = element
-    return last
-}
-
-public inline fun <T> List<T>.lastOrNull(predicate: (T) -> Boolean): T? {
-    var index = this.size - 1
-    while (index >= 0) {
-        val element = this[index]
-        if (predicate(element)) return element
-        index--
-    }
-    return null
-}
-
-public inline fun <T> Iterable<T>.findLast(predicate: (T) -> Boolean): T? = lastOrNull(predicate)
-
-public inline fun <T> List<T>.findLast(predicate: (T) -> Boolean): T? = lastOrNull(predicate)
-
 public fun <T> List<T>.getOrNull(index: Int): T? = if (index >= 0 && index < size) this[index] else null
 
 public inline fun <T> Iterable<T>.single(predicate: (T) -> Boolean): T {

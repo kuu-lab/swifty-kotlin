@@ -953,6 +953,19 @@ fun case_iterable_visiting() {
     println(empty.fold(initial = "seed") { acc, item -> acc + item })
 }
 
+fun case_nullable_predicate_endpoints() {
+    val values: List<String> = listOf("one", "two", "three")
+    val source: Iterable<String> = values
+    println(source.firstOrNull(predicate = { it.length == 3 }))
+    println(source.firstOrNull { it.length == 8 })
+    println(source.lastOrNull { print(it + ","); it.length == 3 })
+    println(values.lastOrNull { print(it + ","); it.length == 3 })
+    println(source.findLast { print(it + ","); it.length == 3 })
+    println(values.findLast { print(it + ","); it.length == 3 })
+    val empty: List<String> = listOf()
+    println(empty.findLast { println("unexpected"); true })
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1051,4 +1064,6 @@ fun main() {
     case_list_zip()
     println("[iterable_visiting]")
     case_iterable_visiting()
+    println("[nullable_predicate_endpoints]")
+    case_nullable_predicate_endpoints()
 }
