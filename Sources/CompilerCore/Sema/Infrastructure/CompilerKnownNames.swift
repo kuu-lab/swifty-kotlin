@@ -1786,7 +1786,6 @@ package struct KnownCompilerNames {
             "contentToString",
             "indices",
             "lastIndex",
-            "withIndex",
             "sort",
             "maxOf",
         ].map { interner.intern($0) })

@@ -639,4 +639,35 @@ struct PrimitiveArrayIteratorResolutionTests {
 }
 
 
+@Suite
+struct PrimitiveArrayWithIndexResolutionTests {
+    @Test(arguments: [false, true])
+    func choosesDeclaredWithIndexInOrdinaryScope(useLocal: Bool) throws {
+        let declarations = """
+        fun UIntArray.withIndex(): String = "unsigned"
+        fun IntArray.withIndex(): String = "signed"
+        """
+        let local = useLocal ? declarations : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declarations)
+            """,
+            """
+            package witness
+            \(local)
+            fun direct(values: UIntArray): String = values.withIndex()
+            fun safe(values: IntArray?): String? = values?.withIndex()
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        let name = ctx.interner.intern("withIndex")
+        let selected = sema.bindings.callBindings.values.compactMap {
+            sema.symbols.symbol($0.chosenCallee)
+        }.filter { $0.name == name }
+        #expect(selected.map(\.fqName) == Array(repeating: (prefix + ["withIndex"]).map(ctx.interner.intern), count: 2))
+    }
+}
+
 #endif
