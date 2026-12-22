@@ -2855,6 +2855,53 @@ private fun caseVirtualDispatch() {
     println(custom.nextLong(Long.MIN_VALUE..Long.MAX_VALUE) == 33L)
 }
 
+private class UnsignedExtremaProbe : Comparator<Any> {
+    val events = StringBuilder()
+    override fun compare(a: Any, b: Any): Int {
+        events.append(a.toString()).append(":").append(b.toString()).append(",")
+        return 0
+    }
+}
+private class UnsignedExtremaThrow : Comparator<ULong> {
+    override fun compare(a: ULong, b: ULong): Int = throw IllegalArgumentException("compare")
+}
+private fun caseUnsignedArrayComparatorExtrema() {
+    val tie = UnsignedExtremaProbe()
+    println(ubyteArrayOf(255u, 1u).maxWith(tie))
+    println(ushortArrayOf(65535u, 1u).minWith(tie))
+    println(uintArrayOf(UInt.MAX_VALUE, 1u).maxWithOrNull(tie))
+    println(ulongArrayOf(ULong.MAX_VALUE, 1u, 9223372036854775808uL).minWithOrNull(tie))
+    println(ubyteArrayOf(255u, 1u).minWithOrNull(tie))
+    println(ushortArrayOf(65535u, 1u).maxWithOrNull(tie))
+    println(uintArrayOf(UInt.MAX_VALUE, 1u).minWith(tie))
+    println(ulongArrayOf(ULong.MAX_VALUE, 1u).maxWith(tie))
+    println(ulongArrayOf().maxWithOrNull(tie))
+    println(ulongArrayOf(ULong.MAX_VALUE).minWith(tie))
+    println(tie.events.toString())
+    val order = Comparator<ULong> { a, b -> a.compareTo(b) }
+    val values = ulongArrayOf(2uL, ULong.MAX_VALUE, 1uL)
+    println(values.maxWith(order))
+    println(values.minWith(order))
+    try {
+        ulongArrayOf().maxWith(order)
+        println("missing maxWith exception")
+    } catch (e: NoSuchElementException) {
+        println("empty maxWith: ${e.message}")
+    }
+    try {
+        ulongArrayOf().minWith(order)
+        println("missing minWith exception")
+    } catch (e: NoSuchElementException) {
+        println("empty minWith: ${e.message}")
+    }
+    try {
+        values.maxWith(UnsignedExtremaThrow())
+        println("missing compare exception")
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+}
+
 private fun caseDefaultRangeMaxima() {
     println("[default_range_maxima]")
     val c: Random = Random.Default
@@ -3379,6 +3426,8 @@ fun main() {
     println("[edge_random_next_int_range]")
     caseEdgeRandomNextIntRange()
 
+    println("[unsigned_array_comparator_extrema]")
+    caseUnsignedArrayComparatorExtrema()
     caseSeededAndEmptyRanges()
     caseVirtualDispatch()
     caseDefaultRangeMaxima()
