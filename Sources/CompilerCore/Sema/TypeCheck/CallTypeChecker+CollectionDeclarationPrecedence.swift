@@ -1,0 +1,57 @@
+extension CallTypeChecker {
+    /// The caller supplies its already-visible candidate tier. Do not turn
+    /// "there is a source declaration somewhere" into permission to bypass
+    /// either scope lookup or legacy recovery for incomplete overloads.
+    func collectionDeclarationPrecedesFallback(
+        candidates: [SymbolID],
+        request: MemberCallInferenceRequest,
+        lookupReceiverType: TypeID,
+        memberLookupType: TypeID,
+        includesNominalListMembers: Bool = false
+    ) -> Bool {
+        // Imported stdlib metadata can report even serialized synthetic
+        // records as source-backed. Preserve the current classification at
+        // both entry points until their provenance can be distinguished.
+        guard candidates.contains(where: { request.sema.symbols.isSourceBackedSymbol($0) }) else {
+            return false
+        }
+        let hasTrailingLambdaArg = request.args.last.map {
+            request.ast.arena.expr($0.expr)?.isLambdaOrCallableRef ?? false
+        } ?? false
+        let memberNameText = request.interner.resolve(request.calleeName)
+        let isMutableMapIteratorSource = memberNameText == "iterator"
+            && ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType)
+        let isUniqueIteratorSource = memberNameText == "iterator" && candidates.count == 1
+        let isListSourceBackedMember: Bool = {
+            guard includesNominalListMembers, ["get", "indexOf", "lastIndexOf", "subList"].contains(memberNameText),
+                  let listOwner = request.sema.symbols.lookupNominal(fqName: request.knownNames.kotlinCollectionsListFQName)
+            else { return false }
+            return driver.helpers.allNominalSymbols(of: memberLookupType, types: request.sema.types, symbols: request.sema.symbols).contains {
+                request.sema.types.isNominalSubtypeSymbol($0, of: listOwner)
+            }
+        }()
+        let isArrayReceiver = isArrayLikeReceiver(
+            receiverID: request.receiverID, sema: request.sema, interner: request.interner
+        )
+        let isArraySourceBackedMember = isArrayReceiver && !collectArraySourceBackedCandidates(
+            named: request.calleeName, receiverType: memberLookupType, ctx: request.ctx,
+            sema: request.sema, interner: request.interner
+        ).isEmpty
+        if isArraySourceBackedMember { return true }
+
+        let isCollectionMigrationName = request.knownNames.sourceBackedCollectionMemberNames.contains(request.calleeName)
+        // Transform overloads still need the legacy HOF path until the normal
+        // solver can retain the callback's result element type.
+        if isCollectionMigrationName && hasTrailingLambdaArg { return false }
+
+        let isArrayJoinToString = isArrayReceiver && memberNameText == "joinToString"
+        return isCollectionMigrationName
+            || (request.calleeName == request.knownNames.zip
+                && isSequenceLikeType(lookupReceiverType, sema: request.sema, interner: request.interner))
+            || (request.knownNames.sourceBackedTrailingLambdaMemberNames.contains(request.calleeName)
+                && !isArrayJoinToString)
+            || isMutableMapIteratorSource
+            || isUniqueIteratorSource
+            || isListSourceBackedMember
+    }
+}

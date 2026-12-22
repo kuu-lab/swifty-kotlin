@@ -560,33 +560,10 @@ extension CallTypeChecker {
             return nil
         }
 
-        let hasTrailingLambdaArg = request.args.last.map { request.ast.arena.expr($0.expr)?.isLambdaOrCallableRef ?? false } ?? false
-        let memberNameText = memberName
-        let isMutableMapIteratorSource = memberNameText == "iterator"
-            && ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType)
-        let isUniqueIteratorSource = memberNameText == "iterator" && candidates.count == 1
-        let isArrayJoinToString = memberNameText == "joinToString"
-            && isArrayLikeReceiver(receiverID: request.receiverID, sema: request.sema, interner: request.interner)
-        let isArraySourceBackedMember = isArrayLikeReceiver(receiverID: request.receiverID, sema: request.sema, interner: request.interner)
-            && !collectArraySourceBackedCandidates(
-                named: request.calleeName,
-                receiverType: memberLookupType,
-                ctx: request.ctx,
-                sema: request.sema,
-                interner: request.interner
-            ).isEmpty
-        let isSourceBackedMemberName = (request.calleeName == request.knownNames.zip
-            && isSequenceLikeType(lookupReceiverType, sema: request.sema, interner: request.interner))
-            || request.knownNames.sourceBackedCollectionMemberNames.contains(request.calleeName)
-            || (request.knownNames.sourceBackedTrailingLambdaMemberNames.contains(request.calleeName) && !isArrayJoinToString)
-            || isArraySourceBackedMember
-            || isMutableMapIteratorSource
-            || isUniqueIteratorSource
-        let hasSourceBackedCandidate = isSourceBackedMemberName
-            && (isArraySourceBackedMember || !request.knownNames.sourceBackedCollectionMemberNames.contains(request.calleeName) || !hasTrailingLambdaArg)
-            && candidates.contains { candidateID in
-                request.sema.symbols.isSourceBackedSymbol(candidateID)
-            }
+        let hasSourceBackedCandidate = collectionDeclarationPrecedesFallback(
+            candidates: candidates, request: request, lookupReceiverType: lookupReceiverType,
+            memberLookupType: memberLookupType
+        )
         if !hasSourceBackedCandidate, let fallbackType = tryCollectionMemberFallback(
             request.id,
             calleeName: request.calleeName,
@@ -672,7 +649,7 @@ extension CallTypeChecker {
             ctx: request.ctx,
             locals: &locals
         )
-        if memberNameText == "replace",
+        if memberName == "replace",
            request.args.count == 2,
            request.sema.types.makeNonNullable(argTypes[0]) == request.sema.types.stringType,
            preparedArgs.lambdaLiteralIndices.contains(1),
