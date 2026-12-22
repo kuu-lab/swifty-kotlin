@@ -214,6 +214,13 @@ tailrec fun template(n:Int):Int {
     val value="${if(n>0) return template(n-1) else 0}"
     return value.length - 1
 }
+fun sequence(block: () -> Int): Int = block()
+fun iterator(block: () -> Int): Int = block()
+private fun caseUserFunctionsShadowBuilderNames() {
+    observeCaseLine(sequence { 42 })
+    observeCaseLine(iterator { 43 })
+}
+
 private fun caseTailrecExplicitReturnsInsideExpressionChildren() {
     observeCaseLine(whileCondition(100000))
     observeCaseLine(doCondition(100000))
@@ -1205,6 +1212,10 @@ fun main() {
     standaloneOutput = ""
     caseTailrecLoopsAndOrdinaryMemberDefaultCalls()
     if (!standaloneOutput.equals("0\n0\n0\n7\n42\n")) throw IllegalStateException("Unexpected tailrec_loops_and_ordinary_member_default_calls output")
+    println("[user_functions_shadow_builder_names]")
+    standaloneOutput = ""
+    caseUserFunctionsShadowBuilderNames()
+    if (!standaloneOutput.equals("42\n43\n")) throw IllegalStateException("Unexpected user_functions_shadow_builder_names output")
     println("[tailrec_explicit_returns_inside_expression_children]")
     standaloneOutput = ""
     caseTailrecExplicitReturnsInsideExpressionChildren()
