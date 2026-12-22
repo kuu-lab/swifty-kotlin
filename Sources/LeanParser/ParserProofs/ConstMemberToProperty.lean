@@ -144,7 +144,12 @@ def canFold (call : CallFacts) : Bool :=
     | .and | .or | .xor =>
       one && !source && (receiver == .boolean || intOrLong) && receiver == argument
     | .shl | .shr | .ushr => one && !source && intOrLong && argument == .int
-    | .minus | .times | .div | .rem | .mod | .floorDiv => arithmetic
+    | .minus | .times | .div | .rem => arithmetic
+    | .mod | .floorDiv =>
+      if isSignedInteger receiver && isSignedInteger argument && call.sourceBacked then
+        one && call.exactArgument && !call.spread && call.function &&
+          call.extensionReceiver && kotlinExtension call
+      else arithmetic
     | .toByte | .toShort => zero && !source && isNumeric receiver
 
 theorem unsignedReceiverRejected (call : CallFacts)

@@ -21,6 +21,7 @@ struct NumericModMemberCallTests {
                         l.mod(i)
                         i.mod(l)
                         b.mod(s)
+                        i.mod(b)
                         ul.mod(ub)
                         ui.mod(us)
                         ub.mod(ul)
@@ -78,11 +79,12 @@ struct NumericModMemberCallTests {
                     return exprID
                 }
 
-                #expect(modCalls.count == 9, "Expected all mod calls to be present")
+                #expect(modCalls.count == 10, "Expected all mod calls to be present")
                 let expectedTypes: [TypeID] = [
                     sema.types.intType,
                     sema.types.longType,
-                    sema.types.intType,
+                    sema.types.shortType,
+                    sema.types.byteType,
                     sema.types.ubyteType,
                     sema.types.ushortType,
                     sema.types.ulongType,
@@ -94,7 +96,7 @@ struct NumericModMemberCallTests {
                 for (exprID, expectedType) in zip(modCalls, expectedTypes) {
                     #expect(sema.bindings.exprTypes[exprID] == expectedType)
                 }
-                for exprID in modCalls.dropFirst(3).prefix(3) {
+                for exprID in modCalls.prefix(7) {
                     let callee = try #require(sema.bindings.callBinding(for: exprID)?.chosenCallee)
                     let symbol = try #require(sema.symbols.symbol(callee))
                     #expect(symbol.fqName.map(interner.resolve) == ["kotlin", "mod"])
@@ -178,18 +180,16 @@ struct IntegerFloorDivMemberCallTests {
                 let sample0Diagnostics = diagnosticsForPath(sample0Path, in: ctx)
 
                 #expect(sample0Diagnostics.isEmpty, "Expected floorDiv overload matrix to type-check cleanly")
-                let unsignedTypes = [sema.types.ubyteType, sema.types.ushortType, sema.types.uintType, sema.types.ulongType]
-                let unsignedCalls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+                let flooringCalls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
                     let id = ExprID(rawValue: Int32(index))
-                    guard case let .memberCall(receiver, name, _, _, range) = ast.arena.expr(id),
+                    guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
                           ctx.sourceManager.path(of: range.start.file) == sample0Path,
-                          name == floorDivName, let type = sema.bindings.exprType(for: receiver),
-                          unsignedTypes.contains(type)
+                          name == floorDivName
                     else { return nil }
                     return id
                 }
-                #expect(unsignedCalls.count == 4)
-                for id in unsignedCalls {
+                #expect(flooringCalls.count == 7)
+                for id in flooringCalls {
                     let callee = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
                     let symbol = try #require(sema.symbols.symbol(callee))
                     #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "floorDiv"])

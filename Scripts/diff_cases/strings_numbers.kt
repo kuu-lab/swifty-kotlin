@@ -2129,6 +2129,40 @@ private fun case_unsigned_flooring_uses_kotlin_extension_declarations() {
     println(calls)
 }
 
+private fun signedFlooringFloorDirect(a: Int, b: Byte): String =
+    try { "${a.floorDiv(other = b)}" } catch (e: ArithmeticException) { "caught-floor-direct" }
+private fun Long.signedFlooringFloorImplicit(b: Int): String =
+    try { "${floorDiv(other = b)}" } catch (e: ArithmeticException) { "caught-floor-implicit" }
+private fun signedFlooringFloorSafe(a: Long?, rhs: () -> Int): String =
+    try { "${a?.floorDiv(other = rhs())}" } catch (e: ArithmeticException) { "caught-floor-safe" }
+private fun signedFlooringModDirect(a: Int, b: Byte): String =
+    try { "${a.mod(other = b)}" } catch (e: ArithmeticException) { "caught-mod-direct" }
+private fun Long.signedFlooringModImplicit(b: Short): String =
+    try { "${mod(other = b)}" } catch (e: ArithmeticException) { "caught-mod-implicit" }
+private fun signedFlooringModSafe(a: Long?, rhs: () -> Short): String =
+    try { "${a?.mod(other = rhs())}" } catch (e: ArithmeticException) { "caught-mod-safe" }
+private fun case_signed_flooring_uses_kotlin_extension_declarations() {
+    var calls = 0
+    val floorZero: () -> Int = { calls += 1; 0 }
+    val modZero: () -> Short = { calls += 1; 0.toShort() }
+    println(signedFlooringFloorDirect(-7, 0.toByte()))
+    println((-7L).signedFlooringFloorImplicit(0))
+    println(signedFlooringFloorSafe(-7L, floorZero))
+    println(signedFlooringFloorSafe(null, floorZero))
+    println(signedFlooringFloorDirect(-7, 3.toByte()))
+    println(signedFlooringModDirect(-7, 0.toByte()))
+    println((-7L).signedFlooringModImplicit(0.toShort()))
+    println(signedFlooringModSafe(-7L, modZero))
+    println(signedFlooringModSafe(null, modZero))
+    println(signedFlooringModDirect(7, (-3).toByte()))
+    println(calls)
+    val small: Short = (-7).mod(other = 3.toShort())
+    println(small)
+    println((-2147483647 - 1).floorDiv(other = -1))
+    println((-9223372036854775807L - 1L).floorDiv(other = -1L))
+    println((-9223372036854775807L - 1L).mod(other = -1L))
+}
+
 fun main() {
     println("[edge_compiles_math_edge_cases]")
     caseEdgeCompilesMathEdgeCases()
@@ -2332,6 +2366,7 @@ fun main() {
     case_unsigned_subtraction_and_multiplication_wrap_at_the_result_width()
     case_unsigned_division_and_remainder_use_checked_arithmetic()
     case_unsigned_flooring_uses_kotlin_extension_declarations()
+    case_signed_flooring_uses_kotlin_extension_declarations()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")

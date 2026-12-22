@@ -3206,11 +3206,10 @@ extension OverloadResolver {
             let (lhsParam, rhsParam) = pair
             let lhsSubRhs = typeSystem.isSubtype(lhsParam, rhsParam)
             if !lhsSubRhs {
-                // Kotlin's literal-specific widening order is not subtyping:
-                // Int is preferred to Byte/Short/Long, and Short to Byte.
-                // Unsigned literals and bottom-typed arguments share the Kotlin
-                // unsigned preference: UInt beats UByte/UShort/ULong,
-                // and UShort beats UByte. Applicability has already been checked.
+                // Kotlin's integer overload preference is not subtyping:
+                // Int beats Byte/Short/Long, and Short beats Byte; UInt beats
+                // UByte/UShort/ULong, and UShort beats UByte. Both use the same
+                // ordering for literal or bottom-typed arguments once applicable.
                 let arg = call.args.indices.contains(index) ? call.args[index] : nil
                 let signedLiteral = arg?.isSpread == false && arg?.signedIntegerLiteral != nil
                 let unsignedLiteral = arg?.isSpread == false && arg?.unsignedIntegerLiteral != nil
@@ -3221,7 +3220,8 @@ extension OverloadResolver {
                                                 case .nothing = typeSystem.kind(of: arg.type) { true } else { false }
                 guard case let .primitive(lhsPrimitive, _) = typeSystem.kind(of: typeSystem.makeNonNullable(lhsParam)),
                       case let .primitive(rhsPrimitive, _) = typeSystem.kind(of: typeSystem.makeNonNullable(rhsParam)),
-                      (signedLiteral && ((lhsPrimitive == .int && [.byte, .short, .long].contains(rhsPrimitive))
+                      ((signedLiteral || isUnmappedBottom)
+                          && ((lhsPrimitive == .int && [.byte, .short, .long].contains(rhsPrimitive))
                               || (lhsPrimitive == .short && rhsPrimitive == .byte)))
                           || ((unsignedLiteral || isUnmappedBottom)
                               && ((lhsPrimitive == .uint && [.ubyte, .ushort, .ulong].contains(rhsPrimitive))
