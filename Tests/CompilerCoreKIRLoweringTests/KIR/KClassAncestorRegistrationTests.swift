@@ -4,7 +4,7 @@
 import Testing
 
 @Suite
-struct KClassAncestorRegistrationLeanMigrationTests {
+struct KClassAncestorRegistrationTests {
     private enum MetadataEvent: Equatable {
         case metadata(String)
         case sealedEdge(parent: String, child: String)
