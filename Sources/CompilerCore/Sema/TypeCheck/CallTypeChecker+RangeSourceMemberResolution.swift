@@ -251,7 +251,7 @@ extension CallTypeChecker {
     // Header collection and library import can attach a top-level extension
     // to its receiver. Its declaration still has the exact kotlin.ranges FQN
     // looked up above, independent of the semantic parent link.
-    private func isBundledRangePackageExtension(_ candidate: SymbolID, sema: SemaModule) -> Bool {
+    func isBundledRangePackageExtension(_ candidate: SymbolID, sema: SemaModule) -> Bool {
         if sema.symbols.isImportedStdlibSymbol(candidate) {
             return !sema.symbols.isSyntheticStubSymbol(candidate)
         }

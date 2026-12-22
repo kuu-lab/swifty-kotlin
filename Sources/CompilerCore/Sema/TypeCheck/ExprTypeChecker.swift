@@ -1460,6 +1460,7 @@ final class ExprTypeChecker {
                 argCount: 1,
                 argumentTypes: [sema.types.makeNonNullable(resolvedElementType)],
                 argumentLabels: [nil],
+                ctx: ctx,
                 sema: sema,
                 interner: interner
             ) {
@@ -1529,6 +1530,7 @@ final class ExprTypeChecker {
                 argCount: 1,
                 argumentTypes: [sema.types.makeNonNullable(resolvedElementType)],
                 argumentLabels: [nil],
+                ctx: ctx,
                 sema: sema,
                 interner: interner
             ) {
@@ -1565,6 +1567,7 @@ final class ExprTypeChecker {
                 argCount: 1,
                 argumentTypes: [sema.types.makeNonNullable(elementType)],
                 argumentLabels: [nil],
+                ctx: ctx,
                 sema: sema,
                 interner: interner
             ) {
