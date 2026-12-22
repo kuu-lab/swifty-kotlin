@@ -375,28 +375,36 @@ fun IntArray.arrayIndices(): kotlin.ranges.IntRange = kotlin.ranges.IntRange(0, 
 fun IntArray.arrayLastIndex(): Int = this.size - 1
 
 fun IntArray.toList(): List<Int> = this.asSequence().toList()
+public fun IntArray.toMutableList(): MutableList<Int> = this.asSequence().toMutableList()
 
 fun IntArray.isEmpty(): Boolean = this.size == 0
 fun IntArray.isNotEmpty(): Boolean = this.size != 0
 fun LongArray.toList(): List<Long> = this.asSequence().toList()
+public fun LongArray.toMutableList(): MutableList<Long> = this.asSequence().toMutableList()
 fun LongArray.isEmpty(): Boolean = this.size == 0
 fun LongArray.isNotEmpty(): Boolean = this.size != 0
 fun FloatArray.toList(): List<Float> = this.asSequence().toList()
+public fun FloatArray.toMutableList(): MutableList<Float> = this.asSequence().toMutableList()
 fun FloatArray.isEmpty(): Boolean = this.size == 0
 fun FloatArray.isNotEmpty(): Boolean = this.size != 0
 fun DoubleArray.toList(): List<Double> = this.asSequence().toList()
+public fun DoubleArray.toMutableList(): MutableList<Double> = this.asSequence().toMutableList()
 fun DoubleArray.isEmpty(): Boolean = this.size == 0
 fun DoubleArray.isNotEmpty(): Boolean = this.size != 0
 fun BooleanArray.toList(): List<Boolean> = this.asSequence().toList()
+public fun BooleanArray.toMutableList(): MutableList<Boolean> = this.asSequence().toMutableList()
 fun BooleanArray.isEmpty(): Boolean = this.size == 0
 fun BooleanArray.isNotEmpty(): Boolean = this.size != 0
 fun CharArray.toList(): List<Char> = this.asSequence().toList()
+public fun CharArray.toMutableList(): MutableList<Char> = this.asSequence().toMutableList()
 fun CharArray.isEmpty(): Boolean = this.size == 0
 fun CharArray.isNotEmpty(): Boolean = this.size != 0
 fun ByteArray.toList(): List<Byte> = this.asSequence().toList()
+public fun ByteArray.toMutableList(): MutableList<Byte> = this.asSequence().toMutableList()
 fun ByteArray.isEmpty(): Boolean = this.size == 0
 fun ByteArray.isNotEmpty(): Boolean = this.size != 0
 fun ShortArray.toList(): List<Short> = this.asSequence().toList()
+public fun ShortArray.toMutableList(): MutableList<Short> = this.asSequence().toMutableList()
 fun ShortArray.isEmpty(): Boolean = this.size == 0
 fun ShortArray.isNotEmpty(): Boolean = this.size != 0
 

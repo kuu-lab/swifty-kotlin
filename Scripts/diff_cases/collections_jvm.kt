@@ -66,6 +66,29 @@ private fun case_list_associate_by() {
     println(numbers.filter { it > 2 }.associateBy { it % 2 })
 }
 
+private fun <T> primitiveMutableCopyMatches(xs: MutableList<T>, expected: T, appended: T): Boolean {
+    val ok = xs.size == 1 && xs[0] == expected
+    xs.add(appended)
+    return ok && xs.size == 2 && xs[1] == appended
+}
+private fun casePrimitiveArrayToMutableList() {
+    val int = intArrayOf(1)
+    val result = int.toMutableList()
+    int[0] = 10
+    println(primitiveMutableCopyMatches(result, 1, 2))
+    println(primitiveMutableCopyMatches(longArrayOf(3L).toMutableList(), 3L, 4L))
+    println(primitiveMutableCopyMatches(floatArrayOf(5.25f).toMutableList(), 5.25f, 6.5f))
+    println(primitiveMutableCopyMatches(doubleArrayOf(7.25).toMutableList(), 7.25, 8.5))
+    println(primitiveMutableCopyMatches(booleanArrayOf(true).toMutableList(), true, false))
+    println(primitiveMutableCopyMatches(charArrayOf('界').toMutableList(), '界', 'Z'))
+    println(primitiveMutableCopyMatches(byteArrayOf(-9).toMutableList(), (-9).toByte(), 8.toByte()))
+    println(primitiveMutableCopyMatches(shortArrayOf(1024).toMutableList(), 1024.toShort(), 2048.toShort()))
+    val empty: IntArray? = IntArray(0)
+    val optional = empty?.toMutableList()
+    optional?.add(20)
+    println(optional?.size == 1)
+}
+
 private fun case_list_associate_with() {
     // Basic associateWith on list of integers
     val numbers = listOf(1, 2, 3, 4, 5)
@@ -584,6 +607,8 @@ fun main() {
     case_list_map_not_null()
     println("[list_of]")
     case_list_of()
+    println("[primitive_array_to_mutable_list]")
+    casePrimitiveArrayToMutableList()
     println("[list_partition]")
     case_list_partition()
     println("[list_plus_minus]")
