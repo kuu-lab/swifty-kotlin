@@ -827,12 +827,19 @@ extension DataFlowSemaPhase {
         types.setNominalTypeParameterVariances(variances, for: binding.symbol)
         let nominalBounds = typeParameterSymbols.indices.map { index -> [TypeID] in
             guard binding.record.typeParameterUpperBoundsSignatures.indices.contains(index) else { return [] }
-            return binding.record.typeParameterUpperBoundsSignatures[index].compactMap {
-                decodeImportedTypeSignature(
-                    token: $0, symbols: symbols, types: types, interner: interner,
+            return binding.record.typeParameterUpperBoundsSignatures[index].compactMap { token in
+                guard let bound = decodeImportedTypeSignature(
+                    token: token, symbols: symbols, types: types, interner: interner,
                     diagnostics: diagnostics, metadataPath: binding.metadataPath,
                     ownerFQName: binding.record.fqName, cache: cache, allowPlaceholders: isStdlibArtifact
-                )
+                ) else { return nil }
+                // An unresolved nominal reference falls back to Any in the
+                // decoder. For a bound, that recovery is flexible; it does not
+                // attest the same non-null constraint as an encoded Any.
+                if token.hasPrefix("L"), bound == types.anyType {
+                    return types.withNullability(.platformType, for: bound)
+                }
+                return bound
             }
         }
         // T indices are local to the producer. Keep nominal bounds on their
