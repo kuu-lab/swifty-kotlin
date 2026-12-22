@@ -243,32 +243,6 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
 
-                case request.knownNames.getOrElse where request.args.count == 1:
-                    // Kotlin's getOrElse is `<R, T : R>`: the fallback may
-                    // return any supertype of the Result element, so the
-                    // lambda must not be pinned to T — `Result<T>.getOrElse
-                    // { Other() }` is legal and yields R = lub(T, Other).
-                    // A Result<Nothing> has no successful value to constrain
-                    // the join at all.
-                    let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: [throwableType],
-                        returnType: request.expectedType ?? request.sema.types.nullableAnyType
-                    )))
-                    _ = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: lambdaExpectedType)
-                    request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)
-                    if let getOrElseSymbol = lookupResultMember("getOrElse", sema: request.sema, interner: request.interner) {
-                        request.sema.bindings.bindCall(request.id, binding: CallBinding(
-                            chosenCallee: getOrElseSymbol,
-                            substitutedTypeArguments: [resultElementType],
-                            parameterMapping: [0: 0]
-                        ))
-                    }
-                    let inferredFallbackType = inferredLambdaReturnType(argExpr: request.args[0].expr, ast: request.ast, sema: request.sema)
-                    let returnType = request.sema.types.lub([resultElementType, inferredFallbackType])
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(returnType) : returnType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-
                 case request.knownNames.mapMember where request.args.count == 1:
                     let contextualResult = request.expectedType.flatMap {
                         extractResultElementType($0, sema: request.sema, interner: request.interner)

@@ -30,11 +30,6 @@ public class Result<out T> {
     public fun getOrNull(): T? =
         __kkRuntimeResultValueOrNull(this)
 
-    public inline fun getOrElse(failureTransform: (Throwable) -> @UnsafeVariance T): T {
-        val exception = exceptionOrNull()
-        return if (exception == null) getOrThrow() else failureTransform(exception)
-    }
-
     public fun getOrThrow(): T =
         __kkRuntimeResultGetOrThrow(this)
 
@@ -90,6 +85,11 @@ public class Result<out T> {
     }
 
     public companion object {}
+}
+
+public inline fun <R, T : R> Result<T>.getOrElse(onFailure: (exception: Throwable) -> R): R {
+    val exception = this.exceptionOrNull()
+    return if (exception == null) this.getOrThrow() else onFailure(exception)
 }
 
 public inline fun <R, T : R> Result<T>.getOrDefault(defaultValue: R): R =

@@ -191,10 +191,8 @@ struct ResultNothingGetOrElseInferenceTests {
     }
 
     /// KUU-4180: `getOrElse` is `<R, T : R>` — the fallback may return any
-    /// supertype of the element, so `Result<T>.toState()` must accept a
-    /// fallback that is not a `T`. The bundled member signature pins the
-    /// lambda to `T`, so the member-call special inference owns the real
-    /// semantics; the implicit-receiver form must reach it too.
+    /// supertype of the element, so the implicit receiver must reach the
+    /// bundled generic extension, not pin the callback return to `T`.
     @Test func testImplicitReceiverGetOrElseAllowsSupertypeFallback() throws {
         let source = """
         class CompletedExceptionally(val cause: Throwable)
@@ -236,6 +234,32 @@ struct ResultNothingGetOrElseInferenceTests {
             sema.symbols.symbol($0.chosenCallee)?.fqName == name
         }
         #expect(calls.count == 4)
+        for call in calls {
+            #expect(call.substitutedTypeArguments.count == 2)
+            #expect(call.parameterMapping == [0: 0])
+            let signature = try #require(sema.symbols.functionSignature(for: call.chosenCallee))
+            #expect(signature.receiverType != nil)
+            #expect(signature.classTypeParameterCount == 0)
+        }
+    }
+
+    @Test func getOrElseSelectsGenericInlineExtensionForNamedAndSafeCalls() throws {
+        let ctx = try semaContext(from: """
+        fun fallback(error: Throwable): String = "fallback"
+        fun widened(value: Result<Int>): Any = value.getOrElse(onFailure = ::fallback)
+        fun safe(value: Result<Int>?): Int? = value?.getOrElse { 7 }
+        fun nonLocal(value: Result<Int>): Int {
+            value.getOrElse { return 17 }
+            return 31
+        }
+        """, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let name = ["kotlin", "getOrElse"].map(ctx.interner.intern)
+        let calls = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == name
+        }
+        #expect(calls.count == 3)
         for call in calls {
             #expect(call.substitutedTypeArguments.count == 2)
             #expect(call.parameterMapping == [0: 0])
