@@ -895,7 +895,6 @@ extension CallTypeChecker {
             return finalType
         }
 
-        contextualizeArrayReduceRightLambda(args: request.args, resolved: resolved, ctx: request.ctx, locals: &locals)
         contextualizeResolvedIntegerArguments(args: request.args, resolved: resolved, ctx: request.ctx, locals: &locals)
         let returnType = bindCallAndResolveReturnType(
             request.id,

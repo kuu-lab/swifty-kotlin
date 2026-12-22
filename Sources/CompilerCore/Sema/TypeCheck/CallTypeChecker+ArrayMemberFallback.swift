@@ -32,39 +32,6 @@ extension CallTypeChecker {
         }
     }
 
-    // Recheck the callback with the solved accumulator type. Imported generic
-    // parameters otherwise survive in lambda locals and lose numeric boxing.
-    func contextualizeArrayReduceRightLambda(
-        args: [CallArgument], resolved: ResolvedCall,
-        ctx: TypeInferenceContext, locals: inout LocalBindings
-    ) {
-        let sema = ctx.sema
-        let knownNames = KnownCompilerNames(interner: ctx.interner)
-        guard let chosen = resolved.chosenCallee,
-              let symbol = sema.symbols.symbol(chosen),
-              symbol.name == knownNames.reduceRight,
-              sema.symbols.isSourceBackedSymbol(chosen),
-              symbol.fqName == [ctx.interner.intern("kotlin"), ctx.interner.intern("collections"), symbol.name],
-              let signature = sema.symbols.functionSignature(for: chosen),
-              let receiver = signature.receiverType,
-              let receiverClass = driver.helpers.nominalSymbol(of: receiver, types: sema.types),
-              sema.symbols.symbol(receiverClass)?.fqName == [ctx.interner.intern("kotlin"), ctx.interner.intern("Array")]
-        else { return }
-        let variables = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-        for (index, argument) in args.enumerated() {
-            guard case .lambdaLiteral = ctx.ast.arena.expr(argument.expr),
-                  let parameterIndex = resolved.parameterMapping[index],
-                  signature.parameterTypes.indices.contains(parameterIndex)
-            else { continue }
-            let expected = sema.types.substituteTypeParameters(
-                in: signature.parameterTypes[parameterIndex],
-                substitution: resolved.substitutedTypeArguments,
-                typeVarBySymbol: variables
-            )
-            _ = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals, expectedType: expected)
-        }
-    }
-
     func collectPrimitiveArraySourceMembers(
         named calleeName: InternedString,
         receiverType: TypeID,
