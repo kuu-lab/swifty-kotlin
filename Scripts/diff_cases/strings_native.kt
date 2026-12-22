@@ -150,8 +150,9 @@ private fun case_char_is_surrogate_matches_expected_output() {
 }
 
 private fun case_char_is_title_case_matches_expected_output() {
-    println('\u01C5'.isTitleCase())
-    println('A'.isTitleCase())
+    fun Char.implicitTitleCase(): Boolean = isTitleCase()
+    println('\u01C5'.implicitTitleCase().toString())
+    println('A'.isTitleCase().toString())
 }
 
 private fun case_char_case_conversion_helpers_handle_unicode_mappings() {
