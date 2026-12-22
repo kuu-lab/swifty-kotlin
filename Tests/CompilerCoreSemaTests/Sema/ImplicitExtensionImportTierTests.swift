@@ -88,4 +88,42 @@ struct ImplicitExtensionImportTierTests {
         #expect(found == Set(expectedOwners.keys))
     }
 
+    @Test(arguments: [true, false])
+    func rejectedImplicitMemberRetriesOrdinaryExtensionTiers(importProvidesDefault: Bool) throws {
+        let defaultValue = importProvidesDefault ? " = \"import\"" : ""
+        let ctx = try semaContext(from: [
+            """
+            package foreign
+            import witness.Box
+            fun Box.choose(marker: String\(defaultValue)): String = marker
+            """,
+            """
+            package witness
+            import foreign.choose
+            class Box { fun choose(required: Int): String = "member" }
+            private fun Box.choose(): String = "package"
+            fun Box.retry(): String = choose()
+            fun Box.member(): String = choose(1)
+            """,
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let name = ctx.interner.intern("choose")
+        let callBindings = try ast.arena.exprs.enumerated().compactMap { index, expression -> (Int, SymbolID)? in
+            guard case let .call(callee, _, arguments, _) = expression,
+                  case let .nameRef(candidate, _) = ast.arena.expr(callee), candidate == name
+            else { return nil }
+            let id = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(id, in: ctx) else { return nil }
+            return (arguments.count, try #require(sema.bindings.callBinding(for: id)).chosenCallee)
+        }
+        #expect(callBindings.count == 2)
+        for (arity, selected) in callBindings {
+            let symbol = try #require(sema.symbols.symbol(selected))
+            let expected = arity == 1 ? ["witness", "Box", "choose"]
+                : [importProvidesDefault ? "foreign" : "witness", "choose"]
+            #expect(symbol.fqName == expected.map(ctx.interner.intern))
+        }
+    }
+
 }
