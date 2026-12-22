@@ -614,6 +614,15 @@ public fun String.compareTo(other: String, ignoreCase: Boolean = false): Int {
     return this.length - other.length
 }
 
+public fun <C : MutableCollection<in Char>> CharSequence.toCollection(destination: C): C {
+    var index = 0
+    while (index < length) {
+        destination.add(this[index])
+        index++
+    }
+    return destination
+}
+
 public fun String.trim(): String = (this as CharSequence).trim().toString()
 public fun String.trimStart(): String = (this as CharSequence).trimStart().toString()
 public fun String.trimEnd(): String = (this as CharSequence).trimEnd().toString()

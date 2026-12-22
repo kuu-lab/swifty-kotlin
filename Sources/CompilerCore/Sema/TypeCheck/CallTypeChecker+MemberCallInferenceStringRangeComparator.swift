@@ -26,36 +26,6 @@ extension CallTypeChecker {
         let stringHOFReceiverType = request.safeCall
             ? request.sema.types.makeNonNullable(receiverType)
             : receiverType
-        if request.calleeName == request.knownNames.toCollection,
-           request.args.count == 1,
-           isSyntheticStringLikeType(stringHOFReceiverType, sema: request.sema)
-        {
-            let destinationExpectedType = mutableCollectionDestinationExpectedType(
-                argumentExpr: request.args[0].expr,
-                elementType: request.sema.types.make(.primitive(.char, .nonNull)),
-                expectedType: request.expectedType,
-                sema: request.sema,
-                interner: request.interner,
-                ast: request.ast
-            )
-            let destinationType = driver.inferExpr(
-                request.args[0].expr,
-                ctx: request.ctx,
-                locals: &locals,
-                expectedType: destinationExpectedType
-            )
-            bindSyntheticStringMemberDirectlyIfAvailable(
-                request.id,
-                calleeName: request.calleeName,
-                argumentCount: request.args.count,
-                receiverType: stringHOFReceiverType,
-                sema: request.sema,
-                interner: request.interner
-            )
-            let finalType = request.safeCall ? request.sema.types.makeNullable(destinationType) : destinationType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
-        }
         if let boundType = tryInferStringHOF(request, receiverType: stringHOFReceiverType, locals: &locals) {
             return boundType
         }

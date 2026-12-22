@@ -721,6 +721,12 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "declarations/CharSequenceToCollection.kt",
+      "virtualPath": "<kswiftk-jvm>/char-sequence-to-collection.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/TextIndexing.kt",
       "virtualPath": "<kswiftk-jvm>/text-indexing.kt",
       "excludeFromStdlibBuild": true,

@@ -3350,6 +3350,13 @@ private fun caseEdgeKotlinTextToMutableListEdgeCases() {
     println(b)
 }
 
+private class ToCollectionCharWindow : CharSequence {
+    override val length: Int get() = 2
+    override fun get(index: Int): Char = "qr"[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        "qr".substring(startIndex, endIndex)
+}
+
 private fun caseEdgeKotlinTextToCollectionEdgeCases() {
     val list = mutableListOf<Char>('x')
     val returnedList: MutableList<Char> = "ab".toCollection(list)
@@ -3365,6 +3372,15 @@ private fun caseEdgeKotlinTextToCollectionEdgeCases() {
 
     val empty = mutableListOf<Char>('q')
     println("".toCollection(empty))
+
+    val custom: CharSequence = ToCollectionCharWindow()
+    val destination = mutableListOf<Any>()
+    val returned = custom.toCollection(destination)
+    val inferred = custom.toCollection(mutableListOf())
+    val first: Char = inferred[0]
+    println(returned === destination)
+    println(returned)
+    println(first)
 }
 
 private fun caseEdgeKotlinTextToSortedSetEdgeCases() {
