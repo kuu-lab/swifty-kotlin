@@ -974,23 +974,26 @@ extension CallTypeChecker {
                 && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
                 && isScopeExtensionCandidate(candidate, ctx: ctx)
         }
-        func isCurrentSourceZeroParameter(_ candidate: SymbolID) -> Bool {
-            guard let source = ctx.cachedSymbol(candidate)?.declSite,
-                  driver.sourceManager?.origin(of: source.start.file) == .user,
-                  let signature = sema.symbols.functionSignature(for: candidate)
+        func isOrdinaryZeroParameter(_ candidate: SymbolID) -> Bool {
+            guard let symbol = ctx.cachedSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.parameterTypes.isEmpty
             else { return false }
-            return signature.parameterTypes.isEmpty
+            if let source = symbol.declSite, driver.sourceManager?.origin(of: source.start.file) == .user {
+                return true
+            }
+            return symbol.flags.contains(.importedLibrary)
+                && !sema.symbols.isImportedStdlibSymbol(candidate)
+                && sema.symbols.externalLinkName(for: candidate)?.isEmpty == false
         }
-        guard candidates.contains(where: isCurrentSourceZeroParameter) else { return false }
+        guard candidates.contains(where: isOrdinaryZeroParameter) else { return false }
         let call = CallExpr(range: range, calleeName: name, args: [], explicitTypeArgs: [])
         let viable = Set(ctx.resolver.probeCall(
             candidates: candidates, call: call, expectedType: nil,
             implicitReceiverType: safeCall ? sema.types.makeNonNullable(receiverType) : receiverType, ctx: sema
         ).viableCandidates.map(\.symbol))
         let nearest = ctx.valueScopeLookup(name, matching: viable.contains).matches
-        // A separately compiled override can still require legacy lowering.
-        // Never let a lower current-source extension change that decision.
-        return !nearest.isEmpty && nearest.allSatisfy(isCurrentSourceZeroParameter)
+        return !nearest.isEmpty && nearest.allSatisfy(isOrdinaryZeroParameter)
     }
 
     private func resolveCollectionFallbackCallee(

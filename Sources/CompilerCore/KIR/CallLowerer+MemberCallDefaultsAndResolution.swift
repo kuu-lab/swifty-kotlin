@@ -342,6 +342,22 @@ extension CallLowerer {
         interner: StringInterner,
         receiverTypeOverride: TypeID? = nil
     ) -> InternedString {
+        // A top-level extension loaded from a user library already has a
+        // callable target. Receiver-based stdlib compatibility cannot replace it.
+        if let chosenCallee,
+           let symbol = sema.symbols.symbol(chosenCallee),
+           symbol.kind == .function, symbol.flags.contains(.importedLibrary),
+           sema.symbols.parentSymbol(for: chosenCallee).flatMap(sema.symbols.symbol)
+               .map({ $0.kind == .package || $0.fqName + [symbol.name] != symbol.fqName }) ?? true,
+           sema.symbols.memberExtensionOwnerSymbol(for: chosenCallee) == nil,
+           !sema.symbols.isImportedStdlibSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+           sema.symbols.functionSignature(for: chosenCallee)?.receiverType != nil,
+           let externalLinkName = sema.symbols.externalLinkName(for: chosenCallee),
+           !externalLinkName.isEmpty
+        {
+            return interner.intern(externalLinkName)
+        }
         if let sequenceBuilderCallee = sequenceBuilderRuntimeCalleeName(
             chosenCallee: chosenCallee,
             calleeName: fallback,
