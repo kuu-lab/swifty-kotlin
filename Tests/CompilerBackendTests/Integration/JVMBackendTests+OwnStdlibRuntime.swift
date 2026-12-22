@@ -474,6 +474,53 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibMapPredicateQuantifiersPreserveCallbackContracts() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            import java.util.Collections;
+            import java.util.LinkedHashMap;
+            import java.util.Map;
+            import kotlin.collections.MapsKt;
+            import kotlin.jvm.functions.Function1;
+
+            public final class MapPredicateQuantifiers {
+                public static void main(String[] args) {
+                    Map<Integer,String> empty = Collections.emptyMap();
+                    Function1<Map.Entry<? extends Number,? extends CharSequence>, Boolean> never =
+                        value -> { throw new AssertionError("empty map callback"); };
+                    System.out.println(MapsKt.<Number,CharSequence>any(empty, never));
+                    System.out.println(MapsKt.<Number,CharSequence>all(empty, never));
+                    System.out.println(MapsKt.<Number,CharSequence>none(empty, never));
+
+                    Map<Integer,String> populated = new LinkedHashMap<>();
+                    populated.put(7, null);
+                    populated.put(8, "eight");
+                    StringBuilder seen = new StringBuilder();
+                    Function1<Map.Entry<? extends Number,? extends CharSequence>, Boolean> test = e -> {
+                        seen.append(e.getKey());
+                        return e.getValue() == null;
+                    };
+                    System.out.println(MapsKt.<Number,CharSequence>any(populated, test) + ":" + seen);
+                    seen.setLength(0);
+                    System.out.println(MapsKt.<Number,CharSequence>all(populated, test) + ":" + seen);
+                    seen.setLength(0);
+                    System.out.println(MapsKt.<Number,CharSequence>none(populated, test) + ":" + seen);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("MapPredicateQuantifiers.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "MapPredicateQuantifiers"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "false\ntrue\ntrue\ntrue:7\nfalse:78\nfalse:7\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func ownStdlibRepeatableContainerMarker() throws {
         let library = try JVMOwnStdlibCache.shared.library()
         try withWorkspace { root in
