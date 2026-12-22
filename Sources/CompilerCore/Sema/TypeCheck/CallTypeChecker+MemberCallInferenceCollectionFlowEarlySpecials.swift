@@ -124,8 +124,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         // KSP-1021: MutableList source extensions share names with retained
         // synthetic member fallbacks. Bind the exact source overload before the
         // generic collection/member resolver can select the fallback by name and
-        // arity alone. The mutable receiver check also keeps List.asReversed()
-        // read-only when the static receiver is only List<T>.
+        // arity alone.
         let isMutableListPredicateName = calleeName == knownNames.removeAll || calleeName == knownNames.retainAll
         let hasMutableListPredicateArgument = args.count == 1
             && (ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef ?? false)
@@ -135,7 +134,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
            !isJVMSequencedCollectionMember,
            (!isMutableListPredicateName || hasMutableListPredicateArgument),
            [
-               knownNames.asReversed, knownNames.remove, knownNames.removeFirst, knownNames.removeFirstOrNull,
+               knownNames.remove, knownNames.removeFirst, knownNames.removeFirstOrNull,
                knownNames.removeLast, knownNames.removeLastOrNull, knownNames.removeAll, knownNames.retainAll,
                knownNames.reverse, knownNames.shuffle,
            ].contains(calleeName)
@@ -151,12 +150,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             let resultType: TypeID
 
             switch calleeName {
-            case knownNames.asReversed where args.isEmpty:
-                bound = bindBundledListSourceFunction(
-                    typeArguments: mutableSourceArguments,
-                    requireMutableListReceiver: true
-                )
-                resultType = receiverType
             case knownNames.remove where args.count == 1 && args[0].label == knownNames.indexLabel:
                 _ = driver.inferExpr(
                     args[0].expr,

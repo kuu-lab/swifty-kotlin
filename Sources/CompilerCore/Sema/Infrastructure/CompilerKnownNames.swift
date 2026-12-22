@@ -1552,7 +1552,6 @@ package struct KnownCompilerNames {
             "take",
             "drop",
             "reversed",
-            "asReversed",
             "sorted",
             "shuffled",
             "distinct",
