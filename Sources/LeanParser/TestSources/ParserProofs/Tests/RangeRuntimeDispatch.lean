@@ -62,7 +62,7 @@ theorem shortCircuitPredicateFallbackUsesExistingRuntimeRoutes :
     (eligibility .longRange "find" 1).resultFallback = true ∧
     (eligibility .charProgression "all" 1).resultFallback = true ∧
     (eligibility .intRange "find" 1).sourceLookup = true ∧
-    (eligibility .intRange "first" 1).resultFallback = true ∧
+    (eligibility .intRange "first" 1).resultFallback = false ∧
     (eligibility .intRange "last" 0).resultFallback = true := by decide
 
 open ParserProofs.RangeMemberFallback in
@@ -97,7 +97,7 @@ theorem scalarFallbackUsesExistingRuntimeRoutes :
     (eligibility .intProgression "firstOrNull" 0).resultFallback = false ∧
     (eligibility .longRange "firstOrNull" 0).resultFallback = true ∧
     (eligibility .charRange "sorted" 0).resultFallback = true ∧
-    (eligibility .intRange "firstOrNull" 1).resultFallback = true ∧
+    (eligibility .intRange "firstOrNull" 1).resultFallback = false ∧
     (eligibility .intRange "toList" 0).resultFallback = true ∧
     (eligibility .intProgression "firstOrNull" 0).sourceLookup = true := by decide
 
@@ -107,5 +107,16 @@ theorem rangeToListPreservesDirectBootstrapAndSourceEligibility :
     (eligibility .intProgression "toList" 0).resultFallback = true ∧
     (eligibility .ulongRange "toList" 0).resultFallback = false ∧
     (eligibility .uintProgression "toList" 0).sourceLookup = true := by decide
+
+open ParserProofs.RangeMemberFallback in
+theorem predicateExtremumFallbackUsesExistingRuntimeRoutes :
+    (eligibility .intRange "first" 1).resultFallback = false ∧
+    (eligibility .uintRange "last" 1).resultFallback = false ∧
+    (eligibility .ulongProgression "firstOrNull" 1).resultFallback = false ∧
+    (eligibility .ulongProgression "last" 1).resultFallback = false ∧
+    (eligibility .longRange "first" 1).resultFallback = true ∧
+    (eligibility .charProgression "lastOrNull" 1).resultFallback = true ∧
+    (eligibility .ulongProgression "last" 0).resultFallback = true ∧
+    (eligibility .intRange "lastOrNull" 1).sourceLookup = true := by decide
 
 end ParserProofs.Tests.RangeRuntimeDispatch
