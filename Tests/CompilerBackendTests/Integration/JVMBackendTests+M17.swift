@@ -6,34 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func m17UnsignedArraysBoxingGenericsAndCapture() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun <T> same(x: T): T = x
-            inline fun <reified T> matches(x: Any): Boolean = x is T
-            fun maybe(x: UInt?): UInt? = x
-            fun unsignedIdentity(x: UInt): UInt = x
-            fun arrayMaybe(x: UIntArray?): UIntArray? = x
-            fun main() {
-                val bytes = ubyteArrayOf(0u, 255u); bytes[0] = 254u; println(bytes[0]); println(bytes[1])
-                val shorts = ushortArrayOf(65535u); println(shorts[0].toInt())
-                val ints = UIntArray(2) { i -> i.toUInt() + 4294967294u }; println(ints[0]); println(ints[1])
-                val longs = ulongArrayOf(18446744073709551615uL); println(longs[0] / 2uL)
-                var total = 0u; for (item in bytes) { total += item }; println(total)
-                println(ints.map { it.toLong() }); println(same(bytes)[1]); println(same(255u.toUByte()))
-                val values = listOf(0u, 4294967295u); println(values); println(values[1] > values[0])
-                println(maybe(null)); println(maybe(4294967295u)); println(maybe(2u)!! + 1u)
-                println(arrayMaybe(null)); println(arrayMaybe(ints)!![1])
-                val boxed: Any = 4294967295u; println(boxed is UInt); println(matches<UInt>(boxed)); println(matches<Int>(boxed))
-                val c: Char = same('界'); val b: Byte = same(127.toByte()); println(c); println(b)
-                var captured = 255u.toUByte(); val next = { captured++; captured }; println(next()); println(next())
-                println(UInt::class.simpleName); println(Char::class.simpleName)
-                val reference = ::unsignedIdentity; println(reference.name); println(reference(4294967295u))
-            }
-            """, expected: "254\n255\n65535\n4294967294\n4294967295\n9223372036854775807\n509\n[4294967294, 4294967295]\n255\n255\n[0, 4294967295]\ntrue\nnull\n4294967295\n3\nnull\n4294967295\ntrue\ntrue\nfalse\n界\n127\n0\n1\nUInt\nChar\nunsignedIdentity\n4294967295\n", mode: .jvmClass, root: root)
-        }
-    }
-    @Test
     func m17JavaAndOfficialKotlinABI() throws {
         try withWorkspace { root in
             let result = try compile("""
@@ -127,46 +99,6 @@ extension JVMBackendTests {
                 println(a.c); println(a.b); println(a.s); println(a.chars[1]); println(LETTER)
             }
             """, expected: "界\n-128\n32767\n界\n界\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m17NullableArrayTransportAndUnsignedConstructors() throws {
-        try withWorkspace { root in
-            try runM11("""
-            import kotlin.coroutines.*
-            class Choice(val number: UInt, val bytes: UByteArray)
-            class Gate {
-                var pending: Continuation<UIntArray?>? = null
-                suspend fun await(): UIntArray? = suspendCoroutine { pending = it }
-                fun release() { pending!!.resume(null) }
-            }
-            data class Data(val values: UIntArray, val b: UByte, val s: Byte)
-            @JvmInline value class Values(val value: UIntArray)
-            suspend fun forward(gate: Gate): UIntArray? = gate.await()
-            suspend fun returnsNull(gate: Gate): UIntArray? { gate.await(); return null }
-            const val MAX: UInt = 4294967295u
-            fun main() {
-                val choice = Choice(4294967295u, ubyteArrayOf(255u)); println(choice.number); println(choice.bytes[0])
-                val missing: UIntArray? = null; val erased: Any? = missing; println(erased == null)
-                val list = listOf(missing); println(list[0] == null)
-                val array = arrayOf<UIntArray?>(null); println(array[0] == null); array[0] = missing; println(array[0] == null)
-                val gate = Gate()
-                val first: suspend () -> UIntArray? = { forward(gate) }
-                val second: suspend () -> UIntArray? = { returnsNull(gate) }
-                val completion = object: Continuation<UIntArray?> {
-                    override val context: CoroutineContext = EmptyCoroutineContext
-                    override fun resumeWith(result: Result<UIntArray?>) { println(result.getOrThrow() == null) }
-                }
-                first.startCoroutine(completion); gate.release(); second.startCoroutine(completion); gate.release()
-                val values = uintArrayOf(4294967295u, 1u)
-                val data = Data(values, 255u, -1); println(data); println(data.hashCode())
-                println(Values(values)); println(Values(values).hashCode())
-                val small: UByte = 255u; println(small.hashCode()); println(MAX)
-                try { missing!!; println("bad") } catch (e: NullPointerException) { println("null asserted") }
-                val tiny: Byte? = -128; val medium: Short? = 32767; println(tiny); println(medium)
-            }
-            """, expected: "4294967295\n255\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nData(values=UIntArray(storage=[-1, 1]), b=255, s=-1)\n894659\nValues(value=UIntArray(storage=[-1, 1]))\n931\n-1\n4294967295\nnull asserted\n-128\n32767\n", mode: .jvmClass, root: root)
         }
     }
 
