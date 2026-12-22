@@ -851,6 +851,7 @@ package struct KnownCompilerNames {
     package let kotlinResultFQName: [InternedString]
     let sourceBackedArrayCopyFQNames: Set<[InternedString]>
     let atomicScalarFactoryFQNames: Set<[InternedString]>
+    let atomicMigrationReceiverFQNames: Set<[InternedString]>
     let mutableMapLikeFQNames: Set<[InternedString]>
     let mutableSetLikeFQNames: Set<[InternedString]>
     let reusableSyntheticSourceBackedFQNames: Set<[InternedString]>
@@ -1056,6 +1057,15 @@ package struct KnownCompilerNames {
             [java, util, javaConcurrent, javaAtomic, interner.intern("AtomicLongArray")],
             [java, util, javaConcurrent, javaAtomic, interner.intern("AtomicReferenceArray")],
         ]
+
+        // The importless-migration policy excludes AtomicArray and includes
+        // AtomicNativePtr, unlike the allocation/factory classifier.
+        atomicMigrationReceiverFQNames = atomicScalarFactoryFQNames.subtracting([
+            [kotlin, kotlinConcurrent, atomicArrayName],
+            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicArrayName],
+        ]).union([
+            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, interner.intern("AtomicNativePtr")],
+        ])
 
         // KUU-556: LinkedHashMap is a real HashMap subclass (its own symbol),
         // not a MutableMap typealias resolving straight through to MutableMap.
