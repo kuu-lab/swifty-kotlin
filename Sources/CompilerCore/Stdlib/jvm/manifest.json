@@ -646,6 +646,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/collections/IterableWindows.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-windows.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "declarations/CollectionFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collections-runtime.kt",
       "excludeFromStdlibBuild": false
