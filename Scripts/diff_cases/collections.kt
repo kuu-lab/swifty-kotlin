@@ -241,6 +241,39 @@ private fun casePreservesEmptyCapacityAndCopyConstructors() {
     println(input)
 }
 
+private fun case_migrated_mutable_list_fill_uses_runtime_helper() {
+    val list = mutableListOf(1, 2, 3)
+    list.fill(9)
+    println(list)
+}
+
+private fun case_migrated_list_element_at_or_null_uses_runtime_helper() {
+    val list = listOf(10, 20, 30)
+    println(list.elementAtOrNull(1) ?: -1)
+    println(list.elementAtOrNull(5) ?: -1)
+}
+
+private fun case_migrated_list_average_uses_runtime_helper() {
+    val list = listOf(2, 4, 6)
+    println(list.average())
+}
+
+private fun case_migrated_list_average_supports_double_elements() {
+    println(listOf(1.0, 2.5, 3.5).average())
+}
+
+private fun case_migrated_list_min_or_null_smallest_or_empty() {
+    println(listOf(5, 2, 3).minOrNull())
+    println(emptyList<Int>().minOrNull() == null)
+}
+
+private fun case_migrated_list_min_by_or_null_selected_or_empty() {
+    val values = listOf(5, 2, 3)
+    println(values.minByOrNull { it % 3 })
+    val empty = emptyList<Int>()
+    println(empty.minByOrNull { it % 3 } == null)
+}
+
 private fun case_list_as_reversed() {
     println(listOf(1, 2, 3).asReversed())
     println(listOf("a", "b", "c").asReversed())
@@ -4742,6 +4775,18 @@ fun main() {
     caseReifiedInlineGenericSortOnLocallyCreatedMutableList()
     println("[preserves_empty_capacity_and_copy_constructors]")
     casePreservesEmptyCapacityAndCopyConstructors()
+    println("[migrated_mutable_list_fill_uses_runtime_helper]")
+    case_migrated_mutable_list_fill_uses_runtime_helper()
+    println("[migrated_list_element_at_or_null_uses_runtime_helper]")
+    case_migrated_list_element_at_or_null_uses_runtime_helper()
+    println("[migrated_list_average_uses_runtime_helper]")
+    case_migrated_list_average_uses_runtime_helper()
+    println("[migrated_list_average_supports_double_elements]")
+    case_migrated_list_average_supports_double_elements()
+    println("[migrated_list_min_or_null_smallest_or_empty]")
+    case_migrated_list_min_or_null_smallest_or_empty()
+    println("[migrated_list_min_by_or_null_selected_or_empty]")
+    case_migrated_list_min_by_or_null_selected_or_empty()
     println("[list_as_reversed]")
     case_list_as_reversed()
     println("[list_associate_group_hofs]")
