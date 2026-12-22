@@ -60,7 +60,24 @@ extension OverloadResolver {
         // The fixed-result case can use ordinary specificity directly; an
         // unresolved generic result instead stays open for refinement.
         let mostSpecificCandidate: SymbolID?
-        if compareSpecificityBeforeLambdaRefinement,
+        if ignoringLambdaReturnTypeArgumentIndices.count == 1,
+           viable.count > 1,
+           let winner = viable.first(where: { lhs in
+               isExtension(lhs, typeSystem: ctx.types) && viable.allSatisfy { rhs in
+                   lhs.symbol == rhs.symbol || (
+                       isExtension(rhs, typeSystem: ctx.types)
+                           && lhs.parameterMapping == rhs.parameterMapping
+                           && lhs.contextParameterArgumentMapping == rhs.contextParameterArgumentMapping
+                           && lhs.effectiveDefaultValues == rhs.effectiveDefaultValues
+                           && lhs.usesVararg == rhs.usesVararg
+                           && lhs.isLowPriorityInOverloadResolution == rhs.isLowPriorityInOverloadResolution
+                           && hasMoreSpecificTypeParameterBounds(lhs.signature, than: rhs.signature, typeSystem: ctx.types)
+                   )
+               }
+           })
+        {
+            mostSpecificCandidate = winner.symbol
+        } else if compareSpecificityBeforeLambdaRefinement,
            viable.count > 1,
            ignoringLambdaReturnTypeArgumentIndices.count == 1,
            let lambdaIndex = ignoringLambdaReturnTypeArgumentIndices.first,
@@ -3129,7 +3146,8 @@ extension OverloadResolver {
         // Compare bounds only for alpha-equivalent declaration shapes; concrete
         // instantiations alone lose the distinction between T : Any and Comparable<T>.
         guard lhs.parameterTypes == rhs.parameterTypes.map(renamed),
-              lhs.receiverType == rhs.receiverType.map(renamed)
+              lhs.receiverType == rhs.receiverType.map(renamed),
+              lhs.contextParameterTypes == rhs.contextParameterTypes.map(renamed)
         else { return false }
         func bounds(_ signature: FunctionSignature, _ index: Int) -> [TypeID] {
             let declared = index < signature.typeParameterUpperBoundsList.count
