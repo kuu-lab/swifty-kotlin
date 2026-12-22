@@ -133,18 +133,6 @@ extension CallTypeChecker {
             ) {
                 return fallbackType
             }
-            if let fallbackType = tryFileMemberFallback(
-                request.id,
-                calleeName: request.calleeName,
-                isClassNameReceiver: isClassNameReceiver,
-                safeCall: request.safeCall,
-                receiverID: request.receiverID,
-                args: request.args,
-                ctx: request.ctx,
-                locals: &locals
-            ) {
-                return fallbackType
-            }
             if let fallbackType = tryArrayMemberFallback(
                 request.id,
                 calleeName: request.calleeName,

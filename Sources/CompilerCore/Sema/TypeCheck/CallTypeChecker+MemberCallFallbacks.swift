@@ -5,7 +5,6 @@ extension CallTypeChecker {
         case regex
         case kFunction
         case string
-        case file
         case array
         case range
     }
@@ -18,8 +17,8 @@ extension CallTypeChecker {
         locals: inout LocalBindings
     ) -> TypeID? {
         let fallbackOrder: [CommonMemberCallFallback] = collectionFallbackFirst
-            ? [.collection, .regex, .kFunction, .string, .file, .array, .range]
-            : [.regex, .kFunction, .string, .file, .collection, .array, .range]
+            ? [.collection, .regex, .kFunction, .string, .array, .range]
+            : [.regex, .kFunction, .string, .collection, .array, .range]
 
         for fallback in fallbackOrder {
             let fallbackType: TypeID?
@@ -61,17 +60,6 @@ extension CallTypeChecker {
                 )
             case .string:
                 fallbackType = tryStringMemberFallback(
-                    request.id,
-                    calleeName: request.calleeName,
-                    isClassNameReceiver: isClassNameReceiver,
-                    safeCall: request.safeCall,
-                    receiverID: request.receiverID,
-                    args: request.args,
-                    ctx: request.ctx,
-                    locals: &locals
-                )
-            case .file:
-                fallbackType = tryFileMemberFallback(
                     request.id,
                     calleeName: request.calleeName,
                     isClassNameReceiver: isClassNameReceiver,
@@ -516,44 +504,6 @@ extension CallTypeChecker {
         }
 
         let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-        sema.bindings.bindExprType(id, type: finalType)
-        return finalType
-    }
-
-    func tryFileMemberFallback(
-        _ id: ExprID,
-        calleeName: InternedString,
-        isClassNameReceiver: Bool,
-        safeCall: Bool,
-        receiverID: ExprID,
-        args: [CallArgument],
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) -> TypeID? {
-        let sema = ctx.sema
-        let interner = ctx.interner
-        let knownNames = KnownCompilerNames(interner: interner)
-        guard !isClassNameReceiver else {
-            return nil
-        }
-        let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        guard let (_, owner) = resolveClassTypeSymbol(nonNullReceiverType, sema: sema),
-              owner.fqName.count == 3,
-              owner.fqName[0] == knownNames.java,
-              owner.fqName[1] == knownNames.io,
-              owner.fqName[2] == knownNames.file
-        else {
-            return nil
-        }
-
-        let memberName = interner.resolve(calleeName)
-        guard memberName == "appendText", args.count == 1 else {
-            return nil
-        }
-
-        _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.stringType)
-        let finalType = safeCall ? sema.types.makeNullable(sema.types.unitType) : sema.types.unitType
         sema.bindings.bindExprType(id, type: finalType)
         return finalType
     }
