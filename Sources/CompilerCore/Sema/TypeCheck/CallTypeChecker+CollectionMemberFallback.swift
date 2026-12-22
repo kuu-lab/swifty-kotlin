@@ -271,8 +271,7 @@ extension CallTypeChecker {
             return sema.types.make(.primitive(.boolean, .nonNull))
         }
 
-        if memberName == knownNames.sort ||
-            memberName == knownNames.sortBy ||
+        if memberName == knownNames.sortBy ||
             memberName == knownNames.sortByDescending ||
             memberName == knownNames.clear
         {

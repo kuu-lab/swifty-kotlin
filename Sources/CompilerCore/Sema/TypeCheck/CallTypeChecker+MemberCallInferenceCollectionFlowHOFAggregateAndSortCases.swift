@@ -793,10 +793,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedIterableAggregateTypeArguments = [collectionElementType, selectorType]
             }
 
-        case knownNames.sort, knownNames.sorted, knownNames.sortedDescending:
-            let isInPlaceMutation = calleeName == knownNames.sort
+        case knownNames.sorted, knownNames.sortedDescending:
             guard args.isEmpty else {
-                let failedType = isInPlaceMutation ? sema.types.unitType : sema.types.anyType
+                let failedType = sema.types.anyType
                 sema.bindings.bindExprType(id, type: failedType)
                 return failedType
             }
@@ -812,7 +811,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         "Type argument does not satisfy upper bound constraint.",
                         range: ast.arena.exprRange(id)
                     )
-                    let failedType = isInPlaceMutation ? sema.types.unitType : (safeCall ? sema.types.nullableAnyType : sema.types.anyType)
+                    let failedType = safeCall ? sema.types.nullableAnyType : sema.types.anyType
                     sema.bindings.bindExprType(id, type: failedType)
                     return failedType
                 }
@@ -820,9 +819,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             if !bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
                 _ = bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
             }
-            if isInPlaceMutation {
-                resultType = sema.types.unitType
-            } else if isSequenceReceiver {
+            if isSequenceReceiver {
                 resultType = receiverType
             } else {
                 resultType = listResultType
