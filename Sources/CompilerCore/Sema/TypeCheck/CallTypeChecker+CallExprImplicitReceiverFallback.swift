@@ -282,27 +282,6 @@ extension CallTypeChecker {
                 return resultType
             }
 
-            if receiverType == nonNullReceiver,
-               sema.types.isSubtype(nonNullReceiver, sema.types.booleanType)
-            {
-                let resultType = sema.types.booleanType
-                switch calleeName {
-                case knownNames.not where args.isEmpty:
-                    sema.bindings.bindExprType(id, type: resultType)
-                    return resultType
-                case knownNames.and where args.count == 1,
-                     knownNames.or where args.count == 1,
-                     knownNames.xor where args.count == 1:
-                    for arg in args {
-                        _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: sema.types.booleanType)
-                    }
-                    sema.bindings.bindExprType(id, type: resultType)
-                    return resultType
-                default:
-                    break
-                }
-            }
-
             var memberCandidates = driver.helpers.collectMemberFunctionCandidates(
                 named: calleeName,
                 receiverType: nonNullReceiver,

@@ -39,6 +39,46 @@ struct PrimitiveBitFunctionTypeTests {
     }
 
     @Test
+    func booleanOperatorsResolveNestedGenericOperandsFromTheirMemberSignatures() throws {
+        let context = try semaContext(from: """
+        @Suppress("UNCHECKED_CAST")
+        fun <T> predicate(): T = true as T
+        fun direct(value: Boolean): Boolean = value.and(other = predicate())
+        fun safe(value: Boolean?): Boolean? = value?.or(other = predicate())
+        fun infix(value: Boolean): Boolean = value xor predicate()
+        """, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "Unexpected diagnostics: \(context.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func implicitBooleanOperatorResolvesItsDeclaredMemberBeforeNestedInference() throws {
+        let context = try semaContext(from: """
+        @Suppress("UNCHECKED_CAST")
+        fun <T> predicate(): T = true as T
+        fun Boolean.probe(): Boolean = xor(other = predicate())
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: "xor", in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.symbol(callee)?.fqName.map(context.interner.resolve) == ["kotlin", "Boolean", "xor"])
+    }
+
+    @Test
+    func implicitBooleanNotBindsTheDeclaredOperator() throws {
+        let context = try semaContext(from: """
+        fun Boolean.probe(): Boolean = not()
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: "not", in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let declaration = try #require(sema.symbols.symbol(callee))
+        #expect(declaration.fqName.map(context.interner.resolve) == ["kotlin", "Boolean", "not"])
+        #expect(declaration.flags.contains(.operatorFunction))
+    }
+
+    @Test
     func testUnsignedRotationsPreserveReceiverType() throws {
         let source = """
         fun probe(ui: UInt, ul: ULong, count: Int) {

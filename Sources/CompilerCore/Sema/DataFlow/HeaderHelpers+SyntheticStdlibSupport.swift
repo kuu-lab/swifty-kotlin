@@ -180,6 +180,41 @@ extension DataFlowSemaPhase {
         }
     }
 
+    // Kotlin Boolean is represented by a primitive TypeID, not a source-defined class.
+    // Register its real intrinsic operators as ordinary typed nominal candidates.
+    func registerSyntheticBooleanOperators(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        kotlinPkg: [InternedString]
+    ) {
+        let booleanSymbol = ensureClassSymbol(named: "Boolean", in: kotlinPkg, symbols: symbols, interner: interner)
+        let operations: [(String, String, SymbolFlags, Bool)] = [
+            ("not", "kk_op_not", .operatorFunction, false),
+            ("and", "kk_bitwise_and", .infixFunction, true),
+            ("or", "kk_bitwise_or", .infixFunction, true),
+            ("xor", "kk_bitwise_xor", .infixFunction, true),
+        ]
+        for (name, externalLinkName, fixity, takesOperand) in operations {
+            registerSyntheticFunctionStub(
+                named: name,
+                ownerFQName: kotlinPkg + [interner.intern("Boolean")],
+                parentSymbol: booleanSymbol,
+                receiverType: types.booleanType,
+                parameters: takesOperand ? [(name: "other", type: types.booleanType, hasDefault: false, isVararg: false)] : [],
+                returnType: types.booleanType,
+                externalLinkName: externalLinkName,
+                flags: [.synthetic, fixity, .compilerDefinedMember],
+                matchReturnType: true,
+                requireSyntheticOrNoDeclSiteForExisting: true,
+                existingFlagsToInsert: [.compilerDefinedMember],
+                types: types,
+                symbols: symbols,
+                interner: interner
+            )
+        }
+    }
+
     func setupPrimitiveComparableImplementations(
         symbols: SymbolTable,
         types: TypeSystem,
