@@ -12,6 +12,40 @@ private fun <T> observeDeclarationParity(results: MutableList<String>, item: T) 
     println(text)
 }
 
+fun report(block: () -> Any?) { println(block()) }
+fun <T> invokeUnitFactory(block: () -> T): T = block()
+fun expressionResult(): Any? = println("expression")
+fun nonNullResult(): Any = println("nonnull")
+fun explicitReturn(): Any? { return println("return") }
+fun discarded() { println("discarded") }
+fun wide(): Long { println("wide"); return 4294967296L }
+private fun caseUnitObjectResultContracts() {
+    println(expressionResult())
+    println(nonNullResult())
+    println(explicitReturn())
+    println(invokeUnitFactory<Any?>({ println("generic") }))
+    println(invokeUnitFactory { println("inferred") })
+    report { mutableListOf<Int>().clear() }
+    val callback: () -> Unit = { println("unit-callback") }
+    println(callback())
+    report { println("one"); println("two") }
+    report { val value: Unit? = null; value }
+    discarded()
+    wide()
+    println(wide())
+    try { report { println("throw"); throw IllegalStateException("stop") } }
+    catch (e: IllegalStateException) { println(e.message) }
+}
+
+private fun caseUnitLambdaObjectResult() { report { println("side") } }
+
+private fun caseUnitObjectResults() {
+    println("[unit_lambda_object_result]")
+    caseUnitLambdaObjectResult()
+    println("[unit_object_result_contracts]")
+    caseUnitObjectResultContracts()
+}
+
 interface Labeled { val label: String }
 
 enum class Room : Labeled {
@@ -78,6 +112,7 @@ private fun caseImportedSingletonReceivers() {
 }
 
 fun main() {
+    caseUnitObjectResults()
     println("[implicit_enum_receiver]")
     caseImplicitEnumReceiver()
     println("[imported_singleton_receivers]")
