@@ -1531,36 +1531,4 @@ extension DataFlowSemaPhase {
             symbols.setPropertyType(listOfAnyNullable, for: paramsPropSymbol)
         }
     }
-
-    func patchKTypeParameterUpperBoundsType(
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let listFQName: [InternedString] = [
-            interner.intern("kotlin"), interner.intern("collections"), interner.intern("List"),
-        ]
-        let reflectPkg = [interner.intern("kotlin"), interner.intern("reflect")]
-        guard let listSymbol = symbols.lookupNominal(fqName: listFQName),
-              let kTypeSymbol = symbols.lookup(fqName: reflectPkg + [interner.intern("KType")]),
-              let kTypeParameterSymbol = symbols.lookup(fqName: reflectPkg + [interner.intern("KTypeParameter")]),
-              let kTypeParameterInfo = symbols.symbol(kTypeParameterSymbol)
-        else {
-            return
-        }
-        let kTypeType = types.make(.classType(ClassType(
-            classSymbol: kTypeSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        let listOfKType = types.make(.classType(ClassType(
-            classSymbol: listSymbol,
-            args: [.out(kTypeType)],
-            nullability: .nonNull
-        )))
-        let upperBoundsFQName = kTypeParameterInfo.fqName + [interner.intern("upperBounds")]
-        if let upperBoundsSymbol = symbols.lookup(fqName: upperBoundsFQName) {
-            symbols.setPropertyType(listOfKType, for: upperBoundsSymbol)
-        }
-    }
 }
