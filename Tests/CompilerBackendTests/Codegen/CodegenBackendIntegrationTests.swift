@@ -120,24 +120,6 @@ import Testing
     }
 
     @Test
-    func testCodegenRawStringSimpleNameTemplatesInterpolate() throws {
-        let source = #"""
-        fun main() {
-            val x = 5
-            println("""$x""")
-            println("""a$x b""")
-            println("""${x}""")
-        }
-        """#
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "RawStringSimpleNameTemplates",
-            expected: "5\na5 b\n5\n"
-        )
-    }
-
-    @Test
     func testCodegenProducesDeterministicKirOutput() throws {
         let source = """
         fun helper(x: Int, y: Int) = x + y
@@ -228,31 +210,6 @@ import Testing
     }
 
     @Test
-    func testCodegenCompilesIntPrimitiveConversions() throws {
-        let source = """
-        fun main() {
-            println(42.toFloat())
-            println(300.toByte())
-            println(32768.toShort())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "IntPrimitiveConversions", expected: "42.0\n44\n-32768\n")
-    }
-
-    @Test
-    func testCodegenCompilesComparisonTopLevelCalls() throws {
-        let source = """
-        fun main() {
-            println(maxOf(3, 7))
-            println(minOf(3, 7))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ComparisonTopLevelCalls", expected: "7\n3\n")
-    }
-
-    @Test
     func testCodegenCompilesComparatorMaxOfTopLevelCalls() throws {
         let source = """
         fun main() {
@@ -299,21 +256,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "GenericComparisonMaxOf", expected: "true\ntrue\n")
-    }
-
-    @Test
-    func testCodegenGenericComparableTreatsNaNAsGreaterThanFiniteValues() throws {
-        let source = """
-        fun <T> pickGreater(a: T, b: T): T where T : Comparable<T> = if (a > b) a else b
-
-        fun main() {
-            val nan = "NaN".toDouble()
-            println(pickGreater(nan, 1.0))
-            println(pickGreater(1.0, nan))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "NaNComparable", expected: "NaN\nNaN\n")
     }
 
     @Test

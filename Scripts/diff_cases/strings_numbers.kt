@@ -1965,6 +1965,32 @@ private fun caseIntegralVarargMinOfByteVararg() {
     println(minOf(a, b, c, d))
 }
 
+private fun case_raw_string_simple_name_templates() {
+    val x = 5
+    println("""$x""")
+    println("""a$x b""")
+    println("""${x}""")
+}
+
+private fun case_int_conversion_float_byte_short() {
+    println(42.toFloat())
+    println(300.toByte())
+    println(32768.toShort())
+}
+
+private fun case_int_literal_min_max_top_level() {
+    println(maxOf(3, 7))
+    println(minOf(3, 7))
+}
+
+private fun <T> chooseGreaterComparableForNaN(a: T, b: T): T where T : Comparable<T> = if (a > b) a else b
+
+private fun case_comparable_nan_orders_after_finite() {
+    val nan = "NaN".toDouble()
+    println(chooseGreaterComparableForNaN(nan, 1.0))
+    println(chooseGreaterComparableForNaN(1.0, nan))
+}
+
 private fun <T : Double> squareGenericDouble(value: T) = value * value
 
 private fun <T : Double> scaleGenericDouble(value: T): Double = value * 1.0
@@ -2020,6 +2046,14 @@ fun main() {
     println("[integral_vararg_min_of_byte_vararg]")
     caseIntegralVarargMinOfByteVararg()
 
+    println("[raw_string_simple_name_templates]")
+    case_raw_string_simple_name_templates()
+    println("[int_conversion_float_byte_short]")
+    case_int_conversion_float_byte_short()
+    println("[int_literal_min_max_top_level]")
+    case_int_literal_min_max_top_level()
+    println("[comparable_nan_orders_after_finite]")
+    case_comparable_nan_orders_after_finite()
     caseGenericDoubleUpperBoundArithmetic()
     println("[java_util_locale_calendar_timezone]")
     case_java_util_locale_calendar_timezone()
