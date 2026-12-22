@@ -52,6 +52,56 @@ struct LibMetadataSerializationTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func importedNominalNonNullBoundsAreChecked(compact: Bool) throws {
+        let producer = try semaContext(from: """
+        package bounds
+        interface RequiresAny<T : Any>
+        interface AllowsNull<T : Any?>
+        typealias BoundAlias<T> = RequiresAny<T>
+        """, includeStdlib: false)
+        let sema = try #require(producer.sema)
+        let encoder = MetadataEncoder()
+        let records = encoder.buildRecords(
+            symbols: sema.symbols, types: sema.types, moduleName: "Bounds",
+            interner: producer.interner, functionLinkNames: [:], includeSynthetic: false
+        )
+        let library = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: library) }
+        let version = compact ? 2 : 1
+        try """
+        { "formatVersion": \(version), "moduleName": "Bounds", "metadata": "metadata.bin" }
+        """.write(to: library.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        let metadata = compact ? encoder.serializeCompactIndexed(records) : Data(encoder.serialize(records).utf8)
+        try metadata.write(to: library.appendingPathComponent("metadata.bin"))
+
+        let valid = """
+        import bounds.*
+        fun <T : Any> bounded(value: RequiresAny<T>) {}
+        fun <T> dnn(value: BoundAlias<T & Any>) {}
+        fun <T> nullable(value: AllowsNull<T>) {}
+        fun star(value: RequiresAny<*>) {}
+        """
+        try withTemporaryFile(contents: valid) { path in
+            let ctx = makeCompilationContext(inputs: [path], searchPaths: [library.path], includeStdlib: false)
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        }
+
+        let invalid = """
+        import bounds.*
+        fun <T> unbounded(value: RequiresAny<T>) {}
+        fun <T : Any?> nullableBound(value: BoundAlias<T>) {}
+        fun nullableConcrete(value: RequiresAny<String?>) {}
+        """
+        try withTemporaryFile(contents: invalid) { path in
+            let ctx = makeCompilationContext(inputs: [path], searchPaths: [library.path], includeStdlib: false)
+            try runSema(ctx)
+            #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-BOUND").count == 3)
+        }
+    }
+
     @Test func testIndexedMetadataRoundTripUsesByteOffsets() throws {
         let records = [
             MetadataRecord(
