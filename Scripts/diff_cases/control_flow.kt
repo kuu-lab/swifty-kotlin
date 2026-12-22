@@ -338,6 +338,152 @@ private fun countNestedInlineContinues(): Int {
 
 private fun caseNestedInlineLoopLabels() { println(countNestedInlineContinues()) }
 
+class ConcreteIteratorList : List<Int> {
+    override val size: Int get() = 3
+    override fun get(index: Int): Int = index
+    override fun isEmpty(): Boolean = false
+    override fun contains(element: Int): Boolean = true
+    override fun containsAll(elements: Collection<Int>): Boolean = true
+    override fun indexOf(element: Int): Int = 0
+    override fun lastIndexOf(element: Int): Int = 0
+    override fun listIterator(): ListIterator<Int> = throw RuntimeException("unused")
+    override fun listIterator(index: Int): ListIterator<Int> = throw RuntimeException("unused2")
+    override fun subList(fromIndex: Int, toIndex: Int): List<Int> = this
+    override fun iterator(): Iterator<Int> {
+        println("iterator() called")
+        return listOf(10, 20, 30).iterator()
+    }
+}
+
+private fun case_migrated_forloop_concrete_list_iterator() {
+    val x: List<Int> = ConcreteIteratorList()
+    for (i in x) {
+        println("saw " + i)
+    }
+    println("done")
+}
+
+class ConcreteIteratorSet : Set<Int> {
+    override val size: Int get() = 3
+    override fun isEmpty(): Boolean = false
+    override fun contains(element: Int): Boolean = true
+    override fun containsAll(elements: Collection<Int>): Boolean = true
+    override fun iterator(): Iterator<Int> {
+        println("iterator() called")
+        return listOf(1, 2, 3).iterator()
+    }
+}
+
+private fun case_migrated_forloop_concrete_set_iterator() {
+    val s: Set<Int> = ConcreteIteratorSet()
+    for (i in s) {
+        println("saw " + i)
+    }
+    println("done")
+}
+
+class ConcreteCustomIntIterator : Iterator<Int> {
+    var i = 0
+    override fun hasNext(): Boolean = i < 3
+    override fun next(): Int {
+        val v = (i + 1) * 100
+        i += 1
+        return v
+    }
+}
+
+class ConcreteCustomIteratorList : List<Int> {
+    override val size: Int get() = 3
+    override fun get(index: Int): Int = index
+    override fun isEmpty(): Boolean = false
+    override fun contains(element: Int): Boolean = true
+    override fun containsAll(elements: Collection<Int>): Boolean = true
+    override fun indexOf(element: Int): Int = 0
+    override fun lastIndexOf(element: Int): Int = 0
+    override fun listIterator(): ListIterator<Int> = throw RuntimeException("unused")
+    override fun listIterator(index: Int): ListIterator<Int> = throw RuntimeException("unused2")
+    override fun subList(fromIndex: Int, toIndex: Int): List<Int> = this
+    override fun iterator(): Iterator<Int> = ConcreteCustomIntIterator()
+}
+
+private fun case_migrated_forloop_concrete_list_custom_iterator() {
+    val x: List<Int> = ConcreteCustomIteratorList()
+    for (i in x) {
+        println("saw " + i)
+    }
+    println("done")
+}
+
+class ConcreteMutableSetIntIterator : MutableIterator<Int> {
+    var i = 0
+    val values = intArrayOf(4, 5, 6)
+    override fun hasNext(): Boolean = i < values.size
+    override fun next(): Int {
+        val v = values[i]
+        i += 1
+        return v
+    }
+    override fun remove(): Unit = throw RuntimeException("unused")
+}
+
+class ConcreteIteratorMutableSet : MutableSet<Int> {
+    override val size: Int get() = 3
+    override fun isEmpty(): Boolean = false
+    override fun contains(element: Int): Boolean = true
+    override fun containsAll(elements: Collection<Int>): Boolean = true
+    override fun iterator(): MutableIterator<Int> = ConcreteMutableSetIntIterator()
+    override fun add(element: Int): Boolean = throw RuntimeException("unused")
+    override fun remove(element: Int): Boolean = throw RuntimeException("unused")
+    override fun addAll(elements: Collection<Int>): Boolean = throw RuntimeException("unused")
+    override fun removeAll(elements: Collection<Int>): Boolean = throw RuntimeException("unused")
+    override fun retainAll(elements: Collection<Int>): Boolean = throw RuntimeException("unused")
+    override fun clear(): Unit = throw RuntimeException("unused")
+}
+
+private fun case_migrated_forloop_concrete_mutable_set_iterator() {
+    val m: MutableSet<Int> = ConcreteIteratorMutableSet()
+    for (i in m) {
+        println("saw " + i)
+    }
+    println("done")
+}
+
+class ConcreteIteratorMutableList : MutableList<Int> {
+    private val backing = mutableListOf(7, 8, 9)
+    override val size: Int get() = backing.size
+    override fun get(index: Int): Int = backing[index]
+    override fun isEmpty(): Boolean = backing.isEmpty()
+    override fun contains(element: Int): Boolean = backing.contains(element)
+    override fun containsAll(elements: Collection<Int>): Boolean = backing.containsAll(elements)
+    override fun indexOf(element: Int): Int = backing.indexOf(element)
+    override fun lastIndexOf(element: Int): Int = backing.lastIndexOf(element)
+    override fun iterator(): MutableIterator<Int> {
+        println("iterator() called")
+        return backing.iterator()
+    }
+    override fun listIterator(): MutableListIterator<Int> = backing.listIterator()
+    override fun listIterator(index: Int): MutableListIterator<Int> = backing.listIterator(index)
+    override fun subList(fromIndex: Int, toIndex: Int): MutableList<Int> = backing.subList(fromIndex, toIndex)
+    override fun set(index: Int, element: Int): Int = backing.set(index, element)
+    override fun add(index: Int, element: Int) = backing.add(index, element)
+    override fun removeAt(index: Int): Int = backing.removeAt(index)
+    override fun add(element: Int): Boolean = backing.add(element)
+    override fun remove(element: Int): Boolean = backing.remove(element)
+    override fun addAll(elements: Collection<Int>): Boolean = backing.addAll(elements)
+    override fun addAll(index: Int, elements: Collection<Int>): Boolean = backing.addAll(index, elements)
+    override fun removeAll(elements: Collection<Int>): Boolean = backing.removeAll(elements)
+    override fun retainAll(elements: Collection<Int>): Boolean = backing.retainAll(elements)
+    override fun clear() = backing.clear()
+}
+
+private fun case_migrated_forloop_concrete_mutable_list_iterator() {
+    val values: MutableList<Int> = ConcreteIteratorMutableList()
+    for (value in values) {
+        println("saw " + value)
+    }
+    println("done")
+}
+
 private fun caseMemberExtensionForLoopPriority() {
     val x = MemberExtensionForLoopPriorityX()
     x.testForIn()
@@ -661,6 +807,16 @@ fun main() {
     println("[top_level_extension_for_loop]")
     caseTopLevelExtensionForLoop()
     println("[nonlocal_return_finally] ${caseNonLocalReturnFinally()}")
+    println("[migrated_forloop_concrete_list_iterator]")
+    case_migrated_forloop_concrete_list_iterator()
+    println("[migrated_forloop_concrete_set_iterator]")
+    case_migrated_forloop_concrete_set_iterator()
+    println("[migrated_forloop_concrete_list_custom_iterator]")
+    case_migrated_forloop_concrete_list_custom_iterator()
+    println("[migrated_forloop_concrete_mutable_set_iterator]")
+    case_migrated_forloop_concrete_mutable_set_iterator()
+    println("[migrated_forloop_concrete_mutable_list_iterator]")
+    case_migrated_forloop_concrete_mutable_list_iterator()
     println("[iterable_interface_for_loop_iteration]")
     caseIterableInterfaceForLoopIteration()
     println("[iterable_interface_for_loop_element_is_unboxed_primitive]")
