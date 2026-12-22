@@ -200,6 +200,26 @@ private fun case_list_element_at() {
     println(list.elementAtOrElse(99) { it * 100 })  // 9900
 }
 
+private fun case_primitive_array_last_index() {
+    println(byteArrayOf(4).lastIndex)
+    println(shortArrayOf(1, 2).lastIndex)
+    println(longArrayOf(1, 2, 3).lastIndex)
+    println(floatArrayOf(1f, 2f, 3f, 4f).lastIndex)
+    println(doubleArrayOf(1.0, 2.0, 3.0, 4.0, 5.0).lastIndex)
+    println(charArrayOf('a', 'b', 'c', 'd', 'e', 'f').lastIndex)
+    println(booleanArrayOf().lastIndex)
+    println(arrayOf("x").lastIndex)
+    println(intArrayOf(1, 2).lastIndex)
+    var reads = 0
+    fun read(value: ByteArray?): ByteArray? {
+        reads++
+        return value
+    }
+    println(read(byteArrayOf(1, 2))?.lastIndex)
+    println(read(null)?.lastIndex)
+    println(reads)
+}
+
 private fun case_primitive_array_index_properties() {
     println(byteArrayOf(3, 2).indices.toList())
     println(shortArrayOf(3).indices.toList())
@@ -572,6 +592,8 @@ fun main() {
     case_list_associate_by()
     println("[list_associate_with]")
     case_list_associate_with()
+    println("[primitive_array_last_index]")
+    case_primitive_array_last_index()
     println("[list_average_overflow]")
     case_list_average_overflow()
     println("[list_chunked_invalid_size]")

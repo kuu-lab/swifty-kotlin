@@ -754,7 +754,7 @@
       "virtualPath": "<kswiftk-jvm>/primitive-array-indices.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
-      "consumerIdentifiers": ["indices"]
+      "consumerIdentifiers": ["indices", "lastIndex"]
     },
     {
       "path": "declarations/ArraySequenceFunctions.kt",
