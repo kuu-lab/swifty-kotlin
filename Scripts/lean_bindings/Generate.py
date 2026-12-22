@@ -22,19 +22,6 @@ from FieldTypes import (
 from Scalar import generate_scalars
 
 
-# Android bridge symbols share the same generated legacy word-plan transport.
-ANDROID_LEGACY_WORD_PLAN_EXPORTS = {
-    "ParserProofs.Runtime.AndroidSDKPlatformFFI.run": (
-        "kswiftk_lean_parser_android_sdk_platform",
-        "kswiftk_lean_android_sdk_platform_compute",
-    ),
-    "ParserProofs.Runtime.AndroidXMLAttributeOrderFFI.run": (
-        "kswiftk_lean_parser_android_xml_attribute_order",
-        "kswiftk_lean_android_xml_attribute_order_compute",
-    ),
-}
-
-
 SCAN_INPUT_TYPES = ("ByteArray", "Array UInt64", "List Nat")
 # Keep other operations on the scalar output path until their real workload
 # warrants a bulk writer. This is a transport choice, not part of the v1 layout
@@ -446,6 +433,12 @@ def generate_enum_codes(
     (out / "GeneratedEnumCodes.swift").write_text("\n".join(swift) + "\n")
 
 
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.NativeVTableRootABIFFI.run"] = (
+    "kswiftk_lean_parser_native_vtable_root_abi",
+    "kswiftk_lean_native_vtable_root_abi_compute",
+)
+
+
 def register_shard_enum(table, prefix, spec):
     name = spec["name"]
     entry = table.get(name)
@@ -454,6 +447,12 @@ def register_shard_enum(table, prefix, spec):
         table[name] = (helper, list(spec["cases"]))
         return helper
     return entry[0]
+
+
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.DeclarationHashRangesFFI.run"] = (
+    "kswiftk_lean_parser_declaration_hash_ranges",
+    "kswiftk_lean_declaration_hash_ranges_compute",
+)
 
 
 def lean_word_decode_field(field_idx, typ, word_at, decode_enums, indent):
@@ -489,6 +488,12 @@ def lean_word_decode_field(field_idx, typ, word_at, decode_enums, indent):
         lines.append(f"{indent}  | _, _ => return 0xffffffffffffffff")
         return lines, var
     raise ValueError(f"unsupported input field type: {typ}")
+
+
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.NativeAssignmentTargetsFFI.run"] = (
+    "kswiftk_lean_parser_native_assignment_targets",
+    "kswiftk_lean_native_assignment_targets_compute",
+)
 
 
 def lean_word_encode_field(field, typ, idx_at, encode_enums, indent):
@@ -538,6 +543,12 @@ def lean_word_encode_field(field, typ, idx_at, encode_enums, indent):
 # The JVM d1 reader receives packed bytes for potentially large Kotlin class
 # metadata. Keep the v1 frame unchanged and opt in only this byte scan.
 BULK_BYTE_SCAN_INPUTS = {"ParserProofs.Runtime.KotlinMetadataD1Decode.run"}
+
+
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ExternalCalleeNamesFFI.run"] = (
+    "kswiftk_lean_parser_callee_max_argument_counts",
+    "kswiftk_lean_callee_max_argument_counts_compute",
+)
 
 
 def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enums):
@@ -622,6 +633,12 @@ def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enu
     else:
         lean.append(f"  return ({out_offset} : UInt64)")
     return lean
+
+
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.JVMAnnotationProxyOrder.run"] = (
+    "kswiftk_lean_parser_jvm_annotation_proxy_order",
+    "kswiftk_lean_jvm_annotation_proxy_order_compute",
+)
 
 
 def lean_fixed_variable_operation(function, inputs, outputs, key, decode_enums, encode_enums):
@@ -722,12 +739,37 @@ def lean_operation(function, inputs, outputs, key, decode_enums, encode_enums):
     return lean
 
 
+# This older ABI shipped without the parser_ prefix; retain that exact name.
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ArrayClassLiteralFFI.run"] = (
+    "kswiftk_lean_array_class_literal",
+    "kswiftk_lean_array_class_literal_compute",
+)
+
+
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.AndroidSDKPlatformFFI.run": (
+        "kswiftk_lean_parser_android_sdk_platform",
+        "kswiftk_lean_android_sdk_platform_compute",
+    ),
+    "ParserProofs.Runtime.AndroidXMLAttributeOrderFFI.run": (
+        "kswiftk_lean_parser_android_xml_attribute_order",
+        "kswiftk_lean_android_xml_attribute_order_compute",
+    ),
+})
+
+
 def swift_word_encode_scalar(typ, expr):
     if typ == "Bool":
         return f"{expr} ? 1 : 0"
     if is_enum(typ):
         return f"UInt64({expr}.rawValue)"
     return f"UInt64({expr})"
+
+
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.RuntimeObjectDiscoveryFFI.run"] = (
+    "kswiftk_lean_parser_runtime_object_discovery",
+    "kswiftk_lean_runtime_object_discovery_compute",
+)
 
 
 def swift_append_encode_field(field, typ):
@@ -744,6 +786,18 @@ def swift_append_encode_field(field, typ):
             "        }",
         ]
     return [f"        words.append({swift_word_encode_scalar(typ, f'self.{swift_f}')})"]
+
+
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.NativeJvmName.run": (
+        "kswiftk_lean_parser_native_jvm_name",
+        "kswiftk_lean_native_jvm_name_compute",
+    ),
+    "ParserProofs.Runtime.NativeCFunctionSymbol.run": (
+        "kswiftk_lean_parser_native_c_function_symbol",
+        "kswiftk_lean_native_c_function_symbol_compute",
+    ),
+})
 
 
 def swift_buffer_encode_field(field, typ, offset):
@@ -835,6 +889,12 @@ def swift_decode_word_fields(outputs, fixed_out_words):
     return lines, args
 
 
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.CallsInPlacePromotionFFI.run"] = (
+    "kswiftk_lean_parser_calls_in_place_promotion",
+    "kswiftk_lean_calls_in_place_promotion_compute",
+)
+
+
 def swift_scan_operation(name, inputs, outputs, key):
     fixed = inputs[1:]
     fixed_in_words = sum(field_word_width(typ) for _, typ in fixed)
@@ -915,6 +975,12 @@ def swift_fixed_variable_operation(name, inputs, outputs, key):
     return swift
 
 
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ReifiedTypeTokenCaptureFFI.run"] = (
+    "kswiftk_lean_parser_reified_type_token_capture",
+    "kswiftk_lean_reified_type_token_capture_compute",
+)
+
+
 def swift_operation(name, inputs, outputs, key):
     if inputs and isinstance(inputs[0][1], str) and inputs[0][1] in SCAN_INPUT_TYPES:
         return swift_scan_operation(name, inputs, outputs, key)
@@ -975,11 +1041,10 @@ def generate(operations, out):
         inputs = op["input"]["fields"]
         outputs = op["output"]["fields"]
 
-        legacy_export = LEGACY_WORD_PLAN_EXPORTS.get(function) or ANDROID_LEGACY_WORD_PLAN_EXPORTS.get(function)
-        if legacy_export is not None:
+        if function in LEGACY_WORD_PLAN_EXPORTS:
             if op["abi"] != "word":
                 raise ValueError("legacy word-plan export requires word ABI")
-            entry, compute = legacy_export
+            entry, compute = LEGACY_WORD_PLAN_EXPORTS[function]
             c_legacy_exports.extend([
                 "",
                 f"uint64_t {entry}(const uint64_t *input, size_t input_count,",

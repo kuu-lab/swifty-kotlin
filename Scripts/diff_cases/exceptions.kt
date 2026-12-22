@@ -229,6 +229,32 @@ inline fun <reified T> reifiedInlineCastCaughtRuntimeReifiedCast(value: Any?): T
     return value as T
 }
 
+private inline fun <reified T> exceptionCaseReifiedCastOrNull(value: Any?): T? {
+    return try {
+        value as T
+    } catch (e: ClassCastException) {
+        val message = e.message ?: ""
+        val describesFailedCast = message.contains("cannot be cast") &&
+            message.contains("Int") && message.contains("String")
+        println("logged: $describesFailedCast")
+        null
+    }
+}
+
+private fun caseInlineReifiedCastTypedCatch() {
+    println(exceptionCaseReifiedCastOrNull<String>(42))
+    println(exceptionCaseReifiedCastOrNull<String>("ok"))
+}
+
+private fun caseCapturedRequirementMessage() {
+    val suffix = "value"
+    try {
+        require(false) { suffix }
+    } catch (e: Throwable) {
+        println(e)
+    }
+}
+
 private fun caseReifiedInlineCastCaughtRuntime() {
     try {
         reifiedInlineCastCaughtRuntimeReifiedCast<String>(42)
@@ -422,6 +448,113 @@ fun caseCatchAndFinallyOrder(): String {
     return "$result|${events.joinToString(",")}"
 }
 
+private fun caseNestedTryFinallyInnerBeforeOuterCatch() {
+    try {
+        try {
+            val any: Any = 42
+            val s = any as String
+            println(s)
+        } finally {
+            println("inner finally")
+        }
+    } catch (e: ClassCastException) {
+        println("outer caught")
+    }
+    println("done")
+}
+
+private class ThrowingCallInCatchBodyRunsFinallyBeforeOuterCatchBoom : Exception("boom")
+
+private fun caseThrowingCallInCatchBodyRunsFinallyBeforeOuterCatch() {
+    try {
+        try {
+            throw ThrowingCallInCatchBodyRunsFinallyBeforeOuterCatchBoom()
+        } catch (e: ThrowingCallInCatchBodyRunsFinallyBeforeOuterCatchBoom) {
+            val any: Any = 7
+            val s = any as String
+            println(s)
+        } finally {
+            println("inner finally")
+        }
+    } catch (e: ClassCastException) {
+        println("outer caught")
+    }
+    println("done")
+}
+
+private fun caseAutoCloseableFactory() {
+    var closed = 0
+    val resource: AutoCloseable = AutoCloseable {
+        closed = closed + 1
+        println("closed:" + closed)
+    }
+    resource.close()
+    println("after-close:" + closed)
+    AutoCloseable {
+        println("use-close")
+    }.use {
+        println("use-body")
+    }
+}
+
+private fun caseNullableAutoCloseableUse() {
+    var closed = 0
+    val missing: AutoCloseable? = null
+    val missingResult = missing.use { resource ->
+        if (resource == null) "missing" else "bad"
+    }
+    println(missingResult)
+    println("closed:" + closed)
+
+    val present: AutoCloseable? = AutoCloseable {
+        closed = closed + 1
+        println("closed:" + closed)
+    }
+    val presentResult = present.use { resource ->
+        if (resource == null) "bad" else "present"
+    }
+    println(presentResult)
+    println("after:" + closed)
+}
+
+private fun caseBufferedReaderAutoCloseableUse(): String? {
+    return "buffered\n".byteInputStream().bufferedReader().use { it.readLine() }
+}
+
+private class ThrowingResource(private val throwOnClose: Boolean) : AutoCloseable {
+    override fun close() {
+        if (throwOnClose) throw IllegalStateException("close")
+    }
+}
+
+private fun caseAutoCloseableCloseFinallyExceptions() {
+    try {
+        ThrowingResource(false).use {
+            throw IllegalStateException("primary-only")
+        }
+    } catch (e: Throwable) {
+        println(e.message)
+        println(e.suppressedExceptions.size)
+    }
+
+    try {
+        ThrowingResource(true).use {
+            throw IllegalStateException("primary")
+        }
+    } catch (e: Throwable) {
+        println(e.message)
+        println(e.suppressedExceptions.size)
+        println(e.suppressedExceptions[0].message)
+    }
+
+    try {
+        ThrowingResource(true).use { "body" }
+    } catch (e: Throwable) {
+        println(e.message)
+        println(e.suppressedExceptions.size)
+    }
+}
+
 private class NamedThrowable(message: String?) : Throwable(message)
 private class NoArgThrowable : Throwable()
 private class MessageCauseThrowable(message: String?, cause: Throwable?) : Throwable(message, cause)
@@ -482,6 +615,10 @@ fun main() {
     caseInlineLambdaCastCaughtRuntime()
     println("[inline_function_try_catch_expanded_lambda]")
     caseInlineFunctionTryCatchExpandedLambda()
+    println("[inline_reified_cast_typed_catch]")
+    caseInlineReifiedCastTypedCatch()
+    println("[captured_requirement_message]")
+    caseCapturedRequirementMessage()
     caseKuu4545ErasedCreateFailureToString()
     caseThrowableMessageAndCauseVirtualDispatch()
     println("[inline_function_internal_catch_lambda_exception]")
@@ -492,6 +629,17 @@ fun main() {
     println("[inline_function_try_catch_with_sequential_catch_body_calls_runs_all_statements]")
     caseInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements()
     println("[catch_finally_order] ${caseCatchAndFinallyOrder()}")
+    println("[nested_try_finally_inner_before_outer_catch]")
+    caseNestedTryFinallyInnerBeforeOuterCatch()
+    println("[throwing_call_in_catch_body_runs_finally_before_outer_catch]")
+    caseThrowingCallInCatchBodyRunsFinallyBeforeOuterCatch()
+    println("[auto_closeable_factory]")
+    caseAutoCloseableFactory()
+    println("[nullable_auto_closeable_use]")
+    caseNullableAutoCloseableUse()
+    println("[buffered_reader_auto_closeable_use] ${caseBufferedReaderAutoCloseableUse()}")
+    println("[auto_closeable_close_finally_exceptions]")
+    caseAutoCloseableCloseFinallyExceptions()
 }
 
 private inline fun <reified T> castOrNullLogged(value: Any?): T? {

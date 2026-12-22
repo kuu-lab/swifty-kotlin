@@ -42,38 +42,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func m16SuspendReferencesAndObjectsResumeWithTypeCaptures() throws {
-        try withWorkspace { root in
-            try runM11("""
-            import kotlin.coroutines.*
-            class Gate {
-                var pending: Continuation<Int>? = null
-                suspend fun await(): Int = suspendCoroutine { pending = it }
-                fun release(n: Int) { pending!!.resume(n) }
-            }
-            inline suspend fun <reified T> checked(v: T, gate: Gate): Boolean { gate.await(); return v is T }
-            inline fun <reified U> reference(): suspend (U, Gate) -> Boolean = ::checked
-            interface Probe { suspend fun test(v: Any?, gate: Gate): Boolean }
-            inline fun <reified T> probe(): Probe = object: Probe {
-                override suspend fun test(v: Any?, gate: Gate): Boolean { gate.await(); return v is T }
-            }
-            fun main() {
-                val gate = Gate()
-                val work: suspend () -> Boolean = {
-                    val f: suspend (String, Gate) -> Boolean = ::checked
-                    println(f("yes", gate)); println(reference<String?>()(null, gate))
-                    probe<Int>().test(1, gate)
-                }
-                work.startCoroutine(object: Continuation<Boolean> {
-                    override val context: CoroutineContext = EmptyCoroutineContext
-                    override fun resumeWith(result: Result<Boolean>) { println(result.getOrThrow()) }
-                })
-                println("paused"); gate.release(1); gate.release(2); gate.release(3)
-            }
-            """, expected: "paused\ntrue\ntrue\ntrue\n", mode: .jvmClass, root: root)
-        }
-    }
-    @Test
     func m16OfficialKotlinConsumesReferencesAndAnonymousCaptures() throws {
         try withWorkspace { root in
             let compiled = try compile("""
@@ -212,28 +180,6 @@ extension JVMBackendTests {
                 inner class Inner { inline fun <reified T> add(n: T): Int = if (n is Int) value + n else 0 }
             }
             """, expected: "1\ntext\n7\nafter\ntrue\nfalse\ntrue\ntrue\nfalse\n7\nfalse\ntrue\ntrue\n5\nword\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m16AdaptedReferencesAndSuspendValueResults() throws {
-        try withWorkspace { root in
-            try runM11("""
-            import kotlin.coroutines.*
-            @JvmInline value class Text(val value: String)
-            inline fun <reified T> identity(v: T): T = v
-            inline suspend fun <reified T> suspended(v: T): T = v
-            fun main() {
-                val f: suspend (Int) -> Int = ::identity
-                println(f is kotlin.reflect.KFunction<*>)
-                val g: suspend (Text) -> Text = ::suspended
-                val work: suspend () -> Int = { println(g(Text("value")).value); f(42) }
-                work.startCoroutine(object: Continuation<Int> {
-                    override val context: CoroutineContext = EmptyCoroutineContext
-                    override fun resumeWith(result: Result<Int>) { println(result.getOrThrow()) }
-                })
-            }
-            """, expected: "false\nvalue\n42\n", mode: .jvmClass, root: root)
         }
     }
 

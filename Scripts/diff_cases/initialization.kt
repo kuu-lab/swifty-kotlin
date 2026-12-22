@@ -1,3 +1,7 @@
+import java.nio.charset.Charset
+import kotlin.enums.EnumEntries
+import kotlin.enums.enumEntries
+
 private val initializationEvents = mutableListOf<String>()
 
 private fun recordInitialization(name: String): String {
@@ -678,6 +682,71 @@ class NestedInitUnused {
     }
 }
 
+private open class DefaultFieldWriteBase {
+    open fun setup() {}
+    init { setup() }
+}
+
+private val defaultFieldWritePlaceHolder = Any()
+
+private class DefaultFieldWriteDerived : DefaultFieldWriteBase {
+    constructor() : super()
+
+    override fun setup() {
+        xBool = true
+        xByte = 1.toByte()
+        xChar = 2.toChar()
+        xShort = 3.toShort()
+        xInt = 4
+        xLong = 5L
+        xFloat = 6.0f
+        xDouble = 7.0
+        xRef = defaultFieldWritePlaceHolder
+    }
+
+    var xBool = false
+    var xByte = 0.toByte()
+    var xChar = 0.toChar()
+    var xShort = 0.toShort()
+    var xInt = 0
+    var xLong = 0L
+    var xFloat = 0.0f
+    var xDouble = 0.0
+    var xRef: Any? = null
+    var xNull: Any? = null
+}
+
+private class DefaultFieldWriteNonDefaultDerived : DefaultFieldWriteBase() {
+    override fun setup() { value = 1 }
+    var value = 42
+    var negativeFloat = -0.0f
+    var negativeDouble = -0.0
+}
+
+private fun defaultFieldWriteBox(): String {
+    val d = DefaultFieldWriteDerived()
+    if (d.xBool != true) return "fail Bool"
+    if (d.xByte != 1.toByte()) return "fail Byte"
+    if (d.xChar != 2.toChar()) return "fail Char"
+    if (d.xShort != 3.toShort()) return "fail Short"
+    if (d.xInt != 4) return "fail Int"
+    if (d.xLong != 5L) return "fail Long"
+    if (d.xFloat != 6.0f) return "fail Float"
+    if (d.xDouble != 7.0) return "fail Double"
+    if (d.xRef != defaultFieldWritePlaceHolder) return "fail Ref"
+    if (d.xNull != null) return "fail nullable reference default"
+    return "OK"
+}
+
+private fun caseDefaultFieldInitializersPreserveVirtualWrites() {
+    print(defaultFieldWriteBox())
+    val nonDefault = DefaultFieldWriteNonDefaultDerived()
+    if (nonDefault.value != 42) print("fail non-default initializer")
+    if (nonDefault.negativeFloat.toRawBits() != (-0.0f).toRawBits()) print("fail negative Float zero")
+    if (nonDefault.negativeDouble.toRawBits() != (-0.0).toRawBits()) print("fail negative Double zero")
+}
+
+
 private fun caseNestedObjectLazyInitialization() {
     println(NestedInitConstants.Values.C)
     println("before non-const")
@@ -778,10 +847,281 @@ private fun caseConstructorCompanionInitBeforeArgs() {
     println("$first|$repeated|$noCompanion|$afterExplicit")
 }
 
+private open class InitInheritedBase(val label: String) {
+    var counter: Int = 7
+    init { counter = counter + 1 }
+}
+
+private class InitInheritedChild(label: String, val extra: Int) : InitInheritedBase(label) {
+    var own: Int = 3
+}
+
+private fun caseSubclassInheritedInitializers() {
+    val child = InitInheritedChild("root", 5)
+    println(child.label)
+    println(child.counter)
+    println(child.extra)
+    println(child.own)
+}
+
+private open class InitSecondaryCounter {
+    var hits: Int = 2
+}
+
+private class InitSecondaryOnly : InitSecondaryCounter {
+    var name: String = "secondary"
+
+    constructor() : super() { hits = hits + 5 }
+
+    constructor(extra: Int) : this() { hits = hits + extra }
+}
+
+private fun caseSecondaryConstructorBodyInitializers() {
+    val secondary = InitSecondaryOnly()
+    println(secondary.hits)
+    println(secondary.name)
+    println(InitSecondaryOnly(10).hits)
+}
+
+private class InitDelegationBox {
+    val total: Int
+
+    constructor(seed: Int) : this(seed, 0)
+
+    constructor(a: Int, b: Int) {
+        total = a + b
+    }
+}
+
+private fun caseConstructorDelegationSiblingOverload() {
+    println(InitDelegationBox(42).total)
+}
+
+private open class InitNestedReceiverBase(val s: String)
+private object InitNestedReceiverHost {
+    class Derived : InitNestedReceiverBase(this.foo())
+    fun foo() = "OK"
+}
+private fun caseNestedSuperConstructorObjectReceiver() { println(InitNestedReceiverHost.Derived().s) }
+
 private fun caseSuperclassInitializationOrder(): String {
     classInitializationEvents.clear()
     InitializationChild()
     return classInitializationEvents.joinToString(",")
+}
+
+private val branchInitA = if (1 > 2) 1 else 2
+private val branchInitB = if (1 < 2) 3 else 4
+private val branchInitC = when {
+    branchInitA > branchInitB -> 100
+    branchInitA < branchInitB -> 200
+    else -> 300
+}
+private var branchInitD = if (branchInitC == 200) branchInitA * branchInitB else 0
+
+private fun caseTopLevelIfInitializersRuntime() {
+    println(branchInitA)
+    println(branchInitB)
+    println(branchInitC)
+    if (branchInitA < branchInitB) {
+        branchInitD = branchInitD + 1
+    } else {
+        branchInitD = branchInitD - 1
+    }
+    println(branchInitD)
+}
+
+private val branchInitText = if (1 > 2) "gt" else "eq"
+private val branchInitTextLength = branchInitText.length
+
+private fun caseTopLevelStringPropertyReadRuntime() {
+    println(branchInitText.length)
+    println(branchInitText)
+    println(branchInitTextLength)
+}
+
+private open class ObjectCtorBase(val v: Int)
+private object ObjectCtorChild : ObjectCtorBase(7)
+private fun caseNamedObjectSuperCtorArgs() = (ObjectCtorChild.v).toString()
+
+private open class ObjectNoArgBase {
+    val answer: Int = 42
+    open fun describe(): String = "Fixed(" + answer + ")"
+}
+private object ObjectNoArgChild : ObjectNoArgBase()
+private fun caseNamedObjectNoCtorArgs() {
+    println(ObjectNoArgChild.answer)
+    println(ObjectNoArgChild.describe())
+}
+
+private open class ObjectOverloadBase {
+    val label: String
+    constructor(v: Int) { label = "int:" + v }
+    constructor(s: String) { label = "str:" + s }
+}
+private object ObjectFromInt : ObjectOverloadBase(7)
+private object ObjectFromString : ObjectOverloadBase("hi")
+private fun caseNamedObjectSuperCtorOverload() {
+    println(ObjectFromInt.label)
+    println(ObjectFromString.label)
+}
+
+private open class ObjectTopLevelBase(val s: Int)
+private val objectCtorSeed = 40
+private object ObjectTopLevelChild : ObjectTopLevelBase(objectCtorSeed + 2)
+private fun caseNamedObjectTopLevelArg() = (ObjectTopLevelChild.s).toString()
+
+private open class ObjectInitOrderBase(val step: Int)
+private object ObjectInitOrderChild : ObjectInitOrderBase(3) {
+    val own: Int = step * 10
+}
+private fun caseNamedObjectInitOrder() = (ObjectInitOrderChild.own).toString()
+
+private open class ObjectOverrideBase { open fun describe(): String = "base" }
+private object ObjectOverrideChild : ObjectOverrideBase() { override fun describe(): String = "named" }
+private fun caseNamedObjectOverrideDispatch(): String {
+    val b: ObjectOverrideBase = ObjectOverrideChild
+    return b.describe()
+}
+
+private open class NestedCtorBase(val v: Int)
+private class NestedCtorOuter { object N : NestedCtorBase(9) }
+private fun caseNestedObjectSuperCtorArgs() {
+    println(NestedCtorOuter.N.v)
+    println(NestedCtorOuter.N is NestedCtorBase)
+}
+
+private open class NestedInterfaceCtorBase(val v: Int)
+private interface NestedCtorTag { fun tag(): String }
+private class NestedInterfaceCtorOuter {
+    object M : NestedInterfaceCtorBase(5), NestedCtorTag { override fun tag(): String = "M" }
+}
+private fun caseNestedObjectIfaceSuperCtor() {
+    println(NestedInterfaceCtorOuter.M.v)
+    println(NestedInterfaceCtorOuter.M.tag())
+    println(NestedInterfaceCtorOuter.M is NestedCtorTag)
+}
+
+private open class NestedAccessBase(val flag: Boolean, val num: Int)
+private class NestedAccessHolder {
+    object O : NestedAccessBase(true, 42)
+    fun check() { println("${O.flag} ${O.num}") }
+}
+private class NestedAccessHolder2 {
+    object O2 : NestedAccessBase(true, 43) { val own = "mine" }
+    fun check2() { println("${O2.flag} ${O2.num} ${O2.own}") }
+}
+private object NestedAccessOuter {
+    object O3 : NestedAccessBase(true, 44)
+    fun check3() { println("${O3.flag} ${O3.num}") }
+}
+private fun caseNestedObjectFirstMemberAccess() {
+    NestedAccessHolder().check()
+    NestedAccessHolder2().check2()
+    NestedAccessOuter.check3()
+}
+
+private enum class EnumEntriesIndexMinimalReproDirection { NORTH, SOUTH }
+private fun caseEnumEntriesIndexMinimalRepro() = (enumEntries<EnumEntriesIndexMinimalReproDirection>()[0]).toString()
+
+private enum class EnumEntriesIndexReceiverShapesDirection { NORTH, SOUTH, EAST, WEST }
+
+private fun caseEnumEntriesIndexReceiverShapes() {
+    println(EnumEntriesIndexReceiverShapesDirection.entries[1])
+    println(EnumEntriesIndexReceiverShapesDirection.entries.get(2))
+    val entries: EnumEntries<EnumEntriesIndexReceiverShapesDirection> = EnumEntriesIndexReceiverShapesDirection.entries
+    for (i in entries.indices) {
+        println(entries[i])
+    }
+    println(entries[0] == EnumEntriesIndexReceiverShapesDirection.NORTH)
+    println(enumValues<EnumEntriesIndexReceiverShapesDirection>()[2] == EnumEntriesIndexReceiverShapesDirection.entries[2])
+}
+
+private enum class EnumAnyWideningMinimalReproDirection { NORTH, SOUTH }
+private fun caseEnumAnyWideningMinimalRepro() {
+    val x: Any = EnumAnyWideningMinimalReproDirection.NORTH
+    println(x)
+    println(listOf(EnumAnyWideningMinimalReproDirection.NORTH, EnumAnyWideningMinimalReproDirection.SOUTH))
+}
+
+private enum class EnumAnyWideningIsAsDirection { NORTH, SOUTH, EAST, WEST }
+
+private fun caseEnumAnyWideningIsAs() {
+    val boxed: Any = EnumAnyWideningIsAsDirection.WEST
+    println(boxed is EnumAnyWideningIsAsDirection)
+    val unboxed = boxed as EnumAnyWideningIsAsDirection
+    println(unboxed)
+    val safe = boxed as? EnumAnyWideningIsAsDirection
+    if (safe != null) println(safe) else println("null")
+    println(EnumAnyWideningIsAsDirection::class.isInstance(boxed))
+    println(EnumAnyWideningIsAsDirection::class.isInstance("not an enum"))
+    val wrong: Any = 42
+    val wrongSafe = wrong as? EnumAnyWideningIsAsDirection
+    if (wrongSafe != null) println(wrongSafe) else println("null")
+}
+
+private enum class EnumEntryBodyImplicitNameE {
+    A {
+        override fun describe(): String = "base-" + name
+    };
+    abstract fun describe(): String
+}
+
+private fun caseEnumEntryBodyImplicitName() = EnumEntryBodyImplicitNameE.A.describe()
+
+private enum class EnumCollectionHOFConstructorPropertyColor(val rgb: Int) {
+    RED(0xFF0000),
+    GREEN(0x00FF00),
+    BLUE(0x0000FF),
+}
+
+private fun caseEnumCollectionHOFConstructorProperty() {
+    println(EnumCollectionHOFConstructorPropertyColor.entries.find { it.rgb == 0xFF0000 })
+    println(EnumCollectionHOFConstructorPropertyColor.values().find { it.rgb == 0x00FF00 })
+    println(EnumCollectionHOFConstructorPropertyColor.entries.find { it.rgb == 123456 })
+}
+
+private enum class EnumEntriesIndexedAccessDirection { NORTH, SOUTH, EAST, WEST }
+
+private fun caseEnumEntriesIndexedAccess() {
+    println(EnumEntriesIndexedAccessDirection.entries[0])
+    println(EnumEntriesIndexedAccessDirection.entries[3])
+    println(enumEntries<EnumEntriesIndexedAccessDirection>()[1])
+    println(EnumEntriesIndexedAccessDirection.entries[0] == EnumEntriesIndexedAccessDirection.NORTH)
+    println(EnumEntriesIndexedAccessDirection.entries[1] == EnumEntriesIndexedAccessDirection.SOUTH)
+    println(EnumEntriesIndexedAccessDirection.entries[0] == EnumEntriesIndexedAccessDirection.SOUTH)
+    println(enumValues<EnumEntriesIndexedAccessDirection>()[2] == EnumEntriesIndexedAccessDirection.EAST)
+}
+
+private enum class FullyQualifiedEnumValuesAndEntriesColor { RED, GREEN, BLUE }
+private fun caseFullyQualifiedEnumValuesAndEntries() {
+    println(kotlin.enumValues<FullyQualifiedEnumValuesAndEntriesColor>().size)
+    println(kotlin.enums.enumEntries<FullyQualifiedEnumValuesAndEntriesColor>().size)
+}
+
+private enum class EnumValuesForInConstructorPropertyDogs(val id: String) {
+    BULLDOG("bulldog"), TERRIER("terrier"), HOUND("hound"), MASTIFF("mastiff")
+}
+
+private fun caseEnumValuesForInConstructorProperty() {
+    for (value in EnumValuesForInConstructorPropertyDogs.values())
+        println("${value.name} -> ${value.id}")
+}
+
+private enum class Choice { FIRST, SECOND }
+private fun number(x: Int?): Int = x ?: 42
+private fun ordinal(x: Choice?): Int = (x ?: Choice.SECOND).ordinal
+private fun encoding(x: Charset?): String = (x ?: Charsets.UTF_16).name()
+private fun text(x: String?): String = x ?: "fallback"
+
+private fun caseNativeNullableZero() {
+    println(number(0))
+    println(number(null))
+    println(ordinal(Choice.FIRST))
+    println(ordinal(null))
+    println(encoding(Charsets.UTF_8))
+    println(encoding(null))
+    println(text(null))
 }
 
 fun main() {
@@ -789,6 +1129,14 @@ fun main() {
     caseSuperConstructorClosureCapture1()
     println("[super_constructor_closure_capture2]")
     caseSuperConstructorClosureCapture2()
+    println("[subclass_inherited_initializers]")
+    caseSubclassInheritedInitializers()
+    println("[secondary_constructor_body_initializers]")
+    caseSecondaryConstructorBodyInitializers()
+    println("[constructor_delegation_sibling_overload]")
+    caseConstructorDelegationSiblingOverload()
+    println("[nested_super_constructor_object_receiver]")
+    caseNestedSuperConstructorObjectReceiver()
     caseCompanionSuperclassInit()
     caseCompanionSuperinterfaceInit()
     println("[super_constructor_closure_capture3]")
@@ -821,9 +1169,48 @@ fun main() {
     println("[initialization_order] ${initializationEvents.joinToString(",")}")
     println("[NestedObjectProperties]")
     caseNestedObjectProperties()
+    print("[default_field_initializers_preserve_virtual_writes] ")
+    caseDefaultFieldInitializersPreserveVirtualWrites()
+    println() // Separate the cases; the original case emits no trailing newline.
     println("[NestedObjectLazyInitialization]")
     caseNestedObjectLazyInitialization()
     println("[ConstructorCompanionInitBeforeArgs]")
     caseConstructorCompanionInitBeforeArgs()
     println("[superclass_initialization_order] ${caseSuperclassInitializationOrder()}")
+    println("[top_level_if_initializers_runtime]")
+    caseTopLevelIfInitializersRuntime()
+    println("[top_level_string_property_read_runtime]")
+    caseTopLevelStringPropertyReadRuntime()
+    println("[named_object_super_ctor_args] ${caseNamedObjectSuperCtorArgs()}")
+    println("[named_object_no_ctor_args]")
+    caseNamedObjectNoCtorArgs()
+    println("[named_object_super_ctor_overload]")
+    caseNamedObjectSuperCtorOverload()
+    println("[named_object_top_level_arg] ${caseNamedObjectTopLevelArg()}")
+    println("[named_object_init_order] ${caseNamedObjectInitOrder()}")
+    println("[named_object_override_dispatch] ${caseNamedObjectOverrideDispatch()}")
+    println("[nested_object_super_ctor_args]")
+    caseNestedObjectSuperCtorArgs()
+    println("[nested_object_iface_super_ctor]")
+    caseNestedObjectIfaceSuperCtor()
+    println("[nested_object_first_member_access]")
+    caseNestedObjectFirstMemberAccess()
+    println("[enum_entries_index_minimal_repro] ${caseEnumEntriesIndexMinimalRepro()}")
+    println("[enum_entries_index_receiver_shapes]")
+    caseEnumEntriesIndexReceiverShapes()
+    println("[enum_any_widening_minimal_repro]")
+    caseEnumAnyWideningMinimalRepro()
+    println("[enum_any_widening_is_as]")
+    caseEnumAnyWideningIsAs()
+    println("[enum_entry_body_implicit_name] ${caseEnumEntryBodyImplicitName()}")
+    println("[enum_collection_hofconstructor_property]")
+    caseEnumCollectionHOFConstructorProperty()
+    println("[enum_entries_indexed_access]")
+    caseEnumEntriesIndexedAccess()
+    println("[fully_qualified_enum_values_and_entries]")
+    caseFullyQualifiedEnumValuesAndEntries()
+    println("[enum_values_for_in_constructor_property]")
+    caseEnumValuesForInConstructorProperty()
+    println("[native_nullable_zero]")
+    caseNativeNullableZero()
 }
