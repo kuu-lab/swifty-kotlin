@@ -484,6 +484,33 @@ private fun case_list_sublist() {
     }
 }
 
+private fun takeLastWhileNonLocal(values: List<Int>): Int {
+    values.takeLastWhile(predicate = { if (it == 2) return 42; it < 4 })
+    return -1
+}
+private fun safeTakeLastWhile(values: List<Int>?): List<Int>? = values?.takeLastWhile(predicate = { it <= 2 })
+private fun case_list_take_last_while() {
+    val src = mutableListOf(7, 3, 2, 1)
+    val seen = mutableListOf<Int>()
+    val upper = 3
+    val selected = src.takeLastWhile(predicate = {
+        seen.add(it)
+        if (it == 1) return@takeLastWhile true
+        it < upper
+    })
+    src[3] = 99
+    println(selected)
+    println(seen)
+    println(src)
+    println(listOf(2, 1).takeLastWhile { it <= 2 })
+    println(listOf(2, 1).takeLastWhile { false })
+    println(emptyList<Int>().takeLastWhile { true })
+    println(safeTakeLastWhile(listOf(7, 2, 1)))
+    println(safeTakeLastWhile(null))
+    println(takeLastWhileNonLocal(listOf(7, 3, 2, 1)))
+    println(takeLastWhileNonLocal(listOf(7, 3, 1)))
+}
+
 private fun case_list_take_drop_last() {
     val list = listOf(1, 2, 3, 4, 5)
     println(list.takeLast(3))
@@ -592,6 +619,8 @@ fun main() {
     case_list_sublist()
     println("[list_take_drop_last]")
     case_list_take_drop_last()
+    println("[list_take_last_while]")
+    case_list_take_last_while()
     println("[list_to_map]")
     case_list_to_map()
     println("[list_transforms]")

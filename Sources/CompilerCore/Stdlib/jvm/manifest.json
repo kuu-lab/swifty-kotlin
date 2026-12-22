@@ -481,6 +481,11 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/collections/ListTakeLastWhile.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-list-take-last-while-inline.kt",
+      "excludeFromStdlibBuild": true
+    },
+    {
       "path": "declarations/CollectionHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collections-inline.kt",
       "excludeFromStdlibBuild": true
