@@ -355,6 +355,12 @@ private fun caseCodegenListKSP429SurfaceUsesBundledImplementations() {
     println(nullableValues?.joinToString(prefix = "<", postfix = ">"))
 }
 
+private fun case_list_plus_set_appends_members() {
+    val list = listOf(1, 2)
+    val set = setOf(4, 5)
+    println(list + set)
+}
+
 private fun caseCodegenListUnionUsesRuntimeSetOperation() {
     val values: List<Int> = listOf(1, 2, 2, 3)
     val other: List<Int> = listOf(3, 4, 2, 5)
@@ -4722,6 +4728,8 @@ fun main() {
     caseCodegenListToMapKeepsLastValueForDuplicateKeys()
     println("[codegen_list_k_s_p429_surface_uses_bundled_implementations]")
     caseCodegenListKSP429SurfaceUsesBundledImplementations()
+    println("[list_plus_set_appends_members]")
+    case_list_plus_set_appends_members()
     println("[codegen_list_union_uses_runtime_set_operation]")
     caseCodegenListUnionUsesRuntimeSetOperation()
     println("[codegen_collection_and_iterable_to_mutable_list_return_independent_copies]")

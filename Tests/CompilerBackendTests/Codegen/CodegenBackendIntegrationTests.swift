@@ -777,19 +777,6 @@ import Testing
     }
 
     @Test
-    func testCodegenListPlusSetAppendsSetElements() throws {
-        let source = """
-        fun main() {
-            val list = listOf(1, 2)
-            val set = setOf(4, 5)
-            println(list + set)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListPlusSetRuntime", expected: "[1, 2, 4, 5]\n")
-    }
-
-    @Test
     func testCodegenHashMapOfFactoryUsesMutableRuntimeMap() throws {
         let source = """
         fun main() {
