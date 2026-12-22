@@ -7,14 +7,26 @@ import Testing
 @Suite(.serialized)
 struct AtomicBooleanSourceMigrationTests {
     @Test
-    func testCanonicalAtomicBooleanLoadUsesMemberAndKeepsExplicitAlias() throws {
+    func testCanonicalAtomicBooleanOperationsUseMembersWithExplicitAliases() throws {
         let ctx = try semaContext(from: """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
         import kotlin.concurrent.atomics.AtomicBoolean
         import kotlin.concurrent.atomics.load as legacyLoad
+        import kotlin.concurrent.atomics.exchange as legacyExchange
+        import kotlin.concurrent.atomics.compareAndExchange as legacyCompareAndExchange
+        import kotlin.concurrent.atomics.compareAndSet as legacyCompareAndSet
+        import kotlin.concurrent.atomics.store as legacyStore
 
         fun read(flag: AtomicBoolean): Boolean = flag.load()
         fun legacyRead(flag: AtomicBoolean): Boolean = flag.legacyLoad()
+        fun swap(flag: AtomicBoolean): Boolean = flag.exchange(newValue = false)
+        fun legacySwap(flag: AtomicBoolean): Boolean = flag.legacyExchange(newValue = false)
+        fun cas(flag: AtomicBoolean): Boolean = flag.compareAndExchange(newValue = true, expectedValue = false)
+        fun legacyCas(flag: AtomicBoolean): Boolean = flag.legacyCompareAndExchange(false, true)
+        fun set(flag: AtomicBoolean): Boolean = flag.compareAndSet(newValue = true, expectedValue = false)
+        fun legacySet(flag: AtomicBoolean): Boolean = flag.legacyCompareAndSet(false, true)
+        fun save(flag: AtomicBoolean) { flag.store(newValue = true) }
+        fun legacySave(flag: AtomicBoolean) { flag.legacyStore(value = true) }
         """, includeStdlib: true)
 
         #expect(ctx.errorDiagnostics.isEmpty)
@@ -38,14 +50,30 @@ struct AtomicBooleanSourceMigrationTests {
             return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
         }
 
-        let member = try chosenCallee("load")
-        #expect(sema.symbols.parentSymbol(for: member) == atomicBoolean)
-        #expect(sema.symbols.isSourceBackedSymbol(member))
-        #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.booleanType)
+        for (memberName, aliasName) in [
+            ("load", "legacyLoad"),
+            ("exchange", "legacyExchange"),
+            ("compareAndExchange", "legacyCompareAndExchange"),
+            ("compareAndSet", "legacyCompareAndSet"),
+        ] {
+            let member = try chosenCallee(memberName)
+            #expect(sema.symbols.parentSymbol(for: member) == atomicBoolean)
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+            #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.booleanType)
 
-        let alias = try chosenCallee("legacyLoad")
-        #expect(alias != member)
-        #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern("load")])
+            let alias = try chosenCallee(aliasName)
+            #expect(alias != member)
+            #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern(memberName)])
+        }
+
+        let store = try chosenCallee("store")
+        #expect(sema.symbols.parentSymbol(for: store) == atomicBoolean)
+        #expect(sema.symbols.isSourceBackedSymbol(store))
+        #expect(sema.symbols.functionSignature(for: store)?.returnType == sema.types.unitType)
+
+        let legacyStore = try chosenCallee("legacyStore")
+        #expect(legacyStore != store)
+        #expect(sema.symbols.symbol(legacyStore)?.fqName == package + [ctx.interner.intern("store")])
     }
 }
 
@@ -270,6 +298,7 @@ struct AtomicLongSourceMigrationTests {
         import kotlin.concurrent.atomics.compareAndExchange as legacyCompareAndExchange
         import kotlin.concurrent.atomics.fetchAndAdd as legacyFetchAndAdd
         import kotlin.concurrent.atomics.addAndFetch as legacyAddAndFetch
+        import kotlin.concurrent.atomics.store as legacyStore
 
         fun read(flag: AtomicLong): Long = flag.load()
         fun legacyRead(flag: AtomicLong): Long = flag.legacyLoad()
@@ -281,6 +310,9 @@ struct AtomicLongSourceMigrationTests {
         fun legacyFetch(flag: AtomicLong): Long = flag.legacyFetchAndAdd(delta = 4L)
         fun add(flag: AtomicLong): Long = flag.addAndFetch(delta = -3L)
         fun legacyAdd(flag: AtomicLong): Long = flag.legacyAddAndFetch(delta = -3L)
+        fun set(flag: AtomicLong): Boolean = flag.compareAndSet(newValue = 6L, expectedValue = 0L)
+        fun save(flag: AtomicLong) { flag.store(newValue = 11L) }
+        fun legacySave(flag: AtomicLong) { flag.legacyStore(value = 11L) }
         """, includeStdlib: true)
 
         #expect(ctx.errorDiagnostics.isEmpty)
@@ -318,6 +350,20 @@ struct AtomicLongSourceMigrationTests {
             #expect(alias != member)
             #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern(memberName)])
         }
+
+        let compareAndSet = try chosenCallee("compareAndSet")
+        #expect(sema.symbols.parentSymbol(for: compareAndSet) == atomicLong)
+        #expect(sema.symbols.isSourceBackedSymbol(compareAndSet))
+        #expect(sema.symbols.functionSignature(for: compareAndSet)?.returnType == sema.types.booleanType)
+
+        let store = try chosenCallee("store")
+        #expect(sema.symbols.parentSymbol(for: store) == atomicLong)
+        #expect(sema.symbols.isSourceBackedSymbol(store))
+        #expect(sema.symbols.functionSignature(for: store)?.returnType == sema.types.unitType)
+
+        let legacyStore = try chosenCallee("legacyStore")
+        #expect(store != legacyStore)
+        #expect(sema.symbols.symbol(legacyStore)?.fqName == package + [ctx.interner.intern("store")])
     }
 
     @Test
