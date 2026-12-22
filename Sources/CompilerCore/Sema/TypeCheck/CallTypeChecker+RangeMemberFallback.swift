@@ -56,12 +56,13 @@ extension CallTypeChecker {
             return nil
         }
 
-        // Concrete range windows and step calls have real declarations. Let
-        // regular resolution own applicability instead of inventing a result.
-        // Keep the step property and the separate collection transform path.
-        if calleeName == knownNames.chunked || calleeName == knownNames.windowed
+        let hasPredicateExtremum = args.count == 1 && ctx.ast.arena.isExplicitCall(id)
+            && knownNames.progressionFirstLastMemberNames.contains(calleeName)
+        // A declared predicate overload, window or explicit step call belongs
+        // to ordinary resolution. Keep property reads and collection transforms.
+        if hasPredicateExtremum || calleeName == knownNames.chunked || calleeName == knownNames.windowed
             || (calleeName == knownNames.step && args.count == 1),
-           !args.contains(where: { ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }),
+           hasPredicateExtremum || !args.contains(where: { ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }),
            ctx.builderInference == nil,
            let receiverType,
            let lookupType = sourceLevelRangeMemberLookupType(
