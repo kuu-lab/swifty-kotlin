@@ -3208,15 +3208,22 @@ extension OverloadResolver {
             if !lhsSubRhs {
                 // Kotlin's literal-specific widening order is not subtyping:
                 // Int is preferred to Byte/Short/Long, and Short to Byte.
-                // Unsigned literals follow the same shape: UInt beats
-                // UByte/UShort/ULong, and UShort beats UByte.
-                guard !call.args[index].isSpread,
-                      case let .primitive(lhsPrimitive, _) = typeSystem.kind(of: typeSystem.makeNonNullable(lhsParam)),
+                // Unsigned literals and bottom-typed arguments share the Kotlin
+                // unsigned preference: UInt beats UByte/UShort/ULong,
+                // and UShort beats UByte. Applicability has already been checked.
+                let arg = call.args.indices.contains(index) ? call.args[index] : nil
+                let signedLiteral = arg?.isSpread == false && arg?.signedIntegerLiteral != nil
+                let unsignedLiteral = arg?.isSpread == false && arg?.unsignedIntegerLiteral != nil
+                // For one supplied argument and one parameter, no candidate-specific
+                // named/default/vararg remapping is needed to relate the operand.
+                let isUnmappedBottom: Bool = if lhs.count == 1, call.args.count == 1,
+                                                let arg, !arg.isSpread,
+                                                case .nothing = typeSystem.kind(of: arg.type) { true } else { false }
+                guard case let .primitive(lhsPrimitive, _) = typeSystem.kind(of: typeSystem.makeNonNullable(lhsParam)),
                       case let .primitive(rhsPrimitive, _) = typeSystem.kind(of: typeSystem.makeNonNullable(rhsParam)),
-                      (call.args[index].signedIntegerLiteral != nil
-                          && ((lhsPrimitive == .int && [.byte, .short, .long].contains(rhsPrimitive))
+                      (signedLiteral && ((lhsPrimitive == .int && [.byte, .short, .long].contains(rhsPrimitive))
                               || (lhsPrimitive == .short && rhsPrimitive == .byte)))
-                          || (call.args[index].unsignedIntegerLiteral != nil
+                          || ((unsignedLiteral || isUnmappedBottom)
                               && ((lhsPrimitive == .uint && [.ubyte, .ushort, .ulong].contains(rhsPrimitive))
                                   || (lhsPrimitive == .ushort && rhsPrimitive == .ubyte)))
                 else { return false }

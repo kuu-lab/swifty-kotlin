@@ -158,8 +158,6 @@ extension CallTypeChecker {
                     driver.exprChecker.collectScopedOperatorExtensionCandidates(
                         names: [request.calleeName], receiverType: receiverForCheck, argumentType: rawRhsType, ctx: request.ctx
                     ).isEmpty ? request.sema.types.stringType : nil
-                } else if isUnsignedInteger(receiverForCheck) {
-                    unsignedOperandResultType(rawRhsType)
                 } else {
                     nil
                 }

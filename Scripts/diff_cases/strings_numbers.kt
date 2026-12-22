@@ -2050,6 +2050,21 @@ private fun case_implicit_numeric_remainder_promotes_and_preserves_exceptions() 
     println((-9223372036854775807L - 1L).catchesPrimitiveRemainderByZero(-1))
 }
 
+private fun ULong.implicitUnsignedAddition(other: UInt): ULong = plus(other = other)
+
+private fun case_unsigned_addition_promotes_and_wraps_at_the_result_width() {
+    val low: UInt = 4294967295u
+    val high: ULong = 18446744073709551615uL
+    val safe: UInt? = low
+    val absent: UInt? = null
+    println(low.plus(other = 2u.toUShort()))
+    println(high.plus(other = 2u))
+    println(high.implicitUnsignedAddition(2u))
+    println(low.plus(other = 2uL))
+    println(safe?.plus(other = 2u.toUByte()))
+    println(absent?.plus(other = 2u.toUByte()))
+}
+
 fun main() {
     println("[edge_compiles_math_edge_cases]")
     caseEdgeCompilesMathEdgeCases()
@@ -2249,6 +2264,7 @@ fun main() {
     case_implicit_numeric_division_promotes_and_preserves_exceptions()
     println("[implicit_numeric_remainder_promotes_and_preserves_exceptions]")
     case_implicit_numeric_remainder_promotes_and_preserves_exceptions()
+    case_unsigned_addition_promotes_and_wraps_at_the_result_width()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")
