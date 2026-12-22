@@ -376,10 +376,25 @@ extension CollectionInferenceContractTests {
 #endif
 
 extension CollectionInferenceContractTests {
-    @Test(arguments: ["Sequence<Int>", "Sequence<Int>?"])
-    func sequenceOrEmptyRequiresADeclaration(_ receiver: String) throws {
+    @Test(arguments: ["Sequence<Int>", "Sequence<Int>?", "String?", "List<Int>?"])
+    func orEmptyRequiresADeclaration(_ receiver: String) throws {
         _ = try semaContext(
             from: "fun probe(s: \(receiver)) = s.orEmpty()",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "orEmpty")],
+            includeStdlib: false
+        )
+    }
+}
+
+extension CollectionInferenceContractTests {
+    @Test
+    func mapOrEmptyRequiresAnExtensionEvenWithANominalMapType() throws {
+        _ = try semaContext(
+            from: """
+            package kotlin.collections
+            interface Map<K, out V>
+            fun probe(s: Map<Int, String>?) = s.orEmpty()
+            """,
             expecting: [.error("KSWIFTK-SEMA-0024", containing: "orEmpty")],
             includeStdlib: false
         )

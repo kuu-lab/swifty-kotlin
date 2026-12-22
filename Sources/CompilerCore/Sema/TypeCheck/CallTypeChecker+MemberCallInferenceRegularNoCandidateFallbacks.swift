@@ -868,29 +868,6 @@ extension CallTypeChecker {
             }
         }
 
-        if request.calleeStr == "orEmpty", request.args.isEmpty {
-            let receiverType = request.sema.bindings.exprTypes[request.receiverID] ?? request.sema.types.anyType
-            let nonNullReceiverType = request.sema.types.makeNonNullable(receiverType)
-            if request.sema.types.isSubtype(nonNullReceiverType, request.sema.types.stringType) {
-                let resultType = request.sema.types.stringType
-                request.sema.bindings.bindExprType(request.id, type: resultType)
-                return resultType
-            }
-            if isListLikeType(nonNullReceiverType, sema: request.sema, interner: request.interner) {
-                let resultType = nonNullReceiverType
-                request.sema.bindings.bindExprType(request.id, type: resultType)
-                return resultType
-            }
-            let knownNames = KnownCompilerNames(interner: request.interner)
-            if let (_, symbol) = resolveClassTypeSymbol(nonNullReceiverType, sema: request.sema),
-               knownNames.isMapLikeSymbol(symbol)
-            {
-                let resultType = nonNullReceiverType
-                request.sema.bindings.bindExprType(request.id, type: resultType)
-                return resultType
-            }
-        }
-
         if let fallbackType = tryCollectionMemberFallback(
             request.id,
             calleeName: request.calleeName,
