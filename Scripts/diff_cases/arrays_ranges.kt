@@ -3032,7 +3032,19 @@ private fun caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifac
     println((1..5).reduceIndexed { index, acc, value -> acc + index * value })
 }
 
+private fun caseNullableReferenceArrayEmptiness() {
+    fun summarize(value: Array<out Number>?) {
+        println(value.isNullOrEmpty().toString())
+        if (!value.isNullOrEmpty()) println(value.size.toString())
+    }
+    summarize(null)
+    summarize(emptyArray<Int>())
+    summarize(arrayOf(1, 2))
+}
+
 fun main() {
+    println("[nullable_reference_array_emptiness]")
+    caseNullableReferenceArrayEmptiness()
     println("[artifact_range_hof_reduce]")
     caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact()
     println("[bundled_unsigned_infix]")
