@@ -516,6 +516,12 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/PredicateCardinality.kt",
+      "virtualPath": "<kswiftk-jvm>/predicate-cardinality.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "kotlin/collections/CollectionCardinality.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collection-cardinality.kt",
       "excludeFromStdlibBuild": true,
