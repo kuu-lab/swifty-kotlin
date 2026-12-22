@@ -71,7 +71,7 @@ struct CompanionObjectNameBoundaryTests {
         fun Host.Token.second(): Int = 2
         fun firstTyped(value: Host.\(name)): Int = 1
         fun secondTyped(value: Host.Token): Int = 2
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
@@ -84,7 +84,7 @@ struct CompanionObjectNameBoundaryTests {
         let ctx = try semaContext(from: """
         class Host { object Token }
         fun Host.Missing.identify(): Int = 1
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0025", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0025", atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-0025" && $0.message.contains("Missing")
         })
@@ -122,7 +122,7 @@ struct CompanionObjectNameBoundaryTests {
         fun box(): String {
             return if (A.B().foo() && A.foo() && A.C.foo() && A().D().foo()) "OK" else "fail"
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
