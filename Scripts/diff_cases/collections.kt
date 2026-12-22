@@ -2162,6 +2162,28 @@ private fun case_list_sorted_variants() {
     println(pairs.sortedWith(compareBy { it[0] }))
 }
 
+private fun caseTopLevelGenericMaxOf() {
+    println(maxOf("b", "a") == "b")
+    println(maxOf("d", "b", "a", "c") == "d")
+}
+
+private fun caseIntListMaxOfOrNull() {
+    val values = listOf(-3, 1, 2)
+    println(values.maxOfOrNull { it * it })
+    println(emptyList<Int>().maxOfOrNull { it * it })
+}
+
+private fun caseIterableFirstNotNullOfMiss() {
+    val result: String = listOf(1, 2, 3).firstNotNullOf { if (it > 1) "hit" else null }
+    println(result)
+    try {
+        listOf(1, 3, 5).firstNotNullOf { if (it % 2 == 0) it else null }
+        println("missing")
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
+}
+
 private fun case_list_sumof_maxby_minby() {
     val words = listOf("a", "bbb", "cc")
     println(words.sumOf { value: String -> value.length })
@@ -5345,6 +5367,12 @@ fun main() {
     caseTestCodegenListSumByUsesListRuntime()
     println("[list_sumof_maxby_minby]")
     case_list_sumof_maxby_minby()
+    println("[TopLevelGenericMaxOf]")
+    caseTopLevelGenericMaxOf()
+    println("[IntListMaxOfOrNull]")
+    caseIntListMaxOfOrNull()
+    println("[IterableFirstNotNullOfMiss]")
+    caseIterableFirstNotNullOfMiss()
     println("[CollectionWindowedEdgeCases]")
     caseCollectionWindowedEdgeCases()
     println("[CollectionChunkedEdgeCases]")
