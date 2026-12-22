@@ -494,6 +494,23 @@ private fun case_list_take_drop_last() {
     println(list.dropLast(10))
 }
 
+// The entrySet loop must not replace a user-declared iterator() operator
+// that Sema selected for the concrete map type.
+operator fun java.util.LinkedHashMap<String, Int>.iterator(): Iterator<String> =
+    listOf("x", "y", "z").iterator()
+
+operator fun java.util.HashMap<String, Int>.iterator(): Iterator<Int> =
+    listOf(10, 20).iterator()
+
+private fun caseMapOperatorShadowing() {
+    val empty = linkedMapOf<String, Int>()
+    for (item in empty) println(item)
+    for (item in linkedMapOf("a" to 1)) println(item)
+    var total = 0
+    for (number in hashMapOf("k" to 1)) total += number
+    println(total)
+}
+
 private fun case_list_to_map() {
     val list = listOf("a" to 1, "b" to 2, "c" to 3)
     val map = list.toMap()
@@ -592,6 +609,8 @@ fun main() {
     case_list_sublist()
     println("[list_take_drop_last]")
     case_list_take_drop_last()
+    println("[map_operator_shadowing]")
+    caseMapOperatorShadowing()
     println("[list_to_map]")
     case_list_to_map()
     println("[list_transforms]")
