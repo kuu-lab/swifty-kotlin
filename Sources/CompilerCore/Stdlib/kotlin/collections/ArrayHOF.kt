@@ -110,4 +110,8 @@ public fun <T> Array<T>.joinToString(
     transform: (T) -> Any
 ): String = this.asList().joinToString(separator, prefix, postfix, limit, truncated) { transform(it).toString() }
 
-public fun <T> Array<T>.asSequence(): Sequence<T> = this.toList().asSequence()
+public fun <T> Array<out T>.asSequence(): Sequence<T> {
+    if (this.size == 0) return emptySequence<T>()
+    val source = this
+    return Sequence { source.iterator() }
+}

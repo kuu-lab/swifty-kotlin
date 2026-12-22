@@ -2237,6 +2237,23 @@ private fun caseEdgeArrayOfBoxesPrimitives() {
     println(mixed.asSequence().filterIsInstance<Boolean>().toList())
 }
 
+private fun caseArraySequenceObservesArrayChanges() {
+    val values = arrayOf(1, 2)
+    val projected: Array<out Int> = values
+    val sequence: Sequence<Int> = projected.asSequence()
+    values[0] = 8
+    val first = sequence.iterator()
+    val second = sequence.iterator()
+    println(first.next())
+    println(second.next())
+    values[1] = 9
+    println(first.next())
+    println(second.next())
+    println(sequence.toList().joinToString())
+    val empty: Array<out Int> = arrayOf()
+    println(empty.asSequence().iterator().hasNext())
+}
+
 private fun caseEdgeArrayMapFilter() {
     val nums = arrayOf(1, 2, 3, 4, 5)
 
@@ -3121,6 +3138,8 @@ fun main() {
     caseEdgeArrayFirstNotNullOfOrNull()
     println("[edge_array_of_boxes_primitives]")
     caseEdgeArrayOfBoxesPrimitives()
+    println("[array_sequence_observes_array_changes]")
+    caseArraySequenceObservesArrayChanges()
     println("[edge_array_map_filter]")
     caseEdgeArrayMapFilter()
     println("[edge_array_for_each]")
