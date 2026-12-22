@@ -30,6 +30,7 @@ struct JVMStdlibCatalogTests {
                 #expect(!paths.contains("<kswiftk-jvm>/path-predicates.kt"))
             }
             #expect(paths.contains { $0.hasSuffix("/Stdlib/kotlin/Unit.kt") } == stdlib)
+            #expect(paths.contains("<kswiftk-jvm>/char-sequence-endpoints.kt") == !stdlib)
         }
     }
 

@@ -104,17 +104,6 @@ public fun String?.isNullOrBlank(): Boolean {
     contract { returns(false) implies (this@isNullOrBlank != null) }
     return this == null || this.isBlank()
 }
-public fun CharSequence.first(): Char {
-    if (this.length == 0) throw NoSuchElementException("Char sequence is empty.")
-    return this[0]
-}
-public fun CharSequence.last(): Char {
-    if (this.length == 0) throw NoSuchElementException("Char sequence is empty.")
-    return this[this.length - 1]
-}
-public fun CharSequence.firstOrNull(): Char? = if (this.length == 0) null else this[0]
-public fun CharSequence.lastOrNull(): Char? = if (this.length == 0) null else this[this.length - 1]
-
 public fun String.slice(indices: IntRange): String {
     if (indices.isEmpty()) return ""
     return __jvmSubstring(this, indices.start, indices.endInclusive + 1)
