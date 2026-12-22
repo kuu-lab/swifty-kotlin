@@ -52,9 +52,6 @@ public class Result<out T> {
         if (isSuccess) getOrNull()?.hashCode() ?: 0
         else exceptionOrNull()?.hashCode() ?: 0
 
-    public inline fun <R> map(transform: (T) -> R): Result<R> =
-        if (isSuccess) Result.success(transform(getOrThrow())) else this as Result<R>
-
     public inline fun <R> fold(successTransform: (T) -> R, failureTransform: (Throwable) -> R): R {
         val exception = exceptionOrNull()
         return if (exception == null) successTransform(getOrThrow()) else failureTransform(exception)
@@ -78,6 +75,10 @@ public inline fun <R, T : R> Result<T>.getOrElse(onFailure: (exception: Throwabl
     val exception = this.exceptionOrNull()
     return if (exception == null) this.getOrThrow() else onFailure(exception)
 }
+
+@Suppress("UNCHECKED_CAST")
+public inline fun <R, T> Result<T>.map(transform: (value: T) -> R): Result<R> =
+    if (this.isSuccess) Result.success(transform(this.getOrThrow())) else this as Result<R>
 
 @Suppress("UNCHECKED_CAST")
 public inline fun <R, T> Result<T>.mapCatching(transform: (value: T) -> R): Result<R> =

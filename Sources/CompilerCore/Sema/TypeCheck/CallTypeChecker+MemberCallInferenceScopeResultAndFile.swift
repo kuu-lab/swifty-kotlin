@@ -243,36 +243,6 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
 
-                case request.knownNames.mapMember where request.args.count == 1:
-                    let contextualResult = request.expectedType.flatMap {
-                        extractResultElementType($0, sema: request.sema, interner: request.interner)
-                    }
-                    let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: [resultElementType],
-                        returnType: contextualResult ?? request.sema.types.nullableAnyType
-                    )))
-                    request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)
-                    let lambdaType = driver.inferExpr(
-                        request.args[0].expr, ctx: request.ctx, locals: &locals,
-                        expectedType: lambdaExpectedType, inferLambdaResultType: contextualResult == nil
-                    )
-                    let mappedType: TypeID = if case let .functionType(fnType) = request.sema.types.kind(of: lambdaType) {
-                        fnType.returnType
-                    } else {
-                        request.sema.types.anyType
-                    }
-                    if let mapSymbol = lookupResultMember("map", sema: request.sema, interner: request.interner) {
-                        request.sema.bindings.bindCall(request.id, binding: CallBinding(
-                            chosenCallee: mapSymbol,
-                            substitutedTypeArguments: [resultElementType, mappedType],
-                            parameterMapping: [0: 0]
-                        ))
-                    }
-                    let mappedResultType = makeResultType(elementType: mappedType, sema: request.sema, interner: request.interner) ?? request.sema.types.anyType
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(mappedResultType) : mappedResultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-
                 case request.knownNames.fold where request.args.count == 2:
                     // `R` is shared by both transforms, so it must stay open
                     // until both lambda bodies have been analysed. Seeding the
