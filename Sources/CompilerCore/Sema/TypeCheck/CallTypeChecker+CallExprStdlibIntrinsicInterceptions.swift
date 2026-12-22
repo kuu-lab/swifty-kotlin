@@ -69,7 +69,6 @@ extension CallTypeChecker {
         range: SourceRange,
         ctx: TypeInferenceContext,
         locals: inout LocalBindings,
-        expectedType: TypeID?,
         explicitTypeArgs: [TypeID],
         calleeName: InternedString?
     ) -> TypeID? {
@@ -83,7 +82,6 @@ extension CallTypeChecker {
                calleeName: calleeName,
                args: args,
                explicitTypeArgs: explicitTypeArgs,
-               expectedType: expectedType,
                ctx: ctx,
                locals: locals,
                interner: interner,
@@ -93,20 +91,6 @@ extension CallTypeChecker {
            )
         {
             switch enumSpecialKind {
-            case let .enumValues(enumType, arrayType, stubSymbol):
-                sema.bindings.bindCall(
-                    id,
-                    binding: CallBinding(
-                        chosenCallee: stubSymbol,
-                        substitutedTypeArguments: [enumType],
-                        parameterMapping: [:]
-                    )
-                )
-                sema.bindings.bindCallableTarget(id, target: .symbol(stubSymbol))
-                sema.bindings.markStdlibSpecialCallExpr(id, kind: .enumValues)
-                sema.bindings.markCollectionExpr(id)
-                sema.bindings.bindExprType(id, type: arrayType)
-                return arrayType
             case let .enumValueOf(enumType, stubSymbol):
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.stringType)
                 sema.bindings.bindCall(

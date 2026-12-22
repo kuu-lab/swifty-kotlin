@@ -121,6 +121,10 @@ extension CallTypeChecker {
             )
         )
         sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+        if sema.wellKnownSymbols.enumIntrinsic(for: chosen) == .enumValues {
+            sema.bindings.markStdlibSpecialCallExpr(id, kind: .enumValues)
+            sema.bindings.markCollectionExpr(id)
+        }
         maybeRecordPowerAssertCall(callExprID: id, chosenCallee: chosen, sema: sema)
         if sema.symbols.symbol(chosen)?.fqName == ["kotlin", "reflect", "full", "findAnnotation"].map(driver.interner.intern),
            let searchType = sema.bindings.callBindings[id]?.substitutedTypeArguments.first {

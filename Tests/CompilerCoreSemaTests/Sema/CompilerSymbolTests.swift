@@ -132,9 +132,15 @@ struct WellKnownSymbolsTests {
     }
 
     @Test
-    func fullyQualifiedEnumCollectionCallsStayOnIntrinsicPath() throws {
+    func enumCollectionCallsKeepIntrinsicLoweringAfterResolution() throws {
         let source = """
+        import kotlin.enumValues
+        import kotlin.enumValues as allValues
         enum class Direction { NORTH, SOUTH }
+        fun direct() = enumValues<Direction>()
+        fun inferred(): Array<Direction> = enumValues()
+        fun aliased() = allValues<Direction>()
+        inline fun <reified T : Enum<T>> forwarded(): Array<T> = allValues<T>()
         fun values() = kotlin.enumValues<Direction>()
         fun entries() = kotlin.enums.enumEntries<Direction>()
         """
@@ -146,13 +152,14 @@ struct WellKnownSymbolsTests {
         let entriesSymbol = try #require(sema.symbols.lookup(fqName: [
             interner.intern("kotlin"), interner.intern("enums"), interner.intern("enumEntries"),
         ]))
-        #expect(
-            sema.bindings.callBindings.contains {
-                sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValues
-                    && $0.value.chosenCallee == valuesSymbol
-            },
-            "kotlin.enumValues<Direction>() must take the enumValues intrinsic path"
-        )
+        let valueCalls = sema.bindings.callBindings.filter {
+            $0.value.chosenCallee == valuesSymbol
+        }
+        #expect(valueCalls.count == 5)
+        #expect(valueCalls.allSatisfy {
+            sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValues
+                && $0.value.substitutedTypeArguments.count == 1
+        })
         #expect(
             sema.bindings.callBindings.contains {
                 sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumEntries
