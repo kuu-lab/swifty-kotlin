@@ -758,6 +758,11 @@ private fun caseArrayJoinToStringEmpty() {
     println(empty.joinToString(prefix = "<", postfix = ">"))
 }
 
+private fun readonlyVarargArrayJoining(vararg values: String) {
+    println(values.joinToString())
+    println(values.joinToString("|", "<", ">", 2, "...") { it.uppercase() })
+}
+
 private fun caseListArrayJoinToStringEdgeCases() {
     val list: List<Int?> = listOf(1, null, 3)
     val array: Array<Int?> = arrayOf(1, null, 3)
@@ -3227,6 +3232,8 @@ fun main() {
     caseArrayJoinToStringEmpty()
     println("[list_array_join_to_string_edge_cases]")
     caseListArrayJoinToStringEdgeCases()
+    println("[readonly_vararg_array_joining]")
+    readonlyVarargArrayJoining("a", "bc", "def")
     println("[array_random_overloads]")
     caseArrayRandomOverloads()
     println("[primitive_array_user_extensions]")
