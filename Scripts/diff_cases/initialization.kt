@@ -1124,7 +1124,17 @@ private fun caseNativeNullableZero() {
     println(text(null))
 }
 
+private open class SecondaryDelegatingDefaultBase(val args: String) {
+    constructor(arg: Any = 1) : this(arg.toString())
+}
+
+private object SecondaryDelegatingDefaultObject : SecondaryDelegatingDefaultBase() {}
+
+private fun caseSecondaryConstructorDefaultInObjectSuperCall(): String =
+    object : SecondaryDelegatingDefaultBase() {}.args
+
 fun main() {
+    println("[secondary_constructor_default_object_super_call] " + caseSecondaryConstructorDefaultInObjectSuperCall())
     println("[super_constructor_closure_capture1]")
     caseSuperConstructorClosureCapture1()
     println("[super_constructor_closure_capture2]")
