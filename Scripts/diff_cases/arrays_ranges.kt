@@ -318,6 +318,9 @@ private fun caseUnsignedRangeMembershipOperator() {
     println('z' in ('a'..'e'))
 }
 
+private fun ClosedFloatingPointRange<Double>.start(): String = "extension:" + start
+private fun ClosedFloatingPointRange<Float>.endInclusive(): String = "extension:" + endInclusive
+
 private fun caseFloatingPointRangeMembershipAndStringification() {
     // KUU-748 regression: a range literal used directly as the
     // `in` receiver must keep its floating-point element type.
@@ -3357,6 +3360,9 @@ fun main() {
     caseUnsignedRangeMembershipOperator()
     println("[floating_point_range_membership_and_stringification]")
     caseFloatingPointRangeMembershipAndStringification()
+    println("[floating_point_range_endpoint_extensions]")
+    println((1.0..3.0).start())
+    println((1f..3f).endInclusive())
     println("[for_in_range_print_sequence]")
     caseForInRangePrintSequence()
     println("[range_long_min_erased_iteration]")
