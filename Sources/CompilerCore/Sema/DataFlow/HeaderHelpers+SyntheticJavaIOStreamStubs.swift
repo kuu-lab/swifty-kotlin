@@ -803,19 +803,23 @@ extension DataFlowSemaPhase {
         outputStreamMembers.fn("buffered", "__kk_output_stream_buffered", ret: outputStreamType)
         outputStreamMembers.fn("buffered", "__kk_output_stream_buffered_sized", [("bufferSize", intType)], ret: outputStreamType)
 
-        let classLoaderMembers = fileMemberRows(of: classLoaderSymbol, type: classLoaderType, symbols: symbols, interner: interner)
-        classLoaderMembers.fn("getResource", "__kk_classloader_getResource", [("name", types.stringType)], ret: nullableStringType)
-        classLoaderMembers.fn("getResourceAsStream", "__kk_classloader_getResourceAsStream", [("name", types.stringType)], ret: nullableInputStreamType)
+        if !bundledIndex.containsNominal(fqName: javaLangPkg + [interner.intern("ClassLoader")]) {
+            let classLoaderMembers = fileMemberRows(of: classLoaderSymbol, type: classLoaderType, symbols: symbols, interner: interner)
+            classLoaderMembers.fn("getResource", "__kk_classloader_getResource", [("name", types.stringType)], ret: nullableStringType)
+            classLoaderMembers.fn("getResourceAsStream", "__kk_classloader_getResourceAsStream", [("name", types.stringType)], ret: nullableInputStreamType)
+        }
 
-        registerTopLevelResourceFunction(
-            packageFQName: javaLangPkg,
-            name: "getSystemClassLoader",
-            parameters: [],
-            returnType: classLoaderType,
-            externalLinkName: "__kk_classloader_getSystemClassLoader",
-            symbols: symbols,
-            interner: interner
-        )
+        if !bundledIndex.contains(owner: javaLangPkg, name: interner.intern("getSystemClassLoader"), arity: 0) {
+            registerTopLevelResourceFunction(
+                packageFQName: javaLangPkg,
+                name: "getSystemClassLoader",
+                parameters: [],
+                returnType: classLoaderType,
+                externalLinkName: "__kk_classloader_getSystemClassLoader",
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         registerTopLevelResourceFunction(
             packageFQName: kotlinIOPkg,

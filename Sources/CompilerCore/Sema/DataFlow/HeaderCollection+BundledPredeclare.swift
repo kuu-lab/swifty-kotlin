@@ -70,6 +70,10 @@ extension BundledPredeclareRow {
         .init(paths: ["__bundled_java/util/Locale.kt"], skipSweepIfDefined: ["java", "util", "Locale"]),
         .init(packageFQName: ["kotlin", "random"], names: ["Random"]),
         .init(packageFQName: ["java", "util"], names: ["Random"]),
+        .init(
+            packageFQName: ["java", "lang"], kind: .classOnly, names: ["ClassLoader"],
+            bundledStdlibOnly: true, skipSweepIfDefined: ["java", "lang", "ClassLoader"]
+        ),
         .init(packageFQName: ["kotlin", "native"], names: ["OsFamily"]),
         .init(packageFQName: ["kotlin", "native", "runtime"], names: ["MemoryUsage"]),
         .init(packageFQName: ["kotlin", "native"], names: ["CpuArchitecture"]),
