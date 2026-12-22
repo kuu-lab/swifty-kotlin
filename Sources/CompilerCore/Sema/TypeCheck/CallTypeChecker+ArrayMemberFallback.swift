@@ -554,49 +554,16 @@ extension CallTypeChecker {
         guard !isClassNameReceiver else { return nil }
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
         guard isKFunctionReceiverType(receiverType, sema: sema) else { return nil }
-        let knownNames = KnownCompilerNames(interner: interner)
-        switch calleeName {
-        case knownNames.call:
-            for arg in args {
-                _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: nil)
-            }
-            let returnType = kFunctionReturnType(receiverType, sema: sema)
-            let finalType = safeCall ? sema.types.makeNullable(returnType) : returnType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        case knownNames.name:
-            let resultType = sema.types.stringType
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        case knownNames.returnType:
-            let kTypeSymbol = sema.symbols.lookup(fqName: [
-                interner.intern("kotlin"),
-                interner.intern("reflect"),
-                interner.intern("KType"),
-            ])
-            let resultType = kTypeSymbol.map { symbol in
-                sema.types.make(.classType(ClassType(
-                    classSymbol: symbol,
-                    args: [],
-                    nullability: .nonNull
-                )))
-            } ?? sema.types.anyType
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        case knownNames.isSuspend:
-            let resultType = sema.types.booleanType
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        case knownNames.parameters:
-            let resultType = sema.types.anyType
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        default:
-            return nil
+        // KCallable's reflection values are ordinary properties. In particular,
+        // an explicit invocation of a non-callable property should not succeed
+        // simply because the receiver is a KFunction.
+        guard calleeName == KnownCompilerNames(interner: interner).call else { return nil }
+        for arg in args {
+            _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: nil)
         }
+        let returnType = kFunctionReturnType(receiverType, sema: sema)
+        let finalType = safeCall ? sema.types.makeNullable(returnType) : returnType
+        sema.bindings.bindExprType(id, type: finalType)
+        return finalType
     }
 }

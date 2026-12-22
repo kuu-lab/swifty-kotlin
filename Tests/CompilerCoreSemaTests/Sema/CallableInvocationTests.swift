@@ -126,6 +126,79 @@ extension CallableReferenceCallByContextTests {
 }
 
 @Suite
+struct KFunctionDeclaredPropertyTests {
+    @Test
+    func metadataPropertiesBindToKCallableAndPreserveSafeTypes() throws {
+        let ctx = try semaContext(from: """
+            import kotlin.reflect.KFunction
+            import kotlin.reflect.KParameter
+            import kotlin.reflect.KType
+
+            fun inspect(f: KFunction<Int>, optional: KFunction<Int>?) {
+                val name: String = f.name
+                val returnType: KType = f.returnType
+                val isSuspend: Boolean = f.isSuspend
+                val parameters: List<KParameter> = f.parameters
+                val optionalName: String? = optional?.name
+                val optionalReturnType: KType? = optional?.returnType
+                val optionalSuspend: Boolean? = optional?.isSuspend
+                val optionalParameters: List<KParameter>? = optional?.parameters
+            }
+            """, includeStdlib: true)
+        try #require(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let owner = ["kotlin", "reflect", "KCallable"].map(ctx.interner.intern)
+        let names = Set(["name", "returnType", "isSuspend", "parameters"].map(ctx.interner.intern))
+        var counts: [InternedString: Int] = [:]
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            let name: InternedString
+            let range: SourceRange
+            let isSafe: Bool
+            switch expr {
+            case let .memberCall(_, callee, _, _, sourceRange):
+                (name, range, isSafe) = (callee, sourceRange, false)
+            case let .safeMemberCall(_, callee, _, _, sourceRange):
+                (name, range, isSafe) = (callee, sourceRange, true)
+            default:
+                continue
+            }
+            guard ctx.sourceManager.origin(of: range.start.file) == .user, names.contains(name) else { continue }
+            counts[name, default: 0] += 1
+            let id = ExprID(rawValue: Int32(index))
+            let symbol = try #require(sema.bindings.identifierSymbol(for: id))
+            let type = try #require(sema.bindings.exprTypes[id])
+            #expect(sema.symbols.symbol(symbol)?.fqName == owner + [name])
+            #expect(sema.symbols.symbol(symbol)?.kind == .property)
+            #expect(sema.symbols.isSourceBackedSymbol(symbol))
+            #expect((sema.types.nullability(of: type) == .nullable) == isSafe)
+        }
+        #expect(counts.count == names.count)
+        #expect(counts.values.allSatisfy { $0 == 2 })
+    }
+
+    @Test
+    func reflectionPropertiesCannotBeInvokedAsFunctions() throws {
+        let ctx = makeContextFromSource("""
+            import kotlin.reflect.KFunction
+            fun invalid(f: KFunction<Int>) {
+                f.name()
+                f.returnType()
+                f.isSuspend()
+                f.parameters()
+            }
+            """, includeStdlib: true)
+        try runSema(ctx)
+        let lines = Set(ctx.errorDiagnostics.compactMap { diagnostic -> Int? in
+            guard let location = diagnostic.primaryRange?.start,
+                  ctx.sourceManager.origin(of: location.file) == .user else { return nil }
+            return ctx.sourceManager.lineColumn(of: location).line
+        })
+        #expect(lines == Set(3 ... 6))
+    }
+}
+
+@Suite
 struct ImmediateCallableInvocationTests {
     @Test func callableArgumentsUseExpectedIntegerLiteralTypes() throws {
         let ctx = try semaContext(from: """
