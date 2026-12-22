@@ -526,6 +526,29 @@ private fun case_list_unzip() {
 
 }
 
+private fun case_unzip_array_iterable_sequence() {
+    val array = arrayOf<Pair<Int, String?>>(Pair(3, "a"), Pair(1, null), Pair(3, "b"))
+    val projected: Array<out Pair<Int, String?>> = array
+    val split: Pair<List<Int>, List<String?>> = projected.unzip()
+    array[0] = Pair(9, "replacement")
+    println(split)
+    println(emptyArray<Pair<Int, String?>>().unzip())
+
+    val list = listOf<Pair<Int, String?>>(Pair(2, null), Pair(2, "x"))
+    val iterable: Iterable<Pair<Int, String?>> = list
+    println(iterable.unzip())
+    println(list.unzip())
+
+    var visits = 0
+    val sequence = sequenceOf(Pair(7, "s"), Pair(8, "t")).map { element ->
+        visits += 1
+        element
+    }.constrainOnce()
+    val separated = sequence.unzip()
+    println(visits)
+    println(separated)
+}
+
 private fun case_list_zip() {
     // Basic zip
     val a = listOf(1, 2, 3)
@@ -600,6 +623,8 @@ fun main() {
     case_list_unbound_property_reference()
     println("[list_unzip]")
     case_list_unzip()
+    println("[unzip_array_iterable_sequence]")
+    case_unzip_array_iterable_sequence()
     println("[list_zip]")
     case_list_zip()
 }

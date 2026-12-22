@@ -2,6 +2,9 @@
   "schemaVersion": 1,
   "commonSources": [
     "kotlin/Pair/Pair.kt",
+    "kotlin/collections/ArrayUnzip.kt",
+    "kotlin/collections/IterableUnzip.kt",
+    "kotlin/sequences/SequenceUnzip.kt",
     "kotlin/Function.kt",
     "kotlin/ExperimentalStdlibApi.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
@@ -484,6 +487,27 @@
       "path": "declarations/CollectionHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collections-inline.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/collections/ArrayUnzip.kt",
+      "virtualPath": "<kswiftk-jvm>/arrayunzip-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "kotlin/collections/IterableUnzip.kt",
+      "virtualPath": "<kswiftk-jvm>/iterableunzip-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceUnzip.kt",
+      "virtualPath": "<kswiftk-jvm>/sequenceunzip-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "declarations/IterableFlatten.kt",

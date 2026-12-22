@@ -305,16 +305,6 @@ public fun <T> Sequence<T>.toSortedSet(comparator: Comparator<in T>): java.util.
     return result
 }
 
-public fun <T, R> Sequence<Pair<T, R>>.unzip(): Pair<List<T>, List<R>> {
-    val list1 = mutableListOf<T>()
-    val list2 = mutableListOf<R>()
-    for (pair in this) {
-        list1.add(pair.first)
-        list2.add(pair.second)
-    }
-    return Pair(list1.toList(), list2.toList())
-}
-
 public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> {
     val source = this
     return object : Sequence<T> {
