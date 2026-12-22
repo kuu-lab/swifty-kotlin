@@ -642,35 +642,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
         return false
     }
 
-    func supportsIterableWindowedTransformReceiver(
-        receiver: KIRExprID,
-        context: VirtualCallRewriteContext,
-        listExprIDs: Set<Int32>,
-        setExprIDs: Set<Int32>,
-        arrayExprIDs: Set<Int32>
-    ) -> Bool {
-        let raw = receiver.rawValue
-        if listExprIDs.contains(raw) || setExprIDs.contains(raw) || arrayExprIDs.contains(raw) {
-            return true
-        }
-        guard let sema = context.sema,
-              let typeID = context.module.arena.exprType(receiver)
-        else {
-            return false
-        }
-        guard let (_, symbol) = resolveClassTypeSymbol(typeID, sema: sema),
-              let simpleName = symbol.fqName.last
-        else {
-            return false
-        }
-        switch context.interner.resolve(simpleName) {
-        case "Iterable", "Collection", "MutableCollection":
-            return true
-        default:
-            return false
-        }
-    }
-
     private func classifyReceiverByStaticType(
         receiver: KIRExprID,
         context: VirtualCallRewriteContext,
