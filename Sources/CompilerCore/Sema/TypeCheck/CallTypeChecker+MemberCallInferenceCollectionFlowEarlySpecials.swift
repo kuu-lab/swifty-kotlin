@@ -440,10 +440,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
            !isMapReceiver,
            isCollectionReceiver || isSequenceReceiver
         {
-            if checker.hasApplicableScopedCollectionExtension(
-                callID: id, named: calleeName, args: args, receiverType: receiverType,
-                safeCall: safeCall, ctx: ctx, locals: locals
-            ) {
+            if hasDeclaredBundledExtensionForRecovery(locals: locals)
+                || checker.hasApplicableScopedCollectionExtension(
+                    callID: id, named: calleeName, args: args, receiverType: receiverType,
+                    safeCall: safeCall, ctx: ctx, locals: locals
+                )
+            {
                 didReturnNil = true
                 return nil
             }
@@ -707,3 +709,32 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 }
 
 // swiftlint:enable cyclomatic_complexity file_length function_body_length
+
+extension CallTypeChecker.MemberCallCollectionFlowContext {
+    /// Recovery is only needed where the bundled surface is absent. Use
+    /// ordinary scoped candidate discovery for the actual receiver; the
+    /// general resolver remains responsible for arguments and diagnostics.
+    private func hasDeclaredBundledExtensionForRecovery(locals: LocalBindings) -> Bool {
+        guard ctx.builderInference == nil else { return false }
+        if case .superRef = ast.arena.expr(receiverID) { return false }
+        let lookupType = safeCall ? sema.types.makeNonNullable(receiverType) : receiverType
+        func isBundledDeclaration(_ candidate: SymbolID) -> Bool {
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  !sema.symbols.isSyntheticStubSymbol(candidate)
+            else { return false }
+            if sema.symbols.isImportedStdlibSymbol(candidate) { return true }
+            guard let file = ctx.cachedSymbol(candidate)?.declSite?.start.file else { return false }
+            return driver.sourceManager?.origin(of: file)?.isBundledStdlib == true
+        }
+        let candidates = checker.collectExtensionCallCandidates(
+            named: calleeName, memberLookupType: lookupType, isSuperCall: false,
+            supertypeSymbols: [], ctx: ctx, locals: locals, sema: sema, interner: interner,
+            callShapeMatches: isBundledDeclaration,
+            requiresInfix: ast.arena.isInfixCall(id)
+        )
+        return ctx.filterByVisibility(candidates).visible.contains {
+            isBundledDeclaration($0) && !ctx.isCandidateBlockedByDslMarker($0)
+                && !isHiddenByDeprecationOrVersionAnnotation($0, symbols: sema.symbols)
+        }
+    }
+}

@@ -1,4 +1,5 @@
 @testable import CompilerCore
+import Foundation
 @testable import CompilerTestSupport
 import Testing
 
@@ -37,6 +38,41 @@ struct CollectionDestinationResolutionTests {
             let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
             #expect(callee.fqName == ["imported", "toCollection"].map(ctx.interner.intern))
             #expect(binding.parameterMapping == [0: 0])
+        }
+    }
+}
+
+extension CollectionDestinationResolutionTests {
+    @Test func bundledDestinationFactoryUsesDeclaredTypeConstraints() throws {
+        let library = """
+        package kotlin.sequences
+        public external fun <E> mutableListOf(): MutableList<E>
+        public fun <T, C : MutableCollection<in T>> Sequence<T>.toCollection(destination: C): C =
+            destination
+        """
+        let source = """
+        fun exact(values: Sequence<Int>): Int {
+            val copy = values.toCollection(destination = mutableListOf())
+            copy.add(42)
+            return copy[0]
+        }
+        fun widened(values: Sequence<Int>): MutableList<Number> =
+            values.toCollection(mutableListOf())
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let file = ctx.sourceManager.addFile(
+                path: "__bundled_sequence_destination.kt", contents: Data(library.utf8), origin: .bundledStdlib
+            )
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let selected = sema.bindings.callBindings.values.filter {
+                sema.symbols.sourceFileID(for: $0.chosenCallee) == file
+                    && sema.symbols.symbol($0.chosenCallee)?.name == ctx.interner.intern("toCollection")
+            }
+            #expect(selected.count == 2)
+            #expect(selected.allSatisfy { $0.parameterMapping == [0: 0] })
         }
     }
 }
