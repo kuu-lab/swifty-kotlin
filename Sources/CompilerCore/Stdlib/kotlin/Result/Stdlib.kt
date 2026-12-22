@@ -74,11 +74,6 @@ public class Result<out T> {
         return this
     }
 
-    public inline fun <R> recover(transform: (Throwable) -> R): Result<R> {
-        val exception = exceptionOrNull()
-        return if (exception == null) this as Result<R> else Result.success(transform(exception))
-    }
-
     public inline fun <R> recoverCatching(transform: (Throwable) -> R): Result<R> {
         val exception = exceptionOrNull()
         return if (exception == null) this as Result<R> else runCatching { transform(exception) }
@@ -90,6 +85,11 @@ public class Result<out T> {
 public inline fun <R, T : R> Result<T>.getOrElse(onFailure: (exception: Throwable) -> R): R {
     val exception = this.exceptionOrNull()
     return if (exception == null) this.getOrThrow() else onFailure(exception)
+}
+
+public inline fun <R, T : R> Result<T>.recover(transform: (exception: Throwable) -> R): Result<R> {
+    val exception = this.exceptionOrNull()
+    return if (exception == null) this else Result.success(transform(exception))
 }
 
 public inline fun <R, T : R> Result<T>.getOrDefault(defaultValue: R): R =

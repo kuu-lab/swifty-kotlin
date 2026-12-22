@@ -16,6 +16,7 @@ extension JVMBackendTests {
             fun widened(value: Result<Int>): Any = value.getOrDefault("fallback")
             fun successNull(value: Result<Int?>): Int? = value.getOrDefault(-2)
             fun nullable(value: Result<Int>?): Int? = value?.getOrDefault(-4)
+            fun recoverWidened(value: Result<Int>): Result<Any> = value.recover { "recovered" }
             fun namedFallback(error: Throwable): String = "caught:" + error.message
             fun nonLocalElse(value: Result<Int>): Int {
                 value.getOrElse { return 17 }
@@ -31,6 +32,8 @@ extension JVMBackendTests {
                 println(widened(Result.failure(IllegalStateException("fallback branch"))))
                 println(successNull(Result.success<Int?>(null)))
                 println(nullable(null))
+                println(recoverWidened(Result.success(7)).getOrThrow())
+                println(recoverWidened(Result.failure(IllegalStateException("recover branch"))).getOrThrow())
                 println(Result.failure<Int>(IllegalStateException("failed")).getOrElse { -2 })
                 val failed = Result.failure<Int>(IllegalStateException("named"))
                 println(failed.getOrElse(onFailure = ::namedFallback))
@@ -55,7 +58,7 @@ extension JVMBackendTests {
             )
             try #require(app.1 == 0, "\(app.2.map(\.message))")
 
-            let expected = "true\ntrue\n1\n1\n7\nfallback\nnull\nnull\n-2\ncaught:named\nunlabelled\n17\n31\n2\ntrue\n2\n-3\n6\ntrue\n"
+            let expected = "true\ntrue\n1\n1\n7\nfallback\nnull\nnull\n7\nrecovered\n-2\ncaught:named\nunlabelled\n17\n31\n2\ntrue\n2\n-3\n6\ntrue\n"
             let execution = try java(["-cp", app.0.path + ":" + runtime, "ResultApiKt"])
             #expect(execution.exitCode == 0, "stderr: \(execution.stderr)")
             #expect(execution.stdout == expected)
