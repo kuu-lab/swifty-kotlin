@@ -954,32 +954,6 @@ extension CallTypeChecker {
         let knownNames = KnownCompilerNames(interner: interner)
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
         let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
-        // MutableMap contributes both the delegated `getValue` accessor and
-        // the read-only Map `getValue(key)` extension. Resolve the latter
-        // before the collection fallback's owner walk can select the delegate
-        // accessor by short name.
-        if memberName == knownNames.getValue,
-           argCount == 1,
-           receiverClassifier.isMutableMapType(receiverType)
-        {
-            let mapGetValueFQName = knownNames.kotlinCollectionsPackage + [memberName]
-            if let chosen = sema.symbols.lookupAll(fqName: mapGetValueFQName).first(where: { candidate in
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      (!symbol.flags.contains(.synthetic) || sema.symbols.isSourceBackedSymbol(candidate)),
-                      let signature = sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.count == 1,
-                      let receiver = signature.receiverType,
-                      let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: sema.types),
-                      let receiverInfo = sema.symbols.symbol(receiverSymbol)
-                else {
-                    return false
-                }
-                return receiverInfo.fqName == knownNames.kotlinCollectionsMapFQName
-            }) {
-                return chosen
-            }
-        }
         if memberName == knownNames.putAll,
            argCount == 1,
            receiverClassifier.isMutableMapType(receiverType),
