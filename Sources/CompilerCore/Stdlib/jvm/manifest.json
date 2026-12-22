@@ -326,6 +326,12 @@
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
+      "path": "kotlin/text/StringsRootCasing.kt",
+      "virtualPath": "<kswiftk-jvm>/root-string-casing.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/StringConstructors.kt",
       "virtualPath": "<kswiftk-jvm>/string-constructors.kt",
       "excludeFromStdlibBuild": true

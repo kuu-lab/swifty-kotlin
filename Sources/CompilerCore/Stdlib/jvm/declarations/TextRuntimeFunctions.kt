@@ -26,8 +26,6 @@ fun String.drop(n: Int): String = null!!
 fun String.dropLast(n: Int): String = null!!
 fun String.slice(indices: IntRange): String = null!!
 fun CharSequence.slice(indices: Iterable<Int>): CharSequence = null!!
-fun String.uppercase(): String = null!!
-fun String.lowercase(): String = null!!
 fun String.reversed(): String = null!!
 fun String.repeat(n: Int): String = null!!
 fun String.padStart(length: Int, padChar: Char = null!!): String = null!!

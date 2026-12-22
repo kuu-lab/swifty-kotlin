@@ -3,6 +3,8 @@
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
 import kotlin.coroutines.*
+import kotlin.text.lowercase
+import kotlin.text.lowercase as rootLowercase
 
 private var m18TextOfficialOutput = ""
 private fun observeM18TextOfficial(value: Any?) {
@@ -322,6 +324,22 @@ private fun caseStringCompanionFormatDoesNotCaptureUserFormatFunctions() {
     checkTextOfficial(String.format("%s", "stdlib"), "stdlib")
 }
 
+private fun String.lowercase(label: String): String = label + this
+private fun caseRootStringCasing() {
+    val upper: (String) -> String = String::uppercase
+    val lower: () -> String = "İΣ"::rootLowercase
+    val missing: String? = null
+    println("straße".uppercase())
+    println("İΣ".lowercase())
+    println(upper("iı"))
+    println(lower())
+    println(missing?.uppercase())
+    println("".lowercase().length)
+    println("x".lowercase("local:"))
+    println(("i" as java.lang.String).toUpperCase(java.util.Locale.ROOT))
+    println(("I" as java.lang.String).toLowerCase(java.util.Locale.ROOT))
+}
+
 private fun caseKotlinStringInternUsesJDKMethod() {
     val builder = StringBuilder()
     builder.append("he")
@@ -419,4 +437,6 @@ fun main() {
     caseStringCompanionFormatDoesNotCaptureUserFormatFunctions()
     println("[kotlinStringInternUsesJDKMethod]")
     caseKotlinStringInternUsesJDKMethod()
+    println("[rootStringCasing]")
+    caseRootStringCasing()
 }
