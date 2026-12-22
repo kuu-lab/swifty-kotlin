@@ -1783,8 +1783,6 @@ package struct KnownCompilerNames {
             "reduceOrNull",
             "fold",
             "foldIndexed",
-            "last",
-            "lastOrNull",
             "any",
             "all",
             "none",
