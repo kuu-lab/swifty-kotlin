@@ -122,17 +122,6 @@ extension CallTypeChecker {
             ) {
                 return fallbackType
             }
-            if let fallbackType = tryNativeCInteropReadValueExtensionFallback(
-                request.id,
-                calleeName: request.calleeName,
-                isClassNameReceiver: isClassNameReceiver,
-                safeCall: request.safeCall,
-                receiverID: request.receiverID,
-                args: request.args,
-                ctx: request.ctx
-            ) {
-                return fallbackType
-            }
             if let fallbackType = tryFileMemberFallback(
                 request.id,
                 calleeName: request.calleeName,
