@@ -4,7 +4,7 @@ import kotlin.reflect.*
 import kotlin.reflect.jvm.internal.*
 import kotlin.jvm.getJavaClass
 import kotlin.jvm.internal.*
-fun <T> getMemberProperties(type: KClass<T>): Collection<KProperty1<T, *>> {
+fun <T : Any> getMemberProperties(type: KClass<T>): Collection<KProperty1<T, *>> {
     val result = mutableListOf<KProperty1<T, *>>()
     for (member in type.members) if (member is KProperty1<*, *>) result.add(member as KProperty1<T, *>)
     return result

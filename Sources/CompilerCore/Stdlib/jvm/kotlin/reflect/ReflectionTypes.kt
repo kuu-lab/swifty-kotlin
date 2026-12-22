@@ -45,7 +45,7 @@ interface KDeclarationContainer {
     val members: Collection<KCallable<*>>
 }
 
-interface KClass<T>: KAnnotatedElement, KClassifier, KDeclarationContainer {
+interface KClass<T : Any>: KAnnotatedElement, KClassifier, KDeclarationContainer {
     val supertypes: List<KType>
     val simpleName: String?
     val qualifiedName: String?

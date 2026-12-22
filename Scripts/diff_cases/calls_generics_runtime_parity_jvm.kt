@@ -2,6 +2,9 @@
 // DIFF_SKIP_NATIVE: Compare generic calling and inline dispatch in JVM class output with both stdlib implementations.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+import kotlin.reflect.KClass
+import kotlin.reflect.KFunction
+
 private val outputInlineResult = mutableListOf<String>()
 
 private fun observeInlineResult(value: Any?) {
@@ -44,6 +47,16 @@ private fun caseOverloadedGenericReceiverBuilder() {
     checkInlineResult("[feature]")
 }
 
+private class ConstructorProjectionItem
+
+private fun projectedConstructors(type: KClass<in ConstructorProjectionItem>): Collection<KFunction<Any>> =
+    type.constructors
+
+private fun caseKClassNonNullUpperBound() {
+    val projected: KClass<in ConstructorProjectionItem> = ConstructorProjectionItem::class
+    println(projectedConstructors(projected).size)
+}
+
 fun main() {
     println("[inline_generic_result_unit]")
     caseInlineGenericResultUnit()
@@ -51,4 +64,6 @@ fun main() {
     caseNestedInlineAlso()
     println("[overloaded_generic_receiver_builder]")
     caseOverloadedGenericReceiverBuilder()
+    println("[kclass_non_null_upper_bound]")
+    caseKClassNonNullUpperBound()
 }
