@@ -101,6 +101,24 @@ private fun caseDoubleAdjacentValues() {
     }
 }
 
+private fun invertMember(value: Boolean): Boolean = value.not()
+private fun invertOperator(value: Boolean): Boolean = !value
+private fun compareInverse(left: Int, right: Int): Boolean = !(left < right)
+private fun doubleInverse(value: Boolean): Boolean = !value.not()
+
+private fun caseBooleanNotABI() {
+    println("[boolean_not_abi]")
+    println(invertMember(false))
+    println(invertMember(true))
+    println(invertOperator(false))
+    println(invertOperator(true))
+    println(compareInverse(1, 2))
+    println(compareInverse(2, 1))
+    println(doubleInverse(false))
+    println(doubleInverse(true))
+    println(if (invertOperator(false)) 22 else 11)
+}
+
 private fun caseDoubleSignalingNaNPayload() {
     println("[double_signaling_nan_payload]")
     // The JVM and Native may quiet signaling NaNs at different points.
@@ -113,6 +131,7 @@ private fun caseDoubleSignalingNaNPayload() {
 }
 
 fun main() {
+    caseBooleanNotABI()
     caseFloatAdjacentValues()
     caseFloatSignalingNaNPayload()
     caseDoubleAdjacentValues()

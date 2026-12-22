@@ -7,6 +7,7 @@ extension WasmRuntimeHelpers {
         "kk_uint_narrow",
         "kk_op_ishl", "kk_op_iushr",
         "kk_abort_unreachable",
+        "kk_op_not",
         "kk_lateinit_is_initialized",
         "kk_lateinit_get_or_throw",
     ]
@@ -106,6 +107,9 @@ extension WasmRuntimeHelpers {
         case "kk_abort_unreachable":
             code.op(WasmOpcode.unreachable)
             code.i64Const(0)
+        case "kk_op_not":
+            code.op(WasmOpcode.i64Eqz)
+            code.i64ExtendFromComparison()
         case "kk_lateinit_is_initialized":
             code.i64Const(L.nullSentinel)
             code.op(WasmOpcode.i64Ne)
