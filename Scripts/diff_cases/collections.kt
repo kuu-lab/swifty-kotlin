@@ -191,6 +191,11 @@ private fun caseCodegenMutableListSortByDescendingMutatesPrimitiveAndObjectSelec
     val strings = mutableListOf("b", "a", "c")
     strings.sortByDescending { it }
     println(strings)
+
+    val nullableKeys = mutableListOf("bad", "22", "2", "1", "xx", "02")
+    val selector: (String) -> Int? = { it.toIntOrNull() }
+    nullableKeys.sortByDescending(selector = selector)
+    println(nullableKeys.joinToString(","))
 }
 
 private fun caseCodegenMutableListSortByMutatesPrimitiveAndObjectSelectorListsInPlace() {
@@ -201,6 +206,11 @@ private fun caseCodegenMutableListSortByMutatesPrimitiveAndObjectSelectorListsIn
     val strings = mutableListOf("b", "a", "c")
     strings.sortBy { it }
     println(strings)
+
+    val nullableKeys = mutableListOf("bad", "22", "2", "1", "xx", "02")
+    val selector: (String) -> Int? = { it.toIntOrNull() }
+    nullableKeys.sortBy(selector = selector)
+    println(nullableKeys.joinToString(","))
 }
 
 private fun caseCodegenMutableListSortMutatesPrimitiveAndObjectListsInPlace() {
