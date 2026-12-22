@@ -18,7 +18,12 @@ extension DataFlowSemaPhase {
                 coercions.fn("toShort", "kk_int_to_short", on: types.intType, ret: types.shortType)
             }
             coercions.fn("toInt", "kk_primitive_identity", on: types.intType, ret: types.intType)
-            coercions.fn("toLong", "kk_int_to_long", on: types.intType, ret: types.longType)
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Int")],
+                name: interner.intern("toLong"), arity: 0
+            ) {
+                coercions.fn("toLong", "kk_int_to_long", on: types.intType, ret: types.longType)
+            }
             coercions.fn("toFloat", "kk_int_to_float", on: types.intType, ret: types.floatType)
 
             coercions.fn("toUByte", "kk_int_to_ubyte", on: types.intType, ret: types.ubyteType)
@@ -32,7 +37,12 @@ extension DataFlowSemaPhase {
             if !nativeSourceIndex.contains(owner: longOwner, name: interner.intern("toShort"), arity: 0) {
                 coercions.fn("toShort", "kk_long_to_short", on: types.longType, ret: types.shortType)
             }
-            coercions.fn("toInt", "kk_long_to_int", on: types.longType, ret: types.intType)
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Long")],
+                name: interner.intern("toInt"), arity: 0
+            ) {
+                coercions.fn("toInt", "kk_long_to_int", on: types.longType, ret: types.intType)
+            }
             coercions.fn("toFloat", "kk_long_to_float", on: types.longType, ret: types.floatType)
             coercions.fn("toDouble", "kk_long_to_double", on: types.longType, ret: types.doubleType)
             coercions.fn("toUByte", "kk_long_to_ubyte", on: types.longType, ret: types.ubyteType)
