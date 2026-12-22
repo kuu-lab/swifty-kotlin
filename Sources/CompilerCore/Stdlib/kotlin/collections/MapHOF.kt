@@ -282,15 +282,8 @@ public inline fun <K, V, R : Any, C : MutableCollection<in R>> Map<out K, V>.map
     return destination
 }
 
-/**
- * KSP-1011: named `__kspMapIterator` rather than `iterator` so this
- * declaration never enters the global by-simple-name candidate pool that
- * the generic `Iterable<T>.iterator()` call inside bundled source HOFs
- * (e.g. `reduce`, `reduceIndexed`) resolves against — a second source-backed
- * `iterator` there caused that call to bind here for every receiver,
- * including ranges. Sema binds `map.iterator()` straight to this symbol.
- */
-public inline fun <K, V> Map<out K, V>.__kspMapIterator(): Iterator<Map.Entry<K, V>> = this.entries.iterator()
+// Retain explicit calls to the historical spelling; ordinary Kotlin resolves iterator().
+public inline fun <K, V> Map<out K, V>.__kspMapIterator(): Iterator<Map.Entry<K, V>> = this.iterator()
 
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("maxByOrThrow")
