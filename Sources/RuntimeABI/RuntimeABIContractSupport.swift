@@ -339,10 +339,10 @@ private let abiNumericConversion = RuntimeABISectionBuilder("NumericConversion")
 private let coroutineABI = RuntimeABISectionBuilder("Coroutine")
 
 private let arraySpecialBridgeFunctions: [RuntimeABIFunctionSpec] = [
-    abiNumericConversion.th("kk_bits_to_double", "value", ret: .double),
-    abiNumericConversion.th("kk_bits_to_float", "value", ret: .float),
-    abiNumericConversion.th("kk_double_to_bits", "value:double"),
-    abiNumericConversion.th("kk_float_to_bits", "value:float"),
+    abiNumericConversion.nt("kk_bits_to_double", "value", ret: .double),
+    abiNumericConversion.nt("kk_bits_to_float", "value", ret: .float),
+    abiNumericConversion.nt("kk_double_to_bits", "value:double"),
+    abiNumericConversion.nt("kk_float_to_bits", "value:float"),
 ]
 
 private let minMaxFloatDoubleBridgeFunctions: [RuntimeABIFunctionSpec] = [
