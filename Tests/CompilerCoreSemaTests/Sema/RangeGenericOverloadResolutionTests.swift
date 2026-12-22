@@ -130,4 +130,34 @@ struct RangeGenericOverloadResolutionTests {
         ], includeStdlib: false)
     }
 
+    @Test
+    func bootstrapRangePredicatesRequireDeclarationsWhenNoRuntimeRouteExists() throws {
+        _ = try semaContext(from: """
+        fun lookup() = (1..3).find { it > 1 }
+        fun lookupLast() = (1..3).findLast { it > 1 }
+        fun some() = (1..3).any { it > 1 }
+        fun every() = (1..3).all { it > 1 }
+        fun neither() = (1..3).none { it > 1 }
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 5)], includeStdlib: false)
+
+        _ = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class IntRange
+            fun IntRange.find(predicate: (Int) -> Boolean): Int? = if (predicate(1)) 1 else null
+            fun IntRange.findLast(predicate: (Int) -> Boolean): Int? = if (predicate(2)) 2 else null
+            fun IntRange.any(predicate: (Int) -> Boolean): Boolean = predicate(1)
+            fun IntRange.all(predicate: (Int) -> Boolean): Boolean = predicate(1)
+            fun IntRange.none(predicate: (Int) -> Boolean): Boolean = !predicate(1)
+            """,
+            """
+            fun lookup(range: IntRange): Int? = range.find { it > 1 }
+            fun lookupLast(range: IntRange): Int? = range.findLast { it > 1 }
+            fun some(range: IntRange): Boolean = range.any { it > 1 }
+            fun every(range: IntRange): Boolean = range.all { it > 1 }
+            fun neither(range: IntRange): Boolean = range.none { it > 1 }
+            """,
+        ], includeStdlib: false)
+    }
+
 }

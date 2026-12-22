@@ -52,4 +52,17 @@ theorem filterFallbackFollowsAnExistingRuntimeRoute :
     (eligibility .longProgression "filterNot" 1).resultFallback = true ∧
     (eligibility .intRange "filter" 1).sourceLookup = true := by decide
 
+open ParserProofs.RangeMemberFallback in
+theorem shortCircuitPredicateFallbackUsesExistingRuntimeRoutes :
+    (eligibility .intRange "find" 1).resultFallback = false ∧
+    (eligibility .intProgression "findLast" 1).resultFallback = false ∧
+    (eligibility .uintRange "any" 1).resultFallback = false ∧
+    (eligibility .ulongRange "all" 1).resultFallback = false ∧
+    (eligibility .intRange "none" 1).resultFallback = false ∧
+    (eligibility .longRange "find" 1).resultFallback = true ∧
+    (eligibility .charProgression "all" 1).resultFallback = true ∧
+    (eligibility .intRange "find" 1).sourceLookup = true ∧
+    (eligibility .intRange "first" 1).resultFallback = true ∧
+    (eligibility .intRange "last" 0).resultFallback = true := by decide
+
 end ParserProofs.Tests.RangeRuntimeDispatch
