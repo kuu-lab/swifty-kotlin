@@ -1522,6 +1522,30 @@ private fun case_list_of_not_null() {
 private fun portableMaybeInt(value: Int): Int? = if (value > 0) value else null
 private fun portableMaybeString(value: String?): String? = value
 
+private fun caseDeclaredToCollectionDestinations() {
+    val list: List<Int> = listOf(3, 1, 3)
+    val dest = mutableListOf<Any>("seed")
+    println(list.toCollection(destination = dest) === dest)
+    println(dest)
+    val set = linkedSetOf<Number>(8)
+    val seq: Sequence<Int> = sequenceOf(7, 2, 7)
+    println(seq.toCollection(destination = set) === set)
+    println(set)
+    val iter: Iterable<Int> = list
+    println(iter.toCollection(mutableListOf()))
+    println(arrayOf("x", "y").toCollection(mutableSetOf()))
+    println(intArrayOf(1, 9).toCollection(mutableListOf()))
+    val nullable: List<Int>? = null
+    println(nullable?.toCollection(mutableListOf<Any>()))
+}
+
+private fun caseLocalToCollectionDestinations() {
+    fun List<Int>.toCollection(destination: String): String = destination + ":" + size
+    fun Sequence<Int>.toCollection(destination: String): String = "seq:" + destination
+    println(listOf(2, 3).toCollection(destination = "list"))
+    println(sequenceOf(2, 3).toCollection(destination = "seq"))
+}
+
 private fun caseCodegenListOfNotNullFiltersNullElements() {
     val empty = listOfNotNull<Int>()
     println(empty)
@@ -5191,6 +5215,10 @@ fun main() {
     case_list_of_not_null_spread()
     println("[codegen_list_of_not_null_filters_null_elements]")
     caseCodegenListOfNotNullFiltersNullElements()
+    println("[declared_to_collection_destinations]")
+    caseDeclaredToCollectionDestinations()
+    println("[scoped_to_collection_destinations]")
+    caseLocalToCollectionDestinations()
     println("[codegen_list_map_indexed_not_null_uses_runtime_helper]")
     caseCodegenListMapIndexedNotNullUsesRuntimeHelper()
     println("[codegen_list_map_indexed_not_null_to_uses_runtime_helper]")

@@ -95,7 +95,10 @@ extension CollectionLiteralConstructionLoweringPass {
             return
         }
 
-        if shouldPreserveSourceBackedCall(
+        // A resolved destination extension owns its call. In particular, a
+        // user extension on a runtime-backed Sequence is not an unresolved
+        // collection operation just because it has the same short name.
+        if (callee == lookup.toCollectionName && symbol != nil) || shouldPreserveSourceBackedCall(
             symbol: symbol,
             arguments: arguments,
             module: module,

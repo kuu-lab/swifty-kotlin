@@ -246,25 +246,23 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
 
 extension CallTypeChecker {
-    /// A referenced destination already has a declared or inferred type.
-    /// Leave nested factory/lambda contextual inference to the existing path
-    /// until candidate-specific destination inference is shared.
-    func canResolveNamedSequenceDestinationNormally(
-        _ arguments: [CallArgument],
-        ctx: TypeInferenceContext
+    /// The bare Native bootstrap can still use its runtime bridge. Once the
+    /// bundled destination declaration exists, neither early nor late recovery
+    /// should bypass its argument mapping or generic constraints.
+    func hasBundledToCollectionDeclaration(
+        isSequenceReceiver: Bool, ctx: TypeInferenceContext
     ) -> Bool {
-        guard arguments.count == 1, case .nameRef? = ctx.ast.arena.expr(arguments[0].expr) else { return false }
-        let sema = ctx.sema
         let names = KnownCompilerNames(interner: ctx.interner)
-        let sequenceFQName = names.kotlinSequencesPackage + [ctx.interner.intern("Sequence")]
-        return sema.symbols.lookupAll(fqName: names.kotlinSequencesPackage + [names.toCollection]).contains { symbol in
-            guard sema.symbols.isSourceBackedSymbol(symbol),
-                  let signature = sema.symbols.functionSignature(for: symbol),
+        let package = isSequenceReceiver ? names.kotlinSequencesPackage : names.kotlinCollectionsPackage
+        let receiver = package + [ctx.interner.intern(isSequenceReceiver ? "Sequence" : "Iterable")]
+        return ctx.sema.symbols.lookupAll(fqName: package + [names.toCollection]).contains { candidate in
+            guard ctx.sema.symbols.isSourceBackedSymbol(candidate),
+                  let signature = ctx.sema.symbols.functionSignature(for: candidate),
                   signature.parameterTypes.count == 1,
-                  let recv = signature.receiverType,
-                  let owner = driver.helpers.nominalSymbol(of: recv, types: sema.types)
+                  let type = signature.receiverType,
+                  let owner = driver.helpers.nominalSymbol(of: type, types: ctx.sema.types)
             else { return false }
-            return sema.symbols.symbol(owner)?.fqName == sequenceFQName
+            return ctx.sema.symbols.symbol(owner)?.fqName == receiver
         }
     }
 }

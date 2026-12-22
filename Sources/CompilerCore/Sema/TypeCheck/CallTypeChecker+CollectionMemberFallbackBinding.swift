@@ -110,8 +110,8 @@ extension CallTypeChecker {
             && receiverClassification.isIterableReceiver
         let isCollectionReceiver = receiverClassification.isCollectionReceiver
         let isSequenceReceiver = receiverClassification.isSequenceReceiver
-        if calleeName == knownNames.toCollection, isSequenceReceiver,
-           canResolveNamedSequenceDestinationNormally(args, ctx: ctx) {
+        if calleeName == knownNames.toCollection,
+           hasBundledToCollectionDeclaration(isSequenceReceiver: isSequenceReceiver, ctx: ctx) {
             return nil
         }
         let admitIterableReceiver = admitNominalIterableReceiver
