@@ -1,4 +1,4 @@
-import ParserProofs.WhenBranchMerge
+import ParserProofs.WhenBranchPlanning
 
 namespace ParserProofs.Runtime.WhenBranchMerge
 

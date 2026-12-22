@@ -10,6 +10,45 @@ private fun <T> observeLanguageJarOfficial(actual: T) {
     println(text)
 }
 
+private fun caseListRangeSliceCopiesElementsAndChecksBounds() {
+    val list = mutableListOf("first", "second", "third")
+    val middle = list.slice(1..2)
+    list[1] = "changed"
+    observeLanguageJarOfficial(middle)
+    observeLanguageJarOfficial(list.slice(9..8))
+    try {
+        list.slice(1..3)
+    } catch (e: IndexOutOfBoundsException) {
+        observeLanguageJarOfficial("bounds")
+    }
+}
+
+var evaluationOrder = ""
+fun zero(): Int = 0
+fun add(a: Int, b: Int): Int = a + b
+fun combine(a: Int, b: Int, c: Int, d: Int): Int = a * 1000 + b * 100 + c * 10 + d
+fun markValue(label: String, value: Any?): Any? {
+    evaluationOrder = evaluationOrder + label
+    return value
+}
+fun markArray(label: String, values: Array<Any?>): Array<Any?> {
+    evaluationOrder = evaluationOrder + label
+    return values
+}
+private fun caseM11CallableReferenceCallArraySpreadPreservesEvaluationOrder() {
+    observeLanguageJarOfficial(::zero.call(*emptyArray<Any?>()))
+    observeLanguageJarOfficial(::add.call(4, 5))
+    val parameters: Array<Any?> = arrayOf(2, 3)
+    observeLanguageJarOfficial(::add.call(*parameters))
+    evaluationOrder = ""
+    observeLanguageJarOfficial(::combine.call(
+        markValue("1", 1),
+        *markArray("2", arrayOf(2)),
+        *markArray("3", arrayOf(3, 4))
+    ))
+    observeLanguageJarOfficial(evaluationOrder)
+}
+
 private fun caseAnnotatedCatchParameterPreservesExceptionBinding() {
     try {
         error("caught")
@@ -128,6 +167,15 @@ private fun caseCollectionTransformsResolveAndRunOnJVM() {
     observeLanguageJarOfficial(listOf(1, 2, 3).mapIndexed { i, v -> i * v })
 }
 
+fun IntArray.withIndex(): List<IndexedValue<Int>> = listOf(IndexedValue(9, 90))
+
+private fun caseArrayWithIndexUsesUserDefinedExtension() {
+    val values = intArrayOf(10, 20)
+    for ((index, value) in values.withIndex()) observeLanguageJarOfficial("$index:$value")
+    val indexed = values.withIndex()
+    for ((index, value) in indexed) observeLanguageJarOfficial("$index:$value")
+}
+
 fun main() {
     println("[annotatedCatchParameterPreservesExceptionBinding]")
     officialLanguageJarResults.clear()
@@ -140,6 +188,18 @@ fun main() {
     caseContextualFunctionTypeAnnotationsCompileAndRunOnJvm()
     check(officialLanguageJarResults == listOf(
         "O"
+    ))
+    println("[list_range_slice_copies_elements_and_checks_bounds]")
+    officialLanguageJarResults.clear()
+    caseListRangeSliceCopiesElementsAndChecksBounds()
+    check(officialLanguageJarResults == listOf(
+        "[second, third]", "[]", "bounds"
+    ))
+    println("[m11_callable_reference_call_array_spread_preserves_evaluation_order]")
+    officialLanguageJarResults.clear()
+    caseM11CallableReferenceCallArraySpreadPreservesEvaluationOrder()
+    check(officialLanguageJarResults == listOf(
+        "0", "9", "5", "1234", "123"
     ))
     println("[multilineElvisAfterTrailingLambda]")
     officialLanguageJarResults.clear()
@@ -165,4 +225,8 @@ fun main() {
     officialLanguageJarResults.clear()
     caseCollectionTransformsResolveAndRunOnJVM()
     check(officialLanguageJarResults == listOf("[1, 2, 3]", "[2, 3]", "[1, 3]", "[1, 2]", "[0, 2, 6]"))
+    println("[arrayWithIndexUsesUserDefinedExtension]")
+    officialLanguageJarResults.clear()
+    caseArrayWithIndexUsesUserDefinedExtension()
+    check(officialLanguageJarResults == listOf("9:90", "9:90"))
 }

@@ -1,3 +1,13 @@
+import java.util.Random as JavaRandom
+import kotlin.random.Random
+import kotlin.random.asJavaRandom
+import kotlin.random.asKotlinRandom
+import kotlin.random.nextUBytes
+import kotlin.random.nextUInt
+import kotlin.random.nextULong
+import kotlin.ranges.UIntRange
+import kotlin.ranges.ULongRange
+
 private fun case_kuu1142_private_use_surrogate_collision() {
     println(StringBuilder("\uE000")[0].code)
     println("\uE000"[0].code)
@@ -2089,7 +2099,178 @@ fun case_codegen_kuu4593_definitely_null_assertion_member() {
     }
 }
 
+private fun caseRandomNextBitsMember() {
+    val r = Random(7)
+    val zero = r.nextBits(0)
+    val one = r.nextBits(1)
+    val thirtyOne = r.nextBits(31)
+    // nextBits(32) spans the full Int range (unlike thirtyOne, it can be
+    // negative), so there's no range invariant left to assert beyond the
+    // call completing without crashing.
+    r.nextBits(32)
+    println(zero == 0)
+    println(one == 0 || one == 1)
+    println(thirtyOne >= 0)
+    println(true)
+    r.nextBits(33)
+    println(true)
+}
+
+private fun caseRandomDefaultSingleton() {
+    val r = Random.Default
+    val value = r.nextInt(10)
+    println(value >= 0 && value < 10)
+}
+
+private fun caseRandomNextBytesSize() {
+    val r = Random(7)
+    r.nextBytes(4)
+    println(true)
+}
+
+private fun caseRandomNextULongOverloads() {
+    val r = Random(7)
+    r.nextULong()
+    println(true)
+
+    val until = r.nextULong(10uL)
+    println(until < 10uL)
+
+    val ranged = r.nextULong(10uL, 20uL)
+    println(ranged >= 10uL && ranged < 20uL)
+
+    val rangeObj = ULongRange(30uL, 35uL)
+    val inRange = r.nextULong(rangeObj)
+    println(inRange >= 30uL && inRange <= 35uL)
+
+    try {
+        r.nextULong(0uL)
+        println(false)
+    } catch (e: IllegalArgumentException) {
+        println(true)
+    }
+}
+
+private fun caseRandomNextBytesRange() {
+    val r = Random(7)
+    val bytes = byteArrayOf(11, 22, 33, 44, 55)
+    r.nextBytes(bytes, 1, 4)
+    println(bytes[0] == 11.toByte())
+    println(bytes[4] == 55.toByte())
+
+    try {
+        r.nextBytes(bytes, 3, 6)
+        println(false)
+    } catch (e: IllegalArgumentException) {
+        println(true)
+    }
+}
+
+private fun caseRandomNextUIntOverloads() {
+    val r = Random(7)
+    r.nextUInt()
+    println(true)
+
+    val until = r.nextUInt(10u)
+    println(until < 10u)
+
+    val ranged = r.nextUInt(10u, 20u)
+    println(ranged >= 10u && ranged < 20u)
+
+    val rangeObj = UIntRange(30u, 35u)
+    val inRange = r.nextUInt(rangeObj)
+    println(inRange >= 30u && inRange <= 35u)
+
+    try {
+        r.nextUInt(0u)
+        println(false)
+    } catch (e: IllegalArgumentException) {
+        println(true)
+    }
+
+    try {
+        r.nextUInt(5u..3u)
+        println(false)
+    } catch (e: IllegalArgumentException) {
+        println(true)
+    } catch (e: Exception) {
+        println(false)
+    }
+}
+
+private fun caseRandomNextUBytesOverloads() {
+    val r = Random(7)
+    val sized = r.nextUBytes(4)
+    println(sized.size == 4)
+
+    val filled = ubyteArrayOf(1.toUByte(), 2.toUByte(), 3.toUByte())
+    val returned = r.nextUBytes(filled)
+    println(returned.size == 3)
+
+    val ranged = ubyteArrayOf(11.toUByte(), 22.toUByte(), 33.toUByte(), 44.toUByte(), 55.toUByte())
+    r.nextUBytes(ranged, 1, 4)
+    println(ranged[0] == 11.toUByte())
+    println(ranged[4] == 55.toUByte())
+
+    try {
+        r.nextUBytes(ranged, 3, 6)
+        println(false)
+    } catch (e: IllegalArgumentException) {
+        println(true)
+    }
+}
+
+private fun caseRandomNextDoubleRejectsNaNBounds() {
+    val r = Random(7)
+
+    try {
+        r.nextDouble(Double.NaN, 10.0)
+        println(false)
+    } catch (e: IllegalArgumentException) {
+        println(true)
+    }
+
+    try {
+        r.nextDouble(0.0, Double.NaN)
+        println(false)
+    } catch (e: IllegalArgumentException) {
+        println(true)
+    }
+}
+
+private fun caseRandomAsKotlinRandom() {
+    val r1: Random = JavaRandom(42).asKotlinRandom()
+    val r2: Random = JavaRandom(42).asKotlinRandom()
+
+    println(r1.nextInt(100) == r2.nextInt(100))
+}
+
+private fun caseRandomAsJavaRandom() {
+    val javaRandom: java.util.Random = Random(42).asJavaRandom()
+    println("ok")
+}
+
 fun main() {
+    println("[RandomNextBitsMember]")
+    caseRandomNextBitsMember()
+    println("[RandomDefaultSingleton]")
+    caseRandomDefaultSingleton()
+    println("[RandomNextBytesSize]")
+    caseRandomNextBytesSize()
+    println("[RandomNextULongOverloads]")
+    caseRandomNextULongOverloads()
+    println("[RandomNextBytesRange]")
+    caseRandomNextBytesRange()
+    println("[RandomNextUIntOverloads]")
+    caseRandomNextUIntOverloads()
+    println("[RandomNextUBytesOverloads]")
+    caseRandomNextUBytesOverloads()
+    println("[RandomNextDoubleRejectsNaNBounds]")
+    caseRandomNextDoubleRejectsNaNBounds()
+    println("[RandomAsKotlinRandom]")
+    caseRandomAsKotlinRandom()
+    println("[RandomAsJavaRandom]")
+    caseRandomAsJavaRandom()
     println("[kuu4593_definitely_null_assertion_member]")
     case_codegen_kuu4593_definitely_null_assertion_member()
     println("[kuu1142_private_use_surrogate_collision]")

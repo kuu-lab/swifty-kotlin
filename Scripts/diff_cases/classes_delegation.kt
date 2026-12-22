@@ -701,6 +701,39 @@ fun case_codegen_kt11634_4(): String {
     return outer.Derived2("inner").x.foo()
 }
 
+fun interface SAMObjectDelegateFunction { fun f(): String }
+object SAMObjectDelegateContainer : SAMObjectDelegateFunction by { "OK" } {
+    val marker: Int = 1
+}
+private fun case_migrated_sam_lambda_object_delegation() {
+    println(SAMObjectDelegateContainer.f())
+    println(SAMObjectDelegateContainer.marker)
+}
+
+interface ObjectDelegateInitService { fun value(): String }
+object ObjectDelegateInitImpl : ObjectDelegateInitService { override fun value(): String = "delegate" }
+fun makeObjectDelegateInitService(): ObjectDelegateInitService = ObjectDelegateInitImpl
+
+class ObjectDelegateInitPropertyDelegate {
+    operator fun getValue(thisRef: Any?, property: Any?): String = "property delegate"
+}
+
+val objectDelegateInitActual by ObjectDelegateInitPropertyDelegate()
+val objectDelegateInitDirect = object : ObjectDelegateInitService by ObjectDelegateInitImpl {}
+val objectDelegateInitChosen = object : ObjectDelegateInitService by when (true) { else -> ObjectDelegateInitImpl } {}
+val objectDelegateInitCalled = object : ObjectDelegateInitService by makeObjectDelegateInitService() {}
+val objectDelegateInitOrdinary = object : ObjectDelegateInitService { override fun value(): String = "ordinary" }
+class ObjectDelegateInitHolder { val member = object : ObjectDelegateInitService by ObjectDelegateInitImpl {} }
+
+private fun case_migrated_object_interface_delegation_property_initializers() {
+    println(objectDelegateInitDirect.value())
+    println(objectDelegateInitChosen.value())
+    println(objectDelegateInitCalled.value())
+    println(ObjectDelegateInitHolder().member.value())
+    println(objectDelegateInitActual)
+    println(objectDelegateInitOrdinary.value())
+}
+
 open class ObjectOverrideProbeBase { open fun describe(): String = "base" }
 fun makeObjectOverrideProbe(): ObjectOverrideProbeBase = object : ObjectOverrideProbeBase() { override fun describe(): String = "anon" }
 private fun caseMigratedObjectLiteralOverrideDispatchesThroughBaseTypedStaticType() { println(makeObjectOverrideProbe().describe()) }
@@ -1091,6 +1124,187 @@ open class ObjCtor3Fixed {
     open fun describe(): String = "Fixed(" + answer + ")"
 }
 fun objectCtor3MakeFixed(): ObjCtor3Fixed = object : ObjCtor3Fixed() {}
+class extensionDelegate1_A
+class extensionDelegate1_Delegate {
+    operator fun getValue(thisRef: extensionDelegate1_A, property: KProperty<*>): Int = 1
+}
+
+val extensionDelegate1_A.prop: Int by extensionDelegate1_Delegate()
+
+private fun case_migrated_top_level_extension_receiver_delegate() {
+    println(extensionDelegate1_A().prop)
+}
+
+class extensionDelegate2_Delegate {
+    operator fun getValue(thisRef: extensionDelegate2_A, property: KProperty<*>): Int = 1
+}
+
+val extensionDelegate2_A.prop: Int by extensionDelegate2_Delegate()
+
+class extensionDelegate2_A
+
+private fun case_migrated_late_extension_receiver_delegate() {
+    println(extensionDelegate2_A().prop)
+}
+
+class extensionDelegate3_C(val x: String)
+
+val extensionDelegateTopX = "O"
+val extensionDelegateTopY by ::extensionDelegateTopX
+val extensionDelegateTopZ by extensionDelegate3_C("K")::x
+
+class extensionDelegate3_A {
+    var x: String = "start"
+}
+
+val extensionDelegate3_anyA: Any = extensionDelegate3_A()
+
+class extensionDelegate3_CastDelegate {
+    var y by (extensionDelegate3_anyA as extensionDelegate3_A)::x
+}
+
+class extensionDelegate3_ConstructorParameterDelegate(c: extensionDelegate3_C) {
+    val x by c::x
+}
+
+fun extensionDelegate3_smartCastDelegate(a: Any): String {
+    if (a !is extensionDelegate3_A) return "FAIL 0: $a"
+    class LocalDelegate {
+        var y by a::x
+    }
+    val delegate = LocalDelegate()
+    if (delegate.y != "start") return "FAIL 1: ${delegate.y}"
+    delegate.y = "K"
+    return "O" + a.x
+}
+
+fun extensionDelegate3_box(): String {
+    val castDelegate = extensionDelegate3_CastDelegate()
+    if (castDelegate.y != "start") return "FAIL 2: ${castDelegate.y}"
+    castDelegate.y = "K"
+    val castResult = "O" + (extensionDelegate3_anyA as extensionDelegate3_A).x
+    val smartCastResult = extensionDelegate3_smartCastDelegate(extensionDelegate3_A())
+    val referenced = extensionDelegateTopY + extensionDelegateTopZ
+    val constructorParameter = extensionDelegate3_ConstructorParameterDelegate(extensionDelegate3_C("OK")).x
+    return if (castResult + smartCastResult + referenced + constructorParameter == "OKOKOKOK") "OK" else "FAIL"
+}
+
+private fun case_migrated_delegated_property_reference_bound_cast_receivers() {
+    println(extensionDelegate3_box())
+}
+
+class extensionDelegate4_B(val prop: String) {
+    val extensionDelegate4_B.alias: String by ::prop
+}
+
+fun extensionDelegate4_box(): String {
+    val sameTypeResult = with(extensionDelegate4_B("OK")) { extensionDelegate4_B("fail").alias }
+    return if (sameTypeResult == "OK") "OK" else "FAIL"
+}
+
+private fun case_migrated_member_extension_receiver_property_delegate() {
+    println(extensionDelegate4_box())
+}
+
+var extensionDelegate5_sideEffect = "Fail"
+
+object extensionDelegate5_Property {
+    init {
+        extensionDelegate5_sideEffect = "OK"
+    }
+
+    const val PROPERTY_VALUE: String = "O"
+}
+
+const val extensionDelegate5_TOP_LEVEL_PROPERTY_VALUE: String = "K"
+
+val extensionDelegate5_value1: String by extensionDelegate5_Property::PROPERTY_VALUE
+val extensionDelegate5_value2: String by ::extensionDelegate5_TOP_LEVEL_PROPERTY_VALUE
+
+fun extensionDelegate5_box(): String {
+    if (extensionDelegate5_sideEffect != "OK") return "Object initialization failed"
+    return extensionDelegate5_value1 + extensionDelegate5_value2
+}
+
+private fun case_migrated_constant_property_reference_delegate() {
+    println(extensionDelegate5_box())
+}
+
+class extensionDelegate6_Z(var x: String = "OK")
+
+operator fun extensionDelegate6_Z.getValue(thisRef: Any?, property: Any?): extensionDelegate6_Z = this
+operator fun extensionDelegate6_Z.setValue(thisRef: Any?, property: Any?, value: extensionDelegate6_Z) { this.x = value.x }
+
+interface extensionDelegate6_WithCompanion {
+    companion object {
+        val instance: extensionDelegate6_Z by extensionDelegate6_Z()
+        var y by instance::x
+    }
+}
+
+object extensionDelegate6_WithObject {
+    val instance: extensionDelegate6_Z by extensionDelegate6_Z()
+    val y by instance::x
+}
+
+class extensionDelegate6_D {
+    var y: String = "initial"
+}
+
+class extensionDelegate6_E
+
+class extensionDelegate6_BoundExtensionDelegate {
+    val d = extensionDelegate6_D()
+    var extensionDelegate6_E.x: String by d::y
+}
+
+val String.extensionDelegate6_foo: String
+    get() = this
+
+abstract class extensionDelegate6_Base {
+    abstract val x: String
+    val y by x::extensionDelegate6_foo
+}
+
+var extensionDelegate6_storage = "OK"
+
+class extensionDelegate6_Derived : extensionDelegate6_Base() {
+    override var x: String
+        get() = extensionDelegate6_storage
+        set(value) { extensionDelegate6_storage = value }
+}
+
+fun extensionDelegate6_box(): String {
+    extensionDelegate6_WithCompanion.y = "C"
+    val receiver = extensionDelegate6_E()
+    val boundResult = with(extensionDelegate6_BoundExtensionDelegate()) {
+        receiver.x = "B"
+        receiver.x
+    }
+    val result = extensionDelegate6_WithCompanion.y + extensionDelegate6_WithObject.y + extensionDelegate6_Derived().y + boundResult
+    return if (result == "COKOKB") "OK" else result
+}
+
+private fun case_migrated_companion_open_bound_property_delegates() {
+    println(extensionDelegate6_box())
+}
+
+class extensionDelegate7_Delegate {
+    operator fun getValue(thisRef: extensionDelegate7_F.A, property: KProperty<*>): Int = 1
+}
+
+class extensionDelegate7_F {
+    val A.prop: Int by extensionDelegate7_Delegate()
+
+    class A
+
+    fun value(): Int = A().prop
+}
+
+private fun case_migrated_member_extension_receiver_delegate() {
+    println(extensionDelegate7_F().value())
+}
+
 private fun caseEmptyObjectLiteralNoCtorArgs() {
     val fixed = objectCtor3MakeFixed()
     println(fixed.answer)
@@ -1814,6 +2028,112 @@ private fun caseDelegateHandleReceiverStorage() {
     println(secondObject.value)
 }
 
+private fun caseLocalClassDelegatedMapCapture() {
+    val m = mapOf("k" to "v")
+    class D { val k by m }
+    class E { val x = m }
+    class F { val k by m; fun direct() = m }
+
+    println(D().k)
+    println(E().x)
+    println(F().k)
+    println(F().direct())
+}
+
+private class LocalClassCustomDelegateCaptureValueDelegate<T>(private val stored: T) {
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): T = stored
+}
+
+private fun localClassCustomDelegateCaptureMakeReader(): () -> String {
+    val label = "captured"
+    var initialized = 0
+    class Box {
+        val value by LocalClassCustomDelegateCaptureValueDelegate(label)
+        val instance by LocalClassCustomDelegateCaptureValueDelegate(++initialized)
+        fun read(): String = "$value:$instance"
+    }
+
+    val first = Box()
+    val second = Box()
+    return { first.read() + "|" + second.read() }
+}
+
+private fun caseLocalClassCustomDelegateCapture(): String {
+    val read = localClassCustomDelegateCaptureMakeReader()
+    return read()
+}
+
+private abstract class UnitBridgeA { abstract fun foo(): Any }
+private class UnitBridgeB : UnitBridgeA() { override fun foo() {} }
+
+private fun caseGenericOverrideUnitReturn(): Boolean {
+    val value: UnitBridgeA = UnitBridgeB()
+    return value.foo() === Unit
+}
+
+private interface PropertyBridgeHasSize { var size: Int }
+private open class PropertyBridgeGeneric<T>(open var size: T)
+private class PropertyBridgeIntSize : PropertyBridgeGeneric<Int>(56), PropertyBridgeHasSize
+
+private fun caseGenericOverridePropertyBridge() {
+    val value: PropertyBridgeIntSize = PropertyBridgeIntSize()
+    val sized: PropertyBridgeHasSize = value
+    sized.size = 81
+    println(value.size)
+    println(sized.size)
+}
+
+private interface MemberExtensionBridgeExtensionScope<T> { fun <R> R.append(value: T): String }
+private class MemberExtensionBridgeStringScope : MemberExtensionBridgeExtensionScope<String> {
+    override fun <R> R.append(value: String): String = value
+}
+private fun MemberExtensionBridgeExtensionScope<String>.result(): String = "O".append("K")
+
+private fun caseGenericMemberExtensionBridge(): String {
+    val scope: MemberExtensionBridgeExtensionScope<String> = MemberExtensionBridgeStringScope()
+    return scope.result()
+}
+
+private open class SuperBridgeA<T> { open fun foo(value: T): T = value }
+private open class SuperBridgeB : SuperBridgeA<String>()
+private class SuperBridgeC : SuperBridgeB() {
+    override fun foo(value: String): String = super.foo(value) + "K"
+}
+
+private fun caseGenericOverrideSuperBridge(): String {
+    val value: SuperBridgeA<String> = SuperBridgeC()
+    return value.foo("O")
+}
+
+private interface FakeOverrideBridgeIntTransform { fun transform(value: Int): Int }
+private open class FakeOverrideBridgeGenericTransform<T> { open fun transform(value: T): T = value }
+private class FakeOverrideBridgeIntTransformImpl : FakeOverrideBridgeGenericTransform<Int>(), FakeOverrideBridgeIntTransform
+
+private fun caseGenericFakeOverrideBridge(): Int {
+    val transform: FakeOverrideBridgeIntTransform = FakeOverrideBridgeIntTransformImpl()
+    return transform.transform(37)
+}
+
+private open class LongOverrideBridgeA<T> { open fun foo(value: T): String = "A" }
+private open class LongOverrideBridgeB<T> : LongOverrideBridgeA<T>()
+private open class LongOverrideBridgeC : LongOverrideBridgeB<String>() { override fun foo(value: String): String = "C" }
+private open class LongOverrideBridgeD : LongOverrideBridgeC()
+private class LongOverrideBridgeZ : LongOverrideBridgeD() { override fun foo(value: String): String = "Z" }
+
+private fun caseGenericLongOverrideBridge(): String {
+    val value: LongOverrideBridgeA<String> = LongOverrideBridgeZ()
+    return value.foo("ignored")
+}
+
+private abstract class CovariantBridgeA { abstract fun foo(): Any }
+private abstract class CovariantBridgeB : CovariantBridgeA() { abstract override fun foo(): String }
+private class CovariantBridgeC : CovariantBridgeB() { override fun foo(): String = "OK" }
+
+private fun caseGenericCovariantAbstractBridge(): Any {
+    val value: CovariantBridgeA = CovariantBridgeC()
+    return value.foo()
+}
+
 fun main() {
     println("[object_literal_super_ctor_overload]")
     caseObjectLiteralSuperCtorOverload()
@@ -1823,6 +2143,8 @@ fun main() {
     caseEmptyObjectLiteralNoCtorArgs()
     println("[empty_object_literal_lambda_capture]")
     caseEmptyObjectLiteralLambdaCapture()
+    println("[bundled_member_field_compound]")
+    caseBundledMemberFieldCompoundAssignConvertsPrimitiveAndClassRHS()
     println("[empty_object_literal_supertype_registration]")
     caseEmptyObjectLiteralSupertypeRegistration()
     println("[delegate_handle_receiver_storage]")
@@ -1891,6 +2213,20 @@ fun main() {
     caseEdgeObjectLiteralLazyDelegateBothReceivers()
     println("[edge_object_literal_lazy_delegate_captures_outer_local]")
     caseEdgeObjectLiteralLazyDelegateCapturesOuterLocal()
+    println("[migrated_top_level_extension_receiver_delegate]")
+    case_migrated_top_level_extension_receiver_delegate()
+    println("[migrated_late_extension_receiver_delegate]")
+    case_migrated_late_extension_receiver_delegate()
+    println("[migrated_delegated_property_reference_bound_cast_receivers]")
+    case_migrated_delegated_property_reference_bound_cast_receivers()
+    println("[migrated_member_extension_receiver_property_delegate]")
+    case_migrated_member_extension_receiver_property_delegate()
+    println("[migrated_constant_property_reference_delegate]")
+    case_migrated_constant_property_reference_delegate()
+    println("[migrated_companion_open_bound_property_delegates]")
+    case_migrated_companion_open_bound_property_delegates()
+    println("[migrated_member_extension_receiver_delegate]")
+    case_migrated_member_extension_receiver_delegate()
     println("[edge_local_delegate_boolean]")
     caseEdgeLocalDelegateBoolean()
     println("[edge_member_lazy_delegate_captures_label]")
@@ -1940,6 +2276,10 @@ fun main() {
     caseGenericValueClassErasedRead()
     println("[kuu_2914_virtual_call_during_super_init]")
     case_codegen_kuu_2914_virtual_call_during_super_init()
+    println("[migrated_sam_lambda_object_delegation]")
+    case_migrated_sam_lambda_object_delegation()
+    println("[migrated_object_interface_delegation_property_initializers]")
+    case_migrated_object_interface_delegation_property_initializers()
     println("[object_literal_member_nested_interface_delegation] ${case_codegen_object_literal_member_nested_interface_delegation()}")
     println("[kt11634_4] ${case_codegen_kt11634_4()}")
     println("[anonymous_object_interface_delegation_members]")
@@ -2010,6 +2350,17 @@ fun main() {
     println("[kuu_3404_companion_constructor_argument_init_order]")
     caseCompanionConstructorArgumentInitializationOrder()
     caseKuu2960GenericInnerOuter()
+    println("[local_class_delegated_map_capture]")
+    caseLocalClassDelegatedMapCapture()
+    println("[local_class_custom_delegate_capture] ${caseLocalClassCustomDelegateCapture()}")
+    println("[generic_override_unit_return] ${caseGenericOverrideUnitReturn()}")
+    println("[generic_override_property_bridge]")
+    caseGenericOverridePropertyBridge()
+    println("[generic_member_extension_bridge] ${caseGenericMemberExtensionBridge()}")
+    println("[generic_override_super_bridge] ${caseGenericOverrideSuperBridge()}")
+    println("[generic_fake_override_bridge] ${caseGenericFakeOverrideBridge()}")
+    println("[generic_long_override_bridge] ${caseGenericLongOverrideBridge()}")
+    println("[generic_covariant_abstract_bridge] ${caseGenericCovariantAbstractBridge()}")
     println("[constructor_arguments_are_evaluated_once]")
     caseConstructorArgumentsAreEvaluatedOnce()
     println("[default_constructor_expressions_are_evaluated_once]")
@@ -2149,4 +2500,27 @@ data class Point(val x: Int, val y: Int)
 private fun casePrintlnNullableDataClassNonNullReceiverUsesGeneratedToString() {
     val p: Point? = Point(1, 2)
     println(p)
+}
+
+private class BundledCompoundFoo(val x: Int) {
+    override fun toString(): String = "Foo(" + x + ")"
+}
+private class BundledCompoundHolder(var s: String)
+private fun caseBundledMemberFieldCompoundAssignConvertsPrimitiveAndClassRHS() {
+    val h = BundledCompoundHolder("start=")
+    h.s += BundledCompoundFoo(1)
+    println(h.s)
+
+    val h2 = BundledCompoundHolder("n=")
+    h2.s += 42
+    println(h2.s)
+
+    val h3 = BundledCompoundHolder("b=")
+    h3.s += true
+    println(h3.s)
+
+    val h4 = BundledCompoundHolder("nullable=")
+    val nf: BundledCompoundFoo? = null
+    h4.s += nf
+    println(h4.s)
 }

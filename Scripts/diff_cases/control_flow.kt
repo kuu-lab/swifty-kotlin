@@ -338,6 +338,152 @@ private fun countNestedInlineContinues(): Int {
 
 private fun caseNestedInlineLoopLabels() { println(countNestedInlineContinues()) }
 
+class ConcreteIteratorList : List<Int> {
+    override val size: Int get() = 3
+    override fun get(index: Int): Int = index
+    override fun isEmpty(): Boolean = false
+    override fun contains(element: Int): Boolean = true
+    override fun containsAll(elements: Collection<Int>): Boolean = true
+    override fun indexOf(element: Int): Int = 0
+    override fun lastIndexOf(element: Int): Int = 0
+    override fun listIterator(): ListIterator<Int> = throw RuntimeException("unused")
+    override fun listIterator(index: Int): ListIterator<Int> = throw RuntimeException("unused2")
+    override fun subList(fromIndex: Int, toIndex: Int): List<Int> = this
+    override fun iterator(): Iterator<Int> {
+        println("iterator() called")
+        return listOf(10, 20, 30).iterator()
+    }
+}
+
+private fun case_migrated_forloop_concrete_list_iterator() {
+    val x: List<Int> = ConcreteIteratorList()
+    for (i in x) {
+        println("saw " + i)
+    }
+    println("done")
+}
+
+class ConcreteIteratorSet : Set<Int> {
+    override val size: Int get() = 3
+    override fun isEmpty(): Boolean = false
+    override fun contains(element: Int): Boolean = true
+    override fun containsAll(elements: Collection<Int>): Boolean = true
+    override fun iterator(): Iterator<Int> {
+        println("iterator() called")
+        return listOf(1, 2, 3).iterator()
+    }
+}
+
+private fun case_migrated_forloop_concrete_set_iterator() {
+    val s: Set<Int> = ConcreteIteratorSet()
+    for (i in s) {
+        println("saw " + i)
+    }
+    println("done")
+}
+
+class ConcreteCustomIntIterator : Iterator<Int> {
+    var i = 0
+    override fun hasNext(): Boolean = i < 3
+    override fun next(): Int {
+        val v = (i + 1) * 100
+        i += 1
+        return v
+    }
+}
+
+class ConcreteCustomIteratorList : List<Int> {
+    override val size: Int get() = 3
+    override fun get(index: Int): Int = index
+    override fun isEmpty(): Boolean = false
+    override fun contains(element: Int): Boolean = true
+    override fun containsAll(elements: Collection<Int>): Boolean = true
+    override fun indexOf(element: Int): Int = 0
+    override fun lastIndexOf(element: Int): Int = 0
+    override fun listIterator(): ListIterator<Int> = throw RuntimeException("unused")
+    override fun listIterator(index: Int): ListIterator<Int> = throw RuntimeException("unused2")
+    override fun subList(fromIndex: Int, toIndex: Int): List<Int> = this
+    override fun iterator(): Iterator<Int> = ConcreteCustomIntIterator()
+}
+
+private fun case_migrated_forloop_concrete_list_custom_iterator() {
+    val x: List<Int> = ConcreteCustomIteratorList()
+    for (i in x) {
+        println("saw " + i)
+    }
+    println("done")
+}
+
+class ConcreteMutableSetIntIterator : MutableIterator<Int> {
+    var i = 0
+    val values = intArrayOf(4, 5, 6)
+    override fun hasNext(): Boolean = i < values.size
+    override fun next(): Int {
+        val v = values[i]
+        i += 1
+        return v
+    }
+    override fun remove(): Unit = throw RuntimeException("unused")
+}
+
+class ConcreteIteratorMutableSet : MutableSet<Int> {
+    override val size: Int get() = 3
+    override fun isEmpty(): Boolean = false
+    override fun contains(element: Int): Boolean = true
+    override fun containsAll(elements: Collection<Int>): Boolean = true
+    override fun iterator(): MutableIterator<Int> = ConcreteMutableSetIntIterator()
+    override fun add(element: Int): Boolean = throw RuntimeException("unused")
+    override fun remove(element: Int): Boolean = throw RuntimeException("unused")
+    override fun addAll(elements: Collection<Int>): Boolean = throw RuntimeException("unused")
+    override fun removeAll(elements: Collection<Int>): Boolean = throw RuntimeException("unused")
+    override fun retainAll(elements: Collection<Int>): Boolean = throw RuntimeException("unused")
+    override fun clear(): Unit = throw RuntimeException("unused")
+}
+
+private fun case_migrated_forloop_concrete_mutable_set_iterator() {
+    val m: MutableSet<Int> = ConcreteIteratorMutableSet()
+    for (i in m) {
+        println("saw " + i)
+    }
+    println("done")
+}
+
+class ConcreteIteratorMutableList : MutableList<Int> {
+    private val backing = mutableListOf(7, 8, 9)
+    override val size: Int get() = backing.size
+    override fun get(index: Int): Int = backing[index]
+    override fun isEmpty(): Boolean = backing.isEmpty()
+    override fun contains(element: Int): Boolean = backing.contains(element)
+    override fun containsAll(elements: Collection<Int>): Boolean = backing.containsAll(elements)
+    override fun indexOf(element: Int): Int = backing.indexOf(element)
+    override fun lastIndexOf(element: Int): Int = backing.lastIndexOf(element)
+    override fun iterator(): MutableIterator<Int> {
+        println("iterator() called")
+        return backing.iterator()
+    }
+    override fun listIterator(): MutableListIterator<Int> = backing.listIterator()
+    override fun listIterator(index: Int): MutableListIterator<Int> = backing.listIterator(index)
+    override fun subList(fromIndex: Int, toIndex: Int): MutableList<Int> = backing.subList(fromIndex, toIndex)
+    override fun set(index: Int, element: Int): Int = backing.set(index, element)
+    override fun add(index: Int, element: Int) = backing.add(index, element)
+    override fun removeAt(index: Int): Int = backing.removeAt(index)
+    override fun add(element: Int): Boolean = backing.add(element)
+    override fun remove(element: Int): Boolean = backing.remove(element)
+    override fun addAll(elements: Collection<Int>): Boolean = backing.addAll(elements)
+    override fun addAll(index: Int, elements: Collection<Int>): Boolean = backing.addAll(index, elements)
+    override fun removeAll(elements: Collection<Int>): Boolean = backing.removeAll(elements)
+    override fun retainAll(elements: Collection<Int>): Boolean = backing.retainAll(elements)
+    override fun clear() = backing.clear()
+}
+
+private fun case_migrated_forloop_concrete_mutable_list_iterator() {
+    val values: MutableList<Int> = ConcreteIteratorMutableList()
+    for (value in values) {
+        println("saw " + value)
+    }
+    println("done")
+}
+
 private fun caseMemberExtensionForLoopPriority() {
     val x = MemberExtensionForLoopPriorityX()
     x.testForIn()
@@ -496,6 +642,142 @@ fun caseBreakContinueEvaluation(): String {
     return values.joinToString(",")
 }
 
+private fun skipOrRhs(): Boolean {
+    println("SIDE EFFECT EVALUATED")
+    return true
+}
+
+private fun caseLogicalOrShortCircuitTrue(): String {
+    val result = true || skipOrRhs()
+    return "result=$result"
+}
+
+private fun skipAndRhs(): Boolean {
+    println("SIDE EFFECT EVALUATED")
+    return true
+}
+
+private fun caseLogicalAndShortCircuitFalse(): String {
+    val result = false && skipAndRhs()
+    return "result=$result"
+}
+
+private fun evaluateOrRhs(): Boolean {
+    println("SIDE EFFECT EVALUATED")
+    return true
+}
+
+private fun caseLogicalOrEvaluatesRhsWhenNeeded() {
+    val result = false || evaluateOrRhs()
+    println("result=$result")
+}
+
+private fun evaluateAndRhs(): Boolean {
+    println("SIDE EFFECT EVALUATED")
+    return false
+}
+
+private fun caseLogicalAndEvaluatesRhsWhenNeeded() {
+    val result = true && evaluateAndRhs()
+    println("result=$result")
+}
+
+private fun caseLogicalOrAvoidsListLastCrash(): String {
+    val stack = mutableListOf<String>()
+    val result = stack.isEmpty() || stack.last() == ".."
+    return "result=$result"
+}
+
+private fun caseLogicalAndAvoidsStringIndexCrash(): String {
+    val s = "a"
+    val result = s.length >= 2 && s[1] == ':'
+    return "result=$result"
+}
+
+private fun caseChainedLogicalAndShortCircuit() {
+    fun t(tag: String): Boolean { println("eval $tag"); return true }
+    fun f(tag: String): Boolean { println("eval $tag"); return false }
+
+    val result = t("a") && f("b") && t("c")
+    println("result=$result")
+}
+
+private fun caseChainedLogicalOrShortCircuit() {
+    fun t(tag: String): Boolean { println("eval $tag"); return true }
+    fun f(tag: String): Boolean { println("eval $tag"); return false }
+
+    val result = f("a") || t("b") || t("c")
+    println("result=$result")
+}
+
+private fun caseLogicalAndInIfConditionSmartCast(): String {
+    val s: String? = null
+    if (s != null && s.length > 0) {
+        return "non-empty"
+    } else {
+        return "null-or-empty"
+    }
+}
+
+private var comparisonSideEffectResult = "fail"
+private fun recordNullComparisonSideEffect(): Int {
+    comparisonSideEffectResult = "OK"
+    return 42
+}
+
+private fun caseNonNullableCallNullComparisonSideEffects(): String {
+    if (recordNullComparisonSideEffect() == null) { }
+    return comparisonSideEffectResult
+}
+
+private var argumentEvaluations = 0
+
+private fun nextFloatForSafeNullablePrimitiveArithmetic(): Float {
+    argumentEvaluations += 1
+    return 1f
+}
+
+private fun caseSafeNullablePrimitiveArithmetic() {
+    val f: Float? = 1.5f
+    val noFloat: Float? = null
+    val d: Double? = -3.5
+    val noDouble: Double? = null
+    val c: Char? = 'B'
+    val noChar: Char? = null
+
+    println(f?.plus(1f))
+    println(f?.minus(1f))
+    println(f?.times(2f))
+    println(f?.div(2f))
+    println(f?.rem(1f))
+    println(f?.mod(1f))
+    println(d?.plus(2.0))
+    println(d?.minus(2.0))
+    println(d?.times(2.0))
+    println(d?.div(2.0))
+    println(d?.rem(2.0))
+    println(d?.mod(2.0))
+    println(c?.plus(2))
+    println(c?.minus(1))
+
+    println(noFloat?.plus(1f))
+    println(noFloat?.minus(1f))
+    println(noFloat?.times(2f))
+    println(noFloat?.div(2f))
+    println(noFloat?.rem(1f))
+    println(noFloat?.mod(1f))
+    println(noDouble?.plus(2.0))
+    println(noDouble?.minus(2.0))
+    println(noDouble?.times(2.0))
+    println(noDouble?.div(2.0))
+    println(noDouble?.rem(2.0))
+    println(noDouble?.mod(2.0))
+    println(noChar?.plus(2))
+    println(noChar?.minus(1))
+    println(noFloat?.plus(nextFloatForSafeNullablePrimitiveArithmetic()))
+    println(argumentEvaluations)
+}
+
 fun main() {
     println("[list_for_each_non_local_return_with_default_stdlib]")
     caseListForEachNonLocalReturnWithDefaultStdlib()
@@ -525,6 +807,16 @@ fun main() {
     println("[top_level_extension_for_loop]")
     caseTopLevelExtensionForLoop()
     println("[nonlocal_return_finally] ${caseNonLocalReturnFinally()}")
+    println("[migrated_forloop_concrete_list_iterator]")
+    case_migrated_forloop_concrete_list_iterator()
+    println("[migrated_forloop_concrete_set_iterator]")
+    case_migrated_forloop_concrete_set_iterator()
+    println("[migrated_forloop_concrete_list_custom_iterator]")
+    case_migrated_forloop_concrete_list_custom_iterator()
+    println("[migrated_forloop_concrete_mutable_set_iterator]")
+    case_migrated_forloop_concrete_mutable_set_iterator()
+    println("[migrated_forloop_concrete_mutable_list_iterator]")
+    case_migrated_forloop_concrete_mutable_list_iterator()
     println("[iterable_interface_for_loop_iteration]")
     caseIterableInterfaceForLoopIteration()
     println("[iterable_interface_for_loop_element_is_unboxed_primitive]")
@@ -540,6 +832,22 @@ fun main() {
     println("[iterable_interface_for_loop_destructuring]")
     caseIterableInterfaceForLoopDestructuring()
     println("[break_continue] ${caseBreakContinueEvaluation()}")
+    println("[logical_or_short_circuit_true] ${caseLogicalOrShortCircuitTrue()}")
+    println("[logical_and_short_circuit_false] ${caseLogicalAndShortCircuitFalse()}")
+    println("[logical_or_evaluates_rhs_when_needed]")
+    caseLogicalOrEvaluatesRhsWhenNeeded()
+    println("[logical_and_evaluates_rhs_when_needed]")
+    caseLogicalAndEvaluatesRhsWhenNeeded()
+    println("[logical_or_avoids_list_last_crash] ${caseLogicalOrAvoidsListLastCrash()}")
+    println("[logical_and_avoids_string_index_crash] ${caseLogicalAndAvoidsStringIndexCrash()}")
+    println("[chained_logical_and_short_circuit]")
+    caseChainedLogicalAndShortCircuit()
+    println("[chained_logical_or_short_circuit]")
+    caseChainedLogicalOrShortCircuit()
+    println("[logical_and_in_if_condition_smart_cast] ${caseLogicalAndInIfConditionSmartCast()}")
+    println("[non_nullable_call_null_comparison_side_effects] ${caseNonNullableCallNullComparisonSideEffects()}")
+    println("[safe_nullable_primitive_arithmetic]")
+    caseSafeNullablePrimitiveArithmetic()
 }
 
 private fun nonLocalForEachSearch(values: List<Int>): Int {

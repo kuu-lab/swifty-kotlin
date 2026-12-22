@@ -269,6 +269,12 @@ package struct KnownCompilerNames {
     let className: InternedString
     let isInitialized: InternedString
     let propertiesName: InternedString
+    let js: InternedString
+    let javaClass: InternedString
+    let objectInstance: InternedString
+    let sealedSubclasses: InternedString
+    let constructors: InternedString
+    let isInstance: InternedString
     let findAssociatedObjectName: InternedString
     let size: InternedString
     let isEmpty: InternedString
@@ -325,6 +331,19 @@ package struct KnownCompilerNames {
     let count: InternedString
     let distinct: InternedString
     let distinctBy: InternedString
+    let filterKeys: InternedString
+    let filterValues: InternedString
+    let flatMap: InternedString
+    let associateBy: InternedString
+    let associateWith: InternedString
+    let associate: InternedString
+    let mapValues: InternedString
+    let mapKeys: InternedString
+    let takeWhile: InternedString
+    let takeLastWhile: InternedString
+    let dropWhile: InternedString
+    let dropLastWhile: InternedString
+    let onEach: InternedString
     let drop: InternedString
     let eachCount: InternedString
     let elementAt: InternedString
@@ -442,10 +461,24 @@ package struct KnownCompilerNames {
     let withIndex: InternedString
     let zip: InternedString
     let zipWithNext: InternedString
+    let filterTo: InternedString
+    let filterNotTo: InternedString
+    let filterIndexedTo: InternedString
+    let mapTo: InternedString
+    let flatMapTo: InternedString
+    let mapNotNullTo: InternedString
+    let mapIndexedTo: InternedString
+    let mapIndexedNotNullTo: InternedString
+    let flatMapIndexedTo: InternedString
+    let associateTo: InternedString
+    let mapKeysTo: InternedString
+    let mapValuesTo: InternedString
+    let onEachIndexed: InternedString
     let pair: InternedString
     let iterable: InternedString
     let comparator: InternedString
     let sequenceScope: InternedString
+    let closedRange: InternedString
     let closedFloatingPointRange: InternedString
     package let kotlin: InternedString
     let sequences: InternedString
@@ -1217,7 +1250,8 @@ package struct KnownCompilerNames {
         kotlinxCoroutinesFlowPackageFQName = ["kotlinx", "coroutines", "flow"].map(interner.intern)
         kotlinNativeConcurrentWorkerFQName = ["kotlin", "native", "concurrent", "Worker"].map(interner.intern)
         kotlinRangesOpenEndRangeFQName = [kotlin, kotlinRanges, openEndRange]
-        kotlinRangesClosedRangeFQName = [kotlin, kotlinRanges, interner.intern("ClosedRange")]
+        closedRange = interner.intern("ClosedRange")
+        kotlinRangesClosedRangeFQName = [kotlin, kotlinRanges, closedRange]
         kotlinRangesULongRangeFQName = [kotlin, kotlinRanges, ulongRange]
         kotlinRangesULongProgressionFQName = [kotlin, kotlinRanges, ulongProgression]
         kotlinSequencesSequenceScopeFQName = [kotlin, kotlinSequences, sequenceScope]
@@ -2114,6 +2148,19 @@ package struct KnownCompilerNames {
             "HashSet",
             "LinkedHashSet",
         ].map { interner.intern($0) })
+        filterTo = interner.intern("filterTo")
+        filterNotTo = interner.intern("filterNotTo")
+        filterIndexedTo = interner.intern("filterIndexedTo")
+        mapTo = interner.intern("mapTo")
+        flatMapTo = interner.intern("flatMapTo")
+        mapNotNullTo = interner.intern("mapNotNullTo")
+        mapIndexedTo = interner.intern("mapIndexedTo")
+        mapIndexedNotNullTo = interner.intern("mapIndexedNotNullTo")
+        flatMapIndexedTo = interner.intern("flatMapIndexedTo")
+        associateTo = interner.intern("associateTo")
+        mapKeysTo = interner.intern("mapKeysTo")
+        mapValuesTo = interner.intern("mapValuesTo")
+        onEachIndexed = interner.intern("onEachIndexed")
         arrayFactoryFunctionNames = Set([
             "arrayOf",
             "emptyArray",
@@ -2130,6 +2177,19 @@ package struct KnownCompilerNames {
             "booleanArrayOf",
             "charArrayOf",
         ].map { interner.intern($0) })
+        filterKeys = interner.intern("filterKeys")
+        filterValues = interner.intern("filterValues")
+        flatMap = interner.intern("flatMap")
+        associateBy = interner.intern("associateBy")
+        associateWith = interner.intern("associateWith")
+        associate = interner.intern("associate")
+        mapValues = interner.intern("mapValues")
+        mapKeys = interner.intern("mapKeys")
+        takeWhile = interner.intern("takeWhile")
+        takeLastWhile = interner.intern("takeLastWhile")
+        dropWhile = interner.intern("dropWhile")
+        dropLastWhile = interner.intern("dropLastWhile")
+        onEach = interner.intern("onEach")
         coroutineHandleBoolProperties = Set([
             "isActive",
             "isCompleted",
@@ -2137,6 +2197,12 @@ package struct KnownCompilerNames {
             "isClosedForReceive",
             "isClosedForSend",
         ].map { interner.intern($0) })
+        js = interner.intern("js")
+        javaClass = interner.intern("javaClass")
+        objectInstance = interner.intern("objectInstance")
+        sealedSubclasses = interner.intern("sealedSubclasses")
+        constructors = interner.intern("constructors")
+        isInstance = interner.intern("isInstance")
     }
 
 

@@ -1605,6 +1605,71 @@ private fun case_sequence_scan() {
     println(empty)
 }
 
+// KUU-1073: infer T = Int from a callback returning Int? with T : Any.
+private fun case_migrated_nullable_generate_sequence_lambda_inference() {
+    val b = generateSequence { if (true) 1 else null }
+    println(b.take(3).toList())
+    var i = 0
+    val c = generateSequence { i = i + 1; if (i <= 3) i else null }
+    println(c.toList())
+    println(generateSequence { 1 as Int? }.take(2).toList())
+}
+
+// KUU-1325: seeded callbacks receive the previous value and null ends traversal.
+fun sequenceLazy2_nextValue(value: Int): Int? = if (value < 8) value * 2 else null
+
+private fun case_migrated_seeded_generate_sequence_callback_values() {
+    println(generateSequence(0) { it + 1 }.take(3).toList())
+    val iterator = generateSequence(1) { it + 1 }.iterator()
+    println(iterator.next())
+    println(iterator.next())
+    println(generateSequence(5) { null }.firstOrNull())
+    println(generateSequence(5) { null }.toList())
+    println(generateSequence(1) { if (it < 8) it * 2 else null }.toList())
+    println(generateSequence(1, ::sequenceLazy2_nextValue).toList())
+    val step = 2
+    val limit = 7
+    val captured = generateSequence(1) { if (it < limit) it + step else null }
+    println(captured.toList())
+    println(captured.toList())
+    println(generateSequence { 42 }.take(2).toList())
+}
+
+var sequenceLazy3_counter = 0
+
+private fun case_migrated_sequence_filter_take_needed_elements() {
+    val result = sequenceOf(1, 2, 3, 4, 5, 6)
+        .filter { sequenceLazy3_counter++; it % 2 == 0 }
+        .take(2)
+        .toList()
+    println(result)
+    // filter checks 1,2,3,4 to find two even numbers; sequenceLazy3_counter must be <= 4
+    println(sequenceLazy3_counter <= 4)
+}
+
+private fun case_migrated_sequence_filter_is_instance_matching_types() {
+    val values: Sequence<Any> = sequenceOf(1, "two", 3)
+    println(values.filterIsInstance<Int>().toList())
+}
+
+private fun case_migrated_sequence_as_sequence_keeps_surface() {
+    val seq = sequenceOf(1, 2, 3).asSequence()
+    println(seq.map { it + 1 }.toList())
+}
+
+private fun case_migrated_sequence_filter_not_null_elements() {
+    val values = sequenceOf(1, null, 3)
+    println(values.filterNotNull().toList())
+}
+
+private fun case_migrated_sequence_of_boxes_primitive_elements() {
+    val mixed: Sequence<Any> = sequenceOf(1.5, "x", 2.5, 7L, true)
+    println(mixed.filterIsInstance<Double>().toList())
+    println(mixed.filterIsInstance<Long>().toList())
+    println(mixed.filterIsInstance<Boolean>().toList())
+    println(mixed.filterIsInstance<String>().toList())
+}
+
 private fun caseSequenceFilterNotRuntime() {
     val values = sequenceOf(1, 2, 3, 4, 5)
     println(values.filterNot { value -> value % 2 == 0 }.toList())
@@ -1792,7 +1857,23 @@ private fun case_codegen_sequence_foreach_after_filter() {
         .forEach { value -> println(value) }
 }
 
+private fun caseArtifactArrayAsSequenceFilterIsInstanceSharedPath() {
+    val values: Array<Any> = arrayOf(1, "two", 3)
+    println(values.asSequence().filterIsInstance<Int>().toList())
+    println(values.asSequence().filterIsInstance<String>().toList())
+}
+
+private fun caseArtifactSequenceReduceSharedPath() {
+    val seq = generateSequence(1) { if (it < 5) it + 1 else null }
+    println(seq.reduce { acc, v -> acc + v })
+    println(sequenceOf(1, 2, 3).reduce { acc, v -> acc + v })
+}
+
 fun main() {
+    println("[artifact_array_as_sequence_filter]")
+    caseArtifactArrayAsSequenceFilterIsInstanceSharedPath()
+    println("[artifact_sequence_reduce]")
+    caseArtifactSequenceReduceSharedPath()
     println("[SequenceConversionsAfterSorting]")
     caseSequenceConversionsAfterSorting()
     println("[SequenceIdentityLazyIterator]")
@@ -1855,6 +1936,20 @@ fun main() {
     caseObjectLiteralIteratorMutatesOuterReceiverProperties()
     println("[sequence_foreach_order]")
     case_codegen_sequence_foreach_order()
+    println("[migrated_nullable_generate_sequence_lambda_inference]")
+    case_migrated_nullable_generate_sequence_lambda_inference()
+    println("[migrated_seeded_generate_sequence_callback_values]")
+    case_migrated_seeded_generate_sequence_callback_values()
+    println("[migrated_sequence_filter_take_needed_elements]")
+    case_migrated_sequence_filter_take_needed_elements()
+    println("[migrated_sequence_filter_is_instance_matching_types]")
+    case_migrated_sequence_filter_is_instance_matching_types()
+    println("[migrated_sequence_as_sequence_keeps_surface]")
+    case_migrated_sequence_as_sequence_keeps_surface()
+    println("[migrated_sequence_filter_not_null_elements]")
+    case_migrated_sequence_filter_not_null_elements()
+    println("[migrated_sequence_of_boxes_primitive_elements]")
+    case_migrated_sequence_of_boxes_primitive_elements()
     println("[SequenceFilterNotRuntime]")
     caseSequenceFilterNotRuntime()
     println("[SequenceFilterIsInstanceToRuntime]")

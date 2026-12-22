@@ -56,13 +56,13 @@ extension CallTypeChecker {
         }
 
         if let (_, symbol) = resolveClassTypeSymbol(returnType, sema: sema) {
-            let className = interner.resolve(symbol.name)
-            switch className {
-            case "UIntRange", "UIntProgression":
+            let knownNames = KnownCompilerNames(interner: interner)
+            switch symbol.name {
+            case knownNames.uintRange, knownNames.uintProgression:
                 sema.bindings.markUIntRangeExpr(id)
-            case "ULongRange", "ULongProgression":
+            case knownNames.ulongRange, knownNames.ulongProgression:
                 sema.bindings.markULongRangeExpr(id)
-            case "CharRange", "CharProgression":
+            case knownNames.charRange, knownNames.charProgression:
                 sema.bindings.markCharRangeExpr(id)
             default:
                 break

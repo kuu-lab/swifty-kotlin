@@ -1175,6 +1175,64 @@ private fun caseCodegenArrayFoldIndexedAccumulatesWithIndexAndInitial() {
     println(arr.foldIndexed(0) { index, acc, x -> acc + x * index })
 }
 
+fun CharArray.arrayReceiverProbeBareSize(): Int = size
+fun CharArray.arrayReceiverProbeExplicitSize(): Int = this.size
+fun IntArray.arrayReceiverProbeBareSize(): Int = size
+fun IntArray.arrayReceiverProbeExplicitSize(): Int = this.size
+fun IntArray.arrayReceiverProbeLocalSize(): Int {
+    val size = 41
+    return size
+}
+fun String.arrayReceiverProbeBareLength(): Int = length
+class ArrayReceiverProbeBox(val size: Int) {
+    fun arrayReceiverProbeBareSize(): Int = size
+}
+
+private fun case_migrated_primitive_array_bare_and_explicit_size() {
+    val chars = charArrayOf('a', 'b', 'c', 'd')
+    val ints = intArrayOf(2, 4, 6)
+    println("${chars.arrayReceiverProbeBareSize()}:${chars.arrayReceiverProbeExplicitSize()}")
+    println("${ints.arrayReceiverProbeBareSize()}:${ints.arrayReceiverProbeExplicitSize()}")
+    println("${charArrayOf().arrayReceiverProbeBareSize()}:${intArrayOf().arrayReceiverProbeBareSize()}")
+    println("${"abc".arrayReceiverProbeBareLength()}:${ArrayReceiverProbeBox(27).arrayReceiverProbeBareSize()}")
+    println(ints.arrayReceiverProbeLocalSize())
+}
+
+// KUU-1226: Inline selector results must be unboxed before Double arithmetic.
+private fun case_migrated_array_sum_of_double_selector_representations() {
+    val values = arrayOf("a", "bb", "ccc")
+    println(values.sumOf { it.length.toDouble() })
+    val selector: (String) -> Double = { it.length.toDouble() / 2.0 - 1.25 }
+    println(values.sumOf(selector))
+    val offset = 0.25
+    println(values.sumOf { if (it.length > 1) it.length.toDouble() + offset else -0.5 })
+    println(emptyArray<String>().sumOf { it.length.toDouble() })
+    println(arrayOf(-1.5, 0.25, 2.0).sumOf { it })
+}
+
+private fun case_migrated_list_to_typed_array() {
+    val array = listOf(3, 1, 2).toTypedArray()
+    println(array.size)
+    println(array[0])
+    println(array[2])
+    println(array.toList())
+}
+
+fun <T> Array<T>.arrayProbeGetLength(): Int = size
+fun Any.arrayProbeGetLength(): Int = if (this is Array<*>) size else -1
+
+fun arrayProbeReceiverBox(): String {
+    val array1: Array<String> = arrayOf("1", "2", "3")
+    val array2: Any = arrayOf("1", "2", "3")
+    if (array1.arrayProbeGetLength() + array2.arrayProbeGetLength() != 6) return "FAILURE"
+    if ((42 as Any).arrayProbeGetLength() != -1) return "FAILURE"
+    return "OK"
+}
+
+private fun case_migrated_any_receiver_array_extension_overload() {
+    println(arrayProbeReceiverBox())
+}
+
 private fun caseCodegenArrayAsIterableAndSumOfOverloads() {
     val values = arrayOf("a", "bb", "ccc")
     println(values.asIterable().joinToString(","))
@@ -2861,7 +2919,44 @@ private fun caseCollectionMemberRewriteRanges() {
     println(unsignedNonEmpty.count())
 }
 
+fun compareUInts(a: UInt, b: UInt) = a compareTo b
+fun compareULongs(a: ULong, b: ULong) = a compareTo b
+
+private fun kuu2320Box(): String {
+    if (compareUInts(0u, 1u) != -1) return "Fail 1"
+    if (compareULongs(0u, 1u) != -1) return "Fail 2"
+    return "OK"
+}
+
+private fun caseBundledUnsignedInfixCompareTo() {
+    println(0u compareTo 1u)
+    println(0uL compareTo 1uL)
+    println(kuu2320Box())
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseBundledUnsignedMemberCompareToAndUIntArrayMax() {
+    println(1u.compareTo(2u))
+    println(1uL.compareTo(2uL))
+    println(1.toUByte().compareTo(2.toUByte()))
+    println(1.toUShort().compareTo(2.toUShort()))
+    println(1u < 2u)
+    println(uintArrayOf(1u, 2u).max())
+    println(uintArrayOf(1u, 2u).min())
+}
+
+private fun caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact() {
+    println((1..5).reduce { acc, value -> acc + value })
+    println((1..5).reduceIndexed { index, acc, value -> acc + index * value })
+}
+
 fun main() {
+    println("[artifact_range_hof_reduce]")
+    caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact()
+    println("[bundled_unsigned_infix]")
+    caseBundledUnsignedInfixCompareTo()
+    println("[bundled_unsigned_member]")
+    caseBundledUnsignedMemberCompareToAndUIntArrayMax()
     println("[collection_member_rewrite_ranges]")
     caseCollectionMemberRewriteRanges()
     println("[migrated_uint_range_hof_execution]")
@@ -3108,6 +3203,14 @@ fun main() {
     caseCodegenArrayFoldIndexedAccumulatesWithIndexAndInitial()
     println("[codegen_array_as_iterable_and_sum_of_overloads]")
     caseCodegenArrayAsIterableAndSumOfOverloads()
+    println("[migrated_primitive_array_bare_and_explicit_size]")
+    case_migrated_primitive_array_bare_and_explicit_size()
+    println("[migrated_array_sum_of_double_selector_representations]")
+    case_migrated_array_sum_of_double_selector_representations()
+    println("[migrated_list_to_typed_array]")
+    case_migrated_list_to_typed_array()
+    println("[migrated_any_receiver_array_extension_overload]")
+    case_migrated_any_receiver_array_extension_overload()
     println("[array_and_collection_is_empty_conditions]")
     caseArrayAndCollectionIsEmptyConditions()
     println("[byte_array_negative_size]")

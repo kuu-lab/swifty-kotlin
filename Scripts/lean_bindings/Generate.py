@@ -28,6 +28,16 @@ SCAN_INPUT_TYPES = ("ByteArray", "Array UInt64", "List Nat")
 # or the operation's hashed signature.
 BULK_WORD_SCAN_OUTPUTS = {"ParserProofs.Runtime.DeflateHuffman.run"}
 
+# A migrated typed operation may still have an already-shipped raw word-plan
+# entry. Generate that compatibility wrapper using the original compute
+# export, so its input framing and return conventions remain unchanged.
+LEGACY_WORD_PLAN_EXPORTS = {
+    "ParserProofs.Runtime.ClassRefReceiverNullabilityFFI.run": (
+        "kswiftk_lean_parser_class_ref_receiver_nullability",
+        "kswiftk_lean_class_ref_receiver_nullability_compute",
+    ),
+}
+
 
 def parse_swift_enum_cases(source, name, max_value=255):
     declaration = re.search(rf"\benum\s+{re.escape(name)}\b[^\{{]*\{{", source)
@@ -938,6 +948,7 @@ def generate(operations, out):
     shards_with_bulk_output = set()
     c_decls = ['#include "../BridgeSupport.h"', ""]
     c_cases = []
+    c_legacy_exports = []
     swift = render_swift_enums(enums)
     seen = set()
     for operation in operations:
@@ -950,6 +961,19 @@ def generate(operations, out):
         function = op["function"]
         inputs = op["input"]["fields"]
         outputs = op["output"]["fields"]
+
+        if function in LEGACY_WORD_PLAN_EXPORTS:
+            if op["abi"] != "word":
+                raise ValueError("legacy word-plan export requires word ABI")
+            entry, compute = LEGACY_WORD_PLAN_EXPORTS[function]
+            c_legacy_exports.extend([
+                "",
+                f"uint64_t {entry}(const uint64_t *input, size_t input_count,",
+                "                         uint64_t *output, size_t capacity) {",
+                "    return kswiftk_lean_bridge_run_word_plan(input, input_count, output, capacity,",
+                f"                                             {compute});",
+                "}",
+            ])
         if op["abi"] == "word":
             shard = key % DISPATCH_SHARDS
             if function in BULK_WORD_SCAN_OUTPUTS:
@@ -1001,7 +1025,7 @@ def generate(operations, out):
         lean += [f"end ParserProofs.Runtime.TypedDispatch{shard}"]
         (out / f"TypedDispatch{shard}.lean").write_text("\n".join(lean) + "\n")
 
-    c_lines = c_decls + [
+    c_lines = c_decls + c_legacy_exports + [
         "",
         "kswiftk_lean_word_plan_compute kswiftk_typed_lookup(uint64_t key) {",
         "    switch (key) {",
