@@ -75,6 +75,19 @@ private fun casePreconditionControlFlow() {
     )
 }
 
+private fun caseLongProgressionStep() {
+    println((1L..10L step 4L).toList())
+    println((10L downTo 1L step 3L).toList())
+    println((Long.MAX_VALUE - 4L..Long.MAX_VALUE step 2L).toList())
+    println((Long.MIN_VALUE..Long.MIN_VALUE + 4L step 2L).toList())
+    println((3L..2L step 2L).toList())
+    println((7L..7L step Long.MAX_VALUE).toList())
+    try { (1L..3L step 0L).toList() }
+    catch (failure: IllegalArgumentException) { println(failure.message) }
+    try { (1L..3L step Long.MIN_VALUE).toList() }
+    catch (failure: IllegalArgumentException) { println(failure.message) }
+}
+
 fun main() {
     println("[bundled_triple]")
     caseBundledTriple()
@@ -82,4 +95,6 @@ fun main() {
     casePutIfAbsentReflection()
     println("[precondition_control_flow]")
     casePreconditionControlFlow()
+    println("[long_progression_step]")
+    caseLongProgressionStep()
 }
