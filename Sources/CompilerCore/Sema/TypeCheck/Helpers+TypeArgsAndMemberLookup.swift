@@ -922,12 +922,15 @@ extension TypeCheckHelpers {
                 else {
                     continue
                 }
+                let readType = allowBackingFieldRefinement && owner == nominalRoots.first
+                    ? (propertyReadType(for: candidate, declaredType: propType, sema: sema) ?? propType)
+                    : propType
                 return (
                     candidate,
-                    resolveMemberPropertyType(
-                        allowBackingFieldRefinement && owner == nominalRoots.first
-                            ? (propertyReadType(for: candidate, declaredType: propType, sema: sema) ?? propType)
-                            : propType,
+                    contravariantMemberPropertyReadType(
+                        readType, receiverType: receiverType, owner: owner, sema: sema
+                    ) ?? resolveMemberPropertyType(
+                        readType,
                         receiverType: receiverType,
                         receiverDeclaration: receiverDeclaration,
                         ownerSymbol: owner,
