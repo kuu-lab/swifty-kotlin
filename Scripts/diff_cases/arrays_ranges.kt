@@ -747,6 +747,49 @@ private fun caseArrayIterableExtensions() {
     println(arrayOf(1.toShort(), 2.toShort()).average())
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayRightFolds() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 2u)
+    val order = mutableListOf<UInt>()
+    val ints: String = source.foldRight(initial = "end", operation = { value, acc ->
+        order.add(value)
+        if (value == 2u) source[0] = UInt.MAX_VALUE - 1u
+        "$value:$acc"
+    })
+    val indexedInts: String = source.foldRightIndexed(initial = "end", operation = { index, value, acc ->
+        "$index=$value:$acc"
+    })
+    val bytes: String = ubyteArrayOf(255u).foldRight("b") { v, a -> "$v$a" }
+    val indexedBytes: String = ubyteArrayOf(255u).foldRightIndexed("b") { i, v, a -> "$i:$v$a" }
+    val shorts: Int = ushortArrayOf(65535u, 1u).foldRight(2) { v, a -> v.toInt() - a }
+    val indexedShorts: Int = ushortArrayOf(65535u, 1u).foldRightIndexed(2) { i, v, a -> v.toInt() - a + i }
+    val longs: String? = ulongArrayOf(ULong.MAX_VALUE, 1uL).foldRight<String?>(null) { v, a -> "$v:${a ?: "nil"}" }
+    val indexedLongs: String = ulongArrayOf(ULong.MAX_VALUE, 1uL).foldRightIndexed("end") { i, v, a -> "$i=$v:$a" }
+    val empty: String? = ulongArrayOf().foldRightIndexed<String?>(null) { _, _, _ -> "unexpected" }
+    println(order.joinToString())
+    println(ints)
+    println(indexedInts)
+    println(bytes)
+    println(indexedBytes)
+    println(shorts)
+    println(indexedShorts)
+    println(longs)
+    println(indexedLongs)
+    println(empty == null)
+    println(unsignedArrayRightFoldNonLocal())
+    try {
+        uintArrayOf(1u).foldRight(0) { _, _ -> throw IllegalArgumentException("operation") }
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayRightFoldNonLocal(): String {
+    uintArrayOf(1u).foldRightIndexed("seed") { _, _, _ -> return "non-local" }
+    return "missed"
+}
+
 private fun caseArrayJoinToStringPrefixPostfix() {
     val arr = arrayOf(1, 2, 3)
     println(arr.joinToString(separator = ":", prefix = "[", postfix = "]"))
@@ -3221,6 +3264,8 @@ fun main() {
     casePrimitiveArrayAsIterable()
     println("[array_iterable_extensions]")
     caseArrayIterableExtensions()
+    println("[unsigned_array_right_folds]")
+    unsignedArrayRightFolds()
     println("[array_join_to_string_prefix_postfix]")
     caseArrayJoinToStringPrefixPostfix()
     println("[array_join_to_string_empty]")
