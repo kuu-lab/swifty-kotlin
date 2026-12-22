@@ -159,7 +159,18 @@ extension CallTypeChecker {
             && candidates.contains { candidateID in
                 request.sema.symbols.isSourceBackedSymbol(candidateID)
             }
-        if !hasSourceBackedCandidate, let fallbackType = tryCollectionMemberFallback(
+        let hasClosedBoundedExtension: Bool
+        if !isSuperCall,
+           let lookupType = boundedCollectionExtensionLookupType(request, receiverType: lookupReceiverType)
+        {
+            hasClosedBoundedExtension = candidates.contains {
+                isClosedBoundedCollectionExtension($0, receiverType: lookupType, request: request)
+            }
+        } else {
+            hasClosedBoundedExtension = false
+        }
+        if !hasSourceBackedCandidate, !hasClosedBoundedExtension,
+           let fallbackType = tryCollectionMemberFallback(
             request.id,
             calleeName: request.calleeName,
             isClassNameReceiver: isClassNameReceiver,
