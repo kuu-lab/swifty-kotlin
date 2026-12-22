@@ -1,0 +1,69 @@
+import Testing
+@testable import CompilerCore
+@testable import CompilerTestSupport
+
+@Suite
+struct SequenceMutableListCompatibilityTests {
+    enum Binding: CaseIterable {
+        case none, direct, recovered
+    }
+
+    enum Receiver: CaseIterable {
+        case sequence, markedSequence, markedIterable
+    }
+
+    @Test(arguments: Receiver.allCases, Binding.allCases)
+    func mutableListFallbackKeepsTheReceiverSpecificRuntimeLink(kind: Receiver, binding: Binding) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let range = makeRange()
+        let name = interner.intern("toMutableList")
+        let sequence = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "sequences", "Sequence"])
+        let sequenceType = fixture.types.make(.classType(ClassType(
+            classSymbol: sequence, args: [.invariant(fixture.types.intType)], nullability: .nonNull
+        )))
+        let receiverType = kind == .markedIterable ? fixture.types.anyType : sequenceType
+        let receiver = appendTypedExpr(.intLiteral(0, range), type: receiverType, fixture: fixture)
+        if kind != .sequence {
+            fixture.bindings.markCollectionExpr(receiver)
+        }
+        let loweredReceiver = fixture.kirArena.appendTemporary(type: receiverType)
+        let expr = appendTypedExpr(
+            .memberCall(receiver: receiver, callee: name, typeArgs: [], args: [], range: range),
+            type: fixture.types.anyType, fixture: fixture
+        )
+        if binding != .none {
+            let tentative = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["synthetic", "toMutableList"])
+            fixture.symbols.setFunctionSignature(FunctionSignature(
+                receiverType: receiverType, parameterTypes: [], returnType: fixture.types.anyType
+            ), for: tentative)
+            if binding == .recovered {
+                fixture.bindings.bindCallableTarget(expr, target: .symbol(tentative))
+            } else {
+                fixture.bindings.bindCall(
+                    expr, binding: CallBinding(chosenCallee: tentative, substitutedTypeArguments: [], parameterMapping: [:])
+                )
+            }
+        }
+        var instructions: [KIRInstruction] = []
+        let result = fixture.driver.callLowerer.lowerMemberLikeCallExpr(
+            expr, receiverExpr: receiver, calleeName: name, args: [], ast: fixture.ast,
+            sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            propertyConstantInitializers: [:], requireNonNullableReceiverForConstFold: false,
+            prependReceiverForUnresolvedCollectionCall: true, instructions: &instructions,
+            loweredReceiverOverride: loweredReceiver
+        )
+        try #require(instructions.count == 1)
+        guard case let .call(symbol, callee, operands, returned, canThrow, thrownResult, _, _) = instructions[0] else {
+            Issue.record("Expected the receiver-only nonthrowing mutable-list bridge")
+            return
+        }
+        #expect(symbol == nil)
+        let expectedLink = kind == .markedIterable ? "__kk_collection_toMutableList" : "kk_sequence_toMutableList"
+        #expect(interner.resolve(callee) == expectedLink)
+        #expect(operands == [loweredReceiver])
+        #expect(returned == result)
+        #expect(!canThrow)
+        #expect(thrownResult == nil)
+    }
+}

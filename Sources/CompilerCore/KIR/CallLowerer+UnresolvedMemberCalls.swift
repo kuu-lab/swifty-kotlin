@@ -6,6 +6,7 @@ extension CallLowerer {
     /// handles the pre-existing predicate-shaped routing.
     private func sequenceTerminalCompatibilityRuntimeCallee(
         memberName: InternedString,
+        useIterableFallback: @autoclosure () -> Bool,
         interner: StringInterner
     ) -> InternedString? {
         switch memberName {
@@ -14,6 +15,8 @@ extension CallLowerer {
         case interner.intern("count"): interner.intern("kk_sequence_count")
         case interner.intern("unzip"): interner.intern("kk_sequence_unzip")
         case interner.intern("toSortedSet"): interner.intern("kk_sequence_toSortedSet")
+        case interner.intern("toMutableList"):
+            interner.intern(useIterableFallback() ? "__kk_collection_toMutableList" : "kk_sequence_toMutableList")
         default: nil
         }
     }
@@ -24,6 +27,7 @@ extension CallLowerer {
     private func sequenceMemberCompatibilityRuntimeCallee(
         memberName: InternedString,
         sourceArgumentCount: Int,
+        useIterableFallback: @autoclosure () -> Bool,
         interner: StringInterner
     ) -> InternedString? {
         switch sourceArgumentCount {
@@ -38,7 +42,10 @@ extension CallLowerer {
             case interner.intern("shuffled"): interner.intern("kk_sequence_shuffled")
             case interner.intern("any"): interner.intern("kk_sequence_any")
             case interner.intern("none"): interner.intern("kk_sequence_none")
-            default: sequenceTerminalCompatibilityRuntimeCallee(memberName: memberName, interner: interner)
+            default:
+                sequenceTerminalCompatibilityRuntimeCallee(
+                    memberName: memberName, useIterableFallback: useIterableFallback(), interner: interner
+                )
             }
         case 1:
             return switch memberName {
@@ -79,13 +86,18 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
+        func useIterableFallback(_ nonNullType: TypeID) -> Bool {
+            (sema.bindings.isCollectionExpr(receiverExpr)
+                || isIterableOrCollectionInterfaceType(nonNullType, sema: sema, interner: interner))
+                && !isConcreteCollectionLikeType(nonNullType, sema: sema, interner: interner)
+        }
         guard let runtimeCallee = sequenceMemberCompatibilityRuntimeCallee(
-            memberName: memberName, sourceArgumentCount: sourceArgumentCount, interner: interner
+            memberName: memberName, sourceArgumentCount: sourceArgumentCount,
+            useIterableFallback: useIterableFallback(sema.types.makeNonNullable(receiverType)),
+            interner: interner
         ) else { return nil }
         let nonNullType = sema.types.makeNonNullable(receiverType)
-        let iterableFallback = (sema.bindings.isCollectionExpr(receiverExpr)
-            || isIterableOrCollectionInterfaceType(nonNullType, sema: sema, interner: interner))
-            && !isConcreteCollectionLikeType(nonNullType, sema: sema, interner: interner)
+        let iterableFallback = useIterableFallback(nonNullType)
         guard isSequenceLikeType(nonNullType, sema: sema, interner: interner) || iterableFallback
         else { return nil }
         return runtimeCallee
@@ -672,8 +684,11 @@ extension CallLowerer {
         // resolve to bundled Kotlin source (KSP-435).
         if useSequenceRuntimeForCollectionFallback || useIterableRuntimeForCollectionFallback {
             if let runtimeCallee = sequenceMemberCompatibilityRuntimeCallee(
-                memberName: memberName, sourceArgumentCount: hofArity, interner: interner
-            ) ?? sequenceTerminalCompatibilityRuntimeCallee(memberName: memberName, interner: interner) {
+                memberName: memberName, sourceArgumentCount: hofArity,
+                useIterableFallback: useIterableRuntimeForCollectionFallback, interner: interner
+            ) ?? sequenceTerminalCompatibilityRuntimeCallee(
+                memberName: memberName, useIterableFallback: useIterableRuntimeForCollectionFallback, interner: interner
+            ) {
                 return runtimeCallee
             }
             let internedMemberName = memberName
@@ -726,11 +741,6 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_average")
             case interner.intern("toCollection"):
                 return interner.intern("kk_sequence_toCollection")
-            case interner.intern("toMutableList"):
-                return toMutableListRuntimeCalleeForSequenceOrIterableFallback(
-                    useIterableFallback: useIterableRuntimeForCollectionFallback,
-                    interner: interner
-                )
             case interner.intern("toMutableSet"):
                 return interner.intern("kk_sequence_toMutableSet")
             case interner.intern("min"):
