@@ -376,7 +376,6 @@ extension CallTypeChecker {
     ) -> UInt8? {
         guard isSupportedArrayMember(calleeName, knownNames: knownNames) else { return nil }
         return switch calleeName {
-        case knownNames.toMutableList: 2
         case knownNames.copyOf: 3
         case knownNames.copyOfRange: 4
         case knownNames.copyInto: 5
