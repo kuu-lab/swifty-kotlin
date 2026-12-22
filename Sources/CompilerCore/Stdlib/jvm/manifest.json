@@ -417,6 +417,11 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/text/TextPrivateInlineFunctions.kt",
+      "virtualPath": "<kswiftk-jvm>/m19-text-private-inline.kt",
+      "excludeFromStdlibBuild": true
+    },
+    {
       "path": "declarations/TextWindows.kt",
       "virtualPath": "<kswiftk-jvm>/m19-windows.kt",
       "excludeFromStdlibBuild": true
