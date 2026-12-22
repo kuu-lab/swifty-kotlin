@@ -221,49 +221,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             return true
         }
 
-        if callee == lookup.toMapName, arguments.isEmpty, state.contains(.sequence, receiver) {
-            let toMapResult = module.arena.appendTemporary(type: nil
-            )
-            let thrownExpr = origThrownResult ?? module.arena.appendTemporary(type: nil)
-            loweredBody.append(.call(
-                callee: lookup.kkSequenceToMapName,
-                arguments: [receiver],
-                result: toMapResult,
-                canThrow: true,
-                thrownResult: thrownExpr
-            ))
-            if let result {
-                state.tagMapResult(result, temporary: toMapResult)
-                loweredBody.append(.copy(from: toMapResult, to: result))
-            }
-            return true
-        }
-
-        if callee == lookup.maxName || callee == lookup.maxOrNullName || callee == lookup.minOrNullName,
-           arguments.isEmpty, state.contains(.sequence, receiver)
-        {
-            let kkName: InternedString
-            if callee == lookup.maxName {
-                kkName = lookup.kkSequenceMaxName
-            } else {
-                kkName = callee == lookup.maxOrNullName
-                    ? lookup.kkSequenceMaxOrNullName : lookup.kkSequenceMinOrNullName
-            }
-            let hofResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(
-                callee: kkName,
-                arguments: [receiver],
-                result: hofResult,
-                canThrow: origCanThrow,
-                thrownResult: origThrownResult
-            ))
-            if let result {
-                loweredBody.append(.copy(from: hofResult, to: result))
-            }
-            return true
-        }
-
         if callee == lookup.flattenName, arguments.isEmpty, state.contains(.sequence, receiver) {
             loweredBody.append(.call(callee: lookup.kkSequenceFlattenName, arguments: [receiver], result: result, canThrow: false))
             state.tagResult(.sequence, result)
