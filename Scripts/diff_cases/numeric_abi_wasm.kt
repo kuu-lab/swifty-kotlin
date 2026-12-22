@@ -1,5 +1,7 @@
 // DIFF_WASM
 
+import kotlin.comparisons.compareValues
+import kotlin.comparisons.naturalOrder
 import kotlin.math.nextDown
 import kotlin.math.nextUp
 
@@ -211,8 +213,34 @@ private fun runStringCompareUTF16Domain() {
     printStringComparison("😀", "\uD83D\uDE00")
 }
 
+private fun printNullableStringOrder(lhs: String?, rhs: String?) {
+    println(compareValues(lhs, rhs))
+}
+
+private fun runGenericStringOrderingDomain() {
+    println("[wasm_generic_string_ordering]")
+    printNullableStringOrder("a", "z")
+    printNullableStringOrder("z", "a")
+    printNullableStringOrder("😀", "\uE000")
+    printNullableStringOrder("\uE000", "😀")
+    printNullableStringOrder("😀x", "😀")
+    printNullableStringOrder("\uDE00", "\uD83D")
+    printNullableStringOrder(null, "")
+    printNullableStringOrder("", null)
+    printNullableStringOrder(null, null)
+    println(compareValues(11, 39))
+    println(compareValues(-0.0, 0.0))
+    println(compareValues(Double.NaN, 1.0))
+    val natural = naturalOrder<String>()
+    println(natural.compare("A", "😀"))
+    println(natural.compare("😀", "\uE000"))
+    println(natural.compare("\uE000", "😀"))
+    println(natural.compare("x\u0000", "x\u0000"))
+}
+
 fun main() {
     runExistingNumericABIDomain()
     runPublicTextUTF16Domain()
     runStringCompareUTF16Domain()
+    runGenericStringOrderingDomain()
 }
