@@ -403,7 +403,7 @@ extension CallTypeChecker {
         }
         if isFlowReceiver,
            hasBundledFlowDeclaration,
-           !["transform", "catch", "retryWhen"].contains(request.interner.resolve(request.calleeName)),
+           !["transform", "catch"].contains(request.interner.resolve(request.calleeName)),
            let bundledFlowType = tryBuiltinFlowMemberCall(
                request.id,
                calleeName: request.calleeName,

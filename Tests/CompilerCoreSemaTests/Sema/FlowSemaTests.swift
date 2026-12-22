@@ -121,6 +121,7 @@ struct FlowSemaTests {
         """
         package sample10
         import kotlinx.coroutines.flow.retry
+        import kotlinx.coroutines.flow.retryWhen
         import kotlinx.coroutines.flow.toList
         fun failOnTwo(value: Int): Int {
             if (value == 2) throw RuntimeException("boom")
