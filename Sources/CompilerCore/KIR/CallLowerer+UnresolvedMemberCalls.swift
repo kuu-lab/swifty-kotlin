@@ -970,29 +970,41 @@ extension CallLowerer {
         }
     }
 
-    func collectionIsNullOrEmptyRuntimeCallee(
-        receiverType: TypeID,
+    /// Preserve the historical receiver-only bridge when no call binding
+    /// exists, including a binding recovered from a callable target.
+    func emitUnresolvedCollectionIsNullOrEmpty(
+        memberName: InternedString,
+        sourceArgumentCount: Int,
+        binding: CallBinding?,
+        receiverExpr: ExprID,
+        receiver: KIRExprID,
+        result: KIRExprID,
         sema: SemaModule,
-        interner: StringInterner
-    ) -> InternedString? {
-        guard let (_, symbol) = resolveClassTypeSymbol(receiverType, sema: sema) else {
-            return nil
-        }
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> Bool {
+        guard sourceArgumentCount == 0,
+              memberName == interner.intern("isNullOrEmpty"),
+              binding == nil,
+              let (_, symbol) = resolveClassTypeSymbol(
+                  sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
+                  sema: sema
+              )
+        else { return false }
 
         let knownNames = KnownCompilerNames(interner: interner)
+        let runtimeName: String
         switch collectionKindWithSupertypes(of: symbol, sema: sema, knownNames: knownNames) {
-        case .map?:
-            return interner.intern("__kk_map_is_empty")
-        case .set?:
-            return interner.intern("__kk_set_is_empty")
-        case .array?:
-            return interner.intern("kk_array_is_empty")
-        case .list?:
-            return interner.intern("kk_list_is_empty")
-        case .collection?:
-            return interner.intern("__kk_collection_isEmpty")
-        case .sequence?, nil:
-            return nil
+        case .map?: runtimeName = "__kk_map_is_empty"
+        case .set?: runtimeName = "__kk_set_is_empty"
+        case .array?: runtimeName = "kk_array_is_empty"
+        case .list?: runtimeName = "kk_list_is_empty"
+        case .collection?: runtimeName = "__kk_collection_isEmpty"
+        case .sequence?, nil: return false
         }
+        instructions.append(.call(
+            callee: interner.intern(runtimeName), arguments: [receiver], result: result, canThrow: false
+        ))
+        return true
     }
 }

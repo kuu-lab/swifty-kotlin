@@ -612,19 +612,18 @@ extension CallLowerer {
         }
 
         if !isSourceBackedMemberCall, !isSourceBackedIterableCollectionCall, !isSourceBackedArrayIterableCall {
-            if let lowered = lowerLegacyCollectionIsNullOrEmptyCall(
-                exprID,
+            if emitUnresolvedCollectionIsNullOrEmpty(
+                memberName: calleeName,
+                sourceArgumentCount: args.count,
+                binding: callBinding,
                 receiverExpr: receiverExpr,
-                calleeNameStr: calleeNameStr,
-                args: args,
+                receiver: loweredReceiverID,
+                result: result,
                 sema: sema,
                 interner: interner,
-                hasResolvedCallBinding: callBinding != nil,
-                loweredReceiverID: loweredReceiverID,
-                result: result,
                 instructions: &instructions
             ) {
-                return lowered
+                return result
             }
             if let lowered = lowerLegacyZeroArgStringMemberCall(
                 receiverExpr: receiverExpr,
