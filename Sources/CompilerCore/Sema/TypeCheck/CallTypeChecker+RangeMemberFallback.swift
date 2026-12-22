@@ -56,6 +56,39 @@ extension CallTypeChecker {
             return nil
         }
 
+        // Concrete range windows have real declarations. Let regular member
+        // resolution own applicability, named/default arguments and diagnostics
+        // instead of inventing a result or manually binding the first overload.
+        // The transform overload belongs to the separate collection HOF path.
+        if calleeName == knownNames.chunked || calleeName == knownNames.windowed,
+           !args.contains(where: { ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }),
+           ctx.builderInference == nil,
+           let receiverType,
+           let lookupType = sourceLevelRangeMemberLookupType(
+               receiverExpr: receiverID, receiverType: receiverType,
+               sema: sema, interner: interner, allowSyntacticRangeExpression: true
+           )
+        {
+            // Reuse the regular candidates without adding builder constraints
+            // during this early probe. The resolver still owns applicability.
+            let candidates = collectRangeSourceExtensionCandidates(
+                named: calleeName, receiverType: lookupType, sema: sema, interner: interner
+            ) + collectExtensionCallCandidates(
+                named: calleeName, memberLookupType: lookupType,
+                isSuperCall: false, supertypeSymbols: [], ctx: ctx, locals: locals,
+                sema: sema, interner: interner
+            )
+            let (visible, _) = ctx.filterByVisibility(candidates)
+            if visible.contains(where: { candidate in
+                sema.symbols.isSourceBackedSymbol(candidate)
+                    && !sema.symbols.isSyntheticStubSymbol(candidate)
+                    && !ctx.isImportedSymbolShadowedBySource(candidate)
+                    && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+            }) {
+                return nil
+            }
+        }
+
         if calleeName == knownNames.take || calleeName == knownNames.drop,
            eligibility.sourceLookup, let rangeKind = typedReceiver
         {
